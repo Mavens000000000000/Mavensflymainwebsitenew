@@ -25,6 +25,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 String _when(String? iso) {
   final d = DateTime.tryParse(iso ?? '')?.toLocal();
@@ -99,17 +100,13 @@ class _AdminSystemLogsState extends ConsumerState<AdminSystemLogs>
             ],
           ),
           const SizedBox(height: AppSpace.sm),
-          TabBar(
+          ConsoleTabBar(
             controller: _tabs,
-            isScrollable: true,
-            labelColor: cc.ink800,
-            unselectedLabelColor: cc.textTertiary,
-            indicatorColor: cc.gold600,
             tabs: const [
-              Tab(text: 'EMAIL'),
-              Tab(text: 'GATEWAY JOBS'),
-              Tab(text: 'NOTIFICATIONS'),
-              Tab(text: 'INTERNAL QUEUE'),
+              'Email',
+              'Gateway jobs',
+              'Notifications',
+              'Internal queue',
             ],
           ),
           const SizedBox(height: AppSpace.md),

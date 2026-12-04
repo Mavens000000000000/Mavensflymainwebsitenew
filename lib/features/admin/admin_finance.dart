@@ -267,12 +267,25 @@ class _OverviewTab extends ConsumerWidget {
     final pnl = profitAndLoss(accounts, txns, monthStart, now);
     final openFiles = files.where((f) => f.status == 'open').toList();
     final fileProfit = files.fold(0, (acc, f) => acc + f.profit);
+    final salesEntries = pnl.income.entries
+        .where((e) => e.key.group == 'Sales')
+        .toList();
+    final salesTotal =
+        salesEntries.fold(0, (acc, e) => acc + e.value);
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    // Slivers, not one scroll column: the panels below take whatever
+    // viewport height is left (SliverFillRemaining), so the page
+    // composes to the screen instead of ending mid-viewport with
+    // dead background under two short panels.
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(
+              AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
           // The two figures the owner opens this screen for — cash
           // in hand and the month's profit — promoted into the navy
           // command band (slice-09 §2.5). Same folds as the tiles
@@ -313,13 +326,19 @@ class _OverviewTab extends ConsumerWidget {
                 ((w - (columns - 1) * AppSpace.md) / columns)
                     .clamp(0.0, double.infinity);
             final cards = <Widget>[
+              // Short labels + captions: the tile label is one line
+              // with ellipsis, and "RECEIVABLE (CUSTOMERS OWE…"
+              // truncated mid-word. The qualifier rides as the
+              // caption instead.
               StatCard(
-                  label: 'Receivable (customers owe)',
+                  label: 'Receivable',
+                  caption: 'customers owe us',
                   value: _rs(receivable),
                   icon: Icons.call_received,
                   color: cc.success),
               StatCard(
-                  label: 'Payable (we owe vendors)',
+                  label: 'Payable',
+                  caption: 'we owe vendors',
                   value: _rs(payable),
                   icon: Icons.call_made,
                   color: cc.error),
@@ -353,44 +372,61 @@ class _OverviewTab extends ConsumerWidget {
             );
           }),
           const SizedBox(height: AppSpace.xl),
-          // Stacks below the shared narrow breakpoint (640) via
-          // AdaptiveRow — the old Row never stacked, squeezing both
-          // panels to ~175px on a phone (§2.5).
-          AdaptiveRow(
-            spacing: AppSpace.md,
-            children: [
-              Expanded(
-                child: _PanelCard(
-                  title: 'CASH & BANK BALANCES',
-                  child: Column(children: [
-                    for (final a in cashAccounts)
-                      _row(a.name,
-                          _rs(accountDisplayBalance(a, txns))),
-                    if (cashAccounts.isEmpty)
-                      Text('Setting up your chart of accounts…',
-                          style: AppType.bodySmall()),
-                  ]),
-                ),
-              ),
-              Expanded(
-                child: _PanelCard(
-                  title: 'SALES BY DEPARTMENT · THIS MONTH',
-                  child: Column(children: [
-                    for (final e in pnl.income.entries
-                        .where((e) => e.key.group == 'Sales'))
-                      _row(e.key.name, _rs(e.value)),
-                    if (pnl.income.entries
-                        .where((e) => e.key.group == 'Sales')
-                        .isEmpty)
-                      Text('No sales vouchers this month yet.',
-                          style: AppType.bodySmall()),
-                  ]),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ],
-      ),
+        ),
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+                AppSpace.lg, 0, AppSpace.lg, AppSpace.lg),
+            // Stacks below the shared narrow breakpoint (640) via
+            // AdaptiveRow — the old Row never stacked, squeezing both
+            // panels to ~175px on a phone (§2.5). Stretch so the
+            // panels fill the remaining height side by side.
+            child: AdaptiveRow(
+              spacing: AppSpace.md,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _PanelCard(
+                    title: 'CASH & BANK BALANCES',
+                    child: Column(children: [
+                      for (final a in cashAccounts)
+                        _row(a.name,
+                            _rs(accountDisplayBalance(a, txns))),
+                      if (cashAccounts.isEmpty)
+                        Text('Setting up your chart of accounts…',
+                            style: AppType.bodySmall())
+                      else ...[
+                        const Divider(height: AppSpace.md),
+                        _row('Total', _rs(cashTotal)),
+                      ],
+                    ]),
+                  ),
+                ),
+                Expanded(
+                  child: _PanelCard(
+                    title: 'SALES BY DEPARTMENT · THIS MONTH',
+                    child: Column(children: [
+                      for (final e in salesEntries)
+                        _row(e.key.name, _rs(e.value)),
+                      if (salesEntries.isEmpty)
+                        Text('No sales vouchers this month yet.',
+                            style: AppType.bodySmall())
+                      else ...[
+                        const Divider(height: AppSpace.md),
+                        _row('Total', _rs(salesTotal)),
+                      ],
+                    ]),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 

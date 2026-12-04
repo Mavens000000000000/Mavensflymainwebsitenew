@@ -153,9 +153,30 @@ class _AdminInvoicesSectionState
         final outstanding = invoices
             .where((d) => d.status != 'cancelled')
             .fold(0, (s, d) => s + (d.balancePkr > 0 ? d.balancePkr : 0));
+        // Collected = every receipt, plus the paid amount recorded
+        // on invoices that have NO receipt document. The mark-paid
+        // flow writes both (a receipt AND invoice.paidPkr), so
+        // summing both blindly would double-count; but an invoice
+        // paid through the editor's paid field carries paidPkr with
+        // no receipt — and "Collected PKR 0" beside a PAID invoice
+        // is how the headline lies. Receipts link back to their
+        // invoice via relatedNumber (and by the INV→RCP number
+        // shape, for any receipt missing the link).
+        final receiptedNumbers = <String>{
+          for (final d in all)
+            if (d.kind == 'receipt') ...[
+              if ((d.relatedNumber ?? '').isNotEmpty) d.relatedNumber!,
+              d.number.replaceFirst('RCP', 'INV'),
+            ],
+        };
         final collectedTotal = all
-            .where((d) => d.kind == 'receipt')
-            .fold(0, (s, d) => s + d.totalPkr);
+                .where((d) => d.kind == 'receipt')
+                .fold(0, (s, d) => s + d.totalPkr) +
+            invoices
+                .where((d) =>
+                    d.status != 'cancelled' &&
+                    !receiptedNumbers.contains(d.number))
+                .fold(0, (s, d) => s + d.paidPkr);
         // Virtualized: the header is item 0 and each document tile is
         // built only when scrolled into view. The old
         // SingleChildScrollView built EVERY tile eagerly — hundreds of
@@ -207,8 +228,7 @@ class _AdminInvoicesSectionState
                   children: [
                     _slimStat('Outstanding', formatPkr(outstanding),
                         color: cc.error),
-                    _slimStat(
-                        'Collected (receipts)', formatPkr(collectedTotal),
+                    _slimStat('Collected', formatPkr(collectedTotal),
                         color: cc.success),
                     _slimStat('Invoices', '${invoices.length}',
                         caption: all.length >= 250
@@ -283,7 +303,12 @@ class _AdminInvoicesSectionState
                   rows: docs,
                   rowId: (d) => d.id,
                   columns: invoiceColumns(),
-                  searchHint: 'Number, customer, phone…',
+                  // One search box: the ToolbarSearch above already
+                  // filters this list (number, customer, agency,
+                  // phone). The table's own would stack a second
+                  // near-identical box filtering an already-filtered
+                  // list.
+                  showSearch: false,
                   initialSortId: 'date',
                   initialAscending: false,
                   stickyHeader: true,
@@ -528,6 +553,16 @@ List<AppColumn<InvoiceDoc>> invoiceColumns() => [
         numeric: true,
         text: (d) => '${d.totalPkr}',
         sortKey: (d) => d.totalPkr,
+        // rs(): the console's one money shape. The raw text stays
+        // for search/sort/export; only the rendered cell formats.
+        cell: (context, d) => Text(
+          rs(d.totalPkr),
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: AppType.bodyDense(color: cc.textPrimary).copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
       ),
       AppColumn(
         id: 'paid',
@@ -537,6 +572,14 @@ List<AppColumn<InvoiceDoc>> invoiceColumns() => [
         numeric: true,
         text: (d) => '${d.paidPkr}',
         sortKey: (d) => d.paidPkr,
+        cell: (context, d) => Text(
+          rs(d.paidPkr),
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: AppType.bodyDense(color: cc.textPrimary).copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
       ),
       AppColumn(
         id: 'outstanding',
@@ -547,6 +590,14 @@ List<AppColumn<InvoiceDoc>> invoiceColumns() => [
         // screens come to disagree about what somebody owes.
         text: (d) => '${d.balancePkr}',
         sortKey: (d) => d.balancePkr,
+        cell: (context, d) => Text(
+          rs(d.balancePkr),
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: AppType.bodyDense(color: cc.textPrimary).copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
       ),
       AppColumn(
         id: 'status',

@@ -23,6 +23,7 @@ import '../quotation/admin_quotation_bookings.dart';
 import '../quotation/admin_quotation_list.dart';
 import '../quotation/admin_quotation_masters.dart';
 import '../quotation/quotation_adapter.dart';
+import 'console_components.dart';
 
 /// The full quotation module: list + bookings/vouchers + masters tabs.
 /// One widget so the chrome agent has a single entry point.
@@ -33,7 +34,12 @@ import '../quotation/quotation_adapter.dart';
 /// without a second copy of the module. It is honoured when the
 /// module mounts; callers that switch between two module entries
 /// give each a distinct [Key] so the tab actually changes.
-class AdminQuotationModule extends StatelessWidget {
+///
+/// The tab strip is a contained segmented control (ConsoleTabBar)
+/// handed down into each screen's header row, not a full-width text
+/// strip floating above the page. Counts ride along once a screen
+/// has loaded its rows — the module never fetches for them.
+class AdminQuotationModule extends StatefulWidget {
   AdminQuotationModule({
     required this.viewer,
     QuotationAdapter? adapter,
@@ -44,38 +50,74 @@ class AdminQuotationModule extends StatelessWidget {
   final StaffMember viewer;
   final QuotationAdapter adapter;
 
-  /// 0 = QUOTATIONS, 1 = BOOKINGS & VOUCHERS, 2 = MASTERS.
+  /// 0 = Quotations, 1 = Bookings & vouchers, 2 = Masters.
   final int initialTab;
 
   @override
+  State<AdminQuotationModule> createState() => _AdminQuotationModuleState();
+}
+
+class _AdminQuotationModuleState extends State<AdminQuotationModule>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabs;
+
+  /// Reported by the tabs after their own loads; null hides the count.
+  int? _quotationCount;
+  int? _bookingCount;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabs = TabController(
+        length: 3, vsync: this, initialIndex: widget.initialTab);
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  void _setQuotationCount(int n) {
+    if (mounted && _quotationCount != n) {
+      setState(() => _quotationCount = n);
+    }
+  }
+
+  void _setBookingCount(int n) {
+    if (mounted && _bookingCount != n) {
+      setState(() => _bookingCount = n);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 3,
-      initialIndex: initialTab,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TabBar(
-            labelColor: cc.ink800,
-            unselectedLabelColor: cc.textSecondary,
-            indicatorColor: cc.ink500,
-            tabs: const [
-              Tab(text: 'QUOTATIONS'),
-              Tab(text: 'BOOKINGS & VOUCHERS'),
-              Tab(text: 'MASTERS'),
-            ],
-          ),
-          Expanded(
-            child: TabBarView(
-              children: [
-                AdminQuotationList(viewer: viewer, adapter: adapter),
-                AdminQuotationBookings(viewer: viewer, adapter: adapter),
-                AdminQuotationMasters(viewer: viewer, adapter: adapter),
-              ],
-            ),
-          ),
-        ],
-      ),
+    final control = ConsoleTabBar(
+      controller: _tabs,
+      tabs: const ['Quotations', 'Bookings & vouchers', 'Masters'],
+      counts: [_quotationCount, _bookingCount, null],
+    );
+    return TabBarView(
+      controller: _tabs,
+      children: [
+        AdminQuotationList(
+          viewer: widget.viewer,
+          adapter: widget.adapter,
+          tabControl: control,
+          onRowsLoaded: _setQuotationCount,
+        ),
+        AdminQuotationBookings(
+          viewer: widget.viewer,
+          adapter: widget.adapter,
+          tabControl: control,
+          onBookingsLoaded: _setBookingCount,
+        ),
+        AdminQuotationMasters(
+          viewer: widget.viewer,
+          adapter: widget.adapter,
+          tabControl: control,
+        ),
+      ],
     );
   }
 }

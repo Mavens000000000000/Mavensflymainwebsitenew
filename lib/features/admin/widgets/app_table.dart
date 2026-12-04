@@ -200,6 +200,7 @@ class AppTable<T> extends StatefulWidget {
     this.actionsWidth = 76,
     this.bulkActions = const [],
     this.searchHint = 'Search',
+    this.showSearch = true,
     this.initialSortId,
     this.initialAscending = true,
     this.pageSize = 50,
@@ -244,6 +245,13 @@ class AppTable<T> extends StatefulWidget {
   final List<AppBulkAction<T>> bulkActions;
 
   final String searchHint;
+
+  /// Screens that already filter above the table (their own search
+  /// field driving the row list) pass false, so the operator is not
+  /// offered two near-identical search boxes stacked on one screen —
+  /// the table's own search would then filter an already-filtered
+  /// list and read as broken. The row-count text stays either way.
+  final bool showSearch;
   final String? initialSortId;
   final bool initialAscending;
   final int pageSize;
@@ -535,6 +543,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
       runSpacing: AppSpace.sm,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        if (widget.showSearch)
         SizedBox(
           width: 260,
           height: _control,

@@ -8,9 +8,11 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../../core/design/console_palette.dart';
+import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../data/models/cms_models.dart';
 import '../widgets/admin_ui.dart';
+import '../widgets/console_components.dart';
 import 'admin_quotation_models.dart';
 import 'quotation_adapter.dart';
 
@@ -22,11 +24,15 @@ class AdminQuotationMasters extends StatefulWidget {
   AdminQuotationMasters({
     required this.viewer,
     QuotationAdapter? adapter,
+    this.tabControl,
     super.key,
   }) : adapter = adapter ?? LiveQuotationAdapter();
 
   final StaffMember viewer;
   final QuotationAdapter adapter;
+
+  /// The module tab bar, rendered in this screen's header row.
+  final Widget? tabControl;
 
   @override
   State<AdminQuotationMasters> createState() => _AdminQuotationMastersState();
@@ -88,12 +94,22 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
   @override
   Widget build(BuildContext context) {
     if (!_isAdmin) {
-      return const EmptyState(
-        icon: Icons.lock_outline,
-        title: 'Masters are admin-only',
-        message:
-            'Rate masters live in the ADMIN workbook. Your workspace '
-            'carries a read-only copy, refreshed automatically on sync.',
+      // The module tab bar still renders here — without it a staff
+      // user who lands on this tab has no way back to Quotations.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.tabControl != null) widget.tabControl!,
+          const Expanded(
+            child: EmptyState(
+              icon: Icons.lock_outline,
+              title: 'Masters are admin-only',
+              message:
+                  'Rate masters live in the ADMIN workbook. Your workspace '
+                  'carries a read-only copy, refreshed automatically on sync.',
+            ),
+          ),
+        ],
       );
     }
     return DefaultTabController(
@@ -104,6 +120,7 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
           SectionToolbar(
             title: 'Rate masters',
             subtitle: 'Single source of truth — edited in the ADMIN workbook',
+            control: widget.tabControl,
           ),
           Container(
             margin: const EdgeInsets.only(bottom: 12),
@@ -140,20 +157,17 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
                 style: AppType.bodySmall(color: cc.ink700),
               ),
             ),
-          TabBar(
-            isScrollable: true,
-            labelColor: cc.ink800,
-            unselectedLabelColor: cc.textSecondary,
-            indicatorColor: cc.ink500,
+          ConsoleTabBar(
             tabs: const [
-              Tab(text: 'HOTEL'),
-              Tab(text: 'VISA'),
-              Tab(text: 'TRANSPORT + ZIYARAT'),
-              Tab(text: 'SERVICE CATALOG'),
-              Tab(text: 'QUOTATION TYPES'),
-              Tab(text: 'RATE CHANGE LOG'),
+              'Hotel',
+              'Visa',
+              'Transport + Ziyarat',
+              'Service catalog',
+              'Quotation types',
+              'Rate change log',
             ],
           ),
+          const SizedBox(height: AppSpace.sm),
           Expanded(
             child: TabBarView(
               children: [

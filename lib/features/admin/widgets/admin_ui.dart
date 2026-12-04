@@ -349,12 +349,19 @@ class SectionToolbar extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.count,
+    this.control,
     this.actions = const [],
   });
 
   final String title;
   final String? subtitle;
   final int? count;
+
+  /// An optional navigation control (the module tab bar) rendered in
+  /// the header row between the title and the actions, so module
+  /// switching sits with the page header instead of floating in its
+  /// own strip above it. Stacks under the title on narrow widths.
+  final Widget? control;
   final List<Widget> actions;
 
   @override
@@ -408,6 +415,10 @@ class SectionToolbar extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             titleBlock,
+            if (control != null) ...[
+              const SizedBox(height: AppSpace.sm),
+              control!,
+            ],
             if (actions.isNotEmpty) ...[
               const SizedBox(height: AppSpace.sm),
               actionsWrap,
@@ -419,6 +430,10 @@ class SectionToolbar extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: titleBlock),
+          if (control != null) ...[
+            control!,
+            const SizedBox(width: AppSpace.sm),
+          ],
           Flexible(child: actionsWrap),
         ],
       );

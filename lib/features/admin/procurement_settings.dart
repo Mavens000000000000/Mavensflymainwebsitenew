@@ -35,6 +35,7 @@ import '../../core/design/typography.dart';
 import '../../data/sheets/sheets_sync.dart';
 import 'vendor_pipeline_dialogs.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 /// One settings group: what it owns, and what it cannot answer.
 class _Group {
@@ -192,9 +193,9 @@ Future<void> showProcurementSettings(
         child: DefaultTabController(
           length: 2,
           child: Column(children: [
-            const TabBar(tabs: [
-              Tab(text: 'Where things live'),
-              Tab(text: 'What the words mean'),
+            const ConsoleTabBar(tabs: [
+              'Where things live',
+              'What the words mean',
             ]),
             Expanded(
               child: TabBarView(children: [

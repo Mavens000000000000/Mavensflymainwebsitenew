@@ -2267,6 +2267,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 r.number.toLowerCase().contains(_search) ||
                 r.customerName.toLowerCase().contains(_search) ||
                 r.hotelName.toLowerCase().contains(_search) ||
+                r.phone.contains(_search) ||
                 r.city.toLowerCase().contains(_search)))
           r
     ];
@@ -2455,7 +2456,55 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             // time a write fails halfway, and a dashboard that is quietly
             // wrong is worse than one that is missing — it gets trusted.
             Builder(builder: (context) {
-              final m = ref.watch(deskMetricsProvider);
+              // The band follows the desk chips above it. It once
+              // read the global metrics whatever desk was picked, so
+              // "Hotels" showed all-desks numbers over a hotels-only
+              // table — two different truths on one screen. With a
+              // desk selected, the same deskMetrics computation runs
+              // over that desk's requests (and their quotes, linked
+              // by request number); "all" keeps the shared provider.
+              final deskRequests = _service == 'all'
+                  ? requests
+                  : [
+                      for (final r in requests)
+                        if (_service == 'campaign'
+                            ? r.campaignId.isNotEmpty
+                            : r.service == _service)
+                          r
+                    ];
+              final deskNumbers = {
+                for (final r in deskRequests) r.number
+              };
+              final m = _service == 'all'
+                  ? ref.watch(deskMetricsProvider)
+                  : deskMetrics(
+                      requests: deskRequests,
+                      quotes: [
+                        for (final q in quotes)
+                          if (deskNumbers.contains(q.requestNumber)) q
+                      ],
+                      rates: ref.watch(procurementFxProvider).value ??
+                          FxRates.empty,
+                    );
+              // Vendors serving the selected desk, by the same
+              // service-match rule the fan-out uses (legacy
+              // match-all included). All/campaign = every enabled
+              // vendor, as before.
+              final vendorCount = (_service == 'all' ||
+                      _service == 'campaign')
+                  ? vendors.where((v) => v.enabled).length
+                  : vendors.where((v) {
+                      if (!v.enabled) return false;
+                      if (v.servicesFieldPresent && v.services.isEmpty) {
+                        return false;
+                      }
+                      final list = v.services.isNotEmpty
+                          ? v.services
+                          : (v.service.isEmpty
+                              ? const <String>[]
+                              : [v.service]);
+                      return list.isEmpty || list.contains(_service);
+                    }).length;
               String pct(double? v) =>
                   v == null ? '—' : '${(v * 100).round()}%';
               // Four headline numbers in one band; everything else is a
@@ -2481,7 +2530,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                           runSpacing: AppSpace.md,
                           children: [
                             _bandNumber('Today',
-                                requests
+                                deskRequests
                                     .where((r) => isToday(r.createdAt))
                                     .length),
                             _bandNumber(
@@ -2515,8 +2564,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                               '${m.byStatus[RequestStatus.awaitingCustomer] ?? 0}'),
                           _inlineStat('Cancelled',
                               '${m.byStatus[RequestStatus.cancelled] ?? 0}'),
-                          _inlineStat('Vendors',
-                              '${vendors.where((v) => v.enabled).length}'),
+                          _inlineStat('Vendors', '$vendorCount'),
                           _inlineStat(
                               'Availability rate', pct(m.responseRate),
                               hint: 'Of the quotes that came back, how many '
@@ -2538,16 +2586,8 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                   ]);
             }),
             const SizedBox(height: AppSpace.xl),
-            TabBar(
-              isScrollable: true,
-              labelColor: cc.ink900,
-              indicatorColor: cc.gold500,
-              tabs: [
-                Tab(text: 'REQUESTS'),
-                Tab(text: 'VENDORS'),
-                Tab(text: 'DELIVERY'),
-                Tab(text: 'HOTELS'),
-              ],
+            const ConsoleTabBar(
+              tabs: ['Requests', 'Vendors', 'Delivery', 'Hotels'],
             ),
             const SizedBox(height: AppSpace.md),
             Expanded(
@@ -2639,8 +2679,12 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                             rows: visible,
                             rowId: (r) => r.id,
                             columns: requestColumns(quotes),
-                            searchHint:
-                                'Request no, customer, phone, city…',
+                            // One search box: the screen's field above
+                            // already filters this list (number, name,
+                            // hotel, phone, city). The table's own
+                            // would stack a second near-identical box
+                            // filtering an already-filtered list.
+                            showSearch: false,
                             // No export button: this board already has
                             // Excel and PDF above, driven by
                             // _requestHeaders/_requestRow so the two
@@ -3004,7 +3048,9 @@ List<AppColumn<HotelRequest>> requestColumns(List<VendorQuote> quotes) {
     AppColumn(
       id: 'status',
       label: 'Status',
-      width: 118,
+      // Wide enough for the longest pill ("SENT TO VENDORS") on one
+      // line; at 118 it wrapped to two and clipped the row menu.
+      width: 152,
       text: (r) => r.status.label,
       cell: (context, r) => _statusPill(r.status),
     ),
@@ -3104,6 +3150,8 @@ Widget _deskPill(String label, Color color) => Container(
         border: Border.all(color: color.withValues(alpha: 0.5)),
       ),
       child: Text(label,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
           style: AppType.eyebrow(color: color).copyWith(fontSize: 9.5)),
     );
 
@@ -4027,6 +4075,8 @@ Widget _statusPill(RequestStatus s) {
     decoration: BoxDecoration(
         color: bg, borderRadius: BorderRadius.circular(AppRadius.pill)),
     child: Text(s.label.toUpperCase(),
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
         style: AppType.eyebrow(color: fg)
             .copyWith(fontSize: 8.5, letterSpacing: 1.1)),
   );

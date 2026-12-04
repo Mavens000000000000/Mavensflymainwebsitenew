@@ -4987,6 +4987,8 @@ class _StepRail extends StatelessWidget {
                 title: steps[i].title,
                 state: _stateAt(i),
                 current: i == current,
+                done: i < current &&
+                    _stateAt(i).validity == QuotationStepValidity.valid,
                 onTap: () => onTap(i),
               ),
             ],
@@ -5018,13 +5020,21 @@ class _StepRail extends StatelessWidget {
                 Padding(
                   // _RailStep pads 8px then centres a 30px marker:
                   // the connector sits on that centre line (23px).
+                  // The Align is load-bearing: this Column stretches
+                  // its children, and a tight width overrides the
+                  // connector's width:2 — the "grey bars" under
+                  // every step were this 2px line stretched to the
+                  // full rail width.
                   padding: const EdgeInsets.only(left: 22),
-                  child: Container(
-                    width: 2,
-                    height: 18,
-                    decoration: BoxDecoration(
-                      color: i <= current ? cc.ink500 : cc.line,
-                      borderRadius: BorderRadius.circular(1),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      width: 2,
+                      height: 18,
+                      decoration: BoxDecoration(
+                        color: i <= current ? cc.ink500 : cc.line,
+                        borderRadius: BorderRadius.circular(1),
+                      ),
                     ),
                   ),
                 ),
@@ -5033,6 +5043,8 @@ class _StepRail extends StatelessWidget {
                 title: steps[i].title,
                 state: _stateAt(i),
                 current: i == current,
+                done: i < current &&
+                    _stateAt(i).validity == QuotationStepValidity.valid,
                 onTap: () => onTap(i),
                 vertical: true,
               ),
@@ -5051,6 +5063,7 @@ class _RailStep extends StatelessWidget {
     required this.state,
     required this.current,
     required this.onTap,
+    this.done = false,
     this.vertical = false,
   });
 
@@ -5060,13 +5073,20 @@ class _RailStep extends StatelessWidget {
   final bool current;
   final VoidCallback onTap;
 
+  /// Completed: valid AND behind the current step. The marker rule
+  /// is deliberate — tick = completed, number = current or upcoming.
+  /// A future step that happens to be valid (an edit that pre-fills
+  /// it) still shows its number, muted; validity detail lives in
+  /// the warning border/reason and the readiness panel, not in a
+  /// premature tick.
+  final bool done;
+
   /// In the vertical rail the label takes the remaining width (so
   /// it wraps instead of overflowing) and the tap target is taller.
   final bool vertical;
 
   @override
   Widget build(BuildContext context) {
-    final valid = state.validity == QuotationStepValidity.valid;
     final incomplete = state.validity == QuotationStepValidity.incomplete;
     final label = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -5077,14 +5097,14 @@ class _RailStep extends StatelessWidget {
           style: AppType.bodySmall(
             color: current
                 ? cc.ink800
-                : valid
+                : done
                     ? cc.textPrimary
                     : cc.textTertiary,
           ).copyWith(
             fontSize: 12.5,
             fontWeight: current
                 ? FontWeight.w700
-                : valid
+                : done
                     ? FontWeight.w600
                     : FontWeight.w500,
           ),
@@ -5119,7 +5139,7 @@ class _RailStep extends StatelessWidget {
                 // measures 4.32:1, under AA for the number.
                 color: current
                     ? cc.gold600
-                    : valid
+                    : done
                         ? cc.success
                         : cc.mist,
                 border: (!current && incomplete)
@@ -5127,7 +5147,7 @@ class _RailStep extends StatelessWidget {
                     : null,
               ),
               alignment: Alignment.center,
-              child: (!current && valid)
+              child: done
                   ? const Icon(Icons.check, size: 16, color: Colors.white)
                   : Text(
                       '${index + 1}',

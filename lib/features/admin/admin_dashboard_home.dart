@@ -97,8 +97,13 @@ class AdminDashboardHome extends ConsumerWidget {
             .where((l) =>
                 l.assignedTo.isEmpty && l.status == LeadStatus.fresh)
             .length;
-        final inquiryCount =
-            scoped.where((l) => l.kind == LeadKind.inquiry).length;
+        // The pipeline's first stage is every lead in scope — the
+        // same number the band calls "Total enquiries". It once
+        // counted only kind==inquiry (250) while the band counted
+        // all leads (252, incl. 2 kind==booking), so the funnel's
+        // mouth disagreed with the headline above it. The stages
+        // after this one count by status across all leads, so the
+        // first stage must too.
         final bookingCount =
             scoped.where((l) => l.kind == LeadKind.booking).length;
         // The accounts gate, named once: the Accounts Pulse strip and
@@ -283,7 +288,7 @@ class AdminDashboardHome extends ConsumerWidget {
                           child: _PipelineStrip(stages: [
                             (
                               label: 'Enquiries',
-                              value: inquiryCount,
+                              value: scoped.length,
                               color: cc.gold700
                             ),
                             (

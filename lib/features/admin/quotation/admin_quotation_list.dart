@@ -7,6 +7,8 @@
 /// (see `admin_quotation_button.dart`); visibility inside is what differs.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:url_launcher/url_launcher.dart';
@@ -82,6 +84,8 @@ class AdminQuotationList extends StatefulWidget {
     required this.viewer,
     QuotationAdapter? adapter,
     this.draftStore,
+    this.tabControl,
+    this.onRowsLoaded,
     super.key,
   }) : adapter = adapter ?? LiveQuotationAdapter();
 
@@ -91,6 +95,13 @@ class AdminQuotationList extends StatefulWidget {
   /// Autosave store (Phase 2, item 9) — feeds the continue-card and
   /// is handed to the builder. Injectable for tests.
   final QuotationDraftStore? draftStore;
+
+  /// The module tab bar, rendered in this screen's header row.
+  final Widget? tabControl;
+
+  /// Reports the scoped row count after each load, for the module
+  /// tab bar's count. Display only — never a fetch trigger.
+  final ValueChanged<int>? onRowsLoaded;
 
   @override
   State<AdminQuotationList> createState() => _AdminQuotationListState();
@@ -102,6 +113,12 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   QuotationClientType? _clientFilter;
 
   bool _loading = true;
+
+  /// Elapsed seconds on the current first load, ticked once a second
+  /// so the loading state says what is happening and for how long —
+  /// a bare skeleton for a minute reads as a hang, not a load.
+  int _loadElapsed = 0;
+  Timer? _loadTimer;
 
   /// Background refresh in flight (Phase 2, item 7): rows stay on
   /// screen while fresh ones load — no blank-out on return.
@@ -149,19 +166,27 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         _refreshing = true;
       } else {
         _loading = true;
+        _loadElapsed = 0;
+        _loadTimer?.cancel();
+        _loadTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+          if (mounted) setState(() => _loadElapsed++);
+        });
       }
       _error = null;
     });
     try {
       final rows = await widget.adapter.listQuotations();
       if (!mounted) return;
+      _loadTimer?.cancel();
       setState(() {
         _loading = false;
         _refreshing = false;
         _rows = rows;
       });
+      widget.onRowsLoaded?.call(_scoped.length);
     } on QuotationAdapterException catch (e) {
       if (!mounted) return;
+      _loadTimer?.cancel();
       setState(() {
         _loading = false;
         _refreshing = false;
@@ -170,6 +195,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
       });
     } catch (_) {
       if (!mounted) return;
+      _loadTimer?.cancel();
       setState(() {
         _loading = false;
         _refreshing = false;
@@ -180,6 +206,12 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         }
       });
     }
+  }
+
+  @override
+  void dispose() {
+    _loadTimer?.cancel();
+    super.dispose();
   }
 
   /// Rows in this viewer's scope (staff rule), before table filters —
@@ -268,6 +300,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
           ? ([..._rows]..[i] = row)
           : [row, ..._rows];
     });
+    widget.onRowsLoaded?.call(_scoped.length);
   }
 
   Future<void> _pushBuilder(Widget builder) async {
@@ -431,6 +464,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
           subtitle: _isAdmin
               ? 'All quotations — ADMIN view'
               : 'Your quotations — STAFF view',
+          control: widget.tabControl,
           actions: [
             // Status is the SegmentedFilter row under the KPI strip
             // (redesign B4, spec §4.2) — Type and Client stay selects.
@@ -475,7 +509,42 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         // (layout restructure §2.2): reference text must not consume
         // prime space above the rows on every visit.
         if (_loading)
-          const Expanded(child: ConsoleTableSkeleton())
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding:
+                      const EdgeInsets.only(bottom: AppSpace.smd),
+                  child: Row(
+                    children: [
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child:
+                            CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      const SizedBox(width: AppSpace.sm),
+                      Expanded(
+                        child: Text(
+                          _loadElapsed < 8
+                              ? 'Loading quotations — fetching the '
+                                  'full list… ${_loadElapsed}s'
+                              : 'Still loading quotations — the '
+                                  'full list is large and can take '
+                                  'a while on a slow connection… '
+                                  '${_loadElapsed}s',
+                          style: AppType.bodySmall(
+                              color: cc.textSecondary),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Expanded(child: ConsoleTableSkeleton()),
+              ],
+            ),
+          )
         else if (_error != null)
           Expanded(
             child: EmptyState(
@@ -530,6 +599,12 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   label: 'Quotation No',
                   text: (r) => r.number,
                   sortKey: (r) => r.number,
+                  // Fixed, wide enough for the full number
+                  // (MFLY-UMR-2026-0358) — a flex share truncated
+                  // every row to "MFLY-UMR-2026-0…". Below the
+                  // table's minimum width the table scrolls
+                  // sideways instead of crushing this column.
+                  width: 172,
                 ),
                 AppColumn<QuotationRow>(
                   id: 'date',
@@ -549,6 +624,9 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   id: 'type',
                   label: 'Type',
                   text: (r) => r.type.label,
+                  // Fixed so "Umrah Full Package" keeps its full
+                  // width when the number/money columns take theirs.
+                  width: 148,
                 ),
                 AppColumn<QuotationRow>(
                   id: 'client',
@@ -561,6 +639,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   text: (r) => '${r.totalPax}',
                   numeric: true,
                   sortKey: (r) => r.totalPax,
+                  width: 52,
                 ),
                 AppColumn<QuotationRow>(
                   id: 'net',
@@ -568,10 +647,16 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   text: (r) => r.netTotalPkr.toStringAsFixed(0),
                   numeric: true,
                   sortKey: (r) => r.netTotalPkr,
+                  // Fixed width + no-wrap: "Rs 120,813,000" on one
+                  // line, tabular numerals so the column reads as a
+                  // column of figures, not a wrap puzzle.
+                  width: 152,
                   cell: (ctx, r) => Text(
                     // `rs`: the console's one money shape (Rs 45,000),
                     // not the ad-hoc "PKR 45000" that was here.
                     rs(r.netTotalPkr.toInt()),
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
                     style: AppType.body(color: cc.textPrimary).copyWith(
                       fontWeight: FontWeight.w700,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -635,8 +720,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   child: Text(
                     'Numbers are issued by the web app on save '
                     '(MFLY-<TYPE>-<YEAR>-<NNNN>) — this screen never '
-                    'invents one. Older quotations live in the Sheets '
-                    'system until the full-history list lands.',
+                    'invents one. Every quotation lives in this '
+                    'system; the full history is on this list.',
                     style: AppType.bodySmall(color: cc.ink700),
                   ),
                 ),
@@ -707,13 +792,14 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   Widget _kpiStrip() {
     final scoped = _scoped;
     int count(bool Function(QuotationRow) f) => scoped.where(f).length;
+    // Single-status predicates, identical to the segmented filter
+    // below: the strip once counted the confirmed FAMILY (confirmed
+    // + partially/fully paid + paid-closed) and sent+follow-up, so
+    // "CONFIRMED 42" sat above a "Confirmed 41" chip and follow-ups
+    // were counted twice. One predicate per status, everywhere.
     final drafts = count((r) => r.status == QuotationStatus.draft);
-    final sent = count(
-      (r) =>
-          r.status == QuotationStatus.sent ||
-          r.status == QuotationStatus.followUp,
-    );
-    final confirmed = count((r) => r.status.isConfirmedFamily);
+    final sent = count((r) => r.status == QuotationStatus.sent);
+    final confirmed = count((r) => r.status == QuotationStatus.confirmed);
     final followUp = count((r) => r.status == QuotationStatus.followUp);
 
     Widget stat(String label, int value,

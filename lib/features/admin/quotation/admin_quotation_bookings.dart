@@ -106,11 +106,20 @@ class AdminQuotationBookings extends StatefulWidget {
   AdminQuotationBookings({
     required this.viewer,
     QuotationAdapter? adapter,
+    this.tabControl,
+    this.onBookingsLoaded,
     super.key,
   }) : adapter = adapter ?? LiveQuotationAdapter();
 
   final StaffMember viewer;
   final QuotationAdapter adapter;
+
+  /// The module tab bar, rendered in this screen's header row.
+  final Widget? tabControl;
+
+  /// Reports the bookings count after load, for the module tab
+  /// bar's count. Display only — never a fetch trigger.
+  final ValueChanged<int>? onBookingsLoaded;
 
   @override
   State<AdminQuotationBookings> createState() => _AdminQuotationBookingsState();
@@ -154,17 +163,14 @@ class _AdminQuotationBookingsState extends State<AdminQuotationBookings>
         SectionToolbar(
           title: 'Bookings & vouchers',
           subtitle: 'Confirmed work — money-free by design',
+          control: widget.tabControl,
         ),
-        TabBar(
+        const SizedBox(height: AppSpace.sm),
+        ConsoleTabBar(
           controller: _tabs,
-          labelColor: cc.ink800,
-          unselectedLabelColor: cc.textSecondary,
-          indicatorColor: cc.ink500,
-          tabs: const [
-            Tab(text: 'CONFIRMED BOOKINGS'),
-            Tab(text: 'VOUCHERS'),
-          ],
+          tabs: const ['Confirmed bookings', 'Vouchers'],
         ),
+        const SizedBox(height: AppSpace.sm),
         Expanded(
           child: TabBarView(
             controller: _tabs,
@@ -172,6 +178,7 @@ class _AdminQuotationBookingsState extends State<AdminQuotationBookings>
               _BookingsTab(
                 viewer: widget.viewer,
                 adapter: widget.adapter,
+                onCountLoaded: widget.onBookingsLoaded,
                 onIssueVoucher: (no) {
                   _voucherPrefill.value = no;
                   _tabs.animateTo(1);
@@ -197,11 +204,15 @@ class _BookingsTab extends StatefulWidget {
     required this.viewer,
     required this.adapter,
     required this.onIssueVoucher,
+    this.onCountLoaded,
   });
 
   final StaffMember viewer;
   final QuotationAdapter adapter;
   final void Function(String quotationNo) onIssueVoucher;
+
+  /// Reports the loaded bookings count upward (module tab badge).
+  final ValueChanged<int>? onCountLoaded;
 
   @override
   State<_BookingsTab> createState() => _BookingsTabState();
@@ -227,6 +238,10 @@ class _BookingsTabState extends State<_BookingsTab> {
         DateTime.now().difference(at) < const Duration(seconds: 60)) {
       _rows = _cache!;
       _loading = false;
+      // Post-frame: reporting upward during initState would setState
+      // an ancestor mid-build.
+      WidgetsBinding.instance.addPostFrameCallback(
+          (_) => widget.onCountLoaded?.call(_rows.length));
     } else {
       _load();
     }
@@ -246,6 +261,7 @@ class _BookingsTabState extends State<_BookingsTab> {
         _loading = false;
         _rows = rows;
       });
+      widget.onCountLoaded?.call(rows.length);
     } on QuotationAdapterException catch (e) {
       if (!mounted) return;
       setState(() {
