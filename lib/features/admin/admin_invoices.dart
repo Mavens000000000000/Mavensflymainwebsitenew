@@ -228,7 +228,7 @@ class _AdminInvoicesSectionState
                   children: [
                     _slimStat('Outstanding', formatPkr(outstanding),
                         color: cc.error),
-                    _slimStat('Collected', formatPkr(collectedTotal),
+                    _slimStat('Collected', formatPkr(collectedTotal.toInt()),
                         color: cc.success),
                     _slimStat('Invoices', '${invoices.length}',
                         caption: all.length >= 250
