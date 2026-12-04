@@ -87,7 +87,7 @@ if (seenWasm === 0) {
 //   - CONSOLE_PART_BASE is LOWERED to the measured size after each trim,
 //     in the same commit, and never raised.
 //   - CONSOLE_PART_ALLOWANCE is 0 except as recorded next to the
-//     constant (S1: 1,120 B, PLAN-corrections B-S1-1 and B-S1-9). Only
+//     constant (S1: 1,145 B, PLAN-corrections B-S1-1 and B-S1-9). Only
 //     batches 0.3 and 0.4 (the shared building blocks) may set it above
 //     0, to at most 20,000 B, with a written reason next to it; the lead
 //     let safety batch S1 use part of the owner's written allowance
@@ -129,12 +129,12 @@ const CONSOLE_PART_BASE_TOOLCHAIN = 'Flutter 3.50.1 / Dart 3.14.0 (stable), loca
 // 4 Dec 2026, batch S1 review fixes (no leaving while a save runs, notices
 // capped at a third of the builder's height, toast above the action bar,
 // console dark theme for the leave dialog and the new buttons, full voucher
-// number in the booking-row tooltip): +271 B measured (part 395,638 B
+// number in the booking-row tooltip): +296 B measured (part 395,663 B
 // brotli, same toolchain). PLAN-corrections B-S1-9.
-// Total 1,120 B of the owner's written allowance (D2-Q3 (a), at most
+// Total 1,145 B of the owner's written allowance (D2-Q3 (a), at most
 // 20,000 B across all batches), used early with the lead's leave; paid back
 // by the end of the last screen batch.
-const CONSOLE_PART_ALLOWANCE = 1120;
+const CONSOLE_PART_ALLOWANCE = 1145;
 const CONSOLE_PART_MAX_ALLOWANCE = 20000;
 const CONSOLE_PART_LIMIT = CONSOLE_PART_BASE + CONSOLE_PART_ALLOWANCE;
 const CONSOLE_MARKERS = ['Procurement Desk', 'Chart of Accounts', 'Booking CRM'];

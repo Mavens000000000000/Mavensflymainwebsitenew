@@ -1173,8 +1173,8 @@ void main() {
   for (final size in const [Size(390, 640), Size(390, 844), Size(844, 390)]) {
     testWidgets(
         'T21 at ${size.width.toInt()}x${size.height.toInt()}: the stored-'
-        'draft offer and a same-number retry together leave the step two '
-        'thirds of the height; the retry stays reachable', (tester) async {
+        'draft offer and a same-number retry together leave the step 200 px '
+        '(two thirds of a short region); the retry stays reachable', (tester) async {
       final store = storedOld({});
       final fake = _Fake(saveMode: SaveMode.upsertFailedThenSuccess);
       final ready = _draft(customer: 'New Customer');
@@ -1199,9 +1199,10 @@ void main() {
       expect(retry, findsOneWidget);
       final step = stepArea(tester, probe);
       final notices = stepArea(tester, find.text('Restore draft'));
-      // The notices take at most a third of the region between the step
-      // rail and the action bar; the step keeps the rest.
-      expect(notices, lessThanOrEqualTo((step + notices) / 3 + 0.5),
+      // The step keeps 200 px of the region between the step rail and
+      // the action bar (two thirds of a region under 300 px).
+      final region = step + notices;
+      expect(step, greaterThanOrEqualTo(math.min(200, region * 2 / 3) - 0.5),
           reason: 'notices $notices, step $step');
       if (size.height >= 640) expect(step, greaterThanOrEqualTo(200));
       await tester.ensureVisible(retry);

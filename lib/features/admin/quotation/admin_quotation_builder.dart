@@ -32,6 +32,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -652,10 +653,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   }
 
   /// The restore offer, the Sheets-record notice and the save result,
-  /// between the step rail and the step content. Together they never
-  /// take more than a third of the height between the rail and the
-  /// action bar: past that they scroll in their own box, so the step
-  /// keeps two thirds even on a short screen (batch S1). The offer and
+  /// between the step rail and the step content. They take the height
+  /// they need, but the step always keeps 200 px of the height between
+  /// the rail and the action bar (two thirds of it when that height is
+  /// under 300 px): past that they scroll in their own box (batch S1).
+  /// The offer and
   /// the result take the console's theme: a page pushed above the
   /// console has the application's light theme, which in the console's
   /// dark mode drew their buttons navy on navy (in light it is the same
@@ -668,7 +670,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     }
     final console = consoleTheme(cc, Theme.of(context));
     return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: height / 3),
+      constraints: BoxConstraints(maxHeight: math.max(height / 3, height - 200)),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
