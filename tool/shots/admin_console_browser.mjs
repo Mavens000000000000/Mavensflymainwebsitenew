@@ -1389,7 +1389,13 @@ async function main() {
           vendorMode = 'resize-fallback';
           await page.setViewportSize({ width: pass.w, height: pass.h });
           await page.waitForTimeout(2500);
-          await bringIntoView(page, hit);
+          // After the resize the dialog is back at its top. In 390 dark the
+          // taller text pushed the sheet panel below the fold and the
+          // "Re-share" button was not built yet (first before set, 4 Dec),
+          // so scroll the dialog to the panel's own field label.
+          await scrollUntil(page, ['Vendor Sheet ID'], { steps: 8, dy: 300 }).catch(() => null);
+          const seen = (await bringIntoView(page, 'Vendor Sheet ID')) || (await bringIntoView(page, hit));
+          if (!seen) throw new Error('vendor dialog at 390: the Sheet Gateway panel could not be brought into view');
         }
         return vendorMode === 'resize-fallback'
           ? { marker: hit, reached: 'resize-fallback', notes: ['resize-fallback'], caption: CAPTION_RESIZE }
