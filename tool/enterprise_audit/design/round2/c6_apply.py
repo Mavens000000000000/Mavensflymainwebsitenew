@@ -11,7 +11,10 @@ What it changes, and nothing else:
          600 KB" line waits until a file is too large, and the site's focus ring is drawn on it (M-078, M-009);
        - finger areas of at least 44 px for the top-bar phone number, breadcrumb links (zero weight, so a
          banner rule wins), the Umrah length row on /umrah-packages, service-card links and stand-alone
-         text links, at 900 px and narrower (M-080);
+         text links, at 900 px and narrower (M-080); with keyboard focus the top-bar links and the text links
+         take today's box again, so the focus ring stays round the words (nothing moves);
+       - the visa forms' duration list (#avTier) keeps today's 15 px: its labels end with the price, which
+         lost its last digit at 16 px on 360 to 412 px phones;
        - round rule B10: hover colours reset on touch screens, no grey tap flash where a press state exists;
        - a forward button that cannot be used yet is the same navy at 60% (white label 4.2:1) and the
          planner shows the step's own sentence in grey while it waits; two-line button labels break
@@ -103,8 +106,10 @@ button,.btn,input[type="file"]{-webkit-tap-highlight-color:transparent}
 .wstep .mf-submit-err+.sheet-result #gpSummaryText{order:2;margin-bottom:0}
 #gpWizard h2[tabindex="-1"]:focus{outline:none}
 @media (max-width:900px){
-  /* 16 px fields so iPhones do not zoom; !important because 15 px is also written on the fields */
-  input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),select,textarea{font-size:16px!important}
+  /* 16 px fields so iPhones do not zoom; !important because 15 px is also written on the fields.
+     Not the visa forms' duration list (#avTier): its labels end with the price, which at 16 px lost its last
+     digit on 360 to 412 px phones where 15 px shows it whole; it keeps today's 15 px */
+  input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),select:not(#avTier),textarea{font-size:16px!important}
   input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),textarea{line-height:26.25px!important}
   input::placeholder,textarea::placeholder{font-size:15px}
   input:placeholder-shown{text-overflow:ellipsis}
@@ -113,6 +118,11 @@ button,.btn,input[type="file"]{-webkit-tap-highlight-color:transparent}
   :where(.crumb) a{padding:14px 5px;margin:-14px -5px}
   .svc a.link{padding:8px 0;margin:-2px 0}
   main br+a:not([class]),.guide-row span>a:not([class]),.contact-rows a:not([class]),.office-grid a:not([class]),.tool-note a:not([class]),.fee-table td>a:not([class]),.fine:not([data-r2] .fine) a[href^="tel:"]:only-of-type,main p>a[href*="wa.me"]:not([class]):only-of-type{padding:13px 0}
+  /* with keyboard focus these links take today's box again, so the focus ring sits round the words and not
+     across the lines above and below or off the top of the screen; nothing moves (the padding of a link inside
+     a line, and the top bar's padding against its negative margin, take no room) */
+  .topbar .container>a:focus-visible{padding:4px 0;margin:0}
+  :is(main br+a:not([class]),.guide-row span>a:not([class]),.contact-rows a:not([class]),.office-grid a:not([class]),.tool-note a:not([class]),.fine:not([data-r2] .fine) a[href^="tel:"]:only-of-type,main p>a[href*="wa.me"]:not([class]):only-of-type):not(.pkg-note>a):focus-visible{padding-top:0;padding-bottom:0}
   /* the row of Umrah lengths only (links inside sentences are left alone) */
   .pkg-note:has(>a[data-goto][href$="-days-umrah"]){line-height:44px}
   .pkg-note:has(>a[data-goto][href$="-days-umrah"])>a{display:inline;padding:12px 0;white-space:nowrap}

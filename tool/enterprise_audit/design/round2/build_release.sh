@@ -35,8 +35,8 @@ git commit -q -m "Phone hint (f2): the four quick enquiry forms use the booking 
 On /flights, /hotels, /transport and /group-tickets the WhatsApp box hint and its
 error message now read '03xx xxxxxxx or +92 3xx xxxxxxx', as on the booking form.
 Only the words change; the number check (group-c.js) is untouched. One small style
-block in site.css (f2 markers): under 360 px the hint in these four boxes is 13 px so
-the whole wording fits. Applied with f2_apply.py (second run changes nothing).${TRAILER}"
+block in site.css (f2 markers): up to 370 px wide the hint in these four boxes is 13 px
+(smaller with the screen under 320 px) so the whole wording fits. Applied with f2_apply.py (second run changes nothing).${TRAILER}"
 
 LOG="$(python3 "$HERE/combine.py" "$WT" c1 c2 c3 c4 c5 c6 c7 s1)"
 echo "$LOG"

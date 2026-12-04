@@ -476,7 +476,7 @@ JS = r"""/* Round 2, C2: search, filter and sort on /umrah-packages.
   var groups=[$('c2Umrah'),$('c2Tours')];
   var items=[].slice.call(box.querySelectorAll('[data-c2]'));
   var qEl=$('c2Q'), sortEl=$('c2Sort'), countEl=$('c2Count'), emptyEl=$('c2Empty'), findEl=$('c2Find');
-  var statEl=$('c2Status'), clearEl=$('c2Clear'), sumEl=findEl.querySelector('summary'), vv=window.visualViewport;
+  var statEl=$('c2Status'), clearEl=$('c2Clear'), sumEl=findEl.querySelector('summary');
   var KEY='mfC2', DEF={q:'',price:'all',dur:'all',sort:'rec'}, st={q:'',price:'all',dur:'all',sort:'rec'}, last='';
   items.forEach(function(el,i){
     function t(c){ var n=el.querySelector(c); return n?n.textContent:''; }
@@ -550,17 +550,6 @@ JS = r"""/* Round 2, C2: search, filter and sort on /umrah-packages.
   clearEl.addEventListener('click',clear);
   $('c2EmptyClear').addEventListener('click',clear);
   findEl.addEventListener('toggle',status);
-  /* a phone keyboard covers the bottom of the screen: while the search box has focus the count line
-     rides just above the keyboard instead of above the bottom bar */
-  function lift(){
-    var k=0;
-    if(d.activeElement===qEl && vv.scale<1.02) k=window.innerHeight-vv.height-vv.offsetTop;
-    if(k>80) statEl.style.setProperty('--c2-kb',Math.round(k+8)+'px'); else statEl.style.removeProperty('--c2-kb');
-  }
-  if(vv){
-    vv.addEventListener('resize',lift); vv.addEventListener('scroll',lift);
-    qEl.addEventListener('focus',lift); qEl.addEventListener('blur',lift);
-  }
   last=items.map(function(el){ return el.getAttribute('data-c2')+','; }).join('');
   /* Back from a package page: put the visitor's choices back; the count line and "Clear all filters"
      say that a choice is active. A fresh visit always starts clear. */

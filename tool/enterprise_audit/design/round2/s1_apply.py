@@ -21,7 +21,8 @@ detail (4:4:4), because the crowd's small colours faded in a first version.
 
 A photograph stays a plain JPEG on every page where a script also draws or sets
 that same photograph (the package list on /umrah-packages, the booking card on
-the three booking pages, the pictures with an id): otherwise the page would fetch
+the three booking pages, which can show any package's photograph once the visitor
+picks another package, the pictures with an id): otherwise the page would fetch
 it twice, once in each format, or redraw cards with a file it had not loaded.
 The two logo files get a lossless WebP copy: every pixel identical, smaller.
 
@@ -90,7 +91,9 @@ def keep_jpeg(path, root, html, pkg):
         page = os.path.basename(os.path.dirname(path))
         if page not in pkg:
             sys.exit(f"{path}: booking page for an unknown package '{page}'")
-        keep.add(pkg[page])                          # main.js draws this package's card
+        # main.js draws this package's card, and the card of any package the visitor then picks
+        # in the Package list (#bkPkg lists every package), so every package photograph stays plain
+        keep |= set(pkg.values())
     if 'id="newsList"' in body:
         g = open(os.path.join(root, "assets", "js", "group-e.js"), encoding="utf-8").read()
         posts = g[g.find("var POSTS="):][:4000]

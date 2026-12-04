@@ -14,10 +14,13 @@ What it changes (and nothing else), approved by the owner on 3 December:
   the new wording describes. No script, <head> or other form changes. The Umrah visa form
   (/visas/saudi-arabia-umrah), the contact form and the planner keep their wording.
   One small style block in assets/css/site.css (between the f2 markers, appended after the approved design
-  block): on phones narrower than 360 px the hint in these four boxes is set at 13 px. The wording is 31
-  characters, about 231 px wide at 15 px (the size of these hints on phones, today and with C6); at 320 px
-  the box holds about 204 px, so without the rule its end was cut ("... +92 3xx xx..."). From 360 px the
-  whole hint fits at the usual size and nothing changes. The booking form keeps its own size (not in f2).
+  block): on phones up to 370 px wide the hint in these four boxes is set at 13 px. The wording is 31
+  characters, about 231 px wide at 15 px (the size of these hints on phones, today and with C6); the box
+  holds the screen width less 116 px up to 360 px (204 px at 320 px) and less 132 px from 361 px, where the
+  page gutter grows (229 px at 361 px), so without the rule its end was cut ("... +92 3xx xx...") at 320 to
+  362 px. At 13 px the hint is about 200 px. Under 320 px the size follows the screen width (about 10.5 px
+  at 280 px), so the hint still fits. From 371 px the whole hint fits at the usual size (at least 8 px to
+  spare) and nothing changes. The booking form keeps its own size (not in f2).
 
 The script is idempotent (a second run changes no file) and works in two phases: every page is read and
 checked first; nothing is written unless every page is exactly in today's state or already done.
@@ -42,8 +45,10 @@ ERR_STYLE = 'style="display:none;font-size:13.5px;font-weight:700;color:var(--er
 CSS_START = "/* ==== round 2 f2: phone hint ==== */"
 CSS_END = "/* ==== end round 2 f2 ==== */"
 CSS_BLOCK = CSS_START + """
-/* the phone hint (31 characters) fits its box on the narrowest phones; from 360 px it keeps the usual size */
-@media (max-width:359px){#gcFlightWa::placeholder,#gcHotelWa::placeholder,#gcTransportWa::placeholder,#gcGroupWa::placeholder{font-size:13px}}
+/* the phone hint (31 characters) fits its box on narrow phones: 13 px up to 370 px (the page gutter grows at
+   361 px), smaller with the screen under 320 px; from 371 px it keeps the usual size */
+@media (max-width:370px){#gcFlightWa::placeholder,#gcHotelWa::placeholder,#gcTransportWa::placeholder,#gcGroupWa::placeholder{font-size:13px}}
+@media (max-width:319px){#gcFlightWa::placeholder,#gcHotelWa::placeholder,#gcTransportWa::placeholder,#gcGroupWa::placeholder{font-size:calc((100vw - 118px) / 15.5)}}
 """ + CSS_END
 APPROVED_END = "/* ==== end approved design ==== */"
 # Pages that must keep today's wording (checked, never written)
