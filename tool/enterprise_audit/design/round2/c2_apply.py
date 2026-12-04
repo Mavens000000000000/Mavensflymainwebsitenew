@@ -322,13 +322,14 @@ CSS_PAGE = r"""/* /umrah-packages, the page's own rules (every class is C2's; th
 .c2-find .filters input[type="search"]:focus-visible,.c2-find .filters select:focus-visible{outline:3px solid var(--gold500);outline-offset:2px}
 .c2-find .f-sort{flex:1 1 180px}
 .c2-help{margin-top:14px;font-size:13px;line-height:1.5;color:var(--text3)}
-/* the count line: shown while the panel is open or a choice is active; with the panel open it stays on screen */
+/* the count line: shown while the panel is open or a choice is active; with the panel open it sits right under
+   the panel, in the page's flow. It does not float: a floating line covered the panel's button and controls at
+   every width while the page scrolled (a tap landed on the line), so it never covers the panel. */
 .c2-status{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px;min-height:44px;margin-top:8px}
 .c2-count{font-size:14px;font-weight:600;color:var(--text2);line-height:1.4}
 .c2-clear{min-height:44px;padding:6px 4px;border:0;background:none;font:inherit;font-size:14px;cursor:pointer}
 .c2-find:not([open])~.c2-status:not(.c2-on){position:absolute;width:1px;height:1px;min-height:0;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.c2-find[open]~.c2-status{position:sticky;bottom:var(--c2-kb,12px);z-index:3;padding:2px 10px 2px 16px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-e2)}
-@media (max-width:900px){.c2-find[open]~.c2-status{bottom:var(--c2-kb,calc(96px + env(safe-area-inset-bottom)))}}
+.c2-find[open]~.c2-status{position:relative;z-index:3;padding:2px 10px 2px 16px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-e2)}
 .c2-browse .empty{margin-top:16px}
 .c2-browse .empty p{max-width:32em;margin-left:auto;margin-right:auto}
 /* 4. Umrah cards: photograph, sentence, price once, "Book now"; the name opens the package */

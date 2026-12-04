@@ -11,6 +11,8 @@
 //  6. Pages that were not redesigned keep their height (compared with the copy before the design).
 //
 // Usage: node tool/enterprise_audit/tests/design_checks.cjs <design_base> <before_base>
+//   For the round-2 release (C1 to C7 and S1, approved 3 Dec), <before_base> is today's live site (origin/main
+//   c00bbbf, e.g. the go-4 copy): check 6 then compares only pages that no approved proposal changes on purpose.
 const { chromium } = require('playwright');
 const [BASE, BEFORE] = process.argv.slice(2);
 const BLOCK = /googletagmanager|google-analytics|gstatic|googleapis|api\.mavensflytravel|wa\.me|whatsapp/i;
@@ -174,9 +176,21 @@ const say = (ok, name, detail) => { if (!ok) fails++; console.log(`${ok ? 'PASS'
       say(n >= 1 && openD && openM && !errors.length, "'Install the app' opens from the desktop footer and from the phone menu on a short screen", JSON.stringify({ visibleOnDesktop: n, openD, openM, errors }));
     }
     // 6. pages that were not redesigned keep their height
+    // Until round 2 this list held ten pages: /about, /tours, /umrah-packages, /contact, /hajj-packages, /visas/uae,
+    // /package/umrah-economy-15, /flights, /guides and /faqs. Every one of them is changed on purpose by a proposal
+    // the owner approved on 3 Dec, so they left the list:
+    //   C1 restyles every inner banner (167 pages, all ten above; on 92 the introduction moves below the banner);
+    //   C2 rebuilds /umrah-packages; C7 rebuilds /package/umrah-economy-15 (and the other package pages);
+    //   C4 sets text-heavy pages in a reading column at 1440 px (/about, /tours, /contact, /visas/uae, /flights,
+    //   /guides, /faqs, /umrah-packages, /package/umrah-economy-15); C5 changes the price tables
+    //   (/visas/uae, /flights on phones); C6 the /umrah-packages length row and the guides on phones and tablets;
+    //   /hajj-packages also carries the Hajj note released on 3 Dec.
+    // Measured on 3 Dec, all eight combined against today's live site: of 173 pages, only the home page keeps the
+    // height of its content at 390, 768 and 1440 px (C3 changes only its bottom bar, S1 only its picture files).
+    const SAME_HEIGHT = ['/'];
     if (BEFORE) {
       const bad = [];
-      for (const route of ['/about', '/tours', '/umrah-packages', '/contact', '/hajj-packages', '/visas/uae', '/package/umrah-economy-15', '/flights', '/guides', '/faqs']) {
+      for (const route of SAME_HEIGHT) {
         for (const w of [390, 768, 1440]) {
           const hs = [];
           for (const base of [BEFORE, BASE]) {
@@ -187,7 +201,7 @@ const say = (ok, name, detail) => { if (!ok) fails++; console.log(`${ok ? 'PASS'
           if (hs[0] !== hs[1]) bad.push(`${route} at ${w}: ${hs[0]} -> ${hs[1]}`);
         }
       }
-      say(!bad.length, 'ten pages outside the redesign keep the height of their content at 390, 768 and 1440 px', bad.join(' | '));
+      say(!bad.length, `${SAME_HEIGHT.length === 1 ? 'the page' : SAME_HEIGHT.length + ' pages'} outside the redesign (${SAME_HEIGHT.join(', ')}) keep${SAME_HEIGHT.length === 1 ? 's' : ''} the height of its content at 390, 768 and 1440 px`, bad.join(' | '));
     }
   } finally { await browser.close(); }
   console.log(fails ? `\n${fails} check(s) FAILED` : '\nall checks passed');

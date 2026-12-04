@@ -333,8 +333,9 @@ CSS = r'''
 .page-hero .hero-scrim{background:linear-gradient(100deg,rgba(5,16,31,.92) 0%,rgba(10,27,51,.82) 46%,rgba(16,39,72,.42) 100%)}
 .page-hero .hero-in{padding:56px 24px 62px}
 .page-hero .crumb{color:rgba(255,255,255,.88)}
-/* breadcrumb: 44 px finger area, focus ring round the word */
-.page-hero .crumb a{position:relative;-webkit-tap-highlight-color:transparent}
+/* breadcrumb: 44 px finger area, focus ring round the word (padding and margin stay 0, as today: the finger
+   area is the ::after box, so another rule that pads the link, such as C6's, cannot move the ring off the word) */
+.page-hero .crumb a{position:relative;padding:0;margin:0;-webkit-tap-highlight-color:transparent}
 .page-hero .crumb a::after{content:"";position:absolute;inset:-14px -5px}
 .page-hero .eyebrow{color:var(--gold300)}
 .page-hero h1{font-size:clamp(32px,3.6vw,48px);line-height:1.06;max-width:28ch;text-wrap:balance;overflow-wrap:break-word}
