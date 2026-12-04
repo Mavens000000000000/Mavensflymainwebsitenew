@@ -5,15 +5,19 @@
 ///
 ///   * T1-T3   G04-P1 / G04-P2: the quotations list and the confirmed
 ///             bookings scroll to every row and the pager.
+///   * T4-T6, T13a, T15a, T17   G03-P4: the builder asks before unsaved
+///             work is lost (app-bar back arrow and Esc on step 1).
 ///
 /// Every number, payload and price the fake returns is the fake's own;
 /// nothing here changes what the console sends.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/features/admin/quotation/admin_quotation_bookings.dart';
+import 'package:mavensfly/features/admin/quotation/admin_quotation_builder.dart';
 import 'package:mavensfly/features/admin/quotation/admin_quotation_list.dart';
 import 'package:mavensfly/features/admin/quotation/admin_quotation_models.dart';
 import 'package:mavensfly/features/admin/quotation/document/document_models.dart';
@@ -27,12 +31,13 @@ enum SaveMode { success, fail, upsertFailedThenSuccess }
 
 class _Fake implements QuotationAdapter {
   _Fake({
-    this.listRows = const [],
+    List<QuotationRow> listRows = const [],
     this.bookingsRows = const [],
-    this.saved = const {}, // ignore: unused_element_parameter
-    this.saveMode = SaveMode.success, // ignore: unused_element_parameter
-  });
+    this.saved = const {},
+    this.saveMode = SaveMode.success,
+  }) : listRows = [...listRows];
 
+  /// Grows on every successful save, as the real list would.
   final List<QuotationRow> listRows;
   final List<AdminBooking> bookingsRows;
 
@@ -41,12 +46,16 @@ class _Fake implements QuotationAdapter {
   final SaveMode saveMode;
 
   int saveCalls = 0;
+  int listCalls = 0;
   int voucherCalls = 0;
   final List<String?> saveRetries = [];
   final List<QuotationDraft> savedDrafts = [];
 
   @override
-  Future<List<QuotationRow>> listQuotations() async => listRows;
+  Future<List<QuotationRow>> listQuotations() async {
+    listCalls++;
+    return [...listRows];
+  }
 
   @override
   Future<SavedQuotation?> getQuotation(String number) async => saved[number];
@@ -83,8 +92,23 @@ class _Fake implements QuotationAdapter {
           );
         }
     }
+    final no = retryQuotationNo ?? 'MFLY-UMR-2026-0013';
+    listRows.insert(
+      0,
+      QuotationRow(
+        number: no,
+        date: DateTime(2026, 12, 4),
+        customer: draft.header.customer,
+        type: draft.type,
+        clientType: draft.clientType,
+        totalPax: draft.header.totalPax,
+        netTotalPkr: 0,
+        status: QuotationStatus.draft,
+        preparedBy: 'Test User',
+      ),
+    );
     return QuotationSaveResult(
-      quotationNo: retryQuotationNo ?? 'MFLY-UMR-2026-0013',
+      quotationNo: no,
       pdfUrl: 'https://drive.example/quotation.pdf',
     );
   }
@@ -182,6 +206,55 @@ final _sixtyBookings = [
     ),
 ];
 
+/// A complete, ready (savable) B2C draft.
+QuotationDraft _draft({
+  String number = '',
+  String customer = 'Saved Customer',
+  List<QuotationPayment> payments = const [],
+  String preparedBy = 'Test User',
+}) =>
+    QuotationDraft(
+      type: QuotationType.umrahFullPackage,
+      clientType: QuotationClientType.b2c,
+      header: QuotationHeader(
+        quotationNo: number,
+        clientType: QuotationClientType.b2c,
+        customer: customer,
+        contact: '0300-0000000',
+        adults: 2,
+        takeOff: DateTime(2026, 12, 1),
+        returnDate: DateTime(2026, 12, 15),
+        preparedBy: preparedBy,
+        remarks: 'Window seat please',
+        documentTitle: 'Umrah 15 days',
+      ),
+      hotels: const [],
+      visas: const [VisaLine(visaType: 'Umrah Visa', pax: 2, rateSar: 100)],
+      transport: const [],
+      services: const [],
+      payments: payments,
+      roe: 77,
+      discountType: DiscountType.none,
+      discountValue: null,
+      theme: DocumentTheme.premium,
+      language: DocumentLanguage.english,
+      preparedBy: preparedBy,
+    );
+
+const _savedNo = 'MFLY-UMR-2026-0012';
+
+SavedQuotation _savedRecord({List<QuotationPayment> payments = const []}) =>
+    SavedQuotation(
+      number: _savedNo,
+      draft: _draft(number: _savedNo, payments: payments),
+      status: QuotationStatus.sent,
+      customer: 'Saved Customer',
+      preparedBy: 'Test User',
+      theme: DocumentTheme.premium,
+      pdfUrl: '',
+      driveFileId: '',
+    );
+
 QuotationDraftStore _memStore(Map<String, String> mem) => QuotationDraftStore(
       read: (k) => mem[k],
       write: (k, v) => mem[k] = v,
@@ -200,6 +273,83 @@ final _vertical = find.byWidgetPredicate(
 
 Future<void> _scrollTo(WidgetTester tester, Finder target) =>
     tester.scrollUntilVisible(target, 200, scrollable: _vertical.first);
+
+/// A host page that pushes [page], as the list and the bookings tab do.
+Future<void> _pumpHost(
+  WidgetTester tester,
+  Widget Function() page, {
+  bool disableAnimations = false,
+}) async {
+  _size(tester, const Size(1600, 1100));
+  await tester.pumpWidget(
+    MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(disableAnimations: disableAnimations),
+        child: child!,
+      ),
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: FilledButton(
+              onPressed: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => page())),
+              child: const Text('Host page'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Host page'));
+  await tester.pumpAndSettle();
+}
+
+/// The saved quotation, opened from a host page.
+Widget Function() _savedBuilder(_Fake fake, QuotationDraftStore store) =>
+    () => AdminQuotationBuilder(
+          viewer: _staff,
+          adapter: fake,
+          type: QuotationType.umrahFullPackage,
+          header: const QuotationHeader(
+            quotationNo: _savedNo,
+            status: QuotationStatus.sent,
+            customer: 'Saved Customer',
+            preparedBy: 'Test User',
+          ),
+          draftStore: store,
+        );
+
+/// A new quotation, opened from a host page.
+Widget Function() _newBuilder(_Fake fake, QuotationDraftStore store,
+        {QuotationHeader? header}) =>
+    () => AdminQuotationBuilder(
+          viewer: _staff,
+          adapter: fake,
+          header: header ?? const QuotationHeader(preparedBy: 'Test User'),
+          draftStore: store,
+        );
+
+Finder _fieldWith(String text) => find.byWidgetPredicate(
+      (w) => w is TextField && w.controller?.text == text,
+    );
+
+final _customerField = find.byType(TextField).at(1);
+
+Future<void> _keys(WidgetTester tester, LogicalKeyboardKey key,
+    {bool control = false}) async {
+  if (control) await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyEvent(key);
+  if (control) await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _backArrow(WidgetTester tester) async {
+  await tester.tap(find.byType(BackButton));
+  await tester.pumpAndSettle();
+}
+
+const _leaveTitle = 'Leave without saving?';
 
 void main() {
   // Tables remember their page per state key (KP-025); every test
@@ -267,4 +417,194 @@ void main() {
       expect(find.text('CONFIRMED BOOKINGS').hitTestable(), findsOneWidget);
     });
   }
+
+  // ── T4-T6, T13a, T15a, T17 · G03-P4: the leave check ────────────────
+
+  testWidgets(
+      'T4 saved quotation, edited: Esc on step 1 and the back arrow ask; '
+      'Keep editing stays; Esc on a later step only goes back a step; '
+      'Leave without saving leaves', (tester) async {
+    final fake = _Fake(saved: {_savedNo: _savedRecord()});
+    await _pumpHost(tester, _savedBuilder(fake, _memStore({})));
+    expect(find.textContaining(_savedNo), findsWidgets);
+
+    await tester.enterText(_customerField, 'Changed Customer');
+    await tester.pump();
+    await _keys(tester, LogicalKeyboardKey.escape);
+    expect(find.text(_leaveTitle), findsOneWidget);
+    expect(find.text('Your changes to $_savedNo will be lost.'),
+        findsOneWidget);
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(find.text(_leaveTitle), findsNothing);
+    expect(find.text('Host page'), findsNothing);
+
+    // KP-014: on step 2, Esc goes back one step and never asks.
+    await _keys(tester, LogicalKeyboardKey.enter, control: true);
+    expect(find.text('Hotels'), findsWidgets);
+    await _keys(tester, LogicalKeyboardKey.escape);
+    expect(find.text(_leaveTitle), findsNothing);
+    expect(find.text('Customer name'), findsWidgets);
+
+    await _backArrow(tester);
+    expect(find.text(_leaveTitle), findsOneWidget);
+    await tester.tap(find.text('Leave without saving'));
+    await tester.pumpAndSettle();
+    expect(find.text('Host page'), findsOneWidget);
+    expect(fake.saveCalls, 0);
+  });
+
+  testWidgets(
+      'T4b Ctrl+S still saves after Keep editing; once saved the builder '
+      'closes at once and the list reloads with the saved row (KP-014, '
+      'KP-021)', (tester) async {
+    _size(tester, const Size(1600, 1100));
+    final fake = _Fake(
+      listRows: [
+        QuotationRow(
+          number: _savedNo,
+          date: DateTime(2026, 11, 28),
+          customer: 'Saved Customer',
+          type: QuotationType.umrahFullPackage,
+          clientType: QuotationClientType.b2c,
+          totalPax: 2,
+          netTotalPkr: 1000,
+          status: QuotationStatus.sent,
+          preparedBy: 'Test User',
+        ),
+      ],
+      saved: {_savedNo: _savedRecord()},
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AdminQuotationList(
+            viewer: _staff,
+            adapter: fake,
+            draftStore: _memStore({}),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open / Edit'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(_customerField, 'Corrected Customer');
+    await tester.pump();
+    await _keys(tester, LogicalKeyboardKey.escape);
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    await _keys(tester, LogicalKeyboardKey.keyS, control: true);
+    expect(fake.saveCalls, 1);
+
+    final listsBefore = fake.listCalls;
+    await _backArrow(tester);
+    expect(find.text(_leaveTitle), findsNothing);
+    expect(fake.listCalls, greaterThan(listsBefore));
+    expect(find.text('MFLY-UMR-2026-0013'), findsOneWidget);
+    expect(find.text('Corrected Customer'), findsOneWidget);
+  });
+
+  testWidgets(
+      'T5 saved quotation, nothing changed: the back arrow leaves at once, '
+      'also after a status change', (tester) async {
+    final fake = _Fake(saved: {_savedNo: _savedRecord()});
+    await _pumpHost(tester, _savedBuilder(fake, _memStore({})));
+    await _backArrow(tester);
+    expect(find.text(_leaveTitle), findsNothing);
+    expect(find.text('Host page'), findsOneWidget);
+
+    // Again, now changing the status first (stored by the server at once).
+    await tester.tap(find.text('Host page'));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 6; i++) {
+      await _keys(tester, LogicalKeyboardKey.enter, control: true);
+    }
+    final status = find.byType(DropdownButtonFormField<QuotationStatus>);
+    await tester.ensureVisible(status);
+    await tester.pumpAndSettle();
+    await tester.tap(status);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmed').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Update status'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Update status'));
+    await tester.pumpAndSettle();
+    await _backArrow(tester);
+    expect(find.text(_leaveTitle), findsNothing);
+    expect(find.text('Host page'), findsOneWidget);
+  });
+
+  testWidgets(
+      'T6 new quotation with autosave running: the back arrow leaves at '
+      'once and the on-close autosave keeps the typed work (KP-001)',
+      (tester) async {
+    final store = _memStore({});
+    await _pumpHost(tester, _newBuilder(_Fake(), store));
+    await tester.enterText(_customerField, 'Typed Customer');
+    await tester.pump();
+    await _backArrow(tester);
+    expect(find.text(_leaveTitle), findsNothing);
+    expect(find.text('Host page'), findsOneWidget);
+    expect(store.load('Test User')?.draft.header.customer, 'Typed Customer');
+  });
+
+  testWidgets(
+      'T13a after an upsert_failed save the back arrow asks (the '
+      'same-number retry would be lost, KP-005)', (tester) async {
+    final fake = _Fake(saveMode: SaveMode.upsertFailedThenSuccess);
+    final ready = _draft();
+    await _pumpHost(
+      tester,
+      () => AdminQuotationBuilder(
+        viewer: _staff,
+        adapter: fake,
+        header: ready.header,
+        initialDraft: ready,
+        draftStore: _memStore({}),
+      ),
+    );
+    await _keys(tester, LogicalKeyboardKey.keyS, control: true);
+    expect(fake.saveCalls, 1);
+    await _backArrow(tester);
+    expect(find.text(_leaveTitle), findsOneWidget);
+    expect(find.text('Your changes to MFLY-UMR-2026-0007 will be lost.'),
+        findsOneWidget);
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Host page'), findsNothing);
+  });
+
+  testWidgets(
+      'T17 saved quotation: a change to Remarks alone (printed on the '
+      'PDF, not in the save payload) still asks', (tester) async {
+    final fake = _Fake(saved: {_savedNo: _savedRecord()});
+    await _pumpHost(tester, _savedBuilder(fake, _memStore({})));
+    await tester.enterText(_fieldWith('Window seat please'), 'Aisle seat');
+    await tester.pump();
+    await _backArrow(tester);
+    expect(find.text(_leaveTitle), findsOneWidget);
+  });
+
+  testWidgets(
+      'T15a with animations off, the leave dialog arrives without a scale '
+      'or slide', (tester) async {
+    final fake = _Fake(saved: {_savedNo: _savedRecord()});
+    await _pumpHost(tester, _savedBuilder(fake, _memStore({})),
+        disableAnimations: true);
+    await tester.enterText(_customerField, 'Changed Customer');
+    await tester.pump();
+    await tester.tap(find.byType(BackButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    final title = find.text(_leaveTitle);
+    expect(title, findsOneWidget);
+    expect(find.ancestor(of: title, matching: find.byType(ScaleTransition)),
+        findsNothing);
+    expect(find.ancestor(of: title, matching: find.byType(SlideTransition)),
+        findsNothing);
+    await tester.pumpAndSettle();
+  });
 }

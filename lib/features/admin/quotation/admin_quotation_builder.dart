@@ -158,6 +158,47 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   bool get _autosaveEnabled => widget.header.quotationNo.isEmpty;
 
+  // Leave check (G03-P4, batch S1). [_baseline] is what "no unsaved
+  // change" means: taken when the builder opens, when a saved record
+  // has loaded, and after each successful save. The fingerprint is
+  // the save payload plus what it does not carry but the PDF prints
+  // (theme, language and the four header extras the draft store also
+  // keeps). A status change is stored by the server at once and is
+  // not an unsaved change.
+  late String _baseline;
+
+  String _fingerprint() {
+    final d = _draft();
+    final h = d.header;
+    return '${d.toJson()}|${d.theme.code}|${d.language.code}|'
+        '${h.remarks}|${h.agentOrAgency}|${h.agentCode}|${h.documentTitle}';
+  }
+
+  /// True when leaving loses nothing the on-close autosave would not
+  /// keep: a new quotation, not yet saved, autosaving, with no issued
+  /// number waiting for a same-number retry (KP-005).
+  bool get _autosaveKeepsWork =>
+      _autosaveEnabled && _saved == null && _retryNumber == null;
+
+  /// What the leave dialog calls this quotation.
+  String get _leaveWhat => _header.quotationNo.isNotEmpty
+      ? _header.quotationNo
+      : (_retryNumber ?? 'this new quotation');
+
+  /// The app-bar back arrow and Esc on step 1 both arrive here (they
+  /// pop through the navigator). The browser's Back is not caught:
+  /// the builder has no address yet (batch 9).
+  Future<void> _onPopBlocked(bool didPop, Object? _) async {
+    if (didPop) return;
+    final nav = Navigator.of(context);
+    // A pending same-number retry is unsaved work even when no field
+    // changed since the builder opened.
+    if ((_retryNumber == null && _fingerprint() == _baseline) ||
+        await confirmLeave(context, _leaveWhat)) {
+      if (mounted && nav.canPop()) nav.pop();
+    }
+  }
+
   void _startAutosave() {
     if (!_autosaveEnabled) return;
     _autosaveTimer = Timer.periodic(
@@ -341,6 +382,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       // started this one on purpose, e.g. via the popup flow).
       _restoreOffer = _draftStore.load(widget.viewer.name);
     }
+    _baseline = _fingerprint();
     _startAutosave();
   }
 
@@ -444,6 +486,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           _newStatus = saved.status;
           _header = _header.copyWith(status: saved.status);
         }
+        _baseline = _fingerprint();
       });
     } on QuotationAdapterException catch (e) {
       if (!mounted) return;
@@ -650,6 +693,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         _saved = result;
         _retryNumber = null;
         _header = _header.copyWith(quotationNo: result.quotationNo);
+        _baseline = _fingerprint();
       });
       // The draft is a real quotation now: drop the autosave slot
       // and tell the list so its row updates without a blank reload
@@ -1141,7 +1185,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     final steps = _steps();
     final step = steps[_step.clamp(0, steps.length - 1)];
     final isLast = _step == steps.length - 1;
-    return Scaffold(
+    return PopScope(
+      canPop: _autosaveKeepsWork,
+      onPopInvokedWithResult: _onPopBlocked,
+      child: Scaffold(
       backgroundColor: cc.paper,
       appBar: AppBar(
         backgroundColor: cc.surface,
@@ -1243,6 +1290,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         ],
           ),
         ),
+      ),
       ),
     );
   }
