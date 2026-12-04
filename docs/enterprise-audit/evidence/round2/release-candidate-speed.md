@@ -10,6 +10,25 @@ Measured on 4 December 2026, 06:27 to 06:51 UTC. This note reports the measureme
 
 The first measurement of 4 December (build `d5d8bc7`, which did not pass) is kept in short form near the end of this note.
 
+## Later build: the booking pages measured again (third fix round, 4 December 09:15 to 09:20 UTC)
+
+The gate above measured `dfb076e`. The next build, **`539b8b9`** (tree `fbcbcd56…`, local branch `release-r2`; `dfb076e` is kept as `release-r2-build4`), differs from it in five files only: the three booking pages (the package card is in the page from the start), `main.js` (the card photograph gets `loading="lazy"`) and `site.css` (C6 focus and spacing rules; 24,805 to 24,957 B as sent, +152 B). Only the three booking pages were measured again; the other eight pages of the gate were not.
+
+- **Tool and settings:** Lighthouse 12.8.2, default mobile settings, performance only, `$SP/r2/fix3/lh/lhpair.mjs` (Chrome resolves no host but 127.0.0.1; the same 5 analytics patterns blocked). 5 alternated pairs per page, `dfb076e` (port 8271) first in each pair, `539b8b9` (port 8272, the same tree) second.
+- **Quiet machine:** pause file `$SP/console/b01/SPEED_RUNNING` created at 09:11:00 and removed at 09:20:27; the runs started after two 1-minute load readings under 1.0 (0.40 and 0.15).
+
+| Page | Largest paint, median: dfb076e / 539b8b9 | Per run, dfb076e | Per run, 539b8b9 | First paint, median | Layout shift per run, dfb076e | Layout shift per run, 539b8b9 |
+|---|---|---|---|---|---|---|
+| `/book/umrah-economy-15` | 3.23 / 3.23 s | 3226, 3225, 3151, 3451, 3226 | 3231, 3226, 3226, 3226, 3285 | 0.90 / 0.90 s | 0, 0, 0.098, 0, 0 | 0 in all 5 |
+| `/book/umrah-vip-7` | 3.23 / 3.23 s | 3225, 4125, 3150, 4095, 3226 | 3226, 4051, 4050, 3226, 3226 | 0.90 / 0.90 s | 0, 0.093, 0.093, 0, 0 | 0 in all 5 |
+| `/book/umrah-executive-10` | 3.68 / 3.68 s | 3677, 3526, 3676, 3675, 3525 | 3676, 3675, 3676, 3676, 3675 | 0.90 / 0.90 s | 0, 0.098, 0, 0, 0.098 | 0 in all 5 |
+
+- **Largest paint:** the median is the same on all three pages (+1 ms on `/book/umrah-executive-10`). On `/book/umrah-economy-15` single runs of `539b8b9` were 1 to 75 ms later in four pairs and 225 ms sooner in one. The largest-paint element is the banner photograph on both builds.
+- **Without `loading="lazy"`** (the first try of this round, same tool, 08:36 to 08:42 UTC): the card photograph in the page was fetched beside the banner photograph and the largest paint came later than on `dfb076e`: 3.53 against 3.23 s on `/book/umrah-economy-15` (+0.30 s, every pair) and 3.98 against 3.23 s on `/book/umrah-vip-7` (+0.75 s). That is why the card photograph is lazy.
+- **Layout shift:** the shift of 0.098 and 0.093 in the gate set above (the 'Package' field pushed down when `main.js` draws the card after the first paint) did not occur in any of the 15 runs of `539b8b9`. Outside Lighthouse, in Chromium with `main.js` held back 0.6 s, `dfb076e` shifted in 61 of 72 loads (three booking pages, eight screen sizes from 320 to 1440 px, 3 loads each; up to 0.148 at 768 x 1024) and `539b8b9` in none.
+- **Bytes:** 310 B more on `/book/umrah-economy-15` (432,172 to 432,482), 286 B more on `/book/umrah-vip-7` and 272 B more on `/book/umrah-executive-10` (the card markup and the larger `site.css`). The same images on both builds.
+- **Raw data:** `$SP/r2/fix3/lh/` (`eco.log`, `more.log`, the Lighthouse JSON in `eco/` and `more/`, `driver.log`, `wait.log`, `load.log`); the first try in `$SP/r2/fix3/lh/nolazy/`. `$SP` is the session scratchpad named in the method section below.
+
 ## Copies compared
 
 | Port | Copy | Folder and commit | `site.css` raw / sent (gzip) |
@@ -145,6 +164,7 @@ The gate does not cover layout shift. It is reported here because it changed in 
 - **Saved runs:** the release's saved runs of both booking pages had no shift (0.000).
 - **Not recorded here:** the tool deletes each run's JSON, so this set does not name the element that moved. The second fix round traced the 0.098 under the same emulation to the booking form's Package field moving when `main.js` draws the package card (`#bkPkgCard`) after the first paint, which today's site also does at other screen sizes. That tracing was not repeated in this measurement.
 - 0.098 and 0.093 are just under 0.1, the value Lighthouse calls good.
+- **Fixed in the next build** (`539b8b9`): see 'Later build' near the top of this note.
 
 ## Largest-paint element (one saved run per page and copy)
 
