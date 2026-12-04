@@ -160,6 +160,25 @@ final _frames = <S2Frame>[
     },
   ),
   S2Frame(
+    'F11b-lead-panel--deal-value-saved',
+    'G12-S16',
+    'The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; '
+        'the database accepts',
+    section: 'Leads & CRM',
+    overrides: _leadWorld(),
+    body: _leads,
+    flow: (t, run) async {
+      final notes = await _openLead(t, run);
+      if (notes.isNotEmpty) return notes;
+      await typeIn(t,
+          'What this is worth if it closes — an estimate is worth more '
+              'than a blank',
+          '185000');
+      await tapIn(t, run, find.widgetWithText(OutlinedButton, 'Save').at(1));
+      return [...notes, ..._panel()];
+    },
+  ),
+  S2Frame(
     'F12-campaigns--filter-no-match',
     'G12-S20',
     'Marketing Pages with five SAMPLE campaigns (none archived); the '

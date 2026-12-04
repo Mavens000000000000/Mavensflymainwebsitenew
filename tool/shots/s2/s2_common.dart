@@ -242,6 +242,14 @@ Future<void> typeIn(WidgetTester t, String label, String text) async {
   await t.pump();
   await t.enterText(f.first, text);
   await steps(t);
+  // The touch cursor's handle (the drop under the caret) would cover the
+  // line under the box in the picture: hidden, the text and focus kept.
+  final editable =
+      find.descendant(of: f.first, matching: find.byType(EditableText));
+  if (editable.evaluate().isNotEmpty) {
+    t.state<EditableTextState>(editable.first).hideToolbar();
+    await steps(t);
+  }
 }
 
 /// Checks that [shows] is on screen; returns a note when it is not.

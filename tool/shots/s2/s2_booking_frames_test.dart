@@ -19,6 +19,7 @@
 // The four test entry points of 0c489da are @visibleForTesting; this
 // harness is a test that lives outside test/ (as the S1 harness does).
 // ignore_for_file: invalid_use_of_visible_for_testing_member
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -204,6 +205,33 @@ final _frames = <S2Frame>[
     },
   ),
   S2Frame(
+    'F3b-service--save-unanswered',
+    'G08-S18',
+    'Edit air ticket (SAMPLE), Selling "45000" typed, Save pressed, the '
+        'database never answers; 21 seconds pass',
+    section: 'Booking CRM',
+    overrides: _world,
+    body: _crm,
+    flow: (t, run) async {
+      await _open(t, run, (c) => showComponentEditorForTest(c,
+          existing: _air,
+          showCosts: true,
+          write: (x) {
+            run.writes.add('${_component(x)} -> no answer');
+            return Completer<void>().future;
+          }));
+      final notes = reached(find.text('Edit air ticket'),
+          'the service dialog', <String>[]);
+      if (notes.isNotEmpty) return notes;
+      await typeIn(t, 'Selling (PKR)', '45000');
+      await tapIn(t, run, find.descendant(
+          of: _dialog, matching: find.text('Save')));
+      await t.pump(const Duration(seconds: 21));
+      await steps(t);
+      return [...notes, ..._dialogState('Edit air ticket')];
+    },
+  ),
+  S2Frame(
     'F4-cancel--refund-with-comma',
     'G08-S17',
     '"Cancel this booking?", a reason and Refund "25,000" typed, Cancel '
@@ -221,6 +249,25 @@ final _frames = <S2Frame>[
       await typeIn(t, 'Refund owed to the customer (PKR)', '25,000');
       await tapIn(t, run, find.text('Cancel booking'));
       return [...notes, ..._dialogState('Cancel this booking?')];
+    },
+  ),
+  S2Frame(
+    'F4b-cancel--typed-not-saved',
+    'G08-S17',
+    '"Cancel this booking?", a reason and Refund "20000" typed, nothing '
+        'pressed (the penalty left at 0)',
+    section: 'Booking CRM',
+    overrides: _world,
+    body: _crm,
+    flow: (t, run) async {
+      await _open(t, run,
+          (c) => showCancelBookingForTest(c, write: _cancelWrite(run)));
+      final notes = reached(find.text('Cancel this booking?'),
+          'the cancel dialog', <String>[]);
+      if (notes.isNotEmpty) return notes;
+      await typeIn(t, 'Reason', 'SAMPLE: customer changed dates');
+      await typeIn(t, 'Refund owed to the customer (PKR)', '20000');
+      return notes;
     },
   ),
   S2Frame(
