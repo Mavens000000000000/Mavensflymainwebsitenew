@@ -29,6 +29,8 @@ import '../../data/admin_api.dart';
 import 'booking_repo.dart';
 import 'voucher_action.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_fields.dart';
+import 'widgets/console_save.dart';
 
 Future<void> showBookingDetail(BuildContext context, String number) =>
     showDialog<void>(
@@ -499,6 +501,11 @@ typedef CancelBookingWrite = Future<void> Function(
 
 /// Opens the service editor; [write] is the repository call that stores
 /// the service (`addComponent` or `updateComponent`, unchanged).
+///
+/// The write runs INSIDE the dialog (G08-P5): the dialog used to close
+/// first and write afterwards, so a refused write vanished with
+/// everything typed. It now closes only once the write has landed, and
+/// the toast says so.
 Future<void> _showComponentEditor(
   BuildContext context, {
   BookingComponent? existing,
@@ -512,10 +519,13 @@ Future<void> _showComponentEditor(
       existing: existing,
       nextId: nextId,
       showCosts: showCosts,
+      write: write,
     ),
   );
-  if (saved == null) return;
-  await write(saved);
+  if (saved == null || !context.mounted) return;
+  final label = bookingSpecFor(saved.kind).label;
+  ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      content: Text(existing == null ? '$label added.' : '$label saved.')));
 }
 
 /// The test seam for the service editor (batch S2): the same dialog,
@@ -858,9 +868,16 @@ class _Timeline extends StatelessWidget {
 /// Add or edit one service, rendered entirely from its spec.
 class _ComponentEditor extends StatefulWidget {
   const _ComponentEditor(
-      {this.existing, required this.nextId, this.showCosts = false});
+      {this.existing,
+      required this.nextId,
+      this.showCosts = false,
+      required this.write});
   final BookingComponent? existing;
   final String nextId;
+
+  /// The repository call that stores the service; awaited before the
+  /// dialog closes.
+  final Future<void> Function(BookingComponent) write;
 
   /// Behind `accounts.costing`. When false the cost input is not drawn
   /// and the stored figure is carried through untouched — hidden is not
@@ -893,6 +910,29 @@ class _ComponentEditorState extends State<_ComponentEditor> {
   late List<BookingDeadline> _deadlines =
       [...?widget.existing?.deadlines];
 
+  /// While the write runs: Save shows it, nothing closes the dialog.
+  bool _busy = false;
+
+  /// The last write went unanswered: it may still land.
+  bool _timedOut = false;
+
+  /// Why the last Save did not close the dialog; empty when it did not
+  /// fail.
+  String _problem = '';
+
+  /// The save code's own parse, unchanged, used by both the read-back and
+  /// the save so the two cannot drift (D3-Q6: interim mode).
+  static int _screenInt(String t) => int.tryParse(t.trim()) ?? 0;
+
+  /// The boxes drawn. The hidden cost (no `accounts.costing`) is neither
+  /// drawn nor checked: its controller still holds the stored figure.
+  late final List<NumberBox> _boxes = [
+    NumberBox('Travellers', _pax,
+        screenParse: _screenInt, kind: NumberKind.count),
+    if (widget.showCosts) NumberBox('Cost', _cost, screenParse: _screenInt),
+    NumberBox('Selling', _sell, screenParse: _screenInt),
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -921,12 +961,21 @@ class _ComponentEditorState extends State<_ComponentEditor> {
   @override
   Widget build(BuildContext context) {
     final spec = bookingSpecFor(_kind);
-    return AlertDialog(
+    // Esc and a click outside wait while the write runs, so its answer
+    // is never lost with the dialog.
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
       title: Text(widget.existing == null
           ? 'Add a service'
           : 'Edit ${spec.label.toLowerCase()}'),
       content: SizedBox(
         width: dialogWidth(context, 520),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+        Flexible(
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (widget.existing == null)
@@ -996,19 +1045,41 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                       decoration: const InputDecoration(
                           labelText: 'Selling (PKR)', isDense: true))),
             ]),
+            Align(
+                alignment: Alignment.centerLeft,
+                child: NumberReadBack(_boxes)),
             const SizedBox(height: AppSpace.sm),
             for (final f in spec.fields) _field(f),
             const SizedBox(height: AppSpace.md),
             _deadlineEditor(),
           ]),
         ),
+        ),
+        // Outside the scroll, so it is seen on a long form at 390 px.
+        if (_problem.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpace.sm),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+              Icon(Icons.error_outline, size: 15, color: cc.error),
+              const SizedBox(width: 6),
+              Expanded(
+                  child: Text(_problem,
+                      style: AppType.bodySmall(color: cc.error))),
+            ]),
+          ),
+          ],
+        ),
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel')),
-        FilledButton(onPressed: _save, child: const Text('Save')),
+            onPressed: _busy ? null : () => Navigator.pop(context),
+            child: Text(_timedOut ? 'Close' : 'Cancel')),
+        FilledButton(
+            onPressed: _busy ? null : _save,
+            child: Text(_busy ? 'Saving…' : 'Save')),
       ],
+    ),
     );
   }
 
@@ -1202,7 +1273,15 @@ class _ComponentEditorState extends State<_ComponentEditor> {
     if (picked != null) setState(() => _deadlines = [..._deadlines, picked]);
   }
 
-  void _save() {
+  Future<void> _save() async {
+    // One write per press, however fast the second tap comes.
+    if (_busy) return;
+    // A box that would store a different number from the one typed
+    // stops the save; the reason is under the box (D3-Q6).
+    if (!numbersAgree(_boxes)) {
+      setState(() => _problem = kNumberStopProblem);
+      return;
+    }
     final c = BookingComponent(
       id: widget.existing?.id ?? widget.nextId,
       kind: _kind,
@@ -1211,9 +1290,9 @@ class _ComponentEditorState extends State<_ComponentEditor> {
       supplierRef: _ref.text.trim(),
       startAt: _start,
       endAt: _end,
-      pax: int.tryParse(_pax.text.trim()) ?? 0,
-      costPkr: int.tryParse(_cost.text.trim()) ?? 0,
-      sellPkr: int.tryParse(_sell.text.trim()) ?? 0,
+      pax: _screenInt(_pax.text),
+      costPkr: _screenInt(_cost.text),
+      sellPkr: _screenInt(_sell.text),
       deadlines: _deadlines,
       fields: {
         for (final e in _fields.entries)
@@ -1224,6 +1303,23 @@ class _ComponentEditorState extends State<_ComponentEditor> {
           ? (widget.existing?.confirmedAt ?? DateTime.now().toUtc())
           : null,
     );
-    Navigator.pop(context, c);
+    setState(() {
+      _busy = true;
+      _problem = '';
+    });
+    final problem = await guardedWrite(() => widget.write(c));
+    if (!mounted) return;
+    if (problem == null) {
+      Navigator.pop(context, c);
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _timedOut = problem.noAnswer;
+      _problem = problem.noAnswer
+          ? 'Not confirmed yet. ${problem.reason} Check the booking '
+              'before saving again.'
+          : 'Not saved. ${problem.reason} Your entries are still here.';
+    });
   }
 }
