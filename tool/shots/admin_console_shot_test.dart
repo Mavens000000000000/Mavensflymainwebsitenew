@@ -55,6 +55,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/firebase/firebase_bootstrap.dart';
 
 import 'admin/camera.dart';
+import 'admin/fixtures.dart' as fixtures;
 import 'admin/frame.dart';
 import 'admin/sections.dart';
 
@@ -123,12 +124,6 @@ class _Config {
         );
       }
     }
-    // The SAMPLE data arrives with batch 0.1b (tool/shots/admin/fixtures.dart).
-    if (fixturesOn) {
-      throw ArgumentError(
-        'SHOT_FIXTURES=on needs tool/shots/admin/fixtures.dart (batch 0.1b).',
-      );
-    }
     if (states.contains(ShotState.populated) && !fixturesOn) {
       throw ArgumentError('SHOT_STATES=populated needs SHOT_FIXTURES=on.');
     }
@@ -193,6 +188,14 @@ class _Config {
     'SHOT_COMPOSED_CHECK': composedCheck ? 'on' : 'off',
   };
 }
+
+/// The SAMPLE world (batch 0.1b): fixtures.dart, handed to the camera.
+SampleWorld _sampleWorld() => const SampleWorld(
+  overrides: fixtures.samplePopulatedOverrides,
+  overrideNames: fixtures.kSamplePopulatedOverrideNames,
+  quotationRows: fixtures.sampleQuotationRows,
+  quotationBookings: fixtures.sampleQuotationBookings,
+);
 
 /// Every picture this run takes, in order: section, state, width, theme.
 List<ShotPlan> _plan(_Config c) {
@@ -303,7 +306,7 @@ void main() {
     commit: config.commit.isNotEmpty ? config.commit : _gitShortSha(),
     outDir: config.outDir,
     settings: config.settings,
-    sample: null,
+    sample: config.fixturesOn ? _sampleWorld() : null,
   );
   final plans = _plan(config);
 
