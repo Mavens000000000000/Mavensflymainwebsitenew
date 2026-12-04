@@ -135,6 +135,9 @@ void main() {
       await t.enterText(_box('Selling (PKR)'), '45000');
       await t.pump();
       expect(find.textContaining('selling Rs 45,000'), findsOneWidget);
+      // Every box agrees again: the dialog's red line goes with it.
+      expect(find.text('Not saved: check the numbers marked above.'),
+          findsNothing);
       await t.tap(find.text('Save'));
       await t.pump();
       expect(w.calls.single.sellPkr, 45000);
@@ -268,6 +271,10 @@ void main() {
           findsOneWidget);
 
       await t.enterText(_box('Refund owed to the customer (PKR)'), '25000');
+      await t.pump();
+      // Every box agrees again: the dialog's red line goes with it.
+      expect(find.text('Not saved: check the numbers marked above.'),
+          findsNothing);
       await t.tap(find.text('Cancel booking'));
       await t.pump();
       expect(w.value.calls.single, ('Customer changed dates', 0, 25000));
@@ -406,7 +413,7 @@ void main() {
       return repo;
     }
 
-    const notice = 'This lead already has booking MF-BKG-20261201-0007. '
+    const notice = 'This lead already has booking\nMF-BKG-20261201-0007.\n'
         'Nothing new was saved.';
 
     testWidgets('T10 Save & New from a lead that already has a booking',
@@ -468,8 +475,8 @@ void main() {
       await t.tap(find.text('Save & New'));
       await t.pumpAndSettle();
       expect(
-          find.text('This request already has booking MF-BKG-20261201-0007. '
-              'Nothing new was saved.'),
+          find.text('This request already has booking\n'
+              'MF-BKG-20261201-0007.\nNothing new was saved.'),
           findsOneWidget);
     });
 
@@ -488,8 +495,15 @@ void main() {
 
     testWidgets('T13b two taps before a redraw save one booking', (t) async {
       final repo = await openAdd(t, already: false);
-      await t.tap(find.text('Save & New'));
-      await t.tap(find.text('Save & New'), warnIfMissed: false);
+      // Both presses land before any redraw: the button's own handler is
+      // called twice in a row, as two fast taps would (a tester tap
+      // would miss the second time, once the first has disabled it).
+      final press = t
+          .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Save & New'))
+          .onPressed!;
+      press();
+      press();
       await t.pumpAndSettle();
       expect(repo.created.length, 1);
     });
@@ -601,6 +615,8 @@ void main() {
       await t.pumpAndSettle();
       expect(writes.single.otherCosts.map((l) => l.description).toList(),
           ['Bank charge']);
+      // Said once the write lands (plan R7).
+      expect(find.text('Cost removed.'), findsOneWidget);
     });
 
     testWidgets('T15b Enter on the question keeps the line', (t) async {

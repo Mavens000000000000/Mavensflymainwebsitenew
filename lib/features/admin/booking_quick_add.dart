@@ -461,9 +461,11 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         Icon(Icons.info_outline, size: 15, color: cc.warning),
         const SizedBox(width: 6),
         Expanded(
+          // The number on a line of its own, so it is never split at a
+          // hyphen, and every line fits the narrow dialog at 390 px.
           child: Text(
-              'This ${fromLead ? 'lead' : 'request'} already has booking '
-              '${b.number}. Nothing new was saved.',
+              'This ${fromLead ? 'lead' : 'request'} already has booking\n'
+              '${b.number}.\nNothing new was saved.',
               style: AppType.bodySmall(color: cc.warning)
                   .copyWith(fontWeight: FontWeight.w700)),
         ),

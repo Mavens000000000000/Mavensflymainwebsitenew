@@ -228,20 +228,25 @@ class BookingCostingPanel extends ConsumerWidget {
         focusCancel: true);
     if (!ok || !context.mounted) return;
     final next = [...b.otherCosts]..removeAt(index);
-    await _write(context, ref, b, next);
+    await _write(context, ref, b, next, success: 'Cost removed.');
   }
 
+  /// [success] is said once the write lands (removal only: adding a cost
+  /// stays as it was).
   Future<void> _write(BuildContext context, WidgetRef ref,
-      ConfirmedBooking b, List<CostLine> lines) async {
+      ConfirmedBooking b, List<CostLine> lines,
+      {String? success}) async {
     final hook = debugCostingSave;
     if (hook != null) {
-      await runGuarded(context, () => hook(b.copyWith(otherCosts: lines)));
+      await runGuarded(context, () => hook(b.copyWith(otherCosts: lines)),
+          success: success);
       return;
     }
     final me = ref.read(staffSelfProvider).value;
     final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
     await runGuarded(
-        context, () => repo.save(b.copyWith(otherCosts: lines)));
+        context, () => repo.save(b.copyWith(otherCosts: lines)),
+        success: success);
   }
 }
 

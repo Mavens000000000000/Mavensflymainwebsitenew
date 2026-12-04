@@ -595,6 +595,21 @@ class _CancelBookingDialogState extends State<_CancelBookingDialog> {
   String _problem = '';
 
   @override
+  void initState() {
+    super.initState();
+    _penalty.addListener(_numbersEdited);
+    _refund.addListener(_numbersEdited);
+  }
+
+  /// "Check the numbers marked above" goes once every box agrees again.
+  void _numbersEdited() {
+    if (_problem == kNumberStopProblem &&
+        numbersAgree([_penaltyBox, _refundBox])) {
+      setState(() => _problem = '');
+    }
+  }
+
+  @override
   void dispose() {
     for (final c in [_reason, _penalty, _refund]) {
       c.dispose();
@@ -659,6 +674,9 @@ class _CancelBookingDialogState extends State<_CancelBookingDialog> {
                     box: _penaltyBox,
                     decoration: const InputDecoration(
                         labelText: 'Supplier penalty (PKR)', isDense: true)),
+                // Room between the penalty's read-back line and the
+                // refund box's floating label.
+                const SizedBox(height: AppSpace.sm),
                 CheckedNumberField(
                     box: _refundBox,
                     decoration: const InputDecoration(
@@ -1026,6 +1044,16 @@ class _ComponentEditorState extends State<_ComponentEditor> {
   void initState() {
     super.initState();
     _hydrate();
+    for (final b in _boxes) {
+      b.controller.addListener(_numbersEdited);
+    }
+  }
+
+  /// "Check the numbers marked above" goes once every box agrees again.
+  void _numbersEdited() {
+    if (_problem == kNumberStopProblem && numbersAgree(_boxes)) {
+      setState(() => _problem = '');
+    }
   }
 
   void _hydrate() {
