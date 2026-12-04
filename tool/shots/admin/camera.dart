@@ -26,6 +26,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show FlutterExceptionHandler;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -295,12 +296,17 @@ class ShotRun {
     final countedCommit = countedCommits.isEmpty
         ? commit
         : (countedCommits.toList()..sort()).join(',');
+    // A picture whose shot collected an error other than an overflow is
+    // written with threw: true and then fails its test; count those too,
+    // so the summary never says "0 failure(s)" over a run that threw.
+    final threwNow = rows.where((r) => r['threw'] == true).length;
     runs.add({
       'started': startedAt,
       'finished': DateTime.now().toUtc().toIso8601String(),
       'commit': commit,
       'settings': settings,
       'pictures': rows.length,
+      'threw': threwNow,
       'failures': failures.length,
     });
     final out = <String, Object?>{
@@ -332,7 +338,7 @@ class ShotRun {
       '${const JsonEncoder.withIndent('  ').convert(out)}\n',
     );
     stdout.writeln(
-      'camera: ${rows.length} picture(s), '
+      'camera: ${rows.length} picture(s), $threwNow threw, '
       '${failures.length} failure(s) -> $manifestPath',
     );
   }
@@ -576,9 +582,50 @@ String _topBarTitle(WidgetTester tester) {
   return tester.widget<AdminTopBar>(bar.first).title;
 }
 
+/// How long the camera lets the light-to-dark change run in ONE frame.
+///
+/// Material's own `AnimatedDefaultTextStyle` (and the other implicit
+/// theme transitions) run for kThemeChangeDuration, 200 ms. The console's
+/// light text style inherits and Material's dark Typography does not, so
+/// every in-between frame of that transition trips TextStyle.lerp's
+/// debug-only assertion "Failed to interpolate TextStyles with different
+/// inherit values" (in a release build the style simply jumps). One
+/// frame longer than the transition lands every tween on its end value
+/// (Tween.transform(1.0) returns `end` without lerping), so nothing
+/// in-between is drawn and nothing in the console is changed. The
+/// pictures show the settled dark console, as staff see it after the
+/// toggle.
+const kDarkTransitionFrame = Duration(milliseconds: 400);
+
+/// Marks every element dirty, as a hot reload does, so the next frame
+/// rebuilds the whole tree.
+///
+/// Why the camera needs it: the console's `ValueListenableBuilder`
+/// rebuilds its subtree when the brightness changes, but Flutter does not
+/// rebuild a `const` widget whose configuration is unchanged, and many
+/// console widgets are `const` and read the global palette `cc` in their
+/// own build (for example `const DashboardSectionHeader`,
+/// admin_dashboard_home.dart:309). Right after the toggle those keep
+/// their light colours until something else rebuilds them (in production
+/// too: a navigation, or the next load, which mounts the console dark
+/// from the saved preference). The camera photographs the dark console
+/// as it is drawn when it is BUILT dark, which is what staff with the
+/// preference saved see on every load; it cannot load the preference
+/// itself, because `readLocal` is the non-web stub on the test VM.
+void _rebuildEverything(WidgetTester tester) {
+  void mark(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(mark);
+  }
+
+  tester.binding.rootElement?.visitChildren(mark);
+}
+
 /// Taps the top bar's own "Switch to dark" (both widths). Falls back to
 /// the button's own `onPressed` if the tap does not land, and fails if
-/// the console is still light. Returns how it was done.
+/// the console is still light. Then rebuilds the whole tree (see
+/// [_rebuildEverything]) and lets the theme transition finish in one
+/// frame ([kDarkTransitionFrame]). Returns how it was done.
 Future<String> switchToDark(WidgetTester tester) async {
   final toggle = find.byTooltip('Switch to dark');
   if (toggle.evaluate().isEmpty) {
@@ -586,20 +633,27 @@ Future<String> switchToDark(WidgetTester tester) async {
   }
   await tester.tap(toggle.first, warnIfMissed: false);
   await tester.pump();
-  if (consoleBrightness.value) return 'tap';
-  final button = find.ancestor(
-    of: toggle.first,
-    matching: find.byType(IconButton),
-  );
-  final onPressed = button.evaluate().isEmpty
-      ? null
-      : tester.widget<IconButton>(button.first).onPressed;
-  onPressed?.call();
-  await tester.pump();
+  var how = 'tap';
+  if (!consoleBrightness.value) {
+    how = 'onPressed';
+    final button = find.ancestor(
+      of: toggle.first,
+      matching: find.byType(IconButton),
+    );
+    final onPressed = button.evaluate().isEmpty
+        ? null
+        : tester.widget<IconButton>(button.first).onPressed;
+    onPressed?.call();
+    await tester.pump();
+  }
   if (!consoleBrightness.value) {
     throw StateError('The console did not switch to dark.');
   }
-  return 'onPressed';
+  _rebuildEverything(tester);
+  await tester.pump();
+  await tester.pump(kDarkTransitionFrame);
+  return '$how, whole tree rebuilt, transition in one '
+      '${kDarkTransitionFrame.inMilliseconds} ms frame';
 }
 
 /// Opens the phone drawer with the top bar's menu button.
@@ -623,6 +677,22 @@ Future<String> openDrawer(WidgetTester tester) async {
   return how;
 }
 
+/// Whether [target] is built, lies wholly inside [scrollable]'s box and
+/// would receive a tap at its centre (the rail's bottom user card sits
+/// over the last rows: an item under it is not tappable). The same test
+/// flutter_test's own "tap missed" warning uses.
+bool _tappable(WidgetTester tester, Finder target, Finder scrollable) {
+  if (target.evaluate().isEmpty || scrollable.evaluate().isEmpty) {
+    return false;
+  }
+  final item = tester.getRect(target.first);
+  final view = tester.getRect(scrollable);
+  if (item.top < view.top || item.bottom > view.bottom) return false;
+  final box = tester.renderObject(target.first);
+  final result = tester.hitTestOnBinding(item.center);
+  return result.path.any((entry) => entry.target == box);
+}
+
 /// Opens [label] from the rail on screen (inline or in the drawer):
 /// scroll the rail until the label is built, tap it, and check the top
 /// bar's title. Falls back to the rail's public `onSelect`, which runs
@@ -634,23 +704,35 @@ Future<String> goTo(WidgetTester tester, String label) async {
   final index = items.indexWhere((i) => i.label == label);
   if (index < 0) throw StateError('"$label" is not on the live rail.');
   final target = find.descendant(of: rail, matching: find.text(label));
+  final scrollable = find
+      .descendant(of: rail, matching: find.byType(Scrollable))
+      .first;
   var how = 'tap';
   try {
-    await tester.scrollUntilVisible(
-      target,
-      120,
-      scrollable: find
-          .descendant(of: rail, matching: find.byType(Scrollable))
-          .first,
-      maxScrolls: 60,
-    );
+    // A person taps an item that is already on screen without scrolling
+    // the rail. scrollUntilVisible always ends in ensureVisible, which
+    // would move even a visible item to the top of the rail, so it is
+    // used only for an item outside the rail's visible part.
+    if (!_tappable(tester, target, scrollable)) {
+      await tester.scrollUntilVisible(
+        target,
+        120,
+        scrollable: scrollable,
+        maxScrolls: 60,
+      );
+      await tester.pump();
+      how = 'scroll, tap';
+      if (!_tappable(tester, target, scrollable)) {
+        how = 'scroll, tap (not tappable after the scroll)';
+      }
+    }
     await tester.tap(target.first, warnIfMissed: false);
   } catch (e) {
     how = 'onSelect (scroll or tap failed: ${e.runtimeType})';
   }
   await tester.pump();
   if (_topBarTitle(tester) != label) {
-    if (!how.startsWith('onSelect')) how = 'onSelect';
+    if (!how.startsWith('onSelect')) how = '$how missed; onSelect';
     final rails = find.byType(AdminSidebar);
     if (rails.evaluate().isEmpty) {
       throw StateError('The rail vanished before "$label" was opened.');
