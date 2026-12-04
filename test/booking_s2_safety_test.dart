@@ -10,6 +10,8 @@
 ///   * T1-T6   G08-P5, G08-P4: the service dialog writes inside itself,
 ///             and its three number boxes stop a misread (D3-Q6 yes).
 ///   * T7-T9   G08-P6, G08-P3: "Cancel this booking?" the same way.
+///   * T10-T13 G08-P8: Add booking says when the lead or request already
+///             has a booking, and saves nothing new.
 library;
 
 import 'dart:async';
@@ -17,10 +19,15 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
+import 'package:mavensfly/data/models/cms_models.dart';
+import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/booking_detail.dart';
+import 'package:mavensfly/features/admin/booking_quick_add.dart';
+import 'package:mavensfly/features/admin/booking_repo.dart';
 
 const _permission =
     'Your account does not have permission for this action. Ask an admin '
@@ -326,4 +333,179 @@ void main() {
       expect(w.value.calls.single, ('', 0, 0));
     });
   });
+
+  // ── T10-T13 · Add booking (G08-S20) ──────────────────────────────────
+  group('Add booking', () {
+    const me = StaffMember(
+      email: 'sales@mavensflytravel.com',
+      name: 'Sales desk',
+      department: Department.sales,
+    );
+    const older = ConfirmedBooking(
+      number: 'MF-BKG-20261201-0007',
+      customerName: 'Sana Ahmed',
+      leadId: 'L1',
+    );
+
+    ConfirmedBooking? opened;
+    var returned = false;
+
+    Future<_FakeRepo> openAdd(WidgetTester t,
+        {required bool already, BookingPrefill? prefill}) async {
+      final repo = _FakeRepo(already ? older : null);
+      debugQuickAddRepo = (_) => repo;
+      addTearDown(() => debugQuickAddRepo = null);
+      opened = null;
+      returned = false;
+      // The narrow layout: on a wide window the sitting list is a
+      // ListView inside the dialog, and once it has a row a debug build
+      // asserts on intrinsic sizes (pre-existing, recorded; release builds
+      // skip the assertion). The Cancel/Done label shows whether anything
+      // was added to the sitting.
+      t.view.physicalSize = const Size(900, 1000);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(ProviderScope(
+        overrides: [staffSelfProvider.overrideWith((ref) => Stream.value(me))],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Consumer(builder: (context, ref, _) {
+              ref.watch(staffSelfProvider);
+              return TextButton(
+                onPressed: () async {
+                  opened = await showNewBooking(context, ref,
+                      prefill: prefill ??
+                          const BookingPrefill(
+                              customerName: 'Sana Ahmed',
+                              kind: 'transport',
+                              leadId: 'L1',
+                              sellPkr: 45000));
+                  returned = true;
+                },
+                child: const Text('open'),
+              );
+            }),
+          ),
+        ),
+      ));
+      await t.pumpAndSettle();
+      await t.tap(find.text('open'));
+      await t.pumpAndSettle();
+      // The transport's two required answers; the rest is prefilled.
+      await t.enterText(find.widgetWithText(TextField, 'Vehicle *'), 'GMC');
+      await t.enterText(
+          find.widgetWithText(TextField, 'Route *'), 'Jeddah to Makkah');
+      await t.pump();
+      return repo;
+    }
+
+    const notice = 'This lead already has booking MF-BKG-20261201-0007. '
+        'Nothing new was saved.';
+
+    testWidgets('T10 Save & New from a lead that already has a booking',
+        (t) async {
+      final repo = await openAdd(t, already: true);
+      await t.tap(find.text('Save & New'));
+      await t.pumpAndSettle();
+      expect(repo.created.length, 1);
+      expect(find.text(notice), findsOneWidget);
+      expect(find.textContaining(' saved '), findsNothing);
+      expect(find.text('Cancel'), findsOneWidget,
+          reason: 'nothing was added to the sitting (it would read Done)');
+      expect(find.text('Sana Ahmed'), findsOneWidget,
+          reason: 'the form is kept');
+      expect(find.textContaining('Cost'), findsNothing);
+      expect(find.textContaining('Margin'), findsNothing);
+      expect(find.textContaining('Profit'), findsNothing);
+    });
+
+    testWidgets('T10b Save & Duplicate: the notice, and every Save button '
+        'works again', (t) async {
+      await openAdd(t, already: true);
+      await t.tap(find.text('Save & Duplicate'));
+      await t.pumpAndSettle();
+      expect(find.text(notice), findsOneWidget);
+      for (final label in ['Save & Duplicate', 'Save & New']) {
+        final b = t.widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, label));
+        expect(b.onPressed, isNotNull, reason: label);
+      }
+      expect(find.text('Save & Open'), findsOneWidget);
+    });
+
+    testWidgets('T11 Save & Open stays open; "Open booking" returns the '
+        'booking that exists', (t) async {
+      await openAdd(t, already: true);
+      await t.tap(find.text('Save & Open'));
+      await t.pumpAndSettle();
+      expect(find.text('Add booking'), findsOneWidget);
+      expect(returned, isFalse);
+      expect(find.text(notice), findsOneWidget);
+      await t.ensureVisible(find.text('Open booking'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Open booking'));
+      await t.pumpAndSettle();
+      expect(returned, isTrue);
+      expect(opened?.number, 'MF-BKG-20261201-0007');
+    });
+
+    testWidgets('T12 from a request: "This request already has booking"',
+        (t) async {
+      await openAdd(t,
+          already: true,
+          prefill: const BookingPrefill(
+              customerName: 'Sana Ahmed',
+              kind: 'transport',
+              requestRef: 'MF-REQ-20261201-0003',
+              sellPkr: 45000));
+      await t.tap(find.text('Save & New'));
+      await t.pumpAndSettle();
+      expect(
+          find.text('This request already has booking MF-BKG-20261201-0007. '
+              'Nothing new was saved.'),
+          findsOneWidget);
+    });
+
+    testWidgets('T13 a new booking still says "<number> saved HH:MM" and is '
+        'listed (KP-048)', (t) async {
+      final repo = await openAdd(t, already: false);
+      await t.tap(find.text('Save & New'));
+      await t.pumpAndSettle();
+      expect(repo.created.length, 1);
+      expect(find.textContaining('${repo.created.single.number} saved '),
+          findsOneWidget);
+      expect(find.text('Done'), findsOneWidget,
+          reason: 'added to the sitting');
+      expect(find.textContaining('already has booking'), findsNothing);
+    });
+
+    testWidgets('T13b two taps before a redraw save one booking', (t) async {
+      final repo = await openAdd(t, already: false);
+      await t.tap(find.text('Save & New'));
+      await t.tap(find.text('Save & New'), warnIfMissed: false);
+      await t.pumpAndSettle();
+      expect(repo.created.length, 1);
+    });
+  });
+}
+
+class _FakeRepo implements BookingRepo {
+  _FakeRepo(this.existing);
+
+  /// The booking that already exists for the lead or request, or null.
+  final ConfirmedBooking? existing;
+  final created = <ConfirmedBooking>[];
+
+  @override
+  Future<BookingSaveResult> create(ConfirmedBooking draft) async {
+    created.add(draft);
+    final e = existing;
+    return e == null
+        ? BookingSaveResult(draft)
+        : BookingSaveResult(e, alreadyExisted: true);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      super.noSuchMethod(invocation);
 }
