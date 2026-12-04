@@ -118,6 +118,11 @@ Future<ConfirmedBooking?> showNewBooking(
   );
 }
 
+/// The test seam for Add booking (batch S2): when set, the form saves
+/// through this repository instead of one built on the live database.
+@visibleForTesting
+BookingRepo Function(String email)? debugQuickAddRepo;
+
 /// What pressing a Save button leaves behind.
 enum _After { close, fresh, keep }
 
@@ -163,6 +168,10 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   /// The confirmation line. Specific and persistent, because a toast has
   /// gone by the time an operator looks up from the keyboard.
   String _savedNote = '';
+
+  /// Set when Save found the lead or request already booked: the booking
+  /// it already has (G08-P8). Cleared by the next real save.
+  ConfirmedBooking? _existing;
 
   /// The service to open on. A lead that says "hotel" opens on Hotel;
   /// otherwise the department's own trade, because a visa officer adding
@@ -361,7 +370,9 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                     decoration: const InputDecoration(
                         labelText: 'Notes', isDense: true)),
                 const SizedBox(height: AppSpace.sm),
-                if (_savedNote.isEmpty)
+                if (_existing != null)
+                  _alreadyNotice(_existing!)
+                else if (_savedNote.isEmpty)
                   Text(
                       'Saving this creates the booking, its checklist and '
                       'its deadlines — everything a '
@@ -437,6 +448,33 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         ),
       ],
     );
+  }
+
+  /// The booking the lead or request already has: nothing new was saved,
+  /// and "Open booking" leaves with that booking exactly as Save & Open
+  /// used to (so what the caller does next is unchanged).
+  Widget _alreadyNotice(ConfirmedBooking b) {
+    final fromLead =
+        widget.prefill.leadId.isNotEmpty && b.leadId == widget.prefill.leadId;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(Icons.info_outline, size: 15, color: cc.warning),
+        const SizedBox(width: 6),
+        Expanded(
+          // The number on a line of its own, so it is never split at a
+          // hyphen, and every line fits the narrow dialog at 390 px.
+          child: Text(
+              'This ${fromLead ? 'lead' : 'request'} already has booking\n'
+              '${b.number}.\nNothing new was saved.',
+              style: AppType.bodySmall(color: cc.warning)
+                  .copyWith(fontWeight: FontWeight.w700)),
+        ),
+      ]),
+      TextButton(
+        onPressed: _saving ? null : () => Navigator.pop(context, b),
+        child: const Text('Open booking'),
+      ),
+    ]);
   }
 
   /// The services on offer, the operator's own trade first.
@@ -563,6 +601,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
       _notes.text = b.notes;
       _dept = b.dept.isEmpty ? _dept : b.dept;
       _savedNote = '';
+      _existing = null;
       _error = '';
       if (c != null) {
         _kind = c.kind;
@@ -588,6 +627,8 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   ///              a name and two dates, and retyping the rest is the
   ///              tax this removes.
   Future<void> _save(_After after) async {
+    // One booking per press, however fast the second tap comes (B-S2-3).
+    if (_saving) return;
     final name = _name.text.trim();
     final sell = int.tryParse(_sell.text.trim());
     if (name.isEmpty) {
@@ -614,7 +655,8 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
     });
     try {
       final me = widget.me;
-      final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
+      final repo = debugQuickAddRepo?.call(me?.email ?? '') ??
+          BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
       final now = DateTime.now().toUtc();
       final draft = ConfirmedBooking(
         number: newBookingNumber(on: now),
@@ -652,6 +694,19 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
       );
       final result = await repo.create(draft);
       if (!mounted) return;
+      // The lead (or request) already had a booking, and `create` handed
+      // back THAT one without saving anything (G08-P8). It used to be
+      // reported as a new save, listed again, or opened as if it had just
+      // been made. Nothing new was written, so say exactly that and keep
+      // the form as typed.
+      if (result.alreadyExisted) {
+        setState(() {
+          _saving = false;
+          _savedNote = '';
+          _existing = result.booking;
+        });
+        return;
+      }
       if (after == _After.close) {
         Navigator.pop(context, result.booking);
         return;
@@ -659,6 +714,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
       final at = DateTime.now();
       setState(() {
         _saving = false;
+        _existing = null;
         _added.insert(0, result.booking);
         _savedNote = '${result.booking.number} saved '
             '${at.hour.toString().padLeft(2, '0')}:'

@@ -207,20 +207,53 @@ class BookingCostingPanel extends ConsumerWidget {
     await _write(context, ref, b, [...b.otherCosts, line]);
   }
 
+  /// Asks first (G09-P2): the X used to remove the line at once, with no
+  /// way back but typing it again. The question names the line and its
+  /// amount as the panel shows them; "Keep cost" has the focus, so Enter
+  /// keeps the line. The write itself is unchanged.
   Future<void> _removeCost(BuildContext context, WidgetRef ref,
       ConfirmedBooking b, int index) async {
+    final line = b.otherCosts[index];
+    final what = line.description.isEmpty ? 'Cost' : line.description;
+    final who = line.vendor.isEmpty ? '—' : line.vendor;
+    final ok = await confirmDialog(context,
+        title: line.description.isEmpty
+            ? 'Remove this cost?'
+            : 'Remove the cost "${line.description}"?',
+        message: '$what · $who, PKR ${line.amountPkr}, comes off this '
+            "booking's costs, and the total cost and the gross profit "
+            'change by that amount. To put it back, add the cost again.',
+        confirmLabel: 'Remove cost',
+        cancelLabel: 'Keep cost',
+        focusCancel: true);
+    if (!ok || !context.mounted) return;
     final next = [...b.otherCosts]..removeAt(index);
-    await _write(context, ref, b, next);
+    await _write(context, ref, b, next, success: 'Cost removed.');
   }
 
+  /// [success] is said once the write lands (removal only: adding a cost
+  /// stays as it was).
   Future<void> _write(BuildContext context, WidgetRef ref,
-      ConfirmedBooking b, List<CostLine> lines) async {
+      ConfirmedBooking b, List<CostLine> lines,
+      {String? success}) async {
+    final hook = debugCostingSave;
+    if (hook != null) {
+      await runGuarded(context, () => hook(b.copyWith(otherCosts: lines)),
+          success: success);
+      return;
+    }
     final me = ref.read(staffSelfProvider).value;
     final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
     await runGuarded(
-        context, () => repo.save(b.copyWith(otherCosts: lines)));
+        context, () => repo.save(b.copyWith(otherCosts: lines)),
+        success: success);
   }
 }
+
+/// The test seam for the costing panel (batch S2): when set, the panel's
+/// writes go here instead of to the live database.
+@visibleForTesting
+Future<void> Function(ConfirmedBooking next)? debugCostingSave;
 
 class _CostLineDialog extends StatefulWidget {
   const _CostLineDialog();

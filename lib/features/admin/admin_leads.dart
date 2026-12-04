@@ -31,6 +31,7 @@ import '../../data/models/permissions.dart';
 import 'admin_invoices.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_save.dart';
 import 'widgets/app_table.dart';
 
 final _fmt = DateFormat('d MMM, h:mm a');
@@ -1063,15 +1064,80 @@ class LeadDetailDialog extends ConsumerStatefulWidget {
 class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
   final _note = TextEditingController();
 
+  /// The lead as this sitting has saved it (G12-P2). The panel used to
+  /// close after every change, so each change started from a fresh copy;
+  /// now it stays open, and every write is handed the values already
+  /// confirmed here, so the notifications and history lines the
+  /// repository writes are the ones a fresh copy would have given.
+  late Lead _lead = widget.lead;
+
+  /// A write is running: nothing closes the panel and nothing else
+  /// writes until it answers.
+  bool _busy = false;
+
+  /// What the last department, assignee, payment or documents change did.
+  SaveLine? _line;
+
   @override
   void dispose() {
     _note.dispose();
     super.dispose();
   }
 
+  /// The same lead with the values the database now holds. No model
+  /// change: the lead's own constructor and the map it was read from.
+  Lead _with({String? dept, Map<String, Object?> raw = const {}}) => Lead(
+        id: _lead.id,
+        kind: _lead.kind,
+        name: _lead.name,
+        phone: _lead.phone,
+        summary: _lead.summary,
+        dept: dept ?? _lead.dept,
+        status: _lead.status,
+        followUpAt: _lead.followUpAt,
+        createdAt: _lead.createdAt,
+        raw: {..._lead.raw, 'dept': ?dept, ...raw},
+      );
+
+  /// Runs one write with the panel held open, and answers what happened.
+  Future<WriteProblem?> _guard(Future<void> Function() op) async {
+    setState(() => _busy = true);
+    final problem = await guardedWrite(op);
+    if (mounted) setState(() => _busy = false);
+    return problem;
+  }
+
+  /// One of the four controls: waits for the write, keeps the panel open
+  /// and says what happened under the controls. A failure never claims
+  /// the value either way: each of these is several writes in a row, and
+  /// the first may have landed before a later one failed.
+  Future<void> _change({
+    required String saving,
+    required String what,
+    required String done,
+    required Future<void> Function(Lead lead) write,
+    required Lead Function() after,
+  }) async {
+    if (_busy) return;
+    setState(() => _line = SaveLine(saving, SaveTone.working));
+    final problem = await _guard(() => write(_lead));
+    if (!mounted) return;
+    setState(() {
+      if (problem == null) {
+        _lead = after();
+        _line = SaveLine(done, SaveTone.done);
+      } else {
+        _line = SaveLine(
+            '$what change not confirmed. ${problem.reason} Close and '
+            'reopen the lead to see what was saved.',
+            SaveTone.problem);
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final lead = widget.lead;
+    final lead = _lead;
     final repo = ref.read(adminRepoProvider);
     final me = ref.watch(staffSelfProvider).value;
     final notes =
@@ -1079,7 +1145,11 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
     final receipt = lead.raw['receiptUrl'] as String?;
     final answers = lead.formAnswers;
     final attribution = attributionRows(lead.attribution);
-    return AlertDialog(
+    // Esc and a click outside wait while a write runs (G12-P2): closing
+    // mid-write lost its answer, which is the silence this repairs.
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
       title: Row(children: [
         Expanded(child: Text(lead.name)),
         StatusPill(
@@ -1145,8 +1215,9 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                     // bookings.update on a booking-kind lead, crm.edit
                     // on an inquiry. Disabled, and named, rather than
                     // refused after the choice.
-                    onChanged: !canChangeStatus(
-                            ref.read(staffSelfProvider).value, lead)
+                    onChanged: _busy ||
+                            !canChangeStatus(
+                                ref.read(staffSelfProvider).value, lead)
                         ? null
                         : (s) {
                             if (s != null) {
@@ -1170,17 +1241,28 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                               value: d.id,
                               child: Text('Dept: ${d.label}')),
                     ],
-                    onChanged: (d) {
-                      if (d != null) repo.setLeadDept(lead, d);
-                      Navigator.pop(context);
-                    },
+                    onChanged: _busy
+                        ? null
+                        : (d) {
+                            if (d == null) return;
+                            _change(
+                              saving: 'Saving department…',
+                              what: 'Department',
+                              done: 'Department saved: '
+                                  '${Department.byId(d).label}.',
+                              write: (l) => repo.setLeadDept(l, d),
+                              after: () => _with(dept: d),
+                            );
+                          },
                   ),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.alarm, size: 16),
                     label: Text(lead.followUpAt == null
                         ? 'Set follow-up'
                         : 'Follow-up: ${_when(lead.followUpAt)}'),
-                    onPressed: () async {
+                    onPressed: _busy
+                        ? null
+                        : () async {
                       final date = await showDatePicker(
                         context: context,
                         firstDate: DateTime.now()
@@ -1212,13 +1294,17 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                     icon: const Icon(Icons.event_available_outlined,
                         size: 16),
                     label: const Text('Convert to booking'),
-                    onPressed: () => _convertToBooking(context, ref, lead),
+                    onPressed: _busy
+                        ? null
+                        : () => _convertToBooking(context, ref, lead),
                   ),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.request_quote_outlined,
                         size: 16),
                     label: const Text('Create invoice'),
-                    onPressed: () => showInvoiceEditor(
+                    onPressed: _busy
+                        ? null
+                        : () => showInvoiceEditor(
                       context,
                       ref,
                       prefillName: lead.name,
@@ -1275,10 +1361,20 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                               value: s.email,
                               child: Text('Assign: ${s.email}')),
                       ],
-                      onChanged: (v) {
-                        repo.assignLead(lead, v);
-                        Navigator.pop(context);
-                      },
+                      onChanged: _busy
+                          ? null
+                          : (v) {
+                              final to = (v ?? '').trim();
+                              _change(
+                                saving: 'Saving the assignee…',
+                                what: 'Assignee',
+                                done: to.isEmpty
+                                    ? 'Assigned to nobody.'
+                                    : 'Assigned to $to.',
+                                write: (l) => repo.assignLead(l, v),
+                                after: () => _with(raw: {'assignedTo': to}),
+                              );
+                            },
                     );
                   }),
                   OutlinedButton.icon(
@@ -1293,14 +1389,23 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                     label: Text(lead.paymentStatus == 'received'
                         ? 'Payment received'
                         : 'Payment pending'),
-                    onPressed: () {
-                      final next = lead.paymentStatus == 'received'
-                          ? 'pending'
-                          : 'received';
-                      repo.setLeadFields(lead, {'paymentStatus': next},
-                          logAs: 'Payment › $next');
-                      Navigator.pop(context);
-                    },
+                    onPressed: _busy
+                        ? null
+                        : () {
+                            final next = lead.paymentStatus == 'received'
+                                ? 'pending'
+                                : 'received';
+                            _change(
+                              saving: 'Saving payment…',
+                              what: 'Payment',
+                              done: 'Payment marked $next.',
+                              write: (l) => repo.setLeadFields(
+                                  l, {'paymentStatus': next},
+                                  logAs: 'Payment › $next'),
+                              after: () =>
+                                  _with(raw: {'paymentStatus': next}),
+                            );
+                          },
                   ),
                   OutlinedButton.icon(
                     icon: Icon(
@@ -1314,22 +1419,34 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                     label: Text(lead.docsStatus == 'received'
                         ? 'Docs received'
                         : 'Docs pending'),
-                    onPressed: () {
-                      final next = lead.docsStatus == 'received'
-                          ? 'pending'
-                          : 'received';
-                      repo.setLeadFields(lead, {'docsStatus': next},
-                          logAs: 'Documents › $next');
-                      Navigator.pop(context);
-                    },
+                    onPressed: _busy
+                        ? null
+                        : () {
+                            final next = lead.docsStatus == 'received'
+                                ? 'pending'
+                                : 'received';
+                            _change(
+                              saving: 'Saving documents…',
+                              what: 'Documents',
+                              done: 'Documents marked $next.',
+                              write: (l) => repo.setLeadFields(
+                                  l, {'docsStatus': next},
+                                  logAs: 'Documents › $next'),
+                              after: () => _with(raw: {'docsStatus': next}),
+                            );
+                          },
                   ),
                 ],
               ),
+              // One line under the controls: what the last change did.
+              SaveStatusLine(_line),
               const Divider(height: AppSpace.lg * 2),
               _EditableField(
                 label: 'CUSTOMER REQUIREMENTS',
                 value: lead.requirements,
                 hint: 'What exactly does the customer need?',
+                busy: _busy,
+                guard: _guard,
                 onSave: (v) => repo.setLeadFields(
                     lead, {'requirements': v},
                     logAs: 'Requirements updated', history: false),
@@ -1347,13 +1464,21 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                 value: lead.valuePkr == 0 ? '' : '${lead.valuePkr}',
                 hint: 'What this is worth if it closes — an estimate is '
                     'worth more than a blank',
+                busy: _busy,
+                guard: _guard,
+                // Says the number it stored, from the same reading the
+                // save uses: "185000.50" is stored as 18,500,050 until
+                // the deal value gets the shared box (D-5, BF-18), and a
+                // bare "Saved." beside it would vouch for that.
+                savedLine: (v) {
+                  final n = _dealValue(v);
+                  return n == 0 ? 'Saved: no deal value.' : 'Saved as ${rs(n)}.';
+                },
                 onSave: (v) {
                   // Typed as "450,000" or "450000" or "Rs 450,000" — a
                   // person entering money should not have to think about
                   // which.
-                  final n = int.tryParse(
-                          v.replaceAll(RegExp(r'[^0-9]'), '')) ??
-                      0;
+                  final n = _dealValue(v);
                   return repo.setLeadFields(lead, {'valuePkr': n},
                       logAs: n == 0
                           ? 'Deal value cleared'
@@ -1366,6 +1491,8 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                 value: lead.finalResult,
                 hint: 'Outcome — package sold, visa filed, not '
                     'interested…',
+                busy: _busy,
+                guard: _guard,
                 onSave: (v) => repo.setLeadFields(
                     lead, {'finalResult': v},
                     logAs: 'Final result: $v'),
@@ -1384,7 +1511,9 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                 ),
                 const SizedBox(width: AppSpace.sm),
                 FilledButton(
-                  onPressed: () async {
+                  onPressed: _busy
+                      ? null
+                      : () async {
                     if (_note.text.trim().isEmpty) return;
                     // The box used to empty itself whatever happened,
                     // so a refused note looked filed and the typing was
@@ -1434,7 +1563,9 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
       actions: [
         if (me?.department == Department.superAdmin)
           TextButton(
-            onPressed: () async {
+            onPressed: _busy
+                ? null
+                : () async {
               final ok = await confirmDialog(context,
                   title: 'Delete lead?',
                   message:
@@ -1452,12 +1583,18 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                 style: TextStyle(color: cc.error)),
           ),
         TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: _busy ? null : () => Navigator.pop(context),
             child: const Text('Close')),
       ],
+    ),
     );
   }
 }
+
+/// The deal value as the save reads it: every non-digit dropped (BF-18
+/// lists this reading; unchanged in batch S2).
+int _dealValue(String v) =>
+    int.tryParse(v.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
 
 /// Inline editable text block with its own save button.
 class _EditableField extends StatefulWidget {
@@ -1466,12 +1603,25 @@ class _EditableField extends StatefulWidget {
     required this.value,
     required this.hint,
     required this.onSave,
+    required this.guard,
+    this.busy = false,
+    this.savedLine,
   });
 
   final String label;
   final String value;
   final String hint;
   final Future<void> Function(String) onSave;
+
+  /// The panel's guard: holds the panel open while the write runs and
+  /// answers what happened (G12-P20).
+  final Future<WriteProblem?> Function(Future<void> Function() op) guard;
+
+  /// Another write of the panel is running.
+  final bool busy;
+
+  /// The success line for this text; "Saved." when not given.
+  final String Function(String text)? savedLine;
 
   @override
   State<_EditableField> createState() => _EditableFieldState();
@@ -1481,11 +1631,38 @@ class _EditableFieldState extends State<_EditableField> {
   late final TextEditingController _controller =
       TextEditingController(text: widget.value);
   bool _dirty = false;
+  bool _saving = false;
+  SaveLine? _line;
 
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final text = _controller.text.trim();
+    setState(() {
+      _saving = true;
+      _line = null;
+    });
+    final problem = await widget.guard(() => widget.onSave(text));
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      if (problem == null) {
+        _dirty = false;
+        _line = SaveLine(
+            widget.savedLine?.call(text) ?? 'Saved.', SaveTone.done);
+      } else {
+        // The text and Save stay; nothing claims the value either way.
+        _line = SaveLine(
+            'Not confirmed. ${problem.reason} Close and reopen the lead '
+            'to see what was saved.',
+            SaveTone.problem);
+      }
+    });
   }
 
   @override
@@ -1503,20 +1680,19 @@ class _EditableFieldState extends State<_EditableField> {
               maxLines: 2,
               decoration: InputDecoration(
                   hintText: widget.hint, isDense: true),
-              onChanged: (_) => setState(() => _dirty = true),
+              onChanged: (_) => setState(() {
+                _dirty = true;
+                _line = null;
+              }),
             ),
           ),
           const SizedBox(width: AppSpace.sm),
           OutlinedButton(
-            onPressed: _dirty
-                ? () async {
-                    await widget.onSave(_controller.text.trim());
-                    setState(() => _dirty = false);
-                  }
-                : null,
-            child: const Text('Save'),
+            onPressed: _dirty && !_saving && !widget.busy ? _save : null,
+            child: Text(_saving ? 'Saving…' : 'Save'),
           ),
         ]),
+        SaveStatusLine(_line),
       ],
     );
   }

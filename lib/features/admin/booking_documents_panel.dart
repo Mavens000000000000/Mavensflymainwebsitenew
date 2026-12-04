@@ -12,6 +12,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_selector/file_selector.dart';
@@ -21,6 +22,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/export/pdf_deliver.dart'
+    show downloadPdfBytes, openPdfInNewTab, pdfFileName;
 import '../../data/models/booking_crm.dart';
 import '../../data/notifications.dart';
 import 'admin_providers.dart';
@@ -277,7 +280,9 @@ Future<void> uploadBookingDocument(
 
 /// Fetches the bytes and shows them. Images render; a PDF is offered as
 /// a card, because a web view of a data-URI PDF is a popup blocker's
-/// favourite thing to eat.
+/// favourite thing to eat. The card opens the PDF in a new tab or
+/// downloads it from the bytes already fetched (G09-P1): it used to
+/// offer an icon and Close, and nothing else.
 Future<void> viewBookingDocument(BuildContext context, WidgetRef ref,
     String bookingNumber, BookingDocument doc) async {
   final repo = _repo(ref);
@@ -292,6 +297,23 @@ Future<void> viewBookingDocument(BuildContext context, WidgetRef ref,
     return;
   }
   if (!context.mounted) return;
+  await showBookingDocumentData(context, doc, data);
+}
+
+/// How the viewer hands a PDF's bytes to the browser (a new tab, or a
+/// download), passed in so the dialog can be tested without one.
+typedef PdfBytesAction = Future<void> Function(Uint8List bytes, String name);
+
+/// The viewer itself, drawn from data already fetched (the test seam of
+/// batch S2).
+@visibleForTesting
+Future<void> showBookingDocumentData(
+  BuildContext context,
+  BookingDocument doc,
+  String data, {
+  PdfBytesAction? open,
+  PdfBytesAction? download,
+}) async {
   final isImage = data.startsWith('data:image');
   await showDialog<void>(
     context: context,
@@ -315,11 +337,26 @@ Future<void> viewBookingDocument(BuildContext context, WidgetRef ref,
                     base64Decode(data.substring(data.indexOf(',') + 1))),
               ),
             )
-          else
+          else if (data.isEmpty)
+            // Nothing stored under the record: say so rather than open a
+            // blank tab.
+            Padding(
+              padding: const EdgeInsets.all(AppSpace.md),
+              child: Text('This file could not be found in storage.',
+                  style: AppType.bodySmall(color: cc.error)),
+            )
+          else ...[
             const Padding(
               padding: EdgeInsets.all(AppSpace.md),
               child: Icon(Icons.picture_as_pdf_outlined, size: 44),
             ),
+            _PdfActions(
+              data: data,
+              name: pdfFileName(doc.fileName),
+              open: open ?? openPdfInNewTab,
+              download: download ?? downloadPdfBytes,
+            ),
+          ],
           const SizedBox(height: AppSpace.sm),
           TextButton(
               onPressed: () => Navigator.pop(context),
@@ -328,4 +365,76 @@ Future<void> viewBookingDocument(BuildContext context, WidgetRef ref,
       ),
     ),
   );
+}
+
+/// "Open in new tab" and "Download" for a stored PDF. The bytes are
+/// decoded and handed to the browser inside the press itself, so no
+/// popup blocker stands between the click and the tab; the file name is
+/// made safe for a download first (an uploaded name can hold "/" or ":").
+class _PdfActions extends StatefulWidget {
+  const _PdfActions(
+      {required this.data,
+      required this.name,
+      required this.open,
+      required this.download});
+  final String data;
+  final String name;
+  final PdfBytesAction open;
+  final PdfBytesAction download;
+
+  @override
+  State<_PdfActions> createState() => _PdfActionsState();
+}
+
+class _PdfActionsState extends State<_PdfActions> {
+  String _problem = '';
+
+  Future<void> _run(PdfBytesAction action) async {
+    final Uint8List bytes;
+    try {
+      bytes = base64Decode(
+          widget.data.substring(widget.data.indexOf(',') + 1));
+    } on FormatException {
+      setState(() => _problem = 'This file could not be read.');
+      return;
+    }
+    setState(() => _problem = '');
+    try {
+      await action(bytes, widget.name);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _problem =
+            'The browser did not open the file. Try the other button.');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Column(mainAxisSize: MainAxisSize.min, children: [
+        Wrap(
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.sm,
+          alignment: WrapAlignment.center,
+          children: [
+            OutlinedButton.icon(
+              icon: const Icon(Icons.open_in_new, size: 16),
+              label: const Text('Open in new tab'),
+              onPressed: () => _run(widget.open),
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.download_outlined, size: 16),
+              label: const Text('Download'),
+              onPressed: () => _run(widget.download),
+            ),
+          ],
+        ),
+        if (_problem.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpace.sm),
+            child: Text(_problem,
+                textAlign: TextAlign.center,
+                style: AppType.bodySmall(color: cc.error)),
+          ),
+      ]);
 }
