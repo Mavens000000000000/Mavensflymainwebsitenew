@@ -170,3 +170,54 @@ Each entry below gives the verdict, what the evidence check found, and where the
 ## Rejected
 
 None.
+
+---
+
+## Batch 0.1 corrections (4 December 2026)
+
+Found while carrying out batch 0.1 (branch `console/batch-0.1`; notes in [batches/batch-0.1.md](../batches/batch-0.1.md)) and in its three studies (`plan/batch-0.1/`). The plan documents themselves are not edited here (Q10); each entry says what is wrong and what holds instead.
+
+**B01-1 · AppMeter is deleted in batch 0.3, not 0.1** (lead's Q2)
+- PLAN.md:1267 keeps AppMeter "until the batch that re-points `test/golden_console_test.dart:124`", but no batch was named. D3-screens-and-batches.md:1028 (and D2:754, :782) delete it in 0.1, which cannot be done without editing a golden test the analyzer compiles.
+- Holds now: **batch 0.3** re-points `golden_console_test.dart:124` (drop `cell:`, so the column shows its `text:`), deletes AppMeter (`admin/widgets/admin_ui.dart:179-249`) and regenerates the `console-booking-*` goldens it already re-renders, all in one commit. Batch 0.1 kept AppMeter.
+
+**B01-2 · The console-part size limit: toolchain caveat, a merge prerequisite** (lead's Q9)
+- Batch 0.1 added the limit to `tool/build/check_bundle_size.mjs` (commit 428f889): `CONSOLE_PART_BASE` 394,518 B brotli, allowance 0. On the batch head the console part (`main.dart.js_1.part.js`) measures 394,518 B and `main.dart.js.br` 1,007,011 B.
+- The base was measured with Flutter 3.50.1 / Dart 3.14.0 in a local release build. CI (`deploy.yml:72`, `channel: stable`) and the production image run an unpinned stable Flutter, and both run the check (`deploy.yml:164`, `Dockerfile:162`). Once stable moves, compiler drift alone can push the part over a limit with no allowance and stop the deploy or the image build.
+- **Before batch 0.1 reaches `main`:** build the base commit on the pipeline's toolchain and confirm or re-set `CONSOLE_PART_BASE`.
+
+**B01-3 · `admin_hotel_desk.dart` is read by 12 rigs, not 13**
+- 13 rigs name it, but `tool/rules/e2e.test.mjs:230-233` names it only in a comment and reads no file. Wrong in PLAN.md:1267, D3-screens-and-batches.md:1028, GR:27 and GR:313. Recorded with the pins in `plan/RP-rule-pins.md`.
+- Same kind: GR:324 lists `sharing.test.mjs` as opening `admin_sheets.dart`; it only mentions it in a comment (`sharing.test.mjs:58`).
+
+**B01-4 · Check 4 runs all 76 rigs, not 16**
+- D3:933 says "16 rigs"; PLAN.md:1204 says all 76 (`ls tool/rules/*.test.mjs` gives 76). PLAN holds. 16 is the number that read console source.
+
+**B01-5 · The test count for check 2 is 1,311**
+- PLAN.md:1202 says "today 1,318 pass". That figure is BL's run of the whole suite (1,318 passed, 13 failed). With the pipeline's `--exclude-tags golden`, the 20 tests in the four golden-tagged files (7 of which passed in BL) are not run: **1,311** pass on the base and on the batch 0.1 head.
+
+**B01-6 · The deploy workflow's triggers**
+- PLAN.md:2195 says `deploy.yml` runs only on pushes to `main` and `master`. `deploy.yml:37-41` also triggers on `pull_request` (main, master) and `workflow_dispatch`. A dispatch deploys Hosting and publishes the rules from any branch.
+
+**B01-7 · GR §4.6's camera frame is wrong in three places**
+- `AppTheme.light` alone, `Stream.error` for the error state and `consoleBrightness` set before the pump do not give the console's real frame (`admin_dashboard.dart:314` resets the brightness at mount). The camera (`tool/shots/admin/frame.dart`, `camera.dart`) uses the production root, `overrideWithValue(AsyncValue.loading/error)` with `ProviderScope(retry: (_, _) => null)`, and switches to dark after mounting, finishing the switch in one frame and rebuilding the screen once (without that, widgets that never redraw keep their light colours).
+- GR §4.5 row 6 says the campaign routing panel throws offline; `campaignRequestsStream` is called nowhere. It stays in Route C anyway, because D3-Q3 lists it.
+
+**B01-8 · Outbound network on the build machine**
+- The plan blocks the rigs' and the browser camera's network with `HTTPS_PROXY=HTTP_PROXY=http://127.0.0.1:9`. Direct internet egress is open on this machine, and Node's `fetch` ignores proxy variables. Every rigs run and every browser-camera run therefore also used a loopback-only network namespace (`unshare -n`). Later batches must do the same.
+
+**B01-9 · Live-host guard: one probe allowed (needs the lead's acceptance)**
+- The vendored Firestore SDK loads `www.google.com/images/cleardot.gif` as a connectivity test when a request fails; the Settings connection-lost picture cannot be taken without it. `tool/shots/browser/guard.mjs` now classes exactly that URL shape, as a GET image request, as "probe": aborted, never answered, counted per frame. Anything else on google.com still discards the run. The live-host list is otherwise wider than plan S9 (it adds google.com, www.gstatic.com, appspot.com, firebasestorage.app, run.app and cloudfunctions.net).
+
+**B01-10 · Smaller facts the plan assumed**
+- `singleProjectMode` does not refuse the rigs' own project ids; emulator v1.22.0 warns and serves them.
+- Node 22.23.5 ran the rigs; CI uses Node 20 (lead's Q6).
+- The before pictures were taken on 15a33fa (Route A) and ef168c6 / 8e50c4b (Route C), not on "commit 4"; `lib/` on all of them is identical to the base.
+- 0.1b's SAMPLE data arrived in its own commit (4ca5833) after the camera commit (ff962d5), not inside it.
+- Populated pictures: 140 of the planned 144 in Route A. Packages & Services and Services & Rates at 390 cannot be drawn offline (the app's ListTile layout assertion), and are listed as not photographed.
+- The before set is 124.6 MB of PNGs, not the planned 45-60 MB (lead's Q4 was answered on the estimate).
+- The batch notes live at `batches/batch-0.1.md`, not `batches/0.1/NOTES.md` (plan S12).
+
+**B01-11 · Two rig faults found, not fixed**
+- `gatewaycontract.test.mjs` check 2 fails on the base: six quotation actions are accepted by the API and routed by nobody the rig knows. The rig (last changed 0edec56, 1 Oct) most likely lags `functions/quotation-channel.js` (a083558, 24 Nov). A later batch must decide which side is wrong; it will fail the deploy once the earlier failing checks are repaired.
+- `voucher.test.mjs` is clock-dependent: it checks that the voucher model's JSON contains no "630" (the supplier's tax line), but the model carries `issuedOn: new Date().toISOString()` (`functions/voucher-model.js:341`). Whenever the timestamp contains "630" the rig fails. It failed in one of the four times all 76 rigs ran on 4 December and passed in the other three. Fix by passing a fixed `now` in the rig, in the batch that owns it.
