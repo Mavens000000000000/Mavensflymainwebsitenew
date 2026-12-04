@@ -44,6 +44,7 @@ import 'package:mavensfly/data/models/cms_models.dart' show StaffMember;
 import 'package:mavensfly/features/admin/firestore_health.dart'
     show FirestoreHealthBanner;
 import 'package:mavensfly/features/admin/quotation/admin_quotation_bookings.dart';
+import 'package:mavensfly/features/admin/quotation/admin_quotation_builder.dart';
 import 'package:mavensfly/features/admin/quotation/admin_quotation_list.dart';
 import 'package:mavensfly/features/admin/quotation/admin_quotation_masters.dart';
 import 'package:mavensfly/features/admin/quotation/admin_quotation_models.dart';
@@ -71,6 +72,54 @@ const _commit = String.fromEnvironment('S1_COMMIT', defaultValue: 'unknown');
 const _only = String.fromEnvironment('S1_ONLY');
 
 // ── SAMPLE data ───────────────────────────────────────────────────────
+
+/// 60 rows: more than one table page (50), so the pager shows and can be
+/// reached. Rows 41-60 repeat rows 1-20 with their own numbers and names.
+const _rows = 60;
+
+String _n4(int i) => i.toString().padLeft(4, '0');
+
+List<QuotationRow> _quotationRows() {
+  final base = fixtures.sampleQuotationRows();
+  return [
+    for (var i = 1; i <= _rows; i++)
+      if (i <= base.length)
+        base[i - 1]
+      else
+        QuotationRow(
+          number: 'MFLY-UMR-2099-${_n4(i)}',
+          date: base[i - 41].date,
+          customer: fixtures.sampleCustomer(i),
+          type: base[i - 41].type,
+          clientType: base[i - 41].clientType,
+          totalPax: base[i - 41].totalPax,
+          netTotalPkr: base[i - 41].netTotalPkr,
+          status: base[i - 41].status,
+          preparedBy: base[i - 41].preparedBy,
+        ),
+  ];
+}
+
+List<AdminBooking> _bookingRows() {
+  final base = fixtures.sampleQuotationBookings();
+  return [
+    for (var i = 1; i <= _rows; i++)
+      if (i <= base.length)
+        base[i - 1]
+      else
+        AdminBooking(
+          number: 'MFLY-BKG-2099-${_n4(i)}',
+          quotationNo: 'MFLY-UMR-2099-${_n4(i)}',
+          customer: fixtures.sampleCustomer(i),
+          type: base[i - 41].type,
+          clientType: base[i - 41].clientType,
+          totalPax: base[i - 41].totalPax,
+          takeOff: base[i - 41].takeOff,
+          returnDate: base[i - 41].returnDate,
+          status: base[i - 41].status,
+        ),
+  ];
+}
 
 /// A complete, savable SAMPLE quotation (Umrah full package, B2C).
 QuotationDraft _sampleDraft({
@@ -116,12 +165,10 @@ class _S1Adapter implements QuotationAdapter {
   int _vouchers = 0;
 
   @override
-  Future<List<QuotationRow>> listQuotations() async =>
-      fixtures.sampleQuotationRows();
+  Future<List<QuotationRow>> listQuotations() async => _quotationRows();
 
   @override
-  Future<List<AdminBooking>> listBookings() async =>
-      fixtures.sampleQuotationBookings();
+  Future<List<AdminBooking>> listBookings() async => _bookingRows();
 
   @override
   Future<SavedQuotation?> getQuotation(String number) async => SavedQuotation(
@@ -469,6 +516,50 @@ Future<void> _tab(WidgetTester tester, String label) =>
 Future<void> _openBookingsTab(WidgetTester tester) =>
     _tab(tester, 'BOOKINGS & VOUCHERS');
 
+/// What a frame's flow did not reach (a tap that missed because its
+/// target could not be scrolled into view, for instance). Recorded in the
+/// manifest row as `unreached`, so a picture never claims a screen it
+/// does not show.
+final _unreached = <String>[];
+
+/// Checks that [shows] is on screen after a step; records [what] in
+/// [_unreached] and returns a note when it is not.
+List<String> _reached(Finder shows, String what) {
+  if (shows.evaluate().isNotEmpty) return <String>[];
+  _unreached.add(what);
+  return ['NOT REACHED: $what'];
+}
+
+/// Every sideways scroller inside [of] back to its start (after the
+/// pager, which sits at the table's right end at 390).
+Future<void> _scrollLeft(WidgetTester t, Finder of) async {
+  for (final e in find
+      .descendant(
+        of: of,
+        matching: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.right,
+        ),
+      )
+      .evaluate()) {
+    ((e as StatefulElement).state as ScrollableState).position.jumpTo(0);
+  }
+  await _steps(t);
+}
+
+/// The table's pager, brought into view as a person would (at 390 the
+/// table scrolls sideways in its own box, and the pager sits at its right
+/// end), then checked. Returns the notes and the pager's "Next page".
+Future<(List<String>, Finder)> _pager(WidgetTester t) async {
+  final next = find.byTooltip('Next page');
+  if (next.evaluate().isNotEmpty) {
+    await t.ensureVisible(next.first);
+    await _steps(t);
+  }
+  return (_reached(next.hitTestable(), 'the pager under row 50'), next);
+}
+
+Finder get _builder => find.byType(AdminQuotationBuilder);
+
 /// Through the popup-guided flow: Umrah Full Package, a customer name,
 /// "Create draft & open builder".
 Future<void> _newQuotation(WidgetTester tester, String customer) async {
@@ -527,20 +618,42 @@ final _frames = <_Frame>[
   _Frame(
     'F1a-quotations-list--first',
     'G04-S1',
-    'Quotations, 40 SAMPLE rows, first view',
+    'Quotations, 60 SAMPLE rows (two table pages), first view',
     (t) async => const [],
   ),
   _Frame(
     'F1b-quotations-list--end',
     'G04-S1',
-    'Quotations, every vertical scroller dragged to its end',
-    (t) => _scrollToEnd(t, find.byType(AdminQuotationList)),
+    'Quotations, every vertical scroller dragged to its end (page 1: row '
+        '50 and the pager)',
+    (t) async => [
+      ...await _scrollToEnd(t, find.byType(AdminQuotationList)),
+      ...(await _pager(t)).$1,
+    ],
+    endOf: find.byType(AdminQuotationList),
+  ),
+  _Frame(
+    'F1c-quotations-list--page2-end',
+    'G04-S1',
+    'Quotations, scrolled to the pager, "Next page", then scrolled to the '
+        'end (page 2: row 60)',
+    (t) async {
+      final notes = await _scrollToEnd(t, find.byType(AdminQuotationList));
+      final (seen, next) = await _pager(t);
+      notes.addAll(seen);
+      if (seen.isEmpty) await _tap(t, next.hitTestable(), reveal: false);
+      await _scrollLeft(t, find.byType(AdminQuotationList));
+      notes.addAll(await _scrollToEnd(t, find.byType(AdminQuotationList)));
+      notes.addAll(_reached(
+          find.text('MFLY-UMR-2099-0060').hitTestable(), 'row 60 on page 2'));
+      return notes;
+    },
     endOf: find.byType(AdminQuotationList),
   ),
   _Frame(
     'F2a-confirmed-bookings--first',
     'G04-S8',
-    'Bookings & vouchers, confirmed bookings, 40 SAMPLE rows, first view',
+    'Bookings & vouchers, confirmed bookings, 60 SAMPLE rows, first view',
     (t) async {
       await _openBookingsTab(t);
       return const [];
@@ -549,10 +662,34 @@ final _frames = <_Frame>[
   _Frame(
     'F2b-confirmed-bookings--end',
     'G04-S8',
-    'Confirmed bookings, every vertical scroller dragged to its end',
+    'Confirmed bookings, every vertical scroller dragged to its end (page '
+        '1: row 50 and the pager)',
     (t) async {
       await _openBookingsTab(t);
-      return _scrollToEnd(t, find.byType(AdminQuotationBookings));
+      return [
+        ...await _scrollToEnd(t, find.byType(AdminQuotationBookings)),
+        ...(await _pager(t)).$1,
+      ];
+    },
+    endOf: find.byType(AdminQuotationBookings),
+  ),
+  _Frame(
+    'F2c-confirmed-bookings--page2-end',
+    'G04-S8',
+    'Confirmed bookings, scrolled to the pager, "Next page", then scrolled '
+        'to the end (page 2: row 60)',
+    (t) async {
+      await _openBookingsTab(t);
+      final of = find.byType(AdminQuotationBookings);
+      final notes = await _scrollToEnd(t, of);
+      final (seen, next) = await _pager(t);
+      notes.addAll(seen);
+      if (seen.isEmpty) await _tap(t, next.hitTestable(), reveal: false);
+      await _scrollLeft(t, of);
+      notes.addAll(await _scrollToEnd(t, of));
+      notes.addAll(_reached(
+          find.text('MFLY-BKG-2099-0060').hitTestable(), 'row 60 on page 2'));
+      return notes;
     },
     endOf: find.byType(AdminQuotationBookings),
   ),
@@ -562,6 +699,8 @@ final _frames = <_Frame>[
     'Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1',
     (t) async {
       await _tap(t, find.text('Open / Edit'));
+      final notes = _reached(_builder, 'the builder (Open / Edit)');
+      if (notes.isNotEmpty) return notes;
       await t.enterText(find.byType(TextField).at(1), 'SAMPLE Edited Name');
       await _steps(t);
       await _key(t, LogicalKeyboardKey.escape);
@@ -574,7 +713,7 @@ final _frames = <_Frame>[
     'Stored draft "SAMPLE Draft A", then New quotation for SAMPLE New Customer',
     (t) async {
       await _newQuotation(t, 'SAMPLE New Customer');
-      return const [];
+      return _reached(_builder, 'the builder (New quotation)');
     },
     store: _readyStored,
   ),
@@ -585,10 +724,11 @@ final _frames = <_Frame>[
         'the list\'s continue card',
     (t) async {
       await _newQuotation(t, 'SAMPLE New Customer');
+      final notes = _reached(_builder, 'the builder (New quotation)');
+      if (notes.isNotEmpty) return notes;
       await t.pump(const Duration(seconds: 5));
       await _tap(t, find.byType(BackButton));
       final leave = find.text('Leave without saving');
-      final notes = <String>[];
       if (leave.evaluate().isNotEmpty) {
         notes.add('the back arrow asked "Leave without saving?"');
         await _tap(t, leave);
@@ -603,7 +743,7 @@ final _frames = <_Frame>[
     'Stored draft "SAMPLE Draft A", then the row action Duplicate',
     (t) async {
       await _tap(t, find.byTooltip('Duplicate'));
-      return const [];
+      return _reached(_builder, 'the builder (the row action Duplicate)');
     },
     store: _readyStored,
   ),
@@ -614,6 +754,8 @@ final _frames = <_Frame>[
         'answers upsert_failed (number issued, save did not land)',
     (t) async {
       await _tap(t, find.text('Continue building'));
+      final notes = _reached(_builder, 'the builder (Continue building)');
+      if (notes.isNotEmpty) return notes;
       await _key(t, LogicalKeyboardKey.enter, control: true);
       await _key(t, LogicalKeyboardKey.keyS, control: true);
       return const [];
@@ -627,7 +769,8 @@ final _frames = <_Frame>[
         '(Payments & review), Ctrl+S succeeds',
     (t) async {
       await _tap(t, find.text('Continue building'));
-      final notes = <String>[];
+      final notes = _reached(_builder, 'the builder (Continue building)');
+      if (notes.isNotEmpty) return notes;
       for (var i = 0; i < 8; i++) {
         if (find.text('Payments & review').evaluate().length > 1 ||
             find.textContaining('Save quotation').evaluate().isNotEmpty) {
@@ -640,6 +783,22 @@ final _frames = <_Frame>[
       return notes;
     },
     store: _readyStored,
+  ),
+  _Frame(
+    'F7-pre-vouchers--issued-end',
+    'G04-S11',
+    'Issue voucher from the first booking row, scrolled to the end, BEFORE '
+        'any tab switch (where "Issued this session" is listed)',
+    (t) async {
+      await _openBookingsTab(t);
+      await _tap(t, find.text('Issue voucher'));
+      await _tap(t, find.text('Issue voucher').last);
+      final notes = await _scrollToEnd(t, find.byType(AdminQuotationBookings));
+      notes.addAll(_reached(find.text('Issued this session'),
+          'the issued voucher listed after Issue voucher'));
+      return notes;
+    },
+    endOf: find.byType(AdminQuotationBookings),
   ),
   _Frame(
     'F7a-vouchers--after-tab-switch-end',
@@ -825,6 +984,24 @@ void main() {
       if (reduced) emulateReducedMotion(tester);
       addTearDown(() => consoleBrightness.value = false);
       final errors = ShotErrors()..install();
+      // Where each overflow comes from: the "relevant error-causing
+      // widget" lines (widget and file:line under lib/), recorded next to
+      // the camera's one-line message.
+      final sources = <String>[];
+      final collect = FlutterError.onError;
+      FlutterError.onError = (details) {
+        final text = details.toString();
+        if (RegExp(r'overflowed by [\d.]+ pixels').hasMatch(text)) {
+          final at = RegExp(r'(\w+)\s+\S*?file://\S*?/(lib/\S+?\.dart:\d+)')
+              .firstMatch(text);
+          sources.add(
+            '${details.exceptionAsString().split('\n').first.trim()} <- '
+            '${at == null ? 'source not given' : '${at[1]} ${at[2]}'}',
+          );
+        }
+        collect?.call(details);
+      };
+      _unreached.clear();
       final notes = <String>[];
       try {
         // The live rail, read from the real dashboard (as the camera's
@@ -854,6 +1031,7 @@ void main() {
         notes.addAll(await frame.flow(tester));
         await _steps(tester);
       } finally {
+        FlutterError.onError = collect;
         errors.uninstall();
       }
       var fam = await _defaultFamily(tester);
@@ -866,6 +1044,13 @@ void main() {
           again[1],
         ];
       }
+      // The builder's autosave chip prints the wall clock (DateTime.now()
+      // in the app; package:clock is not a dependency, so the harness
+      // cannot fix it): recorded so two runs can be told apart by it.
+      final clock = [
+        for (final e in find.textContaining(RegExp(r'^Autosaved \d')).evaluate())
+          (e.widget as Text).data ?? '',
+      ];
       final png = await _capturePng(tester, width.dpr);
       File('$dir/${frame.id}.png').writeAsBytesSync(png);
       final sha = sha256Hex(png);
@@ -886,6 +1071,9 @@ void main() {
         'data': 'SAMPLE',
         'overflows': errors.targetOverflows,
         'overflow_messages': errors.overflows,
+        'overflow_sources': sources,
+        'unreached': [..._unreached],
+        if (clock.isNotEmpty) 'clock_text': clock,
         'notes': notes,
         if (fam[0].isNotEmpty) 'default_family_total': fam[0].length,
         'errors': problems,
