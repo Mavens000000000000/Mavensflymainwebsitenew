@@ -30,6 +30,8 @@ library;
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../../../core/storage/local_store_stub.dart'
     if (dart.library.js_interop) '../../../core/storage/local_store_web.dart';
 import 'document/document_models.dart';
@@ -163,7 +165,12 @@ class QuotationDraftStore {
   void clear(String viewerName) {
     try {
       _write(_key(viewerName), '');
-    } catch (_) {}
+    } catch (e) {
+      // Best-effort by design (blocked site data must never take
+      // the builder down), but no longer invisible: a slot that
+      // cannot be cleared would resurrect as a stale restore offer.
+      debugPrint('quotation draft store: clear failed: $e');
+    }
   }
 }
 

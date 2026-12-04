@@ -6,6 +6,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../../../data/firebase/firebase_bootstrap.dart';
+import '../app_messenger.dart';
 
 /// Shared premium document palette — mirrors the server's
 /// functions/doc-theme.js design language: navy header band, blue
@@ -76,26 +77,55 @@ Future<pw.MemoryImage?> mfLogoImageNavy() async {
 pw.ThemeData? _docTheme;
 bool _docThemeTried = false;
 
+/// Warn-once for the Helvetica fallback (audit M-9): the quotation
+/// fonts have said so since the warn-once fix, but this theme — the
+/// one EVERY core PDF uses — degraded in complete silence, so an
+/// em dash or route arrow could print as a tofu box with nothing
+/// on screen to explain it. Said once per session, never per PDF.
+bool _docThemeWarned = false;
+
+void _warnDocThemeFallback() {
+  if (_docThemeWarned) return;
+  _docThemeWarned = true;
+  showRootSnack(
+      'Brand fonts could not be loaded, so PDFs are using fallback '
+      'fonts. Some characters may not print correctly.',
+      error: true);
+}
+
 Future<pw.ThemeData?> mfDocTheme() async {
   if (!_docThemeTried) {
     _docThemeTried = true;
-    try {
-      final regular = pw.Font.ttf(
-          await rootBundle.load('assets/google_fonts/Nunito-Regular.ttf'));
-      final bold = pw.Font.ttf(
-          await rootBundle.load('assets/google_fonts/Nunito-Bold.ttf'));
+    // Each face loads on its own: a missing bold or arrow-fallback
+    // font must not take the whole theme down to Helvetica when the
+    // regular face arrived fine. Only a missing regular face (the
+    // base every style inherits) means no theme at all.
+    Future<pw.Font?> face(String asset) async {
+      try {
+        return pw.Font.ttf(await rootBundle.load(asset));
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final regular =
+        await face('assets/google_fonts/Nunito-Regular.ttf');
+    if (regular == null) {
+      _docTheme = null;
+      _warnDocThemeFallback();
+    } else {
+      final bold = await face('assets/google_fonts/Nunito-Bold.ttf');
       // Nunito has no U+2192 (the route arrow); Montserrat does, so it
       // rides along as the per-glyph fallback.
-      final fallback = pw.Font.ttf(await rootBundle
-          .load('assets/google_fonts/Montserrat-Regular.ttf'));
+      final fallback =
+          await face('assets/google_fonts/Montserrat-Regular.ttf');
+      if (bold == null || fallback == null) _warnDocThemeFallback();
       _docTheme = pw.ThemeData.withFont(
           base: regular,
-          bold: bold,
+          bold: bold ?? regular,
           italic: regular,
-          boldItalic: bold,
-          fontFallback: [fallback]);
-    } catch (_) {
-      _docTheme = null;
+          boldItalic: bold ?? regular,
+          fontFallback: fallback == null ? const [] : [fallback]);
     }
   }
   return _docTheme;

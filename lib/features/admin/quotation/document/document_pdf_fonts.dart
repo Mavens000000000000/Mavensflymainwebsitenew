@@ -83,6 +83,35 @@ class DocPdfFonts {
   static bool get fallbackWarned => _fallbackWarned;
   static void markFallbackWarned() => _fallbackWarned = true;
 
+  /// Asset names that failed to load in the one [init] attempt, in
+  /// load order — empty when every font and logo arrived. Each
+  /// missing font falls back on its own (see the accessors), so this
+  /// list is what "degraded" precisely means for this session.
+  static final List<String> _failedAssets = [];
+
+  /// The assets [init] could not load (unmodifiable view).
+  static List<String> get failedAssets =>
+      List.unmodifiable(_failedAssets);
+
+  static final Set<String> _warnedAssets = {};
+
+  /// Whether the operator has already been told about this one
+  /// missing asset. The warn-once rule, per font: a session that
+  /// loses only the Urdu face warns about Urdu, not about fonts in
+  /// general, and never twice.
+  static bool assetWarned(String name) => _warnedAssets.contains(name);
+  static void markAssetWarned(String name) => _warnedAssets.add(name);
+
+  /// The one [init] run, memoised as a future. The outcome — loaded
+  /// fonts, failed list, [initError] — is remembered here, in one
+  /// place, so the builder and the adapter can no longer disagree
+  /// about whether to retry (audit N-10: the builder latched after
+  /// one failure, the adapter re-ran the whole load on every save).
+  /// Memoising the future (not a bool) means a caller that arrives
+  /// mid-load still waits for the fonts instead of rendering with
+  /// fallbacks.
+  static Future<void>? _initFuture;
+
   static pw.Font? _serif;
   static pw.Font? _serifItalic;
   static pw.Font? _serifMedium;
@@ -99,28 +128,61 @@ class DocPdfFonts {
 
   /// Loads every font + logo. [load] maps an asset file name
   /// (e.g. `serif.ttf`, `images/logo-white.png`) to its bytes.
-  static Future<void> init(
+  ///
+  /// Each asset loads on its own (audit M-9): one missing file no
+  /// longer aborts the rest, and a font that arrived is never
+  /// silently mixed with a fallback nobody recorded — the failures
+  /// are named in [failedAssets] and [initError]. Runs once per
+  /// session; later calls return the remembered outcome without
+  /// reloading. When anything failed, the first call still throws
+  /// (callers keep their never-fail-a-save fallback and their
+  /// warn-once message), but every font that could load has loaded.
+  static Future<void> init(Future<Uint8List> Function(String name) load) =>
+      _initFuture ??= _loadAll(load);
+
+  static Future<void> _loadAll(
       Future<Uint8List> Function(String name) load) async {
     pw.Font ttf(Uint8List b) => pw.Font.ttf(ByteData.sublistView(b));
-    try {
-      _serif = ttf(await load('fonts/serif.ttf'));
-      _serifItalic = ttf(await load('fonts/serif-italic.ttf'));
-      _serifMedium = ttf(await load('fonts/serif-medium.ttf'));
-      _sans = ttf(await load('fonts/sans.ttf'));
-      _sansMedium = ttf(await load('fonts/sans-medium.ttf'));
-      _simple = ttf(await load('fonts/simple.ttf'));
-      _simpleBold = ttf(await load('fonts/simple-bold.ttf'));
-      _simpleItalic = ttf(await load('fonts/simple-italic.ttf'));
-      _bar = ttf(await load('fonts/bar.ttf'));
-      _urdu = ttf(await load('fonts/urdu.ttf'));
-      _urduBold = ttf(await load('fonts/urdu-bold.ttf'));
-      _logoWhite = pw.MemoryImage(await load('images/logo-white.png'));
-      _logoNavy = pw.MemoryImage(await load('images/logo-navy.png'));
-    } catch (e) {
-      // Recorded, then rethrown: callers keep their never-fail-a-save
-      // fallback, but the reason is no longer lost.
-      _initError = e;
-      rethrow;
+
+    Future<pw.Font?> font(String name) async {
+      try {
+        return ttf(await load(name));
+      } catch (_) {
+        _failedAssets.add(name);
+        return null;
+      }
+    }
+
+    Future<pw.MemoryImage?> image(String name) async {
+      try {
+        return pw.MemoryImage(await load(name));
+      } catch (_) {
+        _failedAssets.add(name);
+        return null;
+      }
+    }
+
+    _serif = await font('fonts/serif.ttf');
+    _serifItalic = await font('fonts/serif-italic.ttf');
+    _serifMedium = await font('fonts/serif-medium.ttf');
+    _sans = await font('fonts/sans.ttf');
+    _sansMedium = await font('fonts/sans-medium.ttf');
+    _simple = await font('fonts/simple.ttf');
+    _simpleBold = await font('fonts/simple-bold.ttf');
+    _simpleItalic = await font('fonts/simple-italic.ttf');
+    _bar = await font('fonts/bar.ttf');
+    _urdu = await font('fonts/urdu.ttf');
+    _urduBold = await font('fonts/urdu-bold.ttf');
+    _logoWhite = await image('images/logo-white.png');
+    _logoNavy = await image('images/logo-navy.png');
+
+    if (_failedAssets.isNotEmpty) {
+      // Recorded, then thrown: callers keep their never-fail-a-save
+      // fallback, but the reason names every missing asset instead
+      // of whichever one happened to fail first.
+      _initError = StateError(
+          'Brand font assets failed to load: ${_failedAssets.join(', ')}');
+      throw _initError!;
     }
     _initError = null;
     _ready = true;

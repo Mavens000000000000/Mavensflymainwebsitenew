@@ -31,6 +31,17 @@ String pdfFileName(String title) {
   return '$trimmed.pdf';
 }
 
+/// Marks a failure that [deliverPdf] has already explained to the
+/// operator, so [runPdfGuarded] does not overwrite the accurate
+/// "Could not save …" message with its generic "Could not build …"
+/// one (audit N-3: a downloads failure must not read as a render
+/// failure). Private to this file — the runner below is the only
+/// catcher that needs to tell the two apart; everyone else still
+/// sees an ordinary throw.
+class _DeliverFailed implements Exception {
+  const _DeliverFailed();
+}
+
 /// One click, one file. [title] is a human document title — the extension and
 /// filename-safety are handled here.
 ///
@@ -41,6 +52,14 @@ String pdfFileName(String title) {
 /// the browser's own PDF viewer.
 Future<void> deliverPdf(Uint8List bytes, String title) async {
   final name = pdfFileName(title);
+  if (bytes.isEmpty) {
+    // A degenerate render must not land in Downloads as an empty file
+    // with a "Saved" message (audit N-6).
+    showRootSnack('Could not save $name — the document came out empty. '
+        'Please try again.',
+        error: true);
+    throw const _DeliverFailed();
+  }
   try {
     await downloadPdfBytes(bytes, name);
   } catch (_) {
@@ -49,7 +68,7 @@ Future<void> deliverPdf(Uint8List bytes, String title) async {
     // no raw exception text for the operator (Console UX Phase 1, item 18).
     showRootSnack('Could not save $name to your downloads. Try again.',
         error: true);
-    rethrow;
+    throw const _DeliverFailed();
   }
   showRootSnack('Saved $name to your downloads.');
 }
@@ -61,6 +80,12 @@ Future<void> deliverPdf(Uint8List bytes, String title) async {
 /// reads exactly like a broken button — so a blocked preview says so,
 /// in words, with the way out.
 Future<void> previewPdf(Uint8List bytes, String title) async {
+  if (bytes.isEmpty) {
+    showRootSnack('Could not preview the document — it came out empty. '
+        'Please try again.',
+        error: true);
+    return;
+  }
   final opened = await openPdfInNewTab(bytes, pdfFileName(title));
   if (!opened) {
     showRootSnack(
@@ -72,8 +97,26 @@ Future<void> previewPdf(Uint8List bytes, String title) async {
 
 /// Straight to the print dialog — for the rare document a user genuinely
 /// wants on paper rather than on disk.
-Future<void> printPdf(Uint8List bytes, String title) =>
-    printPdfBytes(bytes, pdfFileName(title));
+Future<void> printPdf(Uint8List bytes, String title) {
+  if (bytes.isEmpty) {
+    // Guarded callers turn this into the plain "Could not build …"
+    // message; an empty print job must never reach the dialog.
+    throw StateError('The document came out empty.');
+  }
+  return printPdfBytes(bytes, pdfFileName(title));
+}
+
+/// One PDF job at a time, console-wide. The buttons that call
+/// [runPdfGuarded] stay enabled while a document renders (most are
+/// stateless tear-offs with nowhere to keep a busy flag), so a
+/// double-click used to render twice and download twice — and two
+/// overlapping runs stomped each other's messages, because
+/// [showRootSnack] replaces rather than queues (audit N-2). The guard
+/// lives here, inside the one runner every guarded caller already
+/// goes through, so no call site needs its own flag. A press that
+/// arrives while a job is running is told to wait and returns false;
+/// the running job is never disturbed.
+bool _pdfInFlight = false;
 
 /// The one guarded runner for admin PDF work: shows "Preparing…" while
 /// the document builds, and turns any render/deliver failure into a
@@ -89,14 +132,27 @@ Future<void> printPdf(Uint8List bytes, String title) =>
 /// operator is never left guessing. Returns whether the job finished.
 Future<bool> runPdfGuarded(Future<void> Function() body,
     {String label = 'PDF'}) async {
+  if (_pdfInFlight) {
+    showRootSnack('A PDF is already being prepared. '
+        'Please wait for it to finish.');
+    return false;
+  }
+  _pdfInFlight = true;
   showRootSnack('Preparing the $label…',
       duration: const Duration(seconds: 20));
   try {
     await body();
     return true;
+  } on _DeliverFailed {
+    // deliverPdf already showed the accurate "Could not save …"
+    // message — replacing it here would blame the render for a
+    // downloads failure (audit N-3).
+    return false;
   } catch (_) {
     showRootSnack('Could not build the $label. Please try again.',
         error: true);
     return false;
+  } finally {
+    _pdfInFlight = false;
   }
 }

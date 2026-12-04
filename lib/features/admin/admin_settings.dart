@@ -97,6 +97,20 @@ class _CurrencyRatesCardState extends ConsumerState<_CurrencyRatesCard> {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Currency rates saved — live on the site.')));
       }
+    } catch (e) {
+      // A denied/failed write used to throw into the zone with no
+      // message — "Saving…" flipped back and failure looked exactly
+      // like success (tiny-things NEW-01).
+      if (mounted) {
+        final denied = e.toString().contains('permission-denied');
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: Text(denied
+                ? 'Nothing was saved — your account does not have '
+                    'permission to change currency rates.'
+                : 'Nothing was saved. Check your connection and '
+                    'try again.')));
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -266,9 +280,17 @@ class _PaymentDetailsCardState extends ConsumerState<_PaymentDetailsCard> {
               Switch(
                 value: (settings?['cardEnabled'] as bool?) ?? false,
                 activeThumbColor: cc.gold600,
-                onChanged: (v) => ref
-                    .read(adminRepoProvider)
-                    .savePayment({'cardEnabled': v}),
+                // Immediate-save switch: a failed write used to be
+                // invisible and the switch silently snapped back
+                // (tiny-things NEW-09).
+                onChanged: (v) => runGuarded(
+                    context,
+                    () => ref
+                        .read(adminRepoProvider)
+                        .savePayment({'cardEnabled': v}),
+                    success: v
+                        ? 'Card payments on — live at checkout.'
+                        : 'Card payments off — shown as "Coming soon".'),
               ),
             ]),
             const SizedBox(height: AppSpace.lg),
@@ -344,6 +366,17 @@ class _AdminSettingsSectionState
     try {
       await ref.read(adminRepoProvider).saveBranding({'logoData': null});
       setState(() => _message = 'Reverted to the default logo.');
+    } catch (e) {
+      // No catch before: a failed reset looked identical to a good
+      // one (tiny-things NEW-01).
+      if (mounted) {
+        setState(() => _message = e
+                .toString()
+                .contains('permission-denied')
+            ? 'Nothing was saved — your account does not have '
+                'permission to change the logo.'
+            : 'Reset failed. Check your connection and try again.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -747,6 +780,26 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
                               const SnackBar(
                                   content: Text(
                                       'Notification settings saved.')));
+                        }
+                      } catch (e) {
+                        // No catch before: a denied save (incl. the CEO
+                        // WhatsApp number) looked exactly like success
+                        // (tiny-things NEW-01).
+                        if (context.mounted) {
+                          final denied = e
+                              .toString()
+                              .contains('permission-denied');
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                  backgroundColor: cc.error,
+                                  content: Text(denied
+                                      ? 'Nothing was saved — your '
+                                          'account does not have '
+                                          'permission to change '
+                                          'notification settings.'
+                                      : 'Nothing was saved. Check '
+                                          'your connection and try '
+                                          'again.')));
                         }
                       } finally {
                         if (mounted) setState(() => _saving = false);

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/finance_providers.dart';
+import '../../data/import_dedupe.dart';
 import '../../data/invoice_cancel.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/notifications.dart';
@@ -252,13 +253,22 @@ final _rawBookingsProvider =
 DateTime? _dt(dynamic v) {
   if (v == null) return null;
   if (v is DateTime) return v.toLocal();
+  // The String/int shapes are tried BEFORE the dynamic dispatch, so
+  // the catch below only ever fires for a genuinely unknown shape —
+  // not for every ordinary ISO-string date in the pipeline.
+  if (v is String) return DateTime.tryParse(v)?.toLocal();
+  if (v is int) return DateTime.fromMillisecondsSinceEpoch(v).toLocal();
   try {
     final ms = (v as dynamic).millisecondsSinceEpoch as int;
     return DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
-  } catch (_) {}
-  if (v is String) return DateTime.tryParse(v)?.toLocal();
-  if (v is int) return DateTime.fromMillisecondsSinceEpoch(v).toLocal();
-  return null;
+  } catch (_) {
+    // Not Timestamp-like and not a shape handled above: the field
+    // reads as missing (null), never as a crash — one mistyped
+    // document must not take the whole pipeline down. Deliberately
+    // not logged per document: this runs for every lead on every
+    // snapshot, so a log line here would be noise, not signal.
+    return null;
+  }
 }
 
 /// Firestore text that arrived in another shape (a phone stored as a
@@ -620,6 +630,24 @@ class AdminRepo {
         ).toMap());
   }
 
+  /// Best-effort activity log for writes that have ALREADY landed.
+  ///
+  /// The document write is the commit point; the log entry is not.
+  /// When the two were one future, a log-leg failure was reported to
+  /// the caller as a save failure — and the party dialog, told "Could
+  /// not save" with its input preserved, invited a retry that created
+  /// a second party with its opening balance counted twice (audit
+  /// P-09). A landed write is never reported as failed because its
+  /// audit note could not be written. Same treatment `saveInvoice`
+  /// already gives its stamp/announce legs.
+  Future<void> _logBestEffort(String action, String summary) async {
+    try {
+      await _log(action, summary);
+    } catch (_) {
+      // The write stands; only its audit note is missing.
+    }
+  }
+
   // ── Generic CMS save/delete with ordering ──────────────────────────────
   Future<void> saveDoc(
       String collection, String? id, Map<String, dynamic> data,
@@ -630,7 +658,8 @@ class AdminRepo {
     } else {
       await col.doc(id).set(data, SetOptions(merge: true));
     }
-    await _log('save', logAs ?? '$collection updated');
+    // Commit point passed — the log leg must not un-report it.
+    await _logBestEffort('save', logAs ?? '$collection updated');
   }
 
   /// Creates a document and returns its id (used by importers that
@@ -638,14 +667,17 @@ class AdminRepo {
   Future<String> addDoc(String collection, Map<String, dynamic> data,
       {String? logAs}) async {
     final doc = await _db.collection(collection).add(data);
-    await _log('save', logAs ?? '$collection added');
+    // The id is returned even if the audit note fails — the document
+    // exists either way, and a caller told otherwise would create it
+    // a second time.
+    await _logBestEffort('save', logAs ?? '$collection added');
     return doc.id;
   }
 
   Future<void> deleteDoc(String collection, String id,
       {String? logAs}) async {
     await _db.collection(collection).doc(id).delete();
-    await _log('delete', logAs ?? '$collection/$id deleted');
+    await _logBestEffort('delete', logAs ?? '$collection/$id deleted');
   }
 
   Future<void> setEnabled(
@@ -665,12 +697,14 @@ class AdminRepo {
         ? col.doc(existingId)
         : (p.id.isNotEmpty ? col.doc(p.id) : col.doc());
     await doc.set(p.toMap());
-    await _log('save', 'Package "${p.title}"');
+    // Commit point passed — a failed audit note must not report the
+    // save as failed (the retry would mint a second package).
+    await _logBestEffort('save', 'Package "${p.title}"');
   }
 
   Future<void> deletePackage(String id) async {
     await _db.collection('packages').doc(id).delete();
-    await _log('delete', 'Package $id');
+    await _logBestEffort('delete', 'Package $id');
   }
 
   // ── Leads (CRM) ────────────────────────────────────────────────────────
@@ -831,7 +865,7 @@ class AdminRepo {
       // reads — dedupe by construction.
       final key = [
         d['name'], d['phone'], d['service'], d['campaign'], d['message']
-      ].map((v) => '${v ?? ''}').join('');
+      ].map((v) => '${v ?? ''}').join('\u0001');
       var h = 0x811c9dc5;
       for (final c in key.codeUnits) {
         h = ((h ^ c) * 0x01000193) & 0xFFFFFFFF;
@@ -1213,7 +1247,14 @@ class AdminRepo {
           '(${updates.keys.join(', ')})');
       return AutoPostResult.resynced;
     }
-    await _db.collection('finTxns').add(FinTxn(
+    // Deterministic id, derived from the dedupe key itself (audit
+    // P-02): the query above makes SEQUENTIAL retries safe, but two
+    // concurrent saves can both observe "absent" — with `add()` both
+    // would post. Writing to the key-derived id makes the racers
+    // converge on one document instead. Vouchers written before this
+    // (random ids) are still found by the query and re-synced above;
+    // only new posts take the deterministic id.
+    await _db.collection('finTxns').doc(autoVoucherDocId(refNo, voucher)).set(FinTxn(
           voucher: voucher,
           date: at,
           debitAccountId: debitId,
@@ -1844,17 +1885,25 @@ class AdminRepo {
       'paidAt': DateTime.now().toUtc().toIso8601String(),
       'paymentMethod': method,
     });
-    await _log('payment',
+    // Commit point passed: the invoice IS paid. The log note and the
+    // push notification are best-effort from here — when they were
+    // awaited bare, a failure in either reported "not marked paid"
+    // for money that had already posted (audit P-16).
+    await _logBestEffort('payment',
         '${invoice.number} PAID (PKR ${invoice.totalPkr}, $method)');
-    await pushNotification(
-      title: 'Payment received — ${invoice.number}',
-      body: '${invoice.customerName} · PKR ${invoice.totalPkr} '
-          'via $method',
-      type: 'payment',
-      event: 'payment.received',
-      dept: 'accounts',
-      byEmail: _me?.email ?? '',
-    );
+    try {
+      await pushNotification(
+        title: 'Payment received — ${invoice.number}',
+        body: '${invoice.customerName} · PKR ${invoice.totalPkr} '
+            'via $method',
+        type: 'payment',
+        event: 'payment.received',
+        dept: 'accounts',
+        byEmail: _me?.email ?? '',
+      );
+    } catch (_) {
+      // The payment stands; only its notification is missing.
+    }
     return receipt;
   }
 

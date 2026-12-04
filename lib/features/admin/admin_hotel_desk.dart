@@ -1,4 +1,5 @@
 import 'dart:convert' show base64Decode, json;
+import 'dart:typed_data' show Uint8List;
 
 import 'dart:async';
 
@@ -13,6 +14,7 @@ import 'package:intl/intl.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/format.dart' show parsePkr;
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/guidebook_pdf.dart';
 import '../../core/utils/export/internal_costing_pdf.dart';
@@ -358,6 +360,7 @@ Future<(int updated, String? error)> syncVendorSheet(
     final byNumber = {for (final r in requests) r.number: r};
     final db = FirebaseFirestore.instance;
     var updated = 0;
+    final skippedRates = <String>[];
     String cell(List<String> row, int i) =>
         i >= 0 && i < row.length ? row[i].trim() : '';
     for (final row in rows.skip(1)) {
@@ -365,15 +368,25 @@ Future<(int updated, String? error)> syncVendorSheet(
       final request = byNumber[number];
       if (request == null) continue;
       final availText = cell(row, cAvail).toLowerCase();
-      final rateText =
-          cell(row, cRate).replaceAll(RegExp(r'[^0-9]'), '');
-      if (availText.isEmpty && rateText.isEmpty) continue; // no answer yet
+      final rateRaw = cell(row, cRate);
+      if (availText.isEmpty && rateRaw.isEmpty) continue; // no answer yet
+      // The sheet's rate goes through parsePkr, the spreadsheet-cell
+      // parser: "185,000.00" reads as 185000. The old code stripped
+      // every non-digit first, so that same cell landed as 18500000 —
+      // a hundred times the supplier's price, written as their quote.
+      // A rate the parser cannot read (real paisa, words, a typo) is
+      // skipped and reported below, never written as a wrong number.
+      final rate = rateRaw.isEmpty ? 0 : parsePkr(rateRaw);
+      if (rate == null) {
+        skippedRates.add('$number: "$rateRaw"');
+        continue;
+      }
       final quote = VendorQuote(
         requestNumber: number,
         vendorId: vendor.id,
         vendorName: vendor.name,
         available: !availText.startsWith('n'),
-        rate: int.tryParse(rateText) ?? 0,
+        rate: rate,
         currency:
             cell(row, cCur).isEmpty ? 'PKR' : cell(row, cCur).toUpperCase(),
         roomType: cell(row, cRoom),
@@ -398,10 +411,22 @@ Future<(int updated, String? error)> syncVendorSheet(
     }
     await db.collection('vendors').doc(vendor.id).update({
       'lastSyncAt': DateTime.now().toUtc().toIso8601String(),
-      'lastError': '',
+      // Skipped rates are named on the vendor row, where the desk
+      // reads sync health — a quote silently missing from the
+      // comparison reads as "supplier never replied".
+      'lastError': skippedRates.isEmpty
+          ? ''
+          : 'Unreadable rate skipped (not written): '
+              '${skippedRates.join('; ')}',
       'quotesCount': FieldValue.increment(updated),
     });
-    return (updated, null);
+    return (
+      updated,
+      skippedRates.isEmpty
+          ? null
+          : 'Unreadable rate skipped (not written): '
+              '${skippedRates.join('; ')}',
+    );
   } catch (e) {
     return (0, await _noteVendor(vendor, '$e'));
   }
@@ -1787,6 +1812,10 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     // engine defaults, and saving would overwrite the stored rates
     // with them. That must be said out loud, in the dialog.
     String? fxLoadError;
+    // Set when Save is refused for an unreadable number. Shown inside
+    // the dialog — a snackbar would render behind the modal barrier
+    // and Save would look dead.
+    String? marginError;
     final newCurrency = TextEditingController();
     String vendorName(String id) {
       for (final v in vendors) {
@@ -1852,14 +1881,32 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       );
     }
 
+    // Every number in this dialog goes through the shared parsers.
+    // The old `tryParse(...) ?? 0` turned a typo'd margin into a live
+    // 0% under a "saved" message, and read a garbage FX rate as
+    // "delete the stored rate". Blank keeps its documented meaning
+    // (margin blank = use the house default; FX blank = remove the
+    // currency); anything typed that cannot be read refuses the save.
     Map<String, Object?> ruleMap(
             (MarginKind, TextEditingController, TextEditingController)
                 row) =>
         {
           'kind': row.$1.id,
-          'value': double.tryParse(row.$2.text.trim()) ?? 0,
-          'roundTo': int.tryParse(row.$3.text.trim()) ?? 0,
+          'value': parseDecimalInput(row.$2.text).value ?? 0,
+          'roundTo': parseMoneyInput(row.$3.text).value ?? 0,
         };
+
+    String? ruleError(
+        String label,
+        (MarginKind, TextEditingController, TextEditingController) row) {
+      final v = parseDecimalInput(row.$2.text);
+      if (!v.isValid) return '$label margin: ${v.error} Nothing was saved.';
+      final r = parseMoneyInput(row.$3.text);
+      if (!r.isValid) {
+        return '$label round-up: ${r.error} Nothing was saved.';
+      }
+      return null;
+    }
 
     showDialog<void>(
       context: context,
@@ -2080,6 +2127,12 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                         label: const Text('Add'),
                       ),
                     ]),
+                    if (marginError != null) ...[
+                      const SizedBox(height: AppSpace.md),
+                      Text(marginError!,
+                          style: AppType.bodySmall(color: cc.error)
+                              .copyWith(fontWeight: FontWeight.w700)),
+                    ],
                   ],
                 ),
               ),
@@ -2090,14 +2143,57 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                   child: const Text('Cancel')),
               FilledButton(
                 onPressed: () async {
-                  final v = double.tryParse(value.text.trim()) ?? 0;
+                  // Validate EVERYTHING before writing anything: one
+                  // unreadable number refuses the whole save, so a
+                  // typo can never land as a 0% margin or a deleted
+                  // FX rate under a "saved" message.
+                  final house = parseDecimalInput(value.text);
+                  final houseRound = parseMoneyInput(roundTo.text);
+                  String? problem;
+                  if (!house.isValid) {
+                    problem =
+                        'House default margin: ${house.error} Nothing was saved.';
+                  } else if (!houseRound.isValid) {
+                    problem =
+                        'House default round-up: ${houseRound.error} Nothing was saved.';
+                  }
+                  if (problem == null) {
+                    for (final e in svcRows.entries) {
+                      problem = ruleError(
+                          kServiceTabNames[e.key] ?? e.key, e.value);
+                      if (problem != null) break;
+                    }
+                  }
+                  if (problem == null) {
+                    for (final e in vendorRows.entries) {
+                      problem = ruleError(vendorName(e.key), e.value);
+                      if (problem != null) break;
+                    }
+                  }
+                  if (problem == null) {
+                    for (final e in fxRows.entries) {
+                      if (e.value.text.trim().isEmpty) continue;
+                      final fx = parseDecimalInput(e.value.text);
+                      if (!fx.isValid || (fx.value ?? 0) <= 0) {
+                        problem = '1 ${e.key} rate: enter a rate above '
+                            'zero, or clear the field to remove the '
+                            'currency. Nothing was saved.';
+                        break;
+                      }
+                    }
+                  }
+                  if (problem != null) {
+                    setLocal(() => marginError = problem);
+                    return;
+                  }
+                  setLocal(() => marginError = null);
                   final repo = ref.read(adminRepoProvider);
                   final ok = await runGuarded(context, () async {
                   await repo.saveSettings('margins', {
                     'default': {
                       'kind': kind.id,
-                      'value': v,
-                      'roundTo': int.tryParse(roundTo.text.trim()) ?? 0,
+                      'value': house.value ?? 0,
+                      'roundTo': houseRound.value ?? 0,
                     },
                     'byService': {
                       for (final e in svcRows.entries) e.key: ruleMap(e.value),
@@ -2113,14 +2209,15 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                   });
                   await repo.saveSettings('currencyRates', {
                     for (final e in fxRows.entries)
-                      if ((num.tryParse(e.value.text.trim()) ?? 0) > 0)
-                        e.key: num.parse(e.value.text.trim())
-                      // Blanked = REMOVED. saveSettings merges, so a
-                      // cleared field used to resurrect the old stored
-                      // rate on reopen — the admin had no way to
-                      // delete a currency at all.
+                      if (e.value.text.trim().isEmpty)
+                        // Blanked = REMOVED. saveSettings merges, so a
+                        // cleared field used to resurrect the old stored
+                        // rate on reopen — the admin had no way to
+                        // delete a currency at all. Only a truly blank
+                        // field deletes; garbage refused the save above.
+                        e.key: FieldValue.delete()
                       else
-                        e.key: FieldValue.delete(),
+                        e.key: parseDecimalInput(e.value.text).value!,
                   });
                   }, success: 'Margins and rates saved.');
                   if (ok && context.mounted) Navigator.pop(context);
@@ -2288,14 +2385,16 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     leadingIcon:
                         const Icon(Icons.admin_panel_settings_outlined,
                             size: 16),
-                    onPressed: printAdminGuidebook,
+                    onPressed: () => runPdfGuarded(printAdminGuidebook,
+                        label: 'staff guide PDF'),
                     child: const Text('Staff guide (PDF)',
                         style: TextStyle(fontSize: 13)),
                   ),
                   MenuItemButton(
                     leadingIcon:
                         const Icon(Icons.storefront_outlined, size: 16),
-                    onPressed: printVendorGuidebook,
+                    onPressed: () => runPdfGuarded(printVendorGuidebook,
+                        label: 'supplier guide PDF'),
                     child: const Text('Supplier guide (PDF)',
                         style: TextStyle(fontSize: 13)),
                   ),
@@ -2702,7 +2801,8 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             'margins. Never send to a customer',
         visualDensity: VisualDensity.compact,
         icon: const Icon(Icons.calculate_outlined, size: 17),
-        onPressed: () => _internalCostingPdf(r),
+        onPressed: () => runPdfGuarded(() => _internalCostingPdf(r),
+            label: 'internal costing PDF'),
       ),
       IconButton(
         tooltip: 'Communications log — every sheet, WhatsApp and email '
@@ -3046,6 +3146,7 @@ class _SendToVendorsDialog extends StatefulWidget {
 class _SendToVendorsDialogState extends State<_SendToVendorsDialog> {
   bool _sent = false;
   bool _timedOut = false;
+  bool _sendFailed = false;
   /// The ledger's `at` BEFORE the send. Any different value is this
   /// attempt's result. Null = there was no ledger row yet, so the first
   /// row to appear is ours.
@@ -3076,11 +3177,23 @@ class _SendToVendorsDialogState extends State<_SendToVendorsDialog> {
       // Offline or a dropped channel. The stream's own first value
       // becomes the baseline instead — see the builder.
     }
-    await db.collection('hotelRequests').doc(r.id)
-        .update({'fanoutRetry': true});
+    // Same 10-second verdict the sibling send buttons already use:
+    // without it a refused flag write hung this dialog on
+    // "Delivering…" forever with no verdict at all.
+    try {
+      await db
+          .collection('hotelRequests')
+          .doc(r.id)
+          .update({'fanoutRetry': true})
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {
+      if (mounted) setState(() => _sendFailed = true);
+      return;
+    }
     if (!mounted) return;
     setState(() {
       _sent = true;
+      _sendFailed = false;
       _beforeAt = before;
     });
     _deadline = Timer(_waitFor, () {
@@ -3186,6 +3299,13 @@ class _SendToVendorsDialogState extends State<_SendToVendorsDialog> {
                       style:
                           AppType.bodySmall(color: cc.textSecondary)),
                 ],
+              ],
+              if (_sendFailed) ...[
+                const SizedBox(height: AppSpace.md),
+                Text(
+                    'Could not queue the send — nothing was delivered. '
+                    'Check the connection and press Send again.',
+                    style: AppType.bodySmall(color: cc.error)),
               ],
               if (sent) ...[
                 const SizedBox(height: AppSpace.md),
@@ -3758,12 +3878,28 @@ Widget _documentTile(BuildContext context, Map<String, dynamic> d) {
         ? TextButton(
             onPressed: () {
               final b64 = dataUri.substring(dataUri.indexOf(',') + 1);
+              // Decode BEFORE the dialog: one corrupt stored blob
+              // used to throw inside build and take the dialog down
+              // with it instead of saying the copy is damaged.
+              Uint8List? bytes;
+              try {
+                bytes = base64Decode(b64);
+              } catch (_) {
+                bytes = null;
+              }
+              if (bytes == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                        content: Text('The stored copy of this '
+                            'attachment looks damaged and cannot be '
+                            'opened.')));
+                return;
+              }
               showDialog<void>(
                 context: context,
                 builder: (context) => Dialog(
                   child: InteractiveViewer(
-                    child: Image.memory(base64Decode(b64),
-                        fit: BoxFit.contain),
+                    child: Image.memory(bytes!, fit: BoxFit.contain),
                   ),
                 ),
               );
@@ -3886,6 +4022,14 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
   /// again and post the bill twice. Same double-press guard the
   /// vendor dialog's _saveBusy already uses.
   bool _approving = false;
+
+  /// True while a Revise/Reject/Reopen chain is in flight — a second
+  /// tap would queue a second WhatsApp to the supplier.
+  bool _reviewing = false;
+
+  /// The quote whose quotation email is being sent, if any. A second
+  /// tap mid-send would email the customer twice.
+  String _emailBusyQuoteId = '';
 
   /// The same key /admin/gateway checks. Build-time only.
   bool _can(String perm) => canReach(ref, perm);
@@ -4692,36 +4836,78 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
         ) ??
         false;
     if (!ok) return;
+    // A revision with no words queues an empty WhatsApp to the
+    // supplier. Refuse it here, before anything is written.
+    if (revising && note.text.trim().isEmpty) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: const Text('Write what they should change first — '
+                'the supplier reads that note on WhatsApp. '
+                'Nothing was sent.')));
+      }
+      return;
+    }
+    if (_reviewing) return;
+    setState(() => _reviewing = true);
     final me = ref.read(staffSelfProvider).value;
     final db = FirebaseFirestore.instance;
-    await db.collection('hotelQuotes').doc(q.id).update({
-      'status': to.id,
-      'reviewNote': note.text.trim(),
-      'reviewedBy': me?.email ?? '',
-      'reviewedAt': DateTime.now().toUtc().toIso8601String(),
-    });
-    if (revising) {
-      // Queued, not sent from here: WhatsApp goes through Twilio, whose
-      // credentials only the Cloud Function holds. Writing the intent
-      // and letting the server deliver it is also what makes the attempt
-      // recoverable if delivery fails.
-      await db.collection('vendorMessages').add({
-        'vendorId': q.vendorId,
-        'requestRef': q.requestNumber,
-        'kind': 'revision',
-        'body': note.text.trim(),
-        'at': DateTime.now().toUtc().toIso8601String(),
-        'sent': false,
+    // Three writes, one verdict. A failure midway used to surface as
+    // nothing at all — status changed, supplier never messaged, desk
+    // none the wiser. Each stage is named so the message can say
+    // exactly how far it got.
+    var statusDone = false;
+    var messageDone = false;
+    try {
+      await db.collection('hotelQuotes').doc(q.id).update({
+        'status': to.id,
+        'reviewNote': note.text.trim(),
+        'reviewedBy': me?.email ?? '',
+        'reviewedAt': DateTime.now().toUtc().toIso8601String(),
       });
+      statusDone = true;
+      if (revising) {
+        // Queued, not sent from here: WhatsApp goes through Twilio, whose
+        // credentials only the Cloud Function holds. Writing the intent
+        // and letting the server deliver it is also what makes the attempt
+        // recoverable if delivery fails.
+        await db.collection('vendorMessages').add({
+          'vendorId': q.vendorId,
+          'requestRef': q.requestNumber,
+          'kind': 'revision',
+          'body': note.text.trim(),
+          'at': DateTime.now().toUtc().toIso8601String(),
+          'sent': false,
+        });
+        messageDone = true;
+      }
+      await ref.read(adminRepoProvider).logChange(
+            action: 'quote',
+            summary: '${q.vendorName} — ${to.label}',
+            requestRef: q.requestNumber,
+            field: 'quote.status',
+            from: ReviewDecision.byId(q.status).label,
+            to: to.label,
+          );
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: Text(!statusDone
+                ? 'Could not save this decision — nothing was changed. '
+                    'Please try again.'
+                : revising && !messageDone
+                    ? 'The quote is marked "${to.label}", but '
+                        '${q.vendorName} could NOT be messaged. '
+                        'Please tell them directly, or reopen and '
+                        'revise again.'
+                    : 'Saved, but the change could not be written to '
+                        'the activity log.')));
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _reviewing = false);
     }
-    await ref.read(adminRepoProvider).logChange(
-          action: 'quote',
-          summary: '${q.vendorName} — ${to.label}',
-          requestRef: q.requestNumber,
-          field: 'quote.status',
-          from: ReviewDecision.byId(q.status).label,
-          to: to.label,
-        );
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(revising
@@ -4937,17 +5123,19 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                         ),
                       );
                       if (yes == true) {
-                        await FirebaseFirestore.instance
-                            .collection('hotelQuotes')
-                            .doc(q.id)
-                            .update({
-                          'attachmentUrl': '',
-                          'archivedUrl': '',
-                          'ticket': FieldValue.delete(),
-                          'extractStatus': 'removed',
-                          'extractNote':
-                              'media removed by admin at review',
-                        });
+                        await runGuarded(context, () async {
+                          await FirebaseFirestore.instance
+                              .collection('hotelQuotes')
+                              .doc(q.id)
+                              .update({
+                            'attachmentUrl': '',
+                            'archivedUrl': '',
+                            'ticket': FieldValue.delete(),
+                            'extractStatus': 'removed',
+                            'extractNote':
+                                'media removed by admin at review',
+                          });
+                        }, success: 'Media removed from this quote.');
                       }
                     },
                   ),
@@ -5024,7 +5212,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
             tooltip: 'Quotation PDF (customer price only)',
             visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-            onPressed: () async {
+            onPressed: () => runPdfGuarded(() async {
               Map<String, dynamic>? bank;
               try {
                 bank = (await FirebaseFirestore.instance
@@ -5039,7 +5227,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 docSettings: ref.read(docSettingsProvider).value,
                 bankDetails: bank,
               );
-            },
+            }, label: 'quotation PDF'),
           ),
           if (approved || q.status == ReviewDecision.approved.id)
             IconButton(
@@ -5056,7 +5244,8 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               // other Gateway action. Disabled rather than hidden: the
               // colleague who CAN send is the point of the tooltip.
               onPressed: r.email.trim().isEmpty ||
-                      !_can('procurement.manage')
+                      !_can('procurement.manage') ||
+                      _emailBusyQuoteId == q.id
                   ? null
                   : () async {
                       // Server-composed, server-addressed: the API reads
@@ -5064,6 +5253,9 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       // selling rate, builds the same email the
                       // automatic approval notice uses, and sends it
                       // through the Gateway's Google account.
+                      // Busy-guarded: a second tap mid-send would email
+                      // the customer the same quotation twice.
+                      setState(() => _emailBusyQuoteId = q.id);
                       try {
                         await adminGateway({
                           'action': 'emailQuote',
@@ -5102,6 +5294,10 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                               ],
                             ),
                           );
+                        }
+                      } finally {
+                        if (mounted) {
+                          setState(() => _emailBusyQuoteId = '');
                         }
                       }
                     },
@@ -5543,15 +5739,17 @@ Future<void> _editTicketDialog(BuildContext context, VendorQuote q) async {
               // extraction listener watches: the fresh-quote listener
               // is windowed on syncedAt, so a re-run on an old quote
               // would otherwise re-trigger nothing.
-              await FirebaseFirestore.instance
-                  .collection('hotelQuotes')
-                  .doc(q.id)
-                  .update({
-                'extractStatus': FieldValue.delete(),
-                'extractRequestedAt':
-                    DateTime.now().toUtc().toIso8601String(),
+              final ok = await runGuarded(dialogContext, () async {
+                await FirebaseFirestore.instance
+                    .collection('hotelQuotes')
+                    .doc(q.id)
+                    .update({
+                  'extractStatus': FieldValue.delete(),
+                  'extractRequestedAt':
+                      DateTime.now().toUtc().toIso8601String(),
+                });
               });
-              if (dialogContext.mounted) {
+              if (ok && dialogContext.mounted) {
                 Navigator.of(dialogContext).pop();
               }
             },
@@ -5563,6 +5761,18 @@ Future<void> _editTicketDialog(BuildContext context, VendorQuote q) async {
         ),
         FilledButton(
           onPressed: () async {
+            // A typed-but-unreadable stops value used to save as null
+            // — "direct vs 1-stop" silently vanished from the
+            // corrected ticket. Refuse it instead.
+            final stopsText = ctrls['stops']?.text.trim() ?? '';
+            if (stopsText.isNotEmpty &&
+                int.tryParse(stopsText) == null) {
+              ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  const SnackBar(
+                      content: Text('Stops must be a whole number '
+                          '(0 = direct). Nothing was saved.')));
+              return;
+            }
             final ticket = <String, dynamic>{
               for (final e in ctrls.entries)
                 e.key: e.key == 'stops'
@@ -5571,11 +5781,15 @@ Future<void> _editTicketDialog(BuildContext context, VendorQuote q) async {
                         ? null
                         : e.value.text.trim()),
             };
-            await FirebaseFirestore.instance
-                .collection('hotelQuotes')
-                .doc(q.id)
-                .update({'ticket': ticket, 'extractStatus': 'reviewed'});
-            if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+            final ok = await runGuarded(dialogContext, () async {
+              await FirebaseFirestore.instance
+                  .collection('hotelQuotes')
+                  .doc(q.id)
+                  .update({'ticket': ticket, 'extractStatus': 'reviewed'});
+            });
+            if (ok && dialogContext.mounted) {
+              Navigator.of(dialogContext).pop();
+            }
           },
           child: const Text('Save (mark reviewed)'),
         ),
@@ -5857,10 +6071,13 @@ class _VendorsTab extends ConsumerWidget {
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context)
                                     .showSnackBar(SnackBar(
-                                        content: Text(err ??
-                                            'Synced $n quotation'
-                                            '${n == 1 ? '' : 's'} from '
-                                            '${v.name}.')));
+                                        content: Text(err == null
+                                            ? 'Synced $n quotation'
+                                                '${n == 1 ? '' : 's'} from '
+                                                '${v.name}.'
+                                            : n > 0
+                                                ? 'Synced $n. $err'
+                                                : err)));
                               }
                             },
                             icon: const Icon(Icons.sync, size: 19),
@@ -6561,7 +6778,12 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
     // one that refuses it now.
     final hardError = sheetUrlError(url) ??
         endpointUrlError(hook) ??
-        _sheetIdProblem(_sheetId.text);
+        _sheetIdProblem(_sheetId.text) ??
+        // A typo'd priority used to save as 0 silently (sort order
+        // only, but the desk reads it as "preferred supplier").
+        (parseMoneyInput(_priority.text).isValid
+            ? null
+            : 'Priority must be a whole number — nothing was saved.');
     if (hardError != null) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(hardError)));
@@ -6584,7 +6806,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       email: _email.text.trim(),
       driveFolderUrl: _drive.text.trim(),
       dept: _dept,
-      priority: int.tryParse(_priority.text.trim()) ?? 0,
+      priority: parseMoneyInput(_priority.text).value ?? 0,
       sheetUrl: url,
       sheetWebhookUrl: hook,
       notifyWhatsApp: _notify,

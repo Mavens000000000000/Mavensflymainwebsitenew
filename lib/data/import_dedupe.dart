@@ -58,11 +58,50 @@ String stableImportRef(String prefix, Iterable<String> parts) {
   return '$prefix-${hash.toRadixString(36).toUpperCase().padLeft(7, '0')}';
 }
 
+/// The deterministic `finTxns` document id for an auto/imported
+/// voucher — a function of the dedupe key itself, (voucher, refNo).
+///
+/// ── WHY THE ID, NOT JUST THE QUERY ──────────────────────────────────
+///
+/// [ledgerRefExists] + `add()` is check-then-add: two tabs, two
+/// operators, or a double-tap that escapes a busy flag can both
+/// observe "absent" and both post (audit P-02). Sequential retries
+/// were safe; concurrent ones were not, and Firestore has no
+/// uniqueness constraint to catch it. Writing to an id derived from
+/// the key closes the race at the storage layer: both racers write
+/// the SAME document, so the second write lands on the first
+/// instead of beside it.
+///
+/// The readable part keeps the id quotable in the Firebase console;
+/// the FNV-1a hash of the EXACT refNo (case and punctuation intact —
+/// the dedupe query matches `refNo` exactly, so the id must too)
+/// keeps refs that differ only by punctuation or case from
+/// collapsing onto one document.
+String autoVoucherDocId(String refNo, VoucherType voucher) {
+  const offset = 0x811c9dc5;
+  const prime = 0x01000193;
+  var hash = offset;
+  for (final byte in utf8.encode('${voucher.name}|$refNo')) {
+    hash = ((hash ^ byte) * prime) & 0xFFFFFFFF;
+  }
+  final readable = refNo.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+  final trimmed =
+      readable.length > 40 ? readable.substring(0, 40) : readable;
+  return 'auto_${voucher.name}_'
+      '${hash.toRadixString(36).toUpperCase().padLeft(7, '0')}_$trimmed';
+}
+
 /// True when a voucher with this reference is already in the ledger.
 ///
 /// Matches `AdminRepo.autoPost`'s dedupe exactly — (refNo, voucher) —
 /// so an imported row and an auto-posted document cannot shadow each
 /// other by accident.
+///
+/// NOTE (audit P-02): this query alone does not make a following
+/// `add()` safe against a concurrent writer doing the same check.
+/// New voucher writes should go to [autoVoucherDocId] with `set()`
+/// so racing writers converge on one document; this check remains
+/// the way to find (and re-sync) vouchers written before that.
 Future<bool> ledgerRefExists(
     FirebaseFirestore db, String refNo, VoucherType voucher) async {
   if (refNo.isEmpty) return false;

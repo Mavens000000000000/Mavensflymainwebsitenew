@@ -8,6 +8,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/doc_numbers.dart';
 import '../../data/finance_providers.dart';
+import '../../data/import_dedupe.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
@@ -57,6 +58,12 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
   bool _saving = false;
   String? _savedRef;
 
+  /// Minted once per entry form, cleared on reset. A retry used to
+  /// mint a fresh JV reference, so nothing could recognise the entry
+  /// an earlier attempt had already posted — and the ledger got two
+  /// (audit P-01; the voucher dialog's _refNo pattern).
+  String? _refNo;
+
   @override
   void dispose() {
     _description.dispose();
@@ -77,20 +84,11 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
 
   String _rs(int v) => 'PKR ${NumberFormat('#,##0').format(v)}';
 
-  Future<String> _clearingAccountId(List<FinAccount> accounts) async {
+  String? _existingClearingId(List<FinAccount> accounts) {
     for (final a in accounts) {
       if (a.name == 'Journal Clearing') return a.id;
     }
-    return ref.read(adminRepoProvider).addDoc(
-        'finAccounts',
-        const FinAccount(
-          name: 'Journal Clearing',
-          type: AccountType.equity,
-          group: 'System',
-          notes: 'System account: nets to zero across every compound '
-              'journal entry. Do not post to it directly.',
-        ).toMap(),
-        logAs: 'System account Journal Clearing');
+    return null;
   }
 
   Future<void> _save(List<FinAccount> accounts) async {
@@ -122,12 +120,23 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     if (!sure || !mounted) return;
     setState(() => _saving = true);
     try {
-      final clearingId = await _clearingAccountId(accounts);
       // Dated by the ENTRY's date, suffixed by the wall clock — the
       // old `ms % 9000 + 1000` wrapped every nine seconds, so two
       // journal entries filed moments apart carried one reference
-      // between them.
-      final refNo = docNumber('JV', on: _date);
+      // between them. Minted once per form (see _refNo) — a retry
+      // reuses it, and the existence check below can then recognise
+      // an entry an earlier attempt already posted instead of
+      // posting a second one.
+      final refNo = _refNo ??= docNumber('JV', on: _date);
+      final db = FirebaseFirestore.instance;
+      // A previous attempt may have posted this very entry and then
+      // failed on the audit note (or the connection dropped after
+      // the commit). The reference is the identity: if it is
+      // already in the ledger, this attempt has nothing to post.
+      if (await ledgerRefExists(db, refNo, VoucherType.journal)) {
+        setState(() => _savedRef = refNo);
+        return;
+      }
       // One WriteBatch: every line of a compound entry lands or none
       // does. The old per-line awaits could die halfway and leave the
       // Journal Clearing account permanently unbalanced — the exact
@@ -138,8 +147,25 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
       // instead of straight into the reports (and firestore.rules now
       // refuses the shortcut server-side too).
       final canApprove = ref.read(finPermsProvider).can('approve');
-      final db = FirebaseFirestore.instance;
       final batch = db.batch();
+      // The clearing account is created INSIDE the batch: creating
+      // it beforehand left an orphan system account behind whenever
+      // the batch then failed (audit P-13).
+      var clearingId = _existingClearingId(accounts);
+      if (clearingId == null) {
+        final clearingRef = db.collection('finAccounts').doc();
+        clearingId = clearingRef.id;
+        batch.set(
+            clearingRef,
+            const FinAccount(
+              name: 'Journal Clearing',
+              type: AccountType.equity,
+              group: 'System',
+              notes: 'System account: nets to zero across every '
+                  'compound journal entry. Do not post to it '
+                  'directly.',
+            ).toMap());
+      }
       for (final l in _lines) {
         batch.set(
             db.collection('finTxns').doc(),
@@ -155,12 +181,28 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
               approved: canApprove,
             ).toMap());
       }
+      // COMMIT POINT. Once this batch lands, the entry is in the
+      // ledger; nothing after it may report total failure.
       await batch.commit();
-      await ref.read(adminRepoProvider).logChange(
-          action: 'journal',
-          summary: 'Compound journal $refNo posted '
-              '(${_lines.length} lines${canApprove ? '' : ', awaiting approval'})');
+      // Post-commit: the audit note. A failure here must not tell
+      // the operator nothing was posted — that message is what
+      // made them retry and double-post (audit P-01; the voucher
+      // dialog's commit-point pattern).
+      String? postCommitNote;
+      try {
+        await ref.read(adminRepoProvider).logChange(
+            action: 'journal',
+            summary: 'Compound journal $refNo posted '
+                '(${_lines.length} lines${canApprove ? '' : ', awaiting approval'})');
+      } catch (_) {
+        postCommitNote = 'Journal $refNo posted. The audit note '
+            'could not be saved — do not post it again.';
+      }
       setState(() => _savedRef = refNo);
+      if (postCommitNote != null && mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(postCommitNote)));
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -177,6 +219,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
 
   void _reset() => setState(() {
         _savedRef = null;
+        _refNo = null;
         _description.clear();
         for (final l in _lines) {
           l.dispose();
@@ -433,8 +476,16 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
               if (_balanced)
                 const StatusChip.confirmed('BALANCED')
               else
+                // Name the actual blocker: amounts can balance
+                // while a line still has no account, and "OUT BY
+                // PKR 0" sent the operator hunting for a difference
+                // that does not exist (audit N-11).
                 StatusChip.cancelled(
-                    'OUT BY ${_rs((_drTotal - _crTotal).abs())}'),
+                    _lines.any((l) => l.accountId == null)
+                        ? 'PICK AN ACCOUNT ON EVERY LINE'
+                        : _drTotal == _crTotal
+                            ? 'EVERY LINE NEEDS AN AMOUNT'
+                            : 'OUT BY ${_rs((_drTotal - _crTotal).abs())}'),
               if (_saving)
                 const SizedBox(
                     width: 22,

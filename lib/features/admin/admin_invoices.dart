@@ -562,16 +562,29 @@ List<AppColumn<InvoiceDoc>> invoiceColumns() => [
 
 
 /// Full document view — opens on click, with every action in one place.
-class _InvoiceDetailDialog extends ConsumerWidget {
+class _InvoiceDetailDialog extends ConsumerStatefulWidget {
   const _InvoiceDetailDialog({required this.docId});
 
   final String docId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_InvoiceDetailDialog> createState() =>
+      _InvoiceDetailDialogState();
+}
+
+class _InvoiceDetailDialogState
+    extends ConsumerState<_InvoiceDetailDialog> {
+  // Busy flags live in State, not in build: this dialog watches the
+  // invoices stream, so a build-local flag reset on every emission
+  // and re-enabled Mark paid mid-write (audit P-04).
+  bool _markingPaid = false;
+  bool _deleting = false;
+
+  @override
+  Widget build(BuildContext context) {
     // Watch the live list so edits/status changes refresh in place.
     final all = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
-    final matches = all.where((d) => d.id == docId);
+    final matches = all.where((d) => d.id == widget.docId);
     if (matches.isEmpty) return const SizedBox.shrink();
     final doc = matches.first;
     final me = ref.watch(staffSelfProvider).value;
@@ -579,10 +592,6 @@ class _InvoiceDetailDialog extends ConsumerWidget {
     final bank = ref.watch(paymentSettingsProvider).value;
     final settings = ref.watch(docSettingsProvider).value;
     final isReceipt = doc.kind == 'receipt';
-    // Busy flag for Mark paid (audit H-11): the button used to stay
-    // live during the write, so a double-tap fired a second
-    // mark-paid. Captured by the button's StatefulBuilder below.
-    var markingPaid = false;
     return AlertDialog(
       title: Row(children: [
         Expanded(
@@ -720,16 +729,15 @@ class _InvoiceDetailDialog extends ConsumerWidget {
             doc.status != 'paid' &&
             doc.status != 'cancelled' &&
             doc.totalPkr - doc.paidPkr > 0)
-          StatefulBuilder(
-              builder: (context, setBtn) => FilledButton.icon(
+          FilledButton.icon(
                     icon: const Icon(Icons.task_alt, size: 16),
-                    label: Text(markingPaid
+                    label: Text(_markingPaid
                         ? 'Marking paid…'
                         : 'Mark paid › receipt'),
-                    onPressed: markingPaid
+                    onPressed: _markingPaid
                         ? null
                         : () async {
-                            setBtn(() => markingPaid = true);
+                            setState(() => _markingPaid = true);
                             try {
                               // Captured BEFORE the await: reaching
                               // back through a context after the
@@ -776,12 +784,12 @@ class _InvoiceDetailDialog extends ConsumerWidget {
                                 Navigator.pop(context);
                               }
                             } finally {
-                              if (context.mounted) {
-                                setBtn(() => markingPaid = false);
+                              if (mounted) {
+                                setState(() => _markingPaid = false);
                               }
                             }
                           },
-                  )),
+                  ),
         // §7: cancel + refund is a first-class B2C money path — voids
         // the ledger vouchers (audit trail stays) instead of deleting,
         // and returns received money through a proper refund posting.
@@ -831,20 +839,53 @@ class _InvoiceDetailDialog extends ConsumerWidget {
           ),
         if (me?.department == Department.superAdmin)
           TextButton(
-            onPressed: () async {
-              final ok = await confirmDialog(context,
-                  title: 'Delete ${doc.number}?',
-                  message: 'This permanently removes the document AND '
-                      'its auto-posted ledger vouchers.');
-              if (!ok) return;
-              // deleteInvoiceDoc, same as the list tile: it sweeps the
-              // 'AUTO ·' vouchers with the document. The old
-              // deleteInvoice(id) here removed only the document and
-              // left orphaned vouchers inflating the ledger.
-              await repo.deleteInvoiceDoc(doc);
-              if (context.mounted) Navigator.pop(context);
-            },
-            child: Text('Delete',
+            onPressed: _deleting
+                ? null
+                : () async {
+                    final ok = await confirmDialog(context,
+                        title: 'Delete ${doc.number}?',
+                        message:
+                            '${doc.customerName.isEmpty ? 'Unnamed' : doc.customerName}'
+                            ' · ${formatPkr(doc.totalPkr)}. This '
+                            'permanently removes the document AND '
+                            'its auto-posted ledger vouchers.');
+                    if (!ok || !context.mounted) return;
+                    // deleteInvoiceDoc, same as the list tile: it sweeps the
+                    // 'AUTO ·' vouchers with the document. The old
+                    // deleteInvoice(id) here removed only the document and
+                    // left orphaned vouchers inflating the ledger.
+                    // Handled like the list path (audit H-10): the
+                    // bare await here died silently on a denial,
+                    // leaving the operator guessing whether anything
+                    // was deleted.
+                    final messenger = ScaffoldMessenger.of(context);
+                    setState(() => _deleting = true);
+                    try {
+                      final vouchers =
+                          await repo.deleteInvoiceDoc(doc);
+                      messenger.showSnackBar(SnackBar(
+                          content: Text('Deleted ${doc.number} and '
+                              '$vouchers auto ledger '
+                              'entr${vouchers == 1 ? 'y' : 'ies'}.')));
+                      if (context.mounted) Navigator.pop(context);
+                    } catch (e) {
+                      // /invoices and /finTxns allow deletes for the
+                      // Super Admin only. Naming the signed-in
+                      // account makes the fix obvious.
+                      final who = FirebaseAuth
+                              .instance.currentUser?.email ??
+                          'nobody';
+                      messenger.showSnackBar(SnackBar(
+                          backgroundColor: cc.error,
+                          content: Text('Delete failed: $e — you are '
+                              'signed in as $who; deleting financial '
+                              'documents needs the Super Admin '
+                              'account.')));
+                    } finally {
+                      if (mounted) setState(() => _deleting = false);
+                    }
+                  },
+            child: Text(_deleting ? 'Deleting…' : 'Delete',
                 style: TextStyle(color: cc.error)),
           ),
         TextButton(
@@ -1276,7 +1317,7 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                     return s + qty * liveMoney(row.$3);
                   });
                   final livePct =
-                      double.tryParse(discountPct.text.trim()) ?? 0;
+                      parseDecimalInput(discountPct.text).value ?? 0;
                   final liveDiscount =
                       (liveSubtotal * livePct / 100).round() +
                           liveMoney(discount);
@@ -1333,7 +1374,8 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed:
+                  saving ? null : () => Navigator.pop(context),
               child: const Text('Cancel')),
           FilledButton(
             onPressed: saving ? null : () async {
@@ -1358,6 +1400,12 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                 if (!qtyP.isValid) {
                   setLocal(() => showFormError(
                       'Line ${i + 1} quantity: ${qtyP.error}'));
+                  return;
+                }
+                if (qtyP.value == 0) {
+                  setLocal(() => showFormError(
+                      'Line ${i + 1} quantity must be at least 1 — '
+                      'a quantity of 0 posts a Rs 0 line.'));
                   return;
                 }
                 final priceP = parseMoneyInput(row.$3.text);
@@ -1408,12 +1456,21 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
               final paidAmount =
                   optionalMoney(paid, 'Paid amount (advance)');
               if (paidAmount == null) return;
-              final pctText = discountPct.text.trim();
-              final pct = pctText.isEmpty ? 0.0 : double.tryParse(pctText);
-              if (pct == null) {
+              // Judged by the shared decimal parser with a 0–100
+              // range, like the Tax screen: the bare tryParse here
+              // accepted 150% (a negative invoice total posted to
+              // the ledger) and -10% (audit N-4).
+              final pctParsed = parseDecimalInput(discountPct.text);
+              if (!pctParsed.isValid) {
                 setLocal(() => showFormError(
-                    'Discount %: enter a percentage using digits, '
-                    'e.g. 2.5.'));
+                    'Discount %: ${pctParsed.error} Type the number '
+                    'without the % sign, e.g. 2.5.'));
+                return;
+              }
+              final pct = pctParsed.value ?? 0.0;
+              if (pct < 0 || pct > 100) {
+                setLocal(() => showFormError(
+                    'Discount % must be between 0 and 100.'));
                 return;
               }
               setLocal(() {
@@ -1453,6 +1510,23 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                       existing?.id ?? '',
                       {...draft.toMap(), 'status': 'paid'})
                   : draft;
+              // Saving posts sale/tax/advance vouchers to the
+              // ledger — read the figures back before they land,
+              // like the journal and voucher posts (audit M-2).
+              // The live totals help while typing; this is the
+              // last look at the exact document about to post.
+              final sure = await confirmDialog(context,
+                  title: 'Save this invoice?',
+                  message: 'Invoice $docNumber for ${name.text.trim()} '
+                      '— total ${formatPkr(doc.totalPkr)}'
+                      '${paidAmount > 0 ? ', paid ${formatPkr(paidAmount)}, balance ${formatPkr(doc.balancePkr)}' : ''} '
+                      'will be saved and posted to the ledger.',
+                  confirmLabel: 'Save invoice',
+                  destructive: false);
+              if (!sure || !context.mounted) {
+                setLocal(() => saving = false);
+                return;
+              }
               try {
                 final saved = await ref
                     .read(adminRepoProvider)

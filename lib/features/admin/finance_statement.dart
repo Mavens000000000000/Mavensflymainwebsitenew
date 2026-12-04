@@ -255,34 +255,44 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 ),
               ),
               FilledButton.tonalIcon(
-                onPressed: () => openPartyStatementPdfInTab(
-                  party: party,
-                  from: range.start,
-                  to: range.end,
-                  scopeLabel:
-                      _visasOnly ? 'Visa services' : 'All departments',
-                  opening: opening,
-                  lines: lines,
-                  aging: aging,
-                  docSettings:
-                      ref.read(docSettingsProvider).value,
+                // Through the guarded runner like every other PDF
+                // button: a render failure here used to die as an
+                // unhandled async error behind a dead-looking
+                // button (audit N-2).
+                onPressed: () => runPdfGuarded(
+                  () => openPartyStatementPdfInTab(
+                    party: party,
+                    from: range.start,
+                    to: range.end,
+                    scopeLabel:
+                        _visasOnly ? 'Visa services' : 'All departments',
+                    opening: opening,
+                    lines: lines,
+                    aging: aging,
+                    docSettings:
+                        ref.read(docSettingsProvider).value,
+                  ),
+                  label: 'statement PDF',
                 ),
                 icon: const Icon(Icons.open_in_new, size: 16),
                 label: const Text('PDF in new tab'),
               ),
               const SizedBox(width: AppSpace.sm),
               FilledButton.icon(
-                onPressed: () => downloadPartyStatementPdf(
-                  party: party,
-                  from: range.start,
-                  to: range.end,
-                  scopeLabel:
-                      _visasOnly ? 'Visa services' : 'All departments',
-                  opening: opening,
-                  lines: lines,
-                  aging: aging,
-                  docSettings:
-                      ref.read(docSettingsProvider).value,
+                onPressed: () => runPdfGuarded(
+                  () => downloadPartyStatementPdf(
+                    party: party,
+                    from: range.start,
+                    to: range.end,
+                    scopeLabel:
+                        _visasOnly ? 'Visa services' : 'All departments',
+                    opening: opening,
+                    lines: lines,
+                    aging: aging,
+                    docSettings:
+                        ref.read(docSettingsProvider).value,
+                  ),
+                  label: 'statement PDF',
                 ),
                 icon: const Icon(Icons.download_outlined, size: 17),
                 label: const Text('Download statement'),
@@ -503,6 +513,18 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     setState(() => _importing = true);
     try {
       await _importVisaEntries(context);
+    } catch (_) {
+      // Was try/finally with no catch: a failure before the per-row
+      // loop (e.g. seeding) propagated unhandled — the operator saw
+      // "Importing… please wait" and then nothing at all (audit
+      // P-06).
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: const Text('Import did not finish — nothing '
+                'was posted for the rows it had not reached. '
+                'Please try again.')));
+      }
     } finally {
       if (mounted) setState(() => _importing = false);
     }
@@ -611,7 +633,21 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               'entries — please wait.'),
           duration: const Duration(seconds: 30)));
     }
-    await seedDefaultAccounts();
+    try {
+      await seedDefaultAccounts();
+    } catch (_) {
+      // Seeding ran outside any try: a throw here killed the import
+      // silently after the "please wait" message (audit P-06; the
+      // voucher dialog fixed the same shape in F-5).
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: const Text('Import did not start — the '
+                'accounts could not be prepared. Nothing was '
+                'posted; please try again.')));
+      }
+      return;
+    }
     final tally = ImportTally();
     final db = FirebaseFirestore.instance;
     for (var i = start; i < rows.length; i++) {
@@ -671,7 +707,12 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           tally.alreadyIn++;
           continue;
         }
-        await repo.saveDoc('finTxns', null, txn.toMap(),
+        // Deterministic id (audit P-02): two operators importing the
+        // same sheet at once write the same document per row instead
+        // of doubling the ledger.
+        await repo.saveDoc(
+            'finTxns', autoVoucherDocId(txn.refNo, VoucherType.sale),
+            txn.toMap(),
             logAs: 'Visa import ${txn.refNo} — ${_rs(amount)}');
         tally.posted++;
       } catch (e) {

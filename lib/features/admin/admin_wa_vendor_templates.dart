@@ -325,7 +325,11 @@ class _AdminVendorWaTemplatesState
             '${r['error'] != null ? ' — ${r['error']}' : ''}');
       }
     } catch (_) {
-      // The save succeeded; only the check did not.
+      // The save succeeded; only the check did not. Say so — a
+      // silent failure left a template believed live that may not
+      // deliver until the morning cron (tiny-things T-L14).
+      _snack('Saved, but the Meta approval check could not run. '
+          'Press Validate on the row to check again.');
     }
   }
 
@@ -346,6 +350,8 @@ class _AdminVendorWaTemplatesState
     var service = existing?['service'] as String? ?? '';
     var event = existing?['event'] as String? ?? 'newRequest';
     var enabled = existing?['enabled'] != false;
+    var saving = false;
+    String? dialogError;
     await showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -427,24 +433,45 @@ class _AdminVendorWaTemplatesState
                       'BLOCKED with a visible error, not sent free-form'),
                   contentPadding: EdgeInsets.zero,
                 ),
+                if (dialogError != null) ...[
+                  const SizedBox(height: AppSpace.sm),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: cc.error.withValues(alpha: .08),
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      border: Border.all(
+                          color: cc.error.withValues(alpha: .4)),
+                    ),
+                    child: Text(dialogError!,
+                        style: AppType.bodySmall(color: cc.error)),
+                  ),
+                ],
               ],
             ),
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed:
+                    saving ? null : () => Navigator.pop(context),
                 child: const Text('Cancel')),
             FilledButton(
-              onPressed: () async {
+              onPressed: saving
+                  ? null
+                  : () async {
                 final s = sid.text.trim();
                 if (!s.startsWith('HX') || s.length < 30) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text(
-                              'A Twilio Content SID starts with "HX" '
-                              'and is 34 characters.')));
+                  setLocal(() => dialogError =
+                      'A Twilio Content SID starts with "HX" '
+                      'and is 34 characters.');
                   return;
                 }
+                setLocal(() {
+                  saving = true;
+                  dialogError = null;
+                });
                 final doc = {
                   'name': name.text.trim().isEmpty
                       ? '${vendorWaEventLabel(event)} template'
@@ -460,11 +487,32 @@ class _AdminVendorWaTemplatesState
                 final col = FirebaseFirestore.instance
                     .collection('vendorWaTemplates');
                 String id;
-                if (existing == null) {
-                  id = (await col.add(doc)).id;
-                } else {
-                  id = existing['id'] as String;
-                  await col.doc(id).set(doc, SetOptions(merge: true));
+                try {
+                  if (existing == null) {
+                    id = (await col.add(doc)).id;
+                  } else {
+                    id = existing['id'] as String;
+                    await col.doc(id).set(doc, SetOptions(merge: true));
+                  }
+                } catch (e) {
+                  // No catch/busy before: failure was an unhandled
+                  // throw with the dialog open and no reason, and a
+                  // double-tap on a new template created duplicates
+                  // (tiny-things NEW-03). Stay open with the reason.
+                  if (context.mounted) {
+                    setLocal(() {
+                      saving = false;
+                      dialogError = e
+                              .toString()
+                              .contains('permission-denied')
+                          ? 'Nothing was saved — your account does '
+                              'not have permission to change vendor '
+                              'templates.'
+                          : 'Nothing was saved. Check your '
+                              'connection and try again.';
+                    });
+                  }
+                  return;
                 }
                 if (context.mounted) Navigator.pop(context);
                 // Ask Twilio and Meta straight away. Registering a SID
@@ -478,7 +526,7 @@ class _AdminVendorWaTemplatesState
                 // not hold the form open.
                 unawaited(_validateAfterSave(id));
               },
-              child: const Text('Save'),
+              child: Text(saving ? 'Saving…' : 'Save'),
             ),
           ],
         ),
@@ -865,10 +913,16 @@ class _AdminVendorWaTemplatesState
                                 'the 24-hour window. Consider '
                                 'disabling it instead.');
                         if (!sure) return;
-                        await FirebaseFirestore.instance
-                            .collection('vendorWaTemplates')
-                            .doc(t['id'] as String)
-                            .delete();
+                        // Bare await before: a failed delete was
+                        // invisible and success had no feedback at
+                        // all (tiny-things NEW-04).
+                        await runGuarded(
+                            context,
+                            () => FirebaseFirestore.instance
+                                .collection('vendorWaTemplates')
+                                .doc(t['id'] as String)
+                                .delete(),
+                            success: 'Template deleted.');
                       },
                     ),
                   ]),

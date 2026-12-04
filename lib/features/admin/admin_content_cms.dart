@@ -151,8 +151,15 @@ class _BotTabState extends ConsumerState<_BotTab> {
                     Switch(
                       value: enabled,
                       activeThumbColor: cc.gold600,
-                      onChanged: (v) =>
-                          repo.saveSettings('bot', {'enabled': v}),
+                      // Immediate-save switch: failure was invisible
+                      // and the switch silently snapped back
+                      // (tiny-things NEW-09).
+                      onChanged: (v) => runGuarded(
+                          context,
+                          () => repo.saveSettings('bot', {'enabled': v}),
+                          success: v
+                              ? 'Assistant on — live on the website.'
+                              : 'Assistant off.'),
                     ),
                   ]),
                   const SizedBox(height: AppSpace.sm),
@@ -365,16 +372,25 @@ class _CrudList<T> extends ConsumerWidget {
                                   tooltip: enabledOf(item)
                                       ? 'Hide from site'
                                       : 'Show on site',
-                                  onPressed: () => repo.setEnabled(
-                                      collection,
-                                      idOf(item),
-                                      !enabledOf(item)),
+                                  // Fire-and-forget before: a failed
+                                  // toggle snapped back with no reason
+                                  // (tiny-things NEW-06).
+                                  onPressed: () => runGuarded(
+                                      context,
+                                      () => repo.setEnabled(
+                                          collection,
+                                          idOf(item),
+                                          !enabledOf(item)),
+                                      success: enabledOf(item)
+                                          ? 'Hidden from the site.'
+                                          : 'Live on the site.'),
                                   icon: Icon(enabledOf(item)
                                       ? Icons.visibility
                                       : Icons.visibility_off),
                                 ),
                                 IconButton(
                                   iconSize: 16,
+                                  tooltip: 'Edit',
                                   onPressed: () =>
                                       onEdit(context, ref, item),
                                   icon:
@@ -382,6 +398,7 @@ class _CrudList<T> extends ConsumerWidget {
                                 ),
                                 IconButton(
                                   iconSize: 16,
+                                  tooltip: 'Delete',
                                   // Customer-facing content: one
                                   // misclick must not silently remove
                                   // a live review, FAQ or offer.
@@ -394,9 +411,15 @@ class _CrudList<T> extends ConsumerWidget {
                                             'public website '
                                             'immediately. There is no '
                                             'undo.');
-                                    if (sure) {
-                                      repo.deleteDoc(
-                                          collection, idOf(item));
+                                    if (sure && context.mounted) {
+                                      // Discarded future before: a
+                                      // denied delete was invisible
+                                      // (tiny-things NEW-06).
+                                      await runGuarded(
+                                          context,
+                                          () => repo.deleteDoc(
+                                              collection, idOf(item)),
+                                          success: 'Deleted.');
                                     }
                                   },
                                   icon: Icon(
@@ -423,9 +446,11 @@ Future<void> _formDialog(
   required List<(String label, TextEditingController c, int lines)> fields,
   required Future<void> Function() onSave,
 }) {
+  var saving = false;
   return showDialog(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => StatefulBuilder(
+      builder: (context, setLocal) => AlertDialog(
       title: Text(title),
       content: SizedBox(
         width: dialogWidth(context, 480),
@@ -448,10 +473,16 @@ Future<void> _formDialog(
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed:
+                saving ? null : () => Navigator.pop(context),
             child: const Text('Cancel')),
         FilledButton(
-          onPressed: () async {
+          // No busy-disable before: a double-tap on a new item fired
+          // two saves and created duplicates (tiny-things NEW-10).
+          onPressed: saving
+              ? null
+              : () async {
+            setLocal(() => saving = true);
             // The dialog used to close whatever happened. A save the
             // rules refused looked exactly like a save that worked —
             // the form vanished, the list did not change, and the
@@ -460,11 +491,13 @@ Future<void> _formDialog(
             // the text can be saved again once access is granted.
             final saved = await runGuarded(context, onSave,
                 success: 'Saved.');
+            if (context.mounted) setLocal(() => saving = false);
             if (saved && context.mounted) Navigator.pop(context);
           },
-          child: const Text('Save'),
+          child: Text(saving ? 'Saving…' : 'Save'),
         ),
       ],
+      ),
     ),
   );
 }
@@ -494,6 +527,8 @@ class _ReviewsTab extends ConsumerWidget {
     final stars = TextEditingController(text: '${existing?.stars ?? 5}');
     final video = TextEditingController(text: existing?.videoUrl);
     String? imageData = existing?.imageData;
+    var saving = false;
+    String? starsError;
     showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -517,7 +552,15 @@ class _ReviewsTab extends ConsumerWidget {
                       child: TextField(
                         controller: c,
                         maxLines: lines,
-                        decoration: InputDecoration(labelText: label),
+                        decoration: InputDecoration(
+                            labelText: label,
+                            errorText: label == 'Stars (1–5)'
+                                ? starsError
+                                : null),
+                        onChanged: label == 'Stars (1–5)'
+                            ? (_) => setDialogState(
+                                () => starsError = null)
+                            : null,
                       ),
                     ),
                   Row(
@@ -573,10 +616,27 @@ class _ReviewsTab extends ConsumerWidget {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed:
+                    saving ? null : () => Navigator.pop(context),
                 child: const Text('Cancel')),
             FilledButton(
-              onPressed: () async {
+              onPressed: saving
+                  ? null
+                  : () async {
+                // Garbage stars used to save silently as 5 — a
+                // published rating nobody chose (NEW-14).
+                final parsedStars = int.tryParse(stars.text.trim());
+                if (parsedStars == null ||
+                    parsedStars < 1 ||
+                    parsedStars > 5) {
+                  setDialogState(() => starsError =
+                      'Stars must be a whole number from 1 to 5.');
+                  return;
+                }
+                setDialogState(() {
+                  saving = true;
+                  starsError = null;
+                });
                 final saved = await runGuarded(
                     context,
                     () => ref.read(adminRepoProvider).saveDoc(
@@ -586,7 +646,7 @@ class _ReviewsTab extends ConsumerWidget {
                       name: name.text.trim(),
                       detail: detail.text.trim(),
                       quote: quote.text.trim(),
-                      stars: (int.tryParse(stars.text) ?? 5).clamp(1, 5),
+                      stars: parsedStars,
                       order: existing?.order ??
                           DateTime.now().millisecondsSinceEpoch ~/ 1000,
                       enabled: existing?.enabled ?? true,
@@ -597,9 +657,12 @@ class _ReviewsTab extends ConsumerWidget {
                     ).toMap(),
                     logAs: 'Review by ${name.text.trim()}'),
                     success: 'Review saved.');
+                if (context.mounted) {
+                  setDialogState(() => saving = false);
+                }
                 if (saved && context.mounted) Navigator.pop(context);
               },
-              child: const Text('Save'),
+              child: Text(saving ? 'Saving…' : 'Save'),
             ),
           ],
         ),
@@ -628,6 +691,7 @@ class _AirlinesTab extends ConsumerWidget {
       BuildContext context, WidgetRef ref, Airline? existing) {
     final name = TextEditingController(text: existing?.name);
     String? logoData = existing?.logoData;
+    var saving = false;
     showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -706,10 +770,14 @@ class _AirlinesTab extends ConsumerWidget {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed:
+                    saving ? null : () => Navigator.pop(context),
                 child: const Text('Cancel')),
             FilledButton(
-              onPressed: () async {
+              onPressed: saving
+                  ? null
+                  : () async {
+                setDialogState(() => saving = true);
                 final saved = await runGuarded(
                     context,
                     () => ref.read(adminRepoProvider).saveDoc(
@@ -724,9 +792,12 @@ class _AirlinesTab extends ConsumerWidget {
                     ).toMap(),
                     logAs: 'Airline "${name.text.trim()}"'),
                     success: 'Airline saved.');
+                if (context.mounted) {
+                  setDialogState(() => saving = false);
+                }
                 if (saved && context.mounted) Navigator.pop(context);
               },
-              child: const Text('Save'),
+              child: Text(saving ? 'Saving…' : 'Save'),
             ),
           ],
         ),
@@ -748,6 +819,7 @@ class _DocRequirementsTab extends ConsumerWidget {
       onEdit: (context, ref, existing) {
         final title = TextEditingController(text: existing?.title);
         var appliesTo = existing?.appliesTo ?? 'all';
+        var saving = false;
         showDialog<void>(
           context: context,
           builder: (context) => StatefulBuilder(
@@ -788,10 +860,15 @@ class _DocRequirementsTab extends ConsumerWidget {
               ),
               actions: [
                 TextButton(
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: saving
+                        ? null
+                        : () => Navigator.pop(context),
                     child: const Text('Cancel')),
                 FilledButton(
-                  onPressed: () async {
+                  onPressed: saving
+                      ? null
+                      : () async {
+                    setDialogState(() => saving = true);
                     final saved = await runGuarded(
                         context,
                         () => ref.read(adminRepoProvider).saveDoc(
@@ -808,9 +885,12 @@ class _DocRequirementsTab extends ConsumerWidget {
                         logAs:
                             'Booking document "${title.text.trim()}"'),
                         success: 'Booking document saved.');
+                    if (context.mounted) {
+                      setDialogState(() => saving = false);
+                    }
                     if (saved && context.mounted) Navigator.pop(context);
                   },
-                  child: const Text('Save'),
+                  child: Text(saving ? 'Saving…' : 'Save'),
                 ),
               ],
             ),

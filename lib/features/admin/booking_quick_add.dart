@@ -500,9 +500,12 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
 
   /// Everything saved without leaving the panel, newest first.
   ///
-  /// Each row opens the booking, and each offers "Duplicate" — which is
-  /// how the fifth Umrah family of the morning gets entered by typing a
-  /// name and two dates instead of eleven fields.
+  /// The rows are a record of the sitting, not navigation — opening a
+  /// booking happens from the Booking CRM once this panel closes.
+  /// Each row's one action is "Duplicate" (refill the form from that
+  /// booking), which is how the fifth Umrah family of the morning
+  /// gets entered by typing a name and two dates instead of eleven
+  /// fields.
   Widget _sessionList() {
     if (_added.isEmpty) {
       return Column(
@@ -711,6 +714,24 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
       );
       final result = await repo.create(draft);
       if (!mounted) return;
+      // H-15: the repository refuses a second booking for a lead or
+      // request that already has one and hands back the EXISTING
+      // booking. Claiming "saved" here — and, on Save & New, clearing
+      // the form — would throw away everything typed for a write
+      // that never happened. Say so, keep the form exactly as typed,
+      // and let the operator decide what to do next.
+      if (result.alreadyExisted) {
+        setState(() {
+          _saving = false;
+          _savedNote = '';
+          _error = 'This lead is already converted — booking '
+              '${result.booking.number} already exists for it, so '
+              'nothing new was saved. What you typed is still here: '
+              'open ${result.booking.number} from the Booking CRM to '
+              'work on it, or change the details and save again.';
+        });
+        return;
+      }
       if (after == _After.close) {
         Navigator.pop(context, result.booking);
         return;

@@ -72,6 +72,17 @@ const _campaignWhatsApp = Color(0xFF0E7A38);
 /// Admin copy wins; empty falls back to the built-in default.
 String _or(String v, String d) => v.trim().isEmpty ? d : v.trim();
 
+/// Defensive readers for published campaign values, mirroring
+/// `marketing_page.dart` (`_str` / `_list`). A campaign document is
+/// written by more than one hand, so a stored field's TYPE is not a
+/// contract: a fare saved as a number, a bool, or a Timestamp must
+/// degrade to text/empty — never throw and take down the whole public
+/// ad page. Well-formed values pass through unchanged.
+String _strOf(Object? v) =>
+    v == null ? '' : (v is String ? v : v.toString());
+
+List<dynamic> _listOf(Object? v) => v is List ? v : const [];
+
 /// The campaign's automatic lifecycle, derived from the two configured
 /// moments (booking opens / booking closes) — never set by hand:
 /// pre -> live -> endingSoon (<24h left) -> closed. `none` when no
@@ -295,8 +306,8 @@ class _CampaignPageViewState extends State<CampaignPageView> {
   final _detailsKey = GlobalKey();
   bool _viewCounted = false;
 
-  String s(String key) => widget.content[key] as String? ?? '';
-  List<dynamic> l(String key) => widget.content[key] as List? ?? const [];
+  String s(String key) => _strOf(widget.content[key]);
+  List<dynamic> l(String key) => _listOf(widget.content[key]);
 
   /// Fire-and-forget campaign analytics through the API — the public
   /// client cannot (and must not) write campaign stats to Firestore.
@@ -322,19 +333,18 @@ class _CampaignPageViewState extends State<CampaignPageView> {
     // description and OG image instead of the app shell's generics.
     // Disabled/out-of-window pages declare noindex so a dead promo
     // never lingers in the index.
-    final seoTitle = (widget.seo['title'] as String?)?.trim() ?? '';
+    final seoTitle = _strOf(widget.seo['title']).trim();
     applyCampaignSeo(
       title: seoTitle.isNotEmpty
           ? seoTitle
           : '${_heroTitle()} — MavensFly Travel & Tours',
-      description: (widget.seo['description'] as String?)?.trim() ?? '',
+      description: _strOf(widget.seo['description']).trim(),
       canonical: widget.slug.isEmpty
           ? ''
           : 'https://mavensflytravel.com/promo/${widget.slug}',
-      ogTitle: (widget.seo['ogTitle'] as String?)?.trim() ?? '',
-      ogDescription:
-          (widget.seo['ogDescription'] as String?)?.trim() ?? '',
-      ogImage: (widget.seo['ogImage'] as String?)?.trim() ?? '',
+      ogTitle: _strOf(widget.seo['ogTitle']).trim(),
+      ogDescription: _strOf(widget.seo['ogDescription']).trim(),
+      ogImage: _strOf(widget.seo['ogImage']).trim(),
       noindex: !widget.live || widget.seo['noindex'] == true,
     );
   }

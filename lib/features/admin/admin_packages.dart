@@ -171,13 +171,24 @@ class _AdminPackagesSectionState
                         'or start from a blank package.',
                     action: FilledButton.icon(
                       onPressed: () async {
-                        final n = await seedFrontendData();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                  content: Text(
-                                      '$n records imported from the '
-                                      'website content.')));
+                        try {
+                          final n = await seedFrontendData();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                    content: Text(
+                                        '$n records imported from the '
+                                        'website content.')));
+                          }
+                        } catch (_) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                    backgroundColor: cc.error,
+                                    content: const Text(
+                                        'Import failed. Check your '
+                                        'connection and try again.')));
+                          }
                         }
                       },
                       icon: const Icon(Icons.cloud_download_outlined,
@@ -290,7 +301,10 @@ class _AdminPackagesSectionState
           IconButton(
             tooltip: 'Download PDF',
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-            onPressed: () => printPackagePdf(p),
+            // Bypassed the guarded runner before: a render failure
+            // was an unhandled throw behind a dead button (N-2).
+            onPressed: () => runPdfGuarded(() => printPackagePdf(p),
+                label: 'package PDF'),
           ),
           if (_canPublish)
             IconButton(
@@ -303,10 +317,17 @@ class _AdminPackagesSectionState
                 color: p.enabled
                     ? cc.success
                     : cc.textTertiary),
-            onPressed: () => repo.saveDoc(
-                'packages', p.id, {'enabled': !p.enabled},
-                logAs:
-                    '"${p.title}" ${p.enabled ? 'hidden' : 'published'}'),
+            // Fire-and-forget before: "Hide from website" could
+            // appear to work while the package stayed live (N-5).
+            onPressed: () => runGuarded(
+                context,
+                () => repo.saveDoc(
+                    'packages', p.id, {'enabled': !p.enabled},
+                    logAs:
+                        '"${p.title}" ${p.enabled ? 'hidden' : 'published'}'),
+                success: p.enabled
+                    ? '"${p.title}" hidden from the website.'
+                    : '"${p.title}" is live on the website.'),
           ),
           if (_canDelete)
             IconButton(
@@ -334,9 +355,22 @@ class _AdminPackagesSectionState
   Future<void> _swapOrder(TravelPackage a, TravelPackage b) async {
     final repo = ref.read(adminRepoProvider);
     // Orders may collide (legacy data) — write distinct values.
+    // Two bare awaits before: a second failure left both rows on
+    // the same order with no message (N-5). Guarded now, and the
+    // midway state is named if only the first write lands.
     final ai = a.order == b.order ? b.order + 1 : a.order;
-    await repo.saveDoc('packages', a.id, {'order': b.order});
-    await repo.saveDoc('packages', b.id, {'order': ai});
+    var firstDone = false;
+    final ok = await runGuarded(context, () async {
+      await repo.saveDoc('packages', a.id, {'order': b.order});
+      firstDone = true;
+      await repo.saveDoc('packages', b.id, {'order': ai});
+    });
+    if (!ok && firstDone && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Reorder half-applied — one package moved, the other '
+              'did not. Try the move again.')));
+    }
   }
 
   Future<void> _export(List<TravelPackage> items,
@@ -467,6 +501,9 @@ class _PackageEditor extends ConsumerStatefulWidget {
 class _PackageEditorState extends ConsumerState<_PackageEditor> {
   TravelPackage? get e => widget.existing;
 
+  bool _saving = false;
+  String? _error;
+
   late PackageCategory _category =
       e?.category ?? PackageCategory.umrah;
   late final _type = TextEditingController(text: e?.type);
@@ -530,6 +567,25 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Errors used to go to a snackbar, which renders BEHIND
+              // this modal — Save simply looked dead (T-H3). The
+              // reason now sits inside the dialog.
+              if (_error != null) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: cc.error.withValues(alpha: .08),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    border: Border.all(
+                        color: cc.error.withValues(alpha: .4)),
+                  ),
+                  child: Text(_error!,
+                      style: AppType.bodySmall(color: cc.error)),
+                ),
+                const SizedBox(height: AppSpace.md),
+              ],
               Row(children: [
                 Expanded(
                   flex: 2,
@@ -708,23 +764,36 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed:
+                _saving ? null : () => Navigator.pop(context),
             child: const Text('Cancel')),
         FilledButton(
-          onPressed: () async {
+          // No try/catch and no busy flag before: a failed save was
+          // silence, and a double-tap created duplicates (N-1/T-H1).
+          onPressed: _saving
+              ? null
+              : () async {
             // Say why nothing happened, and stop a typo'd price from
             // publishing a PKR 0 package to the public site.
+            // Refusals render in the in-dialog banner above — a
+            // snackbar would hide behind this modal (T-H3).
             if (_title.text.trim().isEmpty) {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                  content:
-                      Text('Give the package a title before saving.')));
+              setState(() => _error =
+                  'Give the package a title before saving.');
               return;
             }
             final priceResult = parseMoneyInput(_price.text);
             if (!priceResult.isValid) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  content: Text('The price cannot be used: '
-                      '${priceResult.error}')));
+              setState(() => _error =
+                  'The price cannot be used: ${priceResult.error}');
+              return;
+            }
+            // Nights was `int.tryParse ?? 0` — a typo silently saved
+            // 0 nights (slice-02 N-18). Refuse garbage instead.
+            final nightsParsed = parseMoneyInput(_nights.text);
+            if (!nightsParsed.isValid) {
+              setState(() => _error =
+                  'Nights cannot be used: ${nightsParsed.error}');
               return;
             }
             if ((priceResult.value ?? 0) == 0) {
@@ -739,6 +808,10 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
               if (!go) return;
             }
             if (!context.mounted) return;
+            setState(() {
+              _saving = true;
+              _error = null;
+            });
             final pkg = TravelPackage(
               id: e?.id ?? '',
               category: _category,
@@ -750,7 +823,7 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
               currency: _currency.text.trim().isEmpty
                   ? 'PKR'
                   : _currency.text.trim(),
-              nights: int.tryParse(_nights.text) ?? 0,
+              nights: nightsParsed.value ?? 0,
               destination: _destination.text.trim().isEmpty
                   ? null
                   : _destination.text.trim(),
@@ -786,12 +859,30 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
               enabled: e?.enabled ?? true,
               order: e?.order ?? 0,
             );
-            await ref
-                .read(adminRepoProvider)
-                .savePackage(pkg, existingId: e?.id);
+            try {
+              await ref
+                  .read(adminRepoProvider)
+                  .savePackage(pkg, existingId: e?.id);
+            } catch (err) {
+              // Stay open with the reason in the banner — the form
+              // (and the operator's typing) survives a refusal.
+              if (mounted) {
+                setState(() {
+                  _saving = false;
+                  _error = err
+                          .toString()
+                          .contains('permission-denied')
+                      ? 'Nothing was saved — your account does not '
+                          'have permission to save packages.'
+                      : 'Nothing was saved. Check your connection '
+                          'and press Save again.';
+                });
+              }
+              return;
+            }
             if (context.mounted) Navigator.pop(context);
           },
-          child: const Text('Save'),
+          child: Text(_saving ? 'Saving…' : 'Save'),
         ),
       ],
     );
@@ -847,6 +938,7 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
                         labelText: rightLabel, isDense: true)),
               ),
               IconButton(
+                tooltip: 'Remove row',
                 icon: const Icon(Icons.close, size: 15),
                 onPressed: () => setState(() => rows.removeAt(i)),
               ),

@@ -316,7 +316,10 @@ class _AdminGroupTicketsSectionState
           IconButton(
             tooltip: 'Fare sheet PDF',
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-            onPressed: () => printGroupTicketPdf(t),
+            // Bypassed the guarded runner before: a render failure
+            // was an unhandled throw behind a dead button (N-2).
+            onPressed: () => runPdfGuarded(() => printGroupTicketPdf(t),
+                label: 'fare sheet'),
           ),
           IconButton(
             tooltip: t.enabled ? 'Hide from website' : 'Show on website',
@@ -328,10 +331,17 @@ class _AdminGroupTicketsSectionState
                 color: t.enabled
                     ? cc.success
                     : cc.textTertiary),
-            onPressed: () => repo.saveDoc(
-                'groupTickets', t.id, {'enabled': !t.enabled},
-                logAs:
-                    'Group ${t.routeLabel} ${t.enabled ? 'hidden' : 'published'}'),
+            // Fire-and-forget before: a failed hide/show was
+            // invisible (N-5).
+            onPressed: () => runGuarded(
+                context,
+                () => repo.saveDoc(
+                    'groupTickets', t.id, {'enabled': !t.enabled},
+                    logAs:
+                        'Group ${t.routeLabel} ${t.enabled ? 'hidden' : 'published'}'),
+                success: t.enabled
+                    ? '${t.routeLabel} hidden from the website.'
+                    : '${t.routeLabel} is live on the website.'),
           ),
           // Rules: groupTickets.delete, which no department default holds.
           if (staffCan(ref.read(staffSelfProvider).value, 'groupTickets.delete'))
@@ -577,6 +587,9 @@ class _SegmentControllers {
 
 class _GroupTicketEditorState
     extends ConsumerState<_GroupTicketEditor> {
+  bool _saving = false;
+  String? _error;
+
   late TripType _tripType =
       widget.existing?.tripType ?? TripType.returnTrip;
   late String _status = widget.existing?.status ?? 'available';
@@ -636,6 +649,24 @@ class _GroupTicketEditorState
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Refusals used to go to a snackbar behind this modal —
+              // Save looked dead (T-H3). They render here now.
+              if (_error != null) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: cc.error.withValues(alpha: .08),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    border: Border.all(
+                        color: cc.error.withValues(alpha: .4)),
+                  ),
+                  child: Text(_error!,
+                      style: AppType.bodySmall(color: cc.error)),
+                ),
+                const SizedBox(height: AppSpace.md),
+              ],
               Row(children: [
                 Expanded(
                   child: DropdownButtonFormField<TripType>(
@@ -723,6 +754,7 @@ class _GroupTicketEditorState
                       const Spacer(),
                       if (_segments.length > 1)
                         IconButton(
+                          tooltip: 'Remove segment',
                           icon: const Icon(Icons.close, size: 15),
                           onPressed: () => setState(() =>
                               _segments.removeAt(i).dispose()),
@@ -873,10 +905,15 @@ class _GroupTicketEditorState
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed:
+                _saving ? null : () => Navigator.pop(context),
             child: const Text('Cancel')),
         FilledButton(
-          onPressed: () async {
+          // No busy-disable before: double-tap on "New" duplicated
+          // the group ticket (N-3).
+          onPressed: _saving
+              ? null
+              : () async {
             final segments = [
               for (final s in _segments)
                 if (s.fromCity.text.trim().isNotEmpty ||
@@ -884,10 +921,8 @@ class _GroupTicketEditorState
                   s.toSegment(),
             ];
             if (segments.isEmpty) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text(
-                          'Add at least one flight segment.')));
+              setState(() =>
+                  _error = 'Add at least one flight segment.');
               return;
             }
             // Every number goes through the one money parser: a
@@ -899,9 +934,7 @@ class _GroupTicketEditorState
             int? wholeField(TextEditingController c, String label) {
               final p = parseMoneyInput(c.text);
               if (!p.isValid) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    backgroundColor: cc.error,
-                    content: Text('$label: ${p.error}')));
+                setState(() => _error = '$label: ${p.error}');
                 return null;
               }
               return p.value ?? 0;
@@ -943,6 +976,10 @@ class _GroupTicketEditorState
               enabled: widget.existing?.enabled ?? true,
               createdAt: widget.existing?.createdAt,
             );
+            setState(() {
+              _saving = true;
+              _error = null;
+            });
             final saved = await runGuarded(
                 context,
                 () => ref.read(adminRepoProvider).saveDoc(
@@ -950,9 +987,10 @@ class _GroupTicketEditorState
                 logAs:
                     'Group ticket ${ticket.routeLabel} saved'),
                 success: 'Group ticket saved.');
+            if (mounted) setState(() => _saving = false);
             if (saved && context.mounted) Navigator.pop(context);
           },
-          child: const Text('Save group ticket'),
+          child: Text(_saving ? 'Saving…' : 'Save group ticket'),
         ),
       ],
     );

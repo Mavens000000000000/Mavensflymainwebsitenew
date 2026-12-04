@@ -98,8 +98,10 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
                 ),
               ),
               IconButton(
+                tooltip: 'Close',
                 icon: const Icon(Icons.close),
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed:
+                    _saving ? null : () => Navigator.of(context).pop(),
               ),
             ]),
           ),
@@ -423,9 +425,17 @@ class _MyNotifyDialogState extends ConsumerState<_MyNotifyDialog> {
   }
 
   Future<void> _save(String email) async {
-    if (email.isEmpty) return;
+    if (email.isEmpty) {
+      // Was a silent return — the button simply looked dead
+      // (tiny-things NEW-07).
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Your sign-in has no email address, so there is no '
+              'profile to save these preferences to.')));
+      return;
+    }
     setState(() => _saving = true);
-    await runGuarded(
+    final saved = await runGuarded(
       context,
       () => FirebaseFirestore.instance.collection('staff').doc(email).set(
           {'notify': {'events': _mine}}, SetOptions(merge: true)),
@@ -434,7 +444,10 @@ class _MyNotifyDialogState extends ConsumerState<_MyNotifyDialog> {
     );
     if (mounted) {
       setState(() => _saving = false);
-      if (context.mounted) Navigator.pop(context);
+      // The dialog used to close even when the save failed, throwing
+      // the toggles away on top of the error (NEW-07). It closes on
+      // success only.
+      if (saved && context.mounted) Navigator.pop(context);
     }
   }
 }

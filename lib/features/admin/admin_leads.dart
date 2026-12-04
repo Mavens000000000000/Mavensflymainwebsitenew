@@ -8,6 +8,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -18,6 +19,7 @@ import 'package:intl/intl.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../data/models/booking_crm.dart' show ConfirmedBooking;
 import '../../data/models/booking_spec.dart';
 import 'booking_detail.dart' show showBookingDetail;
 import 'booking_quick_add.dart';
@@ -25,6 +27,7 @@ import 'booking_repo.dart';
 import '../../core/marketing/attribution_labels.dart';
 import '../../core/utils/app_messenger.dart';
 import '../../core/utils/export/exporter.dart';
+import '../../core/utils/export/pdf_deliver.dart';
 import '../../core/utils/export/import_preview.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/inquiry.dart';
@@ -843,6 +846,9 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
     var dept =
         _isOverseer(me) ? 'sales' : (me?.department.id ?? 'sales');
     var source = 'manual';
+    // S1-09: create in flight — Add Lead (and Cancel) stay off so
+    // a double-tap cannot create the lead twice.
+    var saving = false;
     showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -955,10 +961,13 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed:
+                    saving ? null : () => Navigator.pop(context),
                 child: const Text('Cancel')),
             FilledButton(
-              onPressed: () async {
+              onPressed: saving
+                  ? null
+                  : () async {
                 // Say WHY nothing happened: the silent return read as
                 // a dead button, and operators pressed it repeatedly.
                 if (name.text.trim().isEmpty) {
@@ -977,6 +986,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                 }
                 // The whole form's typing lives in this dialog. It
                 // must not close on a save that did not happen.
+                setDialogState(() => saving = true);
                 final added = await runGuarded(
                     context,
                     () => ref.read(adminRepoProvider).createManualLead(
@@ -992,6 +1002,9 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                           dept: dept,
                         ).toMap()),
                     success: '${name.text.trim()} added to the CRM.');
+                if (context.mounted) {
+                  setDialogState(() => saving = false);
+                }
                 if (added && context.mounted) Navigator.pop(context);
               },
               child: const Text('Add Lead'),
@@ -1065,6 +1078,16 @@ class LeadDetailDialog extends ConsumerStatefulWidget {
 
 class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
   final _note = TextEditingController();
+
+  /// S1-03: convert-to-booking in flight — the button stays off
+  /// during the already-converted check so a double-tap cannot
+  /// stack two booking forms.
+  bool _converting = false;
+
+  /// S1-09: note-add / delete in flight, so impatient double-taps
+  /// cannot file the same note (or delete) twice.
+  bool _addingNote = false;
+  bool _deleting = false;
 
   @override
   void dispose() {
@@ -1151,16 +1174,22 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                     onChanged: !canChangeStatus(
                             ref.read(staffSelfProvider).value, lead)
                         ? null
-                        : (s) {
-                            if (s != null) {
-                              runGuarded(context,
-                                  () => repo.setLeadStatus(lead, s),
-                                  denied: 'Changing this lead\'s status '
-                                      'needs the '
-                                      '${lead.kind == LeadKind.booking ? 'bookings.update' : 'crm.edit'} '
-                                      'permission.');
+                        : (s) async {
+                            if (s == null) return;
+                            // S1-02: await BEFORE popping — the old
+                            // unawaited call popped instantly, so the
+                            // guarded failure snack died with this
+                            // dialog's context and a refused write
+                            // looked exactly like success.
+                            final done = await runGuarded(context,
+                                () => repo.setLeadStatus(lead, s),
+                                denied: 'Changing this lead\'s status '
+                                    'needs the '
+                                    '${lead.kind == LeadKind.booking ? 'bookings.update' : 'crm.edit'} '
+                                    'permission.');
+                            if (done && context.mounted) {
+                              Navigator.pop(context);
                             }
-                            Navigator.pop(context);
                           },
                   ),
                   DropdownButton<String>(
@@ -1173,9 +1202,16 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                               value: d.id,
                               child: Text('Dept: ${d.label}')),
                     ],
-                    onChanged: (d) {
-                      if (d != null) repo.setLeadDept(lead, d);
-                      Navigator.pop(context);
+                    onChanged: (d) async {
+                      if (d == null) return;
+                      // S1-02: awaited + guarded, pop only on
+                      // success — a refused dept change must not
+                      // look filed.
+                      final done = await runGuarded(
+                          context, () => repo.setLeadDept(lead, d));
+                      if (done && context.mounted) {
+                        Navigator.pop(context);
+                      }
                     },
                   ),
                   OutlinedButton.icon(
@@ -1214,8 +1250,21 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                   OutlinedButton.icon(
                     icon: const Icon(Icons.event_available_outlined,
                         size: 16),
-                    label: const Text('Convert to booking'),
-                    onPressed: () => _convertToBooking(context, ref, lead),
+                    label: Text(_converting
+                        ? 'Converting…'
+                        : 'Convert to booking'),
+                    onPressed: _converting
+                        ? null
+                        : () async {
+                            setState(() => _converting = true);
+                            try {
+                              await _convertToBooking(context, ref, lead);
+                            } finally {
+                              if (mounted) {
+                                setState(() => _converting = false);
+                              }
+                            }
+                          },
                   ),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.request_quote_outlined,
@@ -1239,15 +1288,27 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                       icon: const Icon(Icons.receipt_long_outlined,
                           size: 16),
                       label: const Text('Receipt'),
-                      onPressed: () => showDialog(
-                        context: context,
-                        builder: (_) => Dialog(
-                          child: InteractiveViewer(
-                            child: Image.memory(base64Decode(receipt
-                                .substring(receipt.indexOf(',') + 1))),
+                      // S1-16: decode BEFORE the dialog, guarded — a
+                      // corrupt stored receipt must say so, not throw
+                      // inside build.
+                      onPressed: () {
+                        final bytes = _tryDecodeDataUri(receipt);
+                        if (bytes == null) {
+                          showRootSnack(
+                              'This receipt could not be opened — the '
+                              'stored copy looks damaged.',
+                              error: true);
+                          return;
+                        }
+                        showDialog(
+                          context: context,
+                          builder: (_) => Dialog(
+                            child: InteractiveViewer(
+                              child: Image.memory(bytes),
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
                   if (lead.kind == LeadKind.booking)
                     OutlinedButton.icon(
@@ -1278,9 +1339,14 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                               value: s.email,
                               child: Text('Assign: ${s.email}')),
                       ],
-                      onChanged: (v) {
-                        repo.assignLead(lead, v);
-                        Navigator.pop(context);
+                      onChanged: (v) async {
+                        // S1-02: awaited + guarded, pop only on
+                        // success.
+                        final done = await runGuarded(
+                            context, () => repo.assignLead(lead, v));
+                        if (done && context.mounted) {
+                          Navigator.pop(context);
+                        }
                       },
                     );
                   }),
@@ -1296,13 +1362,20 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                     label: Text(lead.paymentStatus == 'received'
                         ? 'Payment received'
                         : 'Payment pending'),
-                    onPressed: () {
+                    onPressed: () async {
                       final next = lead.paymentStatus == 'received'
                           ? 'pending'
                           : 'received';
-                      repo.setLeadFields(lead, {'paymentStatus': next},
-                          logAs: 'Payment › $next');
-                      Navigator.pop(context);
+                      // S1-02: this toggle records money received —
+                      // await it, and only close on success.
+                      final done = await runGuarded(
+                          context,
+                          () => repo.setLeadFields(
+                              lead, {'paymentStatus': next},
+                              logAs: 'Payment › $next'));
+                      if (done && context.mounted) {
+                        Navigator.pop(context);
+                      }
                     },
                   ),
                   OutlinedButton.icon(
@@ -1317,13 +1390,20 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                     label: Text(lead.docsStatus == 'received'
                         ? 'Docs received'
                         : 'Docs pending'),
-                    onPressed: () {
+                    onPressed: () async {
                       final next = lead.docsStatus == 'received'
                           ? 'pending'
                           : 'received';
-                      repo.setLeadFields(lead, {'docsStatus': next},
-                          logAs: 'Documents › $next');
-                      Navigator.pop(context);
+                      // S1-02: awaited + guarded, pop only on
+                      // success.
+                      final done = await runGuarded(
+                          context,
+                          () => repo.setLeadFields(
+                              lead, {'docsStatus': next},
+                              logAs: 'Documents › $next'));
+                      if (done && context.mounted) {
+                        Navigator.pop(context);
+                      }
                     },
                   ),
                 ],
@@ -1333,9 +1413,11 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                 label: 'CUSTOMER REQUIREMENTS',
                 value: lead.requirements,
                 hint: 'What exactly does the customer need?',
-                onSave: (v) => repo.setLeadFields(
-                    lead, {'requirements': v},
-                    logAs: 'Requirements updated', history: false),
+                onSave: (v) async {
+                  await repo.setLeadFields(lead, {'requirements': v},
+                      logAs: 'Requirements updated', history: false);
+                  return true;
+                },
               ),
               const SizedBox(height: AppSpace.sm),
               // The number that decides where next month's marketing
@@ -1366,13 +1448,16 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                     showRootSnack(
                         'Deal value not saved: ${parsed.error}',
                         error: true);
-                    return;
+                    // False: explained above; the field stays dirty
+                    // instead of reading as filed (S1-06).
+                    return false;
                   }
                   final n = parsed.value ?? 0;
                   await repo.setLeadFields(lead, {'valuePkr': n},
                       logAs: n == 0
                           ? 'Deal value cleared'
                           : 'Deal value ${rs(n)}');
+                  return true;
                 },
               ),
               const SizedBox(height: AppSpace.sm),
@@ -1381,9 +1466,11 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                 value: lead.finalResult,
                 hint: 'Outcome — package sold, visa filed, not '
                     'interested…',
-                onSave: (v) => repo.setLeadFields(
-                    lead, {'finalResult': v},
-                    logAs: 'Final result: $v'),
+                onSave: (v) async {
+                  await repo.setLeadFields(lead, {'finalResult': v},
+                      logAs: 'Final result: $v');
+                  return true;
+                },
               ),
               const Divider(height: AppSpace.lg * 2),
               Text('HISTORY & NOTES',
@@ -1399,16 +1486,26 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                 ),
                 const SizedBox(width: AppSpace.sm),
                 FilledButton(
-                  onPressed: () async {
-                    if (_note.text.trim().isEmpty) return;
-                    // The box used to empty itself whatever happened,
-                    // so a refused note looked filed and the typing was
-                    // gone. It clears only once the note is in.
-                    final added = await runGuarded(
-                        context,
-                        () => repo.addNote(lead, _note.text.trim()));
-                    if (added) _note.clear();
-                  },
+                  // S1-09: off while the note is being filed, so a
+                  // double-tap cannot file it twice.
+                  onPressed: _addingNote
+                      ? null
+                      : () async {
+                          if (_note.text.trim().isEmpty) return;
+                          setState(() => _addingNote = true);
+                          // The box used to empty itself whatever
+                          // happened, so a refused note looked filed
+                          // and the typing was gone. It clears only
+                          // once the note is in.
+                          final added = await runGuarded(
+                              context,
+                              () =>
+                                  repo.addNote(lead, _note.text.trim()));
+                          if (mounted) {
+                            setState(() => _addingNote = false);
+                          }
+                          if (added) _note.clear();
+                        },
                   child: const Text('Add'),
                 ),
               ]),
@@ -1449,20 +1546,25 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
       actions: [
         if (me?.department == Department.superAdmin)
           TextButton(
-            onPressed: () async {
-              final ok = await confirmDialog(context,
-                  title: 'Delete lead?',
-                  message:
-                      'This permanently removes "${lead.name}" and its '
-                      'history.');
-              if (!ok || !context.mounted) return;
-              // Closing the panel is the confirmation that it worked,
-              // so it must not close when it did not.
-              final gone = await runGuarded(
-                  context, () => repo.deleteLead(lead),
-                  success: '"${lead.name}" deleted.');
-              if (gone && context.mounted) Navigator.pop(context);
-            },
+            // S1-09: off while the delete is in flight.
+            onPressed: _deleting
+                ? null
+                : () async {
+                    final ok = await confirmDialog(context,
+                        title: 'Delete lead?',
+                        message:
+                            'This permanently removes "${lead.name}" and its '
+                            'history.');
+                    if (!ok || !context.mounted) return;
+                    setState(() => _deleting = true);
+                    // Closing the panel is the confirmation that it
+                    // worked, so it must not close when it did not.
+                    final gone = await runGuarded(
+                        context, () => repo.deleteLead(lead),
+                        success: '"${lead.name}" deleted.');
+                    if (mounted) setState(() => _deleting = false);
+                    if (gone && context.mounted) Navigator.pop(context);
+                  },
             child: Text('Delete',
                 style: TextStyle(color: cc.error)),
           ),
@@ -1486,7 +1588,12 @@ class _EditableField extends StatefulWidget {
   final String label;
   final String value;
   final String hint;
-  final Future<void> Function(String) onSave;
+
+  /// Saves [value]; returns true only when the write landed. A
+  /// false return means the call site already explained the refusal
+  /// (e.g. deal value) — the field then stays dirty, never reads
+  /// as filed.
+  final Future<bool> Function(String) onSave;
 
   @override
   State<_EditableField> createState() => _EditableFieldState();
@@ -1496,6 +1603,7 @@ class _EditableFieldState extends State<_EditableField> {
   late final TextEditingController _controller =
       TextEditingController(text: widget.value);
   bool _dirty = false;
+  bool _saving = false;
 
   @override
   void dispose() {
@@ -1516,6 +1624,7 @@ class _EditableFieldState extends State<_EditableField> {
             child: TextField(
               controller: _controller,
               maxLines: 2,
+              enabled: !_saving,
               decoration: InputDecoration(
                   hintText: widget.hint, isDense: true),
               onChanged: (_) => setState(() => _dirty = true),
@@ -1523,17 +1632,47 @@ class _EditableFieldState extends State<_EditableField> {
           ),
           const SizedBox(width: AppSpace.sm),
           OutlinedButton(
-            onPressed: _dirty
+            // S1-06: dirty clears ONLY on a landed save. A refused
+            // or failed save keeps the typing marked unsaved, and
+            // a throw is said out loud instead of dying unhandled.
+            onPressed: (_dirty && !_saving)
                 ? () async {
-                    await widget.onSave(_controller.text.trim());
-                    setState(() => _dirty = false);
+                    setState(() => _saving = true);
+                    try {
+                      final saved =
+                          await widget.onSave(_controller.text.trim());
+                      if (saved && mounted) {
+                        setState(() => _dirty = false);
+                      }
+                    } catch (_) {
+                      showRootSnack(
+                          '${widget.label} could not be saved — '
+                          'check the connection and try again.',
+                          error: true);
+                    } finally {
+                      if (mounted) setState(() => _saving = false);
+                    }
                   }
                 : null,
-            child: const Text('Save'),
+            child: Text(_saving ? 'Saving…' : 'Save'),
           ),
         ]),
       ],
     );
+  }
+}
+
+/// Decodes a `data:…;base64,…` payload, or null when the stored
+/// copy is damaged. S1-16: every stored-blob decode in this file
+/// goes through here so corrupt data reads as a plain-words
+/// message, never a throw inside build.
+Uint8List? _tryDecodeDataUri(String dataUri) {
+  try {
+    final comma = dataUri.indexOf(',');
+    if (comma < 0) return null;
+    return base64Decode(dataUri.substring(comma + 1));
+  } catch (_) {
+    return null;
   }
 }
 
@@ -1552,6 +1691,14 @@ void _showBookingDocuments(BuildContext context, String bookingId) {
               .collection('documents')
               .get(),
           builder: (context, snap) {
+            // S1-07: a failed load must end the spinner with words,
+            // not spin forever.
+            if (snap.hasError) {
+              return Text(
+                  'These documents could not be loaded — check the '
+                  'connection, close this, and try again.',
+                  style: AppType.bodySmall(color: cc.error));
+            }
             if (!snap.hasData) {
               return const SizedBox(
                   height: 90,
@@ -1584,21 +1731,34 @@ void _showBookingDocuments(BuildContext context, String bookingId) {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppType.bodySmall()),
-                      trailing: isImage
-                          ? const Icon(Icons.zoom_out_map, size: 16)
-                          : null,
-                      onTap: isImage
-                          ? () => showDialog<void>(
-                                context: context,
-                                builder: (_) => Dialog(
-                                  child: InteractiveViewer(
-                                    child: Image.memory(base64Decode(
-                                        content.substring(
-                                            content.indexOf(',') + 1))),
-                                  ),
-                                ),
-                              )
-                          : null,
+                      trailing: const Icon(Icons.open_in_new, size: 16),
+                      // S1-07: every row opens. Images zoom in a
+                      // dialog; PDFs open in a new tab (previewPdf
+                      // itself reports a blocked popup). Decodes are
+                      // guarded (S1-16) — a damaged copy says so.
+                      onTap: () {
+                        final bytes = _tryDecodeDataUri(content);
+                        if (bytes == null) {
+                          showRootSnack(
+                              'This file could not be opened — the '
+                              'stored copy looks damaged.',
+                              error: true);
+                          return;
+                        }
+                        if (isImage) {
+                          showDialog<void>(
+                            context: context,
+                            builder: (_) => Dialog(
+                              child: InteractiveViewer(
+                                child: Image.memory(bytes),
+                              ),
+                            ),
+                          );
+                        } else {
+                          previewPdf(bytes,
+                              data['fileName'] as String? ?? 'document');
+                        }
+                      },
                     );
                   }),
               ],
@@ -1639,7 +1799,19 @@ Future<void> _convertToBooking(
   final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
 
   // Already converted? Say so and stop, rather than making a second.
-  final existing = await repo.bookingForLead(lead.id);
+  // S1-03: a failed check must say so too — pressing on blind could
+  // make the duplicate this check exists to prevent.
+  ConfirmedBooking? existing;
+  try {
+    existing = await repo.bookingForLead(lead.id);
+  } catch (_) {
+    if (!context.mounted) return;
+    showRootSnack(
+        'Could not check whether this lead already has a booking — '
+        'nothing was created. Try again.',
+        error: true);
+    return;
+  }
   if (existing != null) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -1668,8 +1840,18 @@ Future<void> _convertToBooking(
   // The lead becomes WON through its own choke point, not by a parallel
   // write — that method owns the note, the activity entry and the
   // notification.
+  // S1-03: guarded — if this leg fails the booking still exists, so
+  // say exactly that instead of dying as an unhandled error with
+  // the dialog stuck open.
   if (lead.status != LeadStatus.won) {
-    await ref.read(adminRepoProvider).setLeadStatus(lead, LeadStatus.won);
+    try {
+      await ref.read(adminRepoProvider).setLeadStatus(lead, LeadStatus.won);
+    } catch (_) {
+      showRootSnack(
+          'Booking ${made.number} was created, but this lead could '
+          'not be marked Won — set its status to Won from the lead.',
+          error: true);
+    }
   }
   if (!context.mounted) return;
   Navigator.pop(context);

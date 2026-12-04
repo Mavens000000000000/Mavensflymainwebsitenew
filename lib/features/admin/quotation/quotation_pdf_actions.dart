@@ -29,10 +29,11 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/design/console_palette.dart';
 import '../../../core/design/typography.dart';
-import '../../../core/widgets/external_links.dart';
+import '../../../core/utils/app_messenger.dart';
 
 /// The shareable link for a stored PDF: the stored URL when present,
 /// else the Drive view link for the file id, else null (not stored).
@@ -131,30 +132,66 @@ class QuotationPdfActions extends StatelessWidget {
         link: link,
       );
 
-  void _download(String link) => openExternal(link);
+  /// H-7: open [url] and SAY SO when the browser refuses. The old
+  /// fire-and-forget `openExternal` discarded the launch result, so
+  /// a blocked popup read as a dead button. `launchUrl` is called
+  /// immediately (still inside the tap's gesture) and only its own
+  /// result is awaited; failure lands on the root messenger, which
+  /// survives this widget. Destinations are unchanged — only the
+  /// silence is gone.
+  Future<void> _open(String url) async {
+    bool opened;
+    try {
+      opened = await launchUrl(Uri.parse(url),
+          mode: LaunchMode.externalApplication);
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened) {
+      showRootSnack(
+        'Could not open the PDF — your browser may have blocked the '
+        'new tab. Allow popups for this site, or use Copy link.',
+        error: true,
+      );
+    }
+  }
+
+  void _download(String link) => _open(link);
 
   /// Preview and Print open the stored link in a new tab (Console UX
   /// Phase 1, item 1): the Drive viewer shows the document, and its
   /// own toolbar prints/downloads from there. Byte-based preview and
   /// print (rendering the current draft) live in the builder's
   /// action bar.
-  void _preview(String link) => openExternal(link);
+  void _preview(String link) => _open(link);
 
-  void _print(String link) => openExternal(link);
+  void _print(String link) => _open(link);
 
-  void _whatsApp(String link) => openExternal(
+  void _whatsApp(String link) => _open(
         quotationWhatsAppUrl(phone: whatsappPhone, text: _text(link)),
       );
 
   Future<void> _copy(BuildContext context, String link) async {
-    await Clipboard.setData(ClipboardData(text: link));
+    try {
+      await Clipboard.setData(ClipboardData(text: link));
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Could not copy the link — copy it from the PDF panel '
+              'instead.'),
+        ),
+      );
+      return;
+    }
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('PDF link copied')),
     );
   }
 
-  void _email(String link) => openExternal(
+  void _email(String link) => _open(
         quotationMailtoUrl(
           email: email,
           subject: '$kindLabel $number — MavensFLY Travel & Tours',

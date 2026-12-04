@@ -22,6 +22,7 @@ import '../../data/admin_api.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart' show parseDecimalInput;
 
 String newSheetToken() {
   const chars =
@@ -93,6 +94,13 @@ Future<void> showServiceRegistryDialog(
       },
   };
 
+  // Fields whose current text cannot be read as a number. The old
+  // onChanged wrote `tryParse(...) ?? 0` straight into state, so
+  // clearing the margin field — or typing "12,5" — silently saved a
+  // 0% margin. Now an unreadable keystroke keeps the last good value
+  // and flags the field; Save refuses while any flag stands.
+  final invalidNumeric = <String>{};
+
   await showDialog<void>(
     context: context,
     builder: (context) => StatefulBuilder(
@@ -139,10 +147,26 @@ Future<void> showServiceRegistryDialog(
                         initialValue:
                             '${state[e.key]!['marginPct']}',
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                            labelText: 'Margin %', isDense: true),
-                        onChanged: (v) => state[e.key]!['marginPct'] =
-                            double.tryParse(v) ?? 0,
+                        decoration: InputDecoration(
+                            labelText: 'Margin %',
+                            isDense: true,
+                            errorText:
+                                invalidNumeric.contains('margin:${e.key}')
+                                    ? 'Number only'
+                                    : null),
+                        onChanged: (v) {
+                          final p = parseDecimalInput(v);
+                          if (p.isValid && p.value != null) {
+                            state[e.key]!['marginPct'] = p.value;
+                            if (invalidNumeric
+                                .remove('margin:${e.key}')) {
+                              setLocal(() {});
+                            }
+                          } else if (invalidNumeric
+                              .add('margin:${e.key}')) {
+                            setLocal(() {});
+                          }
+                        },
                       ),
                     ),
                     SizedBox(
@@ -150,10 +174,24 @@ Future<void> showServiceRegistryDialog(
                       child: TextFormField(
                         initialValue: '${state[e.key]!['slaHours']}',
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                            labelText: 'Reply-by SLA (h)', isDense: true),
-                        onChanged: (v) => state[e.key]!['slaHours'] =
-                            int.tryParse(v) ?? defaultSla[e.key]!,
+                        decoration: InputDecoration(
+                            labelText: 'Reply-by SLA (h)',
+                            isDense: true,
+                            errorText:
+                                invalidNumeric.contains('sla:${e.key}')
+                                    ? 'Whole hours'
+                                    : null),
+                        onChanged: (v) {
+                          final n = int.tryParse(v.trim());
+                          if (n != null && n >= 1) {
+                            state[e.key]!['slaHours'] = n;
+                            if (invalidNumeric.remove('sla:${e.key}')) {
+                              setLocal(() {});
+                            }
+                          } else if (invalidNumeric.add('sla:${e.key}')) {
+                            setLocal(() {});
+                          }
+                        },
                       ),
                     ),
                     SizedBox(
@@ -232,6 +270,13 @@ Future<void> showServiceRegistryDialog(
               child: const Text('Cancel')),
           FilledButton(
             onPressed: () async {
+              if (invalidNumeric.isNotEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    backgroundColor: cc.error,
+                    content: const Text('Fix the highlighted number '
+                        'fields first — nothing was saved.')));
+                return;
+              }
               await ref
                   .read(adminRepoProvider)
                   .saveSettings('serviceRegistry', {
@@ -780,6 +825,69 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                   (settings?['sheetToken'] as String? ?? '').trim();
               final storedGw =
                   (settings?['gatewayUrl'] as String? ?? '').trim();
+              // Numbers typed here used to fall back to defaults (or,
+              // for quiet hours, to deleting the stored value) when
+              // they could not be read — a typo changed live fan-out
+              // behaviour under a "saved" message. Blank keeps its
+              // documented meaning; garbage refuses the save.
+              String? numProblem;
+              int? wholeOrNull(TextEditingController c) =>
+                  c.text.trim().isEmpty
+                      ? null
+                      : int.tryParse(c.text.trim());
+              final maxV = wholeOrNull(maxVendors);
+              if (maxVendors.text.trim().isNotEmpty &&
+                  (maxV == null || maxV < 1)) {
+                numProblem = 'Max vendors per request must be a whole '
+                    'number of 1 or more — not saved.';
+              }
+              final expiry = wholeOrNull(quoteExpiry);
+              if (numProblem == null &&
+                  quoteExpiry.text.trim().isNotEmpty &&
+                  (expiry == null || expiry < 0)) {
+                numProblem = 'Quote expiry must be a whole number of '
+                    'hours (0 or more) — not saved.';
+              }
+              final fallback = wholeOrNull(fallbackMinutes);
+              if (numProblem == null &&
+                  fallbackMinutes.text.trim().isNotEmpty &&
+                  (fallback == null || fallback < 0)) {
+                numProblem = 'WhatsApp fallback wait must be a whole '
+                    'number of minutes (0 or more) — not saved.';
+              }
+              final qFrom = wholeOrNull(quietFrom);
+              if (numProblem == null &&
+                  quietFrom.text.trim().isNotEmpty &&
+                  (qFrom == null || qFrom < 0 || qFrom > 23)) {
+                numProblem = 'Quiet from must be an hour from 0 to 23 '
+                    '— not saved.';
+              }
+              final qTo = wholeOrNull(quietTo);
+              if (numProblem == null &&
+                  quietTo.text.trim().isNotEmpty &&
+                  (qTo == null || qTo < 0 || qTo > 23)) {
+                numProblem = 'Quiet until must be an hour from 0 to 23 '
+                    '— not saved.';
+              }
+              if (numProblem == null) {
+                for (final part in reminders.text.split(',')) {
+                  if (part.trim().isEmpty) continue;
+                  final h = parseDecimalInput(part);
+                  if (!h.isValid || (h.value ?? 0) <= 0) {
+                    numProblem = 'Remind after must be hours like '
+                        '"24, 72" — not saved.';
+                    break;
+                  }
+                }
+              }
+              if (numProblem != null) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      backgroundColor: cc.error,
+                      content: Text(numProblem)));
+                }
+                return;
+              }
               try {
               await ref.read(adminRepoProvider).saveSettings('integrations', {
                 'sheetToken': token.text.trim().isEmpty
@@ -790,25 +898,26 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                 'pipelineEnabled': pipelineEnabled,
                 'autoFanout': autoFanout,
                 'pullMinutes': pullMinutes,
-                'maxVendorsPerRequest':
-                    int.tryParse(maxVendors.text.trim()) ?? 5,
-                'quoteExpiryHours':
-                    int.tryParse(quoteExpiry.text.trim()) ?? 0,
+                'maxVendorsPerRequest': maxV ?? 5,
+                'quoteExpiryHours': expiry ?? 0,
                 'notifyVendors': notifyVendors,
                 'vendorReplyMode':
                     chatReplies ? 'chat_allowed' : 'sheet_only',
                 'emailCustomers': emailCustomers,
                 'quoteFallbackEnabled': quoteFallback,
-                'quoteFallbackMinutes':
-                    int.tryParse(fallbackMinutes.text.trim()) ?? 15,
+                'quoteFallbackMinutes': fallback ?? 15,
                 'notifyOnQuote': notifyOnQuote,
                 'internalWhatsApp': internalWhatsApp.text.trim(),
-                if (int.tryParse(quietFrom.text.trim()) != null)
-                  'quietFrom': int.parse(quietFrom.text.trim()) % 24
+                // Blank pair = no quiet hours (documented on the
+                // fields). A typed hour was validated 0–23 above, so
+                // it is stored as typed — the old `% 24` silently
+                // turned 25 into 1am.
+                if (qFrom != null)
+                  'quietFrom': qFrom
                 else
                   'quietFrom': FieldValue.delete(),
-                if (int.tryParse(quietTo.text.trim()) != null)
-                  'quietTo': int.parse(quietTo.text.trim()) % 24
+                if (qTo != null)
+                  'quietTo': qTo
                 else
                   'quietTo': FieldValue.delete(),
               });
@@ -819,8 +928,8 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                 'remindVendors': remindVendors,
                 'reminderHours': [
                   for (final part in reminders.text.split(','))
-                    if (double.tryParse(part.trim()) != null)
-                      double.parse(part.trim()),
+                    if (part.trim().isNotEmpty)
+                      parseDecimalInput(part).value!,
                 ],
               });
               } catch (e) {

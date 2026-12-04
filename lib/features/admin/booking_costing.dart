@@ -42,6 +42,7 @@ import 'admin_providers.dart';
 import 'booking_providers.dart';
 import 'booking_repo.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 /// Cost, margin and the cost editor. Drawn only when the caller has
 /// already checked [canSeeBookingCosts] — the check is not repeated here
@@ -209,6 +210,17 @@ class BookingCostingPanel extends ConsumerWidget {
 
   Future<void> _removeCost(BuildContext context, WidgetRef ref,
       ConfirmedBooking b, int index) async {
+    // Removing a cost restates the margin the owner reads — one
+    // stray tap on a 14px icon must not do that silently. Every
+    // other destructive action in the console confirms first.
+    final line = b.otherCosts[index];
+    final ok = await confirmDialog(context,
+        title: 'Remove this cost?',
+        message: 'Remove "${line.description.isEmpty ? 'Cost' : line.description}" '
+            '(PKR ${line.amountPkr}) from this booking? The margin '
+            'will be restated without it.',
+        confirmLabel: 'Remove');
+    if (!ok || !context.mounted) return;
     final next = [...b.otherCosts]..removeAt(index);
     await _write(context, ref, b, next);
   }
@@ -283,9 +295,14 @@ class _CostLineDialogState extends State<_CostLineDialog> {
       );
 
   void _save() {
-    final amount = int.tryParse(_amount.text.trim());
+    // H-17: the one money parser — commas are fine ("45,000"), a
+    // decimal or garbage is refused with its reason, and a negative
+    // amount stays legal for refunds/corrections (see helper text).
+    // The old bare int.tryParse refused every comma-grouped amount.
+    final parsed = parseMoneyInput(_amount.text, allowNegative: true);
+    final amount = parsed.value;
     if (_what.text.trim().isEmpty || amount == null) {
-      setState(() => _error =
+      setState(() => _error = parsed.error ??
           'A cost needs a description and a whole number of rupees. '
           'An unnamed figure in a margin is a figure nobody can check.');
       return;

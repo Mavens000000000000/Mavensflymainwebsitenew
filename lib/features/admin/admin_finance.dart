@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_selector/file_selector.dart';
@@ -10,6 +11,7 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/csv_import.dart';
+import '../../core/utils/format.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/pdf_deliver.dart';
 import '../../data/doc_numbers.dart';
@@ -21,6 +23,7 @@ import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
 import 'finance_statement.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 import 'widgets/voucher_pdf_button.dart';
 
 /// Accounts department: full travel-agency accounting — chart of
@@ -56,7 +59,14 @@ class _FinanceDashboardScreenState
     final accounts = ref.watch(finAccountsProvider);
     if (!_seedTried && accounts.hasValue && accounts.value!.isEmpty) {
       _seedTried = true;
-      Future.microtask(seedDefaultAccounts);
+      // Guarded: a seed failure here was an unhandled async error
+      // on dashboard open. The voucher save re-seeds inside its
+      // own try, so failing quietly here loses nothing.
+      Future.microtask(() async {
+        try {
+          await seedDefaultAccounts();
+        } catch (_) {/* re-seeded at first voucher save */}
+      });
     }
     return const _OverviewTab();
   }
@@ -660,31 +670,75 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
 /// vouchers still carry the data inline and render exactly as before.
 Future<void> _viewAttachment(BuildContext context, FinTxn txn) async {
   var data = txn.attachmentData ?? '';
+  var loadFailed = false;
   if (data.isEmpty && txn.attachmentName.isNotEmpty) {
     try {
       final blob = await FirebaseFirestore.instance
           .doc('finTxns/${txn.id}/blob/main')
           .get();
       data = (blob.data()?['data'] as String?) ?? '';
-    } catch (_) {/* falls through to the name-only card */}
+      if (data.isEmpty) loadFailed = true;
+    } catch (_) {
+      // Was indistinguishable from "no attachment bytes": the card
+      // now says the document could not be loaded.
+      loadFailed = true;
+    }
   }
   if (!context.mounted) return;
   final isImage = data.startsWith('data:image');
+  final isPdf = data.startsWith('data:application/pdf');
+  // Decoded BEFORE the dialog builds, guarded: corrupt or legacy
+  // data used to throw inside the Dialog builder and crash the
+  // build (audit N-10).
+  Uint8List? bytes;
+  if (isImage || isPdf) {
+    try {
+      bytes = base64Decode(data.substring(data.indexOf(',') + 1));
+    } catch (_) {
+      loadFailed = true;
+    }
+  }
   showDialog<void>(
     context: context,
     builder: (context) => Dialog(
-      child: isImage
-          ? InteractiveViewer(
-              child: Image.memory(
-                  base64Decode(data.substring(data.indexOf(',') + 1))),
-            )
+      child: isImage && bytes != null
+          ? InteractiveViewer(child: Image.memory(bytes!))
           : Padding(
               padding: const EdgeInsets.all(AppSpace.xl),  // density: generous
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 const Icon(Icons.picture_as_pdf_outlined, size: 40),
                 const SizedBox(height: AppSpace.sm),
                 Text(txn.attachmentName, style: AppType.h3()),
-                Text('Attached document', style: AppType.bodySmall()),
+                Text(
+                    loadFailed
+                        ? 'This attachment could not be loaded. '
+                            'Try again, or ask the person who posted '
+                            'the voucher to re-attach it.'
+                        : 'Attached document',
+                    style: AppType.bodySmall()),
+                // PDFs (the common case: supplier bills) used to be
+                // a dead end here — name only, no way to open them.
+                if (isPdf && bytes != null) ...[
+                  const SizedBox(height: AppSpace.md),
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    OutlinedButton.icon(
+                      onPressed: () => runPdfGuarded(
+                          () => previewPdf(bytes!, txn.attachmentName),
+                          label: 'attachment PDF'),
+                      icon: const Icon(Icons.open_in_new, size: 16),
+                      label: const Text('Open'),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    FilledButton.icon(
+                      onPressed: () => runPdfGuarded(
+                          () => deliverPdf(bytes!, txn.attachmentName),
+                          label: 'attachment PDF'),
+                      icon: const Icon(Icons.download_outlined,
+                          size: 16),
+                      label: const Text('Download'),
+                    ),
+                  ]),
+                ],
               ]),
             ),
     ),
@@ -931,6 +985,8 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   void dispose() {
     _amount.dispose();
     _desc.dispose();
+    _fxAmount.dispose();
+    _fxRate.dispose();
     super.dispose();
   }
 
@@ -1243,9 +1299,23 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
               TextField(
                 controller: _amount,
                 keyboardType: TextInputType.number,
+                onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(
                     labelText: 'Amount (PKR) *', prefixText: 'Rs '),
               ),
+              // Rupees post whole, so a typed decimal is rounded —
+              // say so BEFORE posting instead of letting the
+              // confirm dialog be the first place the rounded
+              // figure appears (audit N-3). Same wording as
+              // MoneyField's preview.
+              if (_pkrTypedValue != null && _pkrTypedValue! > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                      'Will be saved as ${_rs(_pkrTypedValue!)}',
+                      style: AppType.bodySmall(color: cc.textTertiary)
+                          .copyWith(fontSize: 11.5)),
+                ),
               const SizedBox(height: AppSpace.md),
               // The books are kept in rupees and nothing here changes
               // that: the PKR amount above stays the number every
@@ -1322,12 +1392,11 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                       if (file == null) return;
                       final bytes = await file.readAsBytes();
                       if (bytes.length > 600 * 1024) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                  content: Text(
-                                      'File too large (max 600 KB).')));
-                        }
+                        // In-dialog banner, not a snackbar: a snack
+                        // renders BEHIND this modal, so the rejection
+                        // was invisible (audit N-16).
+                        setState(() =>
+                            _error = 'File too large (max 600 KB).');
                         return;
                       }
                       final mime =
@@ -1377,7 +1446,8 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed:
+                _saving ? null : () => Navigator.pop(context),
             child: const Text('Cancel')),
         FilledButton(
           onPressed: _saving ? null : () => _save(context),
@@ -1387,12 +1457,32 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     );
   }
 
-  int? get _fxAmountValue =>
-      int.tryParse(_fxAmount.text.replaceAll(',', '').trim()) ??
-      double.tryParse(_fxAmount.text.replaceAll(',', '').trim())?.round();
+  /// The PKR box read the way _save reads it: commas stripped,
+  /// decimals rounded to whole rupees. ONE reader for the save,
+  /// the FX agreement check and the preview — the check used to
+  /// parse int-only while the save rounded, so a valid decimal
+  /// PKR figure was refused as "do not come to the PKR figure"
+  /// (audit M-3).
+  int? get _pkrTypedValue {
+    final typed = _amount.text.replaceAll(',', '').trim();
+    if (typed.isEmpty) return null;
+    return int.tryParse(typed) ?? double.tryParse(typed)?.round();
+  }
 
-  double? get _fxRateValue =>
-      double.tryParse(_fxRate.text.replaceAll(',', '').trim());
+  // FX figures go through the shared decimal parser (the Tax
+  // screen's pattern) instead of bare tryParse: garbage now reads
+  // as unusable and _save names the field, instead of silently
+  // stopping the PKR auto-fill (audit N-3). The stored FX amount
+  // stays whole units, as the model holds it.
+  int? get _fxAmountValue {
+    final p = parseDecimalInput(_fxAmount.text);
+    return p.isValid ? p.value?.round() : null;
+  }
+
+  double? get _fxRateValue {
+    final p = parseDecimalInput(_fxRate.text);
+    return p.isValid ? p.value : null;
+  }
 
   /// Fills the PKR box from the foreign amount and the rate.
   ///
@@ -1411,7 +1501,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     if (_currency == 'PKR') return true;
     final fx = _fxAmountValue;
     final rate = _fxRateValue;
-    final pkr = int.tryParse(_amount.text.replaceAll(',', '').trim());
+    final pkr = _pkrTypedValue;
     if (fx == null || rate == null || pkr == null) return false;
     // Identical to the Firestore rule, or the boundary lies to the
     // accountant — see fxAgreesPkr.
@@ -1437,10 +1527,10 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     // Accept what an accountant actually types. `int.tryParse` returned
     // null for "12,500.50" and the dialog answered "Enter a valid
     // amount" — true, but not a clue. Rupees are posted whole, so a
-    // decimal is rounded rather than refused.
+    // decimal is rounded rather than refused — and the preview
+    // under the field now shows the rounded figure before posting.
     final typed = _amount.text.replaceAll(',', '').trim();
-    final amount = int.tryParse(typed) ??
-        double.tryParse(typed)?.round();
+    final amount = _pkrTypedValue;
     String? error;
     if (amount == null || amount <= 0) {
       error = typed.isEmpty
@@ -1458,6 +1548,15 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     } else if (type == VoucherType.journal &&
         (_debitId == null || _creditId == null || _debitId == _creditId)) {
       error = 'Pick two different accounts.';
+    } else if (_currency != 'PKR' &&
+        (_fxAmountValue == null || _fxAmountValue! <= 0)) {
+      // Named per field: garbage in an FX box used to surface only
+      // as the generic disagreement below (audit N-3).
+      error = 'Enter the $_currency amount — digits and one '
+          'decimal point only, e.g. 1,250.50.';
+    } else if (_currency != 'PKR' &&
+        (_fxRateValue == null || _fxRateValue! <= 0)) {
+      error = 'Enter the rate (PKR per 1 $_currency) — e.g. 74.5.';
     } else if (!_fxAgrees()) {
       // Caught here so the message names the arithmetic. Left to the
       // server it arrives as "permission-denied", which tells an
@@ -1554,9 +1653,15 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
         }
         return;
       }
-      // COMMIT POINT. Once this add lands, the voucher is in the
-      // ledger; nothing after it may report total failure.
-      final created = await db.collection('finTxns').add(map);
+      // COMMIT POINT. Once this write lands, the voucher is in the
+      // ledger; nothing after it may report total failure. The doc
+      // id is derived from (type, refNo) so two operators racing the
+      // same voucher converge on ONE document instead of posting
+      // twice (audit P-02); the exists-check above still catches
+      // vouchers written before deterministic ids.
+      final created =
+          db.collection('finTxns').doc(autoVoucherDocId(refNo, type));
+      await created.set(map);
       // Post-commit: the attachment bytes and the audit note. A
       // failure here must not tell the operator the voucher failed —
       // that message is what made them retry and double-post.
@@ -1610,6 +1715,11 @@ class _PartiesTab extends ConsumerStatefulWidget {
 
 class _PartiesTabState extends ConsumerState<_PartiesTab> {
   String _search = '';
+
+  // One party import at a time: concurrent runs race the seen-set
+  // dedupe and double-create parties with their opening balances
+  // (audit N-7).
+  bool _importingParties = false;
 
   String get _type => widget.fixedType;
 
@@ -1666,7 +1776,9 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                 tooltip: 'Import from Excel/CSV '
                     '(columns: name, phone, email, address, cnic, note, '
                     'openingPkr)',
-                onPressed: () => _importParties(context),
+                onPressed: _importingParties
+                    ? null
+                    : () => _importParties(context),
                 icon: const Icon(Icons.upload_file_outlined, size: 20),
               ),
             if (perms.can('export')) ...[
@@ -1826,6 +1938,16 @@ extension on _PartiesTabState {
   }
 
   Future<void> _importParties(BuildContext context) async {
+    if (_importingParties) return;
+    setState(() => _importingParties = true);
+    try {
+      await _importPartiesInner(context);
+    } finally {
+      if (mounted) setState(() => _importingParties = false);
+    }
+  }
+
+  Future<void> _importPartiesInner(BuildContext context) async {
     final rows = await pickCsvRows();
     if (rows == null || rows.length < 2) {
       if (context.mounted) {
@@ -1841,23 +1963,46 @@ extension on _PartiesTabState {
       return i < 0 || i >= row.length ? '' : row[i].trim();
     }
 
-    final parties = <Party>[
-      for (final row in rows.skip(1))
-        if (cell(row, 'name').isNotEmpty)
-          Party(
-            name: cell(row, 'name'),
-            type: _type,
-            phone: cell(row, 'phone'),
-            email: cell(row, 'email'),
-            address: cell(row, 'address'),
-            cnic: cell(row, 'cnic'),
-            note: cell(row, 'note'),
-            openingPkr: int.tryParse(
-                    cell(row, 'openingPkr').replaceAll(',', '')) ??
-                0,
-          ),
-    ];
-    if (parties.isEmpty || !context.mounted) return;
+    // Opening balances judged by the spreadsheet parser (the visa
+    // import's pattern): an unreadable cell used to save as Rs 0
+    // with no word, and every party balance after it was wrong
+    // (audit M-8/P-08). The row is skipped and named instead.
+    final openingErrors = <String>[];
+    final parties = <Party>[];
+    for (final row in rows.skip(1)) {
+      if (cell(row, 'name').isEmpty) continue;
+      final openingCell = cell(row, 'openingPkr');
+      final opening =
+          openingCell.isEmpty ? 0 : parsePkr(openingCell);
+      if (opening == null) {
+        openingErrors.add('"${cell(row, 'name')}": openingPkr '
+            '"$openingCell" is not a whole-rupee amount — row '
+            'skipped');
+        continue;
+      }
+      parties.add(Party(
+        name: cell(row, 'name'),
+        type: _type,
+        phone: cell(row, 'phone'),
+        email: cell(row, 'email'),
+        address: cell(row, 'address'),
+        cnic: cell(row, 'cnic'),
+        note: cell(row, 'note'),
+        openingPkr: opening,
+      ));
+    }
+    if (!context.mounted) return;
+    if (parties.isEmpty) {
+      // Was a silent return — the import looked dead (audit N-7).
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          backgroundColor:
+              openingErrors.isEmpty ? null : cc.error,
+          content: Text(openingErrors.isEmpty
+              ? 'No parties found in that CSV — check the name '
+                  'column.'
+              : openingErrors.first)));
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -1877,9 +2022,23 @@ extension on _PartiesTabState {
     );
     if (confirmed != true) return;
     final repo = ref.read(adminRepoProvider);
-    final existing = await FirebaseFirestore.instance
-        .collection('parties')
-        .get();
+    // Guarded: a failed fetch here was an unhandled async error
+    // and the import simply never happened, silently (audit N-7).
+    final QuerySnapshot<Map<String, dynamic>> existing;
+    try {
+      existing = await FirebaseFirestore.instance
+          .collection('parties')
+          .get();
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: const Text('Import did not start — the '
+                'existing parties could not be loaded. Nothing '
+                'was imported; please try again.')));
+      }
+      return;
+    }
     // Match the way the posting centre matches (Wave 4): normalised
     // phone first, then normalised name. A re-import used to duplicate
     // every party INCLUDING its openingPkr, so total receivables rose by
@@ -1892,7 +2051,7 @@ extension on _PartiesTabState {
       if (p.phoneKey.isNotEmpty) seenPhone.add(p.phoneKey);
       if (p.nameKey.isNotEmpty) seenName.add(p.nameKey);
     }
-    final tally = ImportTally();
+    final tally = ImportTally()..errors.addAll(openingErrors);
     for (final p in parties) {
       final dup = (p.phoneKey.isNotEmpty && seenPhone.contains(p.phoneKey)) ||
           (p.phoneKey.isEmpty && seenName.contains(p.nameKey));
@@ -2012,14 +2171,18 @@ Future<String?> showPartyDialog(
                 ),
                 const SizedBox(width: AppSpace.sm),
                 Expanded(
-                  child: TextField(
-                      controller: opening,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                          labelText: forceType == 'vendor'
-                              ? 'Opening we owe (PKR)'
-                              : 'Opening they owe (PKR)',
-                          prefixText: 'Rs ')),
+                  // The shared money field: commas parse, the
+                  // preview shows the exact figure, and an
+                  // unreadable opening blocks the save instead of
+                  // silently becoming Rs 0 (audit P-08).
+                  child: MoneyField(
+                    label: forceType == 'vendor'
+                        ? 'Opening we owe (PKR)'
+                        : 'Opening they owe (PKR)',
+                    controller: opening,
+                    allowNegative: true,
+                    hintText: 'e.g. 50,000',
+                  ),
                 ),
               ]),
               const SizedBox(height: AppSpace.md),
@@ -2039,7 +2202,8 @@ Future<String?> showPartyDialog(
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed:
+                saving ? null : () => Navigator.pop(context),
             child: const Text('Cancel')),
         FilledButton(
           onPressed: saving
@@ -2056,6 +2220,16 @@ Future<String?> showPartyDialog(
                     nameError = null;
                     saveError = null;
                   });
+                  final openingParsed = parseMoneyInput(opening.text,
+                      allowNegative: true);
+                  if (!openingParsed.isValid) {
+                    setDialogState(() {
+                      saving = false;
+                      saveError =
+                          'Opening balance: ${openingParsed.error}';
+                    });
+                    return;
+                  }
                   final repo = ref.read(adminRepoProvider);
                   final map = Party(
                     name: name.text.trim(),
@@ -2065,9 +2239,7 @@ Future<String?> showPartyDialog(
                     address: address.text.trim(),
                     cnic: cnic.text.trim(),
                     note: note.text.trim(),
-                    openingPkr: int.tryParse(
-                            opening.text.replaceAll(',', '').trim()) ??
-                        0,
+                    openingPkr: openingParsed.value ?? 0,
                     enabled: existing?.enabled ?? true,
                   ).toMap();
                   final label = '$forceType "${name.text.trim()}"';
@@ -2240,20 +2412,44 @@ class _FilesTab extends ConsumerStatefulWidget {
 class _FilesTabState extends ConsumerState<_FilesTab> {
   String _status = 'all';
 
+  // One booking import at a time: reopening the picker while an
+  // import runs races the per-leg existence checks — both runs
+  // see "not posted" and both post (audit N-6).
+  bool _importingBooking = false;
+
   /// Pull a confirmed website booking into file costing: creates the
   /// booking file (sell = booking total), pre-fills the backend cost
   /// from Service Costing when the package has one, and optionally
   /// posts the sale voucher — the automatic accounting link.
   Future<void> _newFromBooking(BuildContext context) async {
+    if (_importingBooking) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('A booking import is already running — '
+              'wait for it to finish.')));
+      return;
+    }
     // Ordered NEWEST first at the query — without orderBy, Firestore's
     // default document-id order made this an arbitrary 100 once the
     // collection grew past it, and the picker quietly stopped showing
     // recent bookings.
-    final snap = await FirebaseFirestore.instance
-        .collection('bookings')
-        .orderBy('createdAt', descending: true)
-        .limit(100)
-        .get();
+    // Guarded: a failed fetch was an unhandled async error and
+    // "From Booking" looked dead (audit N-6).
+    final QuerySnapshot<Map<String, dynamic>> snap;
+    try {
+      snap = await FirebaseFirestore.instance
+          .collection('bookings')
+          .orderBy('createdAt', descending: true)
+          .limit(100)
+          .get();
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: const Text('Could not load the bookings — '
+                'please try again.')));
+      }
+      return;
+    }
     final bookings = snap.docs
         .map((d) => Booking.fromMap(d.id, d.data()))
         .toList(growable: false);
@@ -2307,7 +2503,14 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
                       trailing: const Icon(Icons.arrow_forward, size: 16),
                       onTap: () async {
                         Navigator.pop(context);
-                        await _importBooking(b, costs, postSale);
+                        setState(() => _importingBooking = true);
+                        try {
+                          await _importBooking(b, costs, postSale);
+                        } finally {
+                          if (mounted) {
+                            setState(() => _importingBooking = false);
+                          }
+                        }
                       },
                     );
                   },
@@ -2407,7 +2610,10 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
         if (!salePosted) {
           await repo.saveDoc(
             'finTxns',
-            null,
+            // Deterministic id (audit P-02): a second operator
+            // importing the same booking at the same moment writes
+            // this same document, not a duplicate sale.
+            autoVoucherDocId(refNo, VoucherType.sale),
             FinTxn(
               voucher: VoucherType.sale,
               // The BOOKING's date, not the import's: autoPost's own
@@ -2450,7 +2656,8 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
         if (bookingTax > 0 && !taxPosted) {
           await repo.saveDoc(
               'finTxns',
-              null,
+              // Deterministic id (audit P-02) — see the sale leg above.
+              autoVoucherDocId('$refNo-TAX', VoucherType.journal),
               FinTxn(
                 voucher: VoucherType.journal,
                 date: b.createdAt ?? now,
@@ -2550,9 +2757,13 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
                 style: AppType.bodySmall(color: cc.textPrimary)
                     .copyWith(fontWeight: FontWeight.w700)),
             OutlinedButton.icon(
-              onPressed: () => _newFromBooking(context),
+              onPressed: _importingBooking
+                  ? null
+                  : () => _newFromBooking(context),
               icon: const Icon(Icons.download_outlined, size: 16),
-              label: const Text('From Booking'),
+              label: Text(_importingBooking
+                  ? 'Importing…'
+                  : 'From Booking'),
             ),
             FilledButton.icon(
               onPressed: () => showDialog<void>(
@@ -2693,12 +2904,17 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
     super.dispose();
   }
 
-  int get _sellVal =>
-      int.tryParse(_sell.text.replaceAll(',', '').trim()) ?? 0;
+  // Display totals through the shared parser (the SaaS costing
+  // pattern): an unusable figure reads as 0 in the margin header
+  // only — _save blocks on it with the reason named, instead of
+  // the old silent `?? 0` saving a Rs 0 file (audit H-19/M-8).
+  int get _sellVal => parseMoneyInput(_sell.text).value ?? 0;
   int get _costVal => _costs.fold(
       0,
       (s, c) =>
-          s + (int.tryParse(c.$3.text.replaceAll(',', '').trim()) ?? 0));
+          s +
+          (parseMoneyInput(c.$3.text, allowNegative: true).value ??
+              0));
 
   @override
   Widget build(BuildContext context) {
@@ -2768,13 +2984,15 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
               const SizedBox(height: AppSpace.md),
               Row(children: [
                 Expanded(
-                  child: TextField(
-                      controller: _sell,
-                      keyboardType: TextInputType.number,
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                          labelText: 'Sell price (PKR) *',
-                          prefixText: 'Rs ')),
+                  // The shared money field: "250,000" parses with a
+                  // live preview; a decimal or typo errors here
+                  // instead of saving a Rs 0 sell price.
+                  child: MoneyField(
+                    label: 'Sell price (PKR) *',
+                    controller: _sell,
+                    hintText: 'e.g. 250,000',
+                    onChanged: (_) => setState(() {}),
+                  ),
                 ),
                 const SizedBox(width: AppSpace.sm),
                 SizedBox(
@@ -2871,7 +3089,9 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
       actions: [
         if (widget.existing != null)
           TextButton(
-            onPressed: () async {
+            onPressed: _saving
+                ? null
+                : () async {
               // Was one click, no question, no undo — and a booking file
               // carries its whole cost sheet with it. Finance VOIDS
               // rather than deletes everywhere else in this screen,
@@ -2898,7 +3118,8 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
                 style: TextStyle(color: cc.error)),
           ),
         TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed:
+                _saving ? null : () => Navigator.pop(context),
             child: const Text('Cancel')),
         FilledButton(
           onPressed: _saving ? null : _save,
@@ -2913,6 +3134,42 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
       // Was a bare `return` — Save looked dead.
       setState(() => _error = 'Enter the customer name.');
       return;
+    }
+    // Every amount through the one money parser, as in the SaaS
+    // costing dialog: the sell price and each cost line block the
+    // save when unreadable instead of silently saving Rs 0, and
+    // one parse judges both the keep/drop guard and the saved
+    // value — the old guard parsed without the comma-strip the
+    // value parse used, so a "12,500" line with no description
+    // was dropped entirely (audit H-19/M-8).
+    final sellParsed = parseMoneyInput(_sell.text);
+    if (sellParsed.isEmpty) {
+      setState(() => _error =
+          'Enter the sell price — a file saved at Rs 0 shows a '
+          'false margin.');
+      return;
+    }
+    if (!sellParsed.isValid) {
+      setState(() => _error = 'Sell price: ${sellParsed.error}');
+      return;
+    }
+    final costLines = <CostLine>[];
+    for (var i = 0; i < _costs.length; i++) {
+      final (desc, vendor, amount) = _costs[i];
+      final parsed =
+          parseMoneyInput(amount.text, allowNegative: true);
+      if (!parsed.isValid) {
+        setState(() => _error = 'Cost line ${i + 1}: ${parsed.error}');
+        return;
+      }
+      final value = parsed.value ?? 0;
+      if (desc.text.trim().isNotEmpty || value != 0) {
+        costLines.add(CostLine(
+          description: desc.text.trim(),
+          vendor: vendor.text.trim(),
+          amountPkr: value,
+        ));
+      }
     }
     setState(() {
       _saving = true;
@@ -2929,19 +3186,8 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
       phone: _phone.text.trim(),
       dept: _dept,
       packageTitle: _package.text.trim(),
-      sellPkr: _sellVal,
-      costs: [
-        for (final (desc, vendor, amount) in _costs)
-          if (desc.text.trim().isNotEmpty ||
-              (int.tryParse(amount.text.trim()) ?? 0) != 0)
-            CostLine(
-              description: desc.text.trim(),
-              vendor: vendor.text.trim(),
-              amountPkr: int.tryParse(
-                      amount.text.replaceAll(',', '').trim()) ??
-                  0,
-            ),
-      ],
+      sellPkr: sellParsed.value!,
+      costs: costLines,
       status: _status,
       notes: _notes.text.trim(),
       createdAt: widget.existing?.createdAt,
@@ -3067,6 +3313,8 @@ class _AccountsTab extends ConsumerWidget {
     var type = existing?.type ?? AccountType.expense;
     var isCash = existing?.isCash ?? false;
     String? nameError;
+    String? openingError;
+    var saving = false;
     showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -3104,12 +3352,20 @@ class _AccountsTab extends ConsumerWidget {
                             'Group (Sales / Cost of Sales / Operating '
                             'Expenses…)')),
                 const SizedBox(height: AppSpace.md),
-                TextField(
-                    controller: opening,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                        labelText: 'Opening balance (PKR)',
-                        prefixText: 'Rs ')),
+                // The shared money field: an unreadable opening
+                // blocks the save instead of silently becoming
+                // Rs 0 (audit M-8).
+                MoneyField(
+                  label: 'Opening balance (PKR)',
+                  controller: opening,
+                  allowNegative: true,
+                  hintText: 'e.g. 50,000',
+                ),
+                if (openingError != null) ...[
+                  const SizedBox(height: AppSpace.sm),
+                  Text(openingError!,
+                      style: AppType.bodySmall(color: cc.error)),
+                ],
                 const SizedBox(height: AppSpace.sm),
                 Row(children: [
                   Expanded(
@@ -3127,17 +3383,31 @@ class _AccountsTab extends ConsumerWidget {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed:
+                    saving ? null : () => Navigator.pop(context),
                 child: const Text('Cancel')),
             FilledButton(
-              onPressed: () async {
+              onPressed: saving
+                  ? null
+                  : () async {
                 if (name.text.trim().isEmpty) {
                   // Was a bare `return` — Save looked dead.
                   setDialogState(
                       () => nameError = 'Enter the account name.');
                   return;
                 }
-                setDialogState(() => nameError = null);
+                final openingParsed = parseMoneyInput(opening.text,
+                    allowNegative: true);
+                if (!openingParsed.isValid) {
+                  setDialogState(() => openingError =
+                      'Opening balance: ${openingParsed.error}');
+                  return;
+                }
+                setDialogState(() {
+                  nameError = null;
+                  openingError = null;
+                  saving = true;
+                });
                 final saved = await runGuarded(
                     context,
                     () => ref.read(adminRepoProvider).saveDoc(
@@ -3154,19 +3424,19 @@ class _AccountsTab extends ConsumerWidget {
                       parentId: existing?.parentId ?? '',
                       currency: existing?.currency ?? 'PKR',
                       notes: existing?.notes ?? '',
-                      openingPkr: int.tryParse(opening.text
-                              .replaceAll(',', '')
-                              .trim()) ??
-                          0,
+                      openingPkr: openingParsed.value ?? 0,
                       isCash: isCash,
                       order: existing?.order ?? 99,
                       enabled: existing?.enabled ?? true,
                     ).toMap(),
                     logAs: 'Account "${name.text.trim()}"'),
                     success: 'Account saved.');
+                if (context.mounted) {
+                  setDialogState(() => saving = false);
+                }
                 if (saved && context.mounted) Navigator.pop(context);
               },
-              child: const Text('Save'),
+              child: Text(saving ? 'Saving…' : 'Save'),
             ),
           ],
         ),

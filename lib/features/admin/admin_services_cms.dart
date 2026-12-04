@@ -27,15 +27,50 @@ class AdminServicesCms extends ConsumerStatefulWidget {
 class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
   String? _categoryId;
   String? _serviceId;
+  bool _seeding = false;
+
+  void _retryAll() {
+    ref.invalidate(categoriesProvider);
+    ref.invalidate(servicesProvider);
+    ref.invalidate(rateOptionsProvider);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final categories =
-        ref.watch(categoriesProvider).value ?? const <ServiceCategory>[];
-    final services =
-        ref.watch(servicesProvider).value ?? const <ServiceItem>[];
-    final rates =
-        ref.watch(rateOptionsProvider).value ?? const <RateOption>[];
+    // Loading and error used to render as "empty": `.value ?? []`
+    // showed a 0 count, three "Nothing yet" states and — worst —
+    // the "Import website content" seed button during every cold
+    // load and after any error (T-H2). The screen is now gated on
+    // the three AsyncValues; the columns below only ever build
+    // with real data, so the seed button appears only on a
+    // confirmed-empty catalogue.
+    final categoriesAsync = ref.watch(categoriesProvider);
+    final servicesAsync = ref.watch(servicesProvider);
+    final ratesAsync = ref.watch(rateOptionsProvider);
+    return AsyncSection<List<ServiceCategory>>(
+      value: categoriesAsync,
+      what: 'the services',
+      onRetry: _retryAll,
+      builder: (categories) => AsyncSection<List<ServiceItem>>(
+        value: servicesAsync,
+        what: 'the services',
+        onRetry: _retryAll,
+        builder: (services) => AsyncSection<List<RateOption>>(
+          value: ratesAsync,
+          what: 'the services',
+          onRetry: _retryAll,
+          builder: (rates) =>
+              _buildContent(context, categories, services, rates),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContent(
+      BuildContext context,
+      List<ServiceCategory> categories,
+      List<ServiceItem> services,
+      List<RateOption> rates) {
     final repo = ref.read(adminRepoProvider);
 
     final catServices = services
@@ -127,17 +162,34 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
               ),
               if (categories.isEmpty)
                 FilledButton.icon(
-                  onPressed: () async {
-                    final n = await seedFrontendData();
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                          content: Text('$n records imported from the '
-                              'website content.')));
+                  onPressed: _seeding
+                      ? null
+                      : () async {
+                    setState(() => _seeding = true);
+                    try {
+                      final n = await seedFrontendData();
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                            content: Text('$n records imported from the '
+                                'website content.')));
+                      }
+                    } catch (_) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                            backgroundColor: cc.error,
+                            content: const Text(
+                                'Import failed. Check your connection '
+                                'and try again.')));
+                      }
+                    } finally {
+                      if (mounted) setState(() => _seeding = false);
                     }
                   },
                   icon: const Icon(Icons.cloud_download_outlined,
                       size: 16),
-                  label: const Text('Import website content'),
+                  label: Text(_seeding
+                      ? 'Importing…'
+                      : 'Import website content'),
                 ),
             ],
           ),
@@ -295,9 +347,11 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
     final title = TextEditingController(text: existing?.title);
     final subtitle = TextEditingController(text: existing?.subtitle);
     var dept = existing?.dept ?? 'visas';
+    var saving = false;
     await showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
         title: Text(existing == null ? 'New Category' : 'Edit Category'),
         content: SizedBox(
           width: dialogWidth(context, 420),
@@ -330,10 +384,16 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed:
+                  saving ? null : () => Navigator.pop(context),
               child: const Text('Cancel')),
           FilledButton(
-            onPressed: () async {
+            // No busy-disable before: double-tap duplicated the
+            // category on the live site (N-3).
+            onPressed: saving
+                ? null
+                : () async {
+              setDialogState(() => saving = true);
               final saved = await runGuarded(
                   context,
                   () => repo.saveDoc(
@@ -348,11 +408,15 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
                   ).toMap(),
                   logAs: 'Category "${title.text.trim()}"'),
                   success: 'Category saved.');
+              if (context.mounted) {
+                setDialogState(() => saving = false);
+              }
               if (saved && context.mounted) Navigator.pop(context);
             },
-            child: const Text('Save'),
+            child: Text(saving ? 'Saving…' : 'Save'),
           ),
         ],
+        ),
       ),
     );
   }
@@ -362,9 +426,11 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
     final title = TextEditingController(text: existing?.title);
     final desc = TextEditingController(text: existing?.description);
     final image = TextEditingController(text: existing?.imageUrl);
+    var saving = false;
     await showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
         title: Text(existing == null ? 'New Service' : 'Edit Service'),
         content: SizedBox(
           width: dialogWidth(context, 460),
@@ -388,10 +454,14 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed:
+                  saving ? null : () => Navigator.pop(context),
               child: const Text('Cancel')),
           FilledButton(
-            onPressed: () async {
+            onPressed: saving
+                ? null
+                : () async {
+              setDialogState(() => saving = true);
               final saved = await runGuarded(
                   context,
                   () => repo.saveDoc(
@@ -409,11 +479,15 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
                   ).toMap(),
                   logAs: 'Service "${title.text.trim()}"'),
                   success: 'Service saved.');
+              if (context.mounted) {
+                setDialogState(() => saving = false);
+              }
               if (saved && context.mounted) Navigator.pop(context);
             },
-            child: const Text('Save'),
+            child: Text(saving ? 'Saving…' : 'Save'),
           ),
         ],
+        ),
       ),
     );
   }
@@ -424,9 +498,12 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
     final price = TextEditingController(
         text: existing == null ? '' : '${existing.pricePkr}');
     final detail = TextEditingController(text: existing?.detail);
+    var saving = false;
+    String? priceError;
     await showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
         title: Text(existing == null ? 'New Rate' : 'Edit Rate'),
         content: SizedBox(
           width: dialogWidth(context, 420),
@@ -444,6 +521,11 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
                 controller: price,
                 label: 'Price PKR',
                 hintText: 'e.g. 45,000'),
+            if (priceError != null) ...[
+              const SizedBox(height: 4),
+              Text(priceError!,
+                  style: AppType.bodySmall(color: cc.error)),
+            ],
             const SizedBox(height: AppSpace.md),
             TextField(
                 controller: detail,
@@ -453,19 +535,27 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed:
+                  saving ? null : () => Navigator.pop(context),
               child: const Text('Cancel')),
           FilledButton(
-            onPressed: () async {
+            onPressed: saving
+                ? null
+                : () async {
               // A price that cannot be read blocks the save with
               // the reason — it never becomes a published Rs 0.
+              // The reason renders in-dialog now; a snackbar would
+              // hide behind this modal.
               final parsedPrice = parseMoneyInput(price.text);
               if (!parsedPrice.isValid) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    backgroundColor: cc.error,
-                    content: Text('Price PKR: ${parsedPrice.error}')));
+                setDialogState(() =>
+                    priceError = 'Price PKR: ${parsedPrice.error}');
                 return;
               }
+              setDialogState(() {
+                saving = true;
+                priceError = null;
+              });
               final saved = await runGuarded(
                   context,
                   () => repo.saveDoc(
@@ -481,11 +571,15 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
                   ).toMap(),
                   logAs: 'Rate "${label.text.trim()}"'),
                   success: 'Rate saved.');
+              if (context.mounted) {
+                setDialogState(() => saving = false);
+              }
               if (saved && context.mounted) Navigator.pop(context);
             },
-            child: const Text('Save'),
+            child: Text(saving ? 'Saving…' : 'Save'),
           ),
         ],
+        ),
       ),
     );
   }
@@ -573,12 +667,14 @@ class _EntityColumn<T> extends ConsumerWidget {
                             IconButton(
                               tooltip: 'Move up',
                               iconSize: 15,
+                              // Fire-and-forget before: denied
+                              // writes were invisible (N-4).
                               onPressed: i == 0
                                   ? null
-                                  : () {
-                                      repo.setOrder(collection, id,
-                                          orderOf(items[i - 1]) - 1);
-                                    },
+                                  : () => runGuarded(
+                                      context,
+                                      () => repo.setOrder(collection, id,
+                                          orderOf(items[i - 1]) - 1)),
                               icon: const Icon(Icons.arrow_upward),
                             ),
                             IconButton(
@@ -586,8 +682,13 @@ class _EntityColumn<T> extends ConsumerWidget {
                                   ? 'Disable (hide from site)'
                                   : 'Enable',
                               iconSize: 15,
-                              onPressed: () => repo.setEnabled(
-                                  collection, id, !enabledOf(item)),
+                              onPressed: () => runGuarded(
+                                  context,
+                                  () => repo.setEnabled(
+                                      collection, id, !enabledOf(item)),
+                                  success: enabledOf(item)
+                                      ? 'Hidden from the site.'
+                                      : 'Live on the site.'),
                               icon: Icon(enabledOf(item)
                                   ? Icons.visibility
                                   : Icons.visibility_off),
@@ -611,10 +712,17 @@ class _EntityColumn<T> extends ConsumerWidget {
                                         'from the public website '
                                         'immediately. There is no '
                                         'undo.');
-                                if (sure) {
-                                  repo.deleteDoc(collection, id,
-                                      logAs:
-                                          '$collection "${labelOf(item)}" deleted');
+                                if (sure && context.mounted) {
+                                  // Not awaited before: a failed
+                                  // delete of a live rate read as
+                                  // success (N-4).
+                                  await runGuarded(
+                                      context,
+                                      () => repo.deleteDoc(collection, id,
+                                          logAs:
+                                              '$collection "${labelOf(item)}" deleted'),
+                                      success:
+                                          '"${labelOf(item)}" deleted.');
                                 }
                               },
                               icon: Icon(Icons.delete_outline,

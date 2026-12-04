@@ -53,7 +53,48 @@ class _AdminWhatsAppTemplatesState
     _loaded = true;
   }
 
+  /// The only placeholders the sender substitutes (server:
+  /// functions/notify-outbox.js). Anything else in braces reaches
+  /// staff phones verbatim (audit R-22).
+  static const _knownPlaceholders = {
+    'title', 'body', 'department', 'by', 'date'
+  };
+
+  /// Unknown `{…}` tokens in [template], e.g. `{titel}` or the
+  /// vendor-style `{{1}}`. Empty when every token is known.
+  /// Double braces are always wrong here: the sender replaces
+  /// single-brace tokens, so `{{title}}` would arrive wrapped in
+  /// leftover braces.
+  List<String> _unknownPlaceholders(String template) {
+    final found = <String>{};
+    if (template.contains('{{') || template.contains('}}')) {
+      found.add('{{…}} (double braces)');
+    }
+    for (final m in RegExp(r'\{([^{}]*)\}').allMatches(template)) {
+      final token = (m.group(1) ?? '').trim();
+      if (!_knownPlaceholders.contains(token)) found.add(m.group(0)!);
+    }
+    return found.toList()..sort();
+  }
+
   Future<void> _saveAll() async {
+    // Refuse to save a template carrying a placeholder the sender
+    // will not substitute — it would be delivered to staff phones
+    // exactly as typed (audit R-22).
+    for (final e in kNotificationEvents) {
+      final text = _controllers[e.id]!.text;
+      if (text.trim().isEmpty) continue; // blank saves the default
+      final unknown = _unknownPlaceholders(text);
+      if (unknown.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: Text('Nothing was saved — "${e.label}" uses '
+                '${unknown.join(', ')}, which the sender does not '
+                'replace. Known placeholders: {title} {body} '
+                '{department} {by} {date}.')));
+        return;
+      }
+    }
     setState(() => _saving = true);
     try {
       await ref.read(adminRepoProvider).saveSettings('waTemplates', {
@@ -72,6 +113,20 @@ class _AdminWhatsAppTemplatesState
             content: Text(
                 'Templates saved — Twilio uses them from the next '
                 'notification.')));
+      }
+    } catch (e) {
+      // No catch before: a denied save looked identical to a good
+      // one and the operator believed new wording was live
+      // (tiny-things NEW-02).
+      if (mounted) {
+        final denied = e.toString().contains('permission-denied');
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: Text(denied
+                ? 'Nothing was saved — your account does not have '
+                    'permission to change WhatsApp templates.'
+                : 'Nothing was saved. Check your connection and '
+                    'try again.')));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -229,6 +284,21 @@ class _AdminWhatsAppTemplatesState
                         ),
                       ],
                     ),
+                    // An unknown placeholder would be sent to staff
+                    // phones exactly as typed (audit R-22) — say so
+                    // here, and Save refuses it too.
+                    if (_unknownPlaceholders(
+                            _controllers[e.id]!.text)
+                        .isNotEmpty) ...[
+                      const SizedBox(height: AppSpace.sm),
+                      Text(
+                          'Unknown placeholder '
+                          '${_unknownPlaceholders(_controllers[e.id]!.text).join(', ')}'
+                          ' — the sender only replaces {title} {body} '
+                          '{department} {by} {date}. Anything else is '
+                          'delivered exactly as typed.',
+                          style: AppType.bodySmall(color: cc.error)),
+                    ],
                   ],
                 ),
               ),
