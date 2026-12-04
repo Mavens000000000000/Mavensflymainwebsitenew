@@ -1,0 +1,248 @@
+<title>Round 2 Release</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Nunito:wght@400;600;700&display=swap">
+<style>
+/* VOICE work: a go-live decision for the owner, read on a phone
+   IDEA a departure board for the release: everything checked, one word from the owner to leave
+   PICTURE the main-picture timetable: each page's time today and in the release, drawn as a dumbbell
+   COLOUR MavensFLY navy ground band, white page, gold for the one action, green for sooner, amber for later
+   TYPE Montserrat 700 for headings, Nunito for text
+   LAYOUT laptop: title and ask left, three figures right, chart full width; phone: title, ask, figures, chart */
+:root{color-scheme:light dark;
+--navy:#102748;--navy2:#0b1d36;--blue:#004577;--ice:#0E7BDA;--gold:#D9A93A;--gold2:#b9861b;
+--bg:light-dark(#ffffff,#0b1626);--panel:light-dark(#f4f6fa,#122138);--line:light-dark(#dde3ec,#24354f);
+--ink:light-dark(#17202e,#e8edf5);--ink2:light-dark(#4a5568,#a9b6c8);
+--good:light-dark(#137a4b,#4cc38a);--late:light-dark(#a15c07,#f0b04f);--today:light-dark(#9aa7b8,#6b7a90)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Montserrat,system-ui,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+.top{background:var(--navy);color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + clamp(28px,4vw,56px))}
+.top .wrap{display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.top .wrap{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:end}}
+.top h1{font-size:clamp(32px,5vw,50px)}
+.top p{color:#dbe4f2;max-width:36em;margin:14px 0 0}
+.ask{margin-top:22px;background:var(--navy2);border:1px solid #2c4670;border-left:5px solid var(--gold);border-radius:12px;padding:16px 18px}
+.ask b{color:var(--gold);font-family:Montserrat,sans-serif;font-size:20px;letter-spacing:-.01em}
+.ask span{display:block;color:#c8d3e4;font-size:15px;margin-top:4px}
+.figs{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr))}
+.fig{background:#163463;border-radius:12px;padding:14px 16px}
+.fig strong{display:block;font-family:Montserrat,sans-serif;font-size:clamp(24px,3.2vw,32px);color:#fff;white-space:nowrap}
+.fig span{color:#c8d3e4;font-size:14px}
+.fig.warn strong{color:var(--gold)}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:10px}
+.lede{color:var(--ink2);max-width:44em;margin:0 0 18px}
+.chart{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.chart li{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.pg{font-weight:700;font-size:15px}
+.pg small{display:block;font-weight:400;color:var(--ink2);font-size:13px}
+.track{position:relative;height:22px}
+.track::before{content:"";position:absolute;left:0;right:0;top:10px;height:2px;background:var(--line)}
+.seg{position:absolute;top:8px;height:6px;border-radius:3px;background:var(--good)}
+.seg.slow{background:var(--late)}
+.dot{position:absolute;top:4px;width:14px;height:14px;border-radius:50%;transform:translateX(-7px)}
+.dot.t{background:var(--bg);border:3px solid var(--today)}
+.dot.n{background:var(--good)}.dot.n.slow{background:var(--late)}
+.num{font-size:14px;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.num b{color:var(--good)}.num b.slow{color:var(--late)}
+.num small{display:block;color:var(--ink2);font-size:13px}
+.axis{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) auto;gap:14px;font-size:13px;color:var(--ink2);padding-top:6px}
+.axis div{display:flex;justify-content:space-between}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--ink2);margin:0 0 10px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+@media(max-width:600px){.chart li{grid-template-columns:minmax(0,1fr) auto}.track{grid-column:1/-1;grid-row:2}.axis{grid-template-columns:minmax(0,1fr)}.axis>span{display:none}}
+.note{font-size:14px;color:var(--ink2);max-width:52em;margin-top:14px}
+.cols{display:grid;gap:20px 40px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.list{margin:0;padding:0;list-style:none}
+.list li{padding:10px 0;border-bottom:1px solid var(--line)}
+.list li b{font-family:Montserrat,sans-serif;font-size:15px}
+.list li span{display:block;color:var(--ink2);font-size:15px}
+.alt{background:var(--panel)}
+.pairs{display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.pairs{grid-template-columns:repeat(2,minmax(0,1fr))}.pair.wide{grid-column:1/-1}}
+.pair h3{font-size:18px;margin-bottom:4px}
+.pair p{margin:0 0 10px;color:var(--ink2);font-size:15px}
+.duo{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:12px}
+.duo.ph{max-width:560px}
+.duo.lap{grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.duo.lap{grid-template-columns:repeat(2,minmax(0,1fr))}}
+figure{margin:0}
+figure img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+figcaption{font-size:13px;font-weight:700;color:var(--ink2);margin-top:4px}
+figcaption.new{color:var(--ink)}
+.steps{counter-reset:s;list-style:none;margin:0;padding:0}
+.steps li{counter-increment:s;position:relative;padding:8px 0 8px 40px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--navy);color:#fff;font:700 14px/28px Montserrat,sans-serif;text-align:center}
+.foot{font-size:13px;color:var(--ink2)}
+</style>
+
+<header class="band top">
+  <div class="wrap">
+    <div>
+      <h1>Round 2 is ready to go live</h1>
+      <p>Everything you approved on 3 December is built: the eight design proposals, the four small repairs and the phone hint. It has been checked three times, with every problem found fixed and checked again, and measured against today's site. Nothing is live yet.</p>
+      <div class="ask"><b>Reply “go live: yes”</b><span>and I put it on the live site the same way as the three releases on 3 December, then check every changed file there. Or tell me what to change first.</span></div>
+    </div>
+    <div class="figs">
+      <div class="fig"><strong>13 of 14</strong><span>pages show their main picture sooner, by up to 2.1 seconds</span></div>
+      <div class="fig"><strong>−575 KB</strong><span>at most, less to download per page; 13 of 14 pages are lighter</span></div>
+      <div class="fig warn"><strong>+0.1 s</strong><span>first words appear about 0.1 to 0.2 s later on every page</span></div>
+    </div>
+  </div>
+</header>
+
+<section class="band">
+  <div class="wrap">
+    <h2>The main picture arrives sooner on 13 of 14 pages</h2>
+    <p class="lede">Seconds until the largest picture or text block on the first screen has appeared, on a simulated slow phone, first visit. On one page, the Economy Umrah package, it is 0.08 s later. On every page, the first words appear 0.09 to 0.21 s later.</p>
+    <div class="key"><span><i style="border:3px solid var(--today);width:12px;height:12px"></i>Today</span><span><i style="background:var(--good)"></i>Round 2, sooner</span><span><i style="background:var(--late)"></i>Round 2, later</span></div>
+    <ul class="chart" id="chart"></ul>
+    <div class="axis"><span></span><div><span>0 s</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6 s</span></div><span></span></div>
+    <p class="note">Why the first words come a little later: the one style file every page loads before it can show text roughly doubles, from 12 KB to 25 KB as sent, so a phone needs one more exchange with the server before the first words. The pictures that make up most of each page are much lighter, so the page as a whole arrives sooner. The limit agreed in your approval page was “first words no more than 0.2 s later”. The VIP Umrah booking page measured 0.208 s in one set of runs and 0.145 s in a repeat set straight afterwards; the simulator moves in steps of about 0.06 s. Lab figures from Lighthouse, 5 runs each, on local copies: the booking pages, /destinations, a guide, the home page and /visas on the final build, the other pages on the build just before it, whose pages differ only by a 152-byte larger style file.</p>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="wrap cols">
+    <div>
+      <h2>What goes live</h2>
+      <ul class="list">
+        <li><b>Inner-page banners</b><span>Shorter, darker banners with one clear WhatsApp button where it helps; long introductions become the page's first paragraph.</span></li>
+        <li><b>Umrah packages page</b><span>The three packages and their prices first; search, filter and sort folded into one box.</span></li>
+        <li><b>Phone bottom bar</b><span>WhatsApp and Call in one tap on every page.</span></li>
+        <li><b>Easier reading on laptops</b><span>One tidy text column, a little larger.</span></li>
+        <li><b>Price tables on phones</b><span>Readable without sliding sideways.</span></li>
+        <li><b>Forms on phones</b><span>They fit the screen, iPhones no longer zoom in, larger tap areas.</span></li>
+        <li><b>Package pages</b><span>The price where you look first, plainly named buttons, the full Umrah day plan.</span></li>
+        <li><b>Lighter photographs</b><span>The same photos and logo as smaller files (13 new picture files go live with the pages).</span></li>
+        <li><b>Four small repairs and the phone hint</b><span>Copy buttons, the email check, the Short Umrah WhatsApp message, and “03xx xxxxxxx or +92 3xx xxxxxxx” on the four quick forms.</span></li>
+      </ul>
+    </div>
+    <div>
+      <h2>Changed during the checks</h2>
+      <ul class="list">
+        <li><b>Package filter count</b><span>The line “5 of 10 packages shown” sits under the filter box instead of floating at the bottom of the screen, where it could cover the filter button.</span></li>
+        <li><b>Booking pages no longer jump</b><span>The package card is part of the page from the start, so the form stays put when the page finishes loading.</span></li>
+        <li><b>Visa forms' price list</b><span>Keeps today's text size: at the larger size the last digit of the price was cut off. iPhones still zoom into that one list when tapped, as they do today.</span></li>
+        <li><b>Phone hint</b><span>Slightly smaller on the narrowest phones so the whole hint fits.</span></li>
+        <li><b>Keyboard outline</b><span>The outline around links when someone uses the Tab key stays round the words.</span></li>
+        <li><b>One known small cost</b><span>On two booking pages, the Kaaba photo downloads a second time (about 0.2 MB, once) only if a visitor switches the package to Executive Umrah. Keeping the faster photo for every visit was the better trade.</span></li>
+        <li><b>Small text touches</b><span>Banner introductions no longer end with one word alone (in Chrome and Edge; other browsers as today), and the refund policy note keeps “Please read:” with its sentence.</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Today and round 2, side by side</h2>
+    <p class="lede">Phones 390 px wide, laptops 1440 px wide. On each pair, today is first.</p>
+    <div class="pairs" id="pairs"></div>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="wrap cols">
+    <div>
+      <h2>What was checked</h2>
+      <ul class="list">
+        <li><b>Every page at 8 screen widths</b><span>174 addresses from 320 to 1440 px: no sideways scrolling, no script errors, all 5,984 pictures load. Everything still not perfect is the same on today's site.</span></li>
+        <li><b>Forms</b><span>Booking and visa sending, 22 simulated faults, the trip planner, copy buttons, the email check and the quick forms all pass.</span></li>
+        <li><b>Search</b><span>The hidden top part of every page is unchanged, so search results stay as they are.</span></li>
+        <li><b>Keyboard and touch</b><span>Outlines, tap areas and the filter box checked with real key presses and taps.</span></li>
+        <li><b>Rebuilt from scratch</b><span>Three independent rebuilds gave exactly the same files.</span></li>
+      </ul>
+    </div>
+    <div>
+      <h2>Already on today's site, not in this round</h2>
+      <ul class="list">
+        <li><b>Long choices cut on small phones</b><span>Some drop-down lists (visa type with price, booking package, group route) are cut at the right. A fix: shorter labels with the price on its own line.</span></li>
+        <li><b>Contact form errors</b><span>An invalid phone number or empty field shows no message on screen.</span></li>
+        <li><b>Long place names on 320 px phones</b><span>Some destination card titles, such as “Makkah Al-Mukarramah”, are cut.</span></li>
+        <li><b>Enquire panel and keyboard</b><span>Keyboard focus does not return where it was after closing.</span></li>
+      </ul>
+      <p class="note">I can prepare these as the next small round when you want.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap cols">
+    <div>
+      <h2>When you reply “go live: yes”</h2>
+      <ol class="steps">
+        <li>I put round 2 on the live site in one step, as on 3 December.</li>
+        <li>The host builds it; it shows within about a minute.</li>
+        <li>I check the live site: every changed file byte for byte, every page answers, the new pictures load.</li>
+        <li>If anything looks wrong, one step puts today's site back.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>Still waiting on your side</h2>
+      <ul class="list">
+        <li><b>One real test booking</b><span>After release 1, please make one real booking on the live site so we see it arrive in the staff console. Every save in testing was simulated.</span></li>
+      </ul>
+      <p class="foot">Release build 539b8b9 of 4 December 2026, on a private copy; live site unchanged since 3 December (c00bbbf).</p>
+    </div>
+  </div>
+</section>
+
+<script>
+{
+  const pages = [
+    ['Home', '/', 5.38, 3.30, 0.09],
+    ['Umrah packages', '/umrah-packages', 5.40, 3.30, 0.15],
+    ['Services', '/services', 4.88, 3.08, 0.15],
+    ['VIP Umrah booking', '/book/umrah-vip-7', 4.20, 3.29, 0.21],
+    ['Hajj packages', '/hajj-packages (largest item now text)', 3.90, 2.85, 0.15],
+    ['Umrah cost from Pakistan', '/umrah-cost-from-pakistan', 3.90, 2.85, 0.15],
+    ['Economy Umrah booking', '/book/umrah-economy-15', 3.98, 3.23, 0.11],
+    ['Executive Umrah booking', '/book/umrah-executive-10', 3.83, 3.68, 0.15],
+    ['Destinations', '/destinations', 2.93, 2.18, 0.15],
+    ['Rawdah permit guide', '/guides/rawdah-permit', 2.91, 2.18, 0.09],
+    ['Visas', '/visas', 2.70, 2.11, 0.15],
+    ['Turkey tour', '/package/turkey-tour', 2.70, 2.25, 0.15],
+    ['Canada visa', '/visas/canada', 2.48, 2.10, 0.15],
+    ['Economy Umrah package', '/package/umrah-economy-15', 2.55, 2.63, 0.15]
+  ];
+  const MAX = 6, pct = (v) => (v / MAX * 100).toFixed(2) + '%';
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  document.getElementById('chart').innerHTML = pages.map(([name, path, t, n, ft]) => {
+    const slow = n > t, lo = Math.min(t, n), hi = Math.max(t, n), d = Math.abs(t - n).toFixed(2);
+    return '<li><div class="pg">' + esc(name) + '<small>' + esc(path) + '</small></div>' +
+      '<div class="track" role="img" aria-label="' + esc(name) + ': today ' + t.toFixed(2) + ' s, round 2 ' + n.toFixed(2) + ' s">' +
+      '<span class="seg' + (slow ? ' slow' : '') + '" style="left:' + pct(lo) + ';width:calc(' + pct(hi) + ' - ' + pct(lo) + ')"></span>' +
+      '<span class="dot t" style="left:' + pct(t) + '"></span><span class="dot n' + (slow ? ' slow' : '') + '" style="left:' + pct(n) + '"></span></div>' +
+      '<div class="num">' + t.toFixed(2) + ' s, now ' + n.toFixed(2) + ' s <b class="' + (slow ? 'slow' : '') + '">' + (slow ? '+' : '−') + d + '</b><small>first words +' + ft.toFixed(2) + ' s</small></div></li>';
+  }).join('');
+  const P = [
+    ['home-first-screen', 'Home page', 'Same layout and photo, now a lighter file. WhatsApp buttons carry the WhatsApp mark; phones get the new bottom bar with WhatsApp in the middle.', ['phone', 'laptop'], true],
+    ['price-strip-umrah', 'Economy Umrah package, phone', 'Shorter banner with the price large; the price strip with “Book now” sits above the bottom bar instead of covering it.', ['phone']],
+    ['price-strip-tour', 'Turkey tour, phone', 'Shorter banner, description moved below it; the strip offers “Enquire on WhatsApp”.', ['phone']],
+    ['c2-filter-box', 'Umrah packages after choosing “Under PKR 300,000”, phone', 'Search, filter and sort fold into one box; the count and “Clear all filters” sit right under it.', ['phone']],
+    ['enquire-panel', 'Enquire panel, phone', 'The same choices and buttons; the text is 16 px, so iPhones do not zoom in.', ['phone']],
+    ['booking-form-area', 'Booking form after loading, phone', 'The same card and fields; the card is in the page from the start, so nothing jumps. “Continue” spans the form.', ['phone']],
+    ['no-button-booking', 'Booking page, first screen, phone', 'Shorter banner, so the form starts 145 px higher; the Kaaba photo is a lighter file.', ['phone']],
+    ['banner-whatsapp-button', 'UAE visa page', 'The banner ends with an “Apply on WhatsApp” button.', ['phone', 'laptop'], true],
+    ['phone-hint-flights', 'Flights form, WhatsApp box', 'The hint now reads “03xx xxxxxxx or +92 3xx xxxxxxx” in full, on a 320 px and a 390 px phone.', ['phone-320', 'phone']],
+    ['destinations-note', 'Destinations note, phone', 'Looks the same; the WhatsApp number is easier to tap.', ['phone']],
+    ['table-lahore-prices', 'Umrah prices from Lahore, laptop', 'Table and text in one easier column; prices on the right.', ['laptop'], true],
+    ['table-visa-fees', 'UK visa fees, laptop', 'Larger text; fees on the right edge.', ['laptop'], true],
+    ['moved-introduction', 'Travel agency in Lahore, laptop', 'The long introduction moves from the banner to the first paragraph; the banner gets “Get a quote on WhatsApp”.', ['laptop'], true],
+    ['track-introduction', 'Track page banner, laptop', 'The introduction sits in a narrower column, with no single word alone on its last line.', ['laptop'], true],
+    ['no-button-track', 'Track page', 'Shorter banner; “Check status” in the site\'s typeface.', ['phone', 'laptop'], true],
+    ['no-button-refund-policy', 'Refund policy', 'Shorter banner; on laptops each policy heading sits beside its text.', ['phone', 'laptop'], true],
+    ['refund-policy-note', 'Refund policy note, laptop', '“Please read:” stays with its sentence, lined up with the policy text below.', ['laptop'], true]
+  ];
+  const label = { phone: 'phone', laptop: 'laptop', 'phone-320': '320 px phone' };
+  document.getElementById('pairs').innerHTML = P.map(([id, title, text, views, wide]) => {
+    const rows = views.map((v) => '<div class="duo ' + (v === 'laptop' ? 'lap' : 'ph') + '">' + ['today', 'release'].map((w) =>
+      '<figure><img loading="lazy" src="shots/' + id + '--' + w + '-' + v + '.jpg" alt="' + esc(title) + ', ' + (w === 'today' ? 'today' : 'round 2') + ', ' + label[v] + '"><figcaption' + (w === 'release' ? ' class="new"' : '') + '>' + (w === 'today' ? 'Today' : 'Round 2') + (views.length > 1 ? ', ' + label[v] : '') + '</figcaption></figure>').join('') + '</div>').join('');
+    return '<article class="pair' + (wide ? ' wide' : '') + '"><h3>' + esc(title) + '</h3><p>' + esc(text) + '</p>' + rows + '</article>';
+  }).join('');
+}
+</script>
