@@ -443,6 +443,42 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
             ),
           ],
         ),
+        // G04-P1 (batch S1): the page header above stays put; the KPI
+        // strip, the continue card, the notice and the table scroll
+        // together, so every row and the pager can be reached at any
+        // window height (the Invoices pattern). Loading and error keep
+        // today's fixed layout.
+        if (_loading || _error != null) ..._topCards()
+        else
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [..._topCards(), _table(rows)],
+              ),
+            ),
+          ),
+        if (_loading)
+          const Expanded(child: ConsoleTableSkeleton())
+        else if (_error != null)
+          Expanded(
+            child: EmptyState(
+              icon: Icons.cloud_off_outlined,
+              title: 'Could not load quotations',
+              message: _error!,
+              action: FilledButton(
+                onPressed: _load,
+                child: const Text('Try again'),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// The cards above the table: KPI strip, continue card, numbering
+  /// notice (each shown exactly as before batch S1).
+  List<Widget> _topCards() => [
         if (!_loading && _error == null) _kpiStrip(),
         if (_autosave != null) _continueCard(),
         // The numbering explanation, collapsed to a dismissible
@@ -484,137 +520,119 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               ],
             ),
           ),
-        if (_loading)
-          const Expanded(child: ConsoleTableSkeleton())
-        else if (_error != null)
-          Expanded(
-            child: EmptyState(
-              icon: Icons.cloud_off_outlined,
-              title: 'Could not load quotations',
-              message: _error!,
-              action: FilledButton(
-                onPressed: _load,
-                child: const Text('Try again'),
+      ];
+
+  Widget _table(List<QuotationRow> rows) => AppTable<QuotationRow>(
+        stateKey: 'admin.quotations',
+        rows: rows,
+        rowId: (r) => r.number,
+        searchHint: 'Search number, customer…',
+        // The mock's row cluster needs real width: Open/Edit +
+        // Download PDF + three icon actions + overflow (+ the
+        // table's own Open icon).
+        actionsWidth: 560,
+        emptyTitle: 'No quotations',
+        emptyHint: _isAdmin
+            ? 'Quotations issued in the system will appear here.'
+            : 'Quotations you prepare will appear here.',
+        onOpen: _openExisting,
+        // Visible row actions (owner directive): Open/Edit and
+        // Download PDF as real buttons, Print / WhatsApp /
+        // Duplicate as icon buttons, the rest in the overflow.
+        // PDF actions stay disabled (with the reason as
+        // tooltip) until a PDF is stored for the row.
+        rowActions: (ctx, r) => [_rowActions(ctx, r)],
+        columns: [
+          AppColumn<QuotationRow>(
+            id: 'number',
+            label: 'Quotation No',
+            text: (r) => r.number,
+            sortKey: (r) => r.number,
+          ),
+          AppColumn<QuotationRow>(
+            id: 'date',
+            label: 'Date',
+            // `dayOf`: the console's one date shape (21 Oct 2026),
+            // not the ad-hoc 23/10/2026 that was here.
+            text: (r) => dayOf(r.date),
+            sortKey: (r) => r.date,
+          ),
+          AppColumn<QuotationRow>(
+            id: 'customer',
+            label: 'Customer',
+            text: (r) => r.customer,
+            flex: 2,
+          ),
+          AppColumn<QuotationRow>(
+            id: 'type',
+            label: 'Type',
+            text: (r) => r.type.label,
+          ),
+          AppColumn<QuotationRow>(
+            id: 'client',
+            label: 'Client',
+            text: (r) => r.clientType.label,
+          ),
+          AppColumn<QuotationRow>(
+            id: 'pax',
+            label: 'Pax',
+            text: (r) => '${r.totalPax}',
+            numeric: true,
+            sortKey: (r) => r.totalPax,
+          ),
+          AppColumn<QuotationRow>(
+            id: 'net',
+            label: 'Net Total (PKR)',
+            text: (r) => r.netTotalPkr.toStringAsFixed(0),
+            numeric: true,
+            sortKey: (r) => r.netTotalPkr,
+            cell: (ctx, r) => Text(
+              // `rs`: the console's one money shape (Rs 45,000),
+              // not the ad-hoc "PKR 45000" that was here.
+              rs(r.netTotalPkr.toInt()),
+              style: AppType.body(color: cc.textPrimary).copyWith(
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-          )
-        else
-          Expanded(
-            child: AppTable<QuotationRow>(
-              stateKey: 'admin.quotations',
-              rows: rows,
-              rowId: (r) => r.number,
-              searchHint: 'Search number, customer…',
-              // The mock's row cluster needs real width: Open/Edit +
-              // Download PDF + three icon actions + overflow (+ the
-              // table's own Open icon).
-              actionsWidth: 560,
-              emptyTitle: 'No quotations',
-              emptyHint: _isAdmin
-                  ? 'Quotations issued in the system will appear here.'
-                  : 'Quotations you prepare will appear here.',
-              onOpen: _openExisting,
-              // Visible row actions (owner directive): Open/Edit and
-              // Download PDF as real buttons, Print / WhatsApp /
-              // Duplicate as icon buttons, the rest in the overflow.
-              // PDF actions stay disabled (with the reason as
-              // tooltip) until a PDF is stored for the row.
-              rowActions: (ctx, r) => [_rowActions(ctx, r)],
-              columns: [
-                AppColumn<QuotationRow>(
-                  id: 'number',
-                  label: 'Quotation No',
-                  text: (r) => r.number,
-                  sortKey: (r) => r.number,
-                ),
-                AppColumn<QuotationRow>(
-                  id: 'date',
-                  label: 'Date',
-                  // `dayOf`: the console's one date shape (21 Oct 2026),
-                  // not the ad-hoc 23/10/2026 that was here.
-                  text: (r) => dayOf(r.date),
-                  sortKey: (r) => r.date,
-                ),
-                AppColumn<QuotationRow>(
-                  id: 'customer',
-                  label: 'Customer',
-                  text: (r) => r.customer,
-                  flex: 2,
-                ),
-                AppColumn<QuotationRow>(
-                  id: 'type',
-                  label: 'Type',
-                  text: (r) => r.type.label,
-                ),
-                AppColumn<QuotationRow>(
-                  id: 'client',
-                  label: 'Client',
-                  text: (r) => r.clientType.label,
-                ),
-                AppColumn<QuotationRow>(
-                  id: 'pax',
-                  label: 'Pax',
-                  text: (r) => '${r.totalPax}',
-                  numeric: true,
-                  sortKey: (r) => r.totalPax,
-                ),
-                AppColumn<QuotationRow>(
-                  id: 'net',
-                  label: 'Net Total (PKR)',
-                  text: (r) => r.netTotalPkr.toStringAsFixed(0),
-                  numeric: true,
-                  sortKey: (r) => r.netTotalPkr,
-                  cell: (ctx, r) => Text(
-                    // `rs`: the console's one money shape (Rs 45,000),
-                    // not the ad-hoc "PKR 45000" that was here.
-                    rs(r.netTotalPkr.toInt()),
-                    style: AppType.body(color: cc.textPrimary).copyWith(
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+          ),
+          AppColumn<QuotationRow>(
+            id: 'status',
+            label: 'Status',
+            text: (r) => r.status.label,
+            cell: (ctx, r) =>
+                StatusPill.tone(r.status.label, _statusTone(r.status)),
+          ),
+          // PDF-status chip (Phase 2, item 8): stored or not,
+          // visible at a glance instead of hiding in a
+          // disabled button's tooltip.
+          AppColumn<QuotationRow>(
+            id: 'pdf',
+            label: 'PDF',
+            text: (r) => _hasPdf(r) ? 'PDF stored' : 'No PDF yet',
+            cell: (ctx, r) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: _hasPdf(r) ? cc.success : cc.textTertiary,
                   ),
                 ),
-                AppColumn<QuotationRow>(
-                  id: 'status',
-                  label: 'Status',
-                  text: (r) => r.status.label,
-                  cell: (ctx, r) =>
-                      StatusPill.tone(r.status.label, _statusTone(r.status)),
-                ),
-                // PDF-status chip (Phase 2, item 8): stored or not,
-                // visible at a glance instead of hiding in a
-                // disabled button's tooltip.
-                AppColumn<QuotationRow>(
-                  id: 'pdf',
-                  label: 'PDF',
-                  text: (r) => _hasPdf(r) ? 'PDF stored' : 'No PDF yet',
-                  cell: (ctx, r) => Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: _hasPdf(r) ? cc.success : cc.textTertiary,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        _hasPdf(r) ? 'PDF stored' : 'No PDF yet',
-                        style: AppType.bodySmall(
-                          color: _hasPdf(r) ? cc.success : cc.textTertiary,
-                        ).copyWith(fontWeight: FontWeight.w600),
-                      ),
-                    ],
-                  ),
+                const SizedBox(width: 5),
+                Text(
+                  _hasPdf(r) ? 'PDF stored' : 'No PDF yet',
+                  style: AppType.bodySmall(
+                    color: _hasPdf(r) ? cc.success : cc.textTertiary,
+                  ).copyWith(fontWeight: FontWeight.w600),
                 ),
               ],
             ),
           ),
-      ],
-    );
-  }
+        ],
+      );
 
   bool _hasPdf(QuotationRow r) =>
       quotationPdfShareLink(pdfUrl: r.pdfUrl, driveFileId: r.driveFileId) !=

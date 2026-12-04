@@ -286,7 +286,10 @@ class _BookingsTabState extends State<_BookingsTab> {
         ),
       );
     }
-    return Padding(
+    // G04-P2 (batch S1): the intro and the table scroll together, so
+    // every booking and the pager can be reached at any window height;
+    // the module header and the tab bar above stay put.
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -311,110 +314,108 @@ class _BookingsTabState extends State<_BookingsTab> {
             ],
           ),
           const SizedBox(height: 12),
-          Expanded(
-            child: AppTable<AdminBooking>(
-              stateKey: 'admin.quotation.bookings',
-              rows: _rows,
-              rowId: (b) => b.number,
-              searchHint: 'Search bookings',
-              actionsWidth: 420,
-              emptyTitle: 'No bookings yet',
-              emptyHint:
-                  'Confirmed quotations appear here as '
-                  'MFLY-BKG-YYYY-NNNN bookings.',
-              onOpen: _openQuotation,
-              // Row actions (Phase 2, item 11): open the quotation,
-              // or jump to issuing its voucher — no builder
-              // round-trip, no retyped numbers.
-              rowActions: (ctx, b) => [
-                SizedBox(
-                  width: 380,
-                  child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: () => _openQuotation(b),
-                        icon: const Icon(Icons.open_in_new_outlined, size: 15),
-                        label: const Text('Open quotation'),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 8),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          textStyle: const TextStyle(fontSize: 12.5),
-                        ),
+          AppTable<AdminBooking>(
+            stateKey: 'admin.quotation.bookings',
+            rows: _rows,
+            rowId: (b) => b.number,
+            searchHint: 'Search bookings',
+            actionsWidth: 420,
+            emptyTitle: 'No bookings yet',
+            emptyHint:
+                'Confirmed quotations appear here as '
+                'MFLY-BKG-YYYY-NNNN bookings.',
+            onOpen: _openQuotation,
+            // Row actions (Phase 2, item 11): open the quotation,
+            // or jump to issuing its voucher — no builder
+            // round-trip, no retyped numbers.
+            rowActions: (ctx, b) => [
+              SizedBox(
+                width: 380,
+                child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () => _openQuotation(b),
+                      icon: const Icon(Icons.open_in_new_outlined, size: 15),
+                      label: const Text('Open quotation'),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        textStyle: const TextStyle(fontSize: 12.5),
                       ),
-                      const SizedBox(width: 6),
-                      FilledButton.icon(
-                        onPressed: () => widget.onIssueVoucher(b.quotationNo),
-                        icon: const Icon(Icons.receipt_long_outlined, size: 15),
-                        label: const Text('Issue voucher'),
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 8),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          textStyle: const TextStyle(fontSize: 12.5),
-                        ),
+                    ),
+                    const SizedBox(width: 6),
+                    FilledButton.icon(
+                      onPressed: () => widget.onIssueVoucher(b.quotationNo),
+                      icon: const Icon(Icons.receipt_long_outlined, size: 15),
+                      label: const Text('Issue voucher'),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        textStyle: const TextStyle(fontSize: 12.5),
                       ),
-                    ],
-                  ),
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-              columns: [
-                AppColumn<AdminBooking>(
-                  id: 'number',
-                  label: 'Booking No',
-                  text: (b) => b.number,
-                  sortKey: (b) => b.number,
                 ),
-                AppColumn<AdminBooking>(
-                  id: 'quotation',
-                  label: 'Quotation',
-                  text: (b) => b.quotationNo,
-                  sortKey: (b) => b.quotationNo,
-                ),
-                AppColumn<AdminBooking>(
-                  id: 'customer',
-                  label: 'Customer',
-                  text: (b) => b.customer,
-                  flex: 2,
-                ),
-                AppColumn<AdminBooking>(
-                  id: 'type',
-                  label: 'Type',
-                  text: (b) => b.type.label,
-                ),
-                AppColumn<AdminBooking>(
-                  id: 'pax',
-                  label: 'Pax',
-                  text: (b) => '${b.totalPax}',
-                  numeric: true,
-                  sortKey: (b) => b.totalPax,
-                ),
-                AppColumn<AdminBooking>(
-                  id: 'takeoff',
-                  label: 'Take-off',
-                  text: (b) => dayOf(b.takeOff),
-                  sortKey: (b) => b.takeOff,
-                ),
-                AppColumn<AdminBooking>(
-                  id: 'return',
-                  label: 'Return',
-                  text: (b) => dayOf(b.returnDate),
-                  sortKey: (b) => b.returnDate,
-                ),
-                AppColumn<AdminBooking>(
-                  id: 'status',
-                  label: 'Status',
-                  text: (b) => b.status.label,
-                ),
-              ],
-            ),
+              ),
+            ],
+            columns: [
+              AppColumn<AdminBooking>(
+                id: 'number',
+                label: 'Booking No',
+                text: (b) => b.number,
+                sortKey: (b) => b.number,
+              ),
+              AppColumn<AdminBooking>(
+                id: 'quotation',
+                label: 'Quotation',
+                text: (b) => b.quotationNo,
+                sortKey: (b) => b.quotationNo,
+              ),
+              AppColumn<AdminBooking>(
+                id: 'customer',
+                label: 'Customer',
+                text: (b) => b.customer,
+                flex: 2,
+              ),
+              AppColumn<AdminBooking>(
+                id: 'type',
+                label: 'Type',
+                text: (b) => b.type.label,
+              ),
+              AppColumn<AdminBooking>(
+                id: 'pax',
+                label: 'Pax',
+                text: (b) => '${b.totalPax}',
+                numeric: true,
+                sortKey: (b) => b.totalPax,
+              ),
+              AppColumn<AdminBooking>(
+                id: 'takeoff',
+                label: 'Take-off',
+                text: (b) => dayOf(b.takeOff),
+                sortKey: (b) => b.takeOff,
+              ),
+              AppColumn<AdminBooking>(
+                id: 'return',
+                label: 'Return',
+                text: (b) => dayOf(b.returnDate),
+                sortKey: (b) => b.returnDate,
+              ),
+              AppColumn<AdminBooking>(
+                id: 'status',
+                label: 'Status',
+                text: (b) => b.status.label,
+              ),
+            ],
           ),
         ],
       ),
