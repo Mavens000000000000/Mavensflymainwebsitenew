@@ -7,18 +7,21 @@
  ],
  "flutter": "3.50.1 / Dart 3.14.0",
  "before_lib": {
-  "F1-F8 (booking file)": "0c489da (5b02e42 plus four test entry points; see B-S2-2)",
-  "F9-F13 (enquiry file)": "5b02e42"
+  "F1-F8, F3b, F4b (booking file)": "0c489da (5b02e42 plus four test entry points; see B-S2-2)",
+  "F9-F13, F11b (enquiry file)": "5b02e42"
  },
- "after_lib": "d9bd583 (pictures taken on 7396d5c, which changes no Dart)",
+ "after_lib": "e0c5fbb (all 80 after pictures retaken at e70ac41, the final Dart, are byte-identical)",
  "taken": "2026-12-04",
  "intro": [
-  "Taken 4 December 2026 with the S2 harness `tool/shots/s2/` (the batch 0.1 camera's fonts, viewport, dark switch, reduced motion, error collector and sha256, and the S1 harness's shell chrome, around the real booking and enquiry screens; offline fake repositories that record what they receive; all data SAMPLE). Same Flutter (3.50.1, Dart 3.14.0), same harness files for both sets.",
-  "Before: the enquiry frames F9-F13 with `lib/` at 5b02e42. The booking frames F1-F8 with `lib/` at 0c489da, because 5b02e42 has no way to open those dialogs offline: 0c489da is 5b02e42 plus four test entry points that hand the write in, and changes nothing staff see (B-S2-2). After: the batch head's `lib/` (d9bd583; the pictures were taken on 7396d5c, which changes no Dart).",
-  "130 pictures were taken (13 frames x 5 variants x 2 sets: 1440x900 and 390x844, light and dark, plus 390 light with reduced motion). Per rule B01-17 only the 24 pictures shown to the owner are committed (12 before/after pairs); `index.json` lists the sha256 of every picture taken, what each fake repository received, every error nothing on the screen caught, and the source of each overflow. The full sets stay in the session scratchpad and can be retaken from the commits.",
-  "The 390 reduced-motion pictures equal the 390 light ones byte for byte, except before-F6, which prints the wall clock (\"MF-BKG-991231-0001 saved 11:11\"; the time is recorded per picture). Every overflow in the after set is also in the before set, from the same widget (sources below). F6 before at 1440 records a debug-build layout failure in Add booking once its sitting list has a row (\"RenderViewport does not support returning intrinsic dimensions\", pre-existing, B-S2-6); the after set never adds that row.",
+  "Taken 4 December 2026, after the S2 review, with the S2 harness `tool/shots/s2/` at 5e9da54 (the batch 0.1 camera's fonts, viewport, dark switch, reduced motion, error collector and sha256, and the S1 harness's shell chrome, around the real booking and enquiry screens; offline fake repositories that record what they receive; all data SAMPLE). Same Flutter (3.50.1, Dart 3.14.0), same harness files for both sets. Every picture of the first S2 set was retaken with this harness: it adds three frames (F3b, F4b, F11b) and hides the touch cursor's handle after typing, which covered the line under the box.",
+  "Before: the enquiry frames (F9-F13, F11b) with `lib/` at 5b02e42. The booking frames (F1-F8, F3b, F4b) with `lib/` at 0c489da, because 5b02e42 has no way to open those dialogs offline: 0c489da is 5b02e42 plus four test entry points that hand the write in, and changes nothing staff see (B-S2-2). After: `lib/` at e0c5fbb; the after set retaken at e70ac41 (the final Dart, which differs only inside the number box's comparison) is byte for byte the same, all 80 pictures.",
+  "160 pictures were taken (16 frames x 5 variants x 2 sets: 1440x900 and 390x844, light and dark, plus 390 light with reduced motion). Per rule B01-17 only the 32 pictures shown to the owner are committed (16 before/after pairs); `index.json` lists the sha256 of every picture taken, what each fake repository received, every error nothing on the screen caught, and the source of each overflow. The full sets stay in the session scratchpad and can be retaken from the commits.",
+  "Before pictures F1, F3, F3b, F4 and F5 show the page after the dialog closed (at 0c489da the dialog closes before the write), so at 390 light those five are one and the same picture (sha256 0d1b54b661d13555): what was stored, or refused, is in the recorded writes and uncaught errors below, not in the picture. F4b is the like-for-like pair of the cancel dialog itself: typed, nothing pressed.",
+  "Built repairs with no picture (each covered by a named test in `test/booking_s2_safety_test.dart` or `test/enquiries_s2_safety_test.dart`): the Travellers count box stopping a save (T5); a dialog that cannot be closed while its write runs, \"Saving...\" / \"Cancelling...\" (T3, T7b); the cancel dialog after 20 s with no answer, \"Keep it\" becoming \"Close\" (T8b); the stop line clearing once the numbers agree (T1, T7); Add booking from a request (T12); a PDF that cannot be read (T14b); \"Cost removed.\" after a removal (T15); the lead panel's Assign, Payment and Documents controls and the panel waiting while a write runs (T18-T20); the campaign list after Clear filter (T22); the seed writing after a yes (never pressed to a yes here: no database).",
+  "The 390 reduced-motion pictures equal the 390 light ones byte for byte in 31 of 32, all but before-F6, which prints the wall clock (\"MF-BKG-991231-0001 saved HH:MM\"; the time is recorded per picture). Every overflow in the after set is also in the before set, from the same widget (sources below). F6 before at 1440 records a debug-build layout failure in Add booking once its sitting list has a row (\"RenderViewport does not support returning intrinsic dimensions\", pre-existing, B-S2-6); the after set never adds that row.",
   "F13 is not pressed in the before set: at the base the seed publishes at once. In both sets nothing can reach a database: no Firebase app exists, asserted before the first and after the last frame."
  ],
+ "harness_commit": "5e9da54",
  "rule": "B01-17: only the pictures shown to the owner are committed; every picture taken is listed here with its sha256",
  "shown_to_owner": [
   {
@@ -28,17 +31,17 @@
    "variant": "390-light",
    "frame": "F1-service--selling-with-comma-save",
    "screen": "G08-S18",
-   "caption": "A service's Selling price typed as \"45,000\" and Save pressed: before, the dialog closes and Rs 0 is stored (the write received sellPkr 0), nothing said; after, the box says it would save Rs 0 and how to type it, nothing is written, the dialog stays open",
+   "caption": "A service's Selling price typed as \"45,000\" and Save pressed: before, the dialog closes and Rs 0 is stored (the write received sellPkr 0), nothing said; after, the box says it would save Rs 0 and how to type it, nothing is written, the dialog stays open (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)",
    "sha256": "0d1b54b661d1355537248f80374824db74c1baa5189818feecf259dd762239f3"
   },
   {
    "file": "390-light/F1-service--selling-with-comma-save--after.png",
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F1-service--selling-with-comma-save",
    "screen": "G08-S18",
-   "caption": "A service's Selling price typed as \"45,000\" and Save pressed: before, the dialog closes and Rs 0 is stored (the write received sellPkr 0), nothing said; after, the box says it would save Rs 0 and how to type it, nothing is written, the dialog stays open",
+   "caption": "A service's Selling price typed as \"45,000\" and Save pressed: before, the dialog closes and Rs 0 is stored (the write received sellPkr 0), nothing said; after, the box says it would save Rs 0 and how to type it, nothing is written, the dialog stays open (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)",
    "sha256": "9860a3b5ae0e2388b3ba26d4841656e063909a62ddda05e52aee6258023bc6b2"
   },
   {
@@ -48,17 +51,17 @@
    "variant": "1440-light",
    "frame": "F1-service--selling-with-comma-save",
    "screen": "G08-S18",
-   "caption": "The same at computer width",
+   "caption": "The same at computer width (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)",
    "sha256": "96c453ef6b49bff381ceba7a92374eaa990577e18932490a599f573579f6b669"
   },
   {
    "file": "1440-light/F1-service--selling-with-comma-save--after.png",
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-light",
    "frame": "F1-service--selling-with-comma-save",
    "screen": "G08-S18",
-   "caption": "The same at computer width",
+   "caption": "The same at computer width (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)",
    "sha256": "27ef0810f8c65e044fb458b8b597676c532b83c1c91cf5dc41e5ba874bc88f9b"
   },
   {
@@ -68,18 +71,38 @@
    "variant": "390-light",
    "frame": "F3-service--save-refused",
    "screen": "G08-S18",
-   "caption": "Save pressed and the database refuses: before, the dialog closes and nothing is said (the error goes unseen); after, \"Not saved.\" with the reason, every entry still there",
+   "caption": "Save pressed and the database refuses: before, the dialog closes and nothing is said (the error goes unseen); after, \"Not saved.\" with the reason, every entry still there (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)",
    "sha256": "0d1b54b661d1355537248f80374824db74c1baa5189818feecf259dd762239f3"
   },
   {
    "file": "390-light/F3-service--save-refused--after.png",
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F3-service--save-refused",
    "screen": "G08-S18",
-   "caption": "Save pressed and the database refuses: before, the dialog closes and nothing is said (the error goes unseen); after, \"Not saved.\" with the reason, every entry still there",
-   "sha256": "cc291a442aa16b79332642122869a014e2842ed3fd6f9b8de45dd814c1abf2c0"
+   "caption": "Save pressed and the database refuses: before, the dialog closes and nothing is said (the error goes unseen); after, \"Not saved.\" with the reason, every entry still there (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)",
+   "sha256": "89906c701bd2990049ca89ca17f8d7b9ac60de4c08236510ea1c311eaed66463"
+  },
+  {
+   "file": "390-light/F3b-service--save-unanswered--before.png",
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light",
+   "frame": "F3b-service--save-unanswered",
+   "screen": "G08-S18",
+   "caption": "Save pressed and the database never answers, 21 seconds later: before, the dialog closed at once and nothing is said; after, \"Not confirmed yet. No answer from the database after 20 seconds...\", Cancel has become Close, the entries are kept (Before picture: the page after the dialog closed; the write that was sent is recorded in index.json.)",
+   "sha256": "0d1b54b661d1355537248f80374824db74c1baa5189818feecf259dd762239f3"
+  },
+  {
+   "file": "390-light/F3b-service--save-unanswered--after.png",
+   "set": "after",
+   "lib": "e0c5fbb",
+   "variant": "390-light",
+   "frame": "F3b-service--save-unanswered",
+   "screen": "G08-S18",
+   "caption": "Save pressed and the database never answers, 21 seconds later: before, the dialog closed at once and nothing is said; after, \"Not confirmed yet. No answer from the database after 20 seconds...\", Cancel has become Close, the entries are kept (Before picture: the page after the dialog closed; the write that was sent is recorded in index.json.)",
+   "sha256": "0f01e553dc73fa4e81df3bcae958d7d2395b195bb20f35f2a0882c50ca934de8"
   },
   {
    "file": "390-light/F4-cancel--refund-with-comma--before.png",
@@ -88,18 +111,58 @@
    "variant": "390-light",
    "frame": "F4-cancel--refund-with-comma",
    "screen": "G08-S17",
-   "caption": "\"Cancel this booking?\" with the refund typed as \"25,000\": before, the booking is cancelled with a refund of Rs 0 (the write received refundDuePkr 0); after, the refund box stops it and says how to type it",
+   "caption": "\"Cancel this booking?\" with the refund typed as \"25,000\": before, the booking is cancelled with a refund of Rs 0 (the write received refundDuePkr 0); after, the refund box stops it and says how to type it. The penalty line keeps its distance from the refund box's label (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)",
    "sha256": "0d1b54b661d1355537248f80374824db74c1baa5189818feecf259dd762239f3"
   },
   {
    "file": "390-light/F4-cancel--refund-with-comma--after.png",
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F4-cancel--refund-with-comma",
    "screen": "G08-S17",
-   "caption": "\"Cancel this booking?\" with the refund typed as \"25,000\": before, the booking is cancelled with a refund of Rs 0 (the write received refundDuePkr 0); after, the refund box stops it and says how to type it",
-   "sha256": "67c13204602d4766eda19359ea9169aa29a0df0ec84a18651a59e150066d30bc"
+   "caption": "\"Cancel this booking?\" with the refund typed as \"25,000\": before, the booking is cancelled with a refund of Rs 0 (the write received refundDuePkr 0); after, the refund box stops it and says how to type it. The penalty line keeps its distance from the refund box's label (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)",
+   "sha256": "0113275f4f9d506cf0611d6504ffbd696bed3bc3a0ef6f71d91f6d139966c06b"
+  },
+  {
+   "file": "1440-light/F4-cancel--refund-with-comma--before.png",
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-light",
+   "frame": "F4-cancel--refund-with-comma",
+   "screen": "G08-S17",
+   "caption": "The same at computer width: the penalty's line and the refund box's label no longer touch (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)",
+   "sha256": "96c453ef6b49bff381ceba7a92374eaa990577e18932490a599f573579f6b669"
+  },
+  {
+   "file": "1440-light/F4-cancel--refund-with-comma--after.png",
+   "set": "after",
+   "lib": "e0c5fbb",
+   "variant": "1440-light",
+   "frame": "F4-cancel--refund-with-comma",
+   "screen": "G08-S17",
+   "caption": "The same at computer width: the penalty's line and the refund box's label no longer touch (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)",
+   "sha256": "d044b435c1e892cddd189327459da327b1b520cabae3bf891521051af9a5446c"
+  },
+  {
+   "file": "390-light/F4b-cancel--typed-not-saved--before.png",
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light",
+   "frame": "F4b-cancel--typed-not-saved",
+   "screen": "G08-S17",
+   "caption": "\"Cancel this booking?\" with a reason and a refund of 20000 typed, nothing pressed: the same dialog before and after, with only the two new lines added (\"Will be saved as Rs 0: no supplier penalty\", \"Will be saved as Rs 20,000\") and room under the first",
+   "sha256": "3a213fc9ad60b659a6607adf7fd2f340fdf935967397562706983c159d9a2f7f"
+  },
+  {
+   "file": "390-light/F4b-cancel--typed-not-saved--after.png",
+   "set": "after",
+   "lib": "e0c5fbb",
+   "variant": "390-light",
+   "frame": "F4b-cancel--typed-not-saved",
+   "screen": "G08-S17",
+   "caption": "\"Cancel this booking?\" with a reason and a refund of 20000 typed, nothing pressed: the same dialog before and after, with only the two new lines added (\"Will be saved as Rs 0: no supplier penalty\", \"Will be saved as Rs 20,000\") and room under the first",
+   "sha256": "bf5b5dc8365e4cc93dd9f10da6938b5c0ee9324ff5976f7af7c86c577fb09d6f"
   },
   {
    "file": "390-dark/F5-cancel--refused--before.png",
@@ -108,18 +171,18 @@
    "variant": "390-dark",
    "frame": "F5-cancel--refused",
    "screen": "G08-S17",
-   "caption": "Cancellation refused by the database, dark mode: before, the dialog closes and nothing is said; after, the reason inside the dialog, reason, penalty and refund kept, each box saying what it will save",
+   "caption": "Cancellation refused by the database, dark mode: before, the dialog closes and nothing is said; after, the reason inside the dialog, reason, penalty and refund kept, each box saying what it will save (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)",
    "sha256": "57ebc6f1f9ea0a3905a00f02521398ec0b24ce50333f26f335baf9dc41d2ac9c"
   },
   {
    "file": "390-dark/F5-cancel--refused--after.png",
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-dark",
    "frame": "F5-cancel--refused",
    "screen": "G08-S17",
-   "caption": "Cancellation refused by the database, dark mode: before, the dialog closes and nothing is said; after, the reason inside the dialog, reason, penalty and refund kept, each box saying what it will save",
-   "sha256": "a712333d79913b3cb8271ddf0c4b1f040af8ba688549086c787685dc1561c6f6"
+   "caption": "Cancellation refused by the database, dark mode: before, the dialog closes and nothing is said; after, the reason inside the dialog, reason, penalty and refund kept, each box saying what it will save (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)",
+   "sha256": "5001f993601c76463af315945ae4c29d9126a90ca1a05ae54ad64edef87796c5"
   },
   {
    "file": "390-light/F6-add-booking--lead-already-booked--before.png",
@@ -128,18 +191,18 @@
    "variant": "390-light",
    "frame": "F6-add-booking--lead-already-booked",
    "screen": "G08-S20",
-   "caption": "Add booking from a lead that already has booking MF-BKG-991231-0001: before, green \"MF-BKG-991231-0001 saved\" as if a new booking was made, and the form is cleared; after, \"This lead already has booking ... Nothing new was saved.\" with \"Open booking\", the form kept. At 390 the line runs past the dialog's right edge (the form's 80 px overflow, present before too)",
-   "sha256": "4d83976585dcb2d52b12afdfcca2fbfe2798299ec5d8e2dc14fe0b44d569e3f0"
+   "caption": "Add booking from a lead that already has booking MF-BKG-991231-0001, Save & New pressed: before, green \"MF-BKG-991231-0001 saved\" as if a new booking was made, and the customer and price are emptied for the next one (the service fields stay); after, \"This lead already has booking\", the number, \"Nothing new was saved.\" on three lines, with \"Open booking\", the form kept. The form's 80 px overflow at 390 is there before too; the notice now fits inside the dialog",
+   "sha256": "aae27361b4b31bc1a3c3d0a7606347c61aebbdb0c6c10a1076ec1baaf4fb5d75"
   },
   {
    "file": "390-light/F6-add-booking--lead-already-booked--after.png",
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F6-add-booking--lead-already-booked",
    "screen": "G08-S20",
-   "caption": "Add booking from a lead that already has booking MF-BKG-991231-0001: before, green \"MF-BKG-991231-0001 saved\" as if a new booking was made, and the form is cleared; after, \"This lead already has booking ... Nothing new was saved.\" with \"Open booking\", the form kept. At 390 the line runs past the dialog's right edge (the form's 80 px overflow, present before too)",
-   "sha256": "74f53f90ab4c79d60a32b84f6d6e3a2bbc73883e49e557e1e7844b062db5ea1d"
+   "caption": "Add booking from a lead that already has booking MF-BKG-991231-0001, Save & New pressed: before, green \"MF-BKG-991231-0001 saved\" as if a new booking was made, and the customer and price are emptied for the next one (the service fields stay); after, \"This lead already has booking\", the number, \"Nothing new was saved.\" on three lines, with \"Open booking\", the form kept. The form's 80 px overflow at 390 is there before too; the notice now fits inside the dialog",
+   "sha256": "e9f93f968286ec4d510b76870781b1f7868f878a3d8d27572379fc9db4497dbf"
   },
   {
    "file": "390-light/F7-document-viewer--pdf--before.png",
@@ -154,7 +217,7 @@
   {
    "file": "390-light/F7-document-viewer--pdf--after.png",
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F7-document-viewer--pdf",
    "screen": "G09-S5",
@@ -174,7 +237,7 @@
   {
    "file": "390-light/F8-cost-line--remove--after.png",
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F8-cost-line--remove",
    "screen": "G09-S11",
@@ -194,7 +257,7 @@
   {
    "file": "390-light/F10-lead-panel--dept-refused--after.png",
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F10-lead-panel--dept-refused",
    "screen": "G12-S12",
@@ -214,12 +277,32 @@
   {
    "file": "390-light/F11-lead-panel--deal-value-refused--after.png",
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F11-lead-panel--deal-value-refused",
    "screen": "G12-S16",
    "caption": "DEAL VALUE saved and refused: before, nothing is said (the error goes unseen); after, \"Not confirmed.\" with the reason, the value kept and Save still available",
    "sha256": "aa4f24f64496954f88e144121bf74cd4706015fe1b4fb2cb05d352d088c30d74"
+  },
+  {
+   "file": "390-light/F11b-lead-panel--deal-value-saved--before.png",
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-light",
+   "frame": "F11b-lead-panel--deal-value-saved",
+   "screen": "G12-S16",
+   "caption": "DEAL VALUE 185000 saved and accepted: before, nothing is said (the same picture as when it is refused); after, \"Saved as Rs 185,000.\", the number it stored (G12-P20)",
+   "sha256": "612d9774095615b788b7954b41212cb52715e6e5af4c63de2802ebc751400408"
+  },
+  {
+   "file": "390-light/F11b-lead-panel--deal-value-saved--after.png",
+   "set": "after",
+   "lib": "e0c5fbb",
+   "variant": "390-light",
+   "frame": "F11b-lead-panel--deal-value-saved",
+   "screen": "G12-S16",
+   "caption": "DEAL VALUE 185000 saved and accepted: before, nothing is said (the same picture as when it is refused); after, \"Saved as Rs 185,000.\", the number it stored (G12-P20)",
+   "sha256": "b5fb434398f986bed9071bdbab79ca0f9e9d6952541ea0cf9c4ce495a52b16cc"
   },
   {
    "file": "390-light/F12-campaigns--filter-no-match--before.png",
@@ -234,7 +317,7 @@
   {
    "file": "390-light/F12-campaigns--filter-no-match--after.png",
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F12-campaigns--filter-no-match",
    "screen": "G12-S20",
@@ -248,18 +331,18 @@
    "variant": "390-dark",
    "frame": "F13-campaigns--empty-seed",
    "screen": "G12-S20",
-   "caption": "No campaign at all, dark mode: before, the seed button (not pressed here: at the base it publishes at once); after, pressing it first asks, naming everything it resets. The seed still runs after a yes even when the campaign exists (BF-75 open)",
+   "caption": "No campaign at all, dark mode: before, the seed button (not pressed here: at the base it publishes at once); after, pressing it first asks, naming everything it resets (name, content, status, dates, counts, creator, routing and its switches, search engines). The seed still runs after a yes even when the campaign exists (BF-75 open)",
    "sha256": "06ae15786fb893fe1fc1d14eb682f6843c7994a531bc9f9717d895deb7393df3"
   },
   {
    "file": "390-dark/F13-campaigns--empty-seed--after.png",
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-dark",
    "frame": "F13-campaigns--empty-seed",
    "screen": "G12-S20",
-   "caption": "No campaign at all, dark mode: before, the seed button (not pressed here: at the base it publishes at once); after, pressing it first asks, naming everything it resets. The seed still runs after a yes even when the campaign exists (BF-75 open)",
-   "sha256": "829ca2097e4ddaf2ce27a54cf9c1158a08c2b86bcfc89f123adbae065a5efa12"
+   "caption": "No campaign at all, dark mode: before, the seed button (not pressed here: at the base it publishes at once); after, pressing it first asks, naming everything it resets (name, content, status, dates, counts, creator, routing and its switches, search engines). The seed still runs after a yes even when the campaign exists (BF-75 open)",
+   "sha256": "916af1aff7a18d3b2cc2befa99c05d7714e1192f5c2c037665f7d875a9690d8f"
   }
  ],
  "every_picture": [
@@ -292,8 +375,8 @@
    "variant": "1440-dark",
    "frame": "F2-service--typed-not-saved",
    "screen": "G08-S18",
-   "bytes": 190242,
-   "sha256": "c0217c956c0c85acfcd2286361225e6eae28f82c87eeba251a88e0c0edc2939d",
+   "bytes": 189711,
+   "sha256": "c0f10838de06e9558bfce4eaada50421b9fe4858d14aa89821d97b77eab71b64",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -335,6 +418,29 @@
    "set": "before",
    "lib": "0c489da",
    "variant": "1440-dark",
+   "frame": "F3b-service--save-unanswered",
+   "screen": "G08-S18",
+   "bytes": 235011,
+   "sha256": "17fd1fa06f8acb6a402d5db1464572521610eb187f502dc4f422cee9b9d0d089",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Airline desk\") -> no answer"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Edit air ticket\" closed"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling \"45000\" typed, Save pressed, the database never answers; 21 seconds pass"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-dark",
    "frame": "F4-cancel--refund-with-comma",
    "screen": "G08-S17",
    "bytes": 235011,
@@ -353,6 +459,26 @@
     "dialog \"Cancel this booking?\" closed"
    ],
    "what": "\"Cancel this booking?\", a reason and Refund \"25,000\" typed, Cancel booking pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-dark",
+   "frame": "F4b-cancel--typed-not-saved",
+   "screen": "G08-S17",
+   "bytes": 205963,
+   "sha256": "11996f70d11fdff3944171088f1cdceac2e21491b5e2473546ac876f9a0a9480",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "\"Cancel this booking?\", a reason and Refund \"20000\" typed, nothing pressed (the penalty left at 0)"
   },
   {
    "set": "before",
@@ -395,7 +521,7 @@
    ],
    "uncaught": [],
    "clock_text": [
-    "MF-BKG-991231-0001 saved 11:11"
+    "MF-BKG-991231-0001 saved 11:47"
    ],
    "errors": [
     "[target] rendering library: RenderViewport does not support returning intrinsic dimensions.",
@@ -527,6 +653,29 @@
    "set": "before",
    "lib": "5b02e42",
    "variant": "1440-dark",
+   "frame": "F11b-lead-panel--deal-value-saved",
+   "screen": "G12-S16",
+   "bytes": 236794,
+   "sha256": "d62835c817c1a7bb648c07de1892fca56821b361c3847aed1fec371343b620ed",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000})"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database accepts"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "1440-dark",
    "frame": "F12-campaigns--filter-no-match",
    "screen": "G12-S20",
    "bytes": 211923,
@@ -592,8 +741,8 @@
    "variant": "1440-light",
    "frame": "F2-service--typed-not-saved",
    "screen": "G08-S18",
-   "bytes": 200641,
-   "sha256": "dac54538cd76c23d36689a35fd45a49ad8a2356316f0e5f088339572fbebe44c",
+   "bytes": 200090,
+   "sha256": "c4334c1445ca06cd92ecd27f344a65a7945de040d66088a48d15f19165f4834f",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -632,6 +781,28 @@
    "set": "before",
    "lib": "0c489da",
    "variant": "1440-light",
+   "frame": "F3b-service--save-unanswered",
+   "screen": "G08-S18",
+   "bytes": 237197,
+   "sha256": "96c453ef6b49bff381ceba7a92374eaa990577e18932490a599f573579f6b669",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Airline desk\") -> no answer"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Edit air ticket\" closed"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling \"45000\" typed, Save pressed, the database never answers; 21 seconds pass"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-light",
    "frame": "F4-cancel--refund-with-comma",
    "screen": "G08-S17",
    "bytes": 237197,
@@ -649,6 +820,24 @@
     "dialog \"Cancel this booking?\" closed"
    ],
    "what": "\"Cancel this booking?\", a reason and Refund \"25,000\" typed, Cancel booking pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-light",
+   "frame": "F4b-cancel--typed-not-saved",
+   "screen": "G08-S17",
+   "bytes": 212791,
+   "sha256": "51846ac1126a7232f90f0caaab2f4b4a8c8882cd5ece576e1a217e87bf6a7e2e",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "\"Cancel this booking?\", a reason and Refund \"20000\" typed, nothing pressed (the penalty left at 0)"
   },
   {
    "set": "before",
@@ -690,7 +879,7 @@
    ],
    "uncaught": [],
    "clock_text": [
-    "MF-BKG-991231-0001 saved 11:11"
+    "MF-BKG-991231-0001 saved 11:46"
    ],
    "errors": [
     "[target] rendering library: RenderViewport does not support returning intrinsic dimensions.",
@@ -815,6 +1004,28 @@
    "set": "before",
    "lib": "5b02e42",
    "variant": "1440-light",
+   "frame": "F11b-lead-panel--deal-value-saved",
+   "screen": "G12-S16",
+   "bytes": 229917,
+   "sha256": "83dde3c801dfaab4afd3cfc212d31ef00f9bcc9599a3107c8348e6cfe1ea528c",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000})"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database accepts"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "1440-light",
    "frame": "F12-campaigns--filter-no-match",
    "screen": "G12-S20",
    "bytes": 218744,
@@ -878,8 +1089,8 @@
    "variant": "390-dark",
    "frame": "F2-service--typed-not-saved",
    "screen": "G08-S18",
-   "bytes": 125957,
-   "sha256": "1e1945149f148869977d8720edbed9706e1f3f249aacb24caaa2b0064eeaaa8d",
+   "bytes": 124997,
+   "sha256": "779b536df4c2fbea0b69985fba1493045fbcc46b5202cb9922f72205da5b2f98",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -921,6 +1132,29 @@
    "set": "before",
    "lib": "0c489da",
    "variant": "390-dark",
+   "frame": "F3b-service--save-unanswered",
+   "screen": "G08-S18",
+   "bytes": 148185,
+   "sha256": "57ebc6f1f9ea0a3905a00f02521398ec0b24ce50333f26f335baf9dc41d2ac9c",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Airline desk\") -> no answer"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Edit air ticket\" closed"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling \"45000\" typed, Save pressed, the database never answers; 21 seconds pass"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-dark",
    "frame": "F4-cancel--refund-with-comma",
    "screen": "G08-S17",
    "bytes": 148185,
@@ -939,6 +1173,26 @@
     "dialog \"Cancel this booking?\" closed"
    ],
    "what": "\"Cancel this booking?\", a reason and Refund \"25,000\" typed, Cancel booking pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-dark",
+   "frame": "F4b-cancel--typed-not-saved",
+   "screen": "G08-S17",
+   "bytes": 177229,
+   "sha256": "bab95523c094fae3c98eab4b6947746e05803c44b338165741fef22023ecb0d8",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "\"Cancel this booking?\", a reason and Refund \"20000\" typed, nothing pressed (the penalty left at 0)"
   },
   {
    "set": "before",
@@ -971,8 +1225,8 @@
    "variant": "390-dark",
    "frame": "F6-add-booking--lead-already-booked",
    "screen": "G08-S20",
-   "bytes": 152787,
-   "sha256": "8cff5939b5d4886f48e72435f3910557b5c2eac630c61109b4127977c049aedd",
+   "bytes": 153573,
+   "sha256": "52d79f00ff6e013668347c494a18acbe3085fef1d12b71e261ab20ed352c069b",
    "overflows": 1,
    "overflow_sources": [
     "A RenderFlex overflowed by 80 pixels on the right. <- Row lib/features/admin/booking_quick_add.dart:236"
@@ -983,12 +1237,12 @@
    ],
    "uncaught": [],
    "clock_text": [
-    "MF-BKG-991231-0001 saved 11:11"
+    "MF-BKG-991231-0001 saved 11:48"
    ],
    "errors": [],
    "notes": [
     "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
-    "says: MF-BKG-991231-0001 saved 11:11"
+    "says: MF-BKG-991231-0001 saved 11:48"
    ],
    "what": "Add booking from SAMPLE lead 01, which already has booking MF-BKG-991231-0001; Vehicle and Route typed, Save & New pressed"
   },
@@ -1123,6 +1377,32 @@
    "set": "before",
    "lib": "5b02e42",
    "variant": "390-dark",
+   "frame": "F11b-lead-panel--deal-value-saved",
+   "screen": "G12-S16",
+   "bytes": 161412,
+   "sha256": "9daa18edd78661a9a81362d002d868b1f92b3d76c90d32546ec7c0b7a69e3898",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:367",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000})"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database accepts"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-dark",
    "frame": "F12-campaigns--filter-no-match",
    "screen": "G12-S20",
    "bytes": 135653,
@@ -1191,8 +1471,8 @@
    "variant": "390-light",
    "frame": "F2-service--typed-not-saved",
    "screen": "G08-S18",
-   "bytes": 137597,
-   "sha256": "69e417405aff6ea8cba5d73baad59dee1f9fe045c9f6a50e32f754f877bd9d95",
+   "bytes": 136600,
+   "sha256": "ce08dd26adb2888c8fbcfae61ecf3f6fef9849f6ce947417fed5955b893d4318",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -1231,6 +1511,28 @@
    "set": "before",
    "lib": "0c489da",
    "variant": "390-light",
+   "frame": "F3b-service--save-unanswered",
+   "screen": "G08-S18",
+   "bytes": 150137,
+   "sha256": "0d1b54b661d1355537248f80374824db74c1baa5189818feecf259dd762239f3",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Airline desk\") -> no answer"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Edit air ticket\" closed"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling \"45000\" typed, Save pressed, the database never answers; 21 seconds pass"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light",
    "frame": "F4-cancel--refund-with-comma",
    "screen": "G08-S17",
    "bytes": 150137,
@@ -1248,6 +1550,24 @@
     "dialog \"Cancel this booking?\" closed"
    ],
    "what": "\"Cancel this booking?\", a reason and Refund \"25,000\" typed, Cancel booking pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light",
+   "frame": "F4b-cancel--typed-not-saved",
+   "screen": "G08-S17",
+   "bytes": 186477,
+   "sha256": "3a213fc9ad60b659a6607adf7fd2f340fdf935967397562706983c159d9a2f7f",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "\"Cancel this booking?\", a reason and Refund \"20000\" typed, nothing pressed (the penalty left at 0)"
   },
   {
    "set": "before",
@@ -1279,8 +1599,8 @@
    "variant": "390-light",
    "frame": "F6-add-booking--lead-already-booked",
    "screen": "G08-S20",
-   "bytes": 149986,
-   "sha256": "4d83976585dcb2d52b12afdfcca2fbfe2798299ec5d8e2dc14fe0b44d569e3f0",
+   "bytes": 150074,
+   "sha256": "aae27361b4b31bc1a3c3d0a7606347c61aebbdb0c6c10a1076ec1baaf4fb5d75",
    "overflows": 1,
    "overflow_sources": [
     "A RenderFlex overflowed by 80 pixels on the right. <- Row lib/features/admin/booking_quick_add.dart:236"
@@ -1291,11 +1611,11 @@
    ],
    "uncaught": [],
    "clock_text": [
-    "MF-BKG-991231-0001 saved 11:11"
+    "MF-BKG-991231-0001 saved 11:47"
    ],
    "errors": [],
    "notes": [
-    "says: MF-BKG-991231-0001 saved 11:11"
+    "says: MF-BKG-991231-0001 saved 11:47"
    ],
    "what": "Add booking from SAMPLE lead 01, which already has booking MF-BKG-991231-0001; Vehicle and Route typed, Save & New pressed"
   },
@@ -1419,6 +1739,31 @@
     "the lead panel is open"
    ],
    "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-light",
+   "frame": "F11b-lead-panel--deal-value-saved",
+   "screen": "G12-S16",
+   "bytes": 145357,
+   "sha256": "612d9774095615b788b7954b41212cb52715e6e5af4c63de2802ebc751400408",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:367",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000})"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database accepts"
   },
   {
    "set": "before",
@@ -1489,8 +1834,8 @@
    "variant": "390-light-reduced-motion",
    "frame": "F2-service--typed-not-saved",
    "screen": "G08-S18",
-   "bytes": 137597,
-   "sha256": "69e417405aff6ea8cba5d73baad59dee1f9fe045c9f6a50e32f754f877bd9d95",
+   "bytes": 136600,
+   "sha256": "ce08dd26adb2888c8fbcfae61ecf3f6fef9849f6ce947417fed5955b893d4318",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -1529,6 +1874,28 @@
    "set": "before",
    "lib": "0c489da",
    "variant": "390-light-reduced-motion",
+   "frame": "F3b-service--save-unanswered",
+   "screen": "G08-S18",
+   "bytes": 150137,
+   "sha256": "0d1b54b661d1355537248f80374824db74c1baa5189818feecf259dd762239f3",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Airline desk\") -> no answer"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Edit air ticket\" closed"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling \"45000\" typed, Save pressed, the database never answers; 21 seconds pass"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light-reduced-motion",
    "frame": "F4-cancel--refund-with-comma",
    "screen": "G08-S17",
    "bytes": 150137,
@@ -1546,6 +1913,24 @@
     "dialog \"Cancel this booking?\" closed"
    ],
    "what": "\"Cancel this booking?\", a reason and Refund \"25,000\" typed, Cancel booking pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light-reduced-motion",
+   "frame": "F4b-cancel--typed-not-saved",
+   "screen": "G08-S17",
+   "bytes": 186477,
+   "sha256": "3a213fc9ad60b659a6607adf7fd2f340fdf935967397562706983c159d9a2f7f",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "\"Cancel this booking?\", a reason and Refund \"20000\" typed, nothing pressed (the penalty left at 0)"
   },
   {
    "set": "before",
@@ -1577,8 +1962,8 @@
    "variant": "390-light-reduced-motion",
    "frame": "F6-add-booking--lead-already-booked",
    "screen": "G08-S20",
-   "bytes": 150184,
-   "sha256": "6530b738273aebfbeda5d0ec6ae19a044f4cfe25004b3f055cb62efb9fa1208a",
+   "bytes": 150410,
+   "sha256": "c8b9955f28cf3148f0b2a3dd146fc3d363ef32f182919e160244c9d1b0036834",
    "overflows": 1,
    "overflow_sources": [
     "A RenderFlex overflowed by 80 pixels on the right. <- Row lib/features/admin/booking_quick_add.dart:236"
@@ -1589,11 +1974,11 @@
    ],
    "uncaught": [],
    "clock_text": [
-    "MF-BKG-991231-0001 saved 11:12"
+    "MF-BKG-991231-0001 saved 11:48"
    ],
    "errors": [],
    "notes": [
-    "says: MF-BKG-991231-0001 saved 11:12"
+    "says: MF-BKG-991231-0001 saved 11:48"
    ],
    "what": "Add booking from SAMPLE lead 01, which already has booking MF-BKG-991231-0001; Vehicle and Route typed, Save & New pressed"
   },
@@ -1722,6 +2107,31 @@
    "set": "before",
    "lib": "5b02e42",
    "variant": "390-light-reduced-motion",
+   "frame": "F11b-lead-panel--deal-value-saved",
+   "screen": "G12-S16",
+   "bytes": 145357,
+   "sha256": "612d9774095615b788b7954b41212cb52715e6e5af4c63de2802ebc751400408",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:367",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000})"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database accepts"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-light-reduced-motion",
    "frame": "F12-campaigns--filter-no-match",
    "screen": "G12-S20",
    "bytes": 143295,
@@ -1761,7 +2171,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-dark",
    "frame": "F1-service--selling-with-comma-save",
    "screen": "G08-S18",
@@ -1782,12 +2192,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-dark",
    "frame": "F2-service--typed-not-saved",
    "screen": "G08-S18",
-   "bytes": 196015,
-   "sha256": "d66c5a7d1108dd37515ece7165faa6993cb855ea6a4f5dc5f73706961456d8da",
+   "bytes": 195718,
+   "sha256": "8ed9ba4945746b9541565cc250798d512c20fef96650c8c53a1e19c2514afeb1",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -1802,12 +2212,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-dark",
    "frame": "F3-service--save-refused",
    "screen": "G08-S18",
-   "bytes": 202725,
-   "sha256": "584ef5c6ea1012791ee06a79e9365b08003f26fcc1d1058ac50ac36e3f8fd1a0",
+   "bytes": 202400,
+   "sha256": "acec7f9b21d52c9c0588e89b53a3c179ca141ea7e7a50f9294c1f660143f4db5",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -1825,12 +2235,35 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
+   "variant": "1440-dark",
+   "frame": "F3b-service--save-unanswered",
+   "screen": "G08-S18",
+   "bytes": 205386,
+   "sha256": "8e6fd0f33218dc08ae15b1fc46500393ecec47859c800576a975e56505c32bfc",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Airline desk\") -> no answer"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Edit air ticket\" open"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling \"45000\" typed, Save pressed, the database never answers; 21 seconds pass"
+  },
+  {
+   "set": "after",
+   "lib": "e0c5fbb",
    "variant": "1440-dark",
    "frame": "F4-cancel--refund-with-comma",
    "screen": "G08-S17",
-   "bytes": 221457,
-   "sha256": "3a9c2c267170bfc88ad1214afc23e5aa7410f9344324578da4920051887739b8",
+   "bytes": 221204,
+   "sha256": "b281a7a6e5f2cae27e8a0fe3558070dfc048a4b3405543269038200096ac142a",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -1846,12 +2279,32 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
+   "variant": "1440-dark",
+   "frame": "F4b-cancel--typed-not-saved",
+   "screen": "G08-S17",
+   "bytes": 212848,
+   "sha256": "ab839049d3a91b2c016ed75a7b6235ff4f9251874b1b8f681d915b69a85736de",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "\"Cancel this booking?\", a reason and Refund \"20000\" typed, nothing pressed (the penalty left at 0)"
+  },
+  {
+   "set": "after",
+   "lib": "e0c5fbb",
    "variant": "1440-dark",
    "frame": "F5-cancel--refused",
    "screen": "G08-S17",
-   "bytes": 220008,
-   "sha256": "5bde61140c73366716a5b390946532f57257df2955244ec4821b8e217a4f2981",
+   "bytes": 219580,
+   "sha256": "ec190880a597e1442ce89a9f466dedc2d8abe8a8b6bf10ae7452451db30e1edd",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -1869,12 +2322,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-dark",
    "frame": "F6-add-booking--lead-already-booked",
    "screen": "G08-S20",
-   "bytes": 198017,
-   "sha256": "850270d115806149296e39d1cff025585496530e674bf8dcf3736e06ac978a2a",
+   "bytes": 195806,
+   "sha256": "eba18859b77bd0525c3d86aa916f7a7bd178fc45083f2a243b3b1642fe35ea18",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -1886,13 +2339,13 @@
    "errors": [],
    "notes": [
     "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
-    "says: This lead already has booking MF-BKG-991231-0001. Nothing new was saved."
+    "says: This lead already has booking\nMF-BKG-991231-0001.\nNothing new was saved."
    ],
    "what": "Add booking from SAMPLE lead 01, which already has booking MF-BKG-991231-0001; Vehicle and Route typed, Save & New pressed"
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-dark",
    "frame": "F7-document-viewer--pdf",
    "screen": "G09-S5",
@@ -1912,7 +2365,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-dark",
    "frame": "F8-cost-line--remove",
    "screen": "G09-S11",
@@ -1933,7 +2386,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-dark",
    "frame": "F9-lead-panel--dept-saved",
    "screen": "G12-S12",
@@ -1956,7 +2409,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-dark",
    "frame": "F10-lead-panel--dept-refused",
    "screen": "G12-S12",
@@ -1979,7 +2432,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-dark",
    "frame": "F11-lead-panel--deal-value-refused",
    "screen": "G12-S16",
@@ -2002,7 +2455,30 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
+   "variant": "1440-dark",
+   "frame": "F11b-lead-panel--deal-value-saved",
+   "screen": "G12-S16",
+   "bytes": 238823,
+   "sha256": "4630842bb6fcb257783717a4375240e02a029df4d9b9d3689e218c879c4e8d73",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000})"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database accepts"
+  },
+  {
+   "set": "after",
+   "lib": "e0c5fbb",
    "variant": "1440-dark",
    "frame": "F12-campaigns--filter-no-match",
    "screen": "G12-S20",
@@ -2022,12 +2498,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-dark",
    "frame": "F13-campaigns--empty-seed",
    "screen": "G12-S20",
-   "bytes": 170568,
-   "sha256": "c6accfbba0970abcc4e93ab45dc74141ae6a8d5fcfcf94e49929f2c6a2b08567",
+   "bytes": 173475,
+   "sha256": "05cb2bd5c9ef0716647df47372ed816bd525a39ce667a57cb3bad901727206c8",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2043,7 +2519,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-light",
    "frame": "F1-service--selling-with-comma-save",
    "screen": "G08-S18",
@@ -2063,12 +2539,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-light",
    "frame": "F2-service--typed-not-saved",
    "screen": "G08-S18",
-   "bytes": 205764,
-   "sha256": "ffddf4a5152601242e645465ee683a703b14d118d2ddfb8ff1d78947435c8e61",
+   "bytes": 205229,
+   "sha256": "064b6246d72d49c0e6b6b763e2088bd7bedc576bb86b08c9aa4419bd9462bda3",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2081,12 +2557,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-light",
    "frame": "F3-service--save-refused",
    "screen": "G08-S18",
-   "bytes": 211288,
-   "sha256": "fd478d0877f3696761dfb35bde6d5342c70d5628763d4b70b5d4c96fb48cc462",
+   "bytes": 210701,
+   "sha256": "1950ad62bc42fa473bf35c95873252c973b1d48389d53642a4c3093d01d29873",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2103,12 +2579,34 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
+   "variant": "1440-light",
+   "frame": "F3b-service--save-unanswered",
+   "screen": "G08-S18",
+   "bytes": 213138,
+   "sha256": "64ab3e475947c946ea84a0863c6a51c15b83108ca9cac4cf630e019427a311e0",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Airline desk\") -> no answer"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Edit air ticket\" open"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling \"45000\" typed, Save pressed, the database never answers; 21 seconds pass"
+  },
+  {
+   "set": "after",
+   "lib": "e0c5fbb",
    "variant": "1440-light",
    "frame": "F4-cancel--refund-with-comma",
    "screen": "G08-S17",
-   "bytes": 226963,
-   "sha256": "1be6f93dd28d32d5b0b75ac892a91d9c9e5b8263c70c8c1b3f6ea62d5f614a24",
+   "bytes": 226052,
+   "sha256": "d044b435c1e892cddd189327459da327b1b520cabae3bf891521051af9a5446c",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2123,12 +2621,30 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
+   "variant": "1440-light",
+   "frame": "F4b-cancel--typed-not-saved",
+   "screen": "G08-S17",
+   "bytes": 221357,
+   "sha256": "2a9ea7e8eb7e21417c9a7d8e6a34b7d26cce38d20448dff3d1a2f330b3ae80a2",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "\"Cancel this booking?\", a reason and Refund \"20000\" typed, nothing pressed (the penalty left at 0)"
+  },
+  {
+   "set": "after",
+   "lib": "e0c5fbb",
    "variant": "1440-light",
    "frame": "F5-cancel--refused",
    "screen": "G08-S17",
-   "bytes": 228563,
-   "sha256": "0d12fa26cfc0f7ba15749814a3144041dd5b0ca79769a701d563a891263f3cca",
+   "bytes": 228923,
+   "sha256": "239bccc030fb15a022334a32535d221cad31b3118fef7e613d6f3a508ce17e5c",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2145,12 +2661,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-light",
    "frame": "F6-add-booking--lead-already-booked",
    "screen": "G08-S20",
-   "bytes": 203346,
-   "sha256": "b9947a543de69b59ce820639469480cb36e41b27d1513cc2b868bdb86bd45fed",
+   "bytes": 201006,
+   "sha256": "0ca47fc8ae8dc58d0fa53c2c88737fe44835efa89976aec505557a4cc4fbc40c",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2161,13 +2677,13 @@
    "clock_text": [],
    "errors": [],
    "notes": [
-    "says: This lead already has booking MF-BKG-991231-0001. Nothing new was saved."
+    "says: This lead already has booking\nMF-BKG-991231-0001.\nNothing new was saved."
    ],
    "what": "Add booking from SAMPLE lead 01, which already has booking MF-BKG-991231-0001; Vehicle and Route typed, Save & New pressed"
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-light",
    "frame": "F7-document-viewer--pdf",
    "screen": "G09-S5",
@@ -2185,7 +2701,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-light",
    "frame": "F8-cost-line--remove",
    "screen": "G09-S11",
@@ -2205,7 +2721,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-light",
    "frame": "F9-lead-panel--dept-saved",
    "screen": "G12-S12",
@@ -2227,7 +2743,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-light",
    "frame": "F10-lead-panel--dept-refused",
    "screen": "G12-S12",
@@ -2249,7 +2765,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-light",
    "frame": "F11-lead-panel--deal-value-refused",
    "screen": "G12-S16",
@@ -2271,7 +2787,29 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
+   "variant": "1440-light",
+   "frame": "F11b-lead-panel--deal-value-saved",
+   "screen": "G12-S16",
+   "bytes": 232358,
+   "sha256": "778f68fb61cd2bfad09fe68d6547653f15d8276abb06b918133b3b55160ab935",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000})"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database accepts"
+  },
+  {
+   "set": "after",
+   "lib": "e0c5fbb",
    "variant": "1440-light",
    "frame": "F12-campaigns--filter-no-match",
    "screen": "G12-S20",
@@ -2289,12 +2827,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "1440-light",
    "frame": "F13-campaigns--empty-seed",
    "screen": "G12-S20",
-   "bytes": 178739,
-   "sha256": "e076acddc0f58c24f5630e3b0573ab83733576ad55232fe839994fc5dc819170",
+   "bytes": 182390,
+   "sha256": "5aa6e32525ebd23b3a57a093b925514138f4046fa32871c7ff055a8908e9a2d7",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2309,7 +2847,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-dark",
    "frame": "F1-service--selling-with-comma-save",
    "screen": "G08-S18",
@@ -2330,12 +2868,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-dark",
    "frame": "F2-service--typed-not-saved",
    "screen": "G08-S18",
-   "bytes": 135543,
-   "sha256": "b684ef9ba4221d618ebd5917db1af953fd84c692e109b7e559a42211a5c30cbe",
+   "bytes": 134943,
+   "sha256": "d9624f8f4ef5db659f813c1138ff4552e551657af780aa07ace079460812ec1c",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2350,12 +2888,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-dark",
    "frame": "F3-service--save-refused",
    "screen": "G08-S18",
-   "bytes": 149626,
-   "sha256": "12d3d734974fda1f1354356cb177a1ade5959b89941724234f7255a4457b5eee",
+   "bytes": 148974,
+   "sha256": "f57350ec288d1efe626365606ec9943f3877e148bb9eeeaa725530b1f52f5ecd",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2373,12 +2911,35 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
+   "variant": "390-dark",
+   "frame": "F3b-service--save-unanswered",
+   "screen": "G08-S18",
+   "bytes": 163254,
+   "sha256": "22593a6a484e5b0163c59124d7ca319b97dea67a17a3bdc7bfe945e9f071df62",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Airline desk\") -> no answer"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Edit air ticket\" open"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling \"45000\" typed, Save pressed, the database never answers; 21 seconds pass"
+  },
+  {
+   "set": "after",
+   "lib": "e0c5fbb",
    "variant": "390-dark",
    "frame": "F4-cancel--refund-with-comma",
    "screen": "G08-S17",
-   "bytes": 203063,
-   "sha256": "0be412dba1b0ddc5f880aab69037aeedc4f785024e98687331396532bb054147",
+   "bytes": 200300,
+   "sha256": "605cae17f13a35462a2cedddcb54f845698e7b8a556c4d9dcdbb94f4f1c2bab1",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2394,12 +2955,32 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
+   "variant": "390-dark",
+   "frame": "F4b-cancel--typed-not-saved",
+   "screen": "G08-S17",
+   "bytes": 193691,
+   "sha256": "2f8ca6c4f0b35521070ec93bc78d45e94d5579ea033367a23f29729d2c2c1d44",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "\"Cancel this booking?\", a reason and Refund \"20000\" typed, nothing pressed (the penalty left at 0)"
+  },
+  {
+   "set": "after",
+   "lib": "e0c5fbb",
    "variant": "390-dark",
    "frame": "F5-cancel--refused",
    "screen": "G08-S17",
-   "bytes": 205747,
-   "sha256": "a712333d79913b3cb8271ddf0c4b1f040af8ba688549086c787685dc1561c6f6",
+   "bytes": 203417,
+   "sha256": "5001f993601c76463af315945ae4c29d9126a90ca1a05ae54ad64edef87796c5",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2417,12 +2998,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-dark",
    "frame": "F6-add-booking--lead-already-booked",
    "screen": "G08-S20",
-   "bytes": 163347,
-   "sha256": "f58f44be0dd3e448464863018b917010df6d66512c9a339b27a47128634ec058",
+   "bytes": 158688,
+   "sha256": "678dbbf09464ee508711efaed2fe6ea50f2ab696ff45b67c56a9854b64410956",
    "overflows": 1,
    "overflow_sources": [
     "A RenderFlex overflowed by 80 pixels on the right. <- Row lib/features/admin/booking_quick_add.dart:240"
@@ -2436,13 +3017,13 @@
    "errors": [],
    "notes": [
     "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
-    "says: This lead already has booking MF-BKG-991231-0001. Nothing new was saved."
+    "says: This lead already has booking\nMF-BKG-991231-0001.\nNothing new was saved."
    ],
    "what": "Add booking from SAMPLE lead 01, which already has booking MF-BKG-991231-0001; Vehicle and Route typed, Save & New pressed"
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-dark",
    "frame": "F7-document-viewer--pdf",
    "screen": "G09-S5",
@@ -2462,7 +3043,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-dark",
    "frame": "F8-cost-line--remove",
    "screen": "G09-S11",
@@ -2485,7 +3066,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-dark",
    "frame": "F9-lead-panel--dept-saved",
    "screen": "G12-S12",
@@ -2511,7 +3092,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-dark",
    "frame": "F10-lead-panel--dept-refused",
    "screen": "G12-S12",
@@ -2537,7 +3118,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-dark",
    "frame": "F11-lead-panel--deal-value-refused",
    "screen": "G12-S16",
@@ -2563,7 +3144,33 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
+   "variant": "390-dark",
+   "frame": "F11b-lead-panel--deal-value-saved",
+   "screen": "G12-S16",
+   "bytes": 167958,
+   "sha256": "8ef9b2cc6950044febf25491a24f5c3c7acc57c3fc963772dea86a688bd0990b",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:368",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000})"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database accepts"
+  },
+  {
+   "set": "after",
+   "lib": "e0c5fbb",
    "variant": "390-dark",
    "frame": "F12-campaigns--filter-no-match",
    "screen": "G12-S20",
@@ -2586,12 +3193,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-dark",
    "frame": "F13-campaigns--empty-seed",
    "screen": "G12-S20",
-   "bytes": 201898,
-   "sha256": "829ca2097e4ddaf2ce27a54cf9c1158a08c2b86bcfc89f123adbae065a5efa12",
+   "bytes": 221138,
+   "sha256": "916af1aff7a18d3b2cc2befa99c05d7714e1192f5c2c037665f7d875a9690d8f",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2607,7 +3214,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F1-service--selling-with-comma-save",
    "screen": "G08-S18",
@@ -2627,12 +3234,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F2-service--typed-not-saved",
    "screen": "G08-S18",
-   "bytes": 145714,
-   "sha256": "e33c75777de2b5d07e6b576ca9628a7e95ac76e3893962c14c7ad0d3a15cc063",
+   "bytes": 144783,
+   "sha256": "b6cd22bf0ba97df0fb497d5573653e409d8854f4d46893329a71169ddfb84d0a",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2645,12 +3252,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F3-service--save-refused",
    "screen": "G08-S18",
-   "bytes": 155911,
-   "sha256": "cc291a442aa16b79332642122869a014e2842ed3fd6f9b8de45dd814c1abf2c0",
+   "bytes": 154994,
+   "sha256": "89906c701bd2990049ca89ca17f8d7b9ac60de4c08236510ea1c311eaed66463",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2667,12 +3274,34 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
+   "variant": "390-light",
+   "frame": "F3b-service--save-unanswered",
+   "screen": "G08-S18",
+   "bytes": 169193,
+   "sha256": "0f01e553dc73fa4e81df3bcae958d7d2395b195bb20f35f2a0882c50ca934de8",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Airline desk\") -> no answer"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Edit air ticket\" open"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling \"45000\" typed, Save pressed, the database never answers; 21 seconds pass"
+  },
+  {
+   "set": "after",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F4-cancel--refund-with-comma",
    "screen": "G08-S17",
-   "bytes": 210859,
-   "sha256": "67c13204602d4766eda19359ea9169aa29a0df0ec84a18651a59e150066d30bc",
+   "bytes": 210894,
+   "sha256": "0113275f4f9d506cf0611d6504ffbd696bed3bc3a0ef6f71d91f6d139966c06b",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2687,12 +3316,30 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
+   "variant": "390-light",
+   "frame": "F4b-cancel--typed-not-saved",
+   "screen": "G08-S17",
+   "bytes": 202251,
+   "sha256": "bf5b5dc8365e4cc93dd9f10da6938b5c0ee9324ff5976f7af7c86c577fb09d6f",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "\"Cancel this booking?\", a reason and Refund \"20000\" typed, nothing pressed (the penalty left at 0)"
+  },
+  {
+   "set": "after",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F5-cancel--refused",
    "screen": "G08-S17",
-   "bytes": 214881,
-   "sha256": "5e3077ca59a82ae8f9120cb55d825ca594fc049502a515722f4a9e6ab6407b98",
+   "bytes": 209967,
+   "sha256": "7d285009e3934541f6f99b29268a217a2579ade59782bff40436b594636c0a00",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2709,12 +3356,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F6-add-booking--lead-already-booked",
    "screen": "G08-S20",
-   "bytes": 158935,
-   "sha256": "74f53f90ab4c79d60a32b84f6d6e3a2bbc73883e49e557e1e7844b062db5ea1d",
+   "bytes": 157406,
+   "sha256": "e9f93f968286ec4d510b76870781b1f7868f878a3d8d27572379fc9db4497dbf",
    "overflows": 1,
    "overflow_sources": [
     "A RenderFlex overflowed by 80 pixels on the right. <- Row lib/features/admin/booking_quick_add.dart:240"
@@ -2727,13 +3374,13 @@
    "clock_text": [],
    "errors": [],
    "notes": [
-    "says: This lead already has booking MF-BKG-991231-0001. Nothing new was saved."
+    "says: This lead already has booking\nMF-BKG-991231-0001.\nNothing new was saved."
    ],
    "what": "Add booking from SAMPLE lead 01, which already has booking MF-BKG-991231-0001; Vehicle and Route typed, Save & New pressed"
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F7-document-viewer--pdf",
    "screen": "G09-S5",
@@ -2751,7 +3398,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F8-cost-line--remove",
    "screen": "G09-S11",
@@ -2773,7 +3420,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F9-lead-panel--dept-saved",
    "screen": "G12-S12",
@@ -2798,7 +3445,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F10-lead-panel--dept-refused",
    "screen": "G12-S12",
@@ -2823,7 +3470,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F11-lead-panel--deal-value-refused",
    "screen": "G12-S16",
@@ -2848,7 +3495,32 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
+   "variant": "390-light",
+   "frame": "F11b-lead-panel--deal-value-saved",
+   "screen": "G12-S16",
+   "bytes": 152192,
+   "sha256": "b5fb434398f986bed9071bdbab79ca0f9e9d6952541ea0cf9c4ce495a52b16cc",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:368",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000})"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database accepts"
+  },
+  {
+   "set": "after",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F12-campaigns--filter-no-match",
    "screen": "G12-S20",
@@ -2869,12 +3541,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light",
    "frame": "F13-campaigns--empty-seed",
    "screen": "G12-S20",
-   "bytes": 203444,
-   "sha256": "321a2a6e4770606a72bbebe7d104f4a8e3723f96ef7641f81c3ce4dfebdfb72b",
+   "bytes": 227713,
+   "sha256": "b3f6796287bf10d19655682b255bb1864ea010999e595dd082b39dbe776b39dd",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2889,7 +3561,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light-reduced-motion",
    "frame": "F1-service--selling-with-comma-save",
    "screen": "G08-S18",
@@ -2909,12 +3581,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light-reduced-motion",
    "frame": "F2-service--typed-not-saved",
    "screen": "G08-S18",
-   "bytes": 145714,
-   "sha256": "e33c75777de2b5d07e6b576ca9628a7e95ac76e3893962c14c7ad0d3a15cc063",
+   "bytes": 144783,
+   "sha256": "b6cd22bf0ba97df0fb497d5573653e409d8854f4d46893329a71169ddfb84d0a",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2927,12 +3599,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light-reduced-motion",
    "frame": "F3-service--save-refused",
    "screen": "G08-S18",
-   "bytes": 155911,
-   "sha256": "cc291a442aa16b79332642122869a014e2842ed3fd6f9b8de45dd814c1abf2c0",
+   "bytes": 154994,
+   "sha256": "89906c701bd2990049ca89ca17f8d7b9ac60de4c08236510ea1c311eaed66463",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2949,12 +3621,34 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
+   "variant": "390-light-reduced-motion",
+   "frame": "F3b-service--save-unanswered",
+   "screen": "G08-S18",
+   "bytes": 169193,
+   "sha256": "0f01e553dc73fa4e81df3bcae958d7d2395b195bb20f35f2a0882c50ca934de8",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Airline desk\") -> no answer"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Edit air ticket\" open"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling \"45000\" typed, Save pressed, the database never answers; 21 seconds pass"
+  },
+  {
+   "set": "after",
+   "lib": "e0c5fbb",
    "variant": "390-light-reduced-motion",
    "frame": "F4-cancel--refund-with-comma",
    "screen": "G08-S17",
-   "bytes": 210859,
-   "sha256": "67c13204602d4766eda19359ea9169aa29a0df0ec84a18651a59e150066d30bc",
+   "bytes": 210894,
+   "sha256": "0113275f4f9d506cf0611d6504ffbd696bed3bc3a0ef6f71d91f6d139966c06b",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2969,12 +3663,30 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
+   "variant": "390-light-reduced-motion",
+   "frame": "F4b-cancel--typed-not-saved",
+   "screen": "G08-S17",
+   "bytes": 202251,
+   "sha256": "bf5b5dc8365e4cc93dd9f10da6938b5c0ee9324ff5976f7af7c86c577fb09d6f",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "\"Cancel this booking?\", a reason and Refund \"20000\" typed, nothing pressed (the penalty left at 0)"
+  },
+  {
+   "set": "after",
+   "lib": "e0c5fbb",
    "variant": "390-light-reduced-motion",
    "frame": "F5-cancel--refused",
    "screen": "G08-S17",
-   "bytes": 214881,
-   "sha256": "5e3077ca59a82ae8f9120cb55d825ca594fc049502a515722f4a9e6ab6407b98",
+   "bytes": 209967,
+   "sha256": "7d285009e3934541f6f99b29268a217a2579ade59782bff40436b594636c0a00",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
@@ -2991,12 +3703,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light-reduced-motion",
    "frame": "F6-add-booking--lead-already-booked",
    "screen": "G08-S20",
-   "bytes": 158935,
-   "sha256": "74f53f90ab4c79d60a32b84f6d6e3a2bbc73883e49e557e1e7844b062db5ea1d",
+   "bytes": 157406,
+   "sha256": "e9f93f968286ec4d510b76870781b1f7868f878a3d8d27572379fc9db4497dbf",
    "overflows": 1,
    "overflow_sources": [
     "A RenderFlex overflowed by 80 pixels on the right. <- Row lib/features/admin/booking_quick_add.dart:240"
@@ -3009,13 +3721,13 @@
    "clock_text": [],
    "errors": [],
    "notes": [
-    "says: This lead already has booking MF-BKG-991231-0001. Nothing new was saved."
+    "says: This lead already has booking\nMF-BKG-991231-0001.\nNothing new was saved."
    ],
    "what": "Add booking from SAMPLE lead 01, which already has booking MF-BKG-991231-0001; Vehicle and Route typed, Save & New pressed"
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light-reduced-motion",
    "frame": "F7-document-viewer--pdf",
    "screen": "G09-S5",
@@ -3033,7 +3745,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light-reduced-motion",
    "frame": "F8-cost-line--remove",
    "screen": "G09-S11",
@@ -3055,7 +3767,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light-reduced-motion",
    "frame": "F9-lead-panel--dept-saved",
    "screen": "G12-S12",
@@ -3080,7 +3792,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light-reduced-motion",
    "frame": "F10-lead-panel--dept-refused",
    "screen": "G12-S12",
@@ -3105,7 +3817,7 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light-reduced-motion",
    "frame": "F11-lead-panel--deal-value-refused",
    "screen": "G12-S16",
@@ -3130,7 +3842,32 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
+   "variant": "390-light-reduced-motion",
+   "frame": "F11b-lead-panel--deal-value-saved",
+   "screen": "G12-S16",
+   "bytes": 152192,
+   "sha256": "b5fb434398f986bed9071bdbab79ca0f9e9d6952541ea0cf9c4ce495a52b16cc",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:368",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000})"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database accepts"
+  },
+  {
+   "set": "after",
+   "lib": "e0c5fbb",
    "variant": "390-light-reduced-motion",
    "frame": "F12-campaigns--filter-no-match",
    "screen": "G12-S20",
@@ -3151,12 +3888,12 @@
   },
   {
    "set": "after",
-   "lib": "7396d5c",
+   "lib": "e0c5fbb",
    "variant": "390-light-reduced-motion",
    "frame": "F13-campaigns--empty-seed",
    "screen": "G12-S20",
-   "bytes": 203444,
-   "sha256": "321a2a6e4770606a72bbebe7d104f4a8e3723f96ef7641f81c3ce4dfebdfb72b",
+   "bytes": 227713,
+   "sha256": "b3f6796287bf10d19655682b255bb1864ea010999e595dd082b39dbe776b39dd",
    "overflows": 0,
    "overflow_sources": [],
    "unreached": [],
