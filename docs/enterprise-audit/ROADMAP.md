@@ -87,7 +87,7 @@ Make phones on slow data see the page sooner, and prove nothing broke.
 | Deployed | Phone layout repairs: booking form wider than the screen, form text that makes iPhones zoom. | Live since 4 December (C6 in design round 2). One list still makes iPhones zoom: the visa forms’ duration list stays 15 px, because at 16 px its labels lost the price’s last digit. | M-078, M-079 |
 | Deployed | Footer text touching the edge of the phone screen: the new footer keeps at least 16 px clear of both edges (release 2). |  | M-085 |
 | Not started | A 20-minute release checklist built from the 62 scripted checks. |  | M-108 |
-| In progress | Speed measured again on the same pages with the same settings, before and after: done on the live site after the releases of 3 December; to repeat now that design round 2 is live. |  |  |
+| Completed | Speed measured again on the same pages with the same settings, before and after: on the live site after the releases of 3 December and again after design round 2 on 4 December. |  |  |
 
 ### Day 7 — Review and release (In progress)
 

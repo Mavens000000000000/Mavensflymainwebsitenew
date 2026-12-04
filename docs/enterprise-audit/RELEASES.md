@@ -187,10 +187,15 @@ the third, and the hint of the second):
 
 Known and accepted in release 4 (shown to the owner on the release page before the go-live):
 
-- In the lab, the first text appears 0.09 to 0.21 seconds later on every page measured, because the
-  shared stylesheet grows from about 12 KB to 25 KB as sent. `/book/umrah-vip-7` measured +0.208 s
-  in the gate's set (8 ms over the 0.2 s limit) and +0.145 s in a repeat set. The main picture came
-  sooner on 13 of the 14 pages measured and 0.08 s later on `/package/umrah-economy-15`.
+- In the lab before release, the first text appeared 0.09 to 0.21 seconds later on every page
+  measured, because the shared stylesheet grows from about 12 KB to 25 KB as sent.
+  `/book/umrah-vip-7` measured +0.208 s in the gate's set (8 ms over the 0.2 s limit) and +0.145 s in
+  a repeat set. The main picture came sooner on 13 of the 14 pages measured and 0.08 s later on
+  `/package/umrah-economy-15`. Measured on the live site after the release (64 runs, 12:44 to 12:58
+  UTC, `evidence/LIGHTHOUSE-after-release4.md`): against 3 December the first text came 0.07 to
+  0.30 s later (0.18 s in the middle of the 16 pages; 1.2 to 1.4 s, within the 1.8 s target), the
+  main picture sooner on 15 of 16 pages and 0.11 s later on `/package/umrah-economy-15`, and 12 of
+  the 16 pages now show it within 2.5 s (9 after 3 December).
 - On `/book/umrah-economy-15` and `/book/umrah-vip-7`, switching the Package list to Executive Umrah
   downloads the Kaaba photograph a second time (about 218 KB, once per visit).
 - The visa forms' duration list (`#avTier`) keeps 15 px text, because at 16 px its labels lost the
