@@ -1,0 +1,1999 @@
+{
+ "batch": "S1",
+ "harness": "tool/shots/s1/s1_frames_test.dart",
+ "flutter": "3.50.1 / Dart 3.14.0",
+ "before_commit": "886afab",
+ "after_commit": "45c0c8f",
+ "taken": "2026-12-04",
+ "rule": "B01-17: only the pictures shown to the owner are committed; every picture taken is listed here with its sha256",
+ "shown_to_owner": [
+  {
+   "file": "390-light/F1b-quotations-list--end--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "caption": "Quotations list scrolled to the end: before, the table stops under an overflow band; after, every row to SAMPLE Customer 40 is reachable and the header stays",
+   "sha256": "93c2b49ec456ce0b62f014c712ace516c22284492736f46d6a6a6389d174c3f5"
+  },
+  {
+   "file": "390-light/F1b-quotations-list--end--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "caption": "Quotations list scrolled to the end: before, the table stops under an overflow band; after, every row to SAMPLE Customer 40 is reachable and the header stays",
+   "sha256": "8ce1f69abaf7b6e2221fe78af3605ad26b5e88f3d8030be7178ee6e81482e637"
+  },
+  {
+   "file": "1440-light/F1b-quotations-list--end--before.png",
+   "set": "before",
+   "variant": "1440-light",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "caption": "The same at computer width",
+   "sha256": "591a013d9b2926e17c565e08bda5d4bb91d99d48bd7cadaaefe7a0de9bf26cb6"
+  },
+  {
+   "file": "1440-light/F1b-quotations-list--end--after.png",
+   "set": "after",
+   "variant": "1440-light",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "caption": "The same at computer width",
+   "sha256": "e67191080a97c616c52d2311b05f7f9f170e520f042a7a285a44380d586353b3"
+  },
+  {
+   "file": "390-light/F2b-confirmed-bookings--end--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "caption": "Confirmed bookings scrolled to the end: before, cut off; after, the last booking is reachable",
+   "sha256": "0bfe12091b004fa530792645ef4e5e3e220f20504383b853af174d9b6a23ad94"
+  },
+  {
+   "file": "390-light/F2b-confirmed-bookings--end--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "caption": "Confirmed bookings scrolled to the end: before, cut off; after, the last booking is reachable",
+   "sha256": "1bc88e875ba8a877fdb321e0d6dc551e17db34784cc37007715dd6a2dfaf44af"
+  },
+  {
+   "file": "390-light/F3-builder-leave--esc-after-edit--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "caption": "A saved quotation is edited and Esc is pressed: before, the edit is gone and the list shows; after, \"Leave without saving?\"",
+   "sha256": "134be9fe21cf6f3f5a6df81d939482b4a579fbd786c714b0c0c93c44693b5b06"
+  },
+  {
+   "file": "390-light/F3-builder-leave--esc-after-edit--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "caption": "A saved quotation is edited and Esc is pressed: before, the edit is gone and the list shows; after, \"Leave without saving?\"",
+   "sha256": "425005bb992cd4734378d81f0bf3fb015651df933ca7e6a9b7d65120fe07f942"
+  },
+  {
+   "file": "390-light/F4b-restore-banner--list-after-close--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "caption": "With an unfinished draft for SAMPLE Draft A, a new quotation is started and closed: before, the draft was silently replaced by SAMPLE New Customer; after, SAMPLE Draft A is still there",
+   "sha256": "af70f570bf8fa2c36ca68fbcadc2da14fd83de4d5f644f6b55f550f6ce927673"
+  },
+  {
+   "file": "390-light/F4b-restore-banner--list-after-close--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "caption": "With an unfinished draft for SAMPLE Draft A, a new quotation is started and closed: before, the draft was silently replaced by SAMPLE New Customer; after, SAMPLE Draft A is still there",
+   "sha256": "acdcbc4d2185f3d8412358f71ab7278a2017ffc0072669a6db289ee3b9ddc106"
+  },
+  {
+   "file": "390-light/F5-duplicate--with-stored-draft--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "caption": "Duplicate with an unfinished draft waiting: before, no warning; after, the choice is offered and autosave waits",
+   "sha256": "3d5230118f34875d7d9932170388a86d8a0f3509ece516c5bf52f1a70b03d052"
+  },
+  {
+   "file": "390-light/F5-duplicate--with-stored-draft--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "caption": "Duplicate with an unfinished draft waiting: before, no warning; after, the choice is offered and autosave waits",
+   "sha256": "cb75345817c5011149f83f0932d495ce86bb2cb13251f55ff7973ca7a09c282d"
+  },
+  {
+   "file": "390-light/F6a-save-result--step2-upsert-failed--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "caption": "Ctrl+S on step 2 and the number was issued but the save did not land: before, nothing shows on this step; after, the reason and \"Retry save with the SAME number\" at the top",
+   "sha256": "45d78e596b26ad544343f46108ccd63c6f4d11063d77bdb5529694f5a7af3cf9"
+  },
+  {
+   "file": "390-light/F6a-save-result--step2-upsert-failed--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "caption": "Ctrl+S on step 2 and the number was issued but the save did not land: before, nothing shows on this step; after, the reason and \"Retry save with the SAME number\" at the top",
+   "sha256": "e81f187ec30645c24fe2a9adcca1090ed4164094ae81cb84f2d68ed45ccadde5"
+  },
+  {
+   "file": "390-light/F6b-save-result--last-step-saved--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "caption": "Saved on the last step: before, the result is below the fold; after, it is at the top with a short toast",
+   "sha256": "b7e5c86e7ee834134628b05aaa9d5d08f98bb4e08130991c3f9a4bf6be535def"
+  },
+  {
+   "file": "390-light/F6b-save-result--last-step-saved--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "caption": "Saved on the last step: before, the result is below the fold; after, it is at the top with a short toast",
+   "sha256": "5c699a22d3419914ebc51df63ce95b3bbed2c77568fd439843d62a247ce39f3e"
+  },
+  {
+   "file": "390-light/F7a-vouchers--after-tab-switch-end--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "caption": "A voucher is issued, the tab is switched away and back: before, the issued list is gone; after, it is still listed",
+   "sha256": "0320f0e13ad64dfbf4062585c34beea0438205d8686aba00339b41a5d5af0e55"
+  },
+  {
+   "file": "390-light/F7a-vouchers--after-tab-switch-end--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "caption": "A voucher is issued, the tab is switched away and back: before, the issued list is gone; after, it is still listed",
+   "sha256": "79282c2dbeb44a43f2d569131364b51d5dbd161ded8a177f235bca68df701708"
+  }
+ ],
+ "every_picture": [
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 326864,
+   "sha256": "8ec3dd83612b69ee5d8fe4714670e3bb0b30aa97e332bd49ce88d09979578b5d",
+   "overflows": 1,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Quotations, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 326864,
+   "sha256": "8ec3dd83612b69ee5d8fe4714670e3bb0b30aa97e332bd49ce88d09979578b5d",
+   "overflows": 1,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "again after the face redraw: "
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 345651,
+   "sha256": "61ad88f3c6024d7de89715ceccc7713dbc437ad2cbe8c1629756e632d7c852a9",
+   "overflows": 2,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Bookings & vouchers, confirmed bookings, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 345651,
+   "sha256": "61ad88f3c6024d7de89715ceccc7713dbc437ad2cbe8c1629756e632d7c852a9",
+   "overflows": 2,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 337753,
+   "sha256": "0812c7ad58ec52dedcc49c20c7fd78b3b6f9a843a0d9b06f58dc6a6183cf8a64",
+   "overflows": 1,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 116367,
+   "sha256": "b0960f440d021ebb40ec3ab3bf06b52810ee130ada3a929d5d388ca5f309302a",
+   "overflows": 1,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 307504,
+   "sha256": "8946cf2df9703a2b611634b0f7b87a67dd2cfa6a87998c03d32bece98e609d37",
+   "overflows": 1,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 108052,
+   "sha256": "99f40e73da0b2577d9a80fea446d14d46c86b838cc50ac9d02108f6bd89b7325",
+   "overflows": 1,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 58259,
+   "sha256": "e4c60a5d1b37fb31ccc31724fffda197b2d0f11b0150bbe0925fefa0d6d7379f",
+   "overflows": 2,
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 95825,
+   "sha256": "bc6faafdcaf44cc3cae133ca99ccd0ba2f4682dfc4d3aacf4c808f7ca1cb15eb",
+   "overflows": 2,
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 275625,
+   "sha256": "79ff3bd8dd9abe9b65679244129467e472f48feb62b63c345da924d4fe2b73f0",
+   "overflows": 3,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 3623 (viewport 333..551)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 345651,
+   "sha256": "61ad88f3c6024d7de89715ceccc7713dbc437ad2cbe8c1629756e632d7c852a9",
+   "overflows": 3,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 329918,
+   "sha256": "591a013d9b2926e17c565e08bda5d4bb91d99d48bd7cadaaefe7a0de9bf26cb6",
+   "overflows": 1,
+   "errors": [],
+   "notes": [],
+   "what": "Quotations, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 329918,
+   "sha256": "591a013d9b2926e17c565e08bda5d4bb91d99d48bd7cadaaefe7a0de9bf26cb6",
+   "overflows": 1,
+   "errors": [],
+   "notes": [
+    "again after the face redraw: "
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 345089,
+   "sha256": "96a11111c0a38a7287857f32fd9b5dc62c025b1b87cb379369aaafe51646fc37",
+   "overflows": 2,
+   "errors": [],
+   "notes": [],
+   "what": "Bookings & vouchers, confirmed bookings, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 345089,
+   "sha256": "96a11111c0a38a7287857f32fd9b5dc62c025b1b87cb379369aaafe51646fc37",
+   "overflows": 2,
+   "errors": [],
+   "notes": [
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 336059,
+   "sha256": "c0733476f120e376ac0190e9abd7e5c21a5057396f7abd725eb346edabe951f2",
+   "overflows": 1,
+   "errors": [],
+   "notes": [],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 119215,
+   "sha256": "9fee62f3784a119cd71a249307bf34b91fcb8e527bf12b58e3f8bf26d5b55e8c",
+   "overflows": 1,
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 309104,
+   "sha256": "c705783a41e72af4313616ae47c51e497119e8887f591c9dac166d148ad18b40",
+   "overflows": 1,
+   "errors": [],
+   "notes": [],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 109378,
+   "sha256": "1f942a4fd52dc39fb13f7d4ccbb688386f799863816fedaa2c61c07f8c3a275d",
+   "overflows": 1,
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 59835,
+   "sha256": "7008babe20d8869327b0786d007f9cb4fcf9a2ff007ffe939f55ed9180153a3a",
+   "overflows": 2,
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 100557,
+   "sha256": "2a17970a7dd27ec67438dabd92d1c464eab4eb508ec2f3d84c6c176cad1b5ad2",
+   "overflows": 2,
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 280284,
+   "sha256": "2850081c6b70a68024f4bcd7a483273775275345153b78dc749fb6b4f8e9f006",
+   "overflows": 3,
+   "errors": [],
+   "notes": [
+    "0 -> 3623 (viewport 333..551)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 345089,
+   "sha256": "96a11111c0a38a7287857f32fd9b5dc62c025b1b87cb379369aaafe51646fc37",
+   "overflows": 3,
+   "errors": [],
+   "notes": [],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 191398,
+   "sha256": "fb917c421be693f2d69d9991d7130580242ff03703bb87760722d5c2a78c4812",
+   "overflows": 1,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Quotations, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 191398,
+   "sha256": "fb917c421be693f2d69d9991d7130580242ff03703bb87760722d5c2a78c4812",
+   "overflows": 1,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "again after the face redraw: "
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 232086,
+   "sha256": "1d7f0c922d5253cecef7371c62188b01c612e0f2423a8963bef4a04ad0fb4f16",
+   "overflows": 2,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Bookings & vouchers, confirmed bookings, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 232086,
+   "sha256": "1d7f0c922d5253cecef7371c62188b01c612e0f2423a8963bef4a04ad0fb4f16",
+   "overflows": 2,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 185082,
+   "sha256": "d0fef3a750afa9ffd034f174fd94584d78401c434dc3674c2aa2c93a1d78c132",
+   "overflows": 1,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 122352,
+   "sha256": "4ca23d17f8c61141d50c9ea9acefdc3698bfefee22f46a47365319e91c95e788",
+   "overflows": 9,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 184759,
+   "sha256": "f2faaffdeff32efcc47ac311fd6a9c11e1ceb1d6370340453e42a8d7a0025e9a",
+   "overflows": 9,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 183368,
+   "sha256": "4ebebbd1acfe23e0a6bed143017171fa20fbef986f773da3940467b2b8d7e5c4",
+   "overflows": 1,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 90939,
+   "sha256": "dc7daa25c1c72190926b0633029c8311e645c718117c97ee61becf9960877e45",
+   "overflows": 2,
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 138770,
+   "sha256": "fbe716590e8887679200dbcb867ffbe7da4ea335608376c2e913ff9fbe3bf91e",
+   "overflows": 3,
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 208843,
+   "sha256": "aa745aaee51ce2f74d1f2395c5dee6600c0879e0bfe871e7dc556115e69e2d96",
+   "overflows": 4,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 164 (viewport 221..828)",
+    "0 -> 5160 (viewport 193..411)",
+    "5160 -> 5740 (viewport 193..411)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 232086,
+   "sha256": "1d7f0c922d5253cecef7371c62188b01c612e0f2423a8963bef4a04ad0fb4f16",
+   "overflows": 4,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 195371,
+   "sha256": "93c2b49ec456ce0b62f014c712ace516c22284492736f46d6a6a6389d174c3f5",
+   "overflows": 1,
+   "errors": [],
+   "notes": [],
+   "what": "Quotations, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 195371,
+   "sha256": "93c2b49ec456ce0b62f014c712ace516c22284492736f46d6a6a6389d174c3f5",
+   "overflows": 1,
+   "errors": [],
+   "notes": [
+    "again after the face redraw: "
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 236724,
+   "sha256": "0bfe12091b004fa530792645ef4e5e3e220f20504383b853af174d9b6a23ad94",
+   "overflows": 2,
+   "errors": [],
+   "notes": [],
+   "what": "Bookings & vouchers, confirmed bookings, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 236724,
+   "sha256": "0bfe12091b004fa530792645ef4e5e3e220f20504383b853af174d9b6a23ad94",
+   "overflows": 2,
+   "errors": [],
+   "notes": [
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 189363,
+   "sha256": "134be9fe21cf6f3f5a6df81d939482b4a579fbd786c714b0c0c93c44693b5b06",
+   "overflows": 1,
+   "errors": [],
+   "notes": [],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 128610,
+   "sha256": "5366e7459e39f22111abf2e16ec51fe5b2b6bfe46b254c45de4799e0f387a358",
+   "overflows": 9,
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 184151,
+   "sha256": "af70f570bf8fa2c36ca68fbcadc2da14fd83de4d5f644f6b55f550f6ce927673",
+   "overflows": 9,
+   "errors": [],
+   "notes": [],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 184774,
+   "sha256": "3d5230118f34875d7d9932170388a86d8a0f3509ece516c5bf52f1a70b03d052",
+   "overflows": 1,
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 94961,
+   "sha256": "45d78e596b26ad544343f46108ccd63c6f4d11063d77bdb5529694f5a7af3cf9",
+   "overflows": 2,
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 149568,
+   "sha256": "b7e5c86e7ee834134628b05aaa9d5d08f98bb4e08130991c3f9a4bf6be535def",
+   "overflows": 3,
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 214480,
+   "sha256": "0320f0e13ad64dfbf4062585c34beea0438205d8686aba00339b41a5d5af0e55",
+   "overflows": 4,
+   "errors": [],
+   "notes": [
+    "0 -> 164 (viewport 221..828)",
+    "0 -> 5160 (viewport 193..411)",
+    "5160 -> 5718 (viewport 193..411)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 236724,
+   "sha256": "0bfe12091b004fa530792645ef4e5e3e220f20504383b853af174d9b6a23ad94",
+   "overflows": 4,
+   "errors": [],
+   "notes": [],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 195371,
+   "sha256": "93c2b49ec456ce0b62f014c712ace516c22284492736f46d6a6a6389d174c3f5",
+   "overflows": 1,
+   "errors": [],
+   "notes": [],
+   "what": "Quotations, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 195371,
+   "sha256": "93c2b49ec456ce0b62f014c712ace516c22284492736f46d6a6a6389d174c3f5",
+   "overflows": 1,
+   "errors": [],
+   "notes": [
+    "again after the face redraw: "
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 236724,
+   "sha256": "0bfe12091b004fa530792645ef4e5e3e220f20504383b853af174d9b6a23ad94",
+   "overflows": 2,
+   "errors": [],
+   "notes": [],
+   "what": "Bookings & vouchers, confirmed bookings, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 236724,
+   "sha256": "0bfe12091b004fa530792645ef4e5e3e220f20504383b853af174d9b6a23ad94",
+   "overflows": 2,
+   "errors": [],
+   "notes": [
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 189363,
+   "sha256": "134be9fe21cf6f3f5a6df81d939482b4a579fbd786c714b0c0c93c44693b5b06",
+   "overflows": 1,
+   "errors": [],
+   "notes": [],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 128610,
+   "sha256": "5366e7459e39f22111abf2e16ec51fe5b2b6bfe46b254c45de4799e0f387a358",
+   "overflows": 9,
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 184151,
+   "sha256": "af70f570bf8fa2c36ca68fbcadc2da14fd83de4d5f644f6b55f550f6ce927673",
+   "overflows": 9,
+   "errors": [],
+   "notes": [],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 184774,
+   "sha256": "3d5230118f34875d7d9932170388a86d8a0f3509ece516c5bf52f1a70b03d052",
+   "overflows": 1,
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 94882,
+   "sha256": "3394f1bb67716aaee79499c5df34ca679b9e879321b4c2c0f34b960cfb599012",
+   "overflows": 2,
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 149362,
+   "sha256": "21753636c1260dc0aa1164bde3a11b38ef292f7ebaaaacf5629a0fc4f251daae",
+   "overflows": 3,
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 214480,
+   "sha256": "0320f0e13ad64dfbf4062585c34beea0438205d8686aba00339b41a5d5af0e55",
+   "overflows": 4,
+   "errors": [],
+   "notes": [
+    "0 -> 164 (viewport 221..828)",
+    "0 -> 5160 (viewport 193..411)",
+    "5160 -> 5718 (viewport 193..411)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 236724,
+   "sha256": "0bfe12091b004fa530792645ef4e5e3e220f20504383b853af174d9b6a23ad94",
+   "overflows": 4,
+   "errors": [],
+   "notes": [],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-dark",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 324145,
+   "sha256": "6a9c706619c31adef31a18ce70d40746f0e5a2178c86c5f3cb5b2ac8eae56ea8",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Quotations, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-dark",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 352092,
+   "sha256": "4d7dbc1fa18e4365c678b8e29c2fe7581098e2a21663695eb84a9c5c6ffada64",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 1406 (viewport 183..900)",
+    "again after the face redraw: 1406 -> 1509"
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-dark",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 340622,
+   "sha256": "1a631b15daa88d69e1fd112b1f6f8333b7292ffd0c612b9c5dabff832e5bdca3",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Bookings & vouchers, confirmed bookings, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-dark",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 352240,
+   "sha256": "389b0c790dfe38173682b35dd4bac91163d5378308f79c6793e8b9bd808be1d2",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 1094 (viewport 205..900)",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-dark",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 110344,
+   "sha256": "82cc75b0fc573f47431f431df0832f9433cf7309684c7211e2f963f41f3cf583",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-dark",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 114400,
+   "sha256": "2e35867a3abf29f8762b249ac2d8bbcd3ace096b28e46c14c55333f4f3263370",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-dark",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 304941,
+   "sha256": "66386c61e4606c87ac4b0b07b46b10e46567144cb114cc455bfbf2e79a778e5a",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-dark",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 115120,
+   "sha256": "446e0b4afb0c9273afe7fe28f20725415eb7943966bfea92e315b8dbf4a227df",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-dark",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 76374,
+   "sha256": "52c86491bd31f312caef8839b22f631575628eae7363d7044897bdc4def87017",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-dark",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 101199,
+   "sha256": "17ae479354ceba37b7b542cd08cb77580a3a4ff7d3e20a6c2bb6e0e70076e8f9",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-dark",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 280590,
+   "sha256": "c32e0a101aa52938c9a227555dd0f1c458099c212ca21d8966da6426f89f7338",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 228 (viewport 221..884)",
+    "0 -> 3623 (viewport 105..323)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-dark",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 342298,
+   "sha256": "8a75ecd7ce581d62047a9af08ee9bfadc6af6e06e268e92042a730ec31b360c1",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-light",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 327698,
+   "sha256": "94560321d302fe302cd9beab37b9825f444435f151421869bfa0acb229fe3ace",
+   "overflows": 0,
+   "errors": [],
+   "notes": [],
+   "what": "Quotations, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-light",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 355269,
+   "sha256": "e67191080a97c616c52d2311b05f7f9f170e520f042a7a285a44380d586353b3",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "0 -> 1406 (viewport 183..900)",
+    "again after the face redraw: 1406 -> 1509"
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-light",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 341987,
+   "sha256": "fadabf1f1b5a56e7b77f396faf5c654e67eaa964b8b71fd7635a44f9b0b1554d",
+   "overflows": 0,
+   "errors": [],
+   "notes": [],
+   "what": "Bookings & vouchers, confirmed bookings, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-light",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 349728,
+   "sha256": "a6eec166f54d1939877ea39c5a6758761c2f36d243fcfc55f107ff5e24047a38",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "0 -> 1094 (viewport 205..900)",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-light",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 115147,
+   "sha256": "26d35bbb8b974115a53d557fbc2311cae84c90c573e310c61aaca3a8c0d1e034",
+   "overflows": 0,
+   "errors": [],
+   "notes": [],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-light",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 118691,
+   "sha256": "9087980de8fdf7f93322b153fab5872682cbfc95becf88860509edcd355805ed",
+   "overflows": 0,
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-light",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 307043,
+   "sha256": "0854a875918c9e2d9f653c3674d63f222e65035504c1b55baaa7fb43bacaf567",
+   "overflows": 0,
+   "errors": [],
+   "notes": [],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-light",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 118864,
+   "sha256": "fede20d6e7f1b727b87399fad7dc033643a78c85497313b3488e35f5a7f9d784",
+   "overflows": 0,
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-light",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 78500,
+   "sha256": "9e03d2a68f03c89c20d29d7fc9792cf8cac8b4ac8e2b15fa178cd90efaa977fa",
+   "overflows": 0,
+   "errors": [],
+   "notes": [],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-light",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 104089,
+   "sha256": "6806c6b29ddf89f5087a0336bfece65e7dc0873fb55588ff4265267ee584e6ad",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-light",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 284233,
+   "sha256": "428fa5ab7454ec978686b08ec836a17686e43bfd8071dd144f468699d8b080f6",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "0 -> 228 (viewport 221..884)",
+    "0 -> 3623 (viewport 105..323)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "1440-light",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 343569,
+   "sha256": "82beaad3cd07ed3b4f21c6528222a33afc4e49ec88d70c19f418960379f6d98f",
+   "overflows": 0,
+   "errors": [],
+   "notes": [],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-dark",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 189084,
+   "sha256": "1c3cd8f55fdfb95a05cc890c763228f82879054cabb5f4d6519591b6f3e52743",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Quotations, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-dark",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 205232,
+   "sha256": "54464c8349d01272d80ab6b571c64b9bcb025d4d5c75703c0b7cd86b006182e3",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 1805 (viewport 281..844)",
+    "again after the face redraw: 1805 -> 1908"
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-dark",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 228997,
+   "sha256": "c97d08c2708dca3764e7cc23b0152b95c0b3b698764830a331d23487bd7d7555",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Bookings & vouchers, confirmed bookings, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-dark",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 234311,
+   "sha256": "6a1b1add4f35939a06797658b93bff9bc5551f2ccca29b373775b77731f329ed",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 1268 (viewport 205..844)",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-dark",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 142855,
+   "sha256": "13119f75749f6738c124694b41f838802c180348e573ae6401afb4ea4f703e51",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-dark",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 166271,
+   "sha256": "4158b652f59ed993291bd721cbac38539002532af099916baef714b57b83d87b",
+   "overflows": 8,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-dark",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 179985,
+   "sha256": "60ca04d0d92469291b4f866f3157029b54702fdca3ac217c59c06b6c8ee81907",
+   "overflows": 8,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-dark",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 154429,
+   "sha256": "34c47e17cfd7b9627b0c8b5da1092128a4df7f50c5461b0fc6996711b1d85274",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-dark",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 137625,
+   "sha256": "e75c8dd524ee45e5eaacc1455b29bccbd1a98e136ca0bed002a2f5c4c950bb02",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-dark",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 160271,
+   "sha256": "5723125c4625ca85ab7066b413d749f65887c627756545757505d26ba4e58f79",
+   "overflows": 1,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-dark",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 210496,
+   "sha256": "d5051df7c9d9f3d02aad2dd076e8c42d70c9a5af2977c6c325cffd2be7f0ea9d",
+   "overflows": 2,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 632 (viewport 221..828)",
+    "0 -> 5160 (viewport -275..-57)",
+    "5160 -> 5740 (viewport -275..-57)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-dark",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 233065,
+   "sha256": "2274f2d820065f2d3520f0af9185f6c091b17a0ac8c9b8bbc0d1f21ad210db99",
+   "overflows": 2,
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 193582,
+   "sha256": "9d32547568d0113aa310954dce976f3eb9033428800581b6d368042c31ca61b7",
+   "overflows": 0,
+   "errors": [],
+   "notes": [],
+   "what": "Quotations, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 205696,
+   "sha256": "8ce1f69abaf7b6e2221fe78af3605ad26b5e88f3d8030be7178ee6e81482e637",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "0 -> 1805 (viewport 281..844)",
+    "again after the face redraw: 1805 -> 1908"
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 234311,
+   "sha256": "a61951c79621d838b8e7db82c51211d3587e6f94740b3bd33f168ae585c11c31",
+   "overflows": 0,
+   "errors": [],
+   "notes": [],
+   "what": "Bookings & vouchers, confirmed bookings, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 238028,
+   "sha256": "1bc88e875ba8a877fdb321e0d6dc551e17db34784cc37007715dd6a2dfaf44af",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "0 -> 1268 (viewport 205..844)",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 150044,
+   "sha256": "425005bb992cd4734378d81f0bf3fb015651df933ca7e6a9b7d65120fe07f942",
+   "overflows": 0,
+   "errors": [],
+   "notes": [],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 175101,
+   "sha256": "55b793bfe236405c6419c0c8711fa37f336fff86d2e697cfb0df525c5f927fc4",
+   "overflows": 8,
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 181331,
+   "sha256": "acdcbc4d2185f3d8412358f71ab7278a2017ffc0072669a6db289ee3b9ddc106",
+   "overflows": 8,
+   "errors": [],
+   "notes": [],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 162104,
+   "sha256": "cb75345817c5011149f83f0932d495ce86bb2cb13251f55ff7973ca7a09c282d",
+   "overflows": 0,
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 143307,
+   "sha256": "e81f187ec30645c24fe2a9adcca1090ed4164094ae81cb84f2d68ed45ccadde5",
+   "overflows": 0,
+   "errors": [],
+   "notes": [],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 171534,
+   "sha256": "5c699a22d3419914ebc51df63ce95b3bbed2c77568fd439843d62a247ce39f3e",
+   "overflows": 1,
+   "errors": [],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 189690,
+   "sha256": "79282c2dbeb44a43f2d569131364b51d5dbd161ded8a177f235bca68df701708",
+   "overflows": 2,
+   "errors": [],
+   "notes": [
+    "0 -> 688 (viewport 221..828)",
+    "0 -> 5160 (viewport -331..-113)",
+    "5160 -> 5718 (viewport -331..-113)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 238455,
+   "sha256": "3628f282d288b23a4b94923872e6a9ae9ede940a9e01178ede222305f303990a",
+   "overflows": 2,
+   "errors": [],
+   "notes": [],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light-reduced-motion",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 193582,
+   "sha256": "9d32547568d0113aa310954dce976f3eb9033428800581b6d368042c31ca61b7",
+   "overflows": 0,
+   "errors": [],
+   "notes": [],
+   "what": "Quotations, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light-reduced-motion",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 205696,
+   "sha256": "8ce1f69abaf7b6e2221fe78af3605ad26b5e88f3d8030be7178ee6e81482e637",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "0 -> 1805 (viewport 281..844)",
+    "again after the face redraw: 1805 -> 1908"
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light-reduced-motion",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 234311,
+   "sha256": "a61951c79621d838b8e7db82c51211d3587e6f94740b3bd33f168ae585c11c31",
+   "overflows": 0,
+   "errors": [],
+   "notes": [],
+   "what": "Bookings & vouchers, confirmed bookings, 40 SAMPLE rows, first view"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light-reduced-motion",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 238028,
+   "sha256": "1bc88e875ba8a877fdb321e0d6dc551e17db34784cc37007715dd6a2dfaf44af",
+   "overflows": 0,
+   "errors": [],
+   "notes": [
+    "0 -> 1268 (viewport 205..844)",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light-reduced-motion",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 150044,
+   "sha256": "425005bb992cd4734378d81f0bf3fb015651df933ca7e6a9b7d65120fe07f942",
+   "overflows": 0,
+   "errors": [],
+   "notes": [],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light-reduced-motion",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 175101,
+   "sha256": "55b793bfe236405c6419c0c8711fa37f336fff86d2e697cfb0df525c5f927fc4",
+   "overflows": 8,
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light-reduced-motion",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 181331,
+   "sha256": "acdcbc4d2185f3d8412358f71ab7278a2017ffc0072669a6db289ee3b9ddc106",
+   "overflows": 8,
+   "errors": [],
+   "notes": [],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light-reduced-motion",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 162104,
+   "sha256": "cb75345817c5011149f83f0932d495ce86bb2cb13251f55ff7973ca7a09c282d",
+   "overflows": 0,
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light-reduced-motion",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 143656,
+   "sha256": "3acecebc60527f8ffbf93c92a92870871062c873278720d4038ca7e774c48dfb",
+   "overflows": 0,
+   "errors": [],
+   "notes": [],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light-reduced-motion",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 171878,
+   "sha256": "69156327cf8ab2a53ae6e9d8dccdcf2d8d4027b40c04d462c13e8009122f3f8e",
+   "overflows": 1,
+   "errors": [],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light-reduced-motion",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 189690,
+   "sha256": "79282c2dbeb44a43f2d569131364b51d5dbd161ded8a177f235bca68df701708",
+   "overflows": 2,
+   "errors": [],
+   "notes": [
+    "0 -> 688 (viewport 221..828)",
+    "0 -> 5160 (viewport -331..-113)",
+    "5160 -> 5718 (viewport -331..-113)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "after",
+   "commit": "45c0c8f",
+   "variant": "390-light-reduced-motion",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 238455,
+   "sha256": "3628f282d288b23a4b94923872e6a9ae9ede940a9e01178ede222305f303990a",
+   "overflows": 2,
+   "errors": [],
+   "notes": [],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  }
+ ]
+}
