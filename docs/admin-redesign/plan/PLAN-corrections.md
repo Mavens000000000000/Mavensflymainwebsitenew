@@ -245,3 +245,34 @@ Found while carrying out batch 0.1 (branch `console/batch-0.1`; notes in [batche
 - B01-13 confirmed: aborted font requests are expected and never a reason to discard a run.
 - Pictures from now on: the before set of batch 0.1 (711 pictures, about 125 MB) is kept once as the reference. Later batches commit only the pictures shown to the owner plus an index with the sha256 of every picture they took; the full sets are taken again on demand, from the base and the batch commit with the same Flutter version (the offline camera gives byte-identical pictures on the same version), so before and after are always drawn alike. `docs/admin-redesign/screenshots/` is kept out of the Docker build context (`.dockerignore`): no build step reads it.
 
+
+## Batch S1 corrections (4 December 2026)
+
+Found while carrying out safety batch S1 (branch `console/batch-S1`; notes in [batches/batch-S1.md](../batches/batch-S1.md)). As for batch 0.1, the plan documents themselves are not edited here; each entry says what is wrong or new and what holds instead.
+
+**B-S1-1 · Console-part allowance used early: 849 B**
+- The S1 repairs grew the console part from 394,518 B to 395,367 B brotli (Flutter 3.50.1 / Dart 3.14.0, local release build). No honest trim was found in the touched files.
+- With the lead's leave, `CONSOLE_PART_ALLOWANCE` in `tool/build/check_bundle_size.mjs` is 849 (exactly the measured growth), with a dated comment naming batch S1; the rule comment above it now says S1 used part of the owner's written allowance (D2-Q3 (a), at most 20,000 B across all batches) early. 19,151 B remain. It is paid back by the end of the last screen batch, as the rule says.
+- main.dart.js.br is 1,006,617 B on the S1 head (base 1,007,011 B). It moves with any console change because dart2js names and deferred-part hashes are whole-program (only those differ); on the intermediate commit c9f5ddb it was 1,007,034 B. Measure the head that is merged.
+
+**B-S1-2 · "Header fixed" on the S1 lists means the page header** (D-1)
+- G04-P1's fix text says "table body scrolls, header and toolbar stay" (G04 md:222). S1 keeps the Quotations page header (title, Status/Type/Client filters, Refresh, New quotation) fixed; the KPI strip, continue card, numbering notice and the table, including its own search and Columns bar and column titles, scroll together. On Confirmed bookings the tab's intro sentence and its Refresh scroll with the table (about six lines at 390 px); the module header and the tab bar stay. Sticky column titles are Table v2 (batch 0.3, `app_table.dart`).
+
+**B-S1-3 · The leave check covers the app-bar back arrow and Esc on step 1 only** (D-3)
+- D3's G03-S5 row says "Esc and browser Back". The builder is pushed without an address, so the browser's Back (also a phone's back button: the console is web-only) is handled by the router without asking the page. Catching it needs `lib/core/routing/app_router.dart` (main.dart.js) and is batch 9's job ("addresses, top bar, account menu, leave check").
+
+**B-S1-4 · Wording of the draft choice and of the leave note** (D-2)
+- PLAN §6.2 words the choice "Continue the draft for <customer>" / "Start new (replaces that draft)"; PLAN §6.3 item 2, D3 §2.2 and `quotation_phase2_test.dart:587-591` keep "Restore draft". Holds: the banner sentence names the customer ("You have an autosaved draft for <customer> (<type>, saved <age>). This quotation is not autosaved until you choose."), and the buttons read "Start new (replaces that draft)" and "Restore draft".
+- PLAN §2.8's shared leave wording says "Your draft is kept". S1's note is "Your autosaved draft for <customer> is kept." on purpose: it names whose draft.
+
+**B-S1-5 · The save result is moved to the top, not also shown there** (D-4)
+- D3's G03-S27 row says the result is "also shown at the top". Tests pin one copy of "Saved. Quotation number: …", "Not saved." and "Retry save with the SAME number" (`phase1_wizard_test.dart`, `quotation_console_phase1_test.dart`), so the box is moved above the step content; a toast confirms in other words.
+
+**B-S1-6 · KP-001's "slot cleared on save", refined** (D-6)
+- A save clears the autosave slot only when the slot is this quotation's own draft: not while a stored draft is still being offered, and never from a builder opened on a saved quotation (Open / Edit, or a booking's "Open quotation"). The second case was a defect the audit did not list: saving an existing quotation deleted the person's unfinished new draft (`_finishAutosave` cleared the slot on every successful save). For a new quotation with nothing pending, the slot is cleared on save exactly as before.
+
+**B-S1-7 · BF-01-now: recorded "Yes", held by the lead**
+- `console-decisions.json` records BF-01-now ("may the screen say under the Save button 'Saving these changes gives this quotation a new number'?") as answered "Yes" (3 December 2026). The lead's instruction for S1 holds G03-P1 for BF-01. S1 did not build the line. The lead reconciles the two; if the answer stands, the line is a small separate commit with its own test.
+
+**B-S1-8 · The 4-second autosave now also notices payload-less header fields** (new, from the S1 critique)
+- The autosave tick compared only `QuotationDraft.toJson()`, which does not carry remarks, agent, agent code or document title (the draft store keeps them separately as `headerExtras`), nor theme and language. A change to any of those alone was never autosaved, not even on close. The tick now compares the same fingerprint the leave check uses. Only when the tick writes changes; the slot key, envelope, 4-second timing, on-close write and slot clearing do not. It is its own commit (4780f3d) so the lead can drop it alone.

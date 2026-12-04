@@ -88,7 +88,10 @@ if (seenWasm === 0) {
 //     in the same commit, and never raised.
 //   - CONSOLE_PART_ALLOWANCE is 0. Only batches 0.3 and 0.4 (the shared
 //     building blocks) may set it above 0, to at most 20,000 B, with a
-//     written reason next to it. After 0.4 it only shrinks, and it is
+//     written reason next to it; the lead let safety batch S1 use part of
+//     the owner's written allowance early (4 Dec 2026, PLAN-corrections
+//     B-S1-1), raised only by S1's measured growth. After 0.4 it only
+//     shrinks, and it is
 //     paid back (allowance 0 again, the part at or below 394,518 B) by
 //     the end of the last screen batch; any batch that ends above its
 //     limit is not done.
@@ -118,7 +121,13 @@ const CONSOLE_PART_BASE = 394518; // B, brotli; BL-baseline.md:39
 // question, then a growth question.
 const CONSOLE_PART_BASE_TOOLCHAIN = 'Flutter 3.50.1 / Dart 3.14.0 (stable), local release build, 3 Dec 2026';
 // D2-Q3: 0 B; batches 0.3 and 0.4 only may raise it, to <= 20,000 B, with a reason.
-const CONSOLE_PART_ALLOWANCE = 0;
+// 4 Dec 2026, batch S1 (quotation safety repairs: lists scroll, leave check,
+// stored-draft hold, save result on every step, issued vouchers kept):
+// +849 B measured (part 395,367 B brotli on the S1 head, Flutter 3.50.1 /
+// Dart 3.14.0 local release build). The owner's written allowance (D2-Q3 (a),
+// at most 20,000 B across all batches) used early with the lead's leave; paid
+// back by the end of the last screen batch. PLAN-corrections B-S1-1.
+const CONSOLE_PART_ALLOWANCE = 849;
 const CONSOLE_PART_MAX_ALLOWANCE = 20000;
 const CONSOLE_PART_LIMIT = CONSOLE_PART_BASE + CONSOLE_PART_ALLOWANCE;
 const CONSOLE_MARKERS = ['Procurement Desk', 'Chart of Accounts', 'Booking CRM'];
