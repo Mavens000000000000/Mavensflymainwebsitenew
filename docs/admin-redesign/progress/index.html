@@ -60,7 +60,7 @@ ol.why{margin:0;padding-left:22px;display:grid;gap:10px;max-width:72ch}
     <div>
       <h1>Admin panel redesign: built, not live yet</h1>
       <p class="lede">Every screen of your admin panel has been checked, the redesign is planned in 65 steps you approved on 3 December, and the first three steps are built and tested. Two more are being built now.</p>
-      <p class="notlive">Nothing has reached your live admin panel yet. It is still the version of 2 October: publishing it has failed on every try since then.</p>
+      <p class="notlive">None of it is on your staff's panel yet. That panel (admin.mavensflytravel.com) rebuilds itself from the main line of the code, last on 2 December; my finished steps wait beside it, because nothing goes onto that line without your yes.</p>
     </div>
     <div class="figs">
       <div class="fig"><b>369</b><span>screens and dialogs checked</span></div>
@@ -68,7 +68,7 @@ ol.why{margin:0;padding-left:22px;display:grid;gap:10px;max-width:72ch}
       <div class="fig"><b>65</b><span>steps in the plan you approved</span></div>
       <div class="fig done"><b>3</b><span>steps built and tested</span></div>
       <div class="fig doing"><b>2</b><span>steps being built now</span></div>
-      <div class="fig zero"><b>0</b><span>steps live: publishing is broken</span></div>
+      <div class="fig zero"><b>0</b><span>steps live: waiting for your yes</span></div>
     </div>
   </div>
   <div class="wrap">
@@ -87,9 +87,10 @@ ol.why{margin:0;padding-left:22px;display:grid;gap:10px;max-width:72ch}
   <div class="wrap">
     <h2>Why you see no change yet</h2>
     <ol class="why">
-      <li><b>Your live admin panel is the version of 2 October.</b> Since then the automatic publishing has failed on every try, so neither the 256 changes made to the panel's code since then nor my repairs have reached it.</li>
-      <li><b>The repair of the publishing is ready.</b> Before I use it I must check one thing: your live database rules. The new panel expects one small addition to them (for the quotation wizard), and I have to see the live rules to know whether anything else differs. A wrong guess could stop your staff saving.</li>
-      <li><b>Then, with your yes,</b> I publish the panel, check it on the live site, and every finished step goes live the same way, each one shown to you first.</li>
+      <li><b>Your staff's panel updates itself.</b> admin.mavensflytravel.com is rebuilt by your Coolify server from the main line of the code every time that line changes; the version your staff use was built on 2 December.</li>
+      <li><b>My finished steps are not on that line yet.</b> You asked that nothing goes onto it without your say-so, so the steps wait on their own line, tested and reviewed.</li>
+      <li><b>With your yes,</b> I put them on the main line, the staff panel rebuilds itself within minutes, and I check on the live panel that the new words and buttons are there. One step undoes it. Your database and its rules are not touched by this.</li>
+      <li><b>Two side notes.</b> An old copy of the panel at mavensfly.web.app is stuck on 2 October, because its own publishing has failed since then. And the database permission for the new Quotations section has probably never been published: if your Quotations list says "Could not load the quotations", that is the cause, not your connection.</li>
     </ol>
   </div>
 </section>
@@ -107,8 +108,8 @@ ol.why{margin:0;padding-left:22px;display:grid;gap:10px;max-width:72ch}
     <h2>What I need from you</h2>
     <div class="asks">
       <div class="ask urgent"><h3>1 · The mailbox password (urgent)</h3><p>The server's emails to customers are failing: the mail service refuses the company mailbox's password. In the admin panel: Email &amp; AI Setup, Company mailbox (SMTP), Mailbox password. Enter a fresh one and save.</p></div>
-      <div class="ask"><h3>2 · Your live database rules</h3><p>On a computer: console.firebase.google.com, your MavensFLY project, Firestore Database, the Rules tab. Click in the text, press Ctrl+A and Ctrl+C, and paste it in our chat. It holds no passwords.</p></div>
-      <div class="ask"><h3>3 · Your yes to publish</h3><p>When the check is done I show you exactly what goes live. One word from you, and I publish it and check it on the live site. One step undoes it.</p></div>
+      <div class="ask"><h3>2 · Your yes</h3><p>Reply "ADMIN LIVE: YES" and I put the finished steps on your staff panel, check them there and tell you what changed. One step undoes it. The next steps follow the same way once they pass their review.</p></div>
+      <div class="ask"><h3>3 · Does Quotations open?</h3><p>Open Quotations in your admin panel. If it says "Could not load the quotations", paste your database rules here (console.firebase.google.com, your MavensFLY project, Firestore Database, Rules tab, Ctrl+A, Ctrl+C) and I prepare the one fix for your approval.</p></div>
     </div>
   </div>
 </section>

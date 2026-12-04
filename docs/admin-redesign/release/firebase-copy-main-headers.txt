@@ -1,0 +1,18 @@
+HTTP/1.1 200 Connection Established
+
+HTTP/2 200 
+cache-control: no-cache, must-revalidate
+content-encoding: br
+content-type: text/javascript; charset=utf-8
+etag: "9b5467494f40a6de68b4d24e6631e8678c18ed8c707dd88e90578a03dbb89ba8-br"
+last-modified: Fri, 02 Oct 2026 01:16:56 GMT
+strict-transport-security: max-age=31556926; includeSubDomains; preload
+accept-ranges: bytes
+date: Fri, 04 Dec 2026 14:12:42 GMT
+x-served-by: cache-chi-klot8100066-CHI
+x-cache: MISS
+x-cache-hits: 0
+x-timer: S1796393562.400413,VS0,VE197
+vary: x-fh-requested-host, accept-encoding
+alt-svc: h3=":443";ma=86400,h3-29=":443";ma=86400,h3-27=":443";ma=86400
+
