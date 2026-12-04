@@ -339,7 +339,8 @@ CSS = r'''
 .page-hero .crumb a::after{content:"";position:absolute;inset:-14px -5px}
 .page-hero .eyebrow{color:var(--gold300)}
 .page-hero h1{font-size:clamp(32px,3.6vw,48px);line-height:1.06;max-width:28ch;text-wrap:balance;overflow-wrap:break-word}
-.page-hero .lede{max-width:34rem;font-size:18px;line-height:1.6;color:rgba(255,255,255,.95)}
+/* the banner introduction never ends on one word alone (pretty: only the last lines' breaks move) */
+.page-hero .lede{max-width:34rem;font-size:18px;line-height:1.6;color:rgba(255,255,255,.95);text-wrap:pretty}
 .page-hero .hero-facts{gap:8px;margin-top:20px}
 .page-hero .hero-facts span{background:rgba(5,16,31,.42);border:1px solid rgba(255,255,255,.26);border-radius:12px;padding:8px 14px;font-size:14px;line-height:1.4;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .hero-facts .c1-dup{display:none}

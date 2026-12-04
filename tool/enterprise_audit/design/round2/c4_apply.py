@@ -65,10 +65,11 @@ CSS = r'''
   body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) :is(h2,h3){text-wrap:balance}
   body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) :is(.container,.section-head,.hub-cat,.faq)>h2{max-width:58rem}
   /* guides and policies: heading beside its text, one text edge down the page (the number badge is
-     not shown here; phones keep it). The policy note lines up with the cards under it. */
-  .article-wrap :is(.read-sec,.legal-note){display:grid;grid-template-columns:minmax(0,1fr) var(--col);column-gap:24px;align-items:baseline;max-width:none}
-  .article-wrap .read-sec{padding:30px 28px}
-  .article-wrap .legal-note{padding:14px 28px}
+     not shown here; phones keep it). The policy note's text starts on the same edge as the cards'
+     text under it (100% less the column, the 28 px padding and the two 1 px borders), its bold label
+     kept at the start of its sentence. */
+  .article-wrap .read-sec{display:grid;grid-template-columns:minmax(0,1fr) var(--col);column-gap:24px;align-items:baseline;max-width:none;padding:30px 28px}
+  .article-wrap .legal-note{max-width:none;padding:14px 28px 14px calc(100% - var(--col) - 30px)}
   .article-wrap .read-n{display:none}
   .article-wrap .read-sec h2{margin:0;font-size:21px;overflow-wrap:break-word}
   .article-wrap .read-sec p{font-size:17px;line-height:1.55}

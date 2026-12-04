@@ -20,11 +20,20 @@ phones (screens up to 600 px wide). The two Kaaba crowd files keep full colour
 detail (4:4:4), because the crowd's small colours faded in a first version.
 
 A photograph stays a plain JPEG on every page where a script also draws or sets
-that same photograph (the package list on /umrah-packages, the booking card on
-the three booking pages, which can show any package's photograph once the visitor
-picks another package, the pictures with an id): otherwise the page would fetch
-it twice, once in each format, or redraw cards with a file it had not loaded.
+that same photograph (the package list on /umrah-packages, the booking card that
+main.js draws at load on the three booking pages, the pictures with an id):
+otherwise the page would fetch it twice, once in each format, or redraw cards with
+a file it had not loaded. On a booking page only the page's own package photograph
+stays plain; the banner keeps its AVIF <picture>.
 The two logo files get a lossless WebP copy: every pixel identical, smaller.
+
+Known limit (accepted on 4 December): on /book/umrah-economy-15 and /book/umrah-vip-7
+the banner is the Kaaba photograph as AVIF; if the visitor switches the Package list
+to Executive Umrah, main.js draws that package's card with kaaba-card.jpg, so the
+same photograph is fetched a second time (about 218 KB, once per visit). Keeping
+every package photograph a JPEG on the booking pages avoids it, but was measured on
+4 December to make every booking-page visit show its main picture about 0.73 s
+later and weigh about 112 KB more; so the rule stays the page's own photograph.
 
 Not touched: images that carry an id (a script sets their address), images a
 script draws after a filter is used, every <head>, every word.
@@ -91,9 +100,9 @@ def keep_jpeg(path, root, html, pkg):
         page = os.path.basename(os.path.dirname(path))
         if page not in pkg:
             sys.exit(f"{path}: booking page for an unknown package '{page}'")
-        # main.js draws this package's card, and the card of any package the visitor then picks
-        # in the Package list (#bkPkg lists every package), so every package photograph stays plain
-        keep |= set(pkg.values())
+        # main.js draws this package's card at load (picking another package later draws that
+        # package's JPEG: on two booking pages the Kaaba photograph is then fetched again, see above)
+        keep.add(pkg[page])
     if 'id="newsList"' in body:
         g = open(os.path.join(root, "assets", "js", "group-e.js"), encoding="utf-8").read()
         posts = g[g.find("var POSTS="):][:4000]
