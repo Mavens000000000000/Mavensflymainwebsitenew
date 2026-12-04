@@ -470,9 +470,15 @@ function main() {
         if (isLiveHost(String(h))) problems.push(`c: ${r.file}: live host ${h} was attempted`);
       }
     }
-    routeC.connectivity_probes = mc.verdict?.connectivity_probes ?? null;
+    // Summed over the rows, not read from the top-level verdict: a merged
+    // manifest's verdict is only its latest run's.
+    const probeRows = (mc.pictures || []).filter((r) => r.connectivity_probes > 0);
+    routeC.connectivity_probes = probeRows.reduce((n, r) => n + r.connectivity_probes, 0);
     if (routeC.connectivity_probes) {
-      notes.push(`route C: the Firestore SDK's connectivity test image (www.google.com/images/cleardot.gif) was attempted and aborted ${routeC.connectivity_probes} time(s), in ${Object.keys(mc.verdict.connectivity_probe_frames || {}).join(', ')}; not a live-host attempt (guard.mjs isConnectivityProbe)`);
+      notes.push(`route C: the Firestore SDK's connectivity test image (www.google.com/images/cleardot.gif) was attempted and aborted ${routeC.connectivity_probes} time(s), in ${probeRows.map((r) => r.file).join(', ')}; not a live-host attempt (guard.mjs isConnectivityProbe)`);
+    }
+    for (const e of mc.earlier_runs || []) {
+      if (typeof e.live_attempts === 'number' && e.live_attempts !== 0) problems.push(`c: an earlier route C run (${e.route_c_run}) attempted a live host ${e.live_attempts} time(s)`);
     }
     if (routeC.missing_frames) notes.push(`route C left ${routeC.missing_frames} planned frame(s) uncaptured (see manifest-route-c.json missing)`);
   } else {

@@ -1476,7 +1476,7 @@ async function main() {
           ...(failedNow.has(r.file) ? { last_attempt_failed: run.route_c_run || runId } : {}),
         }));
       manifest = { ...run, pictures: [...kept, ...run.pictures].sort((a, b) => a.file.localeCompare(b.file)),
-        earlier_runs: [...(old.earlier_runs || []), { route_c_run: old.route_c_run, commit: old.commit, captured: (old.pictures || []).length, live_attempts: old.verdict?.live_attempts ?? null }] };
+        earlier_runs: [...(old.earlier_runs || []), { route_c_run: old.route_c_run, commit: old.commit, captured: (old.pictures || []).length, live_attempts: old.verdict?.live_attempts ?? null, connectivity_probes: old.verdict?.connectivity_probes ?? null }] };
       // Frames this run missed but an earlier run still covers are not missing from the set.
       const keptFiles = new Set(kept.map((r) => r.file));
       manifest.missing = run.missing.filter((f) => !keptFiles.has(f));
