@@ -8,6 +8,10 @@ The harness checks that every step reached its screen (the builder after Open / 
 
 The builder's autosave chip prints the wall clock ("Autosaved 08:00"); the app reads `DateTime.now()` and `package:clock` is not one of its dependencies, so the harness cannot fix it. Frames F6a and F6b therefore differ between runs in that chip only; its text is recorded per picture.
 
+## Added after the review round: G03-P1 (BF-01-now)
+
+Frame F8 (Open / Edit on a saved SAMPLE quotation, Ctrl+Enter to the last step, not saved) was added to the harness for the line "Saving these changes gives this quotation a new number." One pair at 390 and 1440 light: before with `lib/` at 886afab (the same base as every other pair), after on a07303a. Same harness file, same Flutter. The 4 pictures are listed at the end of "Every picture taken"; the counts above (150 taken, 30 committed) are the review round's; with F8 the totals are 154 taken and 34 committed (17 pairs).
+
 ## Shown to the owner
 
 | Screen | Width | Before | After | What it shows |
@@ -27,6 +31,8 @@ The builder's autosave chip prints the wall clock ("Autosaved 08:00"); the app r
 | G03-S16 | 390-light | [before](390-light/F6b-save-result--last-step-saved--before.png) | [after](390-light/F6b-save-result--last-step-saved--after.png) | Saved on the last step: before, the result is below the fold; after, it is at the top, and the toast sits above the action bar |
 | G04-S11 | 390-light | [before](390-light/F7-pre-vouchers--issued-end--before.png) | [after](390-light/F7-pre-vouchers--issued-end--after.png) | A voucher is issued (no tab switch yet): both sets list it under "Issued this session" |
 | G04-S11 | 390-light | [before](390-light/F7a-vouchers--after-tab-switch-end--before.png) | [after](390-light/F7a-vouchers--after-tab-switch-end--after.png) | Then the tab is switched away and back: before, the issued list is gone; after, it is still listed |
+| G03-S21 | 390-light | [before](390-light/F8-new-number-line--saved-last-step--before.png) | [after](390-light/F8-new-number-line--saved-last-step--after.png) | A quotation opened with Open / Edit, on the last step (Payments & review), not saved: before, nothing says what Save quotation will do; after, "Saving these changes gives this quotation a new number." under the button (G03-P1, BF-01-now) |
+| G03-S21 | 1440-light | [before](1440-light/F8-new-number-line--saved-last-step--before.png) | [after](1440-light/F8-new-number-line--saved-last-step--after.png) | The same at computer width |
 
 ## Every picture taken
 
@@ -182,3 +188,7 @@ The builder's autosave chip prints the wall clock ("Autosaved 08:00"); the app r
 | after | 390-light-reduced-motion | F7-pre-vouchers--issued-end | 1 | A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745 |  |  |  | `0e3897b200798ac3` |
 | after | 390-light-reduced-motion | F7a-vouchers--after-tab-switch-end | 4 | A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745; A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745; A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745; A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745 |  |  |  | `5d803d2f9f7148aa` |
 | after | 390-light-reduced-motion | F7b-vouchers--booking-row | 3 | A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745; A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745; A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745 |  |  |  | `a573f3a3051ebd3a` |
+| before | 390-light | F8-new-number-line--saved-last-step | 2 | A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406; A RenderFlex overflowed by 66 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_builder.dart:2210 |  |  |  | `072f935bbb61e16a` |
+| before | 1440-light | F8-new-number-line--saved-last-step | 1 | A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406 |  |  |  | `a0903c06fa7db89a` |
+| after | 390-light | F8-new-number-line--saved-last-step | 1 | A RenderFlex overflowed by 66 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_builder.dart:2506 |  |  |  | `9fe1911ba4a2b66b` |
+| after | 1440-light | F8-new-number-line--saved-last-step | 0 |  |  |  |  | `50a98ef12c4c8f47` |

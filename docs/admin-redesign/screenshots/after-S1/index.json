@@ -320,6 +320,50 @@
    "caption": "Then the tab is switched away and back: before, the issued list is gone; after, it is still listed",
    "unreached": [],
    "sha256": "5d803d2f9f7148aacd1ea159382e29e13e1b471a159e276e9b55ad64e624ac3f"
+  },
+  {
+   "file": "390-light/F8-new-number-line--saved-last-step--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F8-new-number-line--saved-last-step",
+   "screen": "G03-S21",
+   "caption": "A quotation opened with Open / Edit, on the last step (Payments & review), not saved: before, nothing says what Save quotation will do; after, \"Saving these changes gives this quotation a new number.\" under the button (G03-P1, BF-01-now)",
+   "unreached": [],
+   "sha256": "072f935bbb61e16a417218bc824b569197ae6c46a5ef856c96795b4aede4d367",
+   "commit": "886afab"
+  },
+  {
+   "file": "390-light/F8-new-number-line--saved-last-step--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F8-new-number-line--saved-last-step",
+   "screen": "G03-S21",
+   "caption": "A quotation opened with Open / Edit, on the last step (Payments & review), not saved: before, nothing says what Save quotation will do; after, \"Saving these changes gives this quotation a new number.\" under the button (G03-P1, BF-01-now)",
+   "unreached": [],
+   "sha256": "9fe1911ba4a2b66b44d83bd5f48468d41a696a182d6f393d57d82891222486c0",
+   "commit": "a07303a"
+  },
+  {
+   "file": "1440-light/F8-new-number-line--saved-last-step--before.png",
+   "set": "before",
+   "variant": "1440-light",
+   "frame": "F8-new-number-line--saved-last-step",
+   "screen": "G03-S21",
+   "caption": "The same at computer width",
+   "unreached": [],
+   "sha256": "a0903c06fa7db89a0cedc35dae119b1df16aa8079621318ec4088619f9fdb4ef",
+   "commit": "886afab"
+  },
+  {
+   "file": "1440-light/F8-new-number-line--saved-last-step--after.png",
+   "set": "after",
+   "variant": "1440-light",
+   "frame": "F8-new-number-line--saved-last-step",
+   "screen": "G03-S21",
+   "caption": "The same at computer width",
+   "unreached": [],
+   "sha256": "50a98ef12c4c8f472e38b57366f63bc8f13be0645638b50cefb74d6ceb147e7e",
+   "commit": "a07303a"
   }
  ],
  "every_picture": [
@@ -3580,6 +3624,114 @@
    "errors": [],
    "notes": [],
    "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F8-new-number-line--saved-last-step",
+   "screen": "G03-S21",
+   "bytes": 147350,
+   "sha256": "072f935bbb61e16a417218bc824b569197ae6c46a5ef856c96795b4aede4d367",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 66 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_builder.dart:2210"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Open / Edit on a saved SAMPLE quotation, Ctrl+Enter to the last step (Payments & review), not saved: under Save quotation"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F8-new-number-line--saved-last-step",
+   "screen": "G03-S21",
+   "bytes": 97977,
+   "sha256": "a0903c06fa7db89a0cedc35dae119b1df16aa8079621318ec4088619f9fdb4ef",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Open / Edit on a saved SAMPLE quotation, Ctrl+Enter to the last step (Payments & review), not saved: under Save quotation"
+  },
+  {
+   "set": "after",
+   "commit": "a07303a",
+   "variant": "390-light",
+   "frame": "F8-new-number-line--saved-last-step",
+   "screen": "G03-S21",
+   "bytes": 154927,
+   "sha256": "9fe1911ba4a2b66b44d83bd5f48468d41a696a182d6f393d57d82891222486c0",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 66 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_builder.dart:2506"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Open / Edit on a saved SAMPLE quotation, Ctrl+Enter to the last step (Payments & review), not saved: under Save quotation"
+  },
+  {
+   "set": "after",
+   "commit": "a07303a",
+   "variant": "1440-light",
+   "frame": "F8-new-number-line--saved-last-step",
+   "screen": "G03-S21",
+   "bytes": 99236,
+   "sha256": "50a98ef12c4c8f472e38b57366f63bc8f13be0645638b50cefb74d6ceb147e7e",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Open / Edit on a saved SAMPLE quotation, Ctrl+Enter to the last step (Payments & review), not saved: under Save quotation"
+  }
+ ],
+ "added": [
+  {
+   "item": "G03-P1 (BF-01-now)",
+   "frame": "F8-new-number-line--saved-last-step",
+   "before_commit": "886afab",
+   "after_commit": "a07303a",
+   "note": "One pair at 390 and 1440 light, taken after the review round with the same harness and Flutter; before with lib/ at 886afab, after on a07303a"
   }
  ]
 }

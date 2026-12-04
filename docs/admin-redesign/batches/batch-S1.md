@@ -4,11 +4,13 @@
 
 **Review round (4 December, from 08:25 UTC):** three reviews of 27f37e9 found faults in S1's own new UI and in its notes and pictures; every finding is answered in "Review findings and what was done" below. Lib fixes in ffb1bba and 4bb3a7a; pictures retaken and notes corrected in the docs commit after them.
 
+**G03-P1 added (4 December, from 09:25 UTC):** the line "Saving these changes gives this quotation a new number." was held by mistake; the owner's answer BF-01-now ("Yes", 3 December) covers it. Built in a07303a, under BF-01-now; section "G03-P1 under BF-01-now" below has where and when it shows, the tests, the checks and the pictures.
+
 ## Changelog (business words)
 
-Quotation and booking lists scroll to every row and to the page buttons; the builder asks before you leave unsaved work (the back arrow and Esc on the first step), and does not close at all while a save is still running; a new or duplicated quotation can no longer silently replace your unfinished draft, and saving another quotation no longer deletes it; the save result shows on every step, and its short message no longer covers the buttons at the bottom; vouchers you issued stay listed until the page is reloaded and show on their booking row (point at the number to see it whole); the new question and buttons are readable in dark mode.
+Quotation and booking lists scroll to every row and to the page buttons; the builder asks before you leave unsaved work (the back arrow and Esc on the first step), and does not close at all while a save is still running; a new or duplicated quotation can no longer silently replace your unfinished draft, and saving another quotation no longer deletes it; the save result shows on every step, and its short message no longer covers the buttons at the bottom; vouchers you issued stay listed until the page is reloaded and show on their booking row (point at the number to see it whole); the new question and buttons are readable in dark mode; on a quotation that already has a number, and on any quotation once it has been saved, the line "Saving these changes gives this quotation a new number." sits under "Save quotation" (your answer BF-01-now; whether a re-save should keep the number is still your question BF-01).
 
-**Not in this batch:** the line telling you that a re-save takes a new number ("Saving these changes gives this quotation a new number.", G03-P1) waits for your answer to BF-01. The browser's Back button (also a phone's back button, since the console is a web page) is not caught yet; that comes with the console's addresses in batch 9.
+**Not in this batch:** the browser's Back button (also a phone's back button, since the console is a web page) is not caught yet; that comes with the console's addresses in batch 9.
 
 ## What was done
 
@@ -20,10 +22,11 @@ Quotation and booking lists scroll to every row and to the page buttons; the bui
 | R4 | G03-P3, G04-P5 | While a stored draft waits for the person's choice nothing autosaves (tick and on-close); the offer now also appears for Duplicate. Banner: "You have an autosaved draft for <customer> (<type>, saved <age>). This quotation is not autosaved until you choose." Buttons "Start new (replaces that draft)" and "Restore draft" (pinned, unchanged), below the sentence in a Wrap. Chip "Autosave paused" in the banner's neutral colours while pending, hidden after a save made while pending. A save clears the slot only when it is this quotation's own: not while the offer is pending, never from a builder on a saved quotation (critique finding 1, not in the audit). "Continue building" passes `resumesAutosave` and behaves as today. | 795d64e |
 | R5 | G03-P2 | The save result box (KP-006 words unchanged: progress, "Not saved. …" with "Retry save with the SAME number", "Saved. Quotation number: …", the PDF warning) moved, not copied, above the step content outside its scroll. Toasts: "Quotation saved as <number>." and "Save failed. The reason is at the top of the page." | c383dcd |
 | R6 | G04-P29 | "Issued this session" held above both tab sets per signed-in person (lower-cased email) until reload; the sentence now ends "…for re-download and sharing until this page is reloaded. …". A booking row shows its last voucher issued this session under the booking number (tooltip "Voucher issued this session"). | fa2acef |
-| R7 | G03-P1 | **Held for BF-01, not built.** `_ActionBar` and `_save` keep today's words and behaviour. | none |
+| R7 | G03-P1 | **Built under BF-01-now** (first held by mistake). On the step with "Save quotation", directly under the button, in the builder's small-note style (`AppType.bodySmall`, `cc.warning`, right-aligned under the button, wrapping at 390): "Saving these changes gives this quotation a new number." Shown whenever the next save takes a new number, that is whenever the quotation has a number (`_header.quotationNo` not empty): opened from the list or a booking with one, or saved in this sitting (from the moment the save succeeds). Never on a new quotation before its first save lands, also not while a same-number retry waits (that retry keeps the issued number). Words only: `_save`, the payload, the gateway call, numbering, pricing, stored fields, PDFs and the language gate unchanged. | a07303a |
 | Size | | `CONSOLE_PART_ALLOWANCE` 0 → 849 (the measured growth), dated comment naming batch S1; B-S1-1. | 45c0c8f |
 | Review fixes | the three S1 reviews (section "Review findings" below) | No leaving while a save runs (toast "Still saving. You can leave once the result shows at the top of the page."); the restore offer, Sheets notice and save result scroll in their own box once the step would keep less than 200 px (two thirds of a region under 300 px); the save toasts float above the action bar at every width; in the console's dark mode the leave dialog (`confirmDialog`, every caller), the restore offer and the save result take the console's own theme (in light, and inside the console, the theme is the one they had: the light pictures of F4a and F5 are byte-identical before and after this change); the booking-row voucher marker's tooltip carries the full number ("Voucher MFLY-VCH-… issued this session"). | ffb1bba, 4bb3a7a |
 | Size | | `CONSOLE_PART_ALLOWANCE` 849 → 1,145 (+296 B measured for the review fixes); B-S1-9. | ffb1bba, 4bb3a7a |
+| Size | | `CONSOLE_PART_ALLOWANCE` 1,145 → 1,160 (+15 B measured for G03-P1); B-S1-13. | a07303a |
 
 Untouched (checked by `git diff 886afab --stat`): numbering formats, pricing, voucher money rules, error codes, every adapter call and payload (`QuotationDraft.toJson`, the gateway actions), `quotation_draft_store.dart`, `quotation_adapter.dart`, `app_table.dart`, the document/PDF code and both themes, `print_language.dart`, `lib/core/**`, `firestore.rules`, `functions/`, `server/`, `pubspec.*`. Files changed under `lib/`: `admin_quotation_list.dart`, `admin_quotation_bookings.dart`, `admin_quotation_builder.dart`, `widgets/admin_ui.dart`.
 
@@ -31,7 +34,7 @@ Untouched (checked by `git diff 886afab --stat`): numbering formats, pricing, vo
 
 Before touching each file the rule pins were checked: `RP-rule-pins.json` names none of the four files, and no file under `tool/rules/` or `tool/build/` names them, so no rig string was at stake; the test pins (PLAN-batch-S1 section 4) were kept word for word. No existing test changed.
 
-New file `test/quotation_s1_safety_test.dart`, 32 tests (24 with the repairs, 8 with the review fixes; fake adapter, in-memory draft store; table memory and the session voucher map reset before each test). `_scrollTo` now first checks that the page has a vertical scroller at all ("the page cannot scroll"), so T1-T3 fail with that reason instead of "Bad state: No element" when a page cannot scroll:
+New file `test/quotation_s1_safety_test.dart`, 38 tests (24 with the repairs, 8 with the review fixes, 6 with G03-P1; fake adapter, in-memory draft store; table memory and the session voucher map reset before each test). `_scrollTo` now first checks that the page has a vertical scroller at all ("the page cannot scroll"), so T1-T3 fail with that reason instead of "Bad state: No element" when a page cannot scroll:
 
 | Test | Proves | Fails without the repair |
 |---|---|---|
@@ -62,6 +65,11 @@ New file `test/quotation_s1_safety_test.dart`, 32 tests (24 with the repairs, 8 
 | T21 (390x640, 390x844, 844x390) | stored-draft offer plus a same-number retry: the step keeps 200 px (two thirds of a region under 300 px); the retry is reachable and sends MFLY-UMR-2026-0007 | yes |
 | T22 (390, 1440) | the save toast's surface ends above "Next", which stays hit-testable | yes |
 | T23 | console dark mode: "Start new (replaces that draft)", "Retry save with the SAME number", the leave dialog's title, message, "Keep editing" and "Leave without saving" all at 4.5:1 or better | yes |
+| T24a | a quotation opened from the list: the exact words "Saving these changes gives this quotation a new number." once on the last step, below the button; none on steps 1 and 2; Save sends no number and the loaded record's own payload (`toJson` equal); the line stays after the save | yes |
+| T24b | a brand-new quotation: no line before its first save; shown once the save succeeds; none on the step before (no Save there); a second press sends the same call (no number) and the same payload | yes |
+| T24c | a new quotation whose save failed: no line; after `upsert_failed`, with the same-number retry waiting: no line; once the retry lands (it sends MFLY-UMR-2026-0007): shown | yes |
+| T24d | a Duplicate (no number): no line | no (guard) |
+| T24e (390 light, 390 dark) | the line inside the screen, under the button, hit-testable, no overflow on the last step at 390; text at 4.5:1 or better on the bar (light #8A5A00 on white 5.93:1, dark #E9B44C on #121F30 8.78:1) | yes |
 
 "Fails without the repair" was checked by running the file with `lib/` at the previous commit (`git stash push lib`), never by editing tests.
 
@@ -203,6 +211,48 @@ Opened with the Read tool at full size, after set at 390: light F1b, F1c, F2c, F
 - **Still cut, by the column width, as before S1:** the booking number ("MFLY-BKG-20…") and, under it, the voucher marker ("MFLY-VCH-20…"). The marker's tooltip now carries the whole number; the column is Table v2's (batch 0.3) or the vouchers batch's (batch 2).
 - **Pre-existing, seen again, not S1's:** in dark, "Back" and "Preview PDF" are dark-on-dark and the payment summary box is white with pale text (F6b); "Add hotel line" is dark-on-dark (F6a dark); the "Choose date" label is cut in half inside its button (F6b at 1440 after; the picture review saw it before too); the tab labels are cut ("BOOKINGS & …", "CONFIRMED BOOKINGS" clipped at 390). For batches 0.2 (theme), 2 (vouchers) and 5 (builder).
 
+## G03-P1 under BF-01-now (4 December, 09:25 to 09:40 UTC)
+
+`console-decisions.json` records BF-01-now as "Yes" ("Until you choose, may the screen say under the Save button 'Saving these changes gives this quotation a new number'?", recommended answer, owner approved all, 3 December 2026). The batch had held it on an instruction that was a mistake (B-S1-7); it is built now as PLAN §6.2 gives it: words only, shown from the moment a save succeeds (FA step 5: a corrected quotation, or a second press of "Save quotation" in the same sitting, takes a new number on both quotation engines).
+
+**When it shows.** Whenever the next press of "Save quotation" takes a new number: the quotation has a number, either because it was opened with one (Open / Edit, a booking's "Open quotation") or because a save succeeded in this sitting. Not on a new, Duplicate or "Continue building" quotation before its first save lands; not while the same-number retry waits after `upsert_failed` (the retry button reuses the issued number, and "Save quotation" there is still that quotation's first save); shown once the retry lands. While a saved record is still loading it shows too: the quotation has its number from the start, and the next save would take a new one. **Where.** Only on the step that has "Save quotation" (the last), directly under the button, right-aligned with it, in the builder's existing small-note style (`AppType.bodySmall`, `cc.warning`, the same as the hint under the bar); it wraps to two lines at 390 (picture F8). Above the existing "why Save is off" hint when both show. English; ASCII; no arrow.
+
+**Unchanged** (`git diff 4e490d6 a07303a -- lib`: one file, 24 lines added, 0 removed): `_save`, the adapter call and its arguments, `QuotationDraft.toJson`, numbering formats, pricing, stored fields, PDFs, the language gate, the button's label and enabling.
+
+### Checks (on the working tree that became a07303a; logs in the session scratchpad `console/s1/g1/logs/`; the speed gate was clear every time)
+
+| # | Check | Result line |
+|---|---|---|
+| 1 | `flutter analyze --no-pub` | exit 0, "No issues found! (ran in 1.7s)" |
+| 2 | `flutter test --no-pub --exclude-tags golden` | exit 0, "02:08 +1349: All tests passed!" (1,343 + 6 new) |
+| 2a | T24 with `lib/` at 4e490d6 (stash) | "+1 -5: Some tests failed." (T24a, T24b, T24c, T24e x2 fail; T24d, the guard, passes) |
+| 3 | `check_glyphs` | exit 0, "glyph check: every rendered character is covered by the 10 bundled fonts" |
+| 3 | `check_toolbars` | exit 0, "no Row pushes buttons off the screen with a Spacer" |
+| 3 | `check_contrast` | exit 0, "all pass" |
+| 3 | `check_motion` | exit 0, "all pass" |
+| 3 | `check_package_consistency` | exit 0, "10 packages checked, 5 matched against lib/data/sample_data.dart, no disagreements" |
+| 4a | `check_density` | exit 0, "section titles at h2Page" |
+| 4a | `check_dialog_actions` | exit 0, "none puts a Flex child where there is no Flex" |
+| 4a | `check_glossary` | exit 0, "every status the backend writes is defined (10 vendor, 7 customer)" |
+| 4a | `check_vouchers` | exit 0, "every companion voucher can retract itself" |
+| 4a | `check_deadfields` | exit 0, "every one is either read somewhere or says it is not" |
+| 4a | `check_owner_docs` | exit 0, "all pass" |
+| 4a | `check_campaign_fields` | exit 0, "88 fields across 8 forms, every one accounted for" |
+| 4a | `check_sharing` | exit 0, "334 files, no copy advises publishing a sheet" |
+| 4a | `check_intake` | exit 0, "every field reaches a column, every column has a source" |
+| 4a | `check_indexes` | exit 0, "every composite query has a declared index" |
+| 4b | 76 rigs | not re-run: no rig and no `RP-rule-pins.json` entry names the changed files (as before) |
+| 5 | `check_routes_parity`, `check_spa_fallback` | exit 0, "all manifest routes resolve to a runtime route"; exit 0, "every real route reaches the app, every bogus slug 404s" |
+| + | `rule_pins.mjs` | exit 0, "all hold (236/236)" (before and after the allowance edit) |
+| 6 | `flutter build web --release --no-pub --no-web-resources-cdn` | exit 0, "✓ Built build/web" (108 s) |
+| 7 | `precompress.mjs` | exit 0, "Pre-compressed 57 files: 36.67 MB raw → 13.86 MB gzip → 10.66 MB brotli (23% under gzip)" |
+| 7 | `check_bundle_size.mjs` at allowance 1,145 | exit 1, "FAIL console part main.dart.js_1.part.js.br 395678 B (limit 395,663 B = base 394,518 + allowance 1,145)": +15 B |
+| 7 | `check_bundle_size.mjs` at allowance 1,160 | exit 0, "console part main.dart.js_1.part.js.br 395678 B (limit 395,678 B = base 394,518 + allowance 1,160)", "bundle size: every shipped file is under budget" |
+
+**Sizes:** main.dart.js.br **1,006,337 B** (raw 4,648,520 B; base 1,007,011 B: did not grow; 4bb3a7a 1,006,473 B); console part **395,678 B** brotli (raw 1,879,191 B), +15 B on the 4bb3a7a build (395,663 B, Dart unchanged since). No honest trim in so small a change; the allowance is raised by exactly 15 B (B-S1-13): 1,160 B used, 18,840 B of the owner's 20,000 B remain.
+
+**Pictures:** harness frame F8 (Open / Edit on a saved SAMPLE quotation, Ctrl+Enter to the last step, not saved), 390 and 1440 light; before with `lib/` at 886afab (as every S1 pair; restored afterwards), after on the tree of a07303a (manifest label `g03p1-wt`, index says a07303a). Committed as two pairs in `screenshots/after-S1/` with INDEX.md and index.json (154 pictures listed, 34 committed). Looked at by eye: after, at 390 the line wraps to two lines under the button, right-aligned, in the bar's brown note colour; at 1440 it is one line under "Save quotation". Before at 390 records the list's 2,321 px band behind the builder (886afab) and the price summary's 66 px ROE row overflow (pre-existing, batch 5); after at 390 only the ROE row; after at 1440 none.
+
 ## Review findings and what was done
 
 Three reviews of 27f37e9 (behaviour, checks, pictures). Every finding, with what was done:
@@ -231,11 +281,11 @@ Three reviews of 27f37e9 (behaviour, checks, pictures). Every finding, with what
 
 ## How to undo
 
-Revert the batch merge (or the seven repair commits, the two review-fix commits ffb1bba and 4bb3a7a, and the docs commits). No stored value, gateway action, payload, number format or price changed, so reverting restores today's screens exactly; it also brings the silent faults back (lists that cannot reach their last rows, edits lost on Esc or the back arrow, a draft silently replaced, the save result hidden, issued vouchers forgotten on a tab switch). Commit 4780f3d (autosave of remarks, agent and title alone) can be reverted on its own. The pictures and the harness are outside the app (`docs/`, `tool/shots/s1/`); deleting them changes nothing staff see.
+Revert the batch merge (or the seven repair commits, the two review-fix commits ffb1bba and 4bb3a7a, the G03-P1 commit a07303a, and the docs commits). a07303a can be reverted on its own: it adds one line of words, its tests, the harness frame and 15 B of allowance. No stored value, gateway action, payload, number format or price changed, so reverting restores today's screens exactly; it also brings the silent faults back (lists that cannot reach their last rows, edits lost on Esc or the back arrow, a draft silently replaced, the save result hidden, issued vouchers forgotten on a tab switch). Commit 4780f3d (autosave of remarks, agent and title alone) can be reverted on its own. The pictures and the harness are outside the app (`docs/`, `tool/shots/s1/`); deleting them changes nothing staff see.
 
 ## Decisions and notes for the lead and the owner
 
-- **BF-01:** `console-decisions.json` records BF-01-now as answered "Yes" (3 December). This batch held G03-P1 on the lead's instruction (B-S1-7). If the lead confirms the answer, the line is a small separate commit.
+- **BF-01:** `console-decisions.json` records BF-01-now as answered "Yes" (3 December). G03-P1 was first held by mistake (B-S1-7) and is now built under that answer (a07303a, B-S1-12). BF-01 itself (should a re-save keep the number?) stays the owner's question; the line comes out, or changes, when it is answered.
 - **"Restore draft" kept:** PLAN §6.2's "Continue the draft for <customer>" is carried by the banner sentence, which names the customer; the button keeps the pinned "Restore draft" (B-S1-4).
 - **For a Duplicate, "Start new (replaces that draft)" reads oddly** (the copy is not "new" in the agent's eyes), and "Restore draft" replaces the copy on screen without asking (the behaviour review's nit). The words are fixed by PLAN §6.2; owner wording, BF-68 ("Keep this copy (replaces that draft)", or a sentence "Restoring replaces what is on this screen."); for batch 1. Nothing is lost that cannot be made again: Duplicate on the same row makes the copy again.
 - **No leaving while a save runs** is new behaviour: the back arrow and Esc on step 1 wait for the save's answer (at most about 30 s, the gateway's limit) with the toast "Still saving. You can leave once the result shows at the top of the page." The browser's Back still leaves (B-S1-3).
