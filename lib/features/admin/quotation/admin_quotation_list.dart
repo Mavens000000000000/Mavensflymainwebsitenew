@@ -19,6 +19,7 @@ import '../../../core/widgets/external_links.dart';
 import '../../../data/models/cms_models.dart';
 import '../widgets/admin_ui.dart';
 import '../widgets/app_table.dart';
+import '../widgets/console_components.dart';
 import 'admin_quotation_builder.dart';
 import 'admin_quotation_models.dart';
 import 'document/document_models.dart';
@@ -171,7 +172,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
 
   /// Rows in this viewer's scope (staff rule), before table filters —
   /// the KPI strip counts THESE (the desk's real numbers), while the
-  /// table below applies the dropdown filters on top.
+  /// table below applies the status/type/client filters on top.
   List<QuotationRow> get _scoped => _rows
       .where((r) => _isAdmin || r.preparedBy == widget.viewer.name)
       .toList();
@@ -188,35 +189,35 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     }).toList();
   }
 
-  /// Statuses mapped onto the console's ONE status grammar
-  /// (`StatusTone` in `widgets/admin_ui.dart`) instead of a private
-  /// colour switch. The comment on that enum exists because four
-  /// screens each kept their own switch and the places they disagreed
-  /// were the ones that mattered — this screen was one of them.
-  ///
-  /// Meanings, from the enum's own doc: draft = raised, untouched
-  /// (waiting); sent/partiallyPaid = somebody working it (working);
-  /// followUp = stopped, awaiting a person (needsReview); confirmed/
-  /// fullyPaid/paidClosed = finished as intended (good); cancelled =
-  /// over, not a result (idle); expired = finished as it should not
-  /// have (bad).
-  StatusTone _statusTone(QuotationStatus s) {
+  /// Statuses mapped onto the redesign spec's StatusChip states
+  /// (console_components.dart) instead of a private colour switch.
+  /// The meanings carry over from the console's one status grammar:
+  /// draft = raised, untouched; sent = with the customer, working;
+  /// followUp = stopped, awaiting a person; the confirmed/paid
+  /// family = finished as intended; cancelled = over, not a result;
+  /// expired = finished as it should not have (the red pair, named
+  /// custom so the code does not call an expiry a cancellation).
+  Widget _statusChip(QuotationStatus s) {
     switch (s) {
       case QuotationStatus.draft:
-        return StatusTone.waiting;
+        return StatusChip.draft(s.label);
       case QuotationStatus.sent:
-      case QuotationStatus.partiallyPaid:
-        return StatusTone.working;
+        return StatusChip.sent(s.label);
       case QuotationStatus.followUp:
-        return StatusTone.needsReview;
+        return StatusChip.followUp(s.label);
       case QuotationStatus.confirmed:
+      case QuotationStatus.partiallyPaid:
       case QuotationStatus.fullyPaid:
       case QuotationStatus.paidClosed:
-        return StatusTone.good;
+        return StatusChip.confirmed(s.label);
       case QuotationStatus.cancelled:
-        return StatusTone.idle;
+        return StatusChip.cancelled(s.label);
       case QuotationStatus.expired:
-        return StatusTone.bad;
+        return StatusChip.custom(
+          s.label,
+          foreground: cc.error,
+          background: cc.error.withValues(alpha: .09),
+        );
     }
   }
 
@@ -393,6 +394,10 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   @override
   Widget build(BuildContext context) {
     final rows = _visible;
+    // S2 empty-state honesty: "none exist" (an empty desk) is a
+    // different event from "none match" (filters hiding real rows),
+    // and the table must not call the second one the first.
+    final scopedEmpty = _scoped.isEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -402,13 +407,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               ? 'All quotations — ADMIN view'
               : 'Your quotations — STAFF view',
           actions: [
-            FilterDropdown<QuotationStatus?>(
-              value: _statusFilter,
-              label: 'Status',
-              items: const [null, ...QuotationStatus.values],
-              display: (s) => s?.label ?? 'All statuses',
-              onChanged: (v) => setState(() => _statusFilter = v),
-            ),
+            // Status is the SegmentedFilter row under the KPI strip
+            // (redesign B4, spec §4.2) — Type and Client stay selects.
             FilterDropdown<QuotationType?>(
               value: _typeFilter,
               label: 'Type',
@@ -444,6 +444,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
           ],
         ),
         if (!_loading && _error == null) _kpiStrip(),
+        if (!_loading && _error == null) _statusSegmented(),
         if (_autosave != null) _continueCard(),
         // The numbering explanation, collapsed to a dismissible
         // one-liner (Phase 2, item 16): it was a permanent tutorial
@@ -509,10 +510,18 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               // Download PDF + three icon actions + overflow (+ the
               // table's own Open icon).
               actionsWidth: 560,
-              emptyTitle: 'No quotations',
-              emptyHint: _isAdmin
-                  ? 'Quotations issued in the system will appear here.'
-                  : 'Quotations you prepare will appear here.',
+              // Sticky header + pinned pager (redesign B4, spec §3):
+              // a long list never loses its column names or its
+              // pager (S1's reachable-pager rule).
+              stickyHeader: true,
+              emptyTitle:
+                  scopedEmpty ? 'No quotations' : 'No quotations match',
+              emptyHint: scopedEmpty
+                  ? (_isAdmin
+                      ? 'Quotations issued in the system will appear here.'
+                      : 'Quotations you prepare will appear here.')
+                  : 'Quotations exist, but the current filters hide '
+                      'them. Clear a filter above to see more.',
               onOpen: _openExisting,
               // Visible row actions (owner directive): Open/Edit and
               // Download PDF as real buttons, Print / WhatsApp /
@@ -578,8 +587,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   id: 'status',
                   label: 'Status',
                   text: (r) => r.status.label,
-                  cell: (ctx, r) =>
-                      StatusPill.tone(r.status.label, _statusTone(r.status)),
+                  cell: (ctx, r) => _statusChip(r.status),
                 ),
                 // PDF-status chip (Phase 2, item 8): stored or not,
                 // visible at a glance instead of hiding in a
@@ -619,6 +627,33 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   bool _hasPdf(QuotationRow r) =>
       quotationPdfShareLink(pdfUrl: r.pdfUrl, driveFileId: r.driveFileId) !=
       null;
+
+  /// Status filter as a segmented pill group (redesign B4, spec
+  /// §4.2) replacing the Status dropdown: All + every status, each
+  /// with its live count from the scoped rows — the same numbers
+  /// the KPI cards above read, so the two never disagree. The KPI
+  /// cards' taps set the same [_statusFilter], and this row simply
+  /// reflects it.
+  Widget _statusSegmented() {
+    final scoped = _scoped;
+    int count(QuotationStatus s) =>
+        scoped.where((r) => r.status == s).length;
+    const statuses = QuotationStatus.values;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SegmentedFilter(
+        options: [
+          SegmentedOption('All', count: scoped.length),
+          for (final s in statuses) SegmentedOption(s.label, count: count(s)),
+        ],
+        selectedIndex:
+            _statusFilter == null ? 0 : statuses.indexOf(_statusFilter!) + 1,
+        onChanged: (i) => setState(
+          () => _statusFilter = i == 0 ? null : statuses[i - 1],
+        ),
+      ),
+    );
+  }
 
   /// KPI strip (Phase 2, item 16): live counts from the scoped rows.
   /// The mock's fourth card ("Expiring in 7 days") needs a
