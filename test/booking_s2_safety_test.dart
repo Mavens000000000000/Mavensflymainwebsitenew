@@ -9,6 +9,7 @@
 ///
 ///   * T1-T6   G08-P5, G08-P4: the service dialog writes inside itself,
 ///             and its three number boxes stop a misread (D3-Q6 yes).
+///   * T7-T9   G08-P6, G08-P3: "Cancel this booking?" the same way.
 library;
 
 import 'dart:async';
@@ -41,6 +42,15 @@ class _Write<T> {
     if (hold != null) await hold!.future;
     if (error != null) throw error!;
   }
+}
+
+class _Cancel {
+  final value = _Write<(String, int, int)>();
+  Future<void> call(
+          {required String reason,
+          required int penaltyPkr,
+          required int refundDuePkr}) =>
+      value((reason, penaltyPkr, refundDuePkr));
 }
 
 /// One button that runs [open] from a context under a Scaffold, so a
@@ -213,6 +223,107 @@ void main() {
         expect(w.calls.single.sellPkr, int.tryParse(typed.trim()) ?? 0,
             reason: typed);
       }
+    });
+  });
+
+  // ── T7-T9 · "Cancel this booking?" (G08-S17) ─────────────────────────
+  group('the cancel dialog', () {
+    Future<_Cancel> openCancel(WidgetTester t) async {
+      final w = _Cancel();
+      await _openWith(t, (c) => showCancelBookingForTest(c, write: w.call));
+      return w;
+    }
+
+    testWidgets('T7 refund "25,000" stops; "25000" cancels after the write '
+        'lands, with the refund in the toast', (t) async {
+      final w = await openCancel(t);
+      w.value.hold = Completer<void>();
+      await t.enterText(_box('Reason'), 'Customer changed dates');
+      await t.enterText(_box('Refund owed to the customer (PKR)'), '25,000');
+      await t.pump();
+      await t.tap(find.text('Cancel booking'));
+      await t.pump();
+      expect(w.value.calls, isEmpty);
+      expect(find.text('Cancel this booking?'), findsOneWidget);
+      expect(
+          find.textContaining(
+              'This box would save Rs 0 for "25,000". Type it as 25000.'),
+          findsOneWidget,
+          reason: 'the stop sentence, once');
+      expect(find.text('Not saved: check the numbers marked above.'),
+          findsOneWidget);
+
+      await t.enterText(_box('Refund owed to the customer (PKR)'), '25000');
+      await t.tap(find.text('Cancel booking'));
+      await t.pump();
+      expect(w.value.calls.single, ('Customer changed dates', 0, 25000));
+      expect(find.text('Cancelling…'), findsOneWidget);
+      expect(find.text('Cancel this booking?'), findsOneWidget);
+      w.value.hold!.complete();
+      await t.pumpAndSettle();
+      expect(find.text('Cancel this booking?'), findsNothing);
+      expect(find.text('Booking cancelled. Refund owed: Rs 25,000.'),
+          findsOneWidget);
+    });
+
+    testWidgets('T7b two taps give one cancellation; Esc waits', (t) async {
+      final w = await openCancel(t);
+      w.value.hold = Completer<void>();
+      await t.tap(find.text('Cancel booking'));
+      await t.tap(find.text('Cancel booking'), warnIfMissed: false);
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pump();
+      expect(w.value.calls.length, 1);
+      expect(find.text('Cancel this booking?'), findsOneWidget);
+      w.value.hold!.complete();
+      await t.pumpAndSettle();
+      expect(find.text('Booking cancelled. No refund owed.'), findsOneWidget);
+    });
+
+    testWidgets('T8 a refusal keeps the dialog and what was typed',
+        (t) async {
+      final w = await openCancel(t);
+      w.value.error = _denied();
+      await t.enterText(_box('Reason'), 'Visa refused');
+      await t.enterText(_box('Supplier penalty (PKR)'), '5000');
+      await t.enterText(_box('Refund owed to the customer (PKR)'), '20000');
+      await t.tap(find.text('Cancel booking'));
+      await t.pumpAndSettle();
+      expect(find.text('Cancel this booking?'), findsOneWidget);
+      expect(find.text('Visa refused'), findsOneWidget);
+      expect(find.text('5000'), findsOneWidget);
+      expect(find.text('20000'), findsOneWidget);
+      expect(
+          find.text('Not saved. $_permission Your entries are still here.'),
+          findsOneWidget);
+    });
+
+    testWidgets('T8b no answer: "Keep it" becomes "Close", and the words '
+        'say the cancellation may still go through', (t) async {
+      final w = await openCancel(t);
+      w.value.hold = Completer<void>();
+      await t.tap(find.text('Cancel booking'));
+      await t.pump(const Duration(seconds: 21));
+      expect(find.text('Keep it'), findsNothing);
+      expect(find.text('Close'), findsOneWidget);
+      expect(
+          find.textContaining('The cancellation may still go through when '
+              'the connection returns. Check the booking before cancelling '
+              'again.'),
+          findsOneWidget);
+    });
+
+    testWidgets('T9 a blank refund is saved as 0, and the line says so',
+        (t) async {
+      final w = await openCancel(t);
+      await t.enterText(_box('Refund owed to the customer (PKR)'), '');
+      await t.pump();
+      expect(find.text('Will be saved as Rs 0: no refund owed'),
+          findsOneWidget);
+      await t.tap(find.text('Cancel booking'));
+      await t.pumpAndSettle();
+      expect(w.value.calls.single, ('', 0, 0));
     });
   });
 }

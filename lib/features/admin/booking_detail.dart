@@ -552,60 +552,149 @@ Future<void> showCancelBookingForTest(BuildContext context,
 
 Future<void> _showCancelBooking(BuildContext context,
     {required CancelBookingWrite write}) async {
-  final reason = TextEditingController();
-  final penalty = TextEditingController(text: '0');
-  final refund = TextEditingController(text: '0');
-  final go = await showDialog<bool>(
+  // The dialog answers with the refund it stored, or null when nothing
+  // was cancelled.
+  final refund = await showDialog<int>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Cancel this booking?'),
-      content: SizedBox(
-        width: dialogWidth(context, 420),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(
-              'The booking stops being chased and drops off every board '
-              '— except the refund list, which is the point of asking '
-              'these two numbers.',
-              style: AppType.bodySmall()),
-          const SizedBox(height: AppSpace.md),
-          TextField(
-              controller: reason,
-              decoration: const InputDecoration(
-                  labelText: 'Reason', isDense: true)),
-          TextField(
-              controller: penalty,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                  labelText: 'Supplier penalty (PKR)', isDense: true)),
-          TextField(
-              controller: refund,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                  labelText: 'Refund owed to the customer (PKR)',
-                  helperText: 'Zero is a real answer. Leaving it blank '
-                      'is how a refund goes unpaid.',
-                  helperMaxLines: 2,
-                  isDense: true)),
-        ]),
-      ),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep it')),
-        FilledButton(
-            style:
-                FilledButton.styleFrom(backgroundColor: cc.error),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Cancel booking')),
-      ],
-    ),
+    builder: (_) => _CancelBookingDialog(write: write),
   );
-  if (go != true) return;
-  await write(
-    reason: reason.text.trim(),
-    penaltyPkr: int.tryParse(penalty.text.trim()) ?? 0,
-    refundDuePkr: int.tryParse(refund.text.trim()) ?? 0,
-  );
+  if (refund == null || !context.mounted) return;
+  ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      content: Text(refund == 0
+          ? 'Booking cancelled. No refund owed.'
+          : 'Booking cancelled. Refund owed: ${rs(refund)}.')));
+}
+
+/// "Cancel this booking?" (G08-S17). The write runs inside the dialog
+/// (G08-P6): it used to close first and cancel afterwards, so a refused
+/// cancellation was never mentioned. The two amounts are interim number
+/// boxes (G08-P3, D3-Q6): "25,000" used to be stored as a refund of 0.
+class _CancelBookingDialog extends StatefulWidget {
+  const _CancelBookingDialog({required this.write});
+  final CancelBookingWrite write;
+
+  @override
+  State<_CancelBookingDialog> createState() => _CancelBookingDialogState();
+}
+
+class _CancelBookingDialogState extends State<_CancelBookingDialog> {
+  final _reason = TextEditingController();
+  final _penalty = TextEditingController(text: '0');
+  final _refund = TextEditingController(text: '0');
+
+  /// The save code's own parse, unchanged (blank is 0, as today: D-9).
+  static int _screenInt(String t) => int.tryParse(t.trim()) ?? 0;
+
+  late final _penaltyBox = NumberBox('Supplier penalty', _penalty,
+      screenParse: _screenInt, zeroNote: ': no supplier penalty');
+  late final _refundBox = NumberBox('Refund', _refund,
+      screenParse: _screenInt, zeroNote: ': no refund owed');
+
+  bool _busy = false;
+  bool _timedOut = false;
+  String _problem = '';
+
+  @override
+  void dispose() {
+    for (final c in [_reason, _penalty, _refund]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _go() async {
+    if (_busy) return;
+    if (!numbersAgree([_penaltyBox, _refundBox])) {
+      setState(() => _problem = kNumberStopProblem);
+      return;
+    }
+    final penalty = _screenInt(_penalty.text);
+    final refund = _screenInt(_refund.text);
+    setState(() {
+      _busy = true;
+      _problem = '';
+    });
+    final problem = await guardedWrite(() => widget.write(
+          reason: _reason.text.trim(),
+          penaltyPkr: penalty,
+          refundDuePkr: refund,
+        ));
+    if (!mounted) return;
+    if (problem == null) {
+      Navigator.pop(context, refund);
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _timedOut = problem.noAnswer;
+      _problem = problem.noAnswer
+          ? 'Not confirmed yet. No answer from the database after '
+              '${kWriteAnswerWait.inSeconds} seconds. The cancellation may '
+              'still go through when the connection returns. Check the '
+              'booking before cancelling again.'
+          : 'Not saved. ${problem.reason} Your entries are still here.';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+        canPop: !_busy,
+        child: AlertDialog(
+          title: const Text('Cancel this booking?'),
+          content: SizedBox(
+            width: dialogWidth(context, 420),
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(
+                    'The booking stops being chased and drops off every '
+                    'board — except the refund list, which is the point of '
+                    'asking these two numbers.',
+                    style: AppType.bodySmall()),
+                const SizedBox(height: AppSpace.md),
+                TextField(
+                    controller: _reason,
+                    decoration: const InputDecoration(
+                        labelText: 'Reason', isDense: true)),
+                CheckedNumberField(
+                    box: _penaltyBox,
+                    decoration: const InputDecoration(
+                        labelText: 'Supplier penalty (PKR)', isDense: true)),
+                CheckedNumberField(
+                    box: _refundBox,
+                    decoration: const InputDecoration(
+                        labelText: 'Refund owed to the customer (PKR)',
+                        helperText: 'Zero is a real answer. Leaving it blank '
+                            'is how a refund goes unpaid.',
+                        helperMaxLines: 2,
+                        isDense: true)),
+                if (_problem.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpace.sm),
+                    child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(Icons.error_outline,
+                              size: 15, color: cc.error),
+                          const SizedBox(width: 6),
+                          Expanded(
+                              child: Text(_problem,
+                                  style: AppType.bodySmall(color: cc.error))),
+                        ]),
+                  ),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: _busy ? null : () => Navigator.pop(context),
+                child: Text(_timedOut ? 'Close' : 'Keep it')),
+            FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: cc.error),
+                onPressed: _busy ? null : _go,
+                child: Text(_busy ? 'Cancelling…' : 'Cancel booking')),
+          ],
+        ),
+      );
 }
 
 Color _stageColour(BookingStage s) => switch (s) {
