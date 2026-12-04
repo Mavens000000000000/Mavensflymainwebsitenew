@@ -167,8 +167,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   // not an unsaved change.
   late String _baseline;
 
-  String _fingerprint() {
-    final d = _draft();
+  String _fingerprint([QuotationDraft? draft]) {
+    final d = draft ?? _draft();
     final h = d.header;
     return '${d.toJson()}|${d.theme.code}|${d.language.code}|'
         '${h.remarks}|${h.agentOrAgency}|${h.agentCode}|${h.documentTitle}';
@@ -210,7 +210,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   void _autosaveTick({bool updateUi = true}) {
     if (!mounted || _saving) return;
     final draft = _draft();
-    final json = draft.toJson().toString();
+    // The same fingerprint as the leave check, so a change to a field
+    // the save payload does not carry (remarks, agent, agent code,
+    // document title, theme, language) is autosaved too (batch S1).
+    final json = _fingerprint(draft);
     if (json == _lastAutosaveJson) return;
     if (_draftStore.save(widget.viewer.name, draft, step: _step)) {
       _lastAutosaveJson = json;

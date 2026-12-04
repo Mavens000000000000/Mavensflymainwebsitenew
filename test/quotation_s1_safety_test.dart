@@ -336,6 +336,14 @@ Finder _fieldWith(String text) => find.byWidgetPredicate(
 
 final _customerField = find.byType(TextField).at(1);
 
+/// The builder's text field under the label [label].
+Finder _labelled(String label) => find.descendant(
+      of: find
+          .ancestor(of: find.text(label), matching: find.byType(Column))
+          .first,
+      matching: find.byType(TextField),
+    );
+
 Future<void> _keys(WidgetTester tester, LogicalKeyboardKey key,
     {bool control = false}) async {
   if (control) await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -606,5 +614,24 @@ void main() {
     expect(find.ancestor(of: title, matching: find.byType(SlideTransition)),
         findsNothing);
     await tester.pumpAndSettle();
+  });
+
+  // ── A3 · the 4 s autosave also keeps payload-less header fields ──────
+
+  testWidgets(
+      'T18 new quotation: a change to Remarks alone is autosaved on the '
+      'next tick (slot key, format and timing unchanged)', (tester) async {
+    final store = _memStore({});
+    await _pumpHost(tester, _newBuilder(_Fake(), store));
+    await tester.enterText(_customerField, 'Typed Customer');
+    await tester.pump(const Duration(seconds: 5));
+    expect(store.load('Test User')?.draft.header.customer, 'Typed Customer');
+    expect(store.load('Test User')?.draft.header.remarks, '');
+
+    await tester.enterText(_labelled('Remarks'), 'Wheelchair at Jeddah');
+    await tester.pump(const Duration(seconds: 5));
+    expect(store.load('Test User')?.draft.header.remarks,
+        'Wheelchair at Jeddah');
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
