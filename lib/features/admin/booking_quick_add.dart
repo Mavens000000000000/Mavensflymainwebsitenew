@@ -118,6 +118,11 @@ Future<ConfirmedBooking?> showNewBooking(
   );
 }
 
+/// The test seam for Add booking (batch S2): when set, the form saves
+/// through this repository instead of one built on the live database.
+@visibleForTesting
+BookingRepo Function(String email)? debugQuickAddRepo;
+
 /// What pressing a Save button leaves behind.
 enum _After { close, fresh, keep }
 
@@ -614,7 +619,8 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
     });
     try {
       final me = widget.me;
-      final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
+      final repo = debugQuickAddRepo?.call(me?.email ?? '') ??
+          BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
       final now = DateTime.now().toUtc();
       final draft = ConfirmedBooking(
         number: newBookingNumber(on: now),

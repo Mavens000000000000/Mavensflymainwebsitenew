@@ -465,81 +465,137 @@ class BookingDetailDialog extends ConsumerWidget {
 
   Future<void> _editComponent(BuildContext context, BookingRepo repo,
       ConfirmedBooking b, BookingComponent? existing,
-      {bool showCosts = false}) async {
-    final saved = await showDialog<BookingComponent>(
-      context: context,
-      builder: (_) => _ComponentEditor(
+      {bool showCosts = false}) =>
+      _showComponentEditor(
+        context,
         existing: existing,
         nextId: 'c${b.components.length + 1}',
         showCosts: showCosts,
-      ),
-    );
-    if (saved == null) return;
-    if (existing == null) {
-      await repo.addComponent(b, saved);
-    } else {
-      await repo.updateComponent(b, saved);
-    }
-  }
+        write: (c) => existing == null
+            ? repo.addComponent(b, c)
+            : repo.updateComponent(b, c),
+      );
 
   Future<void> _cancel(
-      BuildContext context, BookingRepo repo, ConfirmedBooking b) async {
-    final reason = TextEditingController();
-    final penalty = TextEditingController(text: '0');
-    final refund = TextEditingController(text: '0');
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cancel this booking?'),
-        content: SizedBox(
-          width: dialogWidth(context, 420),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(
-                'The booking stops being chased and drops off every board '
-                '— except the refund list, which is the point of asking '
-                'these two numbers.',
-                style: AppType.bodySmall()),
-            const SizedBox(height: AppSpace.md),
-            TextField(
-                controller: reason,
-                decoration: const InputDecoration(
-                    labelText: 'Reason', isDense: true)),
-            TextField(
-                controller: penalty,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                    labelText: 'Supplier penalty (PKR)', isDense: true)),
-            TextField(
-                controller: refund,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                    labelText: 'Refund owed to the customer (PKR)',
-                    helperText: 'Zero is a real answer. Leaving it blank '
-                        'is how a refund goes unpaid.',
-                    helperMaxLines: 2,
-                    isDense: true)),
-          ]),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Keep it')),
-          FilledButton(
-              style:
-                  FilledButton.styleFrom(backgroundColor: cc.error),
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Cancel booking')),
-        ],
+          BuildContext context, BookingRepo repo, ConfirmedBooking b) =>
+      _showCancelBooking(
+        context,
+        write: ({required reason, required penaltyPkr, required refundDuePkr}) =>
+            repo.cancel(
+              b,
+              reason: reason,
+              penaltyPkr: penaltyPkr,
+              refundDuePkr: refundDuePkr,
+            ),
+      );
+}
+
+/// The repository call behind "Cancel booking", passed in so the dialog
+/// can be drawn and tested without a database.
+typedef CancelBookingWrite = Future<void> Function(
+    {required String reason,
+    required int penaltyPkr,
+    required int refundDuePkr});
+
+/// Opens the service editor; [write] is the repository call that stores
+/// the service (`addComponent` or `updateComponent`, unchanged).
+Future<void> _showComponentEditor(
+  BuildContext context, {
+  BookingComponent? existing,
+  required String nextId,
+  bool showCosts = false,
+  required Future<void> Function(BookingComponent) write,
+}) async {
+  final saved = await showDialog<BookingComponent>(
+    context: context,
+    builder: (_) => _ComponentEditor(
+      existing: existing,
+      nextId: nextId,
+      showCosts: showCosts,
+    ),
+  );
+  if (saved == null) return;
+  await write(saved);
+}
+
+/// The test seam for the service editor (batch S2): the same dialog,
+/// with the write handed in.
+@visibleForTesting
+Future<void> showComponentEditorForTest(
+  BuildContext context, {
+  BookingComponent? existing,
+  String nextId = 'c1',
+  bool showCosts = false,
+  required Future<void> Function(BookingComponent) write,
+}) =>
+    _showComponentEditor(context,
+        existing: existing,
+        nextId: nextId,
+        showCosts: showCosts,
+        write: write);
+
+/// The test seam for "Cancel this booking?" (batch S2).
+@visibleForTesting
+Future<void> showCancelBookingForTest(BuildContext context,
+        {required CancelBookingWrite write}) =>
+    _showCancelBooking(context, write: write);
+
+Future<void> _showCancelBooking(BuildContext context,
+    {required CancelBookingWrite write}) async {
+  final reason = TextEditingController();
+  final penalty = TextEditingController(text: '0');
+  final refund = TextEditingController(text: '0');
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Cancel this booking?'),
+      content: SizedBox(
+        width: dialogWidth(context, 420),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(
+              'The booking stops being chased and drops off every board '
+              '— except the refund list, which is the point of asking '
+              'these two numbers.',
+              style: AppType.bodySmall()),
+          const SizedBox(height: AppSpace.md),
+          TextField(
+              controller: reason,
+              decoration: const InputDecoration(
+                  labelText: 'Reason', isDense: true)),
+          TextField(
+              controller: penalty,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                  labelText: 'Supplier penalty (PKR)', isDense: true)),
+          TextField(
+              controller: refund,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                  labelText: 'Refund owed to the customer (PKR)',
+                  helperText: 'Zero is a real answer. Leaving it blank '
+                      'is how a refund goes unpaid.',
+                  helperMaxLines: 2,
+                  isDense: true)),
+        ]),
       ),
-    );
-    if (go != true) return;
-    await repo.cancel(
-      b,
-      reason: reason.text.trim(),
-      penaltyPkr: int.tryParse(penalty.text.trim()) ?? 0,
-      refundDuePkr: int.tryParse(refund.text.trim()) ?? 0,
-    );
-  }
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep it')),
+        FilledButton(
+            style:
+                FilledButton.styleFrom(backgroundColor: cc.error),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Cancel booking')),
+      ],
+    ),
+  );
+  if (go != true) return;
+  await write(
+    reason: reason.text.trim(),
+    penaltyPkr: int.tryParse(penalty.text.trim()) ?? 0,
+    refundDuePkr: int.tryParse(refund.text.trim()) ?? 0,
+  );
 }
 
 Color _stageColour(BookingStage s) => switch (s) {

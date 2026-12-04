@@ -12,6 +12,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_selector/file_selector.dart';
@@ -292,6 +293,23 @@ Future<void> viewBookingDocument(BuildContext context, WidgetRef ref,
     return;
   }
   if (!context.mounted) return;
+  await showBookingDocumentData(context, doc, data);
+}
+
+/// How the viewer hands a PDF's bytes to the browser (a new tab, or a
+/// download), passed in so the dialog can be tested without one.
+typedef PdfBytesAction = Future<void> Function(Uint8List bytes, String name);
+
+/// The viewer itself, drawn from data already fetched (the test seam of
+/// batch S2).
+@visibleForTesting
+Future<void> showBookingDocumentData(
+  BuildContext context,
+  BookingDocument doc,
+  String data, {
+  PdfBytesAction? open,
+  PdfBytesAction? download,
+}) async {
   final isImage = data.startsWith('data:image');
   await showDialog<void>(
     context: context,

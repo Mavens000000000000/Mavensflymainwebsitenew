@@ -215,12 +215,22 @@ class BookingCostingPanel extends ConsumerWidget {
 
   Future<void> _write(BuildContext context, WidgetRef ref,
       ConfirmedBooking b, List<CostLine> lines) async {
+    final hook = debugCostingSave;
+    if (hook != null) {
+      await runGuarded(context, () => hook(b.copyWith(otherCosts: lines)));
+      return;
+    }
     final me = ref.read(staffSelfProvider).value;
     final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
     await runGuarded(
         context, () => repo.save(b.copyWith(otherCosts: lines)));
   }
 }
+
+/// The test seam for the costing panel (batch S2): when set, the panel's
+/// writes go here instead of to the live database.
+@visibleForTesting
+Future<void> Function(ConfirmedBooking next)? debugCostingSave;
 
 class _CostLineDialog extends StatefulWidget {
   const _CostLineDialog();
