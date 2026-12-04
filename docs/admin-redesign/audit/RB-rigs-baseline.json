@@ -1,0 +1,1700 @@
+{
+  "what": "Starting state of the 76 rigs under tool/rules (batch 0.1, step S8). Recorded, not fixed.",
+  "commit": "15a33fa",
+  "run_utc": "2026-12-04T03:05:04Z",
+  "toolchain": {
+    "node": "v22.23.5",
+    "ci_node": "20 (deploy.yml); local is Node 22 (lead decision Q6: acceptable, recorded)",
+    "firebase_tools": "15.38.1 (pinned; npm view firebase-tools version on 4 Dec 2026)",
+    "firestore_emulator": "cloud-firestore-emulator-v1.22.0.jar, sha256 9b6498b7f62714d67f48f59b3818883cd682dbcd46b9f59511de81c97bb5166c (matches firebase-tools expectedChecksumSHA256)",
+    "java": "OpenJDK 21.0.13.1"
+  },
+  "command": "firebase emulators:exec --only firestore --project mavensfly-rules-test \"cd tool/rules && node --test --test-concurrency=1 *.test.mjs\" (deploy.yml:313-321), plus --test-reporter=tap and --test-reporter=spec",
+  "environment": {
+    "npm_ci": "tool/rules and server, npm ci --no-audit --no-fund, before the network was blocked",
+    "NODE_PATH": "<worktree>/server/node_modules (as deploy.yml)",
+    "unset": [
+      "GOOGLE_APPLICATION_CREDENTIALS",
+      "FIREBASE_TOKEN",
+      "CLOUDSDK_AUTH_ACCESS_TOKEN"
+    ],
+    "proxy": "HTTPS_PROXY=HTTP_PROXY=https_proxy=http_proxy=http://127.0.0.1:9",
+    "network_namespace": "unshare -n with loopback only: emulator and rigs could reach 127.0.0.1 and nothing else (direct egress is otherwise open on this machine, and Node fetch ignores proxy variables)",
+    "single_project_mode": "firebase.json sets singleProjectMode: true; the emulator logged \"Multiple projectIds are not recommended in single project mode\" for 5 other project ids and served them anyway (warning only, no refusal)"
+  },
+  "record_run": {
+    "exit_code": 1,
+    "node_tests": {
+      "tests": 231,
+      "pass": 230,
+      "fail": 1,
+      "skipped": 0,
+      "todo": 0,
+      "cancelled": 0,
+      "duration_ms": 58490.289791
+    },
+    "failed_files": [
+      "gatewaycontract.test.mjs"
+    ],
+    "wall_s_including_emulator_start": 62
+  },
+  "attribution_run": {
+    "how": "same emulator session settings, each *.test.mjs run on its own with the same node --test flags, to attribute status and time per file",
+    "exit_codes_nonzero": [
+      "gatewaycontract.test.mjs"
+    ],
+    "wall_s_including_emulator_start": 65
+  },
+  "tally": {
+    "rigs": 76,
+    "pass": 75,
+    "fail": 1,
+    "skip": 0,
+    "network_only_failures": 0,
+    "uses_firestore_emulator": 7
+  },
+  "rigs": [
+    {
+      "file": "apigates.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 75,
+      "node_test_duration_ms": 45,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 35,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "b2cspeed.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 72,
+      "node_test_duration_ms": 43,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 90,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "bookingalerts.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 118,
+      "node_test_duration_ms": 89,
+      "node_tests": {
+        "tests": 25,
+        "pass": 25,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": null,
+      "uses_firestore_emulator": false,
+      "reporter": "node:test",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "bookingdoc.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 81,
+      "node_test_duration_ms": 50,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 26,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "bookingdocs.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 3231,
+      "node_test_duration_ms": 3193,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 18,
+        "failed": 0
+      },
+      "uses_firestore_emulator": true,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "bookingmirror.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 116,
+      "node_test_duration_ms": 83,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 110,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "bookingtrack.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 90,
+      "node_test_duration_ms": 62,
+      "node_tests": {
+        "tests": 12,
+        "pass": 12,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": null,
+      "uses_firestore_emulator": false,
+      "reporter": "node:test",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "bookingvoucher.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 116,
+      "node_test_duration_ms": 85,
+      "node_tests": {
+        "tests": 18,
+        "pass": 18,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": null,
+      "uses_firestore_emulator": false,
+      "reporter": "node:test",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "campaignlead.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 142,
+      "node_test_duration_ms": 108,
+      "node_tests": {
+        "tests": 22,
+        "pass": 22,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": null,
+      "uses_firestore_emulator": false,
+      "reporter": "node:test",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "campaignseo.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 78,
+      "node_test_duration_ms": 49,
+      "node_tests": {
+        "tests": 7,
+        "pass": 7,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": null,
+      "uses_firestore_emulator": false,
+      "reporter": "node:test",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "centrallead.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 243,
+      "node_test_duration_ms": 204,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 48,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "configreport.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 103,
+      "node_test_duration_ms": 46,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 27,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "costingprivacy.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 1461,
+      "node_test_duration_ms": 1420,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 20,
+        "failed": 0
+      },
+      "uses_firestore_emulator": true,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "customeremail.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 2286,
+      "node_test_duration_ms": 2258,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 53,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "docextract.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 83,
+      "node_test_duration_ms": 49,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 50,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "driveattach.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 92,
+      "node_test_duration_ms": 61,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 31,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "drivestorage.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 132,
+      "node_test_duration_ms": 105,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 42,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "e2e.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 369,
+      "node_test_duration_ms": 332,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 51,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "fanout.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 673,
+      "node_test_duration_ms": 641,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 261,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "fastreminder.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 66,
+      "node_test_duration_ms": 41,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 19,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "gateway.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 1749,
+      "node_test_duration_ms": 1718,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 172,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "gatewaycontract.test.mjs",
+      "status": "fail",
+      "record_run_status": "fail",
+      "wall_ms_isolated": 76,
+      "node_test_duration_ms": 44,
+      "node_tests": {
+        "tests": 1,
+        "pass": 0,
+        "fail": 1,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 15,
+        "failed": 1
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": "FAIL  no accepted action is unroutable — quotationSave, quotationPdfStore, quotationVoucher, quotationStatus, quotationBookings, quotationMasters — accepted by the API, handled by nobody, forwarded to a Gateway that will answer \"unsupported action\"",
+      "network_only": false
+    },
+    {
+      "file": "gatewayversion.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 107,
+      "node_test_duration_ms": 73,
+      "node_tests": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": null,
+      "uses_firestore_emulator": false,
+      "reporter": "node:test",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "guidesections.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 108,
+      "node_test_duration_ms": 73,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 20,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "headerplan.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 70,
+      "node_test_duration_ms": 40,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 79,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "indexes.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 78,
+      "node_test_duration_ms": 43,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 36,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "journey.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 1182,
+      "node_test_duration_ms": 1148,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 66,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "leadhandling.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 120,
+      "node_test_duration_ms": 85,
+      "node_tests": {
+        "tests": 17,
+        "pass": 17,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": null,
+      "uses_firestore_emulator": false,
+      "reporter": "node:test",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "leadsheet.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 83,
+      "node_test_duration_ms": 53,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 26,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "leadsync.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 99,
+      "node_test_duration_ms": 68,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 56,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "margin.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 68,
+      "node_test_duration_ms": 39,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 17,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "migrateexec.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 105,
+      "node_test_duration_ms": 71,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 54,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "migratetab.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 89,
+      "node_test_duration_ms": 44,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 48,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "newsprerender.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 93,
+      "node_test_duration_ms": 62,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 38,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "newsslug.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 83,
+      "node_test_duration_ms": 51,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 18,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "notifyevents.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 134,
+      "node_test_duration_ms": 100,
+      "node_tests": {
+        "tests": 33,
+        "pass": 33,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": null,
+      "uses_firestore_emulator": false,
+      "reporter": "node:test",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "notifypolicy.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 65,
+      "node_test_duration_ms": 36,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 20,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "partymatch.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 108,
+      "node_test_duration_ms": 76,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 39,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "pdfkey.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 101,
+      "node_test_duration_ms": 57,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 16,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "phone.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 107,
+      "node_test_duration_ms": 77,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 14,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "promoprerender.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 97,
+      "node_test_duration_ms": 68,
+      "node_tests": {
+        "tests": 14,
+        "pass": 14,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": null,
+      "uses_firestore_emulator": false,
+      "reporter": "node:test",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "quotationadapter.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 250,
+      "node_test_duration_ms": 218,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 133,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "quotationnative.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 99,
+      "node_test_duration_ms": 64,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 138,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "quotationnative2.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 137,
+      "node_test_duration_ms": 105,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 171,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "quotationnative3.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 96,
+      "node_test_duration_ms": 64,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 29,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "quotationnative4.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 140,
+      "node_test_duration_ms": 96,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 60,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "quotationnative5.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 118,
+      "node_test_duration_ms": 81,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 51,
+        "failed": 0
+      },
+      "uses_firestore_emulator": true,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "quotationnumber.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 1064,
+      "node_test_duration_ms": 1030,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 21,
+        "failed": 0
+      },
+      "uses_firestore_emulator": true,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "quotedoc.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 308,
+      "node_test_duration_ms": 277,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 32,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "quotefallback.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 73,
+      "node_test_duration_ms": 43,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 41,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "quoterates.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 66,
+      "node_test_duration_ms": 35,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 49,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "readmeter.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 70,
+      "node_test_duration_ms": 45,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 20,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "readvolume.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 66,
+      "node_test_duration_ms": 37,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 11,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "reminders.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 63,
+      "node_test_duration_ms": 36,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 27,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "rules.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 3892,
+      "node_test_duration_ms": 3860,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 172,
+        "failed": 0
+      },
+      "uses_firestore_emulator": true,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "seooverrides.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 66,
+      "node_test_duration_ms": 37,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 36,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "server.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 33338,
+      "node_test_duration_ms": 33309,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 143,
+        "failed": 0
+      },
+      "uses_firestore_emulator": true,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "servicename.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 67,
+      "node_test_duration_ms": 37,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 18,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "sharing.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 65,
+      "node_test_duration_ms": 38,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 26,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "sheetcreate.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 62,
+      "node_test_duration_ms": 33,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 31,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "silentloss.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 61,
+      "node_test_duration_ms": 36,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 31,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "staffnotify.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 122,
+      "node_test_duration_ms": 86,
+      "node_tests": {
+        "tests": 12,
+        "pass": 12,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": null,
+      "uses_firestore_emulator": false,
+      "reporter": "node:test",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "staffparity.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 187,
+      "node_test_duration_ms": 159,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 23,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "ticketextract.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 491,
+      "node_test_duration_ms": 459,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 64,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "track.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 79,
+      "node_test_duration_ms": 46,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 29,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "vendorhealth.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 73,
+      "node_test_duration_ms": 42,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 47,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "vendormessage.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 83,
+      "node_test_duration_ms": 49,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 18,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "vendorpull.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 210,
+      "node_test_duration_ms": 174,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 70,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "vendorstatus.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 4969,
+      "node_test_duration_ms": 4934,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 45,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "vendortemplate.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 73,
+      "node_test_duration_ms": 42,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 14,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "voucher.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 220,
+      "node_test_duration_ms": 194,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 71,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "voucherperm.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 79,
+      "node_test_duration_ms": 48,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 14,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "voucherroute.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 866,
+      "node_test_duration_ms": 829,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 26,
+        "failed": 0
+      },
+      "uses_firestore_emulator": true,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "watemplates.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 68,
+      "node_test_duration_ms": 39,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 40,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "wavalidate.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 65,
+      "node_test_duration_ms": 38,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 38,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    },
+    {
+      "file": "wavariables.test.mjs",
+      "status": "pass",
+      "record_run_status": "pass",
+      "wall_ms_isolated": 74,
+      "node_test_duration_ms": 46,
+      "node_tests": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "own_checks": {
+        "passed": 82,
+        "failed": 0
+      },
+      "uses_firestore_emulator": false,
+      "reporter": "own console tally",
+      "first_failure_line": null,
+      "network_only": null
+    }
+  ]
+}

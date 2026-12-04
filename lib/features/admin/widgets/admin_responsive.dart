@@ -3,22 +3,18 @@
 /// The console's shared components (admin_ui.dart: SectionToolbar,
 /// dialogWidth, AppTable's horizontal scroll) already handle the common
 /// cases. This file covers the remaining ones: dual-pane layouts that
-/// must stack on phones, side-by-side editor rows, tabular money text,
-/// and adaptive page padding. Presentation only — no data, auth,
-/// or permission logic lives here.
+/// must stack on phones and side-by-side editor rows. Presentation
+/// only — no data, auth, or permission logic lives here.
 ///
 /// Breakpoint matches SectionToolbar's 640px narrow switch so the whole
-/// console flips layout at the same width. Imports only the three
-/// canonical token sources (tokens.dart, typography.dart,
-/// console_palette.dart) plus flutter/material.dart — per
+/// console flips layout at the same width. Imports only the canonical
+/// token source (tokens.dart) plus flutter/material.dart — per
 /// work/admin_design_tokens.dart.
 library;
 
 import 'package:flutter/material.dart';
 
-import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
-import '../../../core/design/typography.dart';
 
 /// Widths below which the console uses its stacked layouts.
 abstract final class AdminBreakpoints {
@@ -141,76 +137,6 @@ class DualPane extends StatelessWidget {
         const VerticalDivider(width: 1),
         Expanded(child: main),
       ],
-    );
-  }
-}
-
-/// Page-level scaffold padding that tightens on small screens.
-///
-/// 32px desktop / 24px tablet / 16px phone, content capped at
-/// [maxWidth] and top-aligned. Sections already padded by the console
-/// shell should not add this on top — it is for top-level pages that
-/// own their outer padding.
-class ResponsivePage extends StatelessWidget {
-  const ResponsivePage({
-    super.key,
-    required this.child,
-    this.maxWidth = 1440,
-  });
-
-  final Widget child;
-  final double maxWidth;
-
-  @override
-  Widget build(BuildContext context) {
-    final pad = context.isCompact
-        ? AppSpace.md
-        : context.isNarrow
-            ? AppSpace.lg
-            : AppSpace.xl;
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth),
-        child: Padding(
-          padding: EdgeInsets.all(pad),
-          child: child,
-        ),
-      ),
-    );
-  }
-}
-
-/// Small tabular financial figures for rows and table cells.
-///
-/// Complements [AppType.price] (the 26px hero amount style): same
-/// tabular figures at body size, right-aligned by default so columns
-/// of amounts stay aligned on narrow screens. Uses the console palette
-/// so dark mode follows.
-class MoneyText extends StatelessWidget {
-  const MoneyText(
-    this.value, {
-    super.key,
-    this.style,
-    this.align = TextAlign.right,
-    this.color,
-  });
-
-  final String value;
-  final TextStyle? style;
-  final TextAlign align;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      value,
-      textAlign: align,
-      overflow: TextOverflow.ellipsis,
-      style: (style ?? AppType.body()).copyWith(
-        fontFeatures: const [FontFeature.tabularFigures()],
-        color: color ?? cc.textPrimary,
-      ),
     );
   }
 }

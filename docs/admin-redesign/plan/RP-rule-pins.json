@@ -1,0 +1,3300 @@
+{
+ "title": "Required strings the tool/rules rigs read from lib/ (rule pins), evaluated against this checkout",
+ "generator": "tool/enterprise_audit/admin/rule_pins.mjs (read-only; no rig, emulator or network was run)",
+ "inputs_commit": "c637438",
+ "inputs": [
+  "docs/admin-redesign/plan/D3-screens.json",
+  "docs/admin-redesign/audit/G*.json (14 files)",
+  "tool/rules/*.test.mjs",
+  "lib/ (the pinned files)",
+  "server/sheets-import.js (FIELD_SYNONYMS)",
+  "server/app.js (the /admin/voucher/:id permissions)"
+ ],
+ "method": "Every tool/rules/*.test.mjs is scanned for lib/...dart paths outside comments. For each lib file a rig reads, every .test/.match/.includes/indexOf/exec the rig runs on its text is a pin, with the regex copied verbatim and the rig line given. holds_today = the pin evaluated once with Node against this checkout (source pins only). match_line_today = the line the rig's match starts on today (for a scoped pin, the first match after the scope's start); window = characters a bounded [\\s\\S]{0,N} gap needs today.",
+ "rigs_total": 76,
+ "rigs_naming_a_dart_file": 26,
+ "rigs_reading_lib": 21,
+ "console_reading_rigs": [
+  "apigates.test.mjs",
+  "b2cspeed.test.mjs",
+  "bookingvoucher.test.mjs",
+  "campaignlead.test.mjs",
+  "centrallead.test.mjs",
+  "costingprivacy.test.mjs",
+  "driveattach.test.mjs",
+  "leadsync.test.mjs",
+  "migratetab.test.mjs",
+  "partymatch.test.mjs",
+  "quotedoc.test.mjs",
+  "sharing.test.mjs",
+  "sheetcreate.test.mjs",
+  "vendorhealth.test.mjs",
+  "voucherperm.test.mjs",
+  "wavariables.test.mjs"
+ ],
+ "rigs_reading_lib_outside_console": [
+  "guidesections.test.mjs",
+  "leadsheet.test.mjs",
+  "notifyevents.test.mjs",
+  "phone.test.mjs",
+  "server.test.mjs"
+ ],
+ "plan_file_derivation": {
+  "how": "D3-screens.json batches[].scope + also_touches (screen ids) -> G01..G14 JSON screens[].where (file:line)",
+  "planned_screens": 369,
+  "unresolved_screens": [],
+  "plan_files": 61,
+  "plan_files_read_by_rigs": 12,
+  "plan_files_read_by_rigs_list": [
+   "lib/features/admin/admin_hotel_desk.dart",
+   "lib/features/admin/admin_sheets.dart",
+   "lib/features/admin/admin_marketing.dart",
+   "lib/features/admin/admin_finance.dart",
+   "lib/features/admin/admin_leads.dart",
+   "lib/features/admin/admin_invoices.dart",
+   "lib/features/procurement/new_request_dialog.dart",
+   "lib/features/admin/admin_dashboard.dart",
+   "lib/features/admin/admin_finance_saas.dart",
+   "lib/features/admin/admin_wa_vendor_templates.dart",
+   "lib/features/admin/booking_detail.dart",
+   "lib/features/admin/voucher_action.dart"
+  ]
+ },
+ "admin_hotel_desk_rig_count": {
+  "reading_it": 12,
+  "naming_it": 13,
+  "comment_only": [
+   "e2e.test.mjs:232"
+  ],
+  "note": "GR item 13, PLAN.md:1267 and D3-screens-and-batches.md:1028 say 13"
+ },
+ "totals": {
+  "pins": 236,
+  "files": 21,
+  "in_plan_files": 12,
+  "in_plan_pins": 179,
+  "outside_plan_pins": 57,
+  "holding_today": 236,
+  "not_holding_today": 0
+ },
+ "all_hold": true,
+ "scan_errors": [],
+ "desk_pins_by_batch": {
+  "counted": "a pin counts once for each batch that touches the nearest screen above its match line",
+  "by_batch": {
+   "24": 3,
+   "25": 11,
+   "26": 7,
+   "27": 1,
+   "28": 3,
+   "30": 62,
+   "34": 12,
+   "S4": 11
+  },
+  "not_located": 16
+ },
+ "not_extracted": "Five more rigs read lib/ files outside the console and outside the plan; their pins are not extracted: guidesections (guides_data.dart); leadsheet (sheets_sync.dart, admin_api.dart); notifyevents (notify_events.dart); phone (hotel_request.dart, service_request.dart, booking_screen.dart); server (hotel_request.dart). b2cspeed.test.mjs also reads public-site lib/ files whose pins are not extracted.",
+ "corrections_to_plan_texts": [
+  "admin_hotel_desk.dart is READ by 12 rigs; 13 name it (e2e.test.mjs:232: a comment, no read). GR:27, PLAN.md:1267 and D3-screens-and-batches.md:1028 say 13.",
+  "GR:324 lists sharing.test.mjs as opening admin_sheets.dart; it only mentions it in a comment (sharing.test.mjs:58). Readers of admin_sheets.dart: apigates.test.mjs, leadsync.test.mjs.",
+  "PLAN.md:2195 says deploy.yml triggers only on pushes to main/master; deploy.yml:37-41 also has pull_request (main/master) and workflow_dispatch.",
+  "KP-091 says 'no test' but sheetcreate.test.mjs:73-94 pins it; KP-131 omits campaignlead.test.mjs:291-299 and b2cspeed.test.mjs:177-181; KP-062 omits voucherperm.test.mjs:87-109."
+ ],
+ "files": [
+  {
+   "file": "lib/features/admin/admin_hotel_desk.dart",
+   "in_plan": true,
+   "plan_batches": [
+    "0.3",
+    "24",
+    "25",
+    "26",
+    "27",
+    "28",
+    "30",
+    "31",
+    "34",
+    "S4"
+   ],
+   "plan_screens": 53,
+   "plan_note": "touched via screen locations (D3-screens.json scope -> G01..G14 screens[].where)",
+   "rig_count": 12,
+   "rig_names": [
+    "apigates.test.mjs",
+    "b2cspeed.test.mjs",
+    "bookingvoucher.test.mjs",
+    "centrallead.test.mjs",
+    "costingprivacy.test.mjs",
+    "driveattach.test.mjs",
+    "migratetab.test.mjs",
+    "quotedoc.test.mjs",
+    "sharing.test.mjs",
+    "sheetcreate.test.mjs",
+    "vendorhealth.test.mjs",
+    "voucherperm.test.mjs"
+   ],
+   "pin_count": 115,
+   "pins_holding_today": 115,
+   "rigs": {
+    "apigates.test.mjs": [
+     {
+      "rig_line": 125,
+      "check": "the desk really does read a vendor sheet through fetchRows",
+      "kind": "match",
+      "pattern": "/sheets\\.fetchRows\\(SheetConnection\\(/",
+      "combined_with": "same check also needs lib/data/sheets/sheets_sync.dart to match /action': 'readLeadsSheet'/ (:126-127)",
+      "holds_today": true,
+      "match_line_today": 309
+     },
+     {
+      "rig_line": 145,
+      "check": "so the Booking Data button asks for crm.edit",
+      "kind": "match",
+      "pattern": "/canReach\\(ref, 'crm\\.edit'\\)[\\s\\S]{0,300}?Booking Data/",
+      "holds_today": true,
+      "match_line_today": 2251,
+      "nearest_screen_above": "G05-S1",
+      "screen_batches": [
+       "24"
+      ],
+      "window": {
+       "allowed": 300,
+       "needed_today": 212,
+       "slack": 88
+      }
+     },
+     {
+      "rig_line": 147,
+      "check": "Central Leads still asks the same",
+      "kind": "match",
+      "pattern": "/'crm\\.edit'\\)[\\s\\S]{0,300}?Central Leads/",
+      "holds_today": true,
+      "match_line_today": 2238,
+      "nearest_screen_above": "G05-S1",
+      "screen_batches": [
+       "24"
+      ],
+      "window": {
+       "allowed": 300,
+       "needed_today": 212,
+       "slack": 88
+      }
+     },
+     {
+      "rig_line": 149,
+      "check": "Diagnostics asks for procurement.manage",
+      "kind": "match",
+      "pattern": "/canReach\\(ref, 'procurement\\.manage'\\)[\\s\\S]{0,400}?Diagnostics/",
+      "holds_today": true,
+      "match_line_today": 2218,
+      "nearest_screen_above": "G05-S1",
+      "screen_batches": [
+       "24"
+      ],
+      "window": {
+       "allowed": 400,
+       "needed_today": 79,
+       "slack": 321
+      }
+     },
+     {
+      "rig_line": 153,
+      "check": "Need booking ... asks for procurement.manage",
+      "kind": "match",
+      "pattern": "/_can\\('procurement\\.manage'\\)[\\s\\S]{0,400}?Need booking/",
+      "holds_today": true,
+      "match_line_today": 4110,
+      "nearest_screen_above": "G06-S1",
+      "screen_batches": [
+       "25"
+      ],
+      "window": {
+       "allowed": 400,
+       "needed_today": 221,
+       "slack": 179
+      }
+     },
+     {
+      "rig_line": 154,
+      "check": "... and Payment received ask for procurement.manage",
+      "kind": "match",
+      "pattern": "/_can\\('procurement\\.manage'\\)[\\s\\S]{0,700}?Payment received/",
+      "holds_today": true,
+      "match_line_today": 4132,
+      "nearest_screen_above": "G06-S1",
+      "screen_batches": [
+       "25"
+      ],
+      "window": {
+       "allowed": 700,
+       "needed_today": 213,
+       "slack": 487
+      }
+     },
+     {
+      "rig_line": 156,
+      "check": "emailing a quotation asks for it too",
+      "kind": "match",
+      "pattern": "/_can\\('procurement\\.manage'\\)[\\s\\S]{0,900}?'action': 'emailQuote'/",
+      "holds_today": true,
+      "match_line_today": 4996,
+      "nearest_screen_above": "G06-S9",
+      "screen_batches": [
+       "26"
+      ],
+      "window": {
+       "allowed": 900,
+       "needed_today": 501,
+       "slack": 399
+      }
+     },
+     {
+      "rig_line": 164,
+      "check": "slice anchor for section 5 (all following apigates checks read only this slice)",
+      "kind": "anchor",
+      "pattern": "class _VendorDialogState",
+      "scope": "slice from the anchor to end of file",
+      "failure_mode": "if the anchor is missing, indexOf is -1 and the slice is the last character, so the next four checks fail",
+      "holds_today": true,
+      "match_line_today": 6283,
+      "nearest_screen_above": "G06-S18",
+      "screen_batches": [
+       "30",
+       "S4"
+      ]
+     },
+     {
+      "rig_line": 166,
+      "check": "the panel has a single permission getter",
+      "kind": "slice_match",
+      "pattern": "/_canUseGateway => canReach\\(ref, 'procurement\\.manage'\\)/",
+      "scope": "slice from 'class _VendorDialogState'",
+      "holds_today": true,
+      "match_line_today": 6289,
+      "nearest_screen_above": "G06-S18",
+      "screen_batches": [
+       "30",
+       "S4"
+      ]
+     },
+     {
+      "rig_line": 170,
+      "check": "every Gateway button is wired to it (count >= 10)",
+      "kind": "count",
+      "pattern": "/_gwBusy \\|\\| !_canUseGateway \\? null :/g",
+      "scope": "slice from 'class _VendorDialogState'",
+      "require": ">= 10",
+      "count_today": 10,
+      "holds_today": true,
+      "match_line_today": 7650,
+      "nearest_screen_above": "G06-S19",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 170,
+      "check": "every Gateway button is wired to it (no bare busy-only button)",
+      "kind": "count",
+      "pattern": "/onPressed: _gwBusy \\? null :/g",
+      "scope": "slice from 'class _VendorDialogState'",
+      "require": "== 0 (forbidden)",
+      "holds_today": true,
+      "count_today": 0
+     },
+     {
+      "rig_line": 173,
+      "check": "the WhatsApp OTP pair is wired too — same door (exactly 2)",
+      "kind": "count",
+      "pattern": "/_otpBusy \\|\\| !_canUseGateway \\? null :/g",
+      "scope": "slice from 'class _VendorDialogState'",
+      "require": "== 2 exactly",
+      "holds_today": true,
+      "count_today": 2,
+      "match_line_today": 7489,
+      "nearest_screen_above": "G06-S22",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 175,
+      "check": "and the reason is stated rather than left to be guessed",
+      "kind": "slice_match",
+      "pattern": "/Procurement · Manage permission/",
+      "scope": "slice from 'class _VendorDialogState'",
+      "holds_today": true,
+      "match_line_today": 7641,
+      "nearest_screen_above": "G06-S19",
+      "screen_batches": [
+       "30"
+      ]
+     }
+    ],
+    "b2cspeed.test.mjs": [
+     {
+      "rig_line": 113,
+      "check": "the hotel-desk request delete exists (top-level function, closing brace in column 0)",
+      "kind": "match",
+      "pattern": "/Future<void> _confirmDeleteRequest\\([\\s\\S]*?\\n\\}/",
+      "holds_today": true,
+      "match_line_today": 3757,
+      "nearest_screen_above": "G05-S15",
+      "screen_batches": [
+       "28"
+      ]
+     },
+     {
+      "rig_line": 117,
+      "check": "it deletes the passport documents subcollection too",
+      "kind": "slice_match",
+      "pattern": "/collection\\('hotelRequests'\\)\\s*\\n?\\s*\\.doc\\(r\\.id\\)\\s*\\n?\\s*\\.collection\\('documents'\\)/",
+      "scope": "_confirmDeleteRequest body",
+      "holds_today": true,
+      "match_line_today": 3792,
+      "nearest_screen_above": "G05-S15",
+      "screen_batches": [
+       "28"
+      ]
+     },
+     {
+      "rig_line": 122,
+      "check": "documents are enqueued before the batch commits",
+      "kind": "order",
+      "pattern": "indexOf(\"collection('documents')\") < indexOf('batch.commit()')",
+      "scope": "_confirmDeleteRequest body",
+      "weakness": "passes vacuously if \"collection('documents')\" is absent (-1 < n)",
+      "holds_today": true
+     },
+     {
+      "rig_line": 124,
+      "check": "its refusal also names the signed-in account",
+      "kind": "slice_match",
+      "pattern": "/you are signed in as \\$who/",
+      "scope": "_confirmDeleteRequest body",
+      "holds_today": true,
+      "match_line_today": 3819,
+      "nearest_screen_above": "G05-S15",
+      "screen_batches": [
+       "28"
+      ]
+     }
+    ],
+    "bookingvoucher.test.mjs": [
+     {
+      "rig_line": 266,
+      "check": "both buttons share one not-ready explanation: the desk calls the shared helper",
+      "kind": "match",
+      "pattern": "/issueAndOpenVoucher\\(/",
+      "holds_today": true,
+      "match_line_today": 4375,
+      "nearest_screen_above": "G06-S4",
+      "screen_batches": [
+       "25"
+      ]
+     },
+     {
+      "rig_line": 267,
+      "check": "the desk does not handle the 409 itself",
+      "kind": "no_match",
+      "pattern": "/on VoucherNotReady catch/",
+      "holds_today": true
+     }
+    ],
+    "centrallead.test.mjs": [
+     {
+      "rig_line": 278,
+      "check": "the desk has the Central Leads management dialog",
+      "kind": "match",
+      "pattern": "/_showCentralLeads/",
+      "holds_today": true,
+      "match_line_today": 599,
+      "nearest_screen_above": "G05-S7",
+      "screen_batches": [
+       "34"
+      ]
+     },
+     {
+      "rig_line": 278,
+      "check": "the desk has the Central Leads management dialog",
+      "kind": "match",
+      "pattern": "/Send test row/",
+      "holds_today": true,
+      "match_line_today": 734,
+      "nearest_screen_above": "G05-S7",
+      "screen_batches": [
+       "34"
+      ]
+     },
+     {
+      "rig_line": 280,
+      "check": "the request view shows the COMPLETE submission and documents",
+      "kind": "match",
+      "pattern": "/_showFullSubmission/",
+      "holds_today": true,
+      "match_line_today": 3566,
+      "nearest_screen_above": "G05-S17",
+      "screen_batches": [
+       "25"
+      ]
+     },
+     {
+      "rig_line": 280,
+      "check": "the request view shows the COMPLETE submission and documents",
+      "kind": "match",
+      "pattern": "/Everything submitted/",
+      "holds_today": true,
+      "match_line_today": 3671,
+      "nearest_screen_above": "G05-S17",
+      "screen_batches": [
+       "25"
+      ]
+     },
+     {
+      "rig_line": 281,
+      "check": "the request view shows the COMPLETE submission and documents",
+      "kind": "match",
+      "pattern": "/_documentTile/",
+      "holds_today": true,
+      "match_line_today": 3686,
+      "nearest_screen_above": "G05-S17",
+      "screen_batches": [
+       "25"
+      ]
+     },
+     {
+      "rig_line": 283,
+      "check": "documents OPEN (image viewer), not just listed",
+      "kind": "match",
+      "pattern": "/InteractiveViewer/",
+      "holds_today": true,
+      "match_line_today": 3740,
+      "nearest_screen_above": "G05-S18",
+      "screen_batches": [
+       "25"
+      ]
+     },
+     {
+      "rig_line": 283,
+      "check": "documents OPEN (image viewer), not just listed",
+      "kind": "match",
+      "pattern": "/base64Decode/",
+      "holds_today": true,
+      "match_line_today": 1
+     }
+    ],
+    "costingprivacy.test.mjs": [
+     {
+      "rig_line": 53,
+      "check": "the desk writes costPkr to private/costing",
+      "kind": "match",
+      "pattern": "/\\.collection\\('private'\\)\\s*\\n?\\s*\\.doc\\('costing'\\)[\\s\\S]{0,300}?'costPkr'/",
+      "holds_today": true,
+      "match_line_today": 5215,
+      "nearest_screen_above": "G06-S10",
+      "screen_batches": [
+       "26"
+      ],
+      "window": {
+       "allowed": 300,
+       "needed_today": 58,
+       "slack": 242
+      }
+     },
+     {
+      "rig_line": 57,
+      "check": "and marginPkr with it",
+      "kind": "match",
+      "pattern": "/\\.doc\\('costing'\\)[\\s\\S]{0,400}?'marginPkr'/",
+      "holds_today": true,
+      "match_line_today": 5216,
+      "nearest_screen_above": "G06-S10",
+      "screen_batches": [
+       "26"
+      ],
+      "window": {
+       "allowed": 400,
+       "needed_today": 109,
+       "slack": 291
+      }
+     },
+     {
+      "rig_line": 59,
+      "check": "the parent update carries sellingPkr",
+      "kind": "match",
+      "pattern": "/\\.doc\\(r\\.id\\)\\s*\\n?\\s*\\.update\\(\\{\\s*\\n?\\s*'sellingPkr'[\\s\\S]{0,120}?\\}\\)/",
+      "holds_today": true,
+      "match_line_today": 5225,
+      "nearest_screen_above": "G06-S10",
+      "screen_batches": [
+       "26"
+      ],
+      "window": {
+       "allowed": 120,
+       "needed_today": 43,
+       "slack": 77
+      }
+     },
+     {
+      "rig_line": 63,
+      "check": "and carries no cost or margin",
+      "kind": "slice_no_match",
+      "pattern": "/costPkr|marginPkr|marginSource/",
+      "scope": "the .doc(r.id).update({'sellingPkr' ...}) match above",
+      "holds_today": true
+     }
+    ],
+    "driveattach.test.mjs": [
+     {
+      "rig_line": 208,
+      "check": "the desk explains the floating marker instead of a dead link",
+      "kind": "match",
+      "pattern": "/'floating-image'/",
+      "holds_today": true,
+      "match_line_today": 4791,
+      "nearest_screen_above": "G06-S8",
+      "screen_batches": [
+       "26"
+      ]
+     },
+     {
+      "rig_line": 209,
+      "check": "the desk explains the floating marker instead of a dead link",
+      "kind": "match",
+      "pattern": "/FLOATING over/",
+      "holds_today": true,
+      "match_line_today": 4798,
+      "nearest_screen_above": "G06-S8",
+      "screen_batches": [
+       "26"
+      ]
+     },
+     {
+      "rig_line": 211,
+      "check": "the extract note is displayed in full in the ticket dialog",
+      "kind": "match",
+      "pattern": "/q\\.extractNote/",
+      "holds_today": true,
+      "match_line_today": 5406,
+      "nearest_screen_above": "G06-S11",
+      "screen_batches": [
+       "26"
+      ]
+     }
+    ],
+    "migratetab.test.mjs": [
+     {
+      "rig_line": 234,
+      "check": "the admin dry run asks for the named safe action",
+      "kind": "match",
+      "pattern": "/'action': 'planMigration',[\\s\\S]{0,200}'services': _tabsForServices\\(\\)/",
+      "holds_today": true,
+      "match_line_today": 6638,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ],
+      "window": {
+       "allowed": 200,
+       "needed_today": 43,
+       "slack": 157
+      }
+     },
+     {
+      "rig_line": 237,
+      "check": "and never sends apply:false over the wire",
+      "kind": "no_match",
+      "pattern": "/'apply': false/",
+      "holds_today": true
+     },
+     {
+      "rig_line": 240,
+      "check": "the dry run is bounded too",
+      "kind": "match",
+      "pattern": "/'action': 'planMigration',[\\s\\S]{0,300}\\.timeout\\(const Duration\\(minutes: \\d\\)\\)/",
+      "holds_today": true,
+      "match_line_today": 6638,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ],
+      "window": {
+       "allowed": 300,
+       "needed_today": 83,
+       "slack": 217
+      }
+     },
+     {
+      "rig_line": 243,
+      "check": "both gateway buttons are bounded by a timeout (count >= 2)",
+      "kind": "count",
+      "pattern": "/\\.timeout\\(const Duration\\((seconds|minutes): \\d+\\)\\)/g",
+      "require": ">= 2",
+      "count_today": 12,
+      "holds_today": true,
+      "match_line_today": 978,
+      "nearest_screen_above": "G05-S8",
+      "screen_batches": [
+       "34"
+      ]
+     },
+     {
+      "rig_line": 246,
+      "check": "a timeout says the script may still be running",
+      "kind": "match",
+      "pattern": "/STILL RUNNING after seven minutes/",
+      "holds_today": true,
+      "match_line_today": 6774,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 248,
+      "check": "and does NOT call it a failure",
+      "kind": "match",
+      "pattern": "/this is the browser giving up, NOT the script failing/",
+      "holds_today": true,
+      "match_line_today": 6775,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     }
+    ],
+    "quotedoc.test.mjs": [
+     {
+      "rig_line": 221,
+      "check": "Set final rate writes the request, not only the tracker",
+      "kind": "match",
+      "pattern": "/confirmedRatePkr: rate,/",
+      "holds_today": true,
+      "match_line_today": 4090,
+      "nearest_screen_above": "G05-S19",
+      "screen_batches": [
+       "27",
+       "S4"
+      ]
+     },
+     {
+      "rig_line": 222,
+      "check": "Set final rate writes the request, not only the tracker",
+      "kind": "match",
+      "pattern": "/'sellingPkr': confirmedRatePkr,/",
+      "holds_today": true,
+      "match_line_today": 260
+     }
+    ],
+    "sharing.test.mjs": [
+     {
+      "rig_line": 114,
+      "check": "the admin flags an exposed sheet as a failure, not a note",
+      "kind": "match",
+      "pattern": "/'Vendor sheet privacy'/",
+      "holds_today": true,
+      "match_line_today": 1425,
+      "nearest_screen_above": "G05-S10",
+      "screen_batches": [
+       "34"
+      ]
+     },
+     {
+      "rig_line": 114,
+      "check": "the admin flags an exposed sheet as a failure, not a note",
+      "kind": "match",
+      "pattern": "/PUBLIC LINK on/",
+      "holds_today": true,
+      "match_line_today": 1431,
+      "nearest_screen_above": "G05-S10",
+      "screen_batches": [
+       "34"
+      ]
+     },
+     {
+      "rig_line": 116,
+      "check": "an unreadable exposure counts as exposed",
+      "kind": "match",
+      "pattern": "/\\['public'\\] != false/",
+      "holds_today": true,
+      "match_line_today": 1422,
+      "nearest_screen_above": "G05-S10",
+      "screen_batches": [
+       "34"
+      ]
+     },
+     {
+      "rig_line": 130,
+      "check": "the button exists",
+      "kind": "match",
+      "pattern": "/Make private/",
+      "holds_today": true,
+      "match_line_today": 1433,
+      "nearest_screen_above": "G05-S10",
+      "screen_batches": [
+       "34"
+      ]
+     }
+    ],
+    "sheetcreate.test.mjs": [
+     {
+      "rig_line": 73,
+      "check": "_createSheet handler must exist (method at 2-space indent)",
+      "kind": "match",
+      "pattern": "/Future<void> _createSheet\\(\\) async \\{[\\s\\S]*?\\n  \\}/",
+      "failure_mode": "the rig does .exec(DART)[0]: if absent it throws TypeError and stops before reporting any later check",
+      "holds_today": true,
+      "match_line_today": 7021,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 77,
+      "check": "the client persists the id BEFORE it shares",
+      "kind": "order",
+      "pattern": "indexOf(\"'sheetId': id\") !== -1 && indexOf('reshareVendorSheet') !== -1 && persist < share",
+      "scope": "_createSheet body",
+      "holds_today": true
+     },
+     {
+      "rig_line": 81,
+      "check": "the id is written to the ID field, not only the URL field",
+      "kind": "slice_match",
+      "pattern": "/_sheetId\\.text = id;/",
+      "scope": "_createSheet body",
+      "holds_today": true,
+      "match_line_today": 7061,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 84,
+      "check": "a missing id stops before anything is shared",
+      "kind": "slice_match",
+      "pattern": "/if \\(id\\.isEmpty\\)/",
+      "scope": "_createSheet body",
+      "holds_today": true,
+      "match_line_today": 7044,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 86,
+      "check": "the persist is bounded, so a hung write cannot look like success",
+      "kind": "slice_match",
+      "pattern": "/timeout\\(const Duration\\(seconds: 10\\)\\)/",
+      "scope": "_createSheet body",
+      "holds_today": true,
+      "match_line_today": 7087,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 88,
+      "check": "a failed share still reports the sheet as created and saved",
+      "kind": "slice_match",
+      "pattern": "/NOT shared/",
+      "scope": "_createSheet body",
+      "holds_today": true,
+      "match_line_today": 7118,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 90,
+      "check": "failures render inline, not in a snackbar behind the dialog",
+      "kind": "slice_match",
+      "pattern": "/_gwResult = 'Create sheet FAILED/",
+      "scope": "_createSheet body",
+      "holds_today": true,
+      "match_line_today": 7134,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 92,
+      "check": "and warn the operator NOT to simply press again",
+      "kind": "slice_match",
+      "pattern": "/before pressing again/",
+      "scope": "_createSheet body",
+      "holds_today": true,
+      "match_line_today": 7136,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 94,
+      "check": "duplicates found in the folder are surfaced to the operator",
+      "kind": "slice_match",
+      "pattern": "/orphans/ OR /duplicatesInFolder/",
+      "scope": "_createSheet body",
+      "holds_today": true,
+      "match_line_today": 7122,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 109,
+      "check": "Diagnostics compares Drive against the vendor records",
+      "kind": "match",
+      "pattern": "/ORPHAN/",
+      "holds_today": true,
+      "match_line_today": 1450,
+      "nearest_screen_above": "G05-S10",
+      "screen_batches": [
+       "34"
+      ]
+     },
+     {
+      "rig_line": 111,
+      "check": "and names them by id so they can be found and deleted",
+      "kind": "match",
+      "pattern": "/\\$\\{o\\['name'\\]\\}\\s*\\$\\{o\\['id'\\]\\}/ OR /o\\['id'\\]/",
+      "holds_today": true,
+      "match_line_today": 1454,
+      "nearest_screen_above": "G05-S10",
+      "screen_batches": [
+       "34"
+      ]
+     },
+     {
+      "rig_line": 125,
+      "check": "Create sheet exists as its own awaited handler",
+      "kind": "match",
+      "pattern": "/Future<void> _createSheet\\([^)]*\\) async \\{[\\s\\S]*?\\n  \\}/",
+      "holds_today": true,
+      "match_line_today": 7021,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 127,
+      "check": "Create sheet writes an inline result",
+      "kind": "slice_match",
+      "pattern": "/_gwResult =/",
+      "scope": "_createSheet body",
+      "holds_today": true,
+      "match_line_today": 7046,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 129,
+      "check": "Create sheet clears the busy flag whatever happens",
+      "kind": "slice_match",
+      "pattern": "/finally \\{/",
+      "scope": "_createSheet body",
+      "holds_today": true,
+      "match_line_today": 7141,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 125,
+      "check": "Sync tabs exists as its own awaited handler",
+      "kind": "match",
+      "pattern": "/Future<void> _syncTabs\\([^)]*\\) async \\{[\\s\\S]*?\\n  \\}/",
+      "holds_today": true,
+      "match_line_today": 6732,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 127,
+      "check": "Sync tabs writes an inline result",
+      "kind": "slice_match",
+      "pattern": "/_gwResult =/",
+      "scope": "_syncTabs body",
+      "holds_today": true,
+      "match_line_today": 6754,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 129,
+      "check": "Sync tabs clears the busy flag whatever happens",
+      "kind": "slice_match",
+      "pattern": "/finally \\{/",
+      "scope": "_syncTabs body",
+      "holds_today": true,
+      "match_line_today": 6797,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 125,
+      "check": "Verify layout exists as its own awaited handler",
+      "kind": "match",
+      "pattern": "/Future<void> _verifyLayout\\([^)]*\\) async \\{[\\s\\S]*?\\n  \\}/",
+      "holds_today": true,
+      "match_line_today": 6850,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 127,
+      "check": "Verify layout writes an inline result",
+      "kind": "slice_match",
+      "pattern": "/_gwResult =/",
+      "scope": "_verifyLayout body",
+      "holds_today": true,
+      "match_line_today": 6873,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 129,
+      "check": "Verify layout clears the busy flag whatever happens",
+      "kind": "slice_match",
+      "pattern": "/finally \\{/",
+      "scope": "_verifyLayout body",
+      "holds_today": true,
+      "match_line_today": 6889,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     }
+    ],
+    "vendorhealth.test.mjs": [
+     {
+      "rig_line": 43,
+      "check": "the dialog tracks whether a HUMAN moved the switch",
+      "kind": "match",
+      "pattern": "/bool _enabledTouched = false;/",
+      "holds_today": true,
+      "match_line_today": 6329,
+      "nearest_screen_above": "G06-S18",
+      "screen_batches": [
+       "30",
+       "S4"
+      ]
+     },
+     {
+      "rig_line": 45,
+      "check": "moving the switch records that",
+      "kind": "match",
+      "pattern": "/_enabledTouched = true;/",
+      "holds_today": true,
+      "match_line_today": 7585,
+      "nearest_screen_above": "G06-S22",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 47,
+      "check": "an untouched switch is NOT written back on save",
+      "kind": "match",
+      "pattern": "/if \\(widget\\.existing != null && !_enabledTouched\\) \\{\\s*\\n?\\s*doc\\.remove\\('enabled'\\);/",
+      "holds_today": true,
+      "match_line_today": 6506,
+      "nearest_screen_above": "G06-S18",
+      "screen_batches": [
+       "30",
+       "S4"
+      ]
+     },
+     {
+      "rig_line": 55,
+      "check": "a NEW vendor still writes enabled (save block exists and is conditional)",
+      "kind": "match",
+      "pattern": "/final doc = vendor\\.toMap\\(\\);[\\s\\S]{0,1200}?saveDoc\\(/",
+      "also_requires": "/widget\\.existing != null/ inside that match",
+      "holds_today": true,
+      "match_line_today": 6500,
+      "nearest_screen_above": "G06-S18",
+      "screen_batches": [
+       "30",
+       "S4"
+      ],
+      "window": {
+       "allowed": 1200,
+       "needed_today": 727,
+       "slack": 473
+      }
+     },
+     {
+      "rig_line": 69,
+      "check": "_syncTabs exists",
+      "kind": "match",
+      "pattern": "/Future<void> _syncTabs\\([^)]*\\) async \\{[\\s\\S]*?\\n  \\}/",
+      "holds_today": true,
+      "match_line_today": 6732,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 71,
+      "check": "the failure path writes a health record",
+      "kind": "slice_match",
+      "pattern": "/_rememberVerify\\(false,/",
+      "scope": "_syncTabs body",
+      "holds_today": true,
+      "match_line_today": 6784,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 73,
+      "check": "and never touches enabled",
+      "kind": "slice_no_match",
+      "pattern": "/'enabled'/ and /_enabled\\b/",
+      "scope": "_syncTabs body",
+      "holds_today": true
+     },
+     {
+      "rig_line": 76,
+      "check": "the operator sees the verbatim error",
+      "kind": "slice_match",
+      "pattern": "/Sync failed: \\$msg/",
+      "scope": "_syncTabs body",
+      "holds_today": true,
+      "match_line_today": 6788,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 80,
+      "check": "_rememberVerify must exist (method at 2-space indent)",
+      "kind": "match",
+      "pattern": "/Future<void> _rememberVerify\\([\\s\\S]*?\\n  \\}/",
+      "failure_mode": "the rig does .exec(DESK)[0]: if absent it throws TypeError and stops",
+      "holds_today": true,
+      "match_line_today": 6824,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 81,
+      "check": "health is stored as syncHealthy",
+      "kind": "slice_match",
+      "pattern": "/'syncHealthy': ok/",
+      "scope": "_rememberVerify body",
+      "holds_today": true,
+      "match_line_today": 6838,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 82,
+      "check": "with the error text",
+      "kind": "slice_match",
+      "pattern": "/'lastSyncError'/",
+      "scope": "_rememberVerify body",
+      "holds_today": true,
+      "match_line_today": 6839,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 83,
+      "check": "and a timestamp",
+      "kind": "slice_match",
+      "pattern": "/'lastTabSyncAt'/",
+      "scope": "_rememberVerify body",
+      "holds_today": true,
+      "match_line_today": 6840,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 88,
+      "check": "and merges rather than overwriting the record",
+      "kind": "slice_match",
+      "pattern": "/SetOptions\\(merge: true\\)/",
+      "scope": "_rememberVerify body",
+      "holds_today": true,
+      "match_line_today": 6841,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 85,
+      "check": "it writes NOTHING else about the vendor",
+      "kind": "slice_no_match",
+      "pattern": "/'enabled'/ and /'includeInFanout'/",
+      "scope": "_rememberVerify body",
+      "holds_today": true
+     },
+     {
+      "rig_line": 100,
+      "check": "the list shows a red badge rather than hiding the vendor",
+      "kind": "match",
+      "pattern": "/SYNC FAILING/",
+      "holds_today": true,
+      "match_line_today": 1309,
+      "nearest_screen_above": "G05-S10",
+      "screen_batches": [
+       "34"
+      ]
+     },
+     {
+      "rig_line": 102,
+      "check": "the badge carries the error text",
+      "kind": "match",
+      "pattern": "/message: v\\.lastSyncError\\.isEmpty/",
+      "holds_today": true,
+      "match_line_today": 5715,
+      "nearest_screen_above": "G06-S13",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 114,
+      "check": "the list shows both, labelled",
+      "kind": "match",
+      "pattern": "/pull \\$\\{_dt\\(v\\.lastSyncAt\\)\\}/",
+      "holds_today": true,
+      "match_line_today": 5730,
+      "nearest_screen_above": "G06-S13",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 115,
+      "check": "the list shows both, labelled",
+      "kind": "match",
+      "pattern": "/tabs \\$\\{_dt\\(v\\.lastTabSyncAt\\)\\}/",
+      "holds_today": true,
+      "match_line_today": 5731,
+      "nearest_screen_above": "G06-S13",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 120,
+      "check": "there is a named in-progress state",
+      "kind": "match",
+      "pattern": "/String _gwOperation = ''/",
+      "holds_today": true,
+      "match_line_today": 6343,
+      "nearest_screen_above": "G06-S18",
+      "screen_batches": [
+       "30",
+       "S4"
+      ]
+     },
+     {
+      "rig_line": 125,
+      "check": "the in-progress line renders while busy",
+      "kind": "match",
+      "pattern": "/_gwBusy\\s*\\n?\\s*\\? Row\\([\\s\\S]{0,300}CircularProgressIndicator/",
+      "holds_today": true,
+      "match_line_today": 7253,
+      "nearest_screen_above": "G06-S22",
+      "screen_batches": [
+       "30"
+      ],
+      "window": {
+       "allowed": 300,
+       "needed_today": 172,
+       "slack": 128
+      }
+     },
+     {
+      "rig_line": 127,
+      "check": "it warns against pressing again — the orphan-sheet lesson",
+      "kind": "match",
+      "pattern": "/press again; the seconds above are still counting/",
+      "holds_today": true,
+      "match_line_today": 7265,
+      "nearest_screen_above": "G06-S22",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 129,
+      "check": "it sets expectations about the two-minute wait",
+      "kind": "match",
+      "pattern": "/up to two minutes/",
+      "holds_today": true,
+      "match_line_today": 7264,
+      "nearest_screen_above": "G06-S22",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 131,
+      "check": "errors are selectable so they can be copied to us",
+      "kind": "match",
+      "pattern": "/SelectableText\\(_gwResult/",
+      "holds_today": true,
+      "match_line_today": 7286,
+      "nearest_screen_above": "G06-S22",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 145,
+      "check": "the status strip is pinned OUTSIDE the scrolling form",
+      "kind": "match",
+      "pattern": "/_gwStatusStrip\\(\\),\\s*\\n\\s*Flexible\\(\\s*\\n\\s*child: SingleChildScrollView/",
+      "holds_today": true,
+      "match_line_today": 7323,
+      "nearest_screen_above": "G06-S22",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 151,
+      "check": "a running call reports its elapsed seconds",
+      "kind": "match",
+      "pattern": "/\\$\\{_gwSeconds\\}s elapsed/",
+      "holds_today": true,
+      "match_line_today": 7263,
+      "nearest_screen_above": "G06-S22",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 154,
+      "check": "and the clock actually ticks",
+      "kind": "match",
+      "pattern": "/Timer\\.periodic\\(const Duration\\(seconds: 1\\)/",
+      "holds_today": true,
+      "match_line_today": 6422,
+      "nearest_screen_above": "G06-S18",
+      "screen_batches": [
+       "30",
+       "S4"
+      ]
+     },
+     {
+      "rig_line": 156,
+      "check": "the ticker is cancelled when the dialog goes away",
+      "kind": "match",
+      "pattern": "/_gwTicker\\?\\.cancel\\(\\);\\s*\\n\\s*_name\\.dispose\\(\\)/",
+      "holds_today": true,
+      "match_line_today": 6395,
+      "nearest_screen_above": "G06-S18",
+      "screen_batches": [
+       "30",
+       "S4"
+      ]
+     },
+     {
+      "rig_line": 158,
+      "check": "the wording tells the operator the count is the proof",
+      "kind": "match",
+      "pattern": "/still counting/",
+      "holds_today": true,
+      "match_line_today": 7265,
+      "nearest_screen_above": "G06-S22",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 160,
+      "check": "a long per-tab report scrolls inside its own box",
+      "kind": "match",
+      "pattern": "/maxHeight: 170[\\s\\S]{0,400}SelectableText\\(_gwResult/",
+      "holds_today": true,
+      "match_line_today": 7282,
+      "nearest_screen_above": "G06-S22",
+      "screen_batches": [
+       "30"
+      ],
+      "window": {
+       "allowed": 400,
+       "needed_today": 210,
+       "slack": 190
+      }
+     },
+     {
+      "rig_line": 169,
+      "check": "starting a gateway call stamps the vendor record",
+      "kind": "match",
+      "pattern": "/'lastGatewayAttemptAt': FieldValue\\.serverTimestamp\\(\\)/",
+      "holds_today": true,
+      "match_line_today": 6434,
+      "nearest_screen_above": "G06-S18",
+      "screen_batches": [
+       "30",
+       "S4"
+      ]
+     },
+     {
+      "rig_line": 171,
+      "check": "with the name of the button that was pressed",
+      "kind": "match",
+      "pattern": "/'lastGatewayAction': operation/",
+      "holds_today": true,
+      "match_line_today": 6435,
+      "nearest_screen_above": "G06-S18",
+      "screen_batches": [
+       "30",
+       "S4"
+      ]
+     },
+     {
+      "rig_line": 173,
+      "check": "recording the attempt can never block the attempt",
+      "kind": "match",
+      "pattern": "/\\.catchError\\(\\(_\\) \\{\\}\\)/",
+      "holds_today": true,
+      "match_line_today": 427
+     },
+     {
+      "rig_line": 176,
+      "check": "the list says when a call started and never finished",
+      "kind": "match",
+      "pattern": "/String _unfinishedGateway\\(Vendor v\\)/",
+      "holds_today": true,
+      "match_line_today": 7848,
+      "nearest_screen_above": "G06-S26",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 177,
+      "check": "the list says when a call started and never finished",
+      "kind": "match",
+      "pattern": "/no result recorded/",
+      "holds_today": true,
+      "match_line_today": 7860,
+      "nearest_screen_above": "G06-S26",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 179,
+      "check": "and stays quiet once a result has landed",
+      "kind": "match",
+      "pattern": "/if \\(done != null && !done\\.isBefore\\(started\\)\\) return '';/",
+      "holds_today": true,
+      "match_line_today": 7852,
+      "nearest_screen_above": "G06-S26",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 181,
+      "check": "an old attempt is history, not a call in flight",
+      "kind": "match",
+      "pattern": "/Duration\\(hours: 6\\)/",
+      "holds_today": true,
+      "match_line_today": 7854,
+      "nearest_screen_above": "G06-S26",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 200,
+      "check": "the dry run has a button, not just an action",
+      "kind": "match",
+      "pattern": "/Plan migration \\(dry run\\)/",
+      "holds_today": true,
+      "match_line_today": 7223,
+      "nearest_screen_above": "G06-S22",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 202,
+      "check": "and its handler applies nothing",
+      "kind": "match",
+      "pattern": "/'action': 'planMigration'/",
+      "holds_today": true,
+      "match_line_today": 6638,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 203,
+      "check": "and its handler applies nothing",
+      "kind": "match",
+      "pattern": "/DRY RUN — nothing was changed/",
+      "holds_today": true,
+      "match_line_today": 6672,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 217,
+      "check": "disabled templates are counted separately from uncovered events",
+      "kind": "match",
+      "pattern": "/disabled > 0 \\? ' · \\$disabled disabled'/",
+      "holds_today": true,
+      "match_line_today": 1248,
+      "nearest_screen_above": "G05-S10",
+      "screen_batches": [
+       "34"
+      ]
+     },
+     {
+      "rig_line": 106,
+      "check": "the badge is not used to filter the vendor out of any list",
+      "kind": "no_match",
+      "pattern": "/where\\(\\(v\\) => v\\.syncHealthy\\)/ and /syncHealthy == true\\)/",
+      "holds_today": true
+     },
+     {
+      "rig_line": 122,
+      "check": "it is set by every gateway handler (count >= 5)",
+      "kind": "count",
+      "pattern": "/_gwBegin\\('[A-Z]/g",
+      "require": ">= 5",
+      "count_today": 7,
+      "holds_today": true,
+      "match_line_today": 6626,
+      "nearest_screen_above": "G06-S20",
+      "screen_batches": [
+       "30"
+      ]
+     },
+     {
+      "rig_line": 149,
+      "check": "the strip is built before the form, not after it",
+      "kind": "order",
+      "pattern": "indexOf('_gwStatusStrip(),') < indexOf('Supplies which services?')",
+      "weakness": "passes vacuously if '_gwStatusStrip(),' is absent (-1 < n); fails if 'Supplies which services?' is reworded away (n < -1 is false)",
+      "holds_today": true
+     },
+     {
+      "rig_line": 208,
+      "check": "template health is reported per EVENT, not as a bare count",
+      "kind": "match",
+      "pattern": "/event'\\s*\\n?\\s*'\\$\\{covered\\.length == 1/ OR /covered\\.join\\(', '\\)/",
+      "holds_today": true,
+      "match_line_today": 1243,
+      "nearest_screen_above": "G05-S10",
+      "screen_batches": [
+       "34"
+      ]
+     },
+     {
+      "rig_line": 213,
+      "check": "the misleading \"N live for new requests\" wording is gone",
+      "kind": "no_match",
+      "pattern": "/'\\$newReq live for new requests'/ and /\\$newReq live for new/",
+      "holds_today": true
+     }
+    ],
+    "voucherperm.test.mjs": [
+     {
+      "rig_line": 85,
+      "check": "the desk voucher row is found",
+      "kind": "anchor",
+      "pattern": "Widget _voucherRow(HotelRequest r)",
+      "scope": "block from the anchor to the first '\\n  }' after it",
+      "holds_today": true,
+      "match_line_today": 4315,
+      "nearest_screen_above": "G06-S4",
+      "screen_batches": [
+       "25"
+      ]
+     },
+     {
+      "rig_line": 88,
+      "check": "the button checks staffCan(me, 'vouchers.issue')",
+      "kind": "slice_match",
+      "pattern": "/staffCan\\(me, 'vouchers\\.issue'\\)/",
+      "scope": "_voucherRow block",
+      "holds_today": true,
+      "match_line_today": 4342,
+      "nearest_screen_above": "G06-S4",
+      "screen_batches": [
+       "25"
+      ]
+     },
+     {
+      "rig_line": 91,
+      "check": "and staffCan(me, 'procurement.manage')",
+      "kind": "slice_match",
+      "pattern": "/staffCan\\(me, 'procurement\\.manage'\\)/",
+      "scope": "_voucherRow block",
+      "holds_today": true,
+      "match_line_today": 4343,
+      "nearest_screen_above": "G06-S4",
+      "screen_batches": [
+       "25"
+      ]
+     },
+     {
+      "rig_line": 98,
+      "check": "an already-issued voucher stays openable without either permission",
+      "kind": "slice_match",
+      "pattern": "/issued\\.isNotEmpty \\|\\|/",
+      "scope": "_voucherRow block",
+      "holds_today": true,
+      "match_line_today": 4341,
+      "nearest_screen_above": "G06-S4",
+      "screen_batches": [
+       "25"
+      ]
+     },
+     {
+      "rig_line": 106,
+      "check": "server and console accept exactly the same permissions",
+      "kind": "set_equals",
+      "pattern": "sorted staffCan(me, '<perm>') in the _voucherRow block == sorted quoted perms in server/app.js route /admin/voucher/:id",
+      "scope": "_voucherRow block",
+      "server_perms_today": [
+       "procurement.manage",
+       "vouchers.issue"
+      ],
+      "console_perms_today": [
+       "procurement.manage",
+       "vouchers.issue"
+      ],
+      "note": "adding or removing any staffCan(me, ...) call inside _voucherRow breaks this unless server/app.js changes too",
+      "holds_today": true
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/features/admin/admin_sheets.dart",
+   "in_plan": true,
+   "plan_batches": [
+    "54",
+    "S5"
+   ],
+   "plan_screens": 7,
+   "plan_note": "touched via screen locations (D3-screens.json scope -> G01..G14 screens[].where)",
+   "rig_count": 2,
+   "rig_names": [
+    "apigates.test.mjs",
+    "leadsync.test.mjs"
+   ],
+   "pin_count": 10,
+   "pins_holding_today": 10,
+   "rigs": {
+    "apigates.test.mjs": [
+     {
+      "rig_line": 86,
+      "check": "the Sheets console gates Sync on the same three, not on one (crm.edit)",
+      "kind": "match",
+      "pattern": "/_canSync[\\s\\S]{0,400}?'crm\\.edit'/ OR /'crm\\.edit'[\\s\\S]{0,400}?_canSync/",
+      "holds_today": true,
+      "match_line_today": 44,
+      "nearest_screen_above": "G14-S21",
+      "screen_batches": [
+       "54"
+      ],
+      "window": {
+       "allowed": 400,
+       "needed_today": 195,
+       "slack": 205
+      }
+     },
+     {
+      "rig_line": 86,
+      "check": "the Sheets console gates Sync on the same three, not on one (sheets.sync)",
+      "kind": "match",
+      "pattern": "/_canSync[\\s\\S]{0,400}?'sheets\\.sync'/ OR /'sheets\\.sync'[\\s\\S]{0,400}?_canSync/",
+      "holds_today": true,
+      "match_line_today": 44,
+      "nearest_screen_above": "G14-S21",
+      "screen_batches": [
+       "54"
+      ],
+      "window": {
+       "allowed": 400,
+       "needed_today": 55,
+       "slack": 345
+      }
+     },
+     {
+      "rig_line": 86,
+      "check": "the Sheets console gates Sync on the same three, not on one (sheets.manage)",
+      "kind": "match",
+      "pattern": "/_canSync[\\s\\S]{0,400}?'sheets\\.manage'/ OR /'sheets\\.manage'[\\s\\S]{0,400}?_canSync/",
+      "holds_today": true,
+      "match_line_today": 44,
+      "nearest_screen_above": "G14-S21",
+      "screen_batches": [
+       "54"
+      ],
+      "window": {
+       "allowed": 400,
+       "needed_today": 124,
+       "slack": 276
+      }
+     },
+     {
+      "rig_line": 92,
+      "check": "connecting and disconnecting a sheet stays on sheets.manage",
+      "kind": "match",
+      "pattern": "/_canManage =>[\\s\\S]{0,160}?'sheets\\.manage'/",
+      "combined_with": "same check also needs firestore.rules to match /allow create, delete: if hasPerm\\('sheets\\.manage'\\)/ (:93)",
+      "holds_today": true,
+      "match_line_today": 53,
+      "nearest_screen_above": "G14-S21",
+      "screen_batches": [
+       "54"
+      ],
+      "window": {
+       "allowed": 160,
+       "needed_today": 52,
+       "slack": 108
+      }
+     }
+    ],
+    "leadsync.test.mjs": [
+     {
+      "rig_line": 258,
+      "check": "Sync now asks the SERVER first",
+      "kind": "order",
+      "pattern": "indexOf('serverSyncConnection(c.id)') < indexOf('.syncConnection(c)')",
+      "weakness": "passes vacuously if 'serverSyncConnection(c.id)' is absent (-1 < n)",
+      "holds_today": true
+     },
+     {
+      "rig_line": 261,
+      "check": "the row has a Test connection action",
+      "kind": "match",
+      "pattern": "/_testConnection\\(c\\)/",
+      "holds_today": true,
+      "match_line_today": 351,
+      "nearest_screen_above": "G14-S22",
+      "screen_batches": [
+       "54"
+      ]
+     },
+     {
+      "rig_line": 263,
+      "check": "health pill: connected / sync error / never synced",
+      "kind": "match",
+      "pattern": "/'connected'/",
+      "holds_today": true,
+      "match_line_today": 325,
+      "nearest_screen_above": "G14-S22",
+      "screen_batches": [
+       "54"
+      ]
+     },
+     {
+      "rig_line": 263,
+      "check": "health pill: connected / sync error / never synced",
+      "kind": "match",
+      "pattern": "/'never synced'/",
+      "holds_today": true,
+      "match_line_today": 323,
+      "nearest_screen_above": "G14-S22",
+      "screen_batches": [
+       "54"
+      ]
+     },
+     {
+      "rig_line": 263,
+      "check": "health pill: connected / sync error / never synced",
+      "kind": "match",
+      "pattern": "/'sync error'/",
+      "holds_today": true,
+      "match_line_today": 321,
+      "nearest_screen_above": "G14-S22",
+      "screen_batches": [
+       "54"
+      ]
+     },
+     {
+      "rig_line": 266,
+      "check": "the pill copy says health is verified, not saved",
+      "kind": "match",
+      "pattern": "/VERIFIED fact, not a saved form/",
+      "holds_today": true,
+      "match_line_today": 318,
+      "nearest_screen_above": "G14-S22",
+      "screen_batches": [
+       "54"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/features/admin/admin_marketing.dart",
+   "in_plan": true,
+   "plan_batches": [
+    "48",
+    "49",
+    "S2"
+   ],
+   "plan_screens": 6,
+   "plan_note": "touched via screen locations (D3-screens.json scope -> G01..G14 screens[].where)",
+   "rig_count": 2,
+   "rig_names": [
+    "b2cspeed.test.mjs",
+    "campaignlead.test.mjs"
+   ],
+   "pin_count": 6,
+   "pins_holding_today": 6,
+   "rigs": {
+    "b2cspeed.test.mjs": [
+     {
+      "rig_line": 178,
+      "check": "saving ANY campaign registers its slug in the index",
+      "kind": "match",
+      "pattern": "/doc\\('_index'\\)/",
+      "holds_today": true,
+      "match_line_today": 543,
+      "nearest_screen_above": "G12-S22",
+      "screen_batches": [
+       "48"
+      ]
+     },
+     {
+      "rig_line": 179,
+      "check": "saving ANY campaign registers its slug in the index",
+      "kind": "match",
+      "pattern": "/FieldValue\\.arrayUnion\\(\\[slug\\]\\)/",
+      "holds_today": true,
+      "match_line_today": 544,
+      "nearest_screen_above": "G12-S22",
+      "screen_batches": [
+       "48"
+      ]
+     },
+     {
+      "rig_line": 181,
+      "check": "the _index doc never renders as a portfolio row",
+      "kind": "match",
+      "pattern": "/d\\.id != '_index'/",
+      "holds_today": true,
+      "match_line_today": 60
+     }
+    ],
+    "campaignlead.test.mjs": [
+     {
+      "rig_line": 292,
+      "check": "the seed moved (anchor must exist at index > 0)",
+      "kind": "anchor",
+      "pattern": "doc('saudi-promo-tickets')",
+      "scope": "the 2,600 characters from the anchor are what the next two pins read",
+      "holds_today": true,
+      "match_line_today": 566,
+      "nearest_screen_above": "G12-S22",
+      "screen_batches": [
+       "48"
+      ]
+     },
+     {
+      "rig_line": 294,
+      "check": "the seed must create the routing document too",
+      "kind": "slice_match",
+      "pattern": "/collection\\('campaignRouting'\\)\\.doc\\('saudi-promo-tickets'\\)/",
+      "scope": "2,600 chars from doc('saudi-promo-tickets')",
+      "holds_today": true,
+      "match_line_today": 602,
+      "nearest_screen_above": "G12-S22",
+      "screen_batches": [
+       "48"
+      ],
+      "slice_window": {
+       "allowed": 2600,
+       "needed_today": 1999,
+       "slack": 601,
+       "note": "characters from the scope anchor to the end of the match"
+      }
+     },
+     {
+      "rig_line": 299,
+      "check": "merge, so re-seeding never overwrites routing somebody configured",
+      "kind": "slice_match",
+      "pattern": "/CampaignRouting\\([\\s\\S]{0,200}\\)\\.toMap\\(\\),\\s*\\n\\s*SetOptions\\(merge: true\\)\\)/",
+      "scope": "2,600 chars from doc('saudi-promo-tickets')",
+      "holds_today": true,
+      "match_line_today": 603,
+      "nearest_screen_above": "G12-S22",
+      "screen_batches": [
+       "48"
+      ],
+      "window": {
+       "allowed": 200,
+       "needed_today": 98,
+       "slack": 102
+      },
+      "slice_window": {
+       "allowed": 2600,
+       "needed_today": 2184,
+       "slack": 416,
+       "note": "characters from the scope anchor to the end of the match"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/features/admin/admin_finance.dart",
+   "in_plan": true,
+   "plan_batches": [
+    "0.2",
+    "35",
+    "36",
+    "38",
+    "39",
+    "40",
+    "41",
+    "S3"
+   ],
+   "plan_screens": 31,
+   "plan_note": "touched via screen locations (D3-screens.json scope -> G01..G14 screens[].where)",
+   "rig_count": 1,
+   "rig_names": [
+    "partymatch.test.mjs"
+   ],
+   "pin_count": 13,
+   "pins_holding_today": 13,
+   "rigs": {
+    "partymatch.test.mjs": [
+     {
+      "rig_line": 106,
+      "check": "the party picker is an Autocomplete",
+      "kind": "match",
+      "pattern": "/Autocomplete<Party>/",
+      "holds_today": true,
+      "match_line_today": 979,
+      "nearest_screen_above": "G10-S26",
+      "screen_batches": [
+       "0.2"
+      ]
+     },
+     {
+      "rig_line": 107,
+      "check": "it searches the name",
+      "kind": "match",
+      "pattern": "/p\\.nameKey\\.contains\\(q\\)/",
+      "holds_today": true,
+      "match_line_today": 996,
+      "nearest_screen_above": "G10-S26",
+      "screen_batches": [
+       "0.2"
+      ]
+     },
+     {
+      "rig_line": 109,
+      "check": "and the phone",
+      "kind": "match",
+      "pattern": "/p\\.phoneKey\\.contains\\(digits\\)/",
+      "holds_today": true,
+      "match_line_today": 998,
+      "nearest_screen_above": "G10-S26",
+      "screen_batches": [
+       "0.2"
+      ]
+     },
+     {
+      "rig_line": 114,
+      "check": "typing past a selection clears it",
+      "kind": "match",
+      "pattern": "/if \\(sel != null && t != sel\\)[\\s\\S]{0,80}_partyId = null/",
+      "holds_today": true,
+      "match_line_today": 1031,
+      "nearest_screen_above": "G10-S26",
+      "screen_batches": [
+       "0.2"
+      ],
+      "window": {
+       "allowed": 80,
+       "needed_today": 46,
+       "slack": 34
+      }
+     },
+     {
+      "rig_line": 119,
+      "check": "showPartyDialog returns an id",
+      "kind": "match",
+      "pattern": "/Future<String\\?> showPartyDialog/",
+      "holds_today": true,
+      "match_line_today": 1832,
+      "nearest_screen_above": "G10-S11",
+      "screen_batches": [
+       "35"
+      ]
+     },
+     {
+      "rig_line": 120,
+      "check": "over a typed dialog route",
+      "kind": "match",
+      "pattern": "/return showDialog<String>\\(/",
+      "holds_today": true,
+      "match_line_today": 1844,
+      "nearest_screen_above": "G10-S12",
+      "screen_batches": [
+       "35"
+      ]
+     },
+     {
+      "rig_line": 121,
+      "check": "and pops WITH the id",
+      "kind": "match",
+      "pattern": "/Navigator\\.pop\\(context, id\\)/",
+      "holds_today": true,
+      "match_line_today": 1955,
+      "nearest_screen_above": "G10-S12",
+      "screen_batches": [
+       "35"
+      ]
+     },
+     {
+      "rig_line": 125,
+      "check": "the posting dialog awaits it and selects the result",
+      "kind": "match",
+      "pattern": "/final id = await showPartyDialog\\([\\s\\S]{0,400}_partyId = id/",
+      "holds_today": true,
+      "match_line_today": 1079,
+      "nearest_screen_above": "G10-S28",
+      "screen_batches": [
+       "35"
+      ],
+      "window": {
+       "allowed": 400,
+       "needed_today": 224,
+       "slack": 176
+      }
+     },
+     {
+      "rig_line": 142,
+      "check": "a forward-dated sale is possible",
+      "kind": "match",
+      "pattern": "/lastDate: DateTime\\(DateTime\\.now\\(\\)\\.year \\+ 2\\)/",
+      "holds_today": true,
+      "match_line_today": 959,
+      "nearest_screen_above": "G10-S26",
+      "screen_batches": [
+       "0.2"
+      ]
+     },
+     {
+      "rig_line": 145,
+      "check": "a decimal amount is rounded, not refused",
+      "kind": "match",
+      "pattern": "/double\\.tryParse\\(typed\\)\\?\\.round\\(\\)/",
+      "holds_today": true,
+      "match_line_today": 1389,
+      "nearest_screen_above": "G10-S30",
+      "screen_batches": [
+       "36"
+      ]
+     },
+     {
+      "rig_line": 148,
+      "check": "and a genuinely bad amount says what it saw",
+      "kind": "match",
+      "pattern": "/is not a number/",
+      "holds_today": true,
+      "match_line_today": 1394,
+      "nearest_screen_above": "G10-S30",
+      "screen_batches": [
+       "36"
+      ]
+     },
+     {
+      "rig_line": 111,
+      "check": "the old search-less dropdown is gone",
+      "kind": "no_match",
+      "pattern": "/DropdownButtonFormField<String>\\(\\s*\\n\\s*initialValue: _partyId/",
+      "holds_today": true
+     },
+     {
+      "rig_line": 141,
+      "check": "a forward-dated sale is possible (old one-day limit gone)",
+      "kind": "no_match",
+      "pattern": "/lastDate: DateTime\\.now\\(\\)\\.add\\(const Duration\\(days: 1\\)\\),\\s*\\n\\s*\\)/",
+      "holds_today": true
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/features/admin/admin_leads.dart",
+   "in_plan": true,
+   "plan_batches": [
+    "0.2",
+    "0.3",
+    "14",
+    "15",
+    "S2"
+   ],
+   "plan_screens": 19,
+   "plan_note": "touched via screen locations (D3-screens.json scope -> G01..G14 screens[].where)",
+   "rig_count": 1,
+   "rig_names": [
+    "b2cspeed.test.mjs"
+   ],
+   "pin_count": 11,
+   "pins_holding_today": 11,
+   "rigs": {
+    "b2cspeed.test.mjs": [
+     {
+      "rig_line": 53,
+      "check": "the screen offers Load older when the window is full",
+      "kind": "match",
+      "pattern": "/Load older leads/",
+      "holds_today": true,
+      "match_line_today": 416,
+      "nearest_screen_above": "G12-S4",
+      "screen_batches": [
+       "0.3",
+       "14"
+      ]
+     },
+     {
+      "rig_line": 54,
+      "check": "the screen offers Load older when the window is full",
+      "kind": "match",
+      "pattern": "/all\\.length >= ref\\.watch\\(leadsWindowProvider\\)/",
+      "holds_today": true,
+      "match_line_today": 363,
+      "nearest_screen_above": "G12-S1",
+      "screen_batches": [
+       "14"
+      ]
+     },
+     {
+      "rig_line": 57,
+      "check": "search is debounced",
+      "kind": "match",
+      "pattern": "/_searchDebounce = Timer\\(const Duration\\(milliseconds: 250\\)/",
+      "holds_today": true,
+      "match_line_today": 702,
+      "nearest_screen_above": "G12-S3",
+      "screen_batches": [
+       "14"
+      ]
+     },
+     {
+      "rig_line": 59,
+      "check": "and the debounce timer is disposed",
+      "kind": "match",
+      "pattern": "/_searchDebounce\\?\\.cancel\\(\\);\\s*\\n\\s*super\\.dispose\\(\\)/",
+      "holds_today": true,
+      "match_line_today": 209
+     },
+     {
+      "rig_line": 84,
+      "check": "the bulk bar has the Delete action",
+      "kind": "match",
+      "pattern": "/label: 'Delete',/",
+      "holds_today": true,
+      "match_line_today": 600,
+      "nearest_screen_above": "G12-S8",
+      "screen_batches": [
+       "14"
+      ]
+     },
+     {
+      "rig_line": 90,
+      "check": "deleting asks first — the only bulk action with no undo",
+      "kind": "match",
+      "pattern": "/_confirmDeleteLeads\\(context, leads\\)/",
+      "holds_today": true,
+      "match_line_today": 610,
+      "nearest_screen_above": "G12-S8",
+      "screen_batches": [
+       "14"
+      ]
+     },
+     {
+      "rig_line": 93,
+      "check": "deleting asks first (the table's generic confirm is suppressed)",
+      "kind": "match",
+      "pattern": "/confirms: false,/",
+      "holds_today": true,
+      "match_line_today": 608,
+      "nearest_screen_above": "G12-S8",
+      "screen_batches": [
+       "14"
+      ]
+     },
+     {
+      "rig_line": 95,
+      "check": "the confirmation counts each kind",
+      "kind": "match",
+      "pattern": "/inquir\\$\\{inquiries == 1 \\? 'y' : 'ies'\\}/",
+      "holds_today": true,
+      "match_line_today": 452,
+      "nearest_screen_above": "G12-S9",
+      "screen_batches": [
+       "14"
+      ]
+     },
+     {
+      "rig_line": 97,
+      "check": "and warns that bookings carry uploaded documents",
+      "kind": "match",
+      "pattern": "/passport \\/ CNIC/",
+      "holds_today": true,
+      "match_line_today": 464,
+      "nearest_screen_above": "G12-S9",
+      "screen_batches": [
+       "14"
+      ]
+     },
+     {
+      "rig_line": 101,
+      "check": "a rules refusal names the Super Admin requirement",
+      "kind": "match",
+      "pattern": "/needs the Super Admin account/",
+      "scope": "file with adjacent Dart literals joined: .replace(/'\\s*\\n\\s*'/g, '')",
+      "holds_today": true,
+      "location_note": "matches only after adjacent string literals are joined (the text is split across lines); line not pinned"
+     },
+     {
+      "rig_line": 104,
+      "check": "and names WHICH account is signed in",
+      "kind": "match",
+      "pattern": "/you are signed in as \\$who/",
+      "scope": "file with adjacent Dart literals joined: .replace(/'\\s*\\n\\s*'/g, '')",
+      "holds_today": true,
+      "location_note": "matches only after adjacent string literals are joined (the text is split across lines); line not pinned"
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/features/admin/admin_invoices.dart",
+   "in_plan": true,
+   "plan_batches": [
+    "0.3",
+    "16",
+    "17",
+    "S3"
+   ],
+   "plan_screens": 8,
+   "plan_note": "touched via screen locations (D3-screens.json scope -> G01..G14 screens[].where)",
+   "rig_count": 1,
+   "rig_names": [
+    "b2cspeed.test.mjs"
+   ],
+   "pin_count": 9,
+   "pins_holding_today": 9,
+   "rigs": {
+    "b2cspeed.test.mjs": [
+     {
+      "rig_line": 271,
+      "check": "new invoices go straight to B2C — no chooser",
+      "kind": "match",
+      "pattern": "/void _newDocument\\(BuildContext context\\) \\{\\s*\\n\\s*showInvoiceEditor\\(context, ref, partyType: 'b2c'\\);/",
+      "holds_today": true,
+      "match_line_today": 444,
+      "nearest_screen_above": "G11-S3",
+      "screen_batches": [
+       "16"
+      ]
+     },
+     {
+      "rig_line": 274,
+      "check": "historical B2B documents still RENDER",
+      "kind": "match",
+      "pattern": "/isB2b \\? 'B2B — Travel Agent' : 'B2C — Customer'/",
+      "holds_today": true,
+      "match_line_today": 596,
+      "nearest_screen_above": "G11-S4",
+      "screen_batches": [
+       "16"
+      ]
+     },
+     {
+      "rig_line": 330,
+      "check": "every row carries the delete button",
+      "kind": "match",
+      "pattern": "/tooltip: 'Delete',/",
+      "holds_today": true,
+      "match_line_today": 289,
+      "nearest_screen_above": "G11-S1",
+      "screen_batches": [
+       "0.3",
+       "16"
+      ]
+     },
+     {
+      "rig_line": 331,
+      "check": "every row carries the delete button",
+      "kind": "match",
+      "pattern": "/_confirmDeleteDoc\\(context, d\\)/",
+      "holds_today": true,
+      "match_line_today": 293,
+      "nearest_screen_above": "G11-S1",
+      "screen_batches": [
+       "0.3",
+       "16"
+      ]
+     },
+     {
+      "rig_line": 333,
+      "check": "the confirmation explains the ledger consequence",
+      "kind": "match",
+      "pattern": "/receivables and revenue go back/",
+      "holds_today": true,
+      "match_line_today": 351,
+      "nearest_screen_above": "G11-S2",
+      "screen_batches": [
+       "16"
+      ]
+     },
+     {
+      "rig_line": 335,
+      "check": "a PAID invoice names its separate receipt document",
+      "kind": "match",
+      "pattern": "/its receipt is a separate/",
+      "holds_today": true,
+      "match_line_today": 357,
+      "nearest_screen_above": "G11-S2",
+      "screen_batches": [
+       "16"
+      ]
+     },
+     {
+      "rig_line": 339,
+      "check": "a rules refusal names the Super Admin requirement",
+      "kind": "match",
+      "pattern": "/needs the Super Admin account/",
+      "scope": "file with adjacent Dart literals joined: .replace(/'\\s*\\n\\s*'/g, '')",
+      "holds_today": true,
+      "location_note": "matches only after adjacent string literals are joined (the text is split across lines); line not pinned"
+     },
+     {
+      "rig_line": 341,
+      "check": "and names WHICH account is signed in",
+      "kind": "match",
+      "pattern": "/you are signed in as \\$who/",
+      "scope": "file with adjacent Dart literals joined: .replace(/'\\s*\\n\\s*'/g, '')",
+      "holds_today": true,
+      "location_note": "matches only after adjacent string literals are joined (the text is split across lines); line not pinned"
+     },
+     {
+      "rig_line": 343,
+      "check": "the page subtitle no longer advertises B2B billing",
+      "kind": "no_match",
+      "pattern": "/B2B agent billing/",
+      "holds_today": true
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/features/procurement/new_request_dialog.dart",
+   "in_plan": true,
+   "plan_batches": [
+    "0.2",
+    "29"
+   ],
+   "plan_screens": 2,
+   "plan_note": "touched via screen locations (D3-screens.json scope -> G01..G14 screens[].where)",
+   "rig_count": 1,
+   "rig_names": [
+    "centrallead.test.mjs"
+   ],
+   "pin_count": 6,
+   "pins_holding_today": 6,
+   "rigs": {
+    "centrallead.test.mjs": [
+     {
+      "rig_line": 287,
+      "check": "New Request records customer, source and campaign",
+      "kind": "match",
+      "pattern": "/_customerName/",
+      "holds_today": true,
+      "match_line_today": 51,
+      "nearest_screen_above": "G07-S8",
+      "screen_batches": [
+       "29"
+      ]
+     },
+     {
+      "rig_line": 287,
+      "check": "New Request records customer, source and campaign",
+      "kind": "match",
+      "pattern": "/Lead source/",
+      "holds_today": true,
+      "match_line_today": 332,
+      "nearest_screen_above": "G07-S20",
+      "screen_batches": [
+       "0.2"
+      ]
+     },
+     {
+      "rig_line": 288,
+      "check": "New Request records customer, source and campaign",
+      "kind": "match",
+      "pattern": "/Campaign \\(optional\\)/",
+      "holds_today": true,
+      "match_line_today": 290,
+      "nearest_screen_above": "G07-S20",
+      "screen_batches": [
+       "0.2"
+      ]
+     },
+     {
+      "rig_line": 290,
+      "check": "New Request offers the lead destination switch",
+      "kind": "match",
+      "pattern": "/'Lead destination'/",
+      "holds_today": true,
+      "match_line_today": 349,
+      "nearest_screen_above": "G07-S20",
+      "screen_batches": [
+       "0.2"
+      ]
+     },
+     {
+      "rig_line": 290,
+      "check": "New Request offers the lead destination switch",
+      "kind": "match",
+      "pattern": "/Register only/",
+      "holds_today": true,
+      "match_line_today": 356,
+      "nearest_screen_above": "G07-S20",
+      "screen_batches": [
+       "0.2"
+      ]
+     },
+     {
+      "rig_line": 292,
+      "check": "the request document carries routing.vendors",
+      "kind": "match",
+      "pattern": "/'routing': \\{'vendors': _destination\\}/",
+      "holds_today": true,
+      "match_line_today": 176,
+      "nearest_screen_above": "G07-S20",
+      "screen_batches": [
+       "0.2"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/features/admin/admin_dashboard.dart",
+   "in_plan": true,
+   "plan_batches": [
+    "8",
+    "9",
+    "10",
+    "12",
+    "S5"
+   ],
+   "plan_screens": 6,
+   "plan_note": "touched via screen locations (D3-screens.json scope -> G01..G14 screens[].where)",
+   "rig_count": 1,
+   "rig_names": [
+    "b2cspeed.test.mjs"
+   ],
+   "pin_count": 2,
+   "pins_holding_today": 2,
+   "rigs": {
+    "b2cspeed.test.mjs": [
+     {
+      "rig_line": 263,
+      "check": "the accounting sidebar has no Agents ledger entry",
+      "kind": "no_match",
+      "pattern": "/'Agents',\\s*\\n\\s*\\(\\) => const FinPartiesScreen\\(type: 'agent'\\)/",
+      "holds_today": true
+     },
+     {
+      "rig_line": 266,
+      "check": "but the reason is recorded where the entry was",
+      "kind": "match",
+      "pattern": "/HISTORICAL agent vouchers keep\\s*\\n\\s*\\/\\/ rendering/",
+      "note": "pins a two-line comment in admin_dashboard.dart",
+      "holds_today": true,
+      "match_line_today": 181
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/features/admin/admin_finance_saas.dart",
+   "in_plan": true,
+   "plan_batches": [
+    "36",
+    "40",
+    "41",
+    "S3"
+   ],
+   "plan_screens": 12,
+   "plan_note": "touched via screen locations (D3-screens.json scope -> G01..G14 screens[].where)",
+   "rig_count": 1,
+   "rig_names": [
+    "partymatch.test.mjs"
+   ],
+   "pin_count": 2,
+   "pins_holding_today": 2,
+   "rigs": {
+    "partymatch.test.mjs": [
+     {
+      "rig_line": 131,
+      "check": "every sale tile exists to be checked (exactly 6)",
+      "kind": "count",
+      "pattern": "/showVoucherDialog\\([^;]*?VoucherType\\.sale,[^;]*?\\)/gs",
+      "require": "== 6 exactly",
+      "count_today": 6,
+      "holds_today": true,
+      "match_line_today": 75,
+      "nearest_screen_above": "G11-S9",
+      "screen_batches": [
+       "36"
+      ]
+     },
+     {
+      "rig_line": 134,
+      "check": "and every one scopes its picker to customers",
+      "kind": "slice_match",
+      "pattern": "/partyType: 'customer'/",
+      "scope": "each of the 6 sale-tile matches",
+      "holds_today": true,
+      "location_note": "inside each of the 6 sale-tile matches (pattern occurs 7 times in the file; line not pinned)"
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/features/admin/admin_wa_vendor_templates.dart",
+   "in_plan": true,
+   "plan_batches": [
+    "53"
+   ],
+   "plan_screens": 4,
+   "plan_note": "touched via screen locations (D3-screens.json scope -> G01..G14 screens[].where)",
+   "rig_count": 1,
+   "rig_names": [
+    "wavariables.test.mjs"
+   ],
+   "pin_count": 2,
+   "pins_holding_today": 2,
+   "rigs": {
+    "wavariables.test.mjs": [
+     {
+      "rig_line": 203,
+      "check": "the admin preview holds no hardcoded requirement samples",
+      "kind": "no_match",
+      "pattern": "/Route \\(From → To\\): Lahore → Jeddah/",
+      "holds_today": true
+     },
+     {
+      "rig_line": 205,
+      "check": "the Test button sends a chosen service",
+      "kind": "match",
+      "pattern": "/'service': _testService/",
+      "holds_today": true,
+      "match_line_today": 95,
+      "nearest_screen_above": "G07-S10",
+      "screen_batches": [
+       "53"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/features/admin/booking_detail.dart",
+   "in_plan": true,
+   "plan_batches": [
+    "20",
+    "22",
+    "S2"
+   ],
+   "plan_screens": 14,
+   "plan_note": "touched via screen locations (D3-screens.json scope -> G01..G14 screens[].where)",
+   "rig_count": 1,
+   "rig_names": [
+    "bookingvoucher.test.mjs"
+   ],
+   "pin_count": 2,
+   "pins_holding_today": 2,
+   "rigs": {
+    "bookingvoucher.test.mjs": [
+     {
+      "rig_line": 266,
+      "check": "both buttons share one not-ready explanation: booking detail calls the shared helper",
+      "kind": "match",
+      "pattern": "/issueAndOpenVoucher\\(/",
+      "holds_today": true,
+      "match_line_today": 379,
+      "nearest_screen_above": "G08-S10",
+      "screen_batches": [
+       "20"
+      ]
+     },
+     {
+      "rig_line": 267,
+      "check": "booking detail does not handle the 409 itself",
+      "kind": "no_match",
+      "pattern": "/on VoucherNotReady catch/",
+      "holds_today": true
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/features/admin/voucher_action.dart",
+   "in_plan": true,
+   "plan_batches": [
+    "2"
+   ],
+   "plan_screens": 2,
+   "plan_note": "touched via screen locations (D3-screens.json scope -> G01..G14 screens[].where)",
+   "rig_count": 1,
+   "rig_names": [
+    "bookingvoucher.test.mjs"
+   ],
+   "pin_count": 1,
+   "pins_holding_today": 1,
+   "rigs": {
+    "bookingvoucher.test.mjs": [
+     {
+      "rig_line": 260,
+      "check": "the shared helper owns the not-ready explanation",
+      "kind": "match",
+      "pattern": "/VoucherNotReady/",
+      "holds_today": true,
+      "match_line_today": 41,
+      "nearest_screen_above": "G04-S19",
+      "screen_batches": [
+       "2"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/data/models/permissions.dart",
+   "in_plan": false,
+   "plan_batches": [],
+   "plan_screens": 0,
+   "plan_note": "outside the plan scope (PLAN.md 7.1)",
+   "rig_count": 3,
+   "rig_names": [
+    "apigates.test.mjs",
+    "leadsync.test.mjs",
+    "voucherperm.test.mjs"
+   ],
+   "pin_count": 5,
+   "pins_holding_today": 5,
+   "rigs": {
+    "apigates.test.mjs": [
+     {
+      "rig_line": 83,
+      "check": "the catalogue really sells sheets.sync as a thing to hold",
+      "kind": "match",
+      "pattern": "/'sheets\\.sync': 'sheets\\.view'/",
+      "holds_today": true,
+      "match_line_today": 92
+     }
+    ],
+    "leadsync.test.mjs": [
+     {
+      "rig_line": 245,
+      "check": "so may a sheets operator, which is what the catalogue sells",
+      "kind": "match",
+      "pattern": "/'sheets\\.sync': 'sheets\\.view'/",
+      "holds_today": true,
+      "match_line_today": 92
+     }
+    ],
+    "voucherperm.test.mjs": [
+     {
+      "rig_line": 52,
+      "check": "the catalog declares a vouchers module",
+      "kind": "anchor",
+      "pattern": "PermModule('vouchers'",
+      "holds_today": true,
+      "match_line_today": 168
+     },
+     {
+      "rig_line": 54,
+      "check": "with an 'issue' action",
+      "kind": "slice_match",
+      "pattern": "/\\('issue',/",
+      "scope": "PermModule('vouchers' ... ]),",
+      "holds_today": true,
+      "match_line_today": 170
+     },
+     {
+      "rig_line": 55,
+      "check": "and a 'view' action",
+      "kind": "slice_match",
+      "pattern": "/\\('view',/",
+      "scope": "PermModule('vouchers' ... ]),",
+      "holds_today": true,
+      "match_line_today": 169
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/features/admin/admin_providers.dart",
+   "in_plan": false,
+   "plan_batches": [],
+   "plan_screens": 0,
+   "plan_note": "PLAN.md 7.1: \"admin_providers.dart is not touched\"",
+   "rig_count": 2,
+   "rig_names": [
+    "b2cspeed.test.mjs",
+    "partymatch.test.mjs"
+   ],
+   "pin_count": 22,
+   "pins_holding_today": 22,
+   "rigs": {
+    "b2cspeed.test.mjs": [
+     {
+      "rig_line": 45,
+      "check": "every inquiries/bookings stream carries a limit (>= 4 streams, each with .limit()",
+      "kind": "count",
+      "pattern": "/collection\\('(?:inquiries|bookings)'\\)[\\s\\S]{0,220}?\\.snapshots\\(\\)/g",
+      "require": ">= 4 matches, each containing /\\.limit\\(/",
+      "count_today": 4,
+      "holds_today": true,
+      "match_line_today": 161,
+      "window": {
+       "allowed": 220,
+       "needed_today": 213,
+       "slack": 7,
+       "over_matches": 4
+      }
+     },
+     {
+      "rig_line": 48,
+      "check": "and an order, so the window is the NEWEST leads",
+      "kind": "slice_match",
+      "pattern": "/orderBy\\('createdAt', descending: true\\)/",
+      "scope": "each stream match above",
+      "holds_today": true,
+      "location_note": "inside each stream match above (pattern occurs 5 times in the file; line not pinned)"
+     },
+     {
+      "rig_line": 50,
+      "check": "the window is user-widened",
+      "kind": "match",
+      "pattern": "/class LeadsWindow extends Notifier<int>/",
+      "holds_today": true,
+      "match_line_today": 203
+     },
+     {
+      "rig_line": 51,
+      "check": "the window is user-widened",
+      "kind": "match",
+      "pattern": "/void widen\\(\\)/",
+      "holds_today": true,
+      "match_line_today": 208
+     },
+     {
+      "rig_line": 67,
+      "check": "bulkDeleteLeads exists",
+      "kind": "match",
+      "pattern": "/Future<int> bulkDeleteLeads\\(List<Lead> leads\\) async \\{[\\s\\S]*?\\n  \\}/",
+      "holds_today": true,
+      "match_line_today": 989
+     },
+     {
+      "rig_line": 69,
+      "check": "it deletes the notes thread",
+      "kind": "slice_match",
+      "pattern": "/'notes',/",
+      "scope": "bulkDeleteLeads body",
+      "holds_today": true,
+      "match_line_today": 1003
+     },
+     {
+      "rig_line": 72,
+      "check": "a booking's uploaded documents go with it",
+      "kind": "slice_match",
+      "pattern": "/if \\(lead\\.kind == LeadKind\\.booking\\) 'documents'/",
+      "scope": "bulkDeleteLeads body",
+      "holds_today": true,
+      "match_line_today": 1004
+     },
+     {
+      "rig_line": 75,
+      "check": "batches stay under the 500-op ceiling",
+      "kind": "slice_match",
+      "pattern": "/ops >= 400/",
+      "scope": "bulkDeleteLeads body",
+      "holds_today": true,
+      "match_line_today": 993
+     },
+     {
+      "rig_line": 77,
+      "check": "subdocuments are enqueued BEFORE their parent",
+      "kind": "order",
+      "pattern": "indexOf(\"doc.collection(sub)\") < indexOf('batch.delete(doc);')",
+      "scope": "bulkDeleteLeads body",
+      "weakness": "passes vacuously if doc.collection(sub) is absent",
+      "holds_today": true
+     },
+     {
+      "rig_line": 80,
+      "check": "the single-lead delete rides the same path",
+      "kind": "match",
+      "pattern": "/Future<void> deleteLead\\(Lead lead\\) async \\{\\s*\\n\\s*await bulkDeleteLeads\\(\\[lead\\]\\);/",
+      "holds_today": true,
+      "match_line_today": 967
+     },
+     {
+      "rig_line": 314,
+      "check": "deleteInvoiceDoc exists",
+      "kind": "match",
+      "pattern": "/Future<int> deleteInvoiceDoc\\(InvoiceDoc doc\\) async \\{[\\s\\S]*?\\n  \\}/",
+      "holds_today": true,
+      "match_line_today": 1619
+     },
+     {
+      "rig_line": 316,
+      "check": "it sweeps the number AND its suffixed refs",
+      "kind": "slice_match",
+      "pattern": "/isGreaterThanOrEqualTo: doc\\.number/",
+      "scope": "deleteInvoiceDoc body",
+      "holds_today": true,
+      "match_line_today": 1622
+     },
+     {
+      "rig_line": 317,
+      "check": "it sweeps the number AND its suffixed refs",
+      "kind": "slice_match",
+      "pattern": "/isLessThan: '\\$\\{doc\\.number\\}\\\\uf8ff'/",
+      "scope": "deleteInvoiceDoc body",
+      "holds_today": true,
+      "match_line_today": 1623
+     },
+     {
+      "rig_line": 320,
+      "check": "only AUTO-stamped vouchers are deleted",
+      "kind": "slice_match",
+      "pattern": "/startsWith\\('AUTO ·'\\)/",
+      "scope": "deleteInvoiceDoc body",
+      "holds_today": true,
+      "match_line_today": 1629
+     },
+     {
+      "rig_line": 323,
+      "check": "document and vouchers go in ONE batch",
+      "kind": "slice_match",
+      "pattern": "/batch\\.delete\\(t\\.reference\\)/",
+      "scope": "deleteInvoiceDoc body",
+      "holds_today": true,
+      "match_line_today": 1630
+     },
+     {
+      "rig_line": 324,
+      "check": "document and vouchers go in ONE batch",
+      "kind": "slice_match",
+      "pattern": "/batch\\.delete\\(_db\\.collection\\('invoices'\\)\\.doc\\(doc\\.id\\)\\)/",
+      "scope": "deleteInvoiceDoc body",
+      "holds_today": true,
+      "match_line_today": 1633
+     }
+    ],
+    "partymatch.test.mjs": [
+     {
+      "rig_line": 88,
+      "check": "partyIdFor queries phoneKey",
+      "kind": "match",
+      "pattern": "/where\\('phoneKey', isEqualTo: pk\\)/",
+      "holds_today": true,
+      "match_line_today": 1094
+     },
+     {
+      "rig_line": 89,
+      "check": "and nameKey",
+      "kind": "match",
+      "pattern": "/where\\('nameKey', isEqualTo: nk\\)/",
+      "holds_today": true,
+      "match_line_today": 1104
+     },
+     {
+      "rig_line": 91,
+      "check": "raw fields are still tried",
+      "kind": "match",
+      "pattern": "/where\\('phone', isEqualTo: phone\\.trim\\(\\)\\)/",
+      "holds_today": true,
+      "match_line_today": 1067
+     },
+     {
+      "rig_line": 92,
+      "check": "raw fields are still tried",
+      "kind": "match",
+      "pattern": "/where\\('name', isEqualTo: n\\)/",
+      "holds_today": true,
+      "match_line_today": 1068
+     },
+     {
+      "rig_line": 96,
+      "check": "partyIdFor must exist (method at 2-space indent)",
+      "kind": "match",
+      "pattern": "/Future<String\\?> partyIdFor\\([\\s\\S]*?\\n  \\}/",
+      "failure_mode": "the rig does .exec(REPO)[0]: if absent it throws TypeError and stops",
+      "holds_today": true,
+      "match_line_today": 1080
+     },
+     {
+      "rig_line": 98,
+      "check": "creating is the last resort, after every lookup",
+      "kind": "order",
+      "pattern": "indexOf('col.add(') > lastIndexOf('isEqualTo: n)')",
+      "scope": "partyIdFor body",
+      "holds_today": true
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/data/sheets/sheets_sync.dart",
+   "in_plan": false,
+   "plan_batches": [],
+   "plan_screens": 0,
+   "plan_note": "outside the plan scope (PLAN.md 7.1)",
+   "rig_count": 2,
+   "rig_names": [
+    "apigates.test.mjs",
+    "leadsync.test.mjs"
+   ],
+   "pin_count": 8,
+   "pins_holding_today": 8,
+   "rigs": {
+    "apigates.test.mjs": [
+     {
+      "rig_line": 126,
+      "check": "the desk really does read a vendor sheet through fetchRows (client side)",
+      "kind": "match",
+      "pattern": "/action': 'readLeadsSheet'/",
+      "holds_today": true,
+      "match_line_today": 225
+     },
+     {
+      "rig_line": 205,
+      "check": "and the client decodes the rows it gets back",
+      "kind": "match",
+      "pattern": "/rows is String/",
+      "holds_today": true,
+      "match_line_today": 236
+     },
+     {
+      "rig_line": 206,
+      "check": "and the client decodes the rows it gets back",
+      "kind": "match",
+      "pattern": "/json\\.decode\\(rows\\)/",
+      "holds_today": true,
+      "match_line_today": 238
+     }
+    ],
+    "leadsync.test.mjs": [
+     {
+      "rig_line": 217,
+      "check": "Dart knows every FIELD_SYNONYMS synonym (each as a single-quoted literal; list imported from the server's importer module)",
+      "kind": "data_driven",
+      "pattern": "'<synonym>' for every synonym in server/sheets-import.js FIELD_SYNONYMS",
+      "scope": "one check per field (leadsync.test.mjs:215-219); the synonym list is read from server/sheets-import.js FIELD_SYNONYMS",
+      "fields_today": [
+       "name 5",
+       "phone 7",
+       "email 4",
+       "city 4",
+       "service 5",
+       "message 5",
+       "createdAt 6"
+      ],
+      "synonyms_today": 36,
+      "missing_today": [],
+      "note": "a synonym added to the server table must be added to guessSheetMapping in sheets_sync.dart in the same commit",
+      "holds_today": true
+     },
+     {
+      "rig_line": 222,
+      "check": "Dart prefers the platform lead id / maps platform like the server",
+      "kind": "match",
+      "pattern": "/kSheetIdColumns/",
+      "holds_today": true,
+      "match_line_today": 88
+     },
+     {
+      "rig_line": 222,
+      "check": "Dart prefers the platform lead id / maps platform like the server",
+      "kind": "match",
+      "pattern": "/'leadgen_id'/",
+      "holds_today": true,
+      "match_line_today": 89
+     },
+     {
+      "rig_line": 223,
+      "check": "Dart prefers the platform lead id / maps platform like the server",
+      "kind": "match",
+      "pattern": "/id:\\$metaId/",
+      "holds_today": true,
+      "match_line_today": 370
+     },
+     {
+      "rig_line": 225,
+      "check": "Dart prefers the platform lead id / maps platform like the server",
+      "kind": "match",
+      "pattern": "/sheetSourceFromPlatform/",
+      "holds_today": true,
+      "match_line_today": 128
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/data/models/marketing_page.dart",
+   "in_plan": false,
+   "plan_batches": [],
+   "plan_screens": 0,
+   "plan_note": "outside the plan scope (PLAN.md 7.1)",
+   "rig_count": 2,
+   "rig_names": [
+    "b2cspeed.test.mjs",
+    "campaignlead.test.mjs"
+   ],
+   "pin_count": 4,
+   "pins_holding_today": 4,
+   "rigs": {
+    "b2cspeed.test.mjs": [
+     {
+      "rig_line": 281,
+      "check": "the campaign group-rewards section survives",
+      "kind": "match",
+      "pattern": "/b2bTiers/",
+      "holds_today": true,
+      "match_line_today": 568
+     }
+    ],
+    "campaignlead.test.mjs": [
+     {
+      "rig_line": 278,
+      "check": "CampaignRouting.toMap() anchor (exact text incl. newline + 8 spaces)",
+      "kind": "anchor",
+      "pattern": "Map<String, dynamic> toMap() => {\\n        'serviceKey': serviceKey,",
+      "holds_today": true,
+      "match_line_today": 426
+     },
+     {
+      "rig_line": 279,
+      "check": "the routing document carries the campaign NAME",
+      "kind": "slice_match",
+      "pattern": "/'name': name,/",
+      "scope": "200 chars from the toMap anchor",
+      "holds_today": true,
+      "match_line_today": 428,
+      "slice_window": {
+       "allowed": 200,
+       "needed_today": 89,
+       "slack": 111,
+       "note": "characters from the scope anchor to the end of the match"
+      }
+     },
+     {
+      "rig_line": 282,
+      "check": "stamped from the page rather than typed twice",
+      "kind": "match",
+      "pattern": "/r\\['name'\\] = page\\.internalName;/",
+      "holds_today": true,
+      "match_line_today": 280
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/data/models/vendor.dart",
+   "in_plan": false,
+   "plan_batches": [],
+   "plan_screens": 0,
+   "plan_note": "outside the plan scope (PLAN.md 7.1)",
+   "rig_count": 1,
+   "rig_names": [
+    "vendorhealth.test.mjs"
+   ],
+   "pin_count": 7,
+   "pins_holding_today": 7,
+   "rigs": {
+    "vendorhealth.test.mjs": [
+     {
+      "rig_line": 93,
+      "check": "Vendor model health and attempt fields",
+      "kind": "match",
+      "pattern": "/final bool syncHealthy;/",
+      "holds_today": true,
+      "match_line_today": 189
+     },
+     {
+      "rig_line": 95,
+      "check": "Vendor model health and attempt fields",
+      "kind": "match",
+      "pattern": "/final String lastSyncError;/",
+      "holds_today": true,
+      "match_line_today": 190
+     },
+     {
+      "rig_line": 97,
+      "check": "Vendor model health and attempt fields",
+      "kind": "match",
+      "pattern": "/syncHealthy: m\\['syncHealthy'\\] as bool\\? \\?\\? true/",
+      "holds_today": true,
+      "match_line_today": 275
+     },
+     {
+      "rig_line": 112,
+      "check": "Vendor model health and attempt fields",
+      "kind": "match",
+      "pattern": "/final DateTime\\? lastTabSyncAt;/",
+      "holds_today": true,
+      "match_line_today": 171
+     },
+     {
+      "rig_line": 185,
+      "check": "Vendor model health and attempt fields",
+      "kind": "match",
+      "pattern": "/final DateTime\\? lastGatewayAttemptAt;/",
+      "holds_today": true,
+      "match_line_today": 182
+     },
+     {
+      "rig_line": 191,
+      "check": "Vendor model health and attempt fields",
+      "kind": "match",
+      "pattern": "/DateTime\\? _dateFrom\\(Object\\? v\\)/",
+      "holds_today": true,
+      "match_line_today": 290
+     },
+     {
+      "rig_line": 192,
+      "check": "Vendor model health and attempt fields",
+      "kind": "match",
+      "pattern": "/\\(v as dynamic\\)\\.toDate\\(\\)/",
+      "holds_today": true,
+      "match_line_today": 295
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/data/models/finance_models.dart",
+   "in_plan": false,
+   "plan_batches": [],
+   "plan_screens": 0,
+   "plan_note": "outside the plan scope (PLAN.md 7.1)",
+   "rig_count": 1,
+   "rig_names": [
+    "partymatch.test.mjs"
+   ],
+   "pin_count": 6,
+   "pins_holding_today": 6,
+   "rigs": {
+    "partymatch.test.mjs": [
+     {
+      "rig_line": 77,
+      "check": "Party keys and normalisers",
+      "kind": "match",
+      "pattern": "/String get phoneKey/",
+      "holds_today": true,
+      "match_line_today": 155
+     },
+     {
+      "rig_line": 78,
+      "check": "Party keys and normalisers",
+      "kind": "match",
+      "pattern": "/String get nameKey/",
+      "holds_today": true,
+      "match_line_today": 156
+     },
+     {
+      "rig_line": 80,
+      "check": "Party keys and normalisers",
+      "kind": "match",
+      "pattern": "/'phoneKey': phoneKey/",
+      "holds_today": true,
+      "match_line_today": 192
+     },
+     {
+      "rig_line": 80,
+      "check": "Party keys and normalisers",
+      "kind": "match",
+      "pattern": "/'nameKey': nameKey/",
+      "holds_today": true,
+      "match_line_today": 193
+     },
+     {
+      "rig_line": 82,
+      "check": "Party keys and normalisers",
+      "kind": "match",
+      "pattern": "/digits\\.length > 10[\\s\\S]{0,120}substring\\(digits\\.length - 10\\)/",
+      "holds_today": true,
+      "match_line_today": 164,
+      "window": {
+       "allowed": 120,
+       "needed_today": 18,
+       "slack": 102
+      }
+     },
+     {
+      "rig_line": 84,
+      "check": "Party keys and normalisers",
+      "kind": "match",
+      "pattern": "/toLowerCase\\(\\)[\\s\\S]{0,200}replaceAll\\(RegExp\\(r'\\\\s\\+'\\), ' '\\)/",
+      "holds_today": true,
+      "match_line_today": 171,
+      "window": {
+       "allowed": 200,
+       "needed_today": 54,
+       "slack": 146
+      }
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/data/models/booking_crm.dart",
+   "in_plan": false,
+   "plan_batches": [],
+   "plan_screens": 0,
+   "plan_note": "outside the plan scope (PLAN.md 7.1)",
+   "rig_count": 1,
+   "rig_names": [
+    "bookingvoucher.test.mjs"
+   ],
+   "pin_count": 3,
+   "pins_holding_today": 3,
+   "rigs": {
+    "bookingvoucher.test.mjs": [
+     {
+      "rig_line": 240,
+      "check": "the voucher number lives OUTSIDE the components array",
+      "kind": "match",
+      "pattern": "/final Map<String, dynamic> vouchers;/",
+      "holds_today": true,
+      "match_line_today": 839
+     },
+     {
+      "rig_line": 242,
+      "check": "read on the way in",
+      "kind": "match",
+      "pattern": "/vouchers: Map<String, dynamic>\\.from\\(/",
+      "holds_today": true,
+      "match_line_today": 1008
+     },
+     {
+      "rig_line": 243,
+      "check": "never written on the way out",
+      "kind": "no_match",
+      "pattern": "/'vouchers': vouchers/",
+      "holds_today": true
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/data/admin_api.dart",
+   "in_plan": false,
+   "plan_batches": [],
+   "plan_screens": 0,
+   "plan_note": "outside the plan scope (PLAN.md 7.1)",
+   "rig_count": 1,
+   "rig_names": [
+    "leadsync.test.mjs"
+   ],
+   "pin_count": 1,
+   "pins_holding_today": 1,
+   "rigs": {
+    "leadsync.test.mjs": [
+     {
+      "rig_line": 270,
+      "check": "the client waits long enough for a first backfill",
+      "kind": "match",
+      "pattern": "/'syncLeadSheet': Duration\\(minutes: 4\\)/",
+      "holds_today": true,
+      "match_line_today": 230
+     }
+    ]
+   }
+  },
+  {
+   "file": "lib/data/models/cms_models.dart",
+   "in_plan": false,
+   "plan_batches": [],
+   "plan_screens": 0,
+   "plan_note": "outside the plan scope (PLAN.md 7.1)",
+   "rig_count": 1,
+   "rig_names": [
+    "apigates.test.mjs"
+   ],
+   "pin_count": 1,
+   "pins_holding_today": 1,
+   "rigs": {
+    "apigates.test.mjs": [
+     {
+      "rig_line": 67,
+      "check": "StaffMember defaults a missing `enabled` to false",
+      "kind": "slice_match",
+      "pattern": "/enabled: m\\['enabled'\\] as bool\\? \\?\\? false/",
+      "scope": "900 chars from 'factory StaffMember.fromMap'",
+      "holds_today": true,
+      "match_line_today": 244,
+      "slice_window": {
+       "allowed": 900,
+       "needed_today": 267,
+       "slack": 633,
+       "note": "characters from the scope anchor to the end of the match"
+      }
+     }
+    ]
+   }
+  }
+ ]
+}
