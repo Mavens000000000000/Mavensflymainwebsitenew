@@ -206,6 +206,10 @@ class ShotRun {
   final List<Map<String, Object?>> failures = [];
   final List<Map<String, Object?>> checks = [];
 
+  /// Pictures this run could not draw offline (an [OfflineGap] that
+  /// reproduced): no PNG, one entry each under `not_drawn_offline`.
+  final List<Map<String, Object?>> notDrawn = [];
+
   /// The composed error check always goes to the git-ignored build/, in
   /// a sibling of the scratch set's folder (build/shots/admin), so the
   /// index of the scratch set never finds these unlisted files.
@@ -225,6 +229,7 @@ class ShotRun {
     final runs = <Object?>[];
     var oldFailures = <Object?>[];
     var oldChecks = <Object?>[];
+    var oldNotDrawn = <Object?>[];
     if (file.existsSync()) {
       try {
         final old = jsonDecode(file.readAsStringSync());
@@ -241,6 +246,9 @@ class ShotRun {
           oldChecks = List<Object?>.from(
             old['composed_checks'] as List? ?? const [],
           );
+          oldNotDrawn = List<Object?>.from(
+            old['not_drawn_offline'] as List? ?? const [],
+          );
         }
       } catch (e) {
         stdout.writeln(
@@ -253,7 +261,14 @@ class ShotRun {
     // Every file this run attempted, whether it succeeded or failed: old
     // failure entries for these are replaced by this run's outcome.
     final failedNow = {for (final f in failures) '${f['file']}'};
-    final attempted = {...mine, ...failedNow};
+    final notDrawnNow = {for (final n in notDrawn) '${n['file']}'};
+    final attempted = {...mine, ...failedNow, ...notDrawnNow};
+    // A picture that cannot be drawn offline has no row (an older row,
+    // for example a blank picture from before the gap was declared, is
+    // dropped with its file; takeShot deletes the file).
+    for (final f in notDrawnNow) {
+      byFile.remove(f);
+    }
     for (final r in rows) {
       byFile['${r['file']}'] = r;
     }
@@ -308,6 +323,7 @@ class ShotRun {
       'pictures': rows.length,
       'threw': threwNow,
       'failures': failures.length,
+      'not_drawn_offline': notDrawn.length,
     });
     final out = <String, Object?>{
       'set': set,
@@ -325,6 +341,11 @@ class ShotRun {
           if (f is Map && !attempted.contains('${f['file']}')) f,
         ...failures,
       ],
+      'not_drawn_offline': [
+        for (final n in oldNotDrawn)
+          if (n is Map && !attempted.contains('${n['file']}')) n,
+        ...notDrawn,
+      ],
       'composed_checks': [
         for (final c in oldChecks)
           if (c is Map && !checks.any((n) => '${n['file']}' == '${c['file']}'))
@@ -339,7 +360,8 @@ class ShotRun {
     );
     stdout.writeln(
       'camera: ${rows.length} picture(s), $threwNow threw, '
-      '${failures.length} failure(s) -> $manifestPath',
+      '${failures.length} failure(s), ${notDrawn.length} not drawable '
+      'offline -> $manifestPath',
     );
   }
 }
@@ -517,12 +539,30 @@ Future<void> precacheLogo(WidgetTester tester) async {
 /// Overflows ("A RenderFlex overflowed by …") are recorded and do not
 /// fail the shot: the yellow-and-black stripes are a debug-only marker
 /// that staff never see, and phone layouts overflow today. Any other
-/// error is collected and fails the shot after its row is written.
+/// error is collected and fails the shot after its row is written,
+/// except the debug-only advisories in [advisoryTexts], which are
+/// recorded like overflows (they change no pixel).
 /// The original handler is restored in `uninstall`, which the camera
 /// calls in a `finally` (flutter_test checks it was restored).
 class ShotErrors {
   final List<Map<String, String>> overflows = [];
+  final List<Map<String, String>> advisories = [];
   final List<String> others = [];
+
+  /// Debug-only reports that are advice about the app, not a failure to
+  /// draw it: recorded in the row's `advisories`, never failing the shot.
+  ///
+  /// "ListTile background color or ink splashes may be invisible." is
+  /// ListTile's debug check (list_tile.dart `_debugCheckBackgroundIsHidden`,
+  /// inside an assert) that a coloured widget sits between the tile and
+  /// its Material, so the tile's tap ripple is hidden. It is reported
+  /// with FlutterError.reportError, not thrown, and paints nothing; the
+  /// populated Packages & Services, Group Tickets and User Management
+  /// tiles (inside AdminPanel) trigger it. It is evidence for the
+  /// redesign (no tap feedback on those rows), not a camera fault.
+  static const advisoryTexts = [
+    'ListTile background color or ink splashes may be invisible.',
+  ];
 
   /// Which part of the shot is running: overflows before the target
   /// screen is shown (the Dashboard behind a navigation, the drawer) are
@@ -542,6 +582,8 @@ class ShotErrors {
       final first = text.split('\n').first.trim();
       if (_overflow.hasMatch(text)) {
         overflows.add({'phase': phase, 'message': first});
+      } else if (advisoryTexts.contains(first)) {
+        advisories.add({'phase': phase, 'message': first});
       } else {
         others.add('[$phase] ${details.library ?? ''}: $first');
       }
@@ -1043,6 +1085,38 @@ Future<void> takeShot(WidgetTester tester, ShotPlan plan, ShotRun run) async {
     if (plan.composedCheck) 'composed check (build/ only)',
   ];
 
+  final gap = (section == null || plan.composed || plan.composedCheck)
+      ? null
+      : section.offlineGapFor(plan.width.width, plan.state);
+  bool gapHit(ShotErrors errors) =>
+      gap != null && errors.others.any((e) => e.contains(gap.signature));
+  // An OfflineGap that reproduced: no PNG (it would be blank), an entry
+  // under not_drawn_offline, and the test passes; the gap is the record.
+  void recordGap(ShotErrors errors, Object? thrown) {
+    final stale = File('${run.outDir}/${plan.file}');
+    if (stale.existsSync()) stale.deleteSync();
+    run.notDrawn.add({
+      'file': plan.file,
+      'section': section!.nn,
+      'label': section.label,
+      'width': plan.width.width,
+      'theme': plan.theme,
+      'state': plan.state.slug,
+      'data': populated ? 'SAMPLE' : 'none',
+      'reason': gap!.reason,
+      'signature': gap.signature,
+      if (thrown != null) 'thrown': '$thrown',
+      'errors': errors.others.take(3).toList(),
+      'errors_total': errors.others.length,
+      'commit': run.commit,
+      'taken': DateTime.now().toUtc().toIso8601String(),
+    });
+    stdout.writeln(
+      'camera: ${plan.file} NOT DRAWN offline (${gap.signature}; '
+      '${errors.others.length} error(s) collected)',
+    );
+  }
+
   final errors = ShotErrors()..install();
   try {
     if (plan.composed) {
@@ -1053,6 +1127,10 @@ Future<void> takeShot(WidgetTester tester, ShotPlan plan, ShotRun run) async {
     await settle(tester);
   } catch (e) {
     errors.uninstall();
+    if (gapHit(errors)) {
+      recordGap(errors, e);
+      return;
+    }
     run.failures.add({
       'file': plan.file,
       'error': '$e',
@@ -1061,6 +1139,13 @@ Future<void> takeShot(WidgetTester tester, ShotPlan plan, ShotRun run) async {
     rethrow;
   } finally {
     errors.uninstall();
+  }
+  if (gapHit(errors)) {
+    recordGap(errors, null);
+    return;
+  }
+  if (gap != null) {
+    notes.add('offline gap declared in sections.dart no longer reproduces');
   }
 
   final png = await _capture(tester, band: populated, dpr: plan.width.dpr);
@@ -1096,6 +1181,10 @@ Future<void> takeShot(WidgetTester tester, ShotPlan plan, ShotRun run) async {
     // overflows_total counts every phase (the index sums this one).
     'overflows_total': errors.overflows.length,
     'overflow_messages': errors.overflows,
+    // Debug-only advice from the app (ShotErrors.advisoryTexts): recorded,
+    // never a failure.
+    'advisories_total': errors.advisories.length,
+    'advisories': _countMessages(errors.advisories),
     'threw': threw,
     'errors': errors.others,
     'notes': notes,
@@ -1112,6 +1201,7 @@ Future<void> takeShot(WidgetTester tester, ShotPlan plan, ShotRun run) async {
   stdout.writeln(
     'camera: ${plan.file} ${png.width}x${png.height} '
     '${png.bytes.length} B, overflows ${errors.targetOverflows}'
+    '${errors.advisories.isEmpty ? '' : ', advisories ${errors.advisories.length}'}'
     '${threw ? ', THREW' : ''}',
   );
   if (threw) {
@@ -1120,6 +1210,24 @@ Future<void> takeShot(WidgetTester tester, ShotPlan plan, ShotRun run) async {
       'overflow:\n  ${errors.others.join('\n  ')}',
     );
   }
+}
+
+/// `[{message, phase, count}]`, one entry per distinct message and phase.
+List<Map<String, Object>> _countMessages(List<Map<String, String>> list) {
+  final counts = <String, Map<String, Object>>{};
+  for (final m in list) {
+    final key = '${m['phase']}\u0000${m['message']}';
+    final entry = counts.putIfAbsent(
+      key,
+      () => {
+        'message': m['message'] ?? '',
+        'phase': m['phase'] ?? '',
+        'count': 0,
+      },
+    );
+    entry['count'] = (entry['count'] as int) + 1;
+  }
+  return counts.values.toList();
 }
 
 // ── sha256 (no package: crypto is not a direct dependency) ────────────

@@ -506,6 +506,11 @@ function main() {
   const notPhotographed = mc
     ? []
     : ROUTE_C_SURFACES.map((id) => ({ id, reason: 'not photographed: needs the emulator' }));
+  // Route A pictures the debug renderer cannot draw (sections.dart
+  // OfflineGap; the camera writes no PNG and lists them here).
+  for (const n of Array.isArray(ma.not_drawn_offline) ? ma.not_drawn_offline : []) {
+    notPhotographed.push({ id: String(n.file ?? '?'), reason: `not drawable offline: ${n.reason ?? '?'}` });
+  }
 
   const countBy = (list, key) => {
     const o = {};
@@ -638,7 +643,7 @@ function main() {
   console.log(`  222 rule (light, both widths): ${t.rule_222.sections_ok}/37 sections, ${t.rule_222.counted_pictures} counted pictures; missing: ${JSON.stringify(missing)}`);
   console.log(`  dark: ${t.coverage.dark.sections_complete}/37 complete (${t.coverage.dark.pictures} pictures); reduced motion: ${t.coverage.reduced_motion.sections}/37 sections (${t.coverage.reduced_motion.pictures}); populated: ${t.coverage.populated.sections_both_widths_light}/37 at both widths in light (${t.coverage.populated.pictures} pictures)`);
   console.log(`  route C: ${routeC.run}${mc ? `, live attempts ${routeC.live_attempts}` : ''}; captioned: ${t.captioned}; threw: ${t.threw}; flattened: ${flattened.length}`);
-  if (notPhotographed.length) console.log(`  not photographed (needs the emulator): ${notPhotographed.map((n) => n.id).join(', ')}`);
+  if (notPhotographed.length) console.log(`  not photographed (needs the emulator or not drawable offline): ${notPhotographed.map((n) => n.id).join(', ')}`);
   if (compare) {
     console.log(`  compare with ${compare.against}: ${compare.equal} equal, ${compare.exceptions.length} named exception(s), ${compare.differ.length} differ, ${compare.no_twin.length} without twin; same day: ${compare.same_day}`);
     for (const e of compare.exceptions) console.log(`    exception ${e.file}: ${e.reason}`);

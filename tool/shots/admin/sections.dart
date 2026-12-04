@@ -184,6 +184,33 @@ Override defaultAccountsOverride() => finAccountsProvider.overrideWithValue(
   AsyncValue.data(defaultChartOfAccounts()),
 );
 
+/// A picture of a Route A section that the debug renderer of
+/// `flutter test` cannot draw, because the app's own layout assertion
+/// stops the layout (found in the S5 populated run, 4 Dec 2026).
+///
+/// `flutter test` always runs with assertions on, so a layout that a
+/// release build would lay out (badly) throws here, and nothing after it
+/// is laid out: the picture comes out blank. The camera still takes the
+/// shot; when the error whose summary contains [signature] is collected,
+/// it writes no PNG and records the picture under `not_drawn_offline`
+/// in the manifest, with [reason]. If the error stops happening (a later
+/// batch fixes the layout), the picture is taken as usual and its notes
+/// say the gap no longer reproduces. Only the browser camera (Route C, a
+/// release build with assertions off) could draw it as staff see it;
+/// that is not part of batch 0.1's seven Route C surfaces.
+class OfflineGap {
+  const OfflineGap({required this.signature, required this.reason});
+
+  /// Text that the collected error's first line contains.
+  final String signature;
+
+  /// Why the picture is not drawn, for the manifest and the index.
+  final String reason;
+}
+
+/// The ListTile assertion behind both gaps.
+const _trailingTooWide = 'Trailing widget consumes the entire tile width';
+
 /// One row of the table.
 class ShotSection {
   const ShotSection({
@@ -197,6 +224,7 @@ class ShotSection {
     this.needsFinAccounts = false,
     this.noData = false,
     this.notes = '',
+    this.offlineGaps = const {},
   });
 
   /// Position in the live rail for a super admin, from 1.
@@ -231,6 +259,14 @@ class ShotSection {
   /// looks the same.
   final bool noData;
   final String notes;
+
+  /// Pictures the offline camera cannot draw, keyed `<width>:<state>`
+  /// (for example `390:populated`); see [OfflineGap].
+  final Map<String, OfflineGap> offlineGaps;
+
+  /// The gap for one width and state, if any.
+  OfflineGap? offlineGapFor(int width, ShotState state) =>
+      offlineGaps['$width:${state.slug}'];
 
   /// `01-dashboard`.
   String get id => '${nn.toString().padLeft(2, '0')}-$slug';
@@ -330,6 +366,18 @@ final List<ShotSection> kShotSections = [
     slug: 'packages-and-services',
     route: ShotRoute.a,
     drivers: [streamDriver('adminPackagesProvider', adminPackagesProvider)],
+    offlineGaps: {
+      '390:populated': OfflineGap(
+        signature: _trailingTooWide,
+        reason:
+            'At 390 every package tile has a trailing row (price and five '
+            'icon buttons for a super admin) wider than the tile, so '
+            "ListTile's layout assertion stops the layout and the debug "
+            'picture is blank. App defect (admin_packages.dart _tile); a '
+            'release build lays it out without the assertion. Needs the '
+            'browser camera (Route C) to be drawn as staff see it.',
+      ),
+    },
   ),
   ShotSection(
     nn: 10,
@@ -349,6 +397,18 @@ final List<ShotSection> kShotSections = [
       streamDriver('servicesProvider', servicesProvider),
       streamDriver('rateOptionsProvider', rateOptionsProvider),
     ],
+    offlineGaps: {
+      '390:populated': OfflineGap(
+        signature: _trailingTooWide,
+        reason:
+            'At 390 the item tiles have a trailing row of icon buttons '
+            "wider than the tile, so ListTile's layout assertion stops the "
+            'layout and the camera cannot draw the screen. App defect '
+            '(admin_services_cms.dart, the item ListTile); a release build '
+            'lays it out without the assertion. Needs the browser camera '
+            '(Route C) to be drawn as staff see it.',
+      ),
+    },
   ),
   ShotSection(
     nn: 12,
