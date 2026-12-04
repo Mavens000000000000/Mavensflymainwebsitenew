@@ -88,7 +88,7 @@ if (seenWasm === 0) {
 //     in the same commit, and never raised.
 //   - CONSOLE_PART_ALLOWANCE is 0 except as recorded next to the
 //     constant (S1: 1,160 B, PLAN-corrections B-S1-1, B-S1-9 and
-//     B-S1-13; S2: 4,119 B, B-S2-4). Only
+//     B-S1-13; S2: 4,119 B, B-S2-4, and 358 B, B-S2-8). Only
 //     batches 0.3 and 0.4 (the shared building blocks) may set it above
 //     0, to at most 20,000 B, with a written reason next to it; the lead
 //     let safety batch S1 use part of the owner's written allowance
@@ -142,10 +142,15 @@ const CONSOLE_PART_BASE_TOOLCHAIN = 'Flutter 3.50.1 / Dart 3.14.0 (stable), loca
 // confirmation, lead panel and inline fields, campaign filter and seed
 // confirmation): +4,119 B measured (part 399,797 B brotli against 395,678 B
 // for 5b02e42, both built here on the same toolchain). PLAN-corrections B-S2-4.
-// Total 5,279 B of the owner's written allowance (D2-Q3 (a), at most
+// 4 Dec 2026, batch S2 review fixes (the number box compares whole numbers
+// digit for digit and reads hex, the stop line clears, the cancel dialog's
+// spacing, Add booking's notice on three lines, "Cost removed.", the seed
+// question's full list): +358 B measured (part 400,155 B brotli against
+// 399,797 B for b34ca96, same toolchain). PLAN-corrections B-S2-8.
+// Total 5,637 B of the owner's written allowance (D2-Q3 (a), at most
 // 20,000 B across all batches), used early with the lead's leave; paid back
 // by the end of the last screen batch.
-const CONSOLE_PART_ALLOWANCE = 5279;
+const CONSOLE_PART_ALLOWANCE = 5637;
 const CONSOLE_PART_MAX_ALLOWANCE = 20000;
 const CONSOLE_PART_LIMIT = CONSOLE_PART_BASE + CONSOLE_PART_ALLOWANCE;
 const CONSOLE_MARKERS = ['Procurement Desk', 'Chart of Accounts', 'Booking CRM'];
