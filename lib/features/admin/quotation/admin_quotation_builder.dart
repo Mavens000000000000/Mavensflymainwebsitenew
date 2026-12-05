@@ -1497,7 +1497,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// inside the page scroll) the same two blocks stack plainly.
   Widget _summaryPanel({required bool isLast, bool pinned = false}) {
     return Container(
-      padding: const EdgeInsets.all(AppSpace.md + 4),
+      padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
         color: cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -1571,7 +1571,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         // brightnesses; cc.ink800 inverts to near-white at night.
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(AppSpace.md),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: cc.dark ? AppColors.ink700 : AppColors.ink800,
             borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -2052,7 +2052,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                                 // on short rails (2026-12-06).
                                 ConstrainedBox(
                                   constraints:
-                                      const BoxConstraints(maxHeight: 300),
+                                      const BoxConstraints(maxHeight: 260),
                                   child: _recentQuotationsStrip(capped: true),
                                 ),
                               ],
