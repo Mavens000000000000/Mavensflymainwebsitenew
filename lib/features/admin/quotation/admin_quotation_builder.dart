@@ -3796,6 +3796,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           SizedBox(
             height: 52,
             child: TextFormField(
+              style: AppType.body(color: cc.textPrimary),
               // Epoch in the key: a master pick changes initialValue,
               // and a TextFormField only reads initialValue on first
               // build — bumping the epoch rebuilds the field so the
@@ -3848,6 +3849,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           SizedBox(
             height: 52,
             child: TextFormField(
+              style: AppType.body(color: cc.textPrimary),
               key: ValueKey(fieldKey),
               initialValue: '$initialValue',
               keyboardType: TextInputType.number,
@@ -3916,6 +3918,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           SizedBox(
             height: 52,
             child: TextFormField(
+              style: AppType.body(color: cc.textPrimary),
               controller: controller,
               autofocus: autofocus,
               decoration: _inputDecoration(hint: 'Type to search…'),
@@ -4090,6 +4093,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     child: SizedBox(
                       height: 52,
                       child: TextFormField(
+                        style: AppType.body(color: cc.textPrimary),
                         controller: searchCtrl,
                         autofocus: true,
                         decoration: _inputDecoration(hint: 'Search…'),
@@ -4192,6 +4196,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       width: 110,
                       height: 52,
                       child: TextFormField(
+                        style: AppType.body(color: cc.textPrimary),
                         initialValue: '$_roe',
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
@@ -4268,6 +4273,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       width: 140,
                       height: 52,
                       child: TextFormField(
+                        style: AppType.body(color: cc.textPrimary),
                         key: const ValueKey('discount-value'),
                         // Blank (null) shows an empty field — never a
                         // fake 0 (V-19 D1).
@@ -5357,6 +5363,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           SizedBox(
             height: 52,
             child: TextFormField(
+              style: AppType.body(color: cc.textPrimary),
               controller: controller,
               keyboardType: keyboardType,
               decoration: _inputDecoration(),
@@ -5389,6 +5396,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           SizedBox(
             height: 52,
             child: TextFormField(
+              style: AppType.body(color: cc.textPrimary),
               // See _dlgNumField: epoch rebuilds the field when a
               // master pick changes initialValue.
               key: ValueKey('$fieldKey@$epoch'),
@@ -5429,6 +5437,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           SizedBox(
             height: 52,
             child: TextFormField(
+              style: AppType.body(color: cc.textPrimary),
               key: ValueKey(fieldKey),
               initialValue: _fmtNum(initialValue),
               keyboardType: const TextInputType.numberWithOptions(
@@ -5475,6 +5484,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           SizedBox(
             height: 52,
             child: TextFormField(
+              style: AppType.body(color: cc.textPrimary),
               key: ValueKey(fieldKey),
               initialValue: '$initialValue',
               keyboardType: TextInputType.number,
@@ -6166,6 +6176,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(0, 44),
+                foregroundColor: cc.textPrimary,
+                side: BorderSide(color: cc.line),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),

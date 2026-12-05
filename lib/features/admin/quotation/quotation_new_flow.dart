@@ -213,7 +213,7 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
               physics: const NeverScrollableScrollPhysics(),
               mainAxisSpacing: AppSpace.smd,
               crossAxisSpacing: AppSpace.smd,
-              childAspectRatio: cols == 1 ? 2.6 : 0.82,
+              childAspectRatio: cols == 1 ? 2.6 : 0.76,
               children: [
                 for (final t in QuotationType.values)
                   _ServiceCard(
@@ -523,10 +523,12 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
         const SizedBox(height: 7),
         TextField(
           controller: ctrl,
+          style: AppType.body(color: cc.textPrimary),
           maxLines: maxLines,
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
             hintText: hint,
+            hintStyle: AppType.body(color: cc.textTertiary),
             helperText: helper,
             filled: true,
             fillColor: cc.ink50,
@@ -846,6 +848,7 @@ class _ServiceCard extends StatelessWidget {
                             : cc.textSecondary),
                   ),
                 ),
+                const SizedBox(height: 6),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
