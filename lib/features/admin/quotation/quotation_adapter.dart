@@ -1288,10 +1288,10 @@ class LiveQuotationAdapter implements QuotationAdapter {
         // projection (`quotationList`) with the old Firestore read
         // as fallback — same rows, same counts, a fraction of the
         // bytes. Tests inject `listSource` to control list rows.
-        _listSource = listSource ??
-            GatewayQuotationListSource(
-              transport: transport ?? const GatewayQuotationTransport(),
-            ),
+        // Stored as an override + getter (below): a const
+        // constructor cannot build GatewayQuotationListSource from
+        // the non-constant `transport` parameter.
+        _listSourceOverride = listSource,
         _docSource = docSource ?? const FirestoreQuotationDocSource(),
         // Batch 3: the default masters source is the live-first
         // fallback chain on the gateway transport (the only
@@ -1304,7 +1304,14 @@ class LiveQuotationAdapter implements QuotationAdapter {
             );
 
   final QuotationTransport _transport;
-  final QuotationListSource _listSource;
+  final QuotationListSource? _listSourceOverride;
+
+  /// The injected list source, or the gateway summary-projection
+  /// source over this adapter's transport. Stateless wrapper, so
+  /// building it per access is free.
+  QuotationListSource get _listSource =>
+      _listSourceOverride ??
+      GatewayQuotationListSource(transport: _transport);
   final QuotationDocSource _docSource;
   final QuotationMastersSource _mastersSource;
 

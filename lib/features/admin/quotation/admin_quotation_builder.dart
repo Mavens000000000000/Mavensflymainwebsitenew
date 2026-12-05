@@ -1536,9 +1536,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         }
       });
     } else if (lineKey != null) {
+      final key = lineKey;
       setState(() {
-        _collapsedLines.remove(lineKey);
-        _expandedLines.add(lineKey);
+        _collapsedLines.remove(key);
+        _expandedLines.add(key);
       });
     }
     // After the (possible) step swap, bring the field into view:

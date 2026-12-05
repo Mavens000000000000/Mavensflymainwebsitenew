@@ -1039,9 +1039,9 @@ class ConsoleSelectCard extends StatelessWidget {
     // The foreground flips with the fill, the same pattern AppTable's
     // page button already uses: white on navy, paper on near-white
     // (15.98:1).
-    final onSelected = cc.dark ? cc.paper : Colors.white;
+    final selectedFg = cc.dark ? cc.paper : Colors.white;
     final labelStyle = AppType.bodySmall(
-      color: selected ? onSelected : cc.textSecondary,
+      color: selected ? selectedFg : cc.textSecondary,
     ).copyWith(
       fontSize: 13,
       fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
@@ -1076,7 +1076,7 @@ class ConsoleSelectCard extends StatelessWidget {
             if (leading != null) ...[
               Icon(leading,
                   size: 18,
-                  color: selected ? onSelected : cc.textTertiary),
+                  color: selected ? selectedFg : cc.textTertiary),
               const SizedBox(width: 10),
             ],
             if (stretch)
@@ -1090,7 +1090,7 @@ class ConsoleSelectCard extends StatelessWidget {
                     ? Icons.check_circle_rounded
                     : Icons.radio_button_unchecked_rounded,
                 size: 18,
-                color: selected ? onSelected : cc.textTertiary,
+                color: selected ? selectedFg : cc.textTertiary,
               ),
             ],
           ],
