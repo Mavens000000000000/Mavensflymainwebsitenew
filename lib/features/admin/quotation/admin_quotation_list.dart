@@ -590,7 +590,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                       : 'Quotations you prepare will appear here.')
                   : 'Quotations exist, but the current filters hide '
                       'them. Clear a filter above to see more.',
-              onOpen: _openExisting,
+              onOpen: _showQuotationCard,
               // Visible row actions (owner directive): Open/Edit and
               // Download PDF as real buttons; Print / WhatsApp /
               // Duplicate live in the overflow (layout restructure
@@ -1055,6 +1055,244 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   /// cluster is the overflow alone. Download/Print/Preview open the
   /// stored PDF when one exists and render on demand when it does
   /// not; WhatsApp/Copy/Email need the stored link.
+  /// Row tap → focused card popup (2026-12-06 redesign): the
+  /// quotation's facts and its actions in one calm card, without
+  /// opening the full builder. "Open / Edit" (here and on the row)
+  /// still goes straight to the builder. Every action reuses the
+  /// row handlers — this only changes where the tap lands.
+  Future<void> _showQuotationCard(QuotationRow r) async {
+    final link =
+        quotationPdfShareLink(pdfUrl: r.pdfUrl, driveFileId: r.driveFileId);
+    String shareText() => quotationShareText(
+          kindLabel: 'Quotation',
+          number: r.number,
+          customer: r.customer,
+          link: link!,
+        );
+    await showDialog<void>(
+      context: context,
+      builder: (dlgCtx) {
+        final busy = _pdfBusyNumber == r.number;
+        final fileEnabled = !busy;
+        final shareEnabled = link != null && !busy;
+        Widget fact(String label, String value) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 110,
+                    child: Text(
+                      label,
+                      style: AppType.bodySmall(color: cc.textTertiary),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      value,
+                      style: AppType.bodySmall(color: cc.textPrimary)
+                          .copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            );
+        Widget actionBtn(IconData icon, String label, VoidCallback? onTap) =>
+            OutlinedButton.icon(
+              onPressed: onTap,
+              icon: Icon(icon, size: 16),
+              label: Text(label),
+              style: OutlinedButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                textStyle: const TextStyle(fontSize: 12.5),
+              ),
+            );
+        void closeThen(VoidCallback act) {
+          Navigator.of(dlgCtx).pop();
+          act();
+        }
+
+        return Dialog(
+          backgroundColor: cc.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 560,
+              maxHeight: MediaQuery.sizeOf(dlgCtx).height * .9,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Quotation ${r.number}',
+                          style: AppType.h2(color: cc.textPrimary),
+                        ),
+                      ),
+                      _statusChip(r.status),
+                      IconButton(
+                        onPressed: () => Navigator.of(dlgCtx).pop(),
+                        icon: const Icon(Icons.close),
+                        tooltip: 'Close',
+                      ),
+                    ],
+                  ),
+                  Text(
+                    r.customer,
+                    style: AppType.body(color: cc.textSecondary),
+                  ),
+                  const SizedBox(height: 12),
+                  fact('Date', dayOf(r.date)),
+                  fact('Type', r.type.label),
+                  fact('Client', r.clientType.label),
+                  fact('Travellers', '${r.totalPax}'),
+                  fact('Prepared by', r.preparedBy),
+                  fact('PDF', _hasPdf(r) ? 'Stored' : 'Not stored yet'),
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: cc.mist,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      border: Border.all(color: cc.line),
+                    ),
+                    child: Row(
+                      children: [
+                        Text(
+                          'Net total',
+                          style: AppType.bodySmall(color: cc.textTertiary),
+                        ),
+                        const Spacer(),
+                        Text(
+                          rs(r.netTotalPkr.toInt()),
+                          style: AppType.price(color: cc.textPrimary)
+                              .copyWith(fontSize: 18),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () => closeThen(() => _openExisting(r)),
+                      icon: const Icon(Icons.edit_outlined, size: 16),
+                      label: const Text('Open / Edit'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      actionBtn(
+                        Icons.download_outlined,
+                        busy ? 'Preparing…' : 'Download PDF',
+                        fileEnabled
+                            ? () => closeThen(() => link != null
+                                ? _openStoredPdf(link)
+                                : _renderRowPdf(r, 'download'))
+                            : null,
+                      ),
+                      actionBtn(
+                        Icons.print_outlined,
+                        'Print PDF',
+                        fileEnabled
+                            ? () => closeThen(() => link != null
+                                ? _openStoredPdf(link)
+                                : _renderRowPdf(r, 'print'))
+                            : null,
+                      ),
+                      actionBtn(
+                        Icons.visibility_outlined,
+                        'Preview PDF',
+                        fileEnabled
+                            ? () => closeThen(() => link != null
+                                ? _openStoredPdf(link)
+                                : _renderRowPdf(r, 'preview'))
+                            : null,
+                      ),
+                      actionBtn(
+                        Icons.chat_outlined,
+                        'WhatsApp',
+                        shareEnabled
+                            ? () => closeThen(() => _openStoredPdf(
+                                quotationWhatsAppUrl(text: shareText())))
+                            : null,
+                      ),
+                      actionBtn(
+                        Icons.mail_outline,
+                        'Email',
+                        shareEnabled
+                            ? () => closeThen(() => _openStoredPdf(
+                                  quotationMailtoUrl(
+                                    subject:
+                                        'Quotation ${r.number} — MavensFLY Travel & Tours',
+                                    body: shareText(),
+                                  ),
+                                ))
+                            : null,
+                      ),
+                      actionBtn(
+                        Icons.link_outlined,
+                        'Copy link',
+                        shareEnabled
+                            ? () => closeThen(() async {
+                                  try {
+                                    await Clipboard.setData(
+                                        ClipboardData(text: link!));
+                                  } catch (_) {
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                              'Could not copy the link — copy it from '
+                                              'the PDF panel instead.'),
+                                        ),
+                                      );
+                                    }
+                                    return;
+                                  }
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                          content: Text('PDF link copied')),
+                                    );
+                                  }
+                                })
+                            : null,
+                      ),
+                      actionBtn(
+                        Icons.content_copy_outlined,
+                        _duplicatingNo == r.number
+                            ? 'Loading copy…'
+                            : 'Duplicate',
+                        _duplicatingNo == null
+                            ? () => closeThen(() => _duplicate(r))
+                            : null,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _rowActions(BuildContext ctx, QuotationRow r) {
     final link =
         quotationPdfShareLink(pdfUrl: r.pdfUrl, driveFileId: r.driveFileId);

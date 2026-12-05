@@ -149,7 +149,8 @@ List<AppColumn<Lead>> leadColumns(DateTime now) {
       id: 'followUp',
       label: 'Follow-up',
       width: 106,
-      hiddenByDefault: true,
+      // The follow-up date IS the leads workflow — visible by
+      // default (2026-12-06 sweep; was hidden).
       text: (l) => _when(l.followUpAt),
       sortKey: (l) => l.followUpAt?.millisecondsSinceEpoch ?? 1 << 62,
     ),
