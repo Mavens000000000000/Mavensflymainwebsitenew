@@ -78,7 +78,7 @@ const _adminGuide = [
         'for that service. Add one under Vendor pipeline.',
     '"Delivery failed" — the sheet rejected the row; the card\'s error '
         'text says why. Fix and press Resend.',
-    'Quotes are not arriving — press "Sync all vendor sheets" and '
+    'Quotes are not arriving — press "Sync vendor rates" and '
         'check the Vendor pipeline test button (it verifies the '
         'Gateway\'s reachability AND its token).',
   ]),

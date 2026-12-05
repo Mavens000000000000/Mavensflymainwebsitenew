@@ -480,6 +480,66 @@ void main() {
       expect(restored.visas.single.rateSar, 500.5);
       expect(restored.roe, 77);
     });
+
+    test('migrated blank rooms on a Per Room line reads as 1 room '
+        '(sheet priced it as one room; MFLY-UMR-2026-0356)', () {
+      final restored = QuotationDraft.fromJson(
+        {
+          'typeCode': 'UMR',
+          'clientType': 'B2B',
+          'customer': {'name': 'Gill Travel'},
+          'trip': {'adults': 2, 'infants': 1},
+          'lines': {
+            'hotels': [
+              {
+                'hotel': 'Badar Al Massa',
+                'city': 'Makkah',
+                // Migration stored null for the sheet's blank Rooms
+                // cell; the sheet's own line total was 290 x 5.
+                'rooms': null,
+                'pax': 2,
+                'checkIn': '2026-12-06',
+                'checkOut': '2026-12-11',
+                'rateSar': 290,
+                'basis': 'Per Room',
+              },
+            ],
+          },
+          'pricing': {'roe': 77},
+          'status': 'Expired',
+        },
+        quotationNo: 'MFLY-UMR-2026-0356',
+      );
+      expect(restored.hotels.single.rooms, 1);
+      expect(restored.hotels.single.nights, 5);
+    });
+
+    test('an explicitly stored rooms 0 stays 0 (typed in the builder)',
+        () {
+      final restored = QuotationDraft.fromJson(
+        {
+          'typeCode': 'UMR',
+          'clientType': 'B2C',
+          'customer': {'name': 'Zero Rooms'},
+          'trip': {'adults': 2},
+          'lines': {
+            'hotels': [
+              {
+                'hotel': 'Some Hotel',
+                'rooms': 0,
+                'pax': 2,
+                'rateSar': 100,
+                'basis': 'Per Room',
+              },
+            ],
+          },
+          'pricing': {'roe': 77},
+          'status': 'Draft',
+        },
+        quotationNo: 'MFLY-UMR-2026-0003',
+      );
+      expect(restored.hotels.single.rooms, 0);
+    });
   });
 
   group('getQuotation (reopen read)', () {

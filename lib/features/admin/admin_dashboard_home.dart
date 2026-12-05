@@ -334,7 +334,14 @@ class AdminDashboardHome extends ConsumerWidget {
                         ),
                         if (canSeeAccounts) ...[
                           const SizedBox(height: AppSpace.lg),
-                          const _CollectionCard(),
+                          // NOT const (tour fix 2026-12-05): this
+                          // card paints from `cc`, and a const
+                          // widget is skipped when the console
+                          // root rebuilds on a brightness toggle —
+                          // it would keep its light-mode paint
+                          // (white panel in dark mode). Same for
+                          // the pulses below.
+                          _CollectionCard(),
                         ],
                       ],
                     ),
@@ -352,11 +359,11 @@ class AdminDashboardHome extends ConsumerWidget {
               // every dashboard visit).
               if (canSeeProcurement) ...[
                 const SizedBox(height: AppSpace.xl),
-                const _ProcurementPulse(),
+                _ProcurementPulse(),
               ],
               if (canSeeAccounts) ...[
                 const SizedBox(height: AppSpace.xl),
-                const _AccountsPulse(),
+                _AccountsPulse(),
               ],
               const SizedBox(height: AppSpace.xl),
               // Secondary zone (slice-09 §2.1): staff/campaign and
@@ -499,7 +506,10 @@ class AdminDashboardHome extends ConsumerWidget {
                       title: 'Follow-ups due',
                       compact: true,
                       child: dueFollowUps.isEmpty
-                          ? const _DashboardEmpty(
+                          // NOT const: reads `cc` — see
+                          // _CollectionCard note (brightness
+                          // toggle repaint).
+                          ? _DashboardEmpty(
                               icon: Icons.check_circle_outline,
                               message: 'Nothing due — clear desk! '
                                   'Follow-ups you set on leads will '
@@ -584,7 +594,7 @@ class AdminDashboardHome extends ConsumerWidget {
                           final items =
                               today.isNotEmpty ? today : allItems;
                           return items.isEmpty
-                            ? const _DashboardEmpty(
+                            ? _DashboardEmpty(
                                 icon: Icons.history,
                                 message: 'No activity yet — status '
                                     'changes, notes and assignments '
@@ -988,7 +998,10 @@ class _ProcurementPulse extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const DashboardSectionHeader(
+        // NOT const: the header title reads `cc.textPrimary`;
+        // a const instance would keep its light-mode colour
+        // after a brightness toggle (dark-on-dark heading).
+        DashboardSectionHeader(
             icon: Icons.hotel_outlined, title: 'Procurement Pulse'),
         const SizedBox(height: AppSpace.md),
         _KpiWrap(cards: [
@@ -1053,7 +1066,9 @@ class _AccountsPulse extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    const header = DashboardSectionHeader(
+    // NOT const: see _ProcurementPulse — the header title
+    // reads `cc`, so it must rebuild on a brightness toggle.
+    final header = DashboardSectionHeader(
         icon: Icons.account_balance_outlined, title: 'Accounts Pulse');
     final txnsAsync = ref.watch(finTxnsProvider);
     if (!txnsAsync.hasValue) {
@@ -1290,7 +1305,9 @@ class _AllClear extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const EmptyState.noneExist(
+    // NOT const: EmptyState paints from `cc`; a const instance
+    // would keep light-mode colours after a brightness toggle.
+    return EmptyState.noneExist(
       icon: Icons.check_circle_outline,
       title: 'All clear',
       message: 'Nothing needs attention right now.',
@@ -1399,7 +1416,7 @@ class _AttentionQueue extends StatelessWidget {
             showAllClearIfZero: rows.isEmpty,
             onReview: _review('Procurement Desk'),
           ),
-        if (rows.isEmpty && !canSeeProcurement) const _AllClear(),
+        if (rows.isEmpty && !canSeeProcurement) _AllClear(),
       ],
     );
   }
@@ -1426,7 +1443,7 @@ class _ProcurementAttentionRow extends ConsumerWidget {
         (m.byStatus[RequestStatus.awaitingCustomer] ?? 0);
     if (needBooking == 0) {
       return showAllClearIfZero
-          ? const _AllClear()
+          ? _AllClear()
           : const SizedBox.shrink();
     }
     return Column(

@@ -2091,10 +2091,22 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           _restoreBanner(),
                           _existingBanner(),
                           // Quotation Workspace: masters quick-pick
-                          // panel pinned above the step form.
+                          // panel pinned above the step form. The
+                          // bottom inset is load-bearing (tour fix
+                          // 2026-12-05): with 0 here the scroll
+                          // viewport starts flush at the panel's
+                          // bottom edge, so scrolled step content
+                          // tucks under the panel (heading hidden,
+                          // first line under its shadow). A
+                          // permanent gap strip keeps the clip edge
+                          // in open space — content never slides
+                          // under the panel.
                           Padding(
                             padding: const EdgeInsets.fromLTRB(
-                                AppSpace.lg, AppSpace.md, AppSpace.lg, 0),
+                                AppSpace.lg,
+                                AppSpace.md,
+                                AppSpace.lg,
+                                AppSpace.md),
                             child: _mastersWorkspacePanel(wide: false),
                           ),
                           Expanded(child: contentScroll),
@@ -2119,9 +2131,16 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                               // Quotation Workspace: masters
                               // quick-pick panel pinned above the
                               // step form, aligned with its inset.
+                              // Bottom inset: see the narrow branch
+                              // — a permanent gap strip so scrolled
+                              // step content clips in open space
+                              // instead of tucking under the panel.
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(
-                                    AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
+                                    AppSpace.lg,
+                                    AppSpace.lg,
+                                    AppSpace.lg,
+                                    AppSpace.md),
                                 child: _mastersWorkspacePanel(wide: true),
                               ),
                               Expanded(child: contentScroll),

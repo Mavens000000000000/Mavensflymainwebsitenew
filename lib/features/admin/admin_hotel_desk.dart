@@ -707,7 +707,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(errors.isEmpty
             ? 'Synced $total quotation${total == 1 ? '' : 's'} from all '
-                'vendor sheets.'
+                'vendors.'
             : 'Synced $total. Issues: ${errors.join(' · ')}')));
   }
 
@@ -2690,7 +2690,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                         child: CircularProgressIndicator(
                             strokeWidth: 2, color: cc.gold600))
                     : const Icon(Icons.sync, size: 17),
-                label: const Text('Sync all vendor sheets'),
+                label: const Text('Sync vendor rates'),
               ),
             ]),
             const SizedBox(height: AppSpace.xl),
@@ -4032,7 +4032,7 @@ Future<void> showCommsLogDialog(BuildContext context, HotelRequest r) {
 /// ignoring the first message.
 Widget _repairRowButton(String requestId) => Builder(
       builder: (context) => IconButton(
-        tooltip: 'Refresh this row in the vendor sheets '
+        tooltip: 'Refresh this row for vendors '
             '(no messages sent)',
         icon: const Icon(Icons.cleaning_services_outlined, size: 18),
         onPressed: () async {
@@ -4044,8 +4044,8 @@ Widget _repairRowButton(String requestId) => Builder(
                 .timeout(const Duration(seconds: 10));
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                  content: Text('Refreshing the request columns in every '
-                      'sheet this went to. No supplier is messaged, and '
+                  content: Text('Refreshing the request columns for every '
+                      'vendor this went to. No supplier is messaged, and '
                       'nothing a supplier has typed is touched.')));
             }
           } catch (e) {
@@ -4633,11 +4633,11 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                             content: Text(
-                                'Request row copied — paste into vendor '
-                                'sheets.')));
+                                'Request row copied — paste it for the '
+                                'vendor.')));
                   },
                   icon: const Icon(Icons.copy, size: 15),
-                  label: const Text('Copy for vendor sheets'),
+                  label: const Text('Copy for vendors'),
                 ),
               ]),
               const SizedBox(height: AppSpace.sm),
@@ -4647,8 +4647,8 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     ? const EmptyState.noneExist(
                         icon: Icons.request_quote_outlined,
                         title: 'No quotations yet',
-                        message: 'Sync vendor sheets, or copy the '
-                            'request into them — quotes land here as '
+                        message: 'Sync vendor rates, or copy the '
+                            'request to vendors — quotes land here as '
                             'suppliers reply.',
                       )
                     : ListView(children: [

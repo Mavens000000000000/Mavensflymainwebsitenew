@@ -421,7 +421,7 @@ class QuotationDraft {
             stars: _jsonString(h['stars']),
             metersFromHaram: _jsonString(h['metersFromHaram']),
             roomType: _jsonString(h['roomType']),
-            rooms: _jsonInt(h['rooms']),
+            rooms: _hotelRooms(h['rooms'], h['basis']),
             pax: _jsonInt(h['pax']),
             checkIn: _parseDate(h['checkIn']),
             checkOut: _parseDate(h['checkOut']),
@@ -553,6 +553,24 @@ int _jsonInt(Object? v) {
   if (v is num) return v.toInt();
   if (v is String) return int.tryParse(v) ?? (double.tryParse(v)?.toInt() ?? 0);
   return 0;
+}
+
+/// Rooms for a stored hotel line. Migrated sheet lines may carry a
+/// BLANK rooms cell (the migration stored null): the sheet priced
+/// those Per Room lines as ONE room — its stored line total is
+/// rate × nights (e.g. MFLY-UMR-2026-0356: 290 × 5 = 1,450 SAR with
+/// Rooms blank). A missing rooms value on a Per Room line therefore
+/// reads as 1; reading it as 0 would price the line at 0 in the
+/// builder/PDF and disagree with the stored quotation total. An
+/// explicitly stored 0 (typed in the builder) stays 0. Basis
+/// fallback mirrors [QuotationDraft.fromJson]: unknown/blank basis
+/// is Per Room.
+int _hotelRooms(Object? rooms, Object? basis) {
+  if (rooms == null || (rooms is String && rooms.trim().isEmpty)) {
+    final b = _jsonString(basis);
+    return (b.isEmpty || b == RateBasis.perRoom.label) ? 1 : 0;
+  }
+  return _jsonInt(rooms);
 }
 
 /// What a successful save returns. [quotationNo] is the real number
