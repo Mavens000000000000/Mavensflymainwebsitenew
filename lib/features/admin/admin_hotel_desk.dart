@@ -3308,6 +3308,13 @@ List<AppColumn<HotelRequest>> requestColumns(List<VendorQuote> quotes) {
       text: (r) => r.number,
     ),
     AppColumn(
+      id: 'date',
+      label: 'Date',
+      width: 112,
+      text: (r) => DateFormat('d MMM yyyy').format(r.createdAt),
+      sortKey: (r) => r.createdAt.millisecondsSinceEpoch,
+    ),
+    AppColumn(
       id: 'customer',
       label: 'Customer',
       flex: 2,
