@@ -2372,7 +2372,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       if (h.city.isNotEmpty) h.city,
       if (h.roomType.isNotEmpty) h.roomType,
       if (h.checkIn != null && h.checkOut != null)
-        '${_fmtDate(h.checkIn)} → ${_fmtDate(h.checkOut)}',
+        '${_fmtDate(h.checkIn)} › ${_fmtDate(h.checkOut)}',
       if (nights != null) '$nights ${_plural(nights, 'night', 'nights')}',
     ].join(' · ');
     return _lineSummaryRow(
@@ -2940,7 +2940,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     initialValue: draft.route,
                     onChanged: (v) =>
                         setDlg(() => draft = draft.copyWith(route: v)),
-                    helper: 'e.g. Makkah → Madinah.',
+                    helper: 'e.g. Makkah › Madinah.',
                   ),
                   _keyedTextField(
                     fieldKey: 'trn-$k-vehicle',
@@ -3160,7 +3160,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     initialValue: draft.route,
                     onChanged: (v) =>
                         setDlg(() => draft = draft.copyWith(route: v)),
-                    helper: 'e.g. LHE → JED.',
+                    helper: 'e.g. LHE › JED.',
                   ),
                   _keyedTextField(
                     fieldKey: 'svc-$k-details',
