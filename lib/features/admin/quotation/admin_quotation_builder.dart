@@ -1505,19 +1505,24 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         boxShadow: AppShadows.e2,
       ),
       child: pinned
-          ? SingleChildScrollView(
-              // The whole panel scrolls internally when the rail is
-              // short — the old Flexible-top split let the bottom
-              // block (NET + Continue + Save draft) overflow the
-              // card and paint under the Recent quotations card
-              // below (2026-12-06 screenshot).
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _summaryTop(),
-                  _summaryBottom(isLast: isLast),
-                ],
-              ),
+          ? Column(
+              // Actions pin at the foot; only the facts + money
+              // scroll when the rail is short — Continue / Save
+              // draft can never hide below a fold (2026-12-06).
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _summaryTop(),
+                        _summaryMoney(),
+                      ],
+                    ),
+                  ),
+                ),
+                _summaryActions(isLast: isLast),
+              ],
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1554,9 +1559,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     );
   }
 
-  /// Summary NET TOTAL block + autosave state + actions — pinned
-  /// below the divider so the total is always on screen.
-  Widget _summaryBottom({required bool isLast}) {
+  /// Summary NET TOTAL block + autosave state — the money staff
+  /// watch while pricing. Actions live in [_summaryActions].
+  Widget _summaryMoney() {
     final p = _pricing;
     final at = _autosavedAt;
     return Column(
@@ -1629,6 +1634,17 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           're-price this quotation.',
           style: AppType.bodySmall(color: cc.textTertiary),
         ),
+      ],
+    );
+  }
+
+  /// Continue + Save draft — pinned at the panel foot in the rail so
+  /// the actions are always reachable however short the rail is
+  /// (2026-12-06: whole-panel scroll hid them below the fold).
+  Widget _summaryActions({required bool isLast}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         const SizedBox(height: AppSpace.md),
         if (!isLast)
           SizedBox(
@@ -1677,6 +1693,18 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             ),
           ),
         ],
+      ],
+    );
+  }
+
+  /// Money block + actions as one column (stacked layout, where the
+  /// page itself scrolls).
+  Widget _summaryBottom({required bool isLast}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _summaryMoney(),
+        _summaryActions(isLast: isLast),
       ],
     );
   }
