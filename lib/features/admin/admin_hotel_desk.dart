@@ -3311,8 +3311,11 @@ List<AppColumn<HotelRequest>> requestColumns(List<VendorQuote> quotes) {
       id: 'date',
       label: 'Date',
       width: 112,
-      text: (r) => DateFormat('d MMM yyyy').format(r.createdAt),
-      sortKey: (r) => r.createdAt.millisecondsSinceEpoch,
+      text: (r) {
+        final d = r.createdAt;
+        return d == null ? '—' : DateFormat('d MMM yyyy').format(d);
+      },
+      sortKey: (r) => r.createdAt?.millisecondsSinceEpoch ?? 0,
     ),
     AppColumn(
       id: 'customer',
