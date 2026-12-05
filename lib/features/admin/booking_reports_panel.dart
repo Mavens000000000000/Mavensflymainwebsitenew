@@ -165,19 +165,48 @@ class _BookingReportsDialogState
 
   Widget _tile(BookingReport r) {
     final on = r.id == _report.id;
-    return InkWell(
-      onTap: () => setState(() => _report = r),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.md, vertical: 9),
-        color: on ? cc.gold100 : null,
-        child: Text(r.title,
-            style: AppType.body(
-                color: on ? cc.ink800 : cc.textSecondary)
-                .copyWith(
-                    fontSize: 13,
-                    fontWeight: on ? FontWeight.w700 : FontWeight.w500)),
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.sm, vertical: 2),
+      child: InkWell(
+        onTap: () => setState(() => _report = r),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.sm, vertical: 9),
+          decoration: BoxDecoration(
+            color: on ? cc.gold100 : null,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            border: Border.all(
+                color: on ? cc.gold500 : Colors.transparent),
+            boxShadow: on ? AppShadows.e1 : const <BoxShadow>[],
+          ),
+          child: Row(children: [
+            Container(
+              width: 3,
+              height: 18,
+              decoration: BoxDecoration(
+                color: on ? cc.gold600 : Colors.transparent,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+              ),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(
+              child: Text(r.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.body(
+                      color: on ? cc.ink800 : cc.textSecondary)
+                      .copyWith(
+                          fontSize: 13,
+                          fontWeight:
+                              on ? FontWeight.w700 : FontWeight.w500)),
+            ),
+            if (on)
+              Icon(Icons.check_circle_outline, size: 16, color: cc.gold600),
+          ]),
+        ),
       ),
     );
   }
@@ -278,12 +307,14 @@ class _BookingReportsDialogState
                 dataRowMinHeight: 34,
                 dataRowMaxHeight: 44,
                 columnSpacing: 22,
+                headingRowColor:
+                    WidgetStatePropertyAll(AppColors.ink800),
                 columns: [
                   for (final h in table.headers)
                     DataColumn(
                         label: Text(h,
                             style: AppType.bodySmall(
-                                    color: cc.textSecondary)
+                                    color: Colors.white)
                                 .copyWith(fontWeight: FontWeight.w700))),
                 ],
                 rows: [
@@ -291,8 +322,13 @@ class _BookingReportsDialogState
                     DataRow(cells: [
                       for (final c in r)
                         DataCell(Text(c,
-                            style: AppType.bodySmall()
-                                .copyWith(fontSize: 11.5))),
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.bodySmall().copyWith(
+                                fontSize: 11.5,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ]))),
                     ]),
                 ],
               ),

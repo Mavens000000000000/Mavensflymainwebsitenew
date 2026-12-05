@@ -34,6 +34,7 @@ import '../../data/models/inquiry.dart';
 import '../../data/models/permissions.dart';
 import 'admin_invoices.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
 import 'widgets/console_components.dart';
@@ -105,8 +106,19 @@ List<AppColumn<Lead>> leadColumns(DateTime now) {
       label: 'Value (PKR)',
       width: 108,
       numeric: true,
+      // `text` stays raw for search/sort/export; the cell carries
+      // the console money shape (rs + tabular, no wrap).
       text: (l) => l.valuePkr == 0 ? '' : '${l.valuePkr}',
       sortKey: (l) => l.valuePkr,
+      cell: (context, l) => Text(
+        l.valuePkr == 0 ? '—' : rs(l.valuePkr),
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: AppType.body(color: cc.textPrimary).copyWith(
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
     ),
     AppColumn(
       id: 'status',
@@ -205,8 +217,9 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
   String? _campaign;
   String? _payment;
 
-  /// Selected lead keys ("collection/id") for bulk actions.
-  final _selected = <String>{};
+  // Selection lives in AppTable (header select-all + bulk bar) —
+  // the screen's old parallel selection set is gone (layout
+  // restructure §2.16).
   Timer? _searchDebounce;
 
   @override
@@ -355,37 +368,57 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                         ),
                     ],
                   ),
-                  const SizedBox(height: AppSpace.md),
+                  const SizedBox(height: AppSpace.smd),
                   _kpiRow(scoped),
-                  const SizedBox(height: AppSpace.md),
-                  _filters(all, me),
-                  const SizedBox(height: AppSpace.md),
-                  if (leads.isNotEmpty) ...[
-                    _selectAllRow(leads),
-                    const SizedBox(height: AppSpace.xs),
-                  ],
+                  const SizedBox(height: AppSpace.smd),
+                  // The debounced search stays pinned here (it
+                  // pre-filters the rows); the selects move into
+                  // the table's own toolbar (layout restructure
+                  // §2.16). Select-all lives in the table header +
+                  // bulk bar — the old second selection row is gone.
+                  ToolbarSearch(
+                    hint: 'Search name / phone / campaign…',
+                    // Debounced: every keystroke used to re-filter
+                    // the whole list and rebuild every row widget
+                    // synchronously, so typing a phone number was
+                    // ten full-screen rebuilds in a second.
+                    onChanged: (v) {
+                      _searchDebounce?.cancel();
+                      _searchDebounce =
+                          Timer(const Duration(milliseconds: 250), () {
+                        if (mounted) setState(() => _search = v);
+                      });
+                    },
+                  ),
+                  const SizedBox(height: AppSpace.smd),
         ];
         final canWiden = all.length >= ref.watch(leadsWindowProvider);
         final overseer = _isOverseer(me);
         return Padding(
-          padding: const EdgeInsets.all(AppSpace.md),
+          padding: const EdgeInsets.all(AppSpace.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ...headerChildren,
+              // Layout restructure (§2.16): no outer page scroll —
+              // header/KPI/search stay pinned, the table owns its
+              // scroll with sticky header + pager, selects in its
+              // toolbar, select-all in its header/bulk bar.
               Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AppTable<Lead>(
+                child: AppTable<Lead>(
                         stateKey: 'leads',
                         rows: leads,
                         rowId: _key,
                         columns: leadColumns(DateTime.now()),
+                        // One search box: the pinned ToolbarSearch
+                        // above pre-filters the rows, so the table's
+                        // built-in field stays hidden.
+                        showSearch: false,
                         searchHint: 'Search name / phone / campaign…',
                         initialSortId: 'created',
                         initialAscending: false,
+                        stickyHeader: true,
+                        toolbarExtras: _filterExtras(all, me),
                         // NO export here, deliberately. The toolbar
                         // already has Excel and PDF, they are gated on
                         // `crm.export`, and they carry nineteen columns
@@ -408,24 +441,21 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                             'Google Sheet campaign leads and manual '
                             'entries all land here automatically.',
                       ),
-                      if (canWiden)
-                        Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                vertical: AppSpace.md),
-                            child: OutlinedButton.icon(
-                              onPressed: () => ref
-                                  .read(leadsWindowProvider.notifier)
-                                  .widen(),
-                              icon: const Icon(Icons.history, size: 16),
-                              label: const Text('Load older leads'),
-                            ),
-                          ),
-                        ),
-                    ],
+              ),
+              if (canWiden)
+                Center(
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(vertical: AppSpace.smd),
+                    child: OutlinedButton.icon(
+                      onPressed: () => ref
+                          .read(leadsWindowProvider.notifier)
+                          .widen(),
+                      icon: const Icon(Icons.history, size: 16),
+                      label: const Text('Load older leads'),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         );
@@ -511,7 +541,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
           DetailRow('City', l.city.isEmpty ? '—' : l.city),
           DetailRow('Service', l.service.isEmpty ? '—' : l.service),
           DetailRow('Value',
-              l.valuePkr == 0 ? '—' : 'PKR ${l.valuePkr}'),
+              l.valuePkr == 0 ? '—' : rs(l.valuePkr)),
           DetailRow('Assigned', l.assignedTo.isEmpty ? '—' : l.assignedTo),
           DetailRow('Follow-up', _when(l.followUpAt)),
           if (l.summary.isNotEmpty) ...[
@@ -571,7 +601,12 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                 for (final v in LeadStatus.values)
                   SimpleDialogOption(
                     onPressed: () => Navigator.pop(context, v),
-                    child: Text(v.label),
+                    child: Row(children: [
+                      StatusPill(v.label, _statusColor(v)),
+                      const SizedBox(width: AppSpace.sm),
+                      Text(v.label,
+                          style: AppType.body(color: cc.textPrimary)),
+                    ]),
                   ),
               ],
             ),
@@ -636,6 +671,9 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
     ];
   }
 
+  /// Slim KPI strip (layout restructure §2.16): the six StatCards
+  /// become one bar of tabular numbers — same counts, no card
+  /// chrome per number.
   Widget _kpiRow(List<Lead> scoped) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -645,71 +683,68 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
     final followupsDue = open.where((l) =>
         l.followUpAt != null &&
         l.followUpAt!.isBefore(now.add(const Duration(days: 1))));
-    return Wrap(
-      spacing: AppSpace.sm + 4,
-      runSpacing: AppSpace.sm + 4,
-      children: [
-        StatCard(
-            label: "Today's leads",
-            value: '${scoped.where((l) => isToday(l.createdAt)).length}',
-            icon: Icons.today_outlined),
-        StatCard(
-            label: 'New / untouched',
-            value:
-                '${scoped.where((l) => l.status == LeadStatus.fresh).length}',
-            icon: Icons.fiber_new_outlined,
-            color: cc.gold600),
-        StatCard(
-            label: 'Follow-ups due',
-            value: '${followupsDue.length}',
-            icon: Icons.alarm_outlined,
-            color: cc.error),
-        StatCard(
-            label: 'Converted',
-            value:
-                '${scoped.where((l) => l.status == LeadStatus.won).length}',
-            icon: Icons.emoji_events_outlined,
-            color: cc.success),
-        StatCard(
-            label: 'Lost',
-            value:
-                '${scoped.where((l) => l.status == LeadStatus.lost).length}',
-            icon: Icons.trending_down,
-            color: cc.textTertiary),
-        StatCard(
-            label: 'Payment pending',
-            value: '${scoped.where((l) => l.paymentPending).length}',
-            icon: Icons.hourglass_bottom_outlined,
-            color: cc.ink500),
-      ],
+
+    Widget stat(String label, int value, {Color? color}) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label.toUpperCase(),
+                style: AppType.eyebrow(color: cc.textTertiary)
+                    .copyWith(fontSize: 10.5, letterSpacing: 1.1)),
+            Text('$value',
+                style: AppType.h2(color: color).copyWith(
+                    fontSize: 20,
+                    height: 1.1,
+                    fontFeatures: const [
+                      FontFeature.tabularFigures()
+                    ])),
+          ],
+        );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.md, vertical: AppSpace.smd),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
+      ),
+      child: Wrap(
+        spacing: AppSpace.lg,
+        runSpacing: AppSpace.sm,
+        children: [
+          stat("Today's leads",
+              scoped.where((l) => isToday(l.createdAt)).length),
+          stat('New / untouched',
+              scoped.where((l) => l.status == LeadStatus.fresh).length,
+              color: cc.gold600),
+          stat('Follow-ups due', followupsDue.length, color: cc.error),
+          stat('Converted',
+              scoped.where((l) => l.status == LeadStatus.won).length,
+              color: cc.success),
+          stat('Lost',
+              scoped.where((l) => l.status == LeadStatus.lost).length,
+              color: cc.textTertiary),
+          stat('Payment pending',
+              scoped.where((l) => l.paymentPending).length,
+              color: cc.ink500),
+        ],
+      ),
     );
   }
 
-  Widget _filters(List<Lead> all, StaffMember? me) {
+  /// The table-toolbar selects (layout restructure §2.16). The
+  /// debounced search stays pinned in the header — it pre-filters
+  /// the rows before the table ever sees them.
+  List<Widget> _filterExtras(List<Lead> all, StaffMember? me) {
     final sources = {for (final l in all) l.source}.toList()..sort();
     final campaigns = {
       for (final l in all)
         if (l.campaign.isNotEmpty) l.campaign
     }.toList()
       ..sort();
-    return Wrap(
-      spacing: AppSpace.sm,
-      runSpacing: AppSpace.sm,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        ToolbarSearch(
-          hint: 'Search name / phone / campaign…',
-          // Debounced: every keystroke used to re-filter the whole list
-          // and rebuild every row widget synchronously, so typing a
-          // phone number was ten full-screen rebuilds in a second.
-          onChanged: (v) {
-            _searchDebounce?.cancel();
-            _searchDebounce = Timer(const Duration(milliseconds: 250),
-                () {
-              if (mounted) setState(() => _search = v);
-            });
-          },
-        ),
+    return [
         FilterDropdown<LeadStatus?>(
           label: 'Status',
           value: _status,
@@ -764,39 +799,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
           },
           onChanged: (v) => setState(() => _kind = v),
         ),
-      ],
-    );
-  }
-
-  Widget _selectAllRow(List<Lead> leads) {
-    final me = ref.read(staffSelfProvider).value;
-    if (!_isOverseer(me)) return const SizedBox.shrink();
-    final allSelected = leads.isNotEmpty &&
-        leads.every((l) => _selected.contains(_key(l)));
-    return Row(children: [
-      Checkbox(
-        value: allSelected,
-        tristate: false,
-        onChanged: (v) => setState(() {
-          if (v == true) {
-            _selected.addAll(leads.map(_key));
-          } else {
-            _selected.removeAll(leads.map(_key).toSet());
-          }
-        }),
-      ),
-      Text(
-          allSelected
-              ? 'All ${leads.length} selected'
-              : 'Select all in view',
-          style: AppType.bodySmall()),
-      if (_selected.isNotEmpty) ...[
-        const SizedBox(width: AppSpace.md),
-        Text('${_selected.length} selected',
-            style: AppType.bodySmall(color: cc.gold700)
-                .copyWith(fontWeight: FontWeight.w700)),
-      ],
-    ]);
+    ];
   }
 
   Future<void> _import(BuildContext context) {
@@ -835,7 +838,8 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
   }
 
   /// Manual CRM entry: walk-ins, phone calls, Meta/campaign leads.
-  void _newManualLead(BuildContext context, StaffMember? me) {
+  Future<void> _newManualLead(
+      BuildContext context, StaffMember? me) async {
     final name = TextEditingController();
     final phone = TextEditingController();
     final email = TextEditingController();
@@ -849,10 +853,15 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
     // S1-09: create in flight — Add Lead (and Cancel) stay off so
     // a double-tap cannot create the lead twice.
     var saving = false;
-    showDialog<void>(
+    String? formError;
+    // N-12 + barrier guard (close-out).
+    try {
+      await showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
+        builder: (context, setDialogState) => PopScope(
+          canPop: !saving,
+          child: AlertDialog(
           title: const Text('New Lead'),
           content: SizedBox(
             width: dialogWidth(context, 500),
@@ -860,30 +869,36 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('CUSTOMER',
+                        style: AppType.eyebrow(color: cc.gold600)),
+                  ),
+                  const SizedBox(height: AppSpace.sm),
+                  AdaptiveRow(spacing: AppSpace.sm, children: [
                     Expanded(
                       child: TextField(
                           controller: name,
                           decoration: const InputDecoration(
-                              labelText: 'Customer name *')),
+                              labelText: 'Customer name *',
+                              helperText: 'As the customer gives it')),
                     ),
-                    const SizedBox(width: AppSpace.sm),
                     Expanded(
                       child: TextField(
                           controller: phone,
                           decoration: const InputDecoration(
-                              labelText: 'Phone / WhatsApp *')),
+                              labelText: 'Phone / WhatsApp *',
+                              helperText: 'At least 7 digits — quotes go here')),
                     ),
                   ]),
                   const SizedBox(height: AppSpace.md),
-                  Row(children: [
+                  AdaptiveRow(spacing: AppSpace.sm, children: [
                     Expanded(
                       child: TextField(
                           controller: email,
                           decoration: const InputDecoration(
                               labelText: 'Email')),
                     ),
-                    const SizedBox(width: AppSpace.sm),
                     Expanded(
                       child: TextField(
                           controller: city,
@@ -892,14 +907,21 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                     ),
                   ]),
                   const SizedBox(height: AppSpace.md),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('REQUIREMENT & ROUTING',
+                        style: AppType.eyebrow(color: cc.gold600)),
+                  ),
+                  const SizedBox(height: AppSpace.sm),
                   TextField(
                       controller: service,
                       decoration: const InputDecoration(
                           labelText:
                               'Required service (Umrah 15-day, Turkey '
-                              'visa…)')),
+                              'visa…)',
+                          helperText: 'What they asked for, in their words')),
                   const SizedBox(height: AppSpace.md),
-                  Row(children: [
+                  AdaptiveRow(spacing: AppSpace.sm, children: [
                     Expanded(
                       child: DropdownButtonFormField<String>(
                         initialValue: dept,
@@ -916,7 +938,6 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                             setDialogState(() => dept = v ?? 'sales'),
                       ),
                     ),
-                    const SizedBox(width: AppSpace.sm),
                     Expanded(
                       child: DropdownButtonFormField<String>(
                         initialValue: source,
@@ -954,7 +975,31 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                       controller: message,
                       maxLines: 2,
                       decoration: const InputDecoration(
-                          labelText: 'Notes / requirement details')),
+                          labelText: 'Notes / requirement details',
+                          helperText: 'Anything the next person must know')),
+                  if (formError != null) ...[
+                    const SizedBox(height: AppSpace.md),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.sm, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: cc.error.withValues(alpha: .08),
+                        border: Border.all(
+                            color: cc.error.withValues(alpha: .45)),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child: Row(children: [
+                        Icon(Icons.error_outline, size: 16, color: cc.error),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(formError!,
+                              style: AppType.bodySmall(color: cc.error)
+                                  .copyWith(fontWeight: FontWeight.w700)),
+                        ),
+                      ]),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -971,19 +1016,16 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                 // Say WHY nothing happened: the silent return read as
                 // a dead button, and operators pressed it repeatedly.
                 if (name.text.trim().isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Enter the customer\'s name '
-                              'before adding the lead.')));
+                  setDialogState(() => formError =
+                      'Enter the customer\'s name before adding the lead.');
                   return;
                 }
                 if (phone.text.trim().length < 7) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Enter a real phone number — '
-                              'at least 7 digits.')));
+                  setDialogState(() => formError =
+                      'Enter a real phone number — at least 7 digits.');
                   return;
                 }
+                setDialogState(() => formError = null);
                 // The whole form's typing lives in this dialog. It
                 // must not close on a save that did not happen.
                 setDialogState(() => saving = true);
@@ -1010,9 +1052,19 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
               child: const Text('Add Lead'),
             ),
           ],
+          ),
         ),
       ),
-    );
+      );
+    } finally {
+      name.dispose();
+      phone.dispose();
+      email.dispose();
+      city.dispose();
+      service.dispose();
+      campaign.dispose();
+      message.dispose();
+    }
   }
 
   Future<void> _export(List<Lead> leads, {required bool pdf}) async {
@@ -1119,6 +1171,9 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              Text('CONTACT & CAMPAIGN',
+                  style: AppType.eyebrow(color: cc.gold600)),
+              const SizedBox(height: AppSpace.sm),
               DetailRow('Phone', lead.phone),
               DetailRow('Email', lead.email),
               DetailRow('City', lead.city),
@@ -1154,19 +1209,31 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                   DetailRow(e.key, e.value),
               ],
               const Divider(height: AppSpace.lg * 2),
+              Text('PIPELINE ACTIONS',
+                  style: AppType.eyebrow(color: cc.gold600)),
+              const SizedBox(height: AppSpace.sm),
               Wrap(
                 spacing: AppSpace.sm,
                 runSpacing: AppSpace.sm,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  DropdownButton<LeadStatus>(
-                    value: lead.status,
-                    underline: const SizedBox(),
-                    items: [
-                      for (final s in LeadStatus.values)
-                        DropdownMenuItem(
-                            value: s, child: Text('Status: ${s.label}')),
-                    ],
+                  // Premium field treatment (close-out): bare
+                  // DropdownButtons → DropdownButtonFormFields in
+                  // the console field grammar. Same values, same
+                  // onChanged (awaited + pop-on-success), same
+                  // disabled state; only the frame + label are new.
+                  SizedBox(
+                    width: 210,
+                    child: DropdownButtonFormField<LeadStatus>(
+                      initialValue: lead.status,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                          labelText: 'Status', isDense: true),
+                      items: [
+                        for (final s in LeadStatus.values)
+                          DropdownMenuItem(
+                              value: s, child: Text(s.label)),
+                      ],
                     // The permission the rules read for THIS row:
                     // bookings.update on a booking-kind lead, crm.edit
                     // on an inquiry. Disabled, and named, rather than
@@ -1191,28 +1258,33 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                               Navigator.pop(context);
                             }
                           },
+                    ),
                   ),
-                  DropdownButton<String>(
-                    value: lead.dept,
-                    underline: const SizedBox(),
-                    items: [
-                      for (final d in Department.values)
-                        if (d != Department.superAdmin)
-                          DropdownMenuItem(
-                              value: d.id,
-                              child: Text('Dept: ${d.label}')),
-                    ],
-                    onChanged: (d) async {
-                      if (d == null) return;
-                      // S1-02: awaited + guarded, pop only on
-                      // success — a refused dept change must not
-                      // look filed.
-                      final done = await runGuarded(
-                          context, () => repo.setLeadDept(lead, d));
-                      if (done && context.mounted) {
-                        Navigator.pop(context);
-                      }
-                    },
+                  SizedBox(
+                    width: 210,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: lead.dept,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                          labelText: 'Dept', isDense: true),
+                      items: [
+                        for (final d in Department.values)
+                          if (d != Department.superAdmin)
+                            DropdownMenuItem(
+                                value: d.id, child: Text(d.label)),
+                      ],
+                      onChanged: (d) async {
+                        if (d == null) return;
+                        // S1-02: awaited + guarded, pop only on
+                        // success — a refused dept change must not
+                        // look filed.
+                        final done = await runGuarded(
+                            context, () => repo.setLeadDept(lead, d));
+                        if (done && context.mounted) {
+                          Navigator.pop(context);
+                        }
+                      },
+                    ),
                   ),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.alarm, size: 16),
@@ -1325,20 +1397,26 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                         .where((s) => s.enabled)
                         .map((s) => s.email)
                         .toSet();
-                    return DropdownButton<String>(
-                      value: known.contains(lead.assignedTo)
-                          ? lead.assignedTo
-                          : '',
-                      underline: const SizedBox(),
-                      items: [
-                        const DropdownMenuItem(
-                            value: '',
-                            child: Text('Assign: nobody')),
-                        for (final s in staff.where((s) => s.enabled))
-                          DropdownMenuItem(
-                              value: s.email,
-                              child: Text('Assign: ${s.email}')),
-                      ],
+                    return SizedBox(
+                      width: 250,
+                      child: DropdownButtonFormField<String>(
+                        initialValue: known.contains(lead.assignedTo)
+                            ? lead.assignedTo
+                            : '',
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                            labelText: 'Assign', isDense: true),
+                        items: [
+                          const DropdownMenuItem(
+                              value: '', child: Text('nobody')),
+                          for (final s
+                              in staff.where((s) => s.enabled))
+                            DropdownMenuItem(
+                                value: s.email,
+                                child: Text(s.email,
+                                    overflow:
+                                        TextOverflow.ellipsis)),
+                        ],
                       onChanged: (v) async {
                         // S1-02: awaited + guarded, pop only on
                         // success.
@@ -1348,6 +1426,7 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                           Navigator.pop(context);
                         }
                       },
+                      ),
                     );
                   }),
                   OutlinedButton.icon(
@@ -1511,9 +1590,25 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
               ]),
               const SizedBox(height: AppSpace.sm),
               notes.when(
-                loading: () => const Padding(
-                    padding: EdgeInsets.all(8),
-                    child: LinearProgressIndicator()),
+                loading: () => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (var i = 0; i < 2; i++)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                              vertical: AppSpace.xs),
+                          child: Container(
+                            height: 12,
+                            decoration: BoxDecoration(
+                              color: cc.mist,
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.xs),
+                            ),
+                          ),
+                        ),
+                      Text('Loading notes…',
+                          style: AppType.bodySmall(color: cc.textTertiary)),
+                    ]),
                 error: (e, _) => Text(
                     e.toString().contains('permission-denied')
                         ? 'Your account cannot read this lead\'s notes.'
@@ -1700,9 +1795,29 @@ void _showBookingDocuments(BuildContext context, String bookingId) {
                   style: AppType.bodySmall(color: cc.error));
             }
             if (!snap.hasData) {
-              return const SizedBox(
-                  height: 90,
-                  child: Center(child: CircularProgressIndicator()));
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const LinearProgressIndicator(),
+                  const SizedBox(height: AppSpace.md),
+                  for (var i = 0; i < 2; i++)
+                    Padding(
+                      padding:
+                          const EdgeInsets.only(bottom: AppSpace.sm),
+                      child: Container(
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: cc.mist,
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.sm),
+                        ),
+                      ),
+                    ),
+                  Text('Loading documents…',
+                      style: AppType.bodySmall(color: cc.textTertiary)),
+                ],
+              );
             }
             final docs = snap.data!.docs;
             if (docs.isEmpty) {
@@ -1891,7 +2006,11 @@ Future<String?> _pickDept(BuildContext context) {
           if (d != Department.superAdmin && d != Department.hr)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(context, d.id),
-              child: Text(d.label),
+              child: Row(children: [
+                Icon(Icons.apartment_outlined, size: 18, color: cc.ink500),
+                const SizedBox(width: AppSpace.sm),
+                Text(d.label, style: AppType.body(color: cc.textPrimary)),
+              ]),
             ),
       ],
     ),
@@ -1908,14 +2027,26 @@ Future<String?> _pickStaff(
       children: [
         SimpleDialogOption(
           onPressed: () => Navigator.pop(context, ''),
-          child: const Text('— Unassign —'),
+          child: Row(children: [
+            Icon(Icons.person_off_outlined, size: 18, color: cc.textTertiary),
+            const SizedBox(width: AppSpace.sm),
+            Text('— Unassign —',
+                style: AppType.body(color: cc.textPrimary)),
+          ]),
         ),
         for (final s in staff.where((s) => s.enabled))
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context, s.email),
-            child: Text(
-                '${s.name.isEmpty ? s.email : s.name} · '
-                '${s.department.label}'),
+            child: Row(children: [
+              Icon(Icons.person_outline, size: 18, color: cc.ink500),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: Text(
+                    '${s.name.isEmpty ? s.email : s.name} · '
+                    '${s.department.label}',
+                    style: AppType.body(color: cc.textPrimary)),
+              ),
+            ]),
           ),
       ],
     ),

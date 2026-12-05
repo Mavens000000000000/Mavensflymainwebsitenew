@@ -18,6 +18,7 @@ import '../../data/notifications.dart'
 import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_notify_matrix.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
@@ -138,12 +139,23 @@ class _CurrencyRatesCardState extends ConsumerState<_CurrencyRatesCard> {
           ),
         );
     return AdminPanel(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Currency Rates',
-                style: AppType.h3().copyWith(fontSize: 18)),
+            // Save pinned in the header row (layout restructure
+            // §2.14) — same per-card save, always in reach.
+            Row(children: [
+              Expanded(
+                child: Text('Currency Rates',
+                    style: AppType.h3().copyWith(fontSize: 18)),
+              ),
+              FilledButton.icon(
+                onPressed: _saving ? null : _save,
+                icon: const Icon(Icons.currency_exchange),
+                label: Text(_saving ? 'Saving…' : 'Save rates'),
+              ),
+            ]),
             const SizedBox(height: AppSpace.sm),
             Text(
                 'PKR per 1 unit — used for the "≈" display prices when '
@@ -151,27 +163,22 @@ class _CurrencyRatesCardState extends ConsumerState<_CurrencyRatesCard> {
                 'Leave a rate blank to keep the saved rate.',
                 style: AppType.bodySmall()),
             const SizedBox(height: AppSpace.lg),
-            Row(children: [
+            // Paired on desktop, stacked on a phone: bare Rows kept
+            // two "1 USD = ? PKR" fields side by side at 390px,
+            // where each label squeezed to a sliver.
+            AdaptiveRow(spacing: AppSpace.md, children: [
               rateField(_usd, '1 USD = ? PKR', _usdError,
                   () => setState(() => _usdError = null)),
-              const SizedBox(width: AppSpace.md),
               rateField(_sar, '1 SAR = ? PKR', _sarError,
                   () => setState(() => _sarError = null)),
             ]),
             const SizedBox(height: AppSpace.md),
-            Row(children: [
+            AdaptiveRow(spacing: AppSpace.md, children: [
               rateField(_gbp, '1 GBP = ? PKR', _gbpError,
                   () => setState(() => _gbpError = null)),
-              const SizedBox(width: AppSpace.md),
               rateField(_aed, '1 AED = ? PKR', _aedError,
                   () => setState(() => _aedError = null)),
             ]),
-            const SizedBox(height: AppSpace.lg),
-            FilledButton.icon(
-              onPressed: _saving ? null : _save,
-              icon: const Icon(Icons.currency_exchange),
-              label: Text(_saving ? 'Saving…' : 'Save rates'),
-            ),
           ],
         ),
     );
@@ -235,12 +242,21 @@ class _PaymentDetailsCardState extends ConsumerState<_PaymentDetailsCard> {
       _loaded = true;
     }
     return AdminPanel(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Bank Transfer Details',
-                style: AppType.h3().copyWith(fontSize: 18)),
+            Row(children: [
+              Expanded(
+                child: Text('Bank Transfer Details',
+                    style: AppType.h3().copyWith(fontSize: 18)),
+              ),
+              FilledButton.icon(
+                onPressed: _saving ? null : _save,
+                icon: const Icon(Icons.save_outlined),
+                label: Text(_saving ? 'Saving…' : 'Save payment details'),
+              ),
+            ]),
             const SizedBox(height: AppSpace.sm),
             Text(
                 'Shown to customers on the booking page. Leave empty to '
@@ -293,12 +309,6 @@ class _PaymentDetailsCardState extends ConsumerState<_PaymentDetailsCard> {
                         : 'Card payments off — shown as "Coming soon".'),
               ),
             ]),
-            const SizedBox(height: AppSpace.lg),
-            FilledButton.icon(
-              onPressed: _saving ? null : _save,
-              icon: const Icon(Icons.save_outlined),
-              label: Text(_saving ? 'Saving…' : 'Save payment details'),
-            ),
           ],
         ),
     );
@@ -317,6 +327,62 @@ class _AdminSettingsSectionState
     extends ConsumerState<AdminSettingsSection> {
   bool _busy = false;
   String? _message;
+
+  // Section chips + scroll-to-section (layout restructure §2.14):
+  // display only — the chips scroll the one column and highlight
+  // where the operator is; every card keeps its own save.
+  final _scroll = ScrollController();
+  final _sectionKeys = [for (var i = 0; i < 6; i++) GlobalKey()];
+  int _activeSection = 0;
+  static const _sectionLabels = [
+    'Brand Logo',
+    'Payment',
+    'Currency',
+    'Notifications',
+    'Tracking',
+    'Coming next',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scroll.removeListener(_onScroll);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!mounted) return;
+    var active = 0;
+    for (var i = 0; i < _sectionKeys.length; i++) {
+      final ctx = _sectionKeys[i].currentContext;
+      if (ctx == null) continue;
+      final box = ctx.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) continue;
+      // The last section whose top has passed near the viewport
+      // top is the one being read.
+      if (box.localToGlobal(Offset.zero).dy < 220) active = i;
+    }
+    if (active != _activeSection) {
+      setState(() => _activeSection = active);
+    }
+  }
+
+  void _jumpTo(int i) {
+    setState(() => _activeSection = i);
+    final ctx = _sectionKeys[i].currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(ctx,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+          alignment: 0);
+    }
+  }
 
   Future<void> _pickLogo() async {
     setState(() {
@@ -384,11 +450,9 @@ class _AdminSettingsSectionState
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.md),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 860),
-        child: Column(
+    return Padding(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SectionToolbar(
@@ -397,9 +461,27 @@ class _AdminSettingsSectionState
                 'notifications and tracking — saved values go live '
                 'on the site immediately.',
           ),
-          const SizedBox(height: AppSpace.lg),
-          AdminPanel(
-            padding: const EdgeInsets.all(AppSpace.md),
+          const SizedBox(height: AppSpace.smd),
+          SegmentedFilter(
+            options: [
+              for (final label in _sectionLabels) SegmentedOption(label),
+            ],
+            selectedIndex: _activeSection,
+            onChanged: _jumpTo,
+          ),
+          const SizedBox(height: AppSpace.smd),
+          Expanded(
+            child: SingleChildScrollView(
+              controller: _scroll,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 860),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    KeyedSubtree(
+                      key: _sectionKeys[0],
+                      child: AdminPanel(
+            padding: const EdgeInsets.all(AppSpace.lg),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -412,7 +494,12 @@ class _AdminSettingsSectionState
                       '600 KB.',
                       style: AppType.bodySmall()),
                   const SizedBox(height: AppSpace.lg),
-                  Row(
+                  // Wrap, not Row: two logo previews side by side
+                  // need ~400px and overflowed a 390px phone instead
+                  // of stacking.
+                  Wrap(
+                    spacing: AppSpace.md,
+                    runSpacing: AppSpace.sm,
                     children: [
                       Container(
                         padding: const EdgeInsets.all(AppSpace.md),
@@ -423,7 +510,6 @@ class _AdminSettingsSectionState
                         ),
                         child: const BrandLogo(height: 56),
                       ),
-                      const SizedBox(width: AppSpace.md),
                       Container(
                         padding: const EdgeInsets.all(AppSpace.md),
                         decoration: BoxDecoration(
@@ -458,33 +544,49 @@ class _AdminSettingsSectionState
                   ],
                 ],
               ),
-          ),
-          const SizedBox(height: AppSpace.lg),
-          const _PaymentDetailsCard(),
-          const SizedBox(height: AppSpace.lg),
-          const _CurrencyRatesCard(),
-          const SizedBox(height: AppSpace.lg),
-          const _NotificationsCard(),
-          const SizedBox(height: AppSpace.lg),
-          const _MarketingTrackingCard(),
-          const SizedBox(height: AppSpace.lg),
-          AdminPanel(
-            padding: const EdgeInsets.all(AppSpace.md),
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Coming next',
-                      style: AppType.h3().copyWith(fontSize: 18)),
-                  const SizedBox(height: AppSpace.sm),
-                  Text(
-                      '• Currency rates & multi-language content\n'
-                      '• Payment gateway settings (PayFast card payments)',
-                      style: AppType.bodySmall()),
-                ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpace.xl),
+                    KeyedSubtree(
+                        key: _sectionKeys[1],
+                        child: const _PaymentDetailsCard()),
+                    const SizedBox(height: AppSpace.xl),
+                    KeyedSubtree(
+                        key: _sectionKeys[2],
+                        child: const _CurrencyRatesCard()),
+                    const SizedBox(height: AppSpace.xl),
+                    KeyedSubtree(
+                        key: _sectionKeys[3],
+                        child: const _NotificationsCard()),
+                    const SizedBox(height: AppSpace.xl),
+                    KeyedSubtree(
+                        key: _sectionKeys[4],
+                        child: const _MarketingTrackingCard()),
+                    const SizedBox(height: AppSpace.xl),
+                    KeyedSubtree(
+                      key: _sectionKeys[5],
+                      child: AdminPanel(
+                        padding: const EdgeInsets.all(AppSpace.lg),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Coming next',
+                                style: AppType.h3().copyWith(fontSize: 18)),
+                            const SizedBox(height: AppSpace.sm),
+                            Text(
+                                '• Currency rates & multi-language content\n'
+                                '• Payment gateway settings (PayFast card payments)',
+                                style: AppType.bodySmall()),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
+            ),
           ),
         ],
-        ),
       ),
     );
   }
@@ -514,6 +616,42 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
   void dispose() {
     _ceoWhatsApp.dispose();
     super.dispose();
+  }
+
+  Future<void> _saveNotifications() async {
+    setState(() => _saving = true);
+    try {
+      await ref.read(adminRepoProvider).saveSettings('notifications', {
+        'whatsappEnabled': _whatsappEnabled,
+        'pushEnabled': _pushEnabled,
+        'emailEnabled': _emailEnabled,
+        'ceoWhatsApp': _ceoWhatsApp.text.trim(),
+        'mutedTypes': _mutedTypes.toList()..sort(),
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Notification settings saved.')));
+      }
+    } catch (e) {
+      // No catch before: a denied save (incl. the CEO
+      // WhatsApp number) looked exactly like success
+      // (tiny-things NEW-01).
+      if (mounted) {
+        final denied = e.toString().contains('permission-denied');
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: Text(denied
+                ? 'Nothing was saved — your '
+                    'account does not have '
+                    'permission to change '
+                    'notification settings.'
+                : 'Nothing was saved. Check '
+                    'your connection and try '
+                    'again.')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   /// Says out loud when the mute list is swallowing deliveries.
@@ -594,12 +732,22 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
       };
     }
     return AdminPanel(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('WhatsApp & Push Notifications',
-                style: AppType.h3().copyWith(fontSize: 18)),
+            Row(children: [
+              Expanded(
+                child: Text('WhatsApp & Push Notifications',
+                    style: AppType.h3().copyWith(fontSize: 18)),
+              ),
+              FilledButton.icon(
+                onPressed: _saving ? null : _saveNotifications,
+                icon: const Icon(Icons.save_outlined, size: 16),
+                label: Text(
+                    _saving ? 'Saving…' : 'Save notification settings'),
+              ),
+            ]),
             const SizedBox(height: AppSpace.sm),
             Text(
                 'Delivery runs on the API server (the outbox listener '
@@ -759,56 +907,6 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
                 'so muting it silences them. Switch those off one by one '
                 'in the notification matrix instead.',
                 style: AppType.bodySmall(color: cc.textTertiary)),
-            const SizedBox(height: AppSpace.md),
-            FilledButton.icon(
-              onPressed: _saving
-                  ? null
-                  : () async {
-                      setState(() => _saving = true);
-                      try {
-                        await ref
-                            .read(adminRepoProvider)
-                            .saveSettings('notifications', {
-                          'whatsappEnabled': _whatsappEnabled,
-                          'pushEnabled': _pushEnabled,
-                          'emailEnabled': _emailEnabled,
-                          'ceoWhatsApp': _ceoWhatsApp.text.trim(),
-                          'mutedTypes': _mutedTypes.toList()..sort(),
-                        });
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                  content: Text(
-                                      'Notification settings saved.')));
-                        }
-                      } catch (e) {
-                        // No catch before: a denied save (incl. the CEO
-                        // WhatsApp number) looked exactly like success
-                        // (tiny-things NEW-01).
-                        if (context.mounted) {
-                          final denied = e
-                              .toString()
-                              .contains('permission-denied');
-                          ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                  backgroundColor: cc.error,
-                                  content: Text(denied
-                                      ? 'Nothing was saved — your '
-                                          'account does not have '
-                                          'permission to change '
-                                          'notification settings.'
-                                      : 'Nothing was saved. Check '
-                                          'your connection and try '
-                                          'again.')));
-                        }
-                      } finally {
-                        if (mounted) setState(() => _saving = false);
-                      }
-                    },
-              icon: const Icon(Icons.save_outlined, size: 16),
-              label: Text(
-                  _saving ? 'Saving…' : 'Save notification settings'),
-            ),
           ],
         ),
     );
@@ -934,12 +1032,22 @@ class _MarketingTrackingCardState
   @override
   Widget build(BuildContext context) {
     return AdminPanel(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Marketing & Tracking',
-                style: AppType.h3().copyWith(fontSize: 18)),
+            Row(children: [
+              Expanded(
+                child: Text('Marketing & Tracking',
+                    style: AppType.h3().copyWith(fontSize: 18)),
+              ),
+              FilledButton.icon(
+                onPressed: _saving ? null : _save,
+                icon: const Icon(Icons.track_changes_outlined, size: 16),
+                label:
+                    Text(_saving ? 'Saving…' : 'Save tracking settings'),
+              ),
+            ]),
             const SizedBox(height: AppSpace.sm),
             Text(
                 'Paste your Meta Pixel ID to track ad conversions: '
@@ -965,12 +1073,6 @@ class _MarketingTrackingCardState
                   helperText: 'Looks like GTM-XXXXXXX. Tags added inside '
                       'GTM go live without another app deploy. Empty = '
                       'no GTM script loads.'),
-            ),
-            const SizedBox(height: AppSpace.md),
-            FilledButton.icon(
-              onPressed: _saving ? null : _save,
-              icon: const Icon(Icons.track_changes_outlined, size: 16),
-              label: Text(_saving ? 'Saving…' : 'Save tracking settings'),
             ),
           ],
         ),

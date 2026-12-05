@@ -15,6 +15,8 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/design/console_palette.dart';
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
 import '../../data/models/booking_spec.dart';
 
 /// Holds a text controller per field and the chosen value per dropdown.
@@ -93,7 +95,7 @@ class BookingFieldInputs {
   List<Widget> widgets(VoidCallback onChanged, {bool dense = true}) => [
         for (final f in spec.fields)
           Padding(
-            padding: const EdgeInsets.only(bottom: 2),
+            padding: const EdgeInsets.only(bottom: AppSpace.xxs),
             child: field(f, onChanged, dense: dense),
           ),
       ];
@@ -185,15 +187,20 @@ class BookingDateField extends StatelessWidget {
       dense: true,
       contentPadding: EdgeInsets.zero,
       title: Text(label,
-          style: TextStyle(fontSize: 12, color: cc.textTertiary)),
-      subtitle: Text(shown, style: const TextStyle(fontSize: 13)),
+          style: AppType.bodySmall(color: cc.textTertiary)
+              .copyWith(fontSize: 12)),
+      subtitle: Text(shown,
+          style: AppType.body().copyWith(
+              fontSize: 13,
+              fontFeatures: const [FontFeature.tabularFigures()])),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         if (value != null)
           IconButton(
-              tooltip: 'Clear',
+              tooltip: 'Clear date',
               icon: const Icon(Icons.close, size: 15),
               onPressed: () => onSet(null)),
         IconButton(
+          tooltip: 'Pick date',
           icon: const Icon(Icons.calendar_today_outlined, size: 15),
           onPressed: () => _pick(context),
         ),

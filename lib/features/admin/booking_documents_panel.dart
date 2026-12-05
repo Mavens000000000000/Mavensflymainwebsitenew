@@ -68,12 +68,37 @@ class BookingDocumentsPanel extends ConsumerWidget {
           ]),
           const SizedBox(height: AppSpace.sm),
           if (async.hasError)
-            Text('Could not load the documents: ${async.error}',
-                style: AppType.bodySmall(color: cc.error)),
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: AppSpace.sm),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.sm, vertical: 8),
+              decoration: BoxDecoration(
+                color: cc.error.withValues(alpha: .08),
+                border:
+                    Border.all(color: cc.error.withValues(alpha: .45)),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
+              child: Row(children: [
+                Icon(Icons.error_outline, size: 16, color: cc.error),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text('Could not load the documents: ${async.error}',
+                      style: AppType.bodySmall(color: cc.error)
+                          .copyWith(fontWeight: FontWeight.w700)),
+                ),
+              ]),
+            ),
           if (slots.isEmpty && loose.isEmpty)
-            Text(
-                'Add a service and the paperwork it needs appears here.',
-                style: AppType.bodySmall(color: cc.textSecondary)),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: AppSpace.sm),
+              child: EmptyState.noneExist(
+                icon: Icons.folder_open_outlined,
+                title: 'No paperwork yet',
+                message: 'Add a service and the paperwork it needs '
+                    'appears here — each service brings its own list.',
+              ),
+            ),
           for (final s in slots)
             _SlotRow(
               booking: booking,
@@ -156,6 +181,7 @@ class _SlotRow extends ConsumerWidget {
           TextButton(
             onPressed: () =>
                 viewBookingDocument(context, ref, booking.number, s.current!),
+            style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
             child: const Text('Open', style: TextStyle(fontSize: 11.5)),
           ),
         if (canManage)
@@ -166,6 +192,7 @@ class _SlotRow extends ConsumerWidget {
                 label: s.slot.label,
                 componentId: s.componentId,
                 supersedes: s.supersedes),
+            style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
             child: Text(s.filled ? 'Replace' : 'Upload',
                 style: const TextStyle(fontSize: 11.5)),
           ),
@@ -194,6 +221,7 @@ class _FileLine extends ConsumerWidget {
           TextButton(
             onPressed: () =>
                 viewBookingDocument(context, ref, booking.number, doc),
+            style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
             child: const Text('Open', style: TextStyle(fontSize: 11.5)),
           ),
         ]),

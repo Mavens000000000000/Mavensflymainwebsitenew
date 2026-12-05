@@ -17,12 +17,14 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../../core/design/console_palette.dart';
+import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../data/models/cms_models.dart';
 import '../quotation/admin_quotation_bookings.dart';
 import '../quotation/admin_quotation_list.dart';
 import '../quotation/admin_quotation_masters.dart';
 import '../quotation/quotation_adapter.dart';
+import 'console_components.dart';
 
 /// The full quotation module: list + bookings/vouchers + masters tabs.
 /// One widget so the chrome agent has a single entry point.
@@ -33,7 +35,12 @@ import '../quotation/quotation_adapter.dart';
 /// without a second copy of the module. It is honoured when the
 /// module mounts; callers that switch between two module entries
 /// give each a distinct [Key] so the tab actually changes.
-class AdminQuotationModule extends StatelessWidget {
+///
+/// The tab strip is a contained segmented control (ConsoleTabBar)
+/// handed down into each screen's header row, not a full-width text
+/// strip floating above the page. Counts ride along once a screen
+/// has loaded its rows — the module never fetches for them.
+class AdminQuotationModule extends StatefulWidget {
   AdminQuotationModule({
     required this.viewer,
     QuotationAdapter? adapter,
@@ -44,38 +51,93 @@ class AdminQuotationModule extends StatelessWidget {
   final StaffMember viewer;
   final QuotationAdapter adapter;
 
-  /// 0 = QUOTATIONS, 1 = BOOKINGS & VOUCHERS, 2 = MASTERS.
+  /// 0 = Quotations, 1 = Bookings & vouchers, 2 = Masters.
   final int initialTab;
 
   @override
+  State<AdminQuotationModule> createState() => _AdminQuotationModuleState();
+}
+
+class _AdminQuotationModuleState extends State<AdminQuotationModule>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabs;
+
+  /// Reported by the tabs after their own loads; null hides the count.
+  int? _quotationCount;
+  int? _bookingCount;
+  int? _mastersCount;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabs = TabController(
+        length: 3, vsync: this, initialIndex: widget.initialTab);
+    // Bookings count on first landing: prime the register through
+    // the same adapter call the bookings tab makes (cache warmed,
+    // one small gateway read) instead of waiting for the tab to
+    // be opened. Skipped when landing directly on Bookings — the
+    // tab loads and reports its own count there.
+    if (widget.initialTab != 1) {
+      AdminQuotationBookings.primeBookingsCount(widget.adapter)
+          .then((n) {
+        if (n != null) _setBookingCount(n);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  void _setQuotationCount(int n) {
+    if (mounted && _quotationCount != n) {
+      setState(() => _quotationCount = n);
+    }
+  }
+
+  void _setBookingCount(int n) {
+    if (mounted && _bookingCount != n) {
+      setState(() => _bookingCount = n);
+    }
+  }
+
+  void _setMastersCount(int n) {
+    if (mounted && _mastersCount != n) {
+      setState(() => _mastersCount = n);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 3,
-      initialIndex: initialTab,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TabBar(
-            labelColor: cc.ink800,
-            unselectedLabelColor: cc.textSecondary,
-            indicatorColor: cc.ink500,
-            tabs: const [
-              Tab(text: 'QUOTATIONS'),
-              Tab(text: 'BOOKINGS & VOUCHERS'),
-              Tab(text: 'MASTERS'),
-            ],
-          ),
-          Expanded(
-            child: TabBarView(
-              children: [
-                AdminQuotationList(viewer: viewer, adapter: adapter),
-                AdminQuotationBookings(viewer: viewer, adapter: adapter),
-                AdminQuotationMasters(viewer: viewer, adapter: adapter),
-              ],
-            ),
-          ),
-        ],
-      ),
+    final control = ConsoleTabBar(
+      controller: _tabs,
+      tabs: const ['Quotations', 'Bookings & vouchers', 'Masters'],
+      counts: [_quotationCount, _bookingCount, _mastersCount],
+    );
+    return TabBarView(
+      controller: _tabs,
+      children: [
+        AdminQuotationList(
+          viewer: widget.viewer,
+          adapter: widget.adapter,
+          tabControl: control,
+          onRowsLoaded: _setQuotationCount,
+        ),
+        AdminQuotationBookings(
+          viewer: widget.viewer,
+          adapter: widget.adapter,
+          tabControl: control,
+          onBookingsLoaded: _setBookingCount,
+        ),
+        AdminQuotationMasters(
+          viewer: widget.viewer,
+          adapter: widget.adapter,
+          tabControl: control,
+          onMastersLoaded: _setMastersCount,
+        ),
+      ],
     );
   }
 }
@@ -103,21 +165,25 @@ class AdminQuotationButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // cc.ink800 inverts in the dark console (near-white), so a white
+    // label on it measured 1.16:1 there. The foreground flips with
+    // the fill — white on navy, paper on near-white.
+    final onNavy = cc.dark ? cc.paper : Colors.white;
     final style = compact
         ? FilledButton.styleFrom(
             backgroundColor: cc.ink800,
-            foregroundColor: Colors.white,
+            foregroundColor: onNavy,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.xs),
             ),
           )
         : FilledButton.styleFrom(
             backgroundColor: cc.ink800,
-            foregroundColor: Colors.white,
+            foregroundColor: onNavy,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.xs),
             ),
           );
     return FilledButton.icon(
@@ -129,7 +195,7 @@ class AdminQuotationButton extends StatelessWidget {
           : Text(
               'Quotation',
               style: AppType.labelSmall(
-                color: Colors.white,
+                color: onNavy,
               ).copyWith(fontSize: 14, fontWeight: FontWeight.w600),
             ),
     );

@@ -28,7 +28,7 @@ class PartyStatementsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Padding(
-      padding: EdgeInsets.all(AppSpace.md),
+      padding: EdgeInsets.all(AppSpace.lg),
       child: StatementBody(),
     );
   }
@@ -45,7 +45,7 @@ void showPartyStatementDialog(BuildContext context, Party party) {
         constraints:
             const BoxConstraints(maxWidth: 960, maxHeight: 680),
         child: Padding(
-          padding: const EdgeInsets.all(AppSpace.md),
+          padding: const EdgeInsets.all(AppSpace.lg),
           child: StatementBody(fixedParty: party),
         ),
       ),
@@ -186,15 +186,16 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                  widget.fixedParty != null
-                      ? 'Statement — ${widget.fixedParty!.name}'
-                      : 'Account Statements',
-                  style: AppType.h2Page()),
-            ),
+        // SectionToolbar (§2.19): the old Row (title + four export
+        // buttons) overflowed at 390px; the toolbar stacks title
+        // over a wrapping actions row when narrow. One primary —
+        // Download statement; CSV / PDF-in-tab / Import are all
+        // Outlined.
+        SectionToolbar(
+          title: widget.fixedParty != null
+              ? 'Statement — ${widget.fixedParty!.name}'
+              : 'Account Statements',
+          actions: [
             if (perms.can('post'))
               OutlinedButton.icon(
                 onPressed:
@@ -203,7 +204,6 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 label: Text(
                     _importing ? 'Importing…' : 'Import Visa Entries'),
               ),
-            const SizedBox(width: AppSpace.sm),
             if (party != null && perms.can('export')) ...[
               // Labelled, not icon-only: three export doors sit side
               // by side here (CSV / PDF in tab / Download), and an
@@ -254,11 +254,13 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   ),
                 ),
               ),
-              FilledButton.tonalIcon(
+              OutlinedButton.icon(
                 // Through the guarded runner like every other PDF
                 // button: a render failure here used to die as an
                 // unhandled async error behind a dead-looking
-                // button (audit N-2).
+                // button (audit N-2). Demoted from Filled.tonal:
+                // Download statement is this view's one primary
+                // (§2.19).
                 onPressed: () => runPdfGuarded(
                   () => openPartyStatementPdfInTab(
                     party: party,
@@ -277,7 +279,6 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 icon: const Icon(Icons.open_in_new, size: 16),
                 label: const Text('PDF in new tab'),
               ),
-              const SizedBox(width: AppSpace.sm),
               FilledButton.icon(
                 onPressed: () => runPdfGuarded(
                   () => downloadPartyStatementPdf(
@@ -358,9 +359,18 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               label: Text(
                   '${_d.format(range.start)} › ${_d.format(range.end)}'),
             ),
+            // Explicit selected colours: the console chipTheme sets
+            // no selectedColor, so a selected chip fell back to
+            // Material's muted grey container next to the ice-filled
+            // segmented pills (VISUAL-FIXES R2-4 pattern). Ice fill +
+            // white label/check when on, theme default when off.
             FilterChip(
               label: const Text('Visas only'),
               selected: _visasOnly,
+              selectedColor: cc.gold600,
+              checkmarkColor: Colors.white,
+              labelStyle: AppType.bodySmall(
+                  color: _visasOnly ? Colors.white : cc.textPrimary),
               onSelected: (v) => setState(() => _visasOnly = v),
             ),
             const InfoHint(
@@ -383,26 +393,11 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
             ),
           )
         else ...[
-          // The statement's four figures as the shared KPI tiles
-          // (spec §3): label over a tabular value, same tile the
-          // dashboard uses — the hand-rolled chips read as a
-          // different product.
-          Wrap(
-            spacing: AppSpace.sm2,
-            runSpacing: AppSpace.sm,
-            children: [
-              StatCard(
-                  label: 'Opening', value: 'Rs ${_rs(opening)}'),
-              StatCard(
-                  label: 'Invoiced', value: 'Rs ${_rs(totalDebit)}'),
-              StatCard(
-                  label: party.isReceivable ? 'Received' : 'Paid',
-                  value: 'Rs ${_rs(totalCredit)}'),
-              StatCard(
-                  label: 'Closing', value: 'Rs ${_rs(closing)}'),
-            ],
-          ),
-          const SizedBox(height: AppSpace.md),
+          // The four figures used to sit in StatCards ABOVE the
+          // table: an operator reading line 40 could not see the
+          // Closing balance without scrolling up (§2.19). They now
+          // live in the sticky footer under the table (below) —
+          // same folds, always on screen.
           // The shared table (spec §3): sticky header, "Showing
           // X–Y of Z" pager, right-aligned tabular money. The old
           // hand-rolled list had no header row at all — on a long
@@ -500,10 +495,63 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               ],
             ),
           ),
+          // Sticky totals footer (§2.19): pinned under the table
+          // with the builder bar's upward e2 shadow, so Opening /
+          // Invoiced / Received-or-Paid / Closing stay visible at
+          // any scroll depth. Same folds the StatCards read.
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.lg, vertical: AppSpace.smd),
+            decoration: BoxDecoration(
+              color: cc.surface,
+              border: Border(top: BorderSide(color: cc.line)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x14004577),
+                  blurRadius: 18,
+                  offset: Offset(0, -5),
+                ),
+              ],
+            ),
+            child: Wrap(
+              spacing: AppSpace.xl,
+              runSpacing: AppSpace.sm,
+              children: [
+                _totalStat('Opening', 'Rs ${_rs(opening)}'),
+                _totalStat('Invoiced', 'Rs ${_rs(totalDebit)}'),
+                _totalStat(
+                    party.isReceivable ? 'Received' : 'Paid',
+                    'Rs ${_rs(totalCredit)}'),
+                _totalStat('Closing', 'Rs ${_rs(closing)}',
+                    strong: true),
+              ],
+            ),
+          ),
         ],
       ],
     );
   }
+
+  /// One figure in the sticky totals footer: letterspaced label
+  /// over a tabular value; [strong] (Closing) steps up a size.
+  Widget _totalStat(String label, String value,
+          {bool strong = false}) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label.toUpperCase(),
+              style: AppType.eyebrow(color: cc.textTertiary)
+                  .copyWith(fontSize: 9.5, letterSpacing: 1.4)),
+          Text(value,
+              style: AppType.h3().copyWith(
+                  fontSize: strong ? 18 : 15,
+                  fontFeatures: const [
+                    FontFeature.tabularFigures()
+                  ])),
+        ],
+      );
 
   /// Busy-guarded entry to the import: the button disables while a
   /// run is in flight so two concurrent runs can never race the
@@ -542,7 +590,22 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     final proceed = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Import Visa Entries (bulk)'),
+        // Light sectioning (close-out): icon-chip title in the
+        // console dialog grammar; the dialog stays short and
+        // single-purpose (simplicity standard) — no new fields.
+        title: Row(children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: cc.gold100,
+              borderRadius: BorderRadius.circular(AppRadius.xs),
+            ),
+            child: Icon(Icons.upload_file_outlined,
+                size: 17, color: cc.gold600),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          const Expanded(child: Text('Import Visa Entries (bulk)')),
+        ]),
         content: SizedBox(
           width: dialogWidth(context, 460),
           child: Column(
@@ -725,7 +788,26 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     await showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Import finished — ${tally.summary}'),
+        title: Row(children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: errors.isEmpty
+                  ? cc.success.withValues(alpha: .1)
+                  : cc.error.withValues(alpha: .08),
+              borderRadius: BorderRadius.circular(AppRadius.xs),
+            ),
+            child: Icon(
+                errors.isEmpty
+                    ? Icons.check_circle_outline
+                    : Icons.error_outline,
+                size: 17,
+                color: errors.isEmpty ? cc.success : cc.error),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+              child: Text('Import finished — ${tally.summary}')),
+        ]),
         content: SizedBox(
           width: dialogWidth(context, 460),
           child: errors.isEmpty

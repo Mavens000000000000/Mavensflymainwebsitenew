@@ -14,9 +14,6 @@
   })(window,document,'script','dataLayer','GTM-55QKTLFW');</script>
   <!-- End Google Tag Manager -->
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- Brand navy (AppColors.ink800), not the Flutter default blue:
-       the browser chrome and the PWA splash should match the site. -->
-  <meta name="theme-color" content="#102748">
   <meta name="description" content="MavensFly Travel & Tours — Umrah packages, international tours and visa assistance from Pakistan. Where Devotion Meets Destination.">
   <meta name="keywords" content="Umrah packages, Umrah visa, Baku tour, visa assistance, travel agency Pakistan, MavensFly">
 
@@ -26,18 +23,14 @@
   <meta property="og:title" content="MavensFly Travel & Tours — Umrah Packages, Tours & Visas">
   <meta property="og:description" content="Umrah packages, international tours and visa assistance. Where Devotion Meets Destination.">
   <meta property="og:url" content="https://mavensflytravel.com/">
-  <meta property="og:image" content="https://mavensflytravel.com/og-image.png">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:type" content="image/png">
+  <meta property="og:image" content="https://mavensflytravel.com/logo.png">
   <meta property="og:image:alt" content="MavensFly Travel & Tours">
 
-  <!-- Twitter Card (per-route title/description are rewritten at build by tool/seo/prerender.mjs).
-       summary_large_image: the twitter:image is now the real 1200x630 og-image (Batch X4). -->
+  <!-- Twitter Card (per-route title/description are rewritten at build by tool/seo/prerender.mjs) -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="MavensFly Travel & Tours — Umrah Packages, Tours & Visas">
   <meta name="twitter:description" content="Umrah packages, international tours and visa assistance. Where Devotion Meets Destination.">
-  <meta name="twitter:image" content="https://mavensflytravel.com/og-image.png">
+  <meta name="twitter:image" content="https://mavensflytravel.com/logo.png">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -47,37 +40,26 @@
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
-  <!-- Canonical for the homepage, and the FALLBACK for any route the
-       prerenderer does not cover (client-only SPA routes served from
-       this file as-is). tool/seo/prerender.mjs strips this line from
-       its template and injects the route's own canonical instead, so
-       prerendered pages never carry two canonicals. A page with no
-       canonical at all was the gap: crawlers reaching a non-prerendered
-       route got none. -->
-  <link rel="canonical" href="https://mavensflytravel.com/">
+  <!-- Per-route <link rel="canonical"> is injected at build time by
+       tool/seo/prerender.mjs, so none is hard-coded here. -->
 
   <!-- Preconnect for Google Fonts used by the app -->
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <!-- Warm the two hosts startup actually blocks on.
-       main() awaits Firebase for up to 4 seconds before runApp. The
-       Firebase JS SDK itself is vendored from our own origin
-       (./vendor/firebase/, see the note above the module script at the
-       end of <body>), NOT fetched from gstatic at runtime — the
-       www.gstatic.com preconnect below is only for the plugin's CDN
-       fallback, used when the vendored load fails. The
-       firestore.googleapis.com preconnect warms the host of the first
-       live query after first paint. On a Pakistani mobile connection
-       those handshakes are a large share of the wait, and they are the
-       part that can be paid in parallel with the engine download
-       instead of after it.
+       main() awaits Firebase for up to 4 seconds before runApp, and that
+       await is a cold DNS + TCP + TLS handshake. The Firebase JS SDK is
+       vendored under vendor/firebase (see the module script at the end
+       of body), NOT fetched from gstatic at runtime; the gstatic
+       preconnect below only warms the plugin CDN fallback used when the
+       vendored load fails. The firestore.googleapis.com preconnect warms
+       the host of the first live query after first paint. On a Pakistani
+       mobile connection those handshakes are a large share of the wait,
+       and they are the part that can be paid in parallel with the engine
+       download instead of after it.
        The await itself stays: it is what stops sample prices being shown
        and then silently replaced by live ones. -->
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-  <!-- Warm the analytics host the GTM snippet fetches at runtime, and DNS for
-       the wa.me deep links used across every page. Marginal, ~zero risk. -->
-  <link rel="preconnect" href="https://www.googletagmanager.com">
-  <link rel="dns-prefetch" href="https://wa.me">
 
   <!-- Start the biggest download on the critical path immediately.
        Without this the browser serially walks: index.html →
@@ -262,25 +244,16 @@
          to each other in the waterfall, 218 KB for one wordmark.
          Pointing the splash at the path Flutter is going to request
          anyway collapses them into one fetch and one cache entry.
-         /logo.png stays on disk — it is the Organization logo in the JSON-LD below, so crawlers and
+         /logo.png stays on disk — it is the og:image, the twitter:image
+         and the Organization logo in the JSON-LD below, so crawlers and
          social scrapers still resolve it; visitors no longer do. -->
     <!-- Faded in on load, not painted as it arrives. A 111 KB PNG
          decodes progressively, so on a slow connection the first thing
          a visitor saw was half a wordmark — a plane and two dashes,
          which reads as a broken image rather than a loading one. -->
-    <!-- Splash logo at its displayed size (Stage A, 16 Nov 2026): the
-         <picture> serves logo-640.webp (32,838 B) to WebP browsers and
-         falls back to the 111 KB PNG for the rest. AVIF is deliberately
-         NOT listed: the available encoders drop the logo's alpha channel
-         (verified), which would paint a black box behind the wordmark.
-         The <img> keeps every attribute it had (decoding, onload fade,
-         size, float animation); only the source selection changed. -->
-    <picture>
-      <source srcset="assets/assets/images/logo-640.webp" type="image/webp">
-      <img src="assets/assets/images/logo.png" alt="MavensFly Travel and Tours"
-           decoding="async" onload="this.style.opacity=1"
-           style="width:min(320px,72vw);filter:brightness(0) invert(1);opacity:0;transition:opacity .35s ease;animation:mf-float 2.6s ease-in-out infinite">
-    </picture>
+    <img src="assets/assets/images/logo.png" alt="MavensFly Travel and Tours"
+         decoding="async" onload="this.style.opacity=1"
+         style="width:min(320px,72vw);filter:brightness(0) invert(1);opacity:0;transition:opacity .35s ease;animation:mf-float 2.6s ease-in-out infinite">
     <!--mf-boot-copy-->
     <div class="mf-boot">
       <p class="mf-boot-title">Umrah packages, tours and visas from Pakistan</p>
@@ -317,12 +290,12 @@
       }, 250);
       // Last-resort fallback.
       setTimeout(hideSplash, 30000);
-      
+
       // Fresh-deploy guarantee: when a newly deployed service worker
       // takes control, reload once so visitors always see the latest
       // version — no more "refresh twice to see changes".
       if ('serviceWorker' in navigator) {
-              var mfReloaded = false;
+        var mfReloaded = false;
         // First-time visitors gain a controller on install — that must
         // NOT reload. Only a handover from an OLD worker (= a new
         // deploy) triggers the one-time refresh.
@@ -400,13 +373,8 @@
     FAIL-SAFE BY CONSTRUCTION: the globals are only published when ALL
     four modules load. If anything here throws, they stay unset, the
     plugin injects from the CDN exactly as it does today, and the worst
-    case is the behaviour we already had. The combined outcome is
-    published as window.__mfVendorFirebase (true = vendored SDK live,
-    false = CDN fallback), and Flutter is booted in parallel with the
-    download — web/flutter_bootstrap.js awaits that promise in
-    onEntrypointLoaded before the engine starts, so initializeApp()
-    still never runs before the vendor outcome is known. The gate
-    moved to the loader; it was not removed.
+    case is the behaviour we already had. Flutter is booted from inside
+    both paths, so the app starts either way.
   -->
   <script type="module">
     const V = './vendor/firebase/';
@@ -416,23 +384,7 @@
       s.async = true;
       document.body.appendChild(s);
     };
-    // Boot Flutter in PARALLEL with the vendor SDK download (19 Nov 2026):
-    // the old code awaited all four imports before boot(), so a slow
-    // ~1 MB vendor fetch held flutter_bootstrap.js — and therefore the
-    // engine, CanvasKit and main.dart.js execution — hostage, even though
-    // the main.dart.js preload was already downloading in parallel. The
-    // imports still start here, first thing, and the combined promise is
-    // published as window.__mfVendorFirebase for the loader
-    // (web/flutter_bootstrap.js awaits it in onEntrypointLoaded, before
-    // initializeEngine, so Firebase.initializeApp() still never runs
-    // before the vendor outcome is known). The gate moved; it was not
-    // removed.
-    //
-    // The promise resolves true only when ALL four modules loaded and the
-    // globals were published together, and false when any of them failed
-    // — it never rejects, so the loader can await it without a catch and
-    // the 4 s race timeout there is the only other exit.
-    window.__mfVendorFirebase = (async () => {
+    (async () => {
       try {
         const [app, auth, firestore, analytics] = await Promise.all([
           import(V + 'firebase-app.js'),
@@ -447,14 +399,12 @@
         window.firebase_firestore = firestore;
         window.firebase_analytics = analytics;
         window.firebase_core = app;
-        return true;
       } catch (e) {
         console.warn('Local Firebase SDK unavailable, falling back to '
           + 'the CDN:', e);
-        return false;
       }
+      boot();
     })();
-    boot();
   </script>
   <noscript><script src="flutter_bootstrap.js" async></script></noscript>
 </body>

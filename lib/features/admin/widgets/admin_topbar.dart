@@ -83,6 +83,11 @@ class AdminTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width > 760;
+    // Phone width (layout restructure S-6): below 640 the trail
+    // buttons and view-website leave the bar for the account menu,
+    // so menu + title + bell + brightness + avatar keep the row
+    // usable at 390px instead of ellipsising the title to nothing.
+    final compact = MediaQuery.sizeOf(context).width < 640;
     final isSuper = me.department == Department.superAdmin;
     // Real context, not decoration: the actual calendar date, so an
     // operator always knows which day the figures on screen belong to.
@@ -94,16 +99,11 @@ class AdminTopBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: AppSpace.smd),
       decoration: BoxDecoration(
         color: cc.surface,
-        // E1 separation: the bar sits ON the page, and the shadow only
-        // separates it from the wash.
+        // e2 (layout restructure S-1): the top bar is a sticky bar,
+        // lifted above the page it pins over — one level above the
+        // resting panels (e1) that scroll beneath it.
         border: Border(bottom: BorderSide(color: cc.line)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0F004577),
-            blurRadius: 10,
-            offset: Offset(0, 2),
-          ),
-        ],
+        boxShadow: AppShadows.e2,
       ),
       child: Row(
         children: [
@@ -113,17 +113,21 @@ class AdminTopBar extends StatelessWidget {
               icon: Icon(Icons.menu, color: cc.ink800),
               tooltip: 'Open navigation',
             ),
-          _TrailButton(
-            icon: Icons.arrow_back,
-            tooltip: onBack == null ? 'Nothing to go back to' : 'Back',
-            onPressed: onBack,
-          ),
-          _TrailButton(
-            icon: Icons.arrow_forward,
-            tooltip: onForward == null ? 'Nothing ahead' : 'Forward',
-            onPressed: onForward,
-          ),
-          const SizedBox(width: 4),
+          // Trail buttons: bar controls on wider screens, account-menu
+          // items below 640 (S-6) — same callbacks either way.
+          if (!compact) ...[
+            _TrailButton(
+              icon: Icons.arrow_back,
+              tooltip: onBack == null ? 'Nothing to go back to' : 'Back',
+              onPressed: onBack,
+            ),
+            _TrailButton(
+              icon: Icons.arrow_forward,
+              tooltip: onForward == null ? 'Nothing ahead' : 'Forward',
+              onPressed: onForward,
+            ),
+            const SizedBox(width: 4),
+          ],
           if (wide) ...[
             // The console root of the breadcrumb (redesign B1). A
             // label, not a button: the group crumb beside it is the
@@ -228,17 +232,25 @@ class AdminTopBar extends StatelessWidget {
                     : Icons.dark_mode_outlined,
                 color: cc.ink800),
           ),
-          IconButton(
-            tooltip: 'View website',
-            onPressed: onViewWebsite,
-            icon: Icon(Icons.storefront_outlined, color: cc.ink800),
-          ),
+          // View website: a bar button on wider screens; below 640
+          // (S-6) it lives only in the account menu, where it already
+          // existed — the bar keeps menu + title + bell + brightness
+          // + avatar.
+          if (!compact)
+            IconButton(
+              tooltip: 'View website',
+              onPressed: onViewWebsite,
+              icon: Icon(Icons.storefront_outlined, color: cc.ink800),
+            ),
           _BarDivider(),
           const SizedBox(width: 4),
           _AccountMenu(
             me: me,
             isSuper: isSuper,
             wide: wide,
+            compact: compact,
+            onBack: onBack,
+            onForward: onForward,
             onViewWebsite: onViewWebsite,
             onSignOut: onSignOut,
           ),
@@ -350,6 +362,9 @@ class _AccountMenu extends StatelessWidget {
     required this.me,
     required this.isSuper,
     required this.wide,
+    required this.compact,
+    required this.onBack,
+    required this.onForward,
     required this.onViewWebsite,
     required this.onSignOut,
   });
@@ -357,6 +372,13 @@ class _AccountMenu extends StatelessWidget {
   final StaffMember me;
   final bool isSuper;
   final bool wide;
+
+  /// Below 640 (S-6) the trail buttons leave the bar; Back/Forward
+  /// appear here instead, enabled exactly when the bar buttons
+  /// would have been.
+  final bool compact;
+  final VoidCallback? onBack;
+  final VoidCallback? onForward;
   final VoidCallback onViewWebsite;
   final VoidCallback onSignOut;
 
@@ -375,6 +397,8 @@ class _AccountMenu extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppRadius.sm)),
       color: cc.surface,
       onSelected: (v) {
+        if (v == 'back') onBack?.call();
+        if (v == 'forward') onForward?.call();
         if (v == 'website') onViewWebsite();
         if (v == 'signout') onSignOut();
       },
@@ -395,6 +419,33 @@ class _AccountMenu extends StatelessWidget {
           ),
         ),
         const PopupMenuDivider(),
+        // Compact only (S-6): the trail, moved off the bar. Disabled
+        // states mirror the bar buttons' tooltips — nowhere to go is
+        // said, not hidden.
+        if (compact) ...[
+          PopupMenuItem<String>(
+            value: 'back',
+            enabled: onBack != null,
+            child: Row(children: [
+              Icon(Icons.arrow_back,
+                  size: 18, color: cc.textSecondary),
+              const SizedBox(width: 10),
+              Text('Back',
+                  style: AppType.bodySmall(color: cc.ink800)),
+            ]),
+          ),
+          PopupMenuItem<String>(
+            value: 'forward',
+            enabled: onForward != null,
+            child: Row(children: [
+              Icon(Icons.arrow_forward,
+                  size: 18, color: cc.textSecondary),
+              const SizedBox(width: 10),
+              Text('Forward',
+                  style: AppType.bodySmall(color: cc.ink800)),
+            ]),
+          ),
+        ],
         PopupMenuItem<String>(
           value: 'website',
           child: Row(children: [
@@ -426,13 +477,18 @@ class _AccountMenu extends StatelessWidget {
           Container(
             width: 30,
             height: 30,
-            decoration: const BoxDecoration(
-                gradient: AppColors.goldGradient,
+            decoration: BoxDecoration(
+                // Solid accent + onAccent, like the sidebar's user
+                // card: white on the old gradient's light stop
+                // (gold400) measured 3.01:1 on the initial — the
+                // same failure tokens.dart already fixed for the
+                // rail. onAccent flips with the fill in dark mode.
+                color: cc.gold600,
                 shape: BoxShape.circle),
             alignment: Alignment.center,
             child: Text(initialChar,
-                style:
-                    AppType.h3(color: Colors.white).copyWith(fontSize: 14)),
+                style: AppType.h3(color: cc.onAccent)
+                    .copyWith(fontSize: 14)),
           ),
           if (wide) ...[
             const SizedBox(width: 8),

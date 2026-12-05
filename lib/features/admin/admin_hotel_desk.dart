@@ -54,6 +54,7 @@ import 'request_state.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/app_table.dart';
+import 'widgets/admin_responsive.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// HOTEL DESK — enterprise procurement dashboard.
@@ -221,6 +222,92 @@ final deskMetricsProvider = Provider<DeskMetrics>((ref) {
 // in this 7,000-line file are untouched.
 const _rs = rs;
 const _dt = momentOf;
+
+/// ── Premium pass helpers (2026-12-05) ────────────────────────────────
+///
+/// Display-only building blocks for the console premium standard:
+/// sectioned cards with an icon header for multi-section dialogs, and
+/// an inline banner whose meaning is carried by icon + text (never
+/// colour alone). No behaviour lives here.
+Widget _premiumSection({
+  required IconData icon,
+  required String title,
+  String? subtitle,
+  required List<Widget> children,
+}) {
+  return Container(
+    width: double.infinity,
+    margin: const EdgeInsets.only(bottom: AppSpace.md),
+    padding: const EdgeInsets.all(AppSpace.md),
+    decoration: BoxDecoration(
+      color: cc.surface,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      border: Border.all(color: cc.line),
+      boxShadow: AppShadows.e1,
+    ),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: cc.ink50,
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+          ),
+          child: Icon(icon, size: 17, color: cc.ink700),
+        ),
+        const SizedBox(width: AppSpace.smd),
+        Expanded(
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: AppType.h3().copyWith(fontSize: 14)),
+                if (subtitle != null)
+                  Text(subtitle,
+                      style: AppType.bodySmall(color: cc.textTertiary)
+                          .copyWith(fontSize: 11.5)),
+              ]),
+        ),
+      ]),
+      const SizedBox(height: AppSpace.smd),
+      ...children,
+    ]),
+  );
+}
+
+/// Inline status banner: icon + words, tinted ground. Used for errors
+/// and warnings that must stay inside their dialog (a snackbar renders
+/// behind the modal barrier and reads as a dead button).
+Widget _inlineBanner({
+  required IconData icon,
+  required String text,
+  required Color color,
+}) {
+  return Container(
+    width: double.infinity,
+    padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.smd, vertical: AppSpace.sm),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .08),
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      border: Border.all(color: color.withValues(alpha: .45)),
+    ),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Icon(icon, size: 16, color: color),
+      const SizedBox(width: AppSpace.sm),
+      Expanded(
+        child: Text(text,
+            style: AppType.bodySmall(color: color)
+                .copyWith(fontSize: 12, fontWeight: FontWeight.w600)),
+      ),
+    ]),
+  );
+}
+
+/// Tabular figures for any figure that sits in a column or stack.
+TextStyle _tab(TextStyle s) =>
+    s.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 
 /// Advances a request's status, appends the timeline event, and keeps
 /// the customer-facing mirror in step. One choke point = no drift.
@@ -620,7 +707,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(errors.isEmpty
             ? 'Synced $total quotation${total == 1 ? '' : 's'} from all '
-                'vendor sheets.'
+                'vendors.'
             : 'Synced $total. Issues: ${errors.join(' · ')}')));
   }
 
@@ -659,7 +746,14 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     'any supplier.',
                     style: AppType.bodySmall()),
                 const SizedBox(height: AppSpace.md),
-                Row(children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpace.smd),
+                  decoration: BoxDecoration(
+                    color: cc.mist,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: Row(children: [
                   Icon(
                       configured
                           ? (enabled
@@ -685,7 +779,8 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                         style: AppType.bodySmall().copyWith(
                             color: cc.textPrimary)),
                   ),
-                ]),
+                  ]),
+                ),
                 if (_testStatus.isNotEmpty) ...[
                   const SizedBox(height: AppSpace.sm),
                   Container(
@@ -737,7 +832,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     OutlinedButton.icon(
                       icon: const Icon(Icons.open_in_new, size: 16),
                       label: const Text('Open sheet'),
-                      onPressed: () => openExternal(url.isEmpty
+                      onPressed: () => openExternalWithFeedback(url.isEmpty
                           ? 'https://docs.google.com/spreadsheets/d/$sheetId'
                           : url),
                     ),
@@ -842,7 +937,14 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     'any supplier.',
                     style: AppType.bodySmall()),
                 const SizedBox(height: AppSpace.md),
-                Row(children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpace.smd),
+                  decoration: BoxDecoration(
+                    color: cc.mist,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: Row(children: [
                   Icon(
                       configured
                           ? (enabled
@@ -871,7 +973,8 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                         style: AppType.bodySmall()
                             .copyWith(color: cc.textPrimary)),
                   ),
-                ]),
+                  ]),
+                ),
                 if (configured) ...[
                   const SizedBox(height: 6),
                   SelectableText(link,
@@ -910,7 +1013,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     OutlinedButton.icon(
                       icon: const Icon(Icons.open_in_new, size: 16),
                       label: const Text('Open sheet'),
-                      onPressed: () => openExternal(link),
+                      onPressed: () => openExternalWithFeedback(link),
                     ),
                     OutlinedButton.icon(
                       icon: const Icon(Icons.refresh, size: 16),
@@ -1084,7 +1187,9 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             controller: url,
             decoration: const InputDecoration(
                 labelText: 'Google Sheet link',
-                hintText: 'https://docs.google.com/spreadsheets/d/…'),
+                hintText: 'https://docs.google.com/spreadsheets/d/…',
+                helperText: 'Paste the sheet\'s web address from '
+                    'your browser.'),
           ),
         ),
         actions: [
@@ -1568,15 +1673,19 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                                       ? cc.success
                                       : cc.error),
                           const SizedBox(width: AppSpace.sm),
-                          SizedBox(
-                              width: 130,
-                              child: Text(e.key,
-                                  style: AppType.h3()
-                                      .copyWith(fontSize: 12.5))),
                           Expanded(
-                            child: Text(e.value.$2,
-                                style: AppType.bodySmall()
-                                    .copyWith(fontSize: 11.5)),
+                            child: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                children: [
+                                  Text(e.key,
+                                      style: AppType.h3()
+                                          .copyWith(fontSize: 12.5)),
+                                  const SizedBox(height: 2),
+                                  Text(e.value.$2,
+                                      style: AppType.bodySmall()
+                                          .copyWith(fontSize: 11.5)),
+                                ]),
                           ),
                         ],
                       ),
@@ -1695,12 +1804,13 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Row(children: [
-                    SizedBox(
-                      width: 150,
+                    Flexible(
+                      flex: 2,
                       child: Text(label,
                           style: AppType.bodySmall()
                               .copyWith(fontWeight: FontWeight.w600)),
                     ),
+                    const SizedBox(width: AppSpace.sm),
                     Expanded(
                       child: Text(
                         shown.isEmpty ? 'not configured' : shown,
@@ -1817,6 +1927,36 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     // and Save would look dead.
     String? marginError;
     final newCurrency = TextEditingController();
+    // N-17: busy state for Save — the write is an idempotent merge,
+    // but a button that looks dead during the save invites a second
+    // press (vendor/hotel dialogs already guard this way).
+    bool marginSaving = false;
+    // T-M4: leaving with unsaved edits asks first. The snapshot is
+    // a key→text map so the async FX fill below can re-baseline
+    // just the currency entries it writes — values the dialog
+    // itself loaded must never read as operator edits.
+    bool marginAllowPop = false;
+    Map<String, String> marginSnapshot() => {
+          'house': '${kind.id}\u0001${value.text}\u0001${roundTo.text}',
+          for (final e in svcRows.entries)
+            'svc:${e.key}':
+                '${e.value.$1.id}\u0001${e.value.$2.text}\u0001${e.value.$3.text}',
+          for (final e in vendorRows.entries)
+            'ven:${e.key}':
+                '${e.value.$1.id}\u0001${e.value.$2.text}\u0001${e.value.$3.text}',
+          for (final e in fxRows.entries) 'fx:${e.key}': e.value.text,
+          'removed': (removedVendors.toList()..sort()).join(','),
+          'newCurrency': newCurrency.text,
+        };
+    var marginBaseline = marginSnapshot();
+    bool marginDirty() {
+      final now = marginSnapshot();
+      if (now.length != marginBaseline.length) return true;
+      for (final e in now.entries) {
+        if (marginBaseline[e.key] != e.value) return true;
+      }
+      return false;
+    }
     String vendorName(String id) {
       for (final v in vendors) {
         if (v.id == id) return v.name.isEmpty ? id : v.name;
@@ -1831,13 +1971,19 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
         {VoidCallback? onRemove}) {
       return Padding(
         padding: const EdgeInsets.only(bottom: AppSpace.sm),
-        child: Row(children: [
+        // A Wrap, not a Row: label + unit + two money fields cannot
+        // share 390px, and a Row answers by squeezing the fields to
+        // slivers. The fields keep their controllers either way.
+        child: Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
           SizedBox(
             width: 118,
             child: Text(label,
                 style: AppType.bodySmall(), overflow: TextOverflow.ellipsis),
           ),
-          const SizedBox(width: AppSpace.sm),
           SizedBox(
             width: 88,
             child: DropdownButtonFormField<MarginKind>(
@@ -1853,20 +1999,24 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               onChanged: (v) => onKind(v ?? MarginKind.percent),
             ),
           ),
-          const SizedBox(width: AppSpace.sm),
-          Expanded(
+          SizedBox(
+            width: 150,
             child: TextField(
               controller: row.$2,
               keyboardType: TextInputType.number,
+              style: _tab(AppType.bodySmall(color: cc.textPrimary)
+                  .copyWith(fontSize: 14)),
               decoration: const InputDecoration(
                   labelText: 'Margin', isDense: true),
             ),
           ),
-          const SizedBox(width: AppSpace.sm),
-          Expanded(
+          SizedBox(
+            width: 150,
             child: TextField(
               controller: row.$3,
               keyboardType: TextInputType.number,
+              style: _tab(AppType.bodySmall(color: cc.textPrimary)
+                  .copyWith(fontSize: 14)),
               decoration: const InputDecoration(
                   labelText: 'Round up', isDense: true),
             ),
@@ -1910,6 +2060,8 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
 
     showDialog<void>(
       context: context,
+      // T-M4: barrier tap must not discard margin/FX edits.
+      barrierDismissible: false,
       builder: (context) => StatefulBuilder(
         builder: (context, setLocal) {
           // One-time async fill of the saved FX values; sentinel keeps
@@ -1938,6 +2090,11 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     : fxRows['USD']!.text;
                 fxRows['AED']!.text =
                     fxRows['AED']!.text.isEmpty ? '76' : fxRows['AED']!.text;
+                // T-M4: what the load just wrote is the opened
+                // state, not an edit — re-baseline the FX entries.
+                for (final e in fxRows.entries) {
+                  marginBaseline['fx:${e.key}'] = e.value.text;
+                }
               });
             }, onError: (Object e) {
               setLocal(() => fxLoadError =
@@ -1946,15 +2103,44 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                   'will overwrite the stored rates.');
             });
           }
-          return AlertDialog(
+          // T-M4: leaving with unsaved edits asks first. Dirty is
+          // judged at pop time against the snapshot, because
+          // typing does not rebuild this dialog. A landed save
+          // sets marginAllowPop, so it never asks about saved work.
+          return PopScope(
+            canPop: marginAllowPop,
+            onPopInvokedWithResult: (didPop, _) async {
+              if (didPop || marginSaving) return;
+              if (!marginDirty()) {
+                setLocal(() => marginAllowPop = true);
+                Navigator.of(context).pop();
+                return;
+              }
+              final ok = await confirmDialog(context,
+                  title: 'Discard unsaved changes?',
+                  message: 'Margins or currency rates have been '
+                      'changed but not saved. Close without '
+                      'saving them?',
+                  confirmLabel: 'Discard changes');
+              if (ok && context.mounted) {
+                setLocal(() => marginAllowPop = true);
+                Navigator.of(context).pop();
+              }
+            },
+            child: AlertDialog(
             title: const Text('Margins & currency'),
             content: SizedBox(
               width: dialogWidth(context, 560),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+              // The refusal banner is pinned BELOW the scroll, above
+              // the actions: at the scroll's foot it sat off-screen
+              // exactly when Save had just been refused.
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                     Text(
                         'Added to whatever a supplier quotes, to produce '
                         'the price the customer is shown. The supplier '
@@ -1963,18 +2149,26 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                         'rate › house default.',
                         style: AppType.bodySmall()),
                     const SizedBox(height: AppSpace.md),
-                    Text('HOUSE DEFAULT',
-                        style: AppType.eyebrow(color: cc.gold600)),
-                    const SizedBox(height: AppSpace.sm),
-                    Row(children: [
+                    _premiumSection(
+                      icon: Icons.home_outlined,
+                      title: 'House default',
+                      subtitle: 'Applies unless a service or supplier '
+                          'rule below overrides it.',
+                      children: [
+                    // Premium selector tiles, not bare chips: the
+                    // console chip theme sets no selectedColor, so the
+                    // active chip read as muted grey.
+                    AdaptiveRow(children: [
                       for (final k in MarginKind.values)
-                        Padding(
-                          padding:
-                              const EdgeInsets.only(right: AppSpace.sm),
-                          child: ChoiceChip(
-                            label: Text(k.label),
+                        Expanded(
+                          child: ConsoleSelectCard(
+                            label: k.label,
+                            leading: k == MarginKind.percent
+                                ? Icons.percent
+                                : Icons.payments_outlined,
                             selected: kind == k,
-                            onSelected: (_) => setLocal(() => kind = k),
+                            onSelected: (_) =>
+                                setLocal(() => kind = k),
                           ),
                         ),
                     ]),
@@ -1982,6 +2176,9 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     TextField(
                       controller: value,
                       keyboardType: TextInputType.number,
+                      style: _tab(AppType.bodySmall(
+                              color: cc.textPrimary)
+                          .copyWith(fontSize: 14)),
                       decoration: InputDecoration(
                         labelText: kind == MarginKind.percent
                             ? 'Percent added to the supplier cost'
@@ -1997,6 +2194,9 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     TextField(
                       controller: roundTo,
                       keyboardType: TextInputType.number,
+                      style: _tab(AppType.bodySmall(
+                              color: cc.textPrimary)
+                          .copyWith(fontSize: 14)),
                       decoration: const InputDecoration(
                         labelText: 'Round up to the nearest (optional)',
                         helperText:
@@ -2004,24 +2204,28 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                             'selling price down comes out of your margin.',
                       ),
                     ),
-                    const SizedBox(height: AppSpace.lg),
-                    Text('PER SERVICE (overrides the default)',
-                        style: AppType.eyebrow(color: cc.gold600)),
-                    const SizedBox(height: 2),
-                    Text('Leave the margin blank to use the house default.',
-                        style: AppType.bodySmall(
-                            color: cc.textTertiary)),
-                    const SizedBox(height: AppSpace.sm),
+                      ],
+                    ),
+                    _premiumSection(
+                      icon: Icons.category_outlined,
+                      title: 'Per service',
+                      subtitle: 'Overrides the house default. Leave '
+                          'the margin blank to use the house default.',
+                      children: [
                     for (final k in svcRows.keys)
                       ruleRow(
                           kServiceTabNames[k] ?? k,
                           svcRows[k]!,
                           (v) => setLocal(() =>
                               svcRows[k] = (v, svcRows[k]!.$2, svcRows[k]!.$3))),
-                    const SizedBox(height: AppSpace.md),
-                    Text('PER SUPPLIER (negotiated deals — beat everything)',
-                        style: AppType.eyebrow(color: cc.gold600)),
-                    const SizedBox(height: AppSpace.sm),
+                      ],
+                    ),
+                    _premiumSection(
+                      icon: Icons.handshake_outlined,
+                      title: 'Per supplier',
+                      subtitle: 'Negotiated deals — these beat '
+                          'everything above.',
+                      children: [
                     for (final id in vendorRows.keys.toList())
                       ruleRow(
                           vendorName(id),
@@ -2060,20 +2264,21 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                           });
                         },
                       ),
-                    const SizedBox(height: AppSpace.lg),
-                    Text('CURRENCY › PKR (foreign supplier quotes)',
-                        style: AppType.eyebrow(color: cc.gold600)),
-                    const SizedBox(height: 2),
-                    Text(
-                        'A supplier quoting in one of these converts at '
-                        'the rate below. A currency not listed converts '
-                        'at 0 — visibly wrong on the desk on purpose.',
-                        style: AppType.bodySmall(
-                            color: cc.textTertiary)),
+                      ],
+                    ),
+                    _premiumSection(
+                      icon: Icons.currency_exchange_outlined,
+                      title: 'Currency › PKR',
+                      subtitle: 'Foreign supplier quotes convert at '
+                          'these rates. A currency not listed converts '
+                          'at 0 — visibly wrong on the desk on purpose.',
+                      children: [
                     if (fxLoadError != null) ...[
+                      _inlineBanner(
+                          icon: Icons.error_outline,
+                          text: fxLoadError!,
+                          color: cc.error),
                       const SizedBox(height: AppSpace.sm),
-                      Text(fxLoadError!,
-                          style: AppType.bodySmall(color: cc.error)),
                     ],
                     const SizedBox(height: AppSpace.sm),
                     for (final code in fxRows.keys.toList())
@@ -2090,6 +2295,9 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                             child: TextField(
                               controller: fxRows[code],
                               keyboardType: TextInputType.number,
+                              style: _tab(AppType.bodySmall(
+                                      color: cc.textPrimary)
+                                  .copyWith(fontSize: 14)),
                               decoration: const InputDecoration(
                                   labelText: 'PKR', isDense: true),
                             ),
@@ -2127,22 +2335,31 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                         label: const Text('Add'),
                       ),
                     ]),
-                    if (marginError != null) ...[
-                      const SizedBox(height: AppSpace.md),
-                      Text(marginError!,
-                          style: AppType.bodySmall(color: cc.error)
-                              .copyWith(fontWeight: FontWeight.w700)),
-                    ],
-                  ],
+                      ],
+                    ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+                if (marginError != null) ...[
+                  const SizedBox(height: AppSpace.smd),
+                  _inlineBanner(
+                      icon: Icons.error_outline,
+                      text: marginError!,
+                      color: cc.error),
+                ],
+              ]),
             ),
             actions: [
               TextButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: marginSaving
+                      ? null
+                      : () => Navigator.maybePop(context),
                   child: const Text('Cancel')),
               FilledButton(
-                onPressed: () async {
+                onPressed: marginSaving
+                    ? null
+                    : () async {
                   // Validate EVERYTHING before writing anything: one
                   // unreadable number refuses the whole save, so a
                   // typo can never land as a 0% margin or a deleted
@@ -2187,6 +2404,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     return;
                   }
                   setLocal(() => marginError = null);
+                  setLocal(() => marginSaving = true);
                   final repo = ref.read(adminRepoProvider);
                   final ok = await runGuarded(context, () async {
                   await repo.saveSettings('margins', {
@@ -2220,11 +2438,26 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                         e.key: parseDecimalInput(e.value.text).value!,
                   });
                   }, success: 'Margins and rates saved.');
-                  if (ok && context.mounted) Navigator.pop(context);
+                  if (ok && context.mounted) {
+                    // The save landed: clear dirty so the guard
+                    // does not ask about saved work.
+                    marginBaseline = marginSnapshot();
+                    marginAllowPop = true;
+                    Navigator.pop(context);
+                  } else if (context.mounted) {
+                    setLocal(() => marginSaving = false);
+                  }
                 },
-                child: const Text('Save'),
+                child: marginSaving
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2))
+                    : const Text('Save'),
               ),
             ],
+          ),
           );
         },
       ),
@@ -2267,6 +2500,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 r.number.toLowerCase().contains(_search) ||
                 r.customerName.toLowerCase().contains(_search) ||
                 r.hotelName.toLowerCase().contains(_search) ||
+                r.phone.contains(_search) ||
                 r.city.toLowerCase().contains(_search)))
           r
     ];
@@ -2279,7 +2513,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       // was the widest screen in the console and the only one that
       // looked unfinished.
       child: Padding(
-        padding: const EdgeInsets.all(AppSpace.md),
+        padding: const EdgeInsets.all(AppSpace.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -2292,7 +2526,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppType.h2().copyWith(fontSize: 24)),
-            const SizedBox(height: AppSpace.sm),
+            const SizedBox(height: AppSpace.smd),
             Wrap(
                 spacing: AppSpace.sm,
                 runSpacing: AppSpace.sm,
@@ -2300,10 +2534,22 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 children: [
               for (final (key, label, icon) in _serviceChips(requests))
                 ChoiceChip(
-                  avatar: Icon(icon, size: 15),
+                  avatar: Icon(icon,
+                      size: 15,
+                      color: _service == key ? Colors.white : null),
                   label: Text(label,
-                      style: const TextStyle(fontSize: 12)),
+                      style: TextStyle(
+                          fontSize: 12,
+                          color:
+                              _service == key ? Colors.white : null)),
                   selected: _service == key,
+                  // Ice fill when selected — the same accent token
+                  // the module tab bar uses. The console chip theme
+                  // sets no selectedColor, so Material's muted
+                  // default made the active desk read as grey.
+                  // No checkmark: the desk icon stays the avatar.
+                  selectedColor: cc.gold600,
+                  showCheckmark: false,
                   onSelected: (_) => setState(() => _service = key),
                 ),
               // P5 — ONE door, not five.
@@ -2432,21 +2678,22 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 icon: const Icon(Icons.add, size: 17),
                 label: const Text('New request'),
               ),
-              FilledButton.icon(
+              // Outlined, not filled: New request is this header's one
+              // primary. Two filled buttons side by side made the desk
+              // pick between them every time it opened the screen.
+              OutlinedButton.icon(
                 onPressed: _syncing ? null : _syncAll,
-                style: FilledButton.styleFrom(
-                    backgroundColor: cc.ink800),
                 icon: _syncing
                     ? SizedBox(
                         width: 15,
                         height: 15,
                         child: CircularProgressIndicator(
-                            strokeWidth: 2, color: cc.onAccent))
+                            strokeWidth: 2, color: cc.gold600))
                     : const Icon(Icons.sync, size: 17),
-                label: const Text('Sync all vendor sheets'),
+                label: const Text('Sync vendor rates'),
               ),
             ]),
-            const SizedBox(height: AppSpace.md),
+            const SizedBox(height: AppSpace.xl),
             // ── The board (§20) ───────────────────────────────────
             //
             // Computed from the requests and quotes already on screen,
@@ -2454,80 +2701,186 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             // time a write fails halfway, and a dashboard that is quietly
             // wrong is worse than one that is missing — it gets trusted.
             Builder(builder: (context) {
-              final m = ref.watch(deskMetricsProvider);
+              // The band follows the desk chips above it. It once
+              // read the global metrics whatever desk was picked, so
+              // "Hotels" showed all-desks numbers over a hotels-only
+              // table — two different truths on one screen. With a
+              // desk selected, the same deskMetrics computation runs
+              // over that desk's requests (and their quotes, linked
+              // by request number); "all" keeps the shared provider.
+              final deskRequests = _service == 'all'
+                  ? requests
+                  : [
+                      for (final r in requests)
+                        if (_service == 'campaign'
+                            ? r.campaignId.isNotEmpty
+                            : r.service == _service)
+                          r
+                    ];
+              final deskNumbers = {
+                for (final r in deskRequests) r.number
+              };
+              final m = _service == 'all'
+                  ? ref.watch(deskMetricsProvider)
+                  : deskMetrics(
+                      requests: deskRequests,
+                      quotes: [
+                        for (final q in quotes)
+                          if (deskNumbers.contains(q.requestNumber)) q
+                      ],
+                      rates: ref.watch(procurementFxProvider).value ??
+                          FxRates.empty,
+                    );
+              // Vendors serving the selected desk, by the same
+              // service-match rule the fan-out uses (legacy
+              // match-all included). All/campaign = every enabled
+              // vendor, as before.
+              final vendorCount = (_service == 'all' ||
+                      _service == 'campaign')
+                  ? vendors.where((v) => v.enabled).length
+                  : vendors.where((v) {
+                      if (!v.enabled) return false;
+                      if (v.servicesFieldPresent && v.services.isEmpty) {
+                        return false;
+                      }
+                      final list = v.services.isNotEmpty
+                          ? v.services
+                          : (v.service.isEmpty
+                              ? const <String>[]
+                              : [v.service]);
+                      return list.isEmpty || list.contains(_service);
+                    }).length;
               String pct(double? v) =>
                   v == null ? '—' : '${(v * 100).round()}%';
-              return Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm,
+              // Four headline numbers in one band; everything else is a
+              // line of text under it. Thirteen identical tiles gave a
+              // cancelled count the same weight as the queue the desk
+              // actually works from, and pushed the tabs below the fold.
+              return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _kpi('Today',
-                        requests.where((r) => isToday(r.createdAt)).length),
-                    _kpi('Awaiting vendors', m.awaitingVendors),
-                    _kpi('Quotes in', m.quotesReceived),
-                    _kpi('Available', m.available),
-                    _kpi('Not available', m.notAvailable),
-                    _kpi('Under review',
-                        m.byStatus[RequestStatus.underReview] ?? 0),
-                    _kpi('Awaiting customer',
-                        m.byStatus[RequestStatus.awaitingCustomer] ?? 0),
-                    _kpi('Confirmed',
-                        m.byStatus[RequestStatus.confirmed] ?? 0),
-                    _kpi('Cancelled',
-                        m.byStatus[RequestStatus.cancelled] ?? 0),
-                    _kpi('Vendors', vendors.where((v) => v.enabled).length),
-                    // Text rather than counts: a rate and a duration are
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.lg, vertical: AppSpace.md),
+                      decoration: BoxDecoration(
+                        color: cc.surface,
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.md),
+                        border: Border.all(color: cc.line),
+                        boxShadow: AppShadows.e1,
+                      ),
+                      child: LayoutBuilder(builder: (context, box) {
+                        final numbers = <Widget>[
+                          _bandNumber('Today',
+                              deskRequests
+                                  .where((r) => isToday(r.createdAt))
+                                  .length),
+                          _bandNumber(
+                              'Awaiting vendors', m.awaitingVendors),
+                          _bandNumber('Quotes in', m.quotesReceived),
+                          _bandNumber(
+                              'Confirmed',
+                              m.byStatus[RequestStatus.confirmed] ?? 0),
+                        ];
+                        // Even columns at every width: 4 across on a
+                        // desk screen, 2x2 on a phone — a loose Wrap
+                        // left the fourth number stranded mid-row.
+                        final cols = box.maxWidth >= 720 ? 4 : 2;
+                        return Column(children: [
+                          for (var r = 0; r < numbers.length; r += cols)
+                            Padding(
+                              padding: EdgeInsets.only(
+                                  top: r == 0 ? 0 : AppSpace.md),
+                              child: Row(children: [
+                                for (var c = 0; c < cols; c++) ...[
+                                  if (c > 0)
+                                    const SizedBox(width: AppSpace.md),
+                                  Expanded(
+                                      child: r + c < numbers.length
+                                          ? numbers[r + c]
+                                          : const SizedBox.shrink()),
+                                ],
+                              ]),
+                            ),
+                        ]);
+                      }),
+                    ),
+                    const SizedBox(height: AppSpace.smd),
+                    // Text rather than tiles: a rate and a duration are
                     // not quantities, and rendering them in the same tile
                     // shape as "3 confirmed" invites them being read as
-                    // one.
+                    // one. The secondary counts ride along as text for
+                    // the same reason — they inform, they do not headline.
                     // "Availability rate", because that is what the number
                     // IS (available quotes ÷ all quotes). "Reply rate"
                     // made a desk with honest "not available" answers
                     // read like suppliers were ignoring it.
-                    _stat('Availability rate', pct(m.responseRate),
-                        hint: 'Of the quotes that came back, how many '
-                            'said AVAILABLE. A supplier answering "not '
-                            'available" has still replied — this is '
-                            'about stock, not responsiveness.'),
-                    _stat('Typical reply',
-                        humanDuration(m.medianResponse),
-                        hint: 'Median time from sending a request to a '
-                            'supplier\'s quote landing. Median, not '
-                            'average — one three-week straggler does '
-                            'not move it.'),
-                    if (m.hasQuotes)
-                      _stat('Quote range',
-                          '${_rs(m.lowestQuotePkr)} – '
-                          '${_rs(m.highestQuotePkr)}'),
+                    Wrap(
+                        spacing: AppSpace.md,
+                        runSpacing: AppSpace.xs,
+                        children: [
+                          _inlineStat('Available', '${m.available}'),
+                          _inlineStat(
+                              'Not available', '${m.notAvailable}'),
+                          _inlineStat('Under review',
+                              '${m.byStatus[RequestStatus.underReview] ?? 0}'),
+                          _inlineStat('Awaiting customer',
+                              '${m.byStatus[RequestStatus.awaitingCustomer] ?? 0}'),
+                          _inlineStat('Cancelled',
+                              '${m.byStatus[RequestStatus.cancelled] ?? 0}'),
+                          _inlineStat('Vendors', '$vendorCount'),
+                          _inlineStat(
+                              'Availability rate', pct(m.responseRate),
+                              hint: 'Of the quotes that came back, how many '
+                                  'said AVAILABLE. A supplier answering "not '
+                                  'available" has still replied — this is '
+                                  'about stock, not responsiveness.'),
+                          _inlineStat(
+                              'Typical reply',
+                              humanDuration(m.medianResponse),
+                              hint: 'Median time from sending a request to a '
+                                  'supplier\'s quote landing. Median, not '
+                                  'average — one three-week straggler does '
+                                  'not move it.'),
+                          if (m.hasQuotes)
+                            _inlineStat('Quote range',
+                                '${_rs(m.lowestQuotePkr)} – '
+                                '${_rs(m.highestQuotePkr)}'),
+                        ]),
                   ]);
             }),
-            const SizedBox(height: AppSpace.md),
-            TabBar(
-              isScrollable: true,
-              labelColor: cc.ink900,
-              indicatorColor: cc.gold500,
-              tabs: [
-                Tab(text: 'REQUESTS'),
-                Tab(text: 'VENDORS'),
-                Tab(text: 'DELIVERY'),
-                Tab(text: 'HOTELS'),
-              ],
+            const SizedBox(height: AppSpace.xl),
+            const ConsoleTabBar(
+              tabs: ['Requests', 'Vendors', 'Delivery', 'Hotels'],
             ),
             const SizedBox(height: AppSpace.md),
             Expanded(
               child: TabBarView(children: [
                 // ── Requests pipeline ─────────────────────────────────
                 Column(children: [
-                  Row(children: [
+                  // A Wrap, not a Row: chips + a 220px search + export
+                  // icons cannot fit a 390px phone in one line, and a
+                  // Row answers that by clipping the icons off screen.
+                  Wrap(
+                      spacing: AppSpace.smd,
+                      runSpacing: AppSpace.sm,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
                     for (final (key, label) in _filters)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ChoiceChip(
-                          label: Text(label),
-                          selected: _filter == key,
-                          onSelected: (_) =>
-                              setState(() => _filter = key),
-                        ),
+                      ChoiceChip(
+                        label: Text(label,
+                            style: TextStyle(
+                                color: _filter == key
+                                    ? Colors.white
+                                    : null)),
+                        selected: _filter == key,
+                        // Same ice selected state as the desk chips
+                        // above — one chip grammar on this screen.
+                        selectedColor: cc.gold600,
+                        showCheckmark: false,
+                        onSelected: (_) => setState(() => _filter = key),
                       ),
-                    const Spacer(),
                     SizedBox(
                       width: 220,
                       child: TextField(
@@ -2545,7 +2898,6 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     // someone, and an export that silently ignores the
                     // filters above it produces a file nobody trusts twice.
                     if (visible.isNotEmpty) ...[
-                      const SizedBox(width: 6),
                       IconButton(
                         tooltip: 'Export these ${visible.length} to CSV',
                         onPressed: () => exportSheet(
@@ -2588,16 +2940,63 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                   const SizedBox(height: AppSpace.sm),
                   Expanded(
                     child: visible.isEmpty
-                        ? Center(
-                            child: Text('No requests here yet.',
-                                style: AppType.body()))
+                        ? (requests.isEmpty
+                            ? EmptyState.noneExist(
+                                icon: Icons.inbox_outlined,
+                                title: 'No requests yet',
+                                message: 'New enquiries land on this '
+                                    'board as they are submitted. '
+                                    'Raise the first one to start '
+                                    'the pipeline.',
+                                action: FilledButton.icon(
+                                  onPressed: () {
+                                    final campaigns = [
+                                      for (final p in ref
+                                              .read(marketingPagesProvider)
+                                              .value ??
+                                          const <MarketingPage>[])
+                                        if (p.status == 'published')
+                                          (p.id,
+                                           p.internalName.isEmpty
+                                               ? p.id
+                                               : p.internalName),
+                                    ];
+                                    showDialog<void>(
+                                        context: context,
+                                        builder: (_) => NewRequestDialog(
+                                            initialService:
+                                                (_service == 'all' ||
+                                                        _service ==
+                                                            'campaign')
+                                                    ? 'flight'
+                                                    : _service,
+                                            campaigns: campaigns));
+                                  },
+                                  icon: const Icon(Icons.add, size: 16),
+                                  label: const Text('New request'),
+                                ),
+                              )
+                            : const EmptyState.noMatch(
+                                title: 'No requests match',
+                                message: 'Nothing matches the current '
+                                    'desk, status filter or search. '
+                                    'Try a different combination.',
+                              ))
                         : AppTable<HotelRequest>(
                             stateKey: 'desk-requests',
+                            // The longest list in the console: the header
+                            // and pager stay put while rows scroll
+                            // between them, inside the table's own box.
+                            stickyHeader: true,
                             rows: visible,
                             rowId: (r) => r.id,
                             columns: requestColumns(quotes),
-                            searchHint:
-                                'Request no, customer, phone, city…',
+                            // One search box: the screen's field above
+                            // already filters this list (number, name,
+                            // hotel, phone, city). The table's own
+                            // would stack a second near-identical box
+                            // filtering an already-filtered list.
+                            showSearch: false,
                             // No export button: this board already has
                             // Excel and PDF above, driven by
                             // _requestHeaders/_requestRow so the two
@@ -2868,22 +3267,19 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     );
   }
 
-  Widget _kpi(String label, int value) => Container(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: cc.surface,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: cc.line),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('$value',
-                  style: AppType.price().copyWith(fontSize: 22)),
-              Text(label.toUpperCase(),
-                  style: AppType.eyebrow(color: cc.textTertiary)
-                      .copyWith(fontSize: 9, letterSpacing: 1.4)),
-            ]),
+  /// One of the board band's four headline numbers. No card of its own:
+  /// the band is the surface, and four cards inside it would just be
+  /// the old tile grid wearing a bigger coat.
+  Widget _bandNumber(String label, int value) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('$value', style: AppType.price().copyWith(fontSize: 30)),
+          const SizedBox(height: AppSpace.xs),
+          Text(label.toUpperCase(),
+              style: AppType.eyebrow(color: cc.textTertiary)
+                  .copyWith(fontSize: 9, letterSpacing: 1.4)),
+        ],
       );
 }
 
@@ -2906,7 +3302,9 @@ List<AppColumn<HotelRequest>> requestColumns(List<VendorQuote> quotes) {
     AppColumn(
       id: 'number',
       label: 'Request',
-      flex: 2,
+      // Fixed, like the quotations list: a flex share ellipsised the
+      // full request number (MF-REQ-20260813-0001) on laptop widths.
+      width: 196,
       text: (r) => r.number,
     ),
     AppColumn(
@@ -2964,7 +3362,9 @@ List<AppColumn<HotelRequest>> requestColumns(List<VendorQuote> quotes) {
     AppColumn(
       id: 'status',
       label: 'Status',
-      width: 118,
+      // Wide enough for the longest pill ("SENT TO VENDORS") on one
+      // line; at 118 it wrapped to two and clipped the row menu.
+      width: 152,
       text: (r) => r.status.label,
       cell: (context, r) => _statusPill(r.status),
     ),
@@ -3033,33 +3433,26 @@ List<String> _requestRow(HotelRequest r, List<VendorQuote> quotes) => [
       _dt(r.createdAt),
     ];
 
-/// A tile whose value is not a count — a rate, a duration, a range.
-Widget _stat(String label, String value, {String? hint}) {
-  final tile = Container(
-      padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.md, vertical: AppSpace.sm),
-      decoration: BoxDecoration(
-        color: cc.paper,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: cc.line),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(value, style: AppType.h3().copyWith(fontSize: 16)),
-          Text(label,
-              style: AppType.bodySmall(color: cc.textSecondary)
-                  .copyWith(fontSize: 11)),
-        ],
-      ),
-    );
-  if (hint == null) return tile;
+/// A secondary board figure as a line of text — label, then value. The
+/// hint (where a figure needs its definition) rides as a tooltip, the
+/// same as the tile it replaced.
+Widget _inlineStat(String label, String value, {String? hint}) {
+  final line = Text.rich(TextSpan(children: [
+    TextSpan(
+        text: '$label  ',
+        style: AppType.bodySmall(color: cc.textTertiary)
+            .copyWith(fontSize: 11.5)),
+    TextSpan(
+        text: value,
+        style: _tab(AppType.bodySmall(color: cc.textPrimary)
+            .copyWith(fontSize: 11.5, fontWeight: FontWeight.w700))),
+  ]));
+  if (hint == null) return line;
   return Tooltip(
       message: hint,
       waitDuration: const Duration(milliseconds: 250),
       constraints: const BoxConstraints(maxWidth: 340),
-      child: tile);
+      child: line);
 }
 
 /// A small named-state pill for the request card's trailing row.
@@ -3071,6 +3464,8 @@ Widget _deskPill(String label, Color color) => Container(
         border: Border.all(color: color.withValues(alpha: 0.5)),
       ),
       child: Text(label,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
           style: AppType.eyebrow(color: color).copyWith(fontSize: 9.5)),
     );
 
@@ -3260,16 +3655,24 @@ class _SendToVendorsDialogState extends State<_SendToVendorsDialog> {
             : 'Send ${r.number} to vendors'),
         content: SizedBox(
           width: dialogWidth(context, 440),
-          child: Column(
+          // Bounded + scrolling: a long matched-vendor list (or a
+          // long delivery report) must not push the actions off a
+          // short viewport.
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * .62),
+            child: SingleChildScrollView(
+              child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (matched.isEmpty)
-                Text(
-                    'No enabled vendor covers "${r.service}". Add one '
-                    'under Vendor pipeline, or tick the service on an '
-                    'existing vendor, then send.',
-                    style: AppType.bodySmall(color: cc.error))
+                _inlineBanner(
+                    icon: Icons.error_outline,
+                    text: 'No enabled vendor covers "${r.service}". '
+                        'Add one under Vendor pipeline, or tick the '
+                        'service on an existing vendor, then send.',
+                    color: cc.error)
               else ...[
                 Text(
                     'This will deliver to '
@@ -3302,10 +3705,12 @@ class _SendToVendorsDialogState extends State<_SendToVendorsDialog> {
               ],
               if (_sendFailed) ...[
                 const SizedBox(height: AppSpace.md),
-                Text(
-                    'Could not queue the send — nothing was delivered. '
-                    'Check the connection and press Send again.',
-                    style: AppType.bodySmall(color: cc.error)),
+                _inlineBanner(
+                    icon: Icons.error_outline,
+                    text: 'Could not queue the send — nothing was '
+                        'delivered. Check the connection and press '
+                        'Send again.',
+                    color: cc.error),
               ],
               if (sent) ...[
                 const SizedBox(height: AppSpace.md),
@@ -3408,6 +3813,8 @@ class _SendToVendorsDialogState extends State<_SendToVendorsDialog> {
                 ),
               ],
             ],
+              ),
+            ),
           ),
         ),
         actions: [
@@ -3445,7 +3852,8 @@ Future<void> showCommsLogDialog(BuildContext context, HotelRequest r) {
       title: Text('Communications — ${r.number}'),
       content: SizedBox(
         width: dialogWidth(context, 560),
-        height: 480,
+        height: (MediaQuery.sizeOf(context).height * .62)
+            .clamp(280.0, 520.0),
         child: FutureBuilder<List<dynamic>>(
           future: Future.wait([
             db.doc('requestFanout/hotelRequests_${r.id}').get(),
@@ -3572,7 +3980,7 @@ Future<void> showCommsLogDialog(BuildContext context, HotelRequest r) {
                 line(
                     true,
                     '${q['vendorName'] ?? q['vendorId'] ?? 'vendor'} — '
-                    '${q['available'] == false ? 'not available' : '${q['currency'] ?? 'PKR'} ${q['rate'] ?? '?'}'}',
+                    '${q['available'] == false ? 'not available' : '${q['currency'] ?? 'PKR'} ${q['rate'] is num ? NumberFormat('#,##0').format((q['rate'] as num).toInt()) : (q['rate'] ?? '?')}'}',
                     [
                       if ('${q['validity'] ?? ''}'.isNotEmpty)
                         'valid until ${q['validity']}',
@@ -3624,7 +4032,7 @@ Future<void> showCommsLogDialog(BuildContext context, HotelRequest r) {
 /// ignoring the first message.
 Widget _repairRowButton(String requestId) => Builder(
       builder: (context) => IconButton(
-        tooltip: 'Refresh this row in the vendor sheets '
+        tooltip: 'Refresh this row for vendors '
             '(no messages sent)',
         icon: const Icon(Icons.cleaning_services_outlined, size: 18),
         onPressed: () async {
@@ -3636,8 +4044,8 @@ Widget _repairRowButton(String requestId) => Builder(
                 .timeout(const Duration(seconds: 10));
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                  content: Text('Refreshing the request columns in every '
-                      'sheet this went to. No supplier is messaged, and '
+                  content: Text('Refreshing the request columns for every '
+                      'vendor this went to. No supplier is messaged, and '
                       'nothing a supplier has typed is touched.')));
             }
           } catch (e) {
@@ -3749,18 +4157,27 @@ Future<void> _showFullSubmission(
       ? const SizedBox.shrink()
       : Padding(
           padding: const EdgeInsets.only(bottom: 3),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(
-                width: 150,
-                child: Text(k,
-                    style: AppType.bodySmall(
-                            color: cc.textTertiary)
-                        .copyWith(fontSize: 11.5))),
-            Expanded(
-                child: SelectableText(show(v),
-                    style: AppType.bodySmall().copyWith(
-                        fontSize: 12, color: cc.textPrimary))),
-          ]),
+          child: LayoutBuilder(builder: (context, box) {
+            final label = Text(k,
+                style: AppType.bodySmall(color: cc.textTertiary)
+                    .copyWith(fontSize: 11.5));
+            final value = SelectableText(show(v),
+                style: AppType.bodySmall().copyWith(
+                    fontSize: 12, color: cc.textPrimary));
+            // Label over value on a phone: a fixed 150px label left
+            // the value a sliver to wrap in.
+            if (box.maxWidth < 480) {
+              return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [label, value]);
+            }
+            return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(width: 150, child: label),
+                  Expanded(child: value),
+                ]);
+          }),
         );
 
   final answers =
@@ -3898,9 +4315,20 @@ Widget _documentTile(BuildContext context, Map<String, dynamic> d) {
               showDialog<void>(
                 context: context,
                 builder: (context) => Dialog(
-                  child: InteractiveViewer(
-                    child: Image.memory(bytes!, fit: BoxFit.contain),
-                  ),
+                  child: Stack(children: [
+                    InteractiveViewer(
+                      child: Image.memory(bytes!, fit: BoxFit.contain),
+                    ),
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: IconButton.filledTonal(
+                        tooltip: 'Close',
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close, size: 18),
+                      ),
+                    ),
+                  ]),
                 ),
               );
             },
@@ -3994,6 +4422,8 @@ Widget _statusPill(RequestStatus s) {
     decoration: BoxDecoration(
         color: bg, borderRadius: BorderRadius.circular(AppRadius.pill)),
     child: Text(s.label.toUpperCase(),
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
         style: AppType.eyebrow(color: fg)
             .copyWith(fontSize: 8.5, letterSpacing: 1.1)),
   );
@@ -4175,20 +4605,19 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                   children: [
                 Text('Quotations (${quotes.length})',
                     style: AppType.h3().copyWith(fontSize: 15)),
-                DropdownButton<String>(
-                  value: _sort,
-                  underline: const SizedBox.shrink(),
-                  items: const [
-                    DropdownMenuItem(
-                        value: 'price', child: Text('Lowest price')),
-                    DropdownMenuItem(
-                        value: 'vendor', child: Text('Vendor')),
-                    DropdownMenuItem(
-                        value: 'response',
-                        child: Text('Response time')),
+                SegmentedFilter(
+                  options: const [
+                    SegmentedOption('Lowest price'),
+                    SegmentedOption('Vendor'),
+                    SegmentedOption('Response time'),
                   ],
-                  onChanged: (v) =>
-                      setState(() => _sort = v ?? 'price'),
+                  selectedIndex: switch (_sort) {
+                    'vendor' => 1,
+                    'response' => 2,
+                    _ => 0,
+                  },
+                  onChanged: (i) => setState(() => _sort =
+                      const ['price', 'vendor', 'response'][i]),
                 ),
                 TextButton.icon(
                   onPressed: () => showResendDialog(context, ref, r),
@@ -4204,22 +4633,24 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                             content: Text(
-                                'Request row copied — paste into vendor '
-                                'sheets.')));
+                                'Request row copied — paste it for the '
+                                'vendor.')));
                   },
                   icon: const Icon(Icons.copy, size: 15),
-                  label: const Text('Copy for vendor sheets'),
+                  label: const Text('Copy for vendors'),
                 ),
               ]),
               const SizedBox(height: AppSpace.sm),
               _bookingCard(r),
               Expanded(
                 child: quotes.isEmpty
-                    ? Center(
-                        child: Text(
-                            'No quotations yet. Sync vendor sheets or '
-                            'copy the request into them.',
-                            style: AppType.body()))
+                    ? const EmptyState.noneExist(
+                        icon: Icons.request_quote_outlined,
+                        title: 'No quotations yet',
+                        message: 'Sync vendor rates, or copy the '
+                            'request to vendors — quotes land here as '
+                            'suppliers reply.',
+                      )
                     : ListView(children: [
                         for (final q in quotes)
                           _quoteTile(context, r, q,
@@ -4227,7 +4658,11 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       ]),
               ),
               const Divider(height: AppSpace.lg),
-              Row(children: [
+              Wrap(
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
                 FilledButton.icon(
                   onPressed: () async {
                     final ctrl = TextEditingController();
@@ -4350,8 +4785,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     style: AppType.bodySmall()
                         .copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(width: AppSpace.sm),
-                Expanded(
-                  child: Wrap(spacing: 6, runSpacing: 6, children: [
+                Wrap(spacing: 6, runSpacing: 6, children: [
                     // sentToVendors / waitingForResponse /
                     // partialResponse are deliberately NOT offered here.
                     // Those three are claims about DELIVERY, and only the
@@ -4400,7 +4834,6 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                         },
                       ),
                   ]),
-                ),
               ]),
             ],
           ),
@@ -4437,9 +4870,9 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
       padding: const EdgeInsets.symmetric(
           horizontal: AppSpace.md, vertical: AppSpace.sm),
       decoration: BoxDecoration(
-        color: cc.gold300.withValues(alpha: 0.12),
+        color: cc.mist,
         borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(color: cc.gold300.withValues(alpha: 0.45)),
+        border: Border.all(color: cc.line),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -4463,7 +4896,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
             ),
           if (url.isNotEmpty)
             TextButton.icon(
-              onPressed: () => openExternal(url),
+              onPressed: () => openExternalWithFeedback(url),
               icon: const Icon(Icons.description_outlined, size: 15),
               label: const Text('Open document',
                   style: TextStyle(fontSize: 12)),
@@ -4613,21 +5046,25 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
             ? 'Tell the vendor to issue'
             : 'Ask the vendor to book'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(
-              pay
-                  // Said plainly because it is not reversible: this is
-                  // the message that makes a supplier spend money.
-                  ? 'The selected supplier for ${r.number} will be told '
-                      'payment has been received and asked to ISSUE now. '
-                      'Their row moves to PAYMENT RECEIVED — PLEASE ISSUE '
-                      'and the booking columns are handed back for the '
-                      'issued document. Only do this once the money is in.'
-                  : 'The selected supplier for ${r.number} will be asked '
-                      'to create the reservation and send back the '
-                      'booking reference. Their sheet row moves to NEED '
-                      'BOOKING and they get a WhatsApp. Nothing is issued '
-                      'or charged.',
-              style: AppType.bodySmall()),
+          _inlineBanner(
+            icon: pay
+                ? Icons.warning_amber_outlined
+                : Icons.event_available_outlined,
+            color: pay ? cc.error : cc.gold700,
+            text: pay
+                // Said plainly because it is not reversible: this is
+                // the message that makes a supplier spend money.
+                ? 'The selected supplier for ${r.number} will be told '
+                    'payment has been received and asked to ISSUE now. '
+                    'Their row moves to PAYMENT RECEIVED — PLEASE ISSUE '
+                    'and the booking columns are handed back for the '
+                    'issued document. Only do this once the money is in.'
+                : 'The selected supplier for ${r.number} will be asked '
+                    'to create the reservation and send back the '
+                    'booking reference. Their sheet row moves to NEED '
+                    'BOOKING and they get a WhatsApp. Nothing is issued '
+                    'or charged.',
+          ),
           const SizedBox(height: AppSpace.sm),
           TextField(
             controller: noteCtrl,
@@ -4705,24 +5142,30 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     '${q.vendorName} — '
                     '${_rs(insight?.quotation.sellingPkr ?? q.rate)} '
                     'to the customer',
-                    style: AppType.h3().copyWith(fontSize: 15)),
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: _tab(
+                        AppType.h3().copyWith(fontSize: 15))),
                 if (insight != null && insight.quotation.costPkr > 0)
                   Text(
                       'Supplier cost ${_rs(insight.quotation.costPkr)} · '
                       'your margin ${_rs(insight.quotation.marginPkr)}'
                       '${insight.quotation.rule.source.isEmpty ? '' : ' (${insight.quotation.rule.source})'}',
-                      style: AppType.bodySmall(color: cc.textSecondary)
-                          .copyWith(fontSize: 12)),
+                      style: _tab(
+                          AppType.bodySmall(color: cc.textSecondary)
+                              .copyWith(fontSize: 12))),
                 const SizedBox(height: AppSpace.sm),
                 if (delta > 0)
-                  Text(
-                      'This is ${_rs(delta)} more than the cheapest quote '
-                      'on this request.',
-                      style: AppType.body(color: cc.error)
-                          .copyWith(fontWeight: FontWeight.w700))
+                  _inlineBanner(
+                      icon: Icons.trending_up_outlined,
+                      text: 'This is ${_rs(delta)} more than the '
+                          'cheapest quote on this request.',
+                      color: cc.error)
                 else if (insight?.isCheapest == true)
-                  Text('This is the cheapest quote on this request.',
-                      style: AppType.bodySmall()),
+                  _inlineBanner(
+                      icon: Icons.check_circle_outline,
+                      text: 'This is the cheapest quote on this request.',
+                      color: cc.success),
                 for (final f in flags) ...[
                   const SizedBox(height: 6),
                   Row(children: [
@@ -4746,9 +5189,9 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     '${_rs(insight?.quotation.sellingPkr ?? q.rate)} will '
                     'show on the customer\'s tracker. The supplier\'s '
                     'cost and your margin stay internal.',
-                    style: AppType.bodySmall(color: cc.gold700)
+                    style: _tab(AppType.bodySmall(color: cc.gold700)
                         .copyWith(
-                            fontSize: 12, fontWeight: FontWeight.w700)),
+                            fontSize: 12, fontWeight: FontWeight.w700))),
               ],
             ),
             actions: [
@@ -4937,21 +5380,26 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     ? cc.gold500
                     : cc.line),
       ),
-      child: Row(children: [
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(children: [
-                Text(q.vendorName,
-                    style: AppType.h3().copyWith(fontSize: 14)),
+                Flexible(
+                  child: Text(q.vendorName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.h3().copyWith(fontSize: 14)),
+                ),
                 if (recommended && !approved) ...[
                   const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
-                      gradient: AppColors.goldGradient,
+                      color: cc.gold600,
                       borderRadius:
                           BorderRadius.circular(AppRadius.pill),
                     ),
@@ -5065,7 +5513,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       // The archived copy when we have one — a
                       // supplier's own link is the thing that stops
                       // resolving.
-                      onPressed: () => openExternal(
+                      onPressed: () => openExternalWithFeedback(
                           q.archivedUrl.isNotEmpty
                               ? q.archivedUrl
                               : q.attachmentUrl),
@@ -5116,6 +5564,8 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                                     Navigator.pop(context, false),
                                 child: const Text('Keep')),
                             FilledButton(
+                                style: FilledButton.styleFrom(
+                                    backgroundColor: cc.error),
                                 onPressed: () =>
                                     Navigator.pop(context, true),
                                 child: const Text('Remove')),
@@ -5186,23 +5636,33 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 (insight?.quotation.sellingPkr ?? q.rate) > 0
                     ? _rs(insight?.quotation.sellingPkr ?? q.rate)
                     : '—',
+                softWrap: false,
                 style: AppType.price().copyWith(fontSize: 17)),
             if (insight != null && insight.quotation.costPkr > 0)
               Text(
                   'cost ${_rs(insight.quotation.costPkr)}'
                   ' · margin ${_rs(insight.quotation.marginPkr)}',
-                  style: AppType.bodySmall(color: cc.textTertiary)
-                      .copyWith(fontSize: 10.5)),
+                  softWrap: false,
+                  style: _tab(AppType.bodySmall(color: cc.textTertiary)
+                      .copyWith(fontSize: 10.5))),
             // What choosing this one instead of the cheapest costs, in
             // rupees. A percentage is easier to wave away than a number
             // somebody has to pay.
             if ((insight?.deltaFromCheapestPkr ?? 0) > 0)
               Text('+${_rs(insight!.deltaFromCheapestPkr)} for the customer',
-                  style: AppType.bodySmall(color: cc.textTertiary)
-                      .copyWith(fontSize: 11)),
+                  softWrap: false,
+                  style: _tab(AppType.bodySmall(color: cc.textTertiary)
+                      .copyWith(fontSize: 11))),
           ],
         ),
-        const SizedBox(width: AppSpace.md),
+          ]),
+          const SizedBox(height: AppSpace.sm),
+          Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 4,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
         // Quotation builder: the desk's number as a branded customer
         // document, and the same figure straight into the customer's
         // WhatsApp. Both carry the SELLING price only — the PDF module
@@ -5265,7 +5725,13 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                           showDialog<void>(
                             context: context,
                             builder: (dctx) => AlertDialog(
-                              title: const Text('Quotation emailed'),
+                              title: Row(children: [
+                                Icon(Icons.mark_email_read_outlined,
+                                    size: 20, color: cc.success),
+                                const SizedBox(width: AppSpace.sm),
+                                const Expanded(
+                                    child: Text('Quotation emailed')),
+                              ]),
                               content: Text('Sent to ${r.email} from the '
                                   'company Google account.'),
                               actions: [
@@ -5282,7 +5748,13 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                           showDialog<void>(
                             context: context,
                             builder: (dctx) => AlertDialog(
-                              title: const Text('Email not sent'),
+                              title: Row(children: [
+                                Icon(Icons.error_outline,
+                                    size: 20, color: cc.error),
+                                const SizedBox(width: AppSpace.sm),
+                                const Expanded(
+                                    child: Text('Email not sent')),
+                              ]),
                               content: Text(e
                                   .toString()
                                   .replaceFirst('Exception: ', '')),
@@ -5320,8 +5792,12 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       sellingPkr:
                           insight?.quotation.sellingPkr ?? q.rate,
                     );
-                    openExternal('https://wa.me/$intl?text='
-                        '${Uri.encodeComponent(text)}');
+                    openExternalWithFeedback('https://wa.me/$intl?text='
+                        '${Uri.encodeComponent(text)}',
+                        failureMessage: 'Could not open WhatsApp — '
+                            'your browser may have blocked the new '
+                            'tab. Allow popups for this site and '
+                            'try again.');
                   },
           ),
         ],
@@ -5592,7 +6068,8 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
             child: Text(_approving ? 'Approving…' : 'Approve',
                 style: const TextStyle(fontSize: 12)),
           ),
-      ]),
+          ]),
+        ]),
     );
   }
 }
@@ -5679,57 +6156,78 @@ Future<void> _editTicketDialog(BuildContext context, VendorQuote q) async {
               ? ''
               : '${q.ticket[key] ?? ''}'),
   };
+  String? stopsError;
   await showDialog<void>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext, setDlg) => AlertDialog(
       title: Text('Ticket details — ${q.requestNumber}'),
       content: SizedBox(
         width: dialogWidth(context, 520),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (q.extractNote.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpace.sm),
-                  child: Row(children: [
-                    Icon(Icons.info_outline,
-                        size: 14, color: cc.gold700),
-                    const SizedBox(width: 6),
-                    Expanded(
-                        child: Text(q.extractNote,
-                            style: AppType.bodySmall(
-                                    color: cc.gold700)
-                                .copyWith(fontSize: 11.5))),
-                  ]),
-                ),
-              for (var i = 0; i < fields.length; i += 2)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpace.sm),
-                  child: Row(children: [
-                    Expanded(
-                      child: TextField(
-                        controller: ctrls[fields[i].$1],
-                        decoration: InputDecoration(
-                            labelText: fields[i].$2, isDense: true),
-                      ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (q.extractNote.isNotEmpty)
+                    Padding(
+                      padding:
+                          const EdgeInsets.only(bottom: AppSpace.sm),
+                      child: _inlineBanner(
+                          icon: Icons.info_outline,
+                          text: q.extractNote,
+                          color: cc.gold700),
                     ),
-                    const SizedBox(width: AppSpace.sm),
-                    Expanded(
-                      child: i + 1 < fields.length
-                          ? TextField(
-                              controller: ctrls[fields[i + 1].$1],
-                              decoration: InputDecoration(
-                                  labelText: fields[i + 1].$2,
-                                  isDense: true),
-                            )
-                          : const SizedBox(),
+                  for (final (title, icon, range) in const [
+                    ('Flight', Icons.flight_takeoff, (0, 11)),
+                    ('Return', Icons.flight_land, (11, 16)),
+                    ('Cabin & notes', Icons.luggage_outlined, (16, 19)),
+                  ])
+                    _premiumSection(
+                      icon: icon,
+                      title: title,
+                      children: [
+                        for (var i = range.$1; i < range.$2; i += 2)
+                          Padding(
+                            padding:
+                                const EdgeInsets.only(bottom: AppSpace.sm),
+                            child: AdaptiveRow(children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: ctrls[fields[i].$1],
+                                  decoration: InputDecoration(
+                                      labelText: fields[i].$2,
+                                      isDense: true),
+                                ),
+                              ),
+                              Expanded(
+                                child: i + 1 < range.$2
+                                    ? TextField(
+                                        controller:
+                                            ctrls[fields[i + 1].$1],
+                                        decoration: InputDecoration(
+                                            labelText: fields[i + 1].$2,
+                                            isDense: true),
+                                      )
+                                    : const SizedBox(),
+                              ),
+                            ]),
+                          ),
+                      ],
                     ),
-                  ]),
-                ),
-            ],
+                ],
+              ),
+            ),
           ),
-        ),
+          if (stopsError != null) ...[
+            const SizedBox(height: AppSpace.smd),
+            _inlineBanner(
+                icon: Icons.error_outline,
+                text: stopsError!,
+                color: cc.error),
+          ],
+        ]),
       ),
       actions: [
         if (q.attachmentUrl.isNotEmpty)
@@ -5767,12 +6265,11 @@ Future<void> _editTicketDialog(BuildContext context, VendorQuote q) async {
             final stopsText = ctrls['stops']?.text.trim() ?? '';
             if (stopsText.isNotEmpty &&
                 int.tryParse(stopsText) == null) {
-              ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  const SnackBar(
-                      content: Text('Stops must be a whole number '
-                          '(0 = direct). Nothing was saved.')));
+              setDlg(() => stopsError = 'Stops must be a whole '
+                  'number (0 = direct). Nothing was saved.');
               return;
             }
+            setDlg(() => stopsError = null);
             final ticket = <String, dynamic>{
               for (final e in ctrls.entries)
                 e.key: e.key == 'stops'
@@ -5794,6 +6291,7 @@ Future<void> _editTicketDialog(BuildContext context, VendorQuote q) async {
           child: const Text('Save (mark reviewed)'),
         ),
       ],
+      ),
     ),
   );
 }
@@ -5853,9 +6351,9 @@ class _MigrateVendorsBannerState
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
-        color: cc.gold100,
+        color: cc.mist,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: cc.gold500),
+        border: Border.all(color: cc.line),
       ),
       child: Row(children: [
         Icon(Icons.move_down, size: 20, color: cc.gold700),
@@ -5931,8 +6429,13 @@ class _VendorsTab extends ConsumerWidget {
         _MigrateVendorsBanner(count: unmigrated.length),
         const SizedBox(height: AppSpace.md),
       ],
-      Row(children: [
-        Expanded(
+      Wrap(
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
           child: Text(
               // The old text listed Room Type and Meal Plan for every
               // vendor — wrong for air-ticket, transport, visa and tour
@@ -5942,7 +6445,6 @@ class _VendorsTab extends ConsumerWidget {
               'answer columns for the services they quote.',
               style: AppType.bodySmall().copyWith(fontSize: 12)),
         ),
-        const SizedBox(width: AppSpace.sm),
         // Export the supplier list. A procurement desk is asked "who do
         // we buy from and how reliable are they" often enough that
         // reading it off a screen and retyping it is not a workflow.
@@ -5977,6 +6479,9 @@ class _VendorsTab extends ConsumerWidget {
           FilledButton.icon(
             onPressed: () => showDialog<void>(
                 context: context,
+                // T-M4: a stray barrier tap must not discard a
+                // long vendor form (the dialog asks on Cancel).
+                barrierDismissible: false,
                 builder: (_) => const _VendorDialog()),
             style:
                 FilledButton.styleFrom(backgroundColor: cc.ink800),
@@ -5987,9 +6492,25 @@ class _VendorsTab extends ConsumerWidget {
       const SizedBox(height: AppSpace.sm),
       Expanded(
         child: vendors.isEmpty
-            ? Center(
-                child: Text('No vendors yet — add your first supplier.',
-                    style: AppType.body()))
+            ? EmptyState.noneExist(
+                icon: Icons.storefront_outlined,
+                title: 'No vendors yet',
+                message: 'Add your first supplier and requests for '
+                    'their services fan out to their sheet '
+                    'automatically.',
+                action: canManageVendors
+                    ? FilledButton.icon(
+                        onPressed: () => showDialog<void>(
+                            context: context,
+                            barrierDismissible: false,
+                            builder: (_) => const _VendorDialog()),
+                        style: FilledButton.styleFrom(
+                            backgroundColor: cc.ink800),
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('Add vendor'),
+                      )
+                    : null,
+              )
             : ListView.separated(
                 itemCount: vendors.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),
@@ -6096,6 +6617,7 @@ class _VendorsTab extends ConsumerWidget {
                               tooltip: 'Edit',
                               onPressed: () => showDialog<void>(
                                   context: context,
+                                  barrierDismissible: false,
                                   builder: (_) =>
                                       _VendorDialog(existing: v)),
                               icon: const Icon(Icons.edit_outlined,
@@ -6203,7 +6725,7 @@ Future<void> _testVendorConnection(
         title: Text('Connection test — ${v.name}'),
         content: Text(verdict),
         actions: [
-          FilledButton(
+          TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Close')),
         ],
@@ -6423,7 +6945,7 @@ class _VendorDetailDialog extends ConsumerWidget {
                                 color: cc.textTertiary))),
                     Expanded(
                       child: InkWell(
-                        onTap: () => openExternal(v.driveFolderUrl.trim()),
+                        onTap: () => openExternalWithFeedback(v.driveFolderUrl.trim()),
                         child: Text(v.driveFolderUrl.trim(),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -6470,15 +6992,15 @@ class _VendorDetailDialog extends ConsumerWidget {
                       '${q.requestNumber} · '
                       '${q.available ? _rs(q.rate) : 'not available'}'
                       '${q.roomType.isEmpty ? '' : ' · ${q.roomType}'}',
-                      style: AppType.bodySmall().copyWith(fontSize: 12),
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: _tab(AppType.bodySmall()
+                          .copyWith(fontSize: 12)),
                     ),
                   ),
               ],
-            ],
-          ),
-        ),
-      ),
-      actions: [
+              const SizedBox(height: AppSpace.md),
+              Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
         TextButton.icon(
           onPressed: () async {
             final messenger = ScaffoldMessenger.of(context);
@@ -6534,10 +7056,16 @@ class _VendorDetailDialog extends ConsumerWidget {
         ),
         if (v.sheetUrl.isNotEmpty)
           TextButton.icon(
-            onPressed: () => openExternal(v.sheetUrl),
+            onPressed: () => openExternalWithFeedback(v.sheetUrl),
             icon: const Icon(Icons.open_in_new, size: 16),
             label: const Text('Open sheet'),
           ),
+              ]),
+            ],
+          ),
+        ),
+      ),
+      actions: [
         TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Close')),
@@ -6546,6 +7074,7 @@ class _VendorDetailDialog extends ConsumerWidget {
             Navigator.pop(context);
             showDialog<void>(
                 context: context,
+                barrierDismissible: false,
                 builder: (_) => _VendorDialog(existing: v));
           },
           icon: const Icon(Icons.edit_outlined, size: 16),
@@ -6557,25 +7086,31 @@ class _VendorDetailDialog extends ConsumerWidget {
 
   Widget _kv(String k, String v, {bool warn = false}) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(
-            width: 170,
-            child: Text(k,
-                style: AppType.bodySmall(color: cc.textTertiary)
-                    .copyWith(fontSize: 12)),
-          ),
-          Expanded(
-            child: SelectableText(
-              v,
-              style: AppType.bodySmall(
-                      color: warn ? cc.error : cc.textPrimary)
-                  .copyWith(
-                      fontSize: 12.5,
-                      fontWeight:
-                          warn ? FontWeight.w700 : FontWeight.w500),
-            ),
-          ),
-        ]),
+        child: LayoutBuilder(builder: (context, box) {
+          final label = Text(k,
+              style: AppType.bodySmall(color: cc.textTertiary)
+                  .copyWith(fontSize: 12));
+          final value = SelectableText(
+            v,
+            style: AppType.bodySmall(
+                    color: warn ? cc.error : cc.textPrimary)
+                .copyWith(
+                    fontSize: 12.5,
+                    fontWeight:
+                        warn ? FontWeight.w700 : FontWeight.w500),
+          );
+          if (box.maxWidth < 480) {
+            return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [label, value]);
+          }
+          return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(width: 170, child: label),
+                Expanded(child: value),
+              ]);
+        }),
       );
 }
 
@@ -6643,6 +7178,36 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       TextEditingController(text: widget.existing?.sheetId ?? '');
   bool _gwBusy = false;
   bool _saveBusy = false;
+
+  /// T-M4: set once a save has landed (or a discard was confirmed)
+  /// so the PopScope in build lets that one pop through.
+  bool _allowPop = false;
+
+  /// T-M4 baseline: every controller text + key state as the
+  /// dialog opened. A landed save re-baselines it, so saved work
+  /// never reads as unsaved.
+  late String _baseline = _snapshot();
+
+  /// Everything Save would write, as one comparable string: the
+  /// field controllers, the department/tier selections, the
+  /// switches and the ticked services. Gateway actions that fill
+  /// fields (sheet id, urls) correctly read as edits until Save.
+  String _snapshot() {
+    final parts = <String>[
+      for (final c in [
+        _name, _contact, _phone, _sheet, _hook, _email, _drive,
+        _priority, _sheetId,
+      ])
+        c.text,
+      '$_dept|$_tier|$_vService',
+      '$_notifyOnQuote|$_enabled|$_notify|$_waVerified|'
+          '$_includeInFanout',
+      (_vServices.toList()..sort()).join(','),
+    ];
+    return parts.join('\u0001');
+  }
+
+  bool get _isDirty => _snapshot() != _baseline;
 
   /// What the in-progress line says we are doing. "Working…" tells an
   /// operator nothing; "Syncing tabs on 1aS_ktjh…" tells them which
@@ -6838,7 +7403,13 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       await ref.read(adminRepoProvider).saveDoc(
           'vendors', widget.existing?.id, doc,
           logAs: 'Hotel vendor ${vendor.name}');
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        // The save landed: clear dirty so the guard does not ask
+        // about changes already on the server.
+        _baseline = _snapshot();
+        _allowPop = true;
+        Navigator.pop(context);
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -6904,8 +7475,12 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
           controller: ctl,
           autofocus: true,
           keyboardType: TextInputType.number,
+          textAlign: TextAlign.center,
+          style: _tab(AppType.h3().copyWith(fontSize: 20)),
           decoration: const InputDecoration(
-              labelText: '6-digit code the vendor received'),
+              labelText: '6-digit code the vendor received',
+              helperText: 'Ask the vendor for the code from their '
+                  'WhatsApp. It expires in 10 minutes.'),
         ),
         actions: [
           TextButton(
@@ -7510,6 +8085,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               onPressed: () => Navigator.pop(context, false),
               child: const Text('Cancel')),
           FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: cc.error),
               onPressed: () => Navigator.pop(context, true),
               child: const Text('Revoke')),
         ],
@@ -7639,7 +8215,31 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    // T-M4: leaving with unsaved edits asks first. Dirty is judged
+    // at pop time against the open-time snapshot, because typing
+    // does not rebuild this dialog. A landed save sets _allowPop,
+    // so it never asks about saved work; closing mid-save keeps
+    // the old behaviour (the save finishes behind the scenes).
+    return PopScope(
+      canPop: _allowPop,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (_saveBusy || !_isDirty) {
+          setState(() => _allowPop = true);
+          Navigator.of(context).pop();
+          return;
+        }
+        final ok = await confirmDialog(context,
+            title: 'Discard unsaved changes?',
+            message: 'This vendor has changes that have not been '
+                'saved. Close without saving them?',
+            confirmLabel: 'Discard changes');
+        if (ok && mounted) {
+          setState(() => _allowPop = true);
+          Navigator.of(context).pop();
+        }
+      },
+      child: AlertDialog(
       // Never service-specific: one vendor can supply several services,
       // and "Add hotel vendor" on the air-ticket desk reads as a bug.
       title: Text(widget.existing == null
@@ -7662,21 +8262,27 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
           Flexible(
             child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: EdgeInsets.only(bottom: 6),
-              child: Text('Supplies which services?'),
-            ),
-          ),
+          _premiumSection(
+            icon: Icons.category_outlined,
+            title: 'Supplies which services?',
+            children: [
           Wrap(
             spacing: 6,
             runSpacing: 4,
             children: [
               for (final e in _allServices.entries)
                 FilterChip(
-                  label: Text(e.value),
+                  label: Text(e.value,
+                      style: TextStyle(
+                          color: _vServices.contains(e.key)
+                              ? Colors.white
+                              : null)),
                   selected: _vServices.contains(e.key),
+                  // Ice fill when selected: the console chip theme
+                  // sets no selectedColor, so ticked services read
+                  // as muted grey (the R2-4 defect, dialog edition).
+                  selectedColor: cc.gold600,
+                  checkmarkColor: Colors.white,
                   onSelected: (on) => setState(() {
                     if (on) {
                       _vServices.add(e.key);
@@ -7700,6 +8306,12 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               ),
             ),
           ),
+            ],
+          ),
+          _premiumSection(
+            icon: Icons.storefront_outlined,
+            title: 'Vendor details',
+            children: [
           TextField(
               controller: _name,
               decoration:
@@ -7718,7 +8330,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                   labelText: 'Email (contracts, rate cards)',
                   helperText: 'Requests and reminders go by WhatsApp; this '
                       'is for the paper trail')),
-          Row(children: [
+          AdaptiveRow(children: [
             Expanded(
               child: DropdownButtonFormField<String>(
                 initialValue: _dept,
@@ -7732,12 +8344,13 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                 onChanged: (v) => setState(() => _dept = v ?? ''),
               ),
             ),
-            const SizedBox(width: AppSpace.md),
             SizedBox(
               width: 150,
               child: TextField(
                 controller: _priority,
                 keyboardType: TextInputType.number,
+                style: _tab(AppType.bodySmall(color: cc.textPrimary)
+                    .copyWith(fontSize: 14)),
                 decoration: const InputDecoration(
                     labelText: 'Priority',
                     helperText: 'Higher first. Blank = unranked'),
@@ -7750,6 +8363,12 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                   labelText: 'Their Drive folder (optional)',
                   helperText: 'Per-request attachments are filed '
                       'automatically; this is for their own documents')),
+            ],
+          ),
+          _premiumSection(
+            icon: Icons.table_view_outlined,
+            title: 'Quote sheet & endpoint',
+            children: [
           TextField(
               controller: _sheet,
               onChanged: (_) => setState(() {}),
@@ -7779,6 +8398,12 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                       'Apps Script Web App — new requests append '
                       'themselves. Setup: tool/sheets/'
                       'mavensfly-sheet-endpoint.gs')),
+            ],
+          ),
+          _premiumSection(
+            icon: Icons.notifications_outlined,
+            title: 'Notifications & tier',
+            children: [
           SwitchListTile(
             value: _notify,
             onChanged: (v) => setState(() => _notify = v),
@@ -7791,7 +8416,11 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
           // admin's manual attestation for a supplier they already talk
           // to daily. Saved vendors only — the OTP actions look the
           // vendor up server-side by id.
-          Row(children: [
+          Wrap(
+              spacing: AppSpace.sm,
+              runSpacing: AppSpace.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
             Icon(
                 _waVerified
                     ? Icons.verified_outlined
@@ -7800,7 +8429,6 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                 color: _waVerified
                     ? cc.success
                     : cc.textTertiary),
-            const SizedBox(width: 6),
             // The state was shown; its CONSEQUENCE was not, so nobody
             // could tell whether an unverified number meant "messages
             // are dropped" or "nothing at all". It means neither: the
@@ -7808,7 +8436,8 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
             // either way. Verification is our own proof that the
             // number is a real WhatsApp account and reaches the right
             // person — worth having, and not a gate. Say exactly that.
-            Expanded(
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 340),
               child: Text(
                   _waVerified
                       ? 'WhatsApp number verified'
@@ -7821,7 +8450,6 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                           ? cc.success
                           : cc.textTertiary)),
             ),
-            const Spacer(),
             if (widget.existing != null && !_waVerified) ...[
               TextButton(
                 onPressed: _otpBusy || !_canUseGateway ? null : _sendOtp,
@@ -7842,44 +8470,65 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                 child: const Text('Clear'),
               ),
           ]),
-          DropdownButtonFormField<String>(
-            initialValue: _notifyOnQuote == null
-                ? 'default'
-                : (_notifyOnQuote! ? 'on' : 'off'),
-            decoration: const InputDecoration(
-                labelText: 'Tell us when this vendor quotes',
-                helperText: 'WhatsApp to the internal number set in '
-                    'Procurement Desk › Vendor pipeline. "Default" '
-                    'follows the global switch there.'),
-            items: const [
-              DropdownMenuItem(
-                  value: 'default', child: Text('Default (global setting)')),
-              DropdownMenuItem(value: 'on', child: Text('Always notify')),
-              DropdownMenuItem(value: 'off', child: Text('Never notify')),
-            ],
-            onChanged: (v) => setState(() => _notifyOnQuote =
-                v == 'default' ? null : v == 'on'),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text('Tell us when this vendor quotes',
+                style: AppType.bodySmall(color: cc.textPrimary)
+                    .copyWith(fontSize: 13, fontWeight: FontWeight.w600)),
           ),
-          Row(children: [
-            Expanded(
-              child: DropdownButtonFormField<String>(
-                initialValue: _tier,
-                decoration: const InputDecoration(
-                    labelText: 'Tier',
-                    helperText: 'Preferred fills first; Backup is only '
-                        'reached when the reply-by time passes with no '
-                        'quote'),
-                items: const [
-                  DropdownMenuItem(
-                      value: 'preferred', child: Text('Preferred')),
-                  DropdownMenuItem(
-                      value: 'standard', child: Text('Standard')),
-                  DropdownMenuItem(value: 'backup', child: Text('Backup')),
-                ],
-                onChanged: (v) => setState(() => _tier = v ?? 'standard'),
-              ),
-            ),
-          ]),
+          const SizedBox(height: 6),
+          SegmentedFilter(
+            options: const [
+              SegmentedOption('Default'),
+              SegmentedOption('Always notify'),
+              SegmentedOption('Never notify'),
+            ],
+            selectedIndex: _notifyOnQuote == null
+                ? 0
+                : (_notifyOnQuote! ? 1 : 2),
+            onChanged: (i) => setState(
+                () => _notifyOnQuote = i == 0 ? null : i == 1),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+                'WhatsApp to the internal number set in Procurement '
+                'Desk › Vendor pipeline. "Default" follows the global '
+                'switch there.',
+                style: AppType.bodySmall(color: cc.textTertiary)
+                    .copyWith(fontSize: 11.5)),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text('Tier',
+                style: AppType.bodySmall(color: cc.textPrimary)
+                    .copyWith(fontSize: 13, fontWeight: FontWeight.w600)),
+          ),
+          const SizedBox(height: 6),
+          SegmentedFilter(
+            options: const [
+              SegmentedOption('Preferred'),
+              SegmentedOption('Standard'),
+              SegmentedOption('Backup'),
+            ],
+            selectedIndex: switch (_tier) {
+              'preferred' => 0,
+              'backup' => 2,
+              _ => 1,
+            },
+            onChanged: (i) => setState(() => _tier =
+                const ['preferred', 'standard', 'backup'][i]),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+                'Preferred fills first; Backup is only reached when '
+                'the reply-by time passes with no quote.',
+                style: AppType.bodySmall(color: cc.textTertiary)
+                    .copyWith(fontSize: 11.5)),
+          ),
+            ],
+          ),
           // ── THE TWO THAT STOP A SUPPLIER RECEIVING WORK ────────────
           //
           // Kept together, boxed, and confirmed on the way OFF. A
@@ -7928,12 +8577,10 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               ),
             ]),
           ),
-          const Divider(),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text('Sheet Gateway',
-                style: AppType.eyebrow(color: cc.ink500)),
-          ),
+          _premiumSection(
+            icon: Icons.cloud_outlined,
+            title: 'Sheet Gateway',
+            children: [
           TextField(
             controller: _sheetId,
             onChanged: (_) => setState(() {}),
@@ -8090,6 +8737,8 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               ]);
             }),
           ),
+            ],
+          ),
         ]),
         ),
           ),
@@ -8097,10 +8746,19 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.maybePop(context),
             child: const Text('Cancel')),
-        FilledButton(onPressed: _save, child: const Text('Save')),
+        FilledButton(
+          onPressed: _saveBusy ? null : _save,
+          child: _saveBusy
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Save'),
+        ),
       ],
+      ),
     );
   }
 }
@@ -8217,8 +8875,13 @@ class _HotelsTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final hotels = ref.watch(adminHotelsProvider).value ?? const [];
     return Column(children: [
-      Row(children: [
-        Expanded(
+      Wrap(
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
           child: Text(
               'Published hotels appear in the public directory on '
               '/hotels with a one-tap availability request.',
@@ -8226,7 +8889,10 @@ class _HotelsTab extends ConsumerWidget {
         ),
         FilledButton.icon(
           onPressed: () => showDialog<void>(
-              context: context, builder: (_) => const _HotelDialog()),
+              context: context,
+              // T-M4: barrier tap must not discard the form.
+              barrierDismissible: false,
+              builder: (_) => const _HotelDialog()),
           style:
               FilledButton.styleFrom(backgroundColor: cc.ink800),
           icon: const Icon(Icons.add, size: 16),
@@ -8236,9 +8902,23 @@ class _HotelsTab extends ConsumerWidget {
       const SizedBox(height: AppSpace.sm),
       Expanded(
         child: hotels.isEmpty
-            ? Center(
-                child: Text('No hotels published yet.',
-                    style: AppType.body()))
+            ? EmptyState.noneExist(
+                icon: Icons.hotel_outlined,
+                title: 'No hotels published yet',
+                message: 'Publish a hotel and it appears in the '
+                    'public directory with a one-tap availability '
+                    'request.',
+                action: FilledButton.icon(
+                  onPressed: () => showDialog<void>(
+                      context: context,
+                      barrierDismissible: false,
+                      builder: (_) => const _HotelDialog()),
+                  style:
+                      FilledButton.styleFrom(backgroundColor: cc.ink800),
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('Add hotel'),
+                ),
+              )
             : ListView.separated(
                 itemCount: hotels.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),
@@ -8266,6 +8946,7 @@ class _HotelsTab extends ConsumerWidget {
                       icon: const Icon(Icons.edit_outlined, size: 19),
                       onPressed: () => showDialog<void>(
                           context: context,
+                          barrierDismissible: false,
                           builder: (_) => _HotelDialog(existing: h)),
                     ),
                   );
@@ -8286,6 +8967,31 @@ class _HotelDialog extends ConsumerStatefulWidget {
 
 class _HotelDialogState extends ConsumerState<_HotelDialog> {
   bool _saveBusy = false;
+
+  /// T-M4: set once a save has landed (or a discard was confirmed)
+  /// so the PopScope in build lets that one pop through.
+  bool _allowPop = false;
+
+  /// T-M4 baseline: every controller text + key state as the
+  /// dialog opened. A landed save re-baselines it, so saved work
+  /// never reads as unsaved.
+  late String _baseline = _snapshot();
+
+  /// Everything Save would write, as one comparable string: the
+  /// field controllers, the star rating and the visibility switch.
+  String _snapshot() {
+    final parts = <String>[
+      for (final c in [
+        _name, _country, _city, _area, _distance, _category,
+        _image, _desc, _facilities, _rooms,
+      ])
+        c.text,
+      '$_stars|$_enabled',
+    ];
+    return parts.join('\u0001');
+  }
+
+  bool get _isDirty => _snapshot() != _baseline;
   late final _name = TextEditingController(text: widget.existing?.name);
   late final _country =
       TextEditingController(text: widget.existing?.country ?? 'Saudi Arabia');
@@ -8346,7 +9052,13 @@ class _HotelDialogState extends ConsumerState<_HotelDialog> {
       await ref.read(adminRepoProvider).saveDoc(
           'hotels', widget.existing?.id, hotel.toMap(),
           logAs: 'Hotel ${hotel.name}');
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        // The save landed: clear dirty so the guard does not ask
+        // about changes already on the server.
+        _baseline = _snapshot();
+        _allowPop = true;
+        Navigator.pop(context);
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -8367,7 +9079,31 @@ class _HotelDialogState extends ConsumerState<_HotelDialog> {
               maxLines: lines,
               decoration: InputDecoration(labelText: label, isDense: true)),
         );
-    return AlertDialog(
+    // T-M4: leaving with unsaved edits asks first. Dirty is judged
+    // at pop time against the open-time snapshot, because typing
+    // does not rebuild this dialog. A landed save sets _allowPop,
+    // so it never asks about saved work; closing mid-save keeps
+    // the old behaviour (the save finishes behind the scenes).
+    return PopScope(
+      canPop: _allowPop,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (_saveBusy || !_isDirty) {
+          setState(() => _allowPop = true);
+          Navigator.of(context).pop();
+          return;
+        }
+        final ok = await confirmDialog(context,
+            title: 'Discard unsaved changes?',
+            message: 'This hotel has changes that have not been '
+                'saved. Close without saving them?',
+            confirmLabel: 'Discard changes');
+        if (ok && mounted) {
+          setState(() => _allowPop = true);
+          Navigator.of(context).pop();
+        }
+      },
+      child: AlertDialog(
       title: Text(widget.existing == null
           ? 'Add hotel'
           : 'Edit ${widget.existing!.name}'),
@@ -8375,45 +9111,94 @@ class _HotelDialogState extends ConsumerState<_HotelDialog> {
         width: dialogWidth(context, 460),
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            f(_name, 'Hotel name'),
-            f(_country, 'Country'),
-            f(_city, 'City'),
-            f(_area, 'Area (e.g. Ajyad, Central Zone)'),
-            f(_distance, 'Distance (e.g. 450m from Haram)'),
-            f(_category, 'Category (Economy / Premium / 5-Star)'),
-            f(_image, 'Main image URL'),
-            f(_facilities, 'Facilities (comma separated)'),
-            f(_rooms, 'Room types (comma separated)'),
-            f(_desc, 'Description', lines: 3),
-            Row(children: [
-              Text('Stars', style: AppType.bodySmall()),
-              const SizedBox(width: 10),
-              DropdownButton<int>(
-                value: _stars,
-                items: [
-                  for (final s in [0, 2, 3, 4, 5])
-                    DropdownMenuItem(
-                        value: s,
-                        child: Text(s == 0 ? 'Unrated' : '$s-star')),
-                ],
-                onChanged: (v) => setState(() => _stars = v ?? 4),
-              ),
-              const Spacer(),
-              Switch(
-                  value: _enabled,
-                  onChanged: (v) => setState(() => _enabled = v)),
-              Text(_enabled ? 'Visible' : 'Hidden',
-                  style: AppType.bodySmall()),
-            ]),
+            _premiumSection(
+              icon: Icons.hotel_outlined,
+              title: 'Hotel',
+              children: [
+                f(_name, 'Hotel name'),
+                f(_category, 'Category (Economy / Premium / 5-Star)'),
+              ],
+            ),
+            _premiumSection(
+              icon: Icons.place_outlined,
+              title: 'Location',
+              children: [
+                AdaptiveRow(children: [
+                  Expanded(child: f(_country, 'Country')),
+                  Expanded(child: f(_city, 'City')),
+                ]),
+                AdaptiveRow(children: [
+                  Expanded(
+                      child: f(_area, 'Area (e.g. Ajyad, Central Zone)')),
+                  Expanded(
+                      child:
+                          f(_distance, 'Distance (e.g. 450m from Haram)')),
+                ]),
+              ],
+            ),
+            _premiumSection(
+              icon: Icons.photo_outlined,
+              title: 'Presentation',
+              children: [
+                f(_image, 'Main image URL'),
+                f(_facilities, 'Facilities (comma separated)'),
+                f(_rooms, 'Room types (comma separated)'),
+                f(_desc, 'Description', lines: 3),
+              ],
+            ),
+            _premiumSection(
+              icon: Icons.star_outline,
+              title: 'Rating & visibility',
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Stars',
+                      style: AppType.bodySmall(color: cc.textPrimary)
+                          .copyWith(
+                              fontSize: 13, fontWeight: FontWeight.w600)),
+                ),
+                const SizedBox(height: 6),
+                SegmentedFilter(
+                  options: const [
+                    SegmentedOption('Unrated'),
+                    SegmentedOption('2-star'),
+                    SegmentedOption('3-star'),
+                    SegmentedOption('4-star'),
+                    SegmentedOption('5-star'),
+                  ],
+                  selectedIndex:
+                      const [0, 2, 3, 4, 5].indexOf(_stars),
+                  onChanged: (i) => setState(
+                      () => _stars = const [0, 2, 3, 4, 5][i]),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Row(children: [
+                  Switch(
+                      value: _enabled,
+                      onChanged: (v) => setState(() => _enabled = v)),
+                  Text(_enabled ? 'Visible' : 'Hidden',
+                      style: AppType.bodySmall()),
+                ]),
+              ],
+            ),
           ]),
         ),
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.maybePop(context),
             child: const Text('Cancel')),
-        FilledButton(onPressed: _save, child: const Text('Save')),
+        FilledButton(
+          onPressed: _saveBusy ? null : _save,
+          child: _saveBusy
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Save'),
+        ),
       ],
+      ),
     );
   }
 }

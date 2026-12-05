@@ -138,8 +138,9 @@ const ADMIN_GATEWAY_ACTIONS = [
   // per-workspace token (functions/quotation-channel.js). One action per
   // wizard call; quotationSave composes next -> upsert -> mirror write
   // in ONE job so no browser round-trip can interrupt the numbering
-  // (D-09: the PDF is rendered locally by the Dart client and stored
-  // afterwards via quotationPdfStore — no server-side render step).
+  // (D-09: the PDF is rendered locally by the Dart client on demand
+  // for download/print — since 2026-12-05 nothing stores it;
+  // quotationPdfStore refuses with pdf_store_disabled).
   // quotationList / quotationMasters are NOT here yet: the script has no
   // such action (deploy-gated, additive `list` / `masters` — see the
   // Phase 1 adapter contract). The list reads the Firestore `quotations`
@@ -148,10 +149,13 @@ const ADMIN_GATEWAY_ACTIONS = [
   // the native engine (functions/quotation-native.js) serves it from
   // Firestore; on the sheet engine it answers `unsupported_action`,
   // which the Dart live masters source maps to the honest deploy-gated
-  // message. `quotationList` stays out: the list reads the Firestore
-  // `quotations` collection directly (full records in native mode).
+  // message. `quotationList` (2026-12-05) IS whitelisted too: the
+  // native engine serves the summary-only list projection (13 fields
+  // per doc, no payloads); on the sheet engine it answers
+  // `unsupported_action` and the Dart list source falls back to the
+  // direct Firestore read, so counts never change with the engine.
   "quotationSave", "quotationPdfStore", "quotationVoucher", "quotationStatus",
-  "quotationBookings", "quotationMasters",
+  "quotationBookings", "quotationMasters", "quotationList",
   "testEmail", "vendorOtpSend", "vendorOtpCheck", "testWaTemplate",
   "validateWaTemplate",
   // Same question asked of every registered template at once — what the
@@ -1434,7 +1438,8 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         // procurement.manage (a vendor-sheet right must never open the
         // quotation book) and not crm.edit (a leads right must not
         // either). Super admins hold everything via `allowed` above.
-        const quotationReadActions = ["quotationBookings", "quotationMasters"];
+        const quotationReadActions = ["quotationBookings", "quotationMasters",
+          "quotationList"];
         // `=== true`, not `!== false`. firestore.rules reads
         // `enabled == true` and StaffMember.fromMap defaults it to
         // false, so a staff document written without the field — an
@@ -2214,7 +2219,8 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         // vendor sheetToken: the quotation web app, with the vault-held
         // per-workspace token. runQuotationAction composes the web-app
         // calls (quotationSave: next -> upsert -> mirror write in ONE
-        // job; quotationPdfStore stores the locally-rendered PDF)
+        // job; quotationPdfStore is refused since the 2026-12-05
+        // Drive removal — PDFs are download/print only)
         // and returns the finish() outcome directly. The `return` skips
         // the vendor-only handling below; the finally still releases
         // the per-quotation lock.
@@ -2233,17 +2239,14 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
             // eslint-disable-next-line global-require
             const { runNativeQuotationAction } =
               require("../functions/quotation-native");
-            // Drive PDF storage (SETUP-DRIVE-STORAGE.md §5):
-            // driveStorageFromEnv() is null until the DRIVE_* env
-            // vars exist, so this line is inert before the owner's
-            // Drive setup and the native engine keeps falling back
-            // to the sheet's storePdf during the parallel run.
-            // eslint-disable-next-line global-require
-            const { driveStorageFromEnv } =
-              require("../functions/drive-storage");
+            // Drive PDF storage was REMOVED 2026-12-05 (owner
+            // decision: PDFs are download/print only). No storage
+            // adapter is wired any more; the native engine refuses
+            // quotationPdfStore with pdf_store_disabled, and the
+            // DRIVE_* env vars are now read by nobody (owner may
+            // delete them in Coolify at leisure).
             out = await runNativeQuotationAction({
               db, log, postGateway, action, params, by: email,
-              storage: driveStorageFromEnv(),
             });
           } else {
             // eslint-disable-next-line global-require

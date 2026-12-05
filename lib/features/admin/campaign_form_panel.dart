@@ -237,6 +237,55 @@ class _FieldRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cond = field.showIf;
+    final questionField = TextFormField(
+      initialValue: field.label,
+      decoration:
+          const InputDecoration(labelText: 'Question', isDense: true),
+      onChanged: (v) => onChanged(field.copyWith(label: v)),
+    );
+    final hintField = TextFormField(
+      initialValue: field.hint,
+      decoration: const InputDecoration(
+          labelText: 'Example answer', isDense: true),
+      onChanged: (v) => onChanged(field.copyWith(hint: v)),
+    );
+    // The key is shown, never edited — it is the contract the
+    // vendor row reads by, and a typo here is a supplier column
+    // that silently stays blank.
+    final keyLabel = Tooltip(
+      message: 'The field the supplier sheet reads. Fixed — a '
+          'renamed key is a blank column on the vendor row.',
+      child: Text(field.key, style: AppType.labelSmall()),
+    );
+    final requiredToggle = Tooltip(
+      message: 'Must be answered before the form can be sent',
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Checkbox(
+          value: field.required,
+          visualDensity: VisualDensity.compact,
+          onChanged: (v) =>
+              onChanged(field.copyWith(required: v ?? false)),
+        ),
+        Text('Required', style: AppType.bodySmall()),
+      ]),
+    );
+    final rowActions = <Widget>[
+      IconButton(
+        tooltip: 'Move up',
+        icon: const Icon(Icons.arrow_upward, size: 16),
+        onPressed: onUp,
+      ),
+      IconButton(
+        tooltip: 'Move down',
+        icon: const Icon(Icons.arrow_downward, size: 16),
+        onPressed: onDown,
+      ),
+      IconButton(
+        tooltip: 'Remove this question',
+        icon: const Icon(Icons.close, size: 16),
+        onPressed: onRemove,
+      ),
+    ];
     return Container(
       margin: const EdgeInsets.only(bottom: 4),
       padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
@@ -247,65 +296,42 @@ class _FieldRow extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            Expanded(
-              flex: 3,
-              child: TextFormField(
-                initialValue: field.label,
-                decoration: const InputDecoration(
-                    labelText: 'Question', isDense: true),
-                onChanged: (v) => onChanged(field.copyWith(label: v)),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              flex: 2,
-              child: TextFormField(
-                initialValue: field.hint,
-                decoration: const InputDecoration(
-                    labelText: 'Example answer', isDense: true),
-                onChanged: (v) => onChanged(field.copyWith(hint: v)),
-              ),
-            ),
-            const SizedBox(width: 6),
-            // The key is shown, never edited — it is the contract the
-            // vendor row reads by, and a typo here is a supplier column
-            // that silently stays blank.
-            Tooltip(
-              message: 'The field the supplier sheet reads. Fixed — a '
-                  'renamed key is a blank column on the vendor row.',
-              child: Text(field.key,
-                  style: AppType.labelSmall()),
-            ),
-            const SizedBox(width: 4),
-            Tooltip(
-              message: 'Must be answered before the form can be sent',
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Checkbox(
-                  value: field.required,
-                  visualDensity: VisualDensity.compact,
-                  onChanged: (v) =>
-                      onChanged(field.copyWith(required: v ?? false)),
-                ),
-                Text('Required', style: AppType.bodySmall()),
-              ]),
-            ),
-            IconButton(
-              tooltip: 'Move up',
-              icon: const Icon(Icons.arrow_upward, size: 16),
-              onPressed: onUp,
-            ),
-            IconButton(
-              tooltip: 'Move down',
-              icon: const Icon(Icons.arrow_downward, size: 16),
-              onPressed: onDown,
-            ),
-            IconButton(
-              tooltip: 'Remove this question',
-              icon: const Icon(Icons.close, size: 16),
-              onPressed: onRemove,
-            ),
-          ]),
+          // One row on desktop; on a phone the two fields keep the
+          // top line and the key/required/move controls drop to a
+          // second line instead of crushing the fields to slivers
+          // (the campaign dialog is ~342px wide there).
+          LayoutBuilder(builder: (context, box) {
+            if (box.maxWidth >= 560) {
+              return Row(children: [
+                Expanded(flex: 3, child: questionField),
+                const SizedBox(width: 6),
+                Expanded(flex: 2, child: hintField),
+                const SizedBox(width: 6),
+                keyLabel,
+                const SizedBox(width: 4),
+                requiredToggle,
+                ...rowActions,
+              ]);
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Expanded(flex: 3, child: questionField),
+                  const SizedBox(width: 6),
+                  Expanded(flex: 2, child: hintField),
+                ]),
+                const SizedBox(height: 2),
+                Row(children: [
+                  keyLabel,
+                  const SizedBox(width: 4),
+                  requiredToggle,
+                  const Spacer(),
+                  ...rowActions,
+                ]),
+              ],
+            );
+          }),
           if (conditionSources.isNotEmpty)
             Row(children: [
               Text('Only ask when', style: AppType.bodySmall()),
@@ -389,9 +415,22 @@ class _AddField extends StatelessWidget {
           child: Text('Add back:', style: AppType.bodySmall()),
         ),
         for (final f in available)
-          ActionChip(
+          // An outlined button, not a bare ActionChip: adding a
+          // question is an action, and it now wears the console's
+          // action grammar (same corner and height as the toolbar
+          // buttons) instead of Material's default chip.
+          OutlinedButton.icon(
+            icon: const Icon(Icons.add, size: 14),
             label: Text(f.label),
-            avatar: const Icon(Icons.add, size: 14),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 36),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.smd),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
+            ),
             // The condition is deliberately dropped: it referenced a
             // field that may no longer be above this one, and a
             // condition pointing at a question that is not asked hides

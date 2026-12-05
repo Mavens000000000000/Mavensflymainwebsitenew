@@ -23,6 +23,7 @@ import '../../data/admin_api.dart';
 import '../../data/api_base.dart';
 import '../../data/notifications.dart' show notificationSettingsProvider;
 import 'admin_providers.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
@@ -207,7 +208,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
     final emailLive = _health?['email'] as String?;
     final aiLive = _health?['aiExtraction'] as String?;
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
         child: Column(
@@ -229,7 +230,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
             const SizedBox(height: AppSpace.md),
             // ── Live server answer ─────────────────────────────────────
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.md),
+              padding: const EdgeInsets.all(AppSpace.lg),
               child: Row(children: [
                 Icon(
                   _health == null
@@ -262,7 +263,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
             const SizedBox(height: AppSpace.md),
             // ── SMTP vault ─────────────────────────────────────────────
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.md),
+              padding: const EdgeInsets.all(AppSpace.lg),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -277,7 +278,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                       '» Change password if you do not know it.',
                       style: AppType.bodySmall()),
                   const SizedBox(height: AppSpace.md),
-                  Row(children: [
+                  AdaptiveRow(spacing: AppSpace.md, children: [
                     Expanded(
                       flex: 3,
                       child: TextField(
@@ -286,7 +287,6 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                             labelText: 'SMTP host'),
                       ),
                     ),
-                    const SizedBox(width: AppSpace.md),
                     Expanded(
                       child: TextField(
                         controller: _port,
@@ -351,7 +351,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
             const SizedBox(height: AppSpace.md),
             // ── Anthropic vault ────────────────────────────────────────
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.md),
+              padding: const EdgeInsets.all(AppSpace.lg),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -402,7 +402,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
             ),
             const SizedBox(height: AppSpace.md),
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.md),
+              padding: const EdgeInsets.all(AppSpace.lg),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

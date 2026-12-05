@@ -35,6 +35,13 @@ enum KpiDeltaTone {
 }
 
 /// KPI stat card for dashboard headers (the redesign spec's KpiTile).
+///
+/// The console's ONE KPI tile (layout restructure S-10): label +
+/// tabular value + delta/caption. Width comes from the PARENT — wrap
+/// in Expanded/SizedBox/Grid cell, or pass [width] explicitly. In an
+/// unbounded parent (a Wrap or horizontal Row) it falls back to the
+/// historical 190px so existing Wrap call sites keep their layout
+/// until their screens adopt parent-driven widths.
 class StatCard extends StatelessWidget {
   const StatCard({
     super.key,
@@ -46,6 +53,7 @@ class StatCard extends StatelessWidget {
     this.delta,
     this.deltaTone = KpiDeltaTone.flat,
     this.onTap,
+    this.width,
   });
 
   final String label;
@@ -68,22 +76,32 @@ class StatCard extends StatelessWidget {
   final KpiDeltaTone deltaTone;
   final VoidCallback? onTap;
 
+  /// Explicit tile width. Null (the default) = parent-driven: fill a
+  /// bounded parent, fall back to 190 in an unbounded one (Wrap/Row).
+  final double? width;
+
   @override
   Widget build(BuildContext context) {
     final color = this.color ?? cc.gold600;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: Container(
-        width: 190,
-        padding: const EdgeInsets.all(AppSpace.md),
-        decoration: BoxDecoration(
-          color: cc.surface,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: cc.line),
-          boxShadow: AppShadows.rest,
-        ),
-        child: Column(
+    return LayoutBuilder(builder: (context, constraints) {
+      final tileWidth = width ??
+          (constraints.hasBoundedWidth ? constraints.maxWidth : 190.0);
+      return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: Container(
+          width: tileWidth,
+          padding: const EdgeInsets.all(AppSpace.md),
+          decoration: BoxDecoration(
+            color: cc.surface,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: cc.line),
+            // e1 — resting tile (S-1). `rest` is the public site's
+            // marketing shadow; on the console it made every tile
+            // float at the same height as everything else.
+            boxShadow: AppShadows.e1,
+          ),
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
@@ -107,7 +125,13 @@ class StatCard extends StatelessWidget {
               ),
             ]),
             const SizedBox(height: AppSpace.sm2),
+            // One line, always: a large figure ("Rs 120,813,000")
+            // wrapping inside its tile breaks the KPI row's rhythm —
+            // the same defect class as the quotations-list Net Total
+            // wrap. Ellipsis is the last resort, never a second line.
             Text(value,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
                 style: AppType.h2().copyWith(
                     fontSize: 24,
                     height: 1,
@@ -131,10 +155,11 @@ class StatCard extends StatelessWidget {
                   style: AppType.bodySmall(color: cc.textTertiary)
                       .copyWith(fontSize: 10.5)),
             ],
-          ],
+            ],
+          ),
         ),
-      ),
-    );
+      );
+    });
   }
 }
 
@@ -330,12 +355,19 @@ class SectionToolbar extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.count,
+    this.control,
     this.actions = const [],
   });
 
   final String title;
   final String? subtitle;
   final int? count;
+
+  /// An optional navigation control (the module tab bar) rendered in
+  /// the header row between the title and the actions, so module
+  /// switching sits with the page header instead of floating in its
+  /// own strip above it. Stacks under the title on narrow widths.
+  final Widget? control;
   final List<Widget> actions;
 
   @override
@@ -389,6 +421,10 @@ class SectionToolbar extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             titleBlock,
+            if (control != null) ...[
+              const SizedBox(height: AppSpace.sm),
+              control!,
+            ],
             if (actions.isNotEmpty) ...[
               const SizedBox(height: AppSpace.sm),
               actionsWrap,
@@ -400,6 +436,10 @@ class SectionToolbar extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: titleBlock),
+          if (control != null) ...[
+            control!,
+            const SizedBox(width: AppSpace.sm),
+          ],
           Flexible(child: actionsWrap),
         ],
       );
@@ -666,15 +706,19 @@ class FilterDropdown<T> extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        border: Border.all(color: cc.line),
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        // lineStrong + xs, the console field frame (inputDecoration
+        // Theme): this control sat beside themed text fields wearing
+        // the marketing hairline (cc.line, 1.46:1) at a larger radius,
+        // so one toolbar held two different field grammars.
+        border: Border.all(color: cc.lineStrong),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
         color: cc.surface,
       ),
       child: DropdownButton<T>(
         value: value,
         underline: const SizedBox(),
         isDense: true,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
         hint: Text(label),
         items: [
           for (final item in items)
@@ -809,7 +853,9 @@ class AdminPanel extends StatelessWidget {
         color: cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: cc.line),
-        boxShadow: AppShadows.rest,
+        // e1 — resting panel (S-1), same level as DashboardPanel and
+        // the table card. `rest` is the public site's shadow.
+        boxShadow: AppShadows.e1,
       ),
       child: child,
     );
@@ -817,6 +863,13 @@ class AdminPanel extends StatelessWidget {
 }
 
 /// Simple confirmation dialog; resolves true when confirmed.
+///
+/// Premium chrome (close-out): icon-chip title in the console's
+/// dialog grammar, e3 via the theme dialogTheme (both
+/// brightnesses), destructive = error FilledButton + warning
+/// icon, non-destructive = accent FilledButton + help icon.
+/// Cancel stays a TextButton; the two actions are the only
+/// primaries in the region. API and return value unchanged.
 Future<bool> confirmDialog(BuildContext context,
     {required String title,
     required String message,
@@ -825,7 +878,25 @@ Future<bool> confirmDialog(BuildContext context,
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(title),
+      title: Row(children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: destructive
+                ? cc.error.withValues(alpha: .1)
+                : cc.gold100,
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+          ),
+          child: Icon(
+              destructive
+                  ? Icons.warning_amber_outlined
+                  : Icons.help_outline,
+              size: 17,
+              color: destructive ? cc.error : cc.gold600),
+        ),
+        const SizedBox(width: AppSpace.sm),
+        Expanded(child: Text(title)),
+      ]),
       content: Text(message, style: AppType.body()),
       actions: [
         TextButton(
@@ -834,7 +905,9 @@ Future<bool> confirmDialog(BuildContext context,
         FilledButton(
           style: destructive
               ? FilledButton.styleFrom(backgroundColor: cc.error)
-              : null,
+              : FilledButton.styleFrom(
+                  backgroundColor: cc.accent,
+                  foregroundColor: cc.onAccent),
           onPressed: () => Navigator.pop(context, true),
           child: Text(confirmLabel),
         ),
@@ -960,8 +1033,15 @@ class ConsoleSelectCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final interactive = onSelected != null;
+    // The selected fill is cc.ink800 — navy in light, near-white in
+    // dark (the ramp inverts). White type on the dark fill measured
+    // 1.16:1: the selected card's label was invisible in dark mode.
+    // The foreground flips with the fill, the same pattern AppTable's
+    // page button already uses: white on navy, paper on near-white
+    // (15.98:1).
+    final selectedFg = cc.dark ? cc.paper : Colors.white;
     final labelStyle = AppType.bodySmall(
-      color: selected ? Colors.white : cc.textSecondary,
+      color: selected ? selectedFg : cc.textSecondary,
     ).copyWith(
       fontSize: 13,
       fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
@@ -996,7 +1076,7 @@ class ConsoleSelectCard extends StatelessWidget {
             if (leading != null) ...[
               Icon(leading,
                   size: 18,
-                  color: selected ? Colors.white : cc.textTertiary),
+                  color: selected ? selectedFg : cc.textTertiary),
               const SizedBox(width: 10),
             ],
             if (stretch)
@@ -1010,7 +1090,7 @@ class ConsoleSelectCard extends StatelessWidget {
                     ? Icons.check_circle_rounded
                     : Icons.radio_button_unchecked_rounded,
                 size: 18,
-                color: selected ? Colors.white : cc.textTertiary,
+                color: selected ? selectedFg : cc.textTertiary,
               ),
             ],
           ],

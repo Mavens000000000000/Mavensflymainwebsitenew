@@ -195,6 +195,126 @@ class SegmentedFilter extends StatelessWidget {
   }
 }
 
+// ── ConsoleTabBar ─────────────────────────────────────────────────────
+//
+// The module tab strip, in the SegmentedFilter grammar: a contained
+// mist track with pill segments, instead of the plain full-width
+// Material TabBar whose labels spread edge-to-edge with a hairline
+// under them. Tabs are navigation, not a filter, so the active pill
+// carries the ice accent fill (white label) where a filter's active
+// pill stays a quiet surface card — same track, same sizing, same
+// motion, one family.
+//
+// Synced to a TabController (passed, or the ambient
+// DefaultTabController), so the TabBarView below keeps working
+// exactly as before: taps animate, swipes move the pill. Counts are
+// optional and only ever fed from data a screen already loaded —
+// the bar itself never fetches.
+
+class ConsoleTabBar extends StatelessWidget {
+  const ConsoleTabBar({
+    super.key,
+    required this.tabs,
+    this.controller,
+    this.counts,
+  });
+
+  final List<String> tabs;
+  final TabController? controller;
+
+  /// Per-tab counts, index-aligned with [tabs]; null entries hide.
+  final List<int?>? counts;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller ?? DefaultTabController.of(context);
+    return AnimatedBuilder(
+      animation: c,
+      builder: (context, _) => Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: cc.mist,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+          ),
+          // Six tabs on a 390px phone scroll sideways inside the
+          // track rather than clipping the last one off-screen.
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < tabs.length; i++) _pill(c, i),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _pill(TabController c, int i) {
+    final selected = i == c.index;
+    final count =
+        counts != null && i < counts!.length ? counts![i] : null;
+    // onAccent, not white: in the dark console gold600 is a LIGHT
+    // blue (#6FB4F2) and white on it measures 2.21:1 — the active
+    // tab's label was the faintest text on the bar. onAccent is
+    // white in light (5.95:1 on gold600) and the dark paper in
+    // dark (8.37:1), so the label flips with the fill.
+    final labelStyle = AppType.bodySmall(
+      color: selected ? cc.onAccent : cc.textSecondary,
+    ).copyWith(
+      fontSize: 13,
+      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: tabs[i],
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        child: InkWell(
+          onTap: selected ? null : () => c.animateTo(i),
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          child: AnimatedContainer(
+            duration: AppMotion.uiFast,
+            curve: Curves.easeOut,
+            constraints: const BoxConstraints(minHeight: 40),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: selected ? cc.gold600 : Colors.transparent,
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              boxShadow: selected ? AppShadows.e1 : const <BoxShadow>[],
+            ),
+            child: Center(
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: tabs[i], style: labelStyle),
+                  if (count != null)
+                    TextSpan(
+                      text: '  $count',
+                      style: labelStyle.copyWith(
+                          color: selected
+                              ? cc.onAccent.withValues(alpha: .72)
+                              : cc.textTertiary,
+                          fontWeight: FontWeight.w600),
+                    ),
+                ]),
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 // ── MoneyField ────────────────────────────────────────────────────────
 //
 // The one money parser. Claude's S2 repairs fixed comma-typed money

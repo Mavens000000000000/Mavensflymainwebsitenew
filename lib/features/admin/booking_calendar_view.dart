@@ -16,10 +16,17 @@ import 'admin_booking_crm.dart' show tierColour;
 import 'booking_calendar.dart';
 import 'booking_detail.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 class BookingCalendar extends ConsumerStatefulWidget {
-  const BookingCalendar({super.key, required this.bookings});
+  const BookingCalendar(
+      {super.key, required this.bookings, this.onAddBooking});
   final List<ConfirmedBooking> bookings;
+
+  /// Opens the existing quick-add flow (wired by Booking CRM).
+  /// Null in view-only contexts — the day-empty state then
+  /// shows words only, exactly as before.
+  final VoidCallback? onAddBooking;
 
   @override
   ConsumerState<BookingCalendar> createState() => _BookingCalendarState();
@@ -59,14 +66,13 @@ class _BookingCalendarState extends ConsumerState<BookingCalendar> {
       runSpacing: AppSpace.sm,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        SegmentedButton<CalendarSpan>(
-          segments: [
-            for (final s in CalendarSpan.values)
-              ButtonSegment(value: s, label: Text(s.label)),
+        SegmentedFilter(
+          options: [
+            for (final s in CalendarSpan.values) SegmentedOption(s.label),
           ],
-          selected: {_span},
-          showSelectedIcon: false,
-          onSelectionChanged: (v) => setState(() => _span = v.first),
+          selectedIndex: CalendarSpan.values.indexOf(_span),
+          onChanged: (i) =>
+              setState(() => _span = CalendarSpan.values[i]),
         ),
         IconButton(
           tooltip: 'Previous',
@@ -81,7 +87,7 @@ class _BookingCalendarState extends ConsumerState<BookingCalendar> {
           onPressed: () =>
               setState(() => _anchor = shiftAnchor(_span, _anchor, 1)),
         ),
-        TextButton(
+        OutlinedButton(
           onPressed: () => setState(() => _anchor = DateTime.now()),
           child: const Text('Today'),
         ),
@@ -101,7 +107,11 @@ class _BookingCalendarState extends ConsumerState<BookingCalendar> {
       for (final k in BookingEventKind.values)
         FilterChip(
           selected: _kinds.contains(k),
-          label: Text(k.label),
+          selectedColor: cc.gold600,
+          showCheckmark: false,
+          label: Text(k.label,
+              style: TextStyle(
+                  color: _kinds.contains(k) ? Colors.white : null)),
           avatar: CircleAvatar(
               backgroundColor: _kindColour(k), radius: 6),
           onSelected: (on) => setState(() {
@@ -141,7 +151,7 @@ class _BookingCalendarState extends ConsumerState<BookingCalendar> {
                   style: AppType.eyebrow(color: cc.textTertiary)),
             ),
         ]),
-        const SizedBox(height: 4),
+        const SizedBox(height: AppSpace.xs),
         Expanded(
           child: SingleChildScrollView(
             child: Column(children: [
@@ -187,8 +197,9 @@ class _BookingCalendarState extends ConsumerState<BookingCalendar> {
                         : (isToday
                             ? cc.gold700
                             : cc.textSecondary))
-                .copyWith(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 2),
+                .copyWith(fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()])),
+        const SizedBox(height: AppSpace.xxs),
         Expanded(
           child: events.isEmpty
               ? const SizedBox.shrink()
@@ -243,10 +254,17 @@ class _BookingCalendarState extends ConsumerState<BookingCalendar> {
 
   Widget _dayList(List<BookingEvent> events, DateTime day) {
     if (events.isEmpty) {
-      return const EmptyState(
+      return EmptyState.noneExist(
         icon: Icons.event_available_outlined,
         title: 'Nothing on this day',
         message: 'No service starts, no deadline and no task falls here.',
+        action: widget.onAddBooking == null
+            ? null
+            : FilledButton.icon(
+                onPressed: widget.onAddBooking,
+                icon: const Icon(Icons.add, size: 17),
+                label: const Text('Add booking'),
+              ),
       );
     }
     return ListView.separated(

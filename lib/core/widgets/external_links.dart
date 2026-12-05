@@ -2,6 +2,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../analytics.dart';
 import '../constants/app_constants.dart';
+import '../utils/app_messenger.dart';
 import '../../data/lead_capture.dart';
 
 /// Opens WhatsApp chat with the company, optionally pre-filled.
@@ -58,8 +59,37 @@ Future<void> openWhatsApp({
   return launch;
 }
 
-Future<void> openExternal(String url) =>
-    launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+/// Opens [url] in a new tab / external app and reports whether the
+/// browser accepted it. Used to return void, discarding the launch
+/// result — a blocked popup read as a dead button (NEW-13, the same
+/// silence H-7 fixed for stored-PDF actions). Callers that can show
+/// feedback should use [openExternalWithFeedback].
+Future<bool> openExternal(String url) async {
+  try {
+    return await launchUrl(Uri.parse(url),
+        mode: LaunchMode.externalApplication);
+  } catch (_) {
+    return false;
+  }
+}
+
+/// [openExternal] plus a visible message when the browser refuses —
+/// the H-7 pattern (`quotation_pdf_actions.dart`), shared so every
+/// tap target says so instead of silently doing nothing. The launch
+/// still happens immediately inside the tap gesture; only its own
+/// result is awaited.
+Future<void> openExternalWithFeedback(String url,
+    {String? failureMessage}) async {
+  final opened = await openExternal(url);
+  if (!opened) {
+    showRootSnack(
+      failureMessage ??
+          'Could not open the link — your browser may have blocked '
+              'the new tab. Allow popups for this site and try again.',
+      error: true,
+    );
+  }
+}
 
 /// Rings the office line (same number as WhatsApp).
 Future<void> openPhone({String? source, String? service}) {

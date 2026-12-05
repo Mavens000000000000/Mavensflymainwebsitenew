@@ -18,6 +18,7 @@ import '../../core/design/typography.dart';
 import '../../data/admin_api.dart';
 import '../../data/notifications.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
@@ -182,7 +183,7 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
       _ceo.text = settings['ceoWhatsApp'] as String;
     }
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
         child: Column(
@@ -203,14 +204,18 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
             const SizedBox(height: AppSpace.md),
             if (configured)
               AdminPanel(
-                padding: const EdgeInsets.all(AppSpace.md),
+                padding: const EdgeInsets.all(AppSpace.lg),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(children: [
+                    // Stacks on a phone: the test button beside the
+                    // status text left the text ~80px wide there.
+                    AdaptiveRow(
+                        spacing: AppSpace.sm,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
                       Icon(Icons.verified_outlined,
                           color: cc.success),
-                      const SizedBox(width: AppSpace.sm),
                       Expanded(
                         child: Text(
                             'WhatsApp is armed via $fromDisplay. Saving '
@@ -245,7 +250,7 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
               ),
             const SizedBox(height: AppSpace.md),
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.md),
+              padding: const EdgeInsets.all(AppSpace.lg),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -310,7 +315,7 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
             ),
             const SizedBox(height: AppSpace.md),
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.md),
+              padding: const EdgeInsets.all(AppSpace.lg),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

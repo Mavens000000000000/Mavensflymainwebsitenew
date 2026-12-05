@@ -20,21 +20,22 @@
 /// the SAME number (`retryQuotationNo`); a second number is never issued
 /// for the same quotation.
 ///
-/// PDF (D-09, owner decision 2026-11-10: render locally in the browser,
-/// no server-side render any more): after the gateway save returns the
-/// real number, the adapter renders the PDF LOCALLY with the Dart
-/// renderers (`document/document_pdf.dart`, theme from the draft) and
-/// stores the bytes through the gateway action `quotationPdfStore`. A
-/// render or store failure after a landed save is a `pdfError` WARNING
-/// on a successful save (contract M-3) — never a failed save, never
-/// silent success. The stored document is the REAL one: it is built
-/// with the saved number, so the renderers print no SAMPLE banner (see
+/// PDF (D-09 render-locally, then Drive removal 2026-12-05): PDFs
+/// are download/print only. Nothing renders or stores a PDF on save
+/// any more — the builder renders bytes on demand from the draft for
+/// Download / Print / Preview (the real document: built with the
+/// saved number, no SAMPLE banner — see
 /// `buildQuotationDocumentFromDraft` and `QuotationDocument.isSample`).
+/// Quotations saved before the removal keep their stored Drive
+/// pointers (`pdfUrl` / `driveFileId`); those links still open
+/// (read path only — nothing new is ever written to Drive).
 ///
-/// SOURCES (honest): the list reads the Firestore `quotations` mirror
+/// SOURCES (honest): the list reads the native engine's
+/// `quotationList` summary projection through the gateway (13 list
+/// fields per doc), falling back to the direct Firestore
+/// `quotations` read on any failure — same rows either way
 /// (server-written on save; console-saved quotations only — the 322
-/// historical Sheets rows are NOT in it until a backfill or the live
-/// `list` action lands, deploy-gated). Masters come from an injected
+/// historical Sheets rows are NOT in it until a backfill). Masters come from an injected
 /// source; the default is the live-first fallback chain (Batch 3):
 /// the native `quotationMasters` read when the server engine serves
 /// it, else the labelled MOCK (sample rows, rates 0 — never invented
@@ -55,15 +56,14 @@
 /// named params / new methods / new classes only.
 library;
 
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../../../core/utils/app_messenger.dart';
+import '../../../core/utils/export/pdf_branding.dart' show mfDocSettings;
 import '../../../data/admin_api.dart';
-import '../../../data/firebase/firebase_bootstrap.dart';
 import 'admin_quotation_bookings.dart';
 import 'admin_quotation_list.dart';
 import 'admin_quotation_models.dart';
@@ -78,15 +78,6 @@ DateTime? _parseDate(Object? v) {
   if (v is String && v.isNotEmpty) return DateTime.tryParse(v);
   return null;
 }
-
-/// D-09: the `%PDF` magic bytes (the server's `storePdf` validation
-/// checks the same magic — a render that is not a PDF never uploads).
-bool _isPdf(Uint8List bytes) =>
-    bytes.length >= 4 &&
-    bytes[0] == 0x25 && // %
-    bytes[1] == 0x50 && // P
-    bytes[2] == 0x44 && // D
-    bytes[3] == 0x46; // F
 
 /// Failure the UI can show verbatim: plain words, no codes, no stack.
 ///
@@ -430,7 +421,7 @@ class QuotationDraft {
             stars: _jsonString(h['stars']),
             metersFromHaram: _jsonString(h['metersFromHaram']),
             roomType: _jsonString(h['roomType']),
-            rooms: _jsonInt(h['rooms']),
+            rooms: _hotelRooms(h['rooms'], h['basis']),
             pax: _jsonInt(h['pax']),
             checkIn: _parseDate(h['checkIn']),
             checkOut: _parseDate(h['checkOut']),
@@ -564,6 +555,24 @@ int _jsonInt(Object? v) {
   return 0;
 }
 
+/// Rooms for a stored hotel line. Migrated sheet lines may carry a
+/// BLANK rooms cell (the migration stored null): the sheet priced
+/// those Per Room lines as ONE room — its stored line total is
+/// rate × nights (e.g. MFLY-UMR-2026-0356: 290 × 5 = 1,450 SAR with
+/// Rooms blank). A missing rooms value on a Per Room line therefore
+/// reads as 1; reading it as 0 would price the line at 0 in the
+/// builder/PDF and disagree with the stored quotation total. An
+/// explicitly stored 0 (typed in the builder) stays 0. Basis
+/// fallback mirrors [QuotationDraft.fromJson]: unknown/blank basis
+/// is Per Room.
+int _hotelRooms(Object? rooms, Object? basis) {
+  if (rooms == null || (rooms is String && rooms.trim().isEmpty)) {
+    final b = _jsonString(basis);
+    return (b.isEmpty || b == RateBasis.perRoom.label) ? 1 : 0;
+  }
+  return _jsonInt(rooms);
+}
+
 /// What a successful save returns. [quotationNo] is the real number
 /// issued by the web app under its lock. [pdfUrl]/[driveFileId] are set
 /// only when the adapter also rendered the PDF to Drive.
@@ -583,12 +592,16 @@ class QuotationSaveResult {
 
   /// Set ONLY when the save landed but the PDF render failed. The wizard
   /// must show it next to the saved number ("Saved as MFLY-… but the PDF
-  /// could not be rendered: [pdfError]. Tap Save PDF to Drive to try
-  /// again.") — never as a failed save, never as silence.
+  /// could not be rendered: [pdfError].") — never as a failed save,
+  /// never as silence. Since the 2026-12-05 Drive removal,
+  /// [QuotationAdapter.saveQuotation] never sets this (nothing renders
+  /// on save); it survives for old-deploy pass-through on
+  /// [QuotationAdapter.saveQuotationJson].
   final String? pdfError;
 }
 
-/// What a "Save PDF to Drive" call returns.
+/// What a "Save PDF to Drive" call returned (pre-2026-12-05). The
+/// store is removed; the shape stays for result compatibility.
 class QuotationPdfResult {
   const QuotationPdfResult({required this.pdfUrl, required this.driveFileId});
 
@@ -688,21 +701,6 @@ class GatewayQuotationTransport implements QuotationTransport {
 /// exactly like the builder's preview does with no settings.
 typedef QuotationDocSettingsLoader = Future<Map<String, dynamic>?>
     Function();
-
-Future<Map<String, dynamic>?> _defaultDocSettingsLoader() async {
-  // Mirror `mfDocSettings()`: never touch Firestore before the app
-  // initialised it (in tests this is false — no Firebase at all).
-  if (!FirebaseBootstrap.initialized) return null;
-  // A read FAILURE throws on purpose: the one caller
-  // ([LiveQuotationAdapter._loadDocSettings]) turns it into an
-  // operator-visible warning (M-12) and still renders. A missing
-  // doc returns null data — legitimately no settings, no warning.
-  return (await FirebaseFirestore.instance
-          .doc('settings/docs')
-          .get()
-          .timeout(const Duration(seconds: 10)))
-      .data();
-}
 
 /// Where master rows come from. The live source is deploy-gated (the
 /// script has no masters action yet); the mock is the local default.
@@ -908,8 +906,9 @@ class FallbackQuotationMastersSource implements QuotationMastersSource {
   }
 }
 
-/// Where the list reads from. The default reads the Firestore
-/// `quotations` mirror (server-written on save). Tests inject canned rows.
+/// Where the list reads from. The default asks the native engine
+/// for summary rows (`quotationList`) with the Firestore
+/// `quotations` read as fallback. Tests inject canned rows.
 abstract class QuotationListSource {
   Future<List<Map<String, dynamic>>> fetchRows();
 }
@@ -930,6 +929,54 @@ class FirestoreQuotationListSource implements QuotationListSource {
       for (final d in snap.docs)
         {'number': d.id, ...d.data()},
     ];
+  }
+}
+
+/// Server summary source (2026-12-05 list-speed fix): asks the
+/// native engine's `quotationList` gateway action for the 13 list
+/// fields only (see `quotationListSummary` in
+/// `functions/quotation-native.js`) instead of downloading every
+/// full payload through the client SDK, which has no field
+/// projection. The rows feed the SAME `_quotationRow` mapper, so
+/// filters, counts, search and ADMIN/STAFF scoping see the
+/// identical set the old read returned.
+///
+/// Fallback discipline: ANY gateway failure — sheet engine
+/// (`unsupported_action`), network, a malformed reply — falls back
+/// to the old Firestore read. The fallback is the full truth, so
+/// counts can never go wrong because the fast path failed; if the
+/// fallback also fails, its error propagates honestly. A
+/// legitimately empty gateway answer (no quotations) is returned
+/// as empty — it is not a failure and never triggers a re-read.
+class GatewayQuotationListSource implements QuotationListSource {
+  const GatewayQuotationListSource({
+    required this.transport,
+    this.fallback = const FirestoreQuotationListSource(),
+  });
+
+  final QuotationTransport transport;
+  final QuotationListSource fallback;
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchRows() async {
+    try {
+      final result = await transport.call('quotationList', {});
+      final rows = result['quotations'];
+      if (rows is! List) {
+        throw const QuotationAdapterException(
+            'The quotation list answer was not readable.');
+      }
+      return [
+        for (final r in rows)
+          if (r is Map<String, dynamic>)
+            r
+          else
+            throw const QuotationAdapterException(
+                'The quotation list answer was not readable.'),
+      ];
+    } catch (_) {
+      return fallback.fetchRows();
+    }
   }
 }
 
@@ -993,12 +1040,12 @@ class FirestoreQuotationDocSource implements QuotationDocSource {
 /// The seam the wizard calls. Implemented by the ADAPTER specialist;
 /// see PHASE-1-ADAPTER-CONTRACT.md §1.
 /// The visible stages of a save, reported through the optional
-/// `onStage` callback on [QuotationAdapter.saveQuotation] and
-/// [QuotationAdapter.savePdfToDrive] so the builder can show
-/// "Saving quotation… → Rendering PDF… → Storing in Drive…"
-/// instead of one anonymous spinner for two gateway jobs
-/// (Console UX Phase 1, item 3). Reporting only — stages never
-/// change what the save does.
+/// `onStage` callback on [QuotationAdapter.saveQuotation] so the
+/// builder can show "Saving quotation…" instead of one anonymous
+/// spinner (Console UX Phase 1, item 3). Reporting only — stages
+/// never change what the save does. `rendering`/`storing` are
+/// retained for call-site compatibility; since the 2026-12-05 Drive
+/// removal nothing renders or stores on save, so only `saving` fires.
 enum QuotationSaveStage { saving, rendering, storing }
 
 abstract class QuotationAdapter {
@@ -1025,34 +1072,29 @@ abstract class QuotationAdapter {
   /// `upsert`); the returned number is the real issued `MFLY-` number.
   /// Pass [retryQuotationNo] (from a previous failure's `issuedNumber`)
   /// to retry the SAME number after an `upsert` failure — never a
-  /// second number for the same quotation. After the save lands, the
-  /// PDF is rendered LOCALLY from the draft and stored via
-  /// `quotationPdfStore` (D-09); a render/store failure leaves the save
-  /// standing with [QuotationSaveResult.pdfError] set. [onStage], when
-  /// given, is called as each stage begins (saving → rendering →
-  /// storing) for progress display only.
+  /// second number for the same quotation. Since the 2026-12-05 Drive
+  /// removal the save does NOT render or store a PDF: PDFs are
+  /// download/print only, rendered on demand from the draft, so the
+  /// result carries no pdfUrl/driveFileId. [onStage], when given, is
+  /// called as each stage begins (saving) for progress display only.
   Future<QuotationSaveResult> saveQuotation(QuotationDraft draft,
       {String? retryQuotationNo,
       void Function(QuotationSaveStage stage)? onStage});
 
   /// Same save, for a pre-assembled contract-§3 JSON map. Saves ONLY —
   /// no PDF is rendered or stored (a JSON map has no draft to render
-  /// from). Callers that need the Drive PDF use [saveQuotation] or
-  /// [savePdfToDrive].
+  /// from; and since 2026-12-05 nothing stores PDFs anywhere).
   Future<QuotationSaveResult> saveQuotationJson(
       Map<String, dynamic> quotationJson,
       {DocumentTheme theme = DocumentTheme.premium,
       String? retryQuotationNo});
 
-  /// Render the saved quotation's PDF LOCALLY (D-09) in the selected
-  /// theme from [draft] and store it in the workspace's Drive PDF folder
-  /// via `quotationPdfStore`. Requires a saved quotation number:
-  /// [quotationNo] is authoritative — the draft's header may not carry
-  /// it yet. The rendered document is the real one (no SAMPLE banner:
-  /// it is built with the saved number — see
-  /// [buildQuotationDocumentFromDraft]). [onStage], when given, is
-  /// called as each stage begins (rendering → storing) for progress
-  /// display only.
+  /// REMOVED 2026-12-05 (owner decision: PDFs are download/print
+  /// only). Kept on the interface so existing callers fail in plain
+  /// words instead of breaking: implementations throw
+  /// [QuotationAdapterException] with code `pdf_store_disabled`.
+  /// Use the builder's Download / Print, which render the PDF on
+  /// demand from the draft.
   Future<QuotationPdfResult> savePdfToDrive({
     required String quotationNo,
     required DocumentTheme theme,
@@ -1157,8 +1199,91 @@ String _draftJourneyRoute(List<TransportLine> transport) {
   return routes.isEmpty ? '' : routes.first;
 }
 
-/// The wired adapter: gateway transport + Firestore mirror list +
-/// injected masters source (live-first fallback chain by default —
+bool _listPdfFontsReady = false;
+
+/// Loads the document fonts once for list-row renders, mirroring
+/// the builder's `_ensurePdfFonts`: a failed font load falls back
+/// to the pdf package's built-in fonts and says so once — it must
+/// never fail the document action itself.
+Future<void> _ensureListPdfFonts() async {
+  if (_listPdfFontsReady) return;
+  try {
+    await DocPdfFonts.init(
+      (name) =>
+          rootBundle.load('assets/pdf/$name').then((d) => d.buffer.asUint8List()),
+    );
+  } catch (_) {
+    if (!DocPdfFonts.fallbackWarned) {
+      DocPdfFonts.markFallbackWarned();
+      showRootSnack(
+          'Brand fonts could not be loaded, so PDFs are using '
+          'fallback fonts. Urdu text may not render correctly.',
+          error: true);
+    }
+  }
+  _listPdfFontsReady = true;
+}
+
+/// Renders a SAVED quotation's PDF on demand for a list row that
+/// has no stored PDF pointer (Drive removal, 2026-12-05): loads
+/// the quotation through [QuotationAdapter.getQuotation], rebuilds
+/// the document with [buildQuotationDocumentFromDraft] (the same
+/// mapping the builder's preview/download use, in the saved
+/// theme), and renders bytes with [renderQuotationPdf]. Returns
+/// (bytes, title) for the guarded deliver/preview/print path.
+/// Quotations WITH a stored pointer never come here — the list
+/// keeps opening the byte-identical issued file.
+///
+/// CAVEAT (known, by design): document settings (terms /
+/// included / excluded) load LIVE from `settings/docs` at render
+/// time, exactly like the builder's own download — so a
+/// regenerated PDF can differ from the issued one if the admin
+/// changed those settings since issue. The frozen lines, rates,
+/// ROE, discount and payments always come from the saved payload.
+///
+/// Failures are plain-words [QuotationAdapterException]s (not
+/// found / summary-only record with no saved lines) so the caller
+/// can say why instead of failing silently. [docSettingsLoader]
+/// and [pdfRenderer] are test seams; production uses
+/// [mfDocSettings] and [renderQuotationPdf].
+Future<(Uint8List, String)> renderSavedQuotationPdf(
+  QuotationAdapter adapter,
+  String number, {
+  QuotationDocSettingsLoader? docSettingsLoader,
+  Future<Uint8List> Function(QuotationDocument doc)? pdfRenderer,
+}) async {
+  final saved = await adapter.getQuotation(number);
+  if (saved == null) {
+    throw QuotationAdapterException(
+      'Quotation $number was not found — refresh the list and '
+      'try again.',
+      code: 'quotation_not_found',
+    );
+  }
+  final draft = saved.draft;
+  if (draft == null) {
+    throw QuotationAdapterException(
+      '$number has no saved lines in this system — open it in '
+      'the builder to work on the original.',
+      code: 'summary_only',
+    );
+  }
+  final settings = await (docSettingsLoader ?? mfDocSettings)();
+  if (pdfRenderer == null) await _ensureListPdfFonts();
+  final doc = buildQuotationDocumentFromDraft(
+    draft,
+    quotationNo: number,
+    theme: saved.theme,
+    terms: loadQuotationTerms(settings, draft.language),
+    included: loadIncluded(settings),
+    excluded: loadExcluded(settings),
+  );
+  final bytes = await (pdfRenderer ?? renderQuotationPdf)(doc);
+  return (bytes, '$number-${saved.customer}');
+}
+
+/// The wired adapter: gateway transport + summary list (Firestore
+/// fallback) + injected masters source (live-first fallback chain by default —
 /// Batch 3; see [FallbackQuotationMastersSource]).
 ///
 /// The constructor is `const` deliberately: the wizard's widgets may
@@ -1177,7 +1302,14 @@ class LiveQuotationAdapter implements QuotationAdapter {
     this._docSettingsLoader,
     this._pdfRenderer,
   })  : _transport = transport ?? const GatewayQuotationTransport(),
-        _listSource = listSource ?? const FirestoreQuotationListSource(),
+        // 2026-12-05: the default list source is the server summary
+        // projection (`quotationList`) with the old Firestore read
+        // as fallback — same rows, same counts, a fraction of the
+        // bytes. Tests inject `listSource` to control list rows.
+        // Stored as an override + getter (below): a const
+        // constructor cannot build GatewayQuotationListSource from
+        // the non-constant `transport` parameter.
+        _listSourceOverride = listSource,
         _docSource = docSource ?? const FirestoreQuotationDocSource(),
         // Batch 3: the default masters source is the live-first
         // fallback chain on the gateway transport (the only
@@ -1190,13 +1322,21 @@ class LiveQuotationAdapter implements QuotationAdapter {
             );
 
   final QuotationTransport _transport;
-  final QuotationListSource _listSource;
+  final QuotationListSource? _listSourceOverride;
+
+  /// The injected list source, or the gateway summary-projection
+  /// source over this adapter's transport. Stateless wrapper, so
+  /// building it per access is free.
+  QuotationListSource get _listSource =>
+      _listSourceOverride ??
+      GatewayQuotationListSource(transport: _transport);
   final QuotationDocSource _docSource;
   final QuotationMastersSource _mastersSource;
 
-  /// D-09: document-settings loader (null = the Firestore default) and
-  /// PDF renderer (null = the theme dispatch). Injected so tests can
-  /// run the whole save flow with no Firebase and no asset bundle.
+  /// D-09 seams, retained after the 2026-12-05 Drive removal: the
+  /// save no longer renders or stores a PDF, so nothing reads these
+  /// any more. The constructor params stay so existing constructions
+  /// (and test injections) keep compiling unchanged.
   final QuotationDocSettingsLoader? _docSettingsLoader;
   final Future<Uint8List> Function(QuotationDocument doc)? _pdfRenderer;
 
@@ -1405,40 +1545,16 @@ class LiveQuotationAdapter implements QuotationAdapter {
     onStage?.call(QuotationSaveStage.saving);
     final saved = await saveQuotationJson(draft.toJson(),
         theme: draft.theme, retryQuotationNo: retryQuotationNo);
-    // D-09: the server no longer renders the PDF. Render it LOCALLY
-    // from the draft the wizard already holds, then store the bytes
-    // in Drive. A render or store failure after a landed save is a
-    // pdfError WARNING on a successful save (contract M-3) — never a
-    // failed save, never silent success. No retry here: a lost store
-    // reply may already have stored the file (server `pdf_store_failed`
-    // wording), so the operator re-stores from the builder button.
-    try {
-      final stored = await _renderAndStorePdf(
-        quotationNo: saved.quotationNo,
-        theme: draft.theme,
-        draft: draft,
-        onStage: onStage,
-      );
-      return QuotationSaveResult(
-        quotationNo: saved.quotationNo,
-        pdfUrl: stored.pdfUrl,
-        driveFileId: stored.driveFileId,
-        snapshotId: saved.snapshotId,
-      );
-    } on QuotationAdapterException catch (e) {
-      return QuotationSaveResult(
-        quotationNo: saved.quotationNo,
-        snapshotId: saved.snapshotId,
-        pdfError: e.message,
-      );
-    } catch (_) {
-      return QuotationSaveResult(
-        quotationNo: saved.quotationNo,
-        snapshotId: saved.snapshotId,
-        pdfError: 'The PDF could not be rendered on this device. '
-            'Tap Save PDF to Drive to try again.',
-      );
-    }
+    // Drive removal (owner decision 2026-12-05): the save no longer
+    // renders or stores a PDF. PDFs are download/print only, rendered
+    // on demand from the draft (builder action bar) — so the result
+    // carries no pdfUrl/driveFileId and no pdfError. Quotations saved
+    // before the removal keep their stored Drive pointers; the list
+    // and builder still open those links (read path only).
+    return QuotationSaveResult(
+      quotationNo: saved.quotationNo,
+      snapshotId: saved.snapshotId,
+    );
   }
 
   @override
@@ -1466,7 +1582,7 @@ class LiveQuotationAdapter implements QuotationAdapter {
     // D-09: the server no longer renders, so `pdfUrl` / `pdfError`
     // read null on the new server. They are passed through only so an
     // old deploy's response still surfaces; [saveQuotation] ignores
-    // them and renders locally instead.
+    // them (since 2026-12-05 it renders and stores nothing).
     return QuotationSaveResult(
       quotationNo: number,
       pdfUrl: result['pdfUrl'] as String?,
@@ -1476,127 +1592,6 @@ class LiveQuotationAdapter implements QuotationAdapter {
     );
   }
 
-  /// D-09: render the draft's PDF locally and store it in Drive.
-  /// Throws [QuotationAdapterException] on render or store failure —
-  /// the caller ([saveQuotation]) turns it into a pdfError warning;
-  /// [savePdfToDrive] lets it surface as the export error.
-  Future<QuotationPdfResult> _renderAndStorePdf({
-    required String quotationNo,
-    required DocumentTheme theme,
-    required QuotationDraft draft,
-    void Function(QuotationSaveStage stage)? onStage,
-  }) async {
-    onStage?.call(QuotationSaveStage.rendering);
-    final settings = await _loadDocSettings();
-    final doc = buildQuotationDocumentFromDraft(
-      draft,
-      quotationNo: quotationNo,
-      theme: theme,
-      terms: loadQuotationTerms(settings, draft.language),
-      included: loadIncluded(settings),
-      excluded: loadExcluded(settings),
-    );
-    await _ensureRenderFonts();
-    final Uint8List bytes;
-    try {
-      bytes = await (_pdfRenderer ?? renderQuotationPdf)(doc);
-    } catch (_) {
-      throw const QuotationAdapterException(
-        'The PDF could not be rendered on this device. '
-        'Tap Save PDF to Drive to try again.',
-        code: 'pdf_render_failed',
-      );
-    }
-    if (bytes.isEmpty || !_isPdf(bytes)) {
-      throw const QuotationAdapterException(
-        'The PDF could not be rendered on this device — the render '
-        'returned no PDF. Tap Save PDF to Drive to try again.',
-        code: 'pdf_render_failed',
-      );
-    }
-    onStage?.call(QuotationSaveStage.storing);
-    return _storePdf(quotationNo: quotationNo, theme: theme, bytes: bytes);
-  }
-
-  /// D-09: store already-rendered PDF bytes in the workspace Drive
-  /// folder via gateway `quotationPdfStore` (server `storePdf`). The
-  /// server validates the payload (`invalid_pdf` on bad bytes) and
-  /// returns the Drive link. Never retries: a lost reply may already
-  /// have stored the file.
-  Future<QuotationPdfResult> _storePdf({
-    required String quotationNo,
-    required DocumentTheme theme,
-    required Uint8List bytes,
-  }) async {
-    final result = await _transport.call('quotationPdfStore', {
-      'quotationNo': quotationNo,
-      'theme': theme.code,
-      'pdfBase64': base64Encode(bytes),
-      'fileName': '$quotationNo.pdf',
-    });
-    final pdfUrl = '${result['pdfUrl'] ?? ''}';
-    final driveFileId = '${result['driveFileId'] ?? ''}';
-    if (pdfUrl.isEmpty) {
-      throw const QuotationAdapterException(
-        'The PDF could not be stored — no Drive link was returned. '
-        'Check the Drive PDF folder before storing again.',
-        code: 'pdf_store_failed',
-      );
-    }
-    return QuotationPdfResult(pdfUrl: pdfUrl, driveFileId: driveFileId);
-  }
-
-  /// D-09: document settings for the local render. Injected in tests;
-  /// the Firestore default returns null before initialisation and on
-  /// any read failure (render with empty terms, like the preview).
-  ///
-  /// M-12: a FAILED load must not be silent — the stored PDF would
-  /// go out without the saved terms/included/excluded and nobody
-  /// would know until a customer did. The save still never fails
-  /// over settings (render with empty terms), but the operator is
-  /// told, in the same plain words as the font fallback below.
-  Future<Map<String, dynamic>?> _loadDocSettings() async {
-    final load = _docSettingsLoader ?? _defaultDocSettingsLoader;
-    try {
-      return await load();
-    } catch (_) {
-      showRootSnack(
-          'The document settings could not be loaded, so this PDF '
-          'was made without the saved terms. Check Settings, then '
-          'save the PDF to Drive again.',
-          error: true);
-      return null;
-    }
-  }
-
-  /// D-09: the renderers fall back to the pdf package's built-in
-  /// fonts when [DocPdfFonts.init] never ran (documented in
-  /// document_pdf_fonts.dart). Try to load the bundled brand fonts
-  /// first — the stored PDF should match the preview — but a missing
-  /// asset bundle must never fail a save: fall through to the
-  /// built-in fonts.
-  Future<void> _ensureRenderFonts() async {
-    if (DocPdfFonts.ready) return;
-    try {
-      await DocPdfFonts.init(
-        (name) => rootBundle
-            .load('assets/pdf/$name')
-            .then((d) => d.buffer.asUint8List()),
-      );
-    } catch (_) {
-      // Built-in font fallback (see above) — keep going, but say so
-      // once: a silent fallback renders Urdu in Helvetica (no Arabic
-      // glyphs) and nobody finds out until a customer does.
-      if (!DocPdfFonts.fallbackWarned) {
-        DocPdfFonts.markFallbackWarned();
-        showRootSnack(
-            'Brand fonts could not be loaded, so PDFs are using '
-            'fallback fonts. Urdu text may not render correctly.',
-            error: true);
-      }
-    }
-  }
-
   @override
   Future<QuotationPdfResult> savePdfToDrive({
     required String quotationNo,
@@ -1604,11 +1599,14 @@ class LiveQuotationAdapter implements QuotationAdapter {
     required QuotationDraft draft,
     void Function(QuotationSaveStage stage)? onStage,
   }) async {
-    return _renderAndStorePdf(
-      quotationNo: quotationNo,
-      theme: theme,
-      draft: draft,
-      onStage: onStage,
+    // Drive removal (owner decision 2026-12-05): PDFs are no longer
+    // stored in Drive. The method stays on the interface so existing
+    // callers fail in plain words instead of breaking; Download /
+    // Print render the PDF on demand from the draft.
+    throw const QuotationAdapterException(
+      'PDFs are no longer stored in Drive — use Download or Print '
+      'to get the PDF.',
+      code: 'pdf_store_disabled',
     );
   }
 

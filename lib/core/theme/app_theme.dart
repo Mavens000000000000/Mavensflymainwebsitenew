@@ -324,6 +324,23 @@ abstract final class AppTheme {
         padding: const EdgeInsets.symmetric(
             horizontal: AppSpace.sm, vertical: AppSpace.xxs),
         side: const BorderSide(color: AppColors.lineStrong, width: 0.8),
+        // ── A SELECTED CHIP MUST LOOK SELECTED ────────────────────────
+        //
+        // No selectedColor was set, so every selected ChoiceChip /
+        // FilterChip in the console fell back to Material's muted
+        // grey container (visual-fixes R2-4: the desk chips read as
+        // grey next to the ice ConsoleTabBar pills).
+        //
+        // gold200, not the solid gold600 the tab bar uses: a chip's
+        // label colour comes from labelStyle above in BOTH states
+        // (ChipThemeData has no selected-label style), and navy on
+        // gold600 measures 2.51:1 — unreadable. Navy on gold200 is
+        // 10.78:1, and the tint is one clear step deeper than the
+        // unselected mist ground, so selection reads at a glance.
+        // Call sites that restate their label in white (the hotel
+        // desk) keep their stronger solid-ice override untouched.
+        selectedColor: AppColors.gold200,
+        checkmarkColor: AppColors.gold700,
       ),
       // A console screen title is 24, not the site's 32 — see AppType.h2Page.
       textTheme: base.textTheme.copyWith(headlineMedium: AppType.h2Page()),

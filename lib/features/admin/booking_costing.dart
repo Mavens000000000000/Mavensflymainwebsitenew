@@ -15,7 +15,7 @@
 /// ── WHERE THE NUMBERS LIVE ─────────────────────────────────────────────
 ///
 ///   per service leg   `BookingComponent.costPkr` — already stored,
-///                     already mirrored to the sheet, previously typed by
+///                     already stored in this system, previously typed by
 ///                     whoever could open the component editor.
 ///   everything else   `ConfirmedBooking.otherCosts`, a list of the
 ///                     finance module's own [CostLine]. A courier, a bank
@@ -173,7 +173,10 @@ class BookingCostingPanel extends ConsumerWidget {
                 overflow: TextOverflow.ellipsis,
                 style: AppType.bodySmall(color: cc.textSecondary)),
           ),
-          Text('PKR $pkr', style: AppType.bodySmall()),
+          Text(rs(pkr),
+              softWrap: false,
+              style: AppType.bodySmall().copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()])),
           if (onRemove != null)
             IconButton(
               icon: const Icon(Icons.close, size: 14),
@@ -189,8 +192,9 @@ class BookingCostingPanel extends ConsumerWidget {
         Text(label.toUpperCase(),
             style: AppType.eyebrow(color: cc.textTertiary)
                 .copyWith(fontSize: 9)),
-        Text('PKR $pkr',
-            style: AppType.h3(color: colour ?? cc.ink800)
+        Text(rs(pkr),
+            softWrap: false,
+            style: AppType.price(color: colour ?? cc.ink800)
                 .copyWith(fontSize: 15)),
         if (caption != null)
           Text(caption,
@@ -217,7 +221,7 @@ class BookingCostingPanel extends ConsumerWidget {
     final ok = await confirmDialog(context,
         title: 'Remove this cost?',
         message: 'Remove "${line.description.isEmpty ? 'Cost' : line.description}" '
-            '(PKR ${line.amountPkr}) from this booking? The margin '
+            '(${rs(line.amountPkr)}) from this booking? The margin '
             'will be restated without it.',
         confirmLabel: 'Remove');
     if (!ok || !context.mounted) return;
@@ -260,6 +264,12 @@ class _CostLineDialogState extends State<_CostLineDialog> {
         content: SizedBox(
           width: dialogWidth(context, 400),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text('COST DETAILS',
+                  style: AppType.eyebrow(color: cc.gold600)),
+            ),
+            const SizedBox(height: AppSpace.sm),
             TextField(
                 controller: _what,
                 autofocus: true,
@@ -271,18 +281,34 @@ class _CostLineDialogState extends State<_CostLineDialog> {
                 controller: _who,
                 decoration: const InputDecoration(
                     labelText: 'Paid to', isDense: true)),
-            TextField(
-                controller: _amount,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                    labelText: 'Amount (PKR) *',
-                    helperText: 'A negative amount records a refund or a '
-                        'correction downwards.',
-                    helperMaxLines: 2,
-                    isDense: true)),
+            MoneyField(
+              label: 'Amount (PKR) *',
+              controller: _amount,
+              allowNegative: true,
+              hintText: 'e.g. 45,000 — negative records a refund',
+            ),
             if (_error.isNotEmpty) ...[
               const SizedBox(height: AppSpace.sm),
-              Text(_error, style: AppType.bodySmall(color: cc.error)),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.sm, vertical: 8),
+                decoration: BoxDecoration(
+                  color: cc.error.withValues(alpha: .08),
+                  border:
+                      Border.all(color: cc.error.withValues(alpha: .45)),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+                child: Row(children: [
+                  Icon(Icons.error_outline, size: 16, color: cc.error),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(_error,
+                        style: AppType.bodySmall(color: cc.error)
+                            .copyWith(fontWeight: FontWeight.w700)),
+                  ),
+                ]),
+              ),
             ],
           ]),
         ),

@@ -1,11 +1,13 @@
-/// Quotation list — mirrors the Sheets system's CENTRAL QUOTATION DATABASE
-/// view: one row per quotation, full snapshot semantics (rates + ROE frozen
+/// Quotation list — one row per quotation in this system, full
+/// snapshot semantics (rates + ROE frozen
 /// at save time; the list never re-prices).
 ///
 /// Role awareness: ADMIN sees every quotation; STAFF sees only their own
 /// (prepared-by). The button that opens this screen is shown to EVERY user
 /// (see `admin_quotation_button.dart`); visibility inside is what differs.
 library;
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -17,6 +19,7 @@ import '../../../core/design/typography.dart';
 import '../../../core/storage/local_store_stub.dart'
     if (dart.library.js_interop) '../../../core/storage/local_store_web.dart';
 import '../../../core/utils/app_messenger.dart';
+import '../../../core/utils/export/pdf_deliver.dart';
 import '../../../data/models/cms_models.dart';
 import '../widgets/admin_ui.dart';
 import '../widgets/app_table.dart';
@@ -82,6 +85,8 @@ class AdminQuotationList extends StatefulWidget {
     required this.viewer,
     QuotationAdapter? adapter,
     this.draftStore,
+    this.tabControl,
+    this.onRowsLoaded,
     super.key,
   }) : adapter = adapter ?? LiveQuotationAdapter();
 
@@ -91,6 +96,13 @@ class AdminQuotationList extends StatefulWidget {
   /// Autosave store (Phase 2, item 9) — feeds the continue-card and
   /// is handed to the builder. Injectable for tests.
   final QuotationDraftStore? draftStore;
+
+  /// The module tab bar, rendered in this screen's header row.
+  final Widget? tabControl;
+
+  /// Reports the scoped row count after each load, for the module
+  /// tab bar's count. Display only — never a fetch trigger.
+  final ValueChanged<int>? onRowsLoaded;
 
   @override
   State<AdminQuotationList> createState() => _AdminQuotationListState();
@@ -102,6 +114,12 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   QuotationClientType? _clientFilter;
 
   bool _loading = true;
+
+  /// Elapsed seconds on the current first load, ticked once a second
+  /// so the loading state says what is happening and for how long —
+  /// a bare skeleton for a minute reads as a hang, not a load.
+  int _loadElapsed = 0;
+  Timer? _loadTimer;
 
   /// Background refresh in flight (Phase 2, item 7): rows stay on
   /// screen while fresh ones load — no blank-out on return.
@@ -119,6 +137,11 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   /// the row's Duplicate action stays off until the builder opens,
   /// so a double-tap cannot stack two builders for one copy.
   String? _duplicatingNo;
+
+  /// Quotation number whose on-demand PDF render is in flight:
+  /// that row's PDF actions stay off (with a spinner on Download)
+  /// until the guarded runner finishes.
+  String? _pdfBusyNumber;
 
   bool get _isAdmin => widget.viewer.department == Department.superAdmin;
 
@@ -149,19 +172,27 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         _refreshing = true;
       } else {
         _loading = true;
+        _loadElapsed = 0;
+        _loadTimer?.cancel();
+        _loadTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+          if (mounted) setState(() => _loadElapsed++);
+        });
       }
       _error = null;
     });
     try {
       final rows = await widget.adapter.listQuotations();
       if (!mounted) return;
+      _loadTimer?.cancel();
       setState(() {
         _loading = false;
         _refreshing = false;
         _rows = rows;
       });
+      widget.onRowsLoaded?.call(_scoped.length);
     } on QuotationAdapterException catch (e) {
       if (!mounted) return;
+      _loadTimer?.cancel();
       setState(() {
         _loading = false;
         _refreshing = false;
@@ -170,6 +201,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
       });
     } catch (_) {
       if (!mounted) return;
+      _loadTimer?.cancel();
       setState(() {
         _loading = false;
         _refreshing = false;
@@ -180,6 +212,12 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         }
       });
     }
+  }
+
+  @override
+  void dispose() {
+    _loadTimer?.cancel();
+    super.dispose();
   }
 
   /// Rows in this viewer's scope (staff rule), before table filters —
@@ -268,6 +306,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
           ? ([..._rows]..[i] = row)
           : [row, ..._rows];
     });
+    widget.onRowsLoaded?.call(_scoped.length);
   }
 
   Future<void> _pushBuilder(Widget builder) async {
@@ -350,8 +389,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   }
 
   /// Duplicate: same content, NO number — the copy earns its own
-  /// MFLY number on save. A summary-only record (lines in the Sheets
-  /// system) cannot be duplicated honestly, and says so.
+  /// MFLY number on save. A summary-only record (no saved lines
+  /// in this system) cannot be duplicated honestly, and says so.
   Future<void> _duplicate(QuotationRow r) async {
     if (_duplicatingNo != null) return;
     setState(() => _duplicatingNo = r.number);
@@ -364,8 +403,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         messenger.showSnackBar(
           SnackBar(
             content: Text(
-              '${r.number} was saved in the Sheets system — its lines '
-              'cannot be duplicated here yet. Open it to work on the '
+              '${r.number} has no saved lines in this system to copy — '
+              'it cannot be duplicated here. Open it to work on the '
               'original.',
             ),
           ),
@@ -431,6 +470,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
           subtitle: _isAdmin
               ? 'All quotations — ADMIN view'
               : 'Your quotations — STAFF view',
+          control: widget.tabControl,
           actions: [
             // Status is the SegmentedFilter row under the KPI strip
             // (redesign B4, spec §4.2) — Type and Client stay selects.
@@ -471,53 +511,46 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         if (!_loading && _error == null) _kpiStrip(),
         if (!_loading && _error == null) _statusSegmented(),
         if (_autosave != null) _continueCard(),
-        // The numbering explanation, collapsed to a dismissible
-        // one-liner (Phase 2, item 16): it was a permanent tutorial
-        // consuming prime space on every visit.
-        if (!_bannerDismissed)
-          Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: cc.ink50,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: cc.line),
-            ),
-            child: Row(
+        // The numbering explanation banner renders BELOW the table
+        // (layout restructure §2.2): reference text must not consume
+        // prime space above the rows on every visit.
+        if (_loading)
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Icon(Icons.lock_outline, size: 16, color: cc.ink700),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Numbers are issued by the web app on save '
-                    '(MFLY-<TYPE>-<YEAR>-<NNNN>) — this screen never '
-                    'invents one. Older quotations live in the Sheets '
-                    'system until the full-history list lands.',
-                    style: AppType.bodySmall(color: cc.ink700),
+                Padding(
+                  padding:
+                      const EdgeInsets.only(bottom: AppSpace.smd),
+                  child: Row(
+                    children: [
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child:
+                            CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      const SizedBox(width: AppSpace.sm),
+                      Expanded(
+                        child: Text(
+                          _loadElapsed < 8
+                              ? 'Loading quotations — fetching the '
+                                  'full list… ${_loadElapsed}s'
+                              : 'Still loading quotations — the '
+                                  'full list is large and can take '
+                                  'a while on a slow connection… '
+                                  '${_loadElapsed}s',
+                          style: AppType.bodySmall(
+                              color: cc.textSecondary),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.close, size: 16),
-                  tooltip: 'Dismiss',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () {
-                    setState(() => _bannerDismissed = true);
-                    try {
-                      writeLocal(_bannerKey, '1');
-                    } catch (e) {
-                      // The banner is dismissed for this session
-                      // either way; a failed write only means it
-                      // returns next visit. Logged, not silent.
-                      debugPrint(
-                          'quotation list: banner pref unwritable: $e');
-                    }
-                  },
-                ),
+                const Expanded(child: ConsoleTableSkeleton()),
               ],
             ),
-          ),
-        if (_loading)
-          const Expanded(child: ConsoleTableSkeleton())
+          )
         else if (_error != null)
           Expanded(
             child: EmptyState(
@@ -537,10 +570,14 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               rows: rows,
               rowId: (r) => r.number,
               searchHint: 'Search number, customer…',
-              // The mock's row cluster needs real width: Open/Edit +
-              // Download PDF + three icon actions + overflow (+ the
-              // table's own Open icon).
-              actionsWidth: 560,
+              // Layout restructure (§2.2): the row cluster is Open +
+              // PDF + overflow only (Print / WhatsApp / Duplicate
+              // moved into the overflow, handlers unchanged), so the
+              // slot shrinks from 560 to 360 — and to a single
+              // overflow button under 640, where 360px of actions
+              // would force the whole table sideways.
+              actionsWidth:
+                  MediaQuery.sizeOf(context).width < 640 ? 76 : 360,
               // Sticky header + pinned pager (redesign B4, spec §3):
               // a long list never loses its column names or its
               // pager (S1's reachable-pager rule).
@@ -555,10 +592,12 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                       'them. Clear a filter above to see more.',
               onOpen: _openExisting,
               // Visible row actions (owner directive): Open/Edit and
-              // Download PDF as real buttons, Print / WhatsApp /
-              // Duplicate as icon buttons, the rest in the overflow.
-              // PDF actions stay disabled (with the reason as
-              // tooltip) until a PDF is stored for the row.
+              // Download PDF as real buttons; Print / WhatsApp /
+              // Duplicate live in the overflow (layout restructure
+              // §2.2 — same handlers, narrower slot). Under 640 the
+              // whole cluster is the overflow alone. PDF file actions
+              // open the stored PDF or render on demand; share
+              // actions need the stored link.
               rowActions: (ctx, r) => [_rowActions(ctx, r)],
               columns: [
                 AppColumn<QuotationRow>(
@@ -566,6 +605,12 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   label: 'Quotation No',
                   text: (r) => r.number,
                   sortKey: (r) => r.number,
+                  // Fixed, wide enough for the full number
+                  // (MFLY-UMR-2026-0358) — a flex share truncated
+                  // every row to "MFLY-UMR-2026-0…". Below the
+                  // table's minimum width the table scrolls
+                  // sideways instead of crushing this column.
+                  width: 172,
                 ),
                 AppColumn<QuotationRow>(
                   id: 'date',
@@ -585,6 +630,9 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   id: 'type',
                   label: 'Type',
                   text: (r) => r.type.label,
+                  // Fixed so "Umrah Full Package" keeps its full
+                  // width when the number/money columns take theirs.
+                  width: 148,
                 ),
                 AppColumn<QuotationRow>(
                   id: 'client',
@@ -597,6 +645,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   text: (r) => '${r.totalPax}',
                   numeric: true,
                   sortKey: (r) => r.totalPax,
+                  width: 52,
                 ),
                 AppColumn<QuotationRow>(
                   id: 'net',
@@ -604,10 +653,16 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   text: (r) => r.netTotalPkr.toStringAsFixed(0),
                   numeric: true,
                   sortKey: (r) => r.netTotalPkr,
+                  // Fixed width + no-wrap: "Rs 120,813,000" on one
+                  // line, tabular numerals so the column reads as a
+                  // column of figures, not a wrap puzzle.
+                  width: 152,
                   cell: (ctx, r) => Text(
                     // `rs`: the console's one money shape (Rs 45,000),
                     // not the ad-hoc "PKR 45000" that was here.
                     rs(r.netTotalPkr.toInt()),
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
                     style: AppType.body(color: cc.textPrimary).copyWith(
                       fontWeight: FontWeight.w700,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -651,6 +706,51 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               ],
             ),
           ),
+        // The numbering explanation, collapsed to a dismissible
+        // one-liner (Phase 2, item 16), below the table (layout
+        // restructure §2.2) — reference text, not prime space.
+        if (!_bannerDismissed)
+          Container(
+            margin: const EdgeInsets.only(top: AppSpace.smd),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: cc.ink50,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              border: Border.all(color: cc.line),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.lock_outline, size: 16, color: cc.ink700),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Numbers are issued by the system on save '
+                    '(MFLY-<TYPE>-<YEAR>-<NNNN>) — this screen never '
+                    'invents one. Every quotation lives in this '
+                    'system; the full history is on this list.',
+                    style: AppType.bodySmall(color: cc.ink700),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close, size: 16),
+                  tooltip: 'Dismiss',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () {
+                    setState(() => _bannerDismissed = true);
+                    try {
+                      writeLocal(_bannerKey, '1');
+                    } catch (e) {
+                      // The banner is dismissed for this session
+                      // either way; a failed write only means it
+                      // returns next visit. Logged, not silent.
+                      debugPrint(
+                          'quotation list: banner pref unwritable: $e');
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -671,7 +771,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         scoped.where((r) => r.status == s).length;
     const statuses = QuotationStatus.values;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: AppSpace.smd),
       child: SegmentedFilter(
         options: [
           SegmentedOption('All', count: scoped.length),
@@ -690,55 +790,91 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   /// The mock's fourth card ("Expiring in 7 days") needs a
   /// valid-until on the list payload, which the row does not carry —
   /// "Follow-up needed" is the honest count from the same data.
+  ///
+  /// Layout restructure (§2.2): the four floating StatCards collapse
+  /// into ONE slim summary bar — same counts, same taps (each stat
+  /// still sets [_statusFilter]), no card chrome per number, so the
+  /// table starts higher on the page.
   Widget _kpiStrip() {
     final scoped = _scoped;
     int count(bool Function(QuotationRow) f) => scoped.where(f).length;
+    // Single-status predicates, identical to the segmented filter
+    // below: the strip once counted the confirmed FAMILY (confirmed
+    // + partially/fully paid + paid-closed) and sent+follow-up, so
+    // "CONFIRMED 42" sat above a "Confirmed 41" chip and follow-ups
+    // were counted twice. One predicate per status, everywhere.
     final drafts = count((r) => r.status == QuotationStatus.draft);
-    final sent = count(
-      (r) =>
-          r.status == QuotationStatus.sent ||
-          r.status == QuotationStatus.followUp,
-    );
-    final confirmed = count((r) => r.status.isConfirmedFamily);
+    final sent = count((r) => r.status == QuotationStatus.sent);
+    final confirmed = count((r) => r.status == QuotationStatus.confirmed);
     final followUp = count((r) => r.status == QuotationStatus.followUp);
+
+    Widget stat(String label, int value,
+        {String? caption, Color? color, required VoidCallback onTap}) {
+      return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.xs, vertical: AppSpace.xxs),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(label.toUpperCase(),
+                  style: AppType.eyebrow(color: cc.textTertiary)
+                      .copyWith(fontSize: 10.5, letterSpacing: 1.1)),
+              Text('$value',
+                  style: AppType.h2(color: color).copyWith(
+                      fontSize: 20,
+                      height: 1.1,
+                      fontFeatures: const [
+                        FontFeature.tabularFigures()
+                      ])),
+              if (caption != null)
+                Text(caption,
+                    style: AppType.bodySmall(color: cc.textTertiary)
+                        .copyWith(fontSize: 11)),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Wrap(
-        spacing: AppSpace.sm,
-        runSpacing: AppSpace.sm,
-        children: [
-          StatCard(
-            label: 'Drafts',
-            value: '$drafts',
-            icon: Icons.edit_note_outlined,
-            caption: _autosave != null ? 'incl. 1 autosaved draft' : null,
-            onTap: () => setState(() => _statusFilter = QuotationStatus.draft),
-          ),
-          StatCard(
-            label: 'Sent to customer',
-            value: '$sent',
-            icon: Icons.send_outlined,
-            caption: 'waiting for reply',
-            onTap: () => setState(() => _statusFilter = QuotationStatus.sent),
-          ),
-          StatCard(
-            label: 'Confirmed',
-            value: '$confirmed',
-            icon: Icons.verified_outlined,
-            caption: 'bookings created',
-            onTap: () =>
-                setState(() => _statusFilter = QuotationStatus.confirmed),
-          ),
-          StatCard(
-            label: 'Follow-up needed',
-            value: '$followUp',
-            icon: Icons.schedule_outlined,
-            caption: 'follow up soon',
-            color: cc.warning,
-            onTap: () =>
-                setState(() => _statusFilter = QuotationStatus.followUp),
-          ),
-        ],
+      padding: const EdgeInsets.only(bottom: AppSpace.smd),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.md, vertical: AppSpace.smd),
+        decoration: BoxDecoration(
+          color: cc.surface,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: cc.line),
+          boxShadow: AppShadows.e1,
+        ),
+        child: Wrap(
+          spacing: AppSpace.lg,
+          runSpacing: AppSpace.sm,
+          children: [
+            stat('Drafts', drafts,
+                caption:
+                    _autosave != null ? 'incl. 1 autosaved draft' : null,
+                onTap: () =>
+                    setState(() => _statusFilter = QuotationStatus.draft)),
+            stat('Sent to customer', sent,
+                caption: 'waiting for reply',
+                onTap: () =>
+                    setState(() => _statusFilter = QuotationStatus.sent)),
+            stat('Confirmed', confirmed,
+                caption: 'bookings created',
+                onTap: () => setState(
+                    () => _statusFilter = QuotationStatus.confirmed)),
+            stat('Follow-up needed', followUp,
+                caption: 'follow up soon',
+                color: cc.warning,
+                onTap: () => setState(
+                    () => _statusFilter = QuotationStatus.followUp)),
+          ],
+        ),
       ),
     );
   }
@@ -757,7 +893,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         ? 'Unnamed customer'
         : d.header.customer.trim();
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: AppSpace.smd),
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
         color: cc.surface,
@@ -879,15 +1015,52 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     }
   }
 
+  /// On-demand PDF for a row with no stored pointer (Drive
+  /// removal, 2026-12-05): load the saved quotation and render
+  /// it through the guarded runner — the same bytes path as the
+  /// builder's Download/Print/Preview. Rows WITH a pointer never
+  /// come here (the stored file is the issued document). Adapter
+  /// failures (not found / summary-only) say why in plain words;
+  /// render/deliver failures go through the guarded runner's
+  /// plain message. Never silent either way.
+  Future<void> _renderRowPdf(QuotationRow r, String mode) async {
+    if (_pdfBusyNumber != null) return;
+    setState(() => _pdfBusyNumber = r.number);
+    try {
+      await runPdfGuarded(() async {
+        try {
+          final (bytes, title) =
+              await renderSavedQuotationPdf(widget.adapter, r.number);
+          switch (mode) {
+            case 'preview':
+              await previewPdf(bytes, title);
+            case 'print':
+              await printPdf(bytes, title);
+            default:
+              await deliverPdf(bytes, title);
+          }
+        } on QuotationAdapterException catch (e) {
+          showRootSnack(e.message, error: true);
+        }
+      });
+    } finally {
+      if (mounted) setState(() => _pdfBusyNumber = null);
+    }
+  }
+
   /// The visible row-action cluster (owner directive): Open/Edit and
-  /// Download PDF as buttons; Print, WhatsApp, Duplicate as icons;
-  /// Preview / Copy link / Email in the overflow. PDF actions are
-  /// disabled with the reason as tooltip until a PDF is stored.
+  /// Download PDF as buttons; Print, WhatsApp, Duplicate, Preview /
+  /// Copy link / Email in the overflow (layout restructure §2.2 —
+  /// the same handlers, a 360px slot instead of 560). Under 640 the
+  /// cluster is the overflow alone. Download/Print/Preview open the
+  /// stored PDF when one exists and render on demand when it does
+  /// not; WhatsApp/Copy/Email need the stored link.
   Widget _rowActions(BuildContext ctx, QuotationRow r) {
     final link =
         quotationPdfShareLink(pdfUrl: r.pdfUrl, driveFileId: r.driveFileId);
-    final enabled = link != null;
-    const notStoredTip = 'PDF not stored yet — save the PDF to Drive first';
+    final busy = _pdfBusyNumber == r.number;
+    final fileEnabled = !busy;
+    final shareEnabled = link != null && !busy;
     String shareText() => quotationShareText(
           kindLabel: 'Quotation',
           number: r.number,
@@ -895,25 +1068,110 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
           link: link!,
         );
 
-    Widget iconBtn({
-      required IconData icon,
-      required String tooltip,
-      required VoidCallback? onPressed,
-    }) {
-      return IconButton(
-        icon: Icon(icon, size: 17),
-        tooltip: tooltip,
-        visualDensity: VisualDensity.compact,
+    Future<void> handle(String a) async {
+      switch (a) {
+        case 'open':
+          _openExisting(r);
+        case 'download':
+        case 'print':
+        case 'preview':
+          if (link != null) {
+            _openStoredPdf(link);
+          } else {
+            _renderRowPdf(r, a);
+          }
+        case 'whatsapp':
+          if (link != null) {
+            _openStoredPdf(quotationWhatsAppUrl(text: shareText()));
+          }
+        case 'duplicate':
+          if (_duplicatingNo == null) _duplicate(r);
+        case 'copy':
+          if (link == null) return;
+          try {
+            await Clipboard.setData(ClipboardData(text: link));
+          } catch (_) {
+            if (ctx.mounted) {
+              ScaffoldMessenger.of(ctx).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                      'Could not copy the link — copy it from '
+                      'the PDF panel instead.'),
+                ),
+              );
+            }
+            return;
+          }
+          if (ctx.mounted) {
+            ScaffoldMessenger.of(ctx).showSnackBar(
+              const SnackBar(content: Text('PDF link copied')),
+            );
+          }
+        case 'email':
+          if (link != null) {
+            _openStoredPdf(
+              quotationMailtoUrl(
+                subject: 'Quotation ${r.number} — MavensFLY Travel & Tours',
+                body: shareText(),
+              ),
+            );
+          }
+      }
+    }
+
+    PopupMenuItem<String> item(String value, IconData icon, String label,
+            {bool on = true}) =>
+        PopupMenuItem(
+          value: value,
+          enabled: on,
+          child: ListTile(
+            dense: true,
+            leading: Icon(icon, size: 18),
+            title: Text(label),
+          ),
+        );
+
+    // Under 640: overflow only — every action, one button.
+    if (MediaQuery.sizeOf(ctx).width < 640) {
+      return PopupMenuButton<String>(
+        icon: const Icon(Icons.more_vert, size: 17),
+        tooltip: 'Actions',
         padding: EdgeInsets.zero,
-        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-        onPressed: onPressed,
+        onSelected: handle,
+        itemBuilder: (_) => [
+          item('open', Icons.edit_outlined, 'Open / Edit'),
+          item('download', Icons.download_outlined, 'Download PDF',
+              on: fileEnabled),
+          item('print', Icons.print_outlined, 'Print PDF', on: fileEnabled),
+          item('whatsapp', Icons.chat_outlined, 'Share on WhatsApp',
+              on: shareEnabled),
+          item(
+              'duplicate',
+              Icons.content_copy_outlined,
+              _duplicatingNo == r.number ? 'Loading copy…' : 'Duplicate',
+              on: _duplicatingNo == null),
+          item('preview', Icons.visibility_outlined, 'Preview PDF',
+              on: fileEnabled),
+          item('copy', Icons.link_outlined, 'Copy link', on: shareEnabled),
+          item('email', Icons.mail_outline, 'Email', on: shareEnabled),
+        ],
       );
     }
 
     final download = OutlinedButton.icon(
-      onPressed: enabled ? () => _openStoredPdf(link) : null,
-      icon: const Icon(Icons.download_outlined, size: 16),
-      label: const Text('Download PDF'),
+      onPressed: fileEnabled
+          ? () => link != null
+              ? _openStoredPdf(link)
+              : _renderRowPdf(r, 'download')
+          : null,
+      icon: busy
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.download_outlined, size: 16),
+      label: Text(busy ? 'Preparing…' : 'Download PDF'),
       style: OutlinedButton.styleFrom(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         minimumSize: Size.zero,
@@ -924,9 +1182,9 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
 
     // Bounded width: AppTable's action Row gives children unbounded
     // width, so the FittedBox needs an explicit slot to scale into
-    // (560 slot − the table's own 32px Open icon − breathing room).
+    // (360 slot − the table's own 32px Open icon − breathing room).
     return SizedBox(
-      width: 520,
+      width: 320,
       child: FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerRight,
@@ -945,95 +1203,26 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
           ),
         ),
         const SizedBox(width: 6),
-        enabled
-            ? download
-            : Tooltip(message: notStoredTip, child: download),
-        iconBtn(
-          icon: Icons.print_outlined,
-          tooltip: enabled ? 'Print PDF' : notStoredTip,
-          onPressed: enabled ? () => _openStoredPdf(link) : null,
-        ),
-        iconBtn(
-          icon: Icons.chat_outlined,
-          tooltip: enabled ? 'Share on WhatsApp' : notStoredTip,
-          onPressed: enabled
-              ? () => _openStoredPdf(quotationWhatsAppUrl(text: shareText()))
-              : null,
-        ),
-        iconBtn(
-          icon: Icons.content_copy_outlined,
-          tooltip: _duplicatingNo == r.number
-              ? 'Loading copy…'
-              : 'Duplicate',
-          onPressed:
-              _duplicatingNo != null ? null : () => _duplicate(r),
-        ),
+        download,
         PopupMenuButton<String>(
           icon: const Icon(Icons.more_vert, size: 17),
           tooltip: 'More actions',
           padding: EdgeInsets.zero,
-          onSelected: (a) async {
-            if (link == null) return;
-            switch (a) {
-              case 'preview':
-                _openStoredPdf(link);
-              case 'copy':
-                try {
-                  await Clipboard.setData(ClipboardData(text: link));
-                } catch (_) {
-                  if (ctx.mounted) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                            'Could not copy the link — copy it from '
-                            'the PDF panel instead.'),
-                      ),
-                    );
-                  }
-                  return;
-                }
-                if (ctx.mounted) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                    const SnackBar(content: Text('PDF link copied')),
-                  );
-                }
-              case 'email':
-                _openStoredPdf(
-                  quotationMailtoUrl(
-                    subject: 'Quotation ${r.number} — MavensFLY Travel & Tours',
-                    body: shareText(),
-                  ),
-                );
-            }
-          },
+          onSelected: handle,
           itemBuilder: (_) => [
-            PopupMenuItem(
-              value: 'preview',
-              enabled: enabled,
-              child: const ListTile(
-                dense: true,
-                leading: Icon(Icons.visibility_outlined, size: 18),
-                title: Text('Preview PDF'),
-              ),
-            ),
-            PopupMenuItem(
-              value: 'copy',
-              enabled: enabled,
-              child: const ListTile(
-                dense: true,
-                leading: Icon(Icons.link_outlined, size: 18),
-                title: Text('Copy link'),
-              ),
-            ),
-            PopupMenuItem(
-              value: 'email',
-              enabled: enabled,
-              child: const ListTile(
-                dense: true,
-                leading: Icon(Icons.mail_outline, size: 18),
-                title: Text('Email'),
-              ),
-            ),
+            item('print', Icons.print_outlined, 'Print PDF',
+                on: fileEnabled),
+            item('whatsapp', Icons.chat_outlined, 'Share on WhatsApp',
+                on: shareEnabled),
+            item(
+                'duplicate',
+                Icons.content_copy_outlined,
+                _duplicatingNo == r.number ? 'Loading copy…' : 'Duplicate',
+                on: _duplicatingNo == null),
+            item('preview', Icons.visibility_outlined, 'Preview PDF',
+                on: fileEnabled),
+            item('copy', Icons.link_outlined, 'Copy link', on: shareEnabled),
+            item('email', Icons.mail_outline, 'Email', on: shareEnabled),
           ],
         ),
       ],

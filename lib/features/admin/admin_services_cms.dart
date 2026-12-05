@@ -29,10 +29,44 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
   String? _serviceId;
   bool _seeding = false;
 
+  /// Narrow-mode stepper position (layout restructure §2.9):
+  /// display only — which of the three columns is on screen. The
+  /// columns' own selection callbacks are untouched.
+  int _narrowStep = 0;
+
   void _retryAll() {
     ref.invalidate(categoriesProvider);
     ref.invalidate(servicesProvider);
     ref.invalidate(rateOptionsProvider);
+  }
+
+  /// The "pick the level above first" placeholder for a column
+  /// whose parent is not selected yet.
+  Widget _columnHint(IconData icon, String text) {
+    return Center(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 28, color: cc.textTertiary),
+        const SizedBox(height: AppSpace.sm),
+        Text(text, style: AppType.bodySmall(color: cc.textTertiary)),
+      ]),
+    );
+  }
+
+  /// Editor dialog title with the console's icon chip — the same
+  /// title grammar as the Packages / Visas / Group Tickets editors.
+  Widget _dialogTitle(IconData icon, String text) {
+    return Row(children: [
+      Container(
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: cc.gold100,
+          borderRadius: BorderRadius.circular(AppRadius.xs),
+        ),
+        child: Icon(icon, size: 17, color: cc.gold600),
+      ),
+      const SizedBox(width: AppSpace.sm),
+      Expanded(child: Text(text, overflow: TextOverflow.ellipsis)),
+    ]);
   }
 
   @override
@@ -101,9 +135,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
       onAddEdit: (existing) => _editCategory(context, repo, existing),
     );
     final servicesColumn = _categoryId == null
-        ? Center(
-            child:
-                Text('Select a category', style: AppType.bodySmall()))
+        ? _columnHint(Icons.touch_app_outlined, 'Select a category')
         : _EntityColumn<ServiceItem>(
             title: 'Services',
             items: catServices,
@@ -119,8 +151,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
                 _editService(context, repo, _categoryId!, existing),
           );
     final ratesColumn = _serviceId == null
-        ? Center(
-            child: Text('Select a service', style: AppType.bodySmall()))
+        ? _columnHint(Icons.touch_app_outlined, 'Select a service')
         : _EntityColumn<RateOption>(
             title: 'Rate options',
             items: svcRates,
@@ -140,7 +171,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
           );
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -193,33 +224,47 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
                 ),
             ],
           ),
-          const SizedBox(height: AppSpace.md),
+          const SizedBox(height: AppSpace.smd),
           Expanded(
             child: LayoutBuilder(builder: (context, box) {
-              // Wide: the three levels side by side. Narrow (phone):
-              // they stack, each with a bounded height so its list
-              // still scrolls instead of squeezing three columns
-              // into 390px.
+              // Wide: the three levels side by side — flex 2:3:3 so
+              // Rates (where the money lives) is wider than
+              // Categories, dividers 24 not 48 (layout restructure
+              // §2.9). Narrow (phone): a stepper — one column at a
+              // time at full height, switched by the chips; the
+              // columns and their selection callbacks are identical.
               if (box.maxWidth >= 900) {
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: categoriesColumn),
-                    const VerticalDivider(width: AppSpace.lg * 2),
-                    Expanded(child: servicesColumn),
-                    const VerticalDivider(width: AppSpace.lg * 2),
-                    Expanded(child: ratesColumn),
+                    Expanded(flex: 2, child: categoriesColumn),
+                    const VerticalDivider(width: AppSpace.lg),
+                    Expanded(flex: 3, child: servicesColumn),
+                    const VerticalDivider(width: AppSpace.lg),
+                    Expanded(flex: 3, child: ratesColumn),
                   ],
                 );
               }
-              return SingleChildScrollView(
-                child: Column(children: [
-                  SizedBox(height: 320, child: categoriesColumn),
-                  const Divider(height: AppSpace.lg),
-                  SizedBox(height: 320, child: servicesColumn),
-                  const Divider(height: AppSpace.lg),
-                  SizedBox(height: 320, child: ratesColumn),
-                ]),
+              final columns = [
+                categoriesColumn,
+                servicesColumn,
+                ratesColumn,
+              ];
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SegmentedFilter(
+                    options: const [
+                      SegmentedOption('Categories'),
+                      SegmentedOption('Services'),
+                      SegmentedOption('Rates'),
+                    ],
+                    selectedIndex: _narrowStep,
+                    onChanged: (i) => setState(() => _narrowStep = i),
+                  ),
+                  const SizedBox(height: AppSpace.smd),
+                  Expanded(child: columns[_narrowStep]),
+                ],
               );
             }),
           ),
@@ -352,7 +397,8 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-        title: Text(existing == null ? 'New Category' : 'Edit Category'),
+        title: _dialogTitle(Icons.category_outlined,
+            existing == null ? 'New Category' : 'Edit Category'),
         content: SizedBox(
           width: dialogWidth(context, 420),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -431,7 +477,8 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-        title: Text(existing == null ? 'New Service' : 'Edit Service'),
+        title: _dialogTitle(Icons.miscellaneous_services_outlined,
+            existing == null ? 'New Service' : 'Edit Service'),
         content: SizedBox(
           width: dialogWidth(context, 460),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -504,7 +551,8 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-        title: Text(existing == null ? 'New Rate' : 'Edit Rate'),
+        title: _dialogTitle(Icons.payments_outlined,
+            existing == null ? 'New Rate' : 'Edit Rate'),
         content: SizedBox(
           width: dialogWidth(context, 420),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -645,9 +693,23 @@ class _EntityColumn<T> extends ConsumerWidget {
                     final item = items[i];
                     final id = idOf(item);
                     final selected = id == selectedId;
-                    return Card(
-                      color: selected ? cc.gold100 : cc.surface,
-                      child: ListTile(
+                    // The console's panel grammar (surface + hairline
+                    // + e1, accent border when selected) instead of
+                    // a stock Card — same tap, same actions.
+                    return DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.md),
+                        border: Border.all(
+                            color: selected ? cc.gold600 : cc.line),
+                        boxShadow: AppShadows.e1,
+                      ),
+                      child: Material(
+                        color: selected ? cc.gold100 : cc.surface,
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.md),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
                         dense: true,
                         onTap: () => onSelect(id),
                         title: Text(labelOf(item),
@@ -729,6 +791,7 @@ class _EntityColumn<T> extends ConsumerWidget {
                                   color: cc.error),
                             ),
                           ],
+                        ),
                         ),
                       ),
                     );

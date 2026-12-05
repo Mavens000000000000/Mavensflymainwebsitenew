@@ -5,27 +5,37 @@
 /// One widget, used on the builder's success panel, the quotation
 /// list rows, and the vouchers tab, so the actions read the same
 /// everywhere:
-///   * Preview PDF — opens the stored PDF link in a new tab (the
-///     Drive viewer's own toolbar offers print/download from there).
-///   * Print PDF — opens the stored PDF link in a new tab for
-///     printing from the viewer (a stored link has no direct print
-///     route; byte-based print lives in the builder's action bar).
-///   * Download PDF — opens the stored PDF link.
+///   * Preview PDF — opens the stored PDF link in a new tab, or
+///     renders the saved quotation on demand when the caller
+///     supplies [QuotationPdfActions.onDemandPdfBytes].
+///   * Print PDF — same two routes (stored link in a new tab, or
+///     on-demand bytes to the print dialog).
+///   * Download PDF — opens the stored PDF link, or downloads the
+///     on-demand bytes.
 ///   * Share on WhatsApp — `wa.me` link with a short message + the
 ///     PDF link (to the customer's number when known, else the
-///     WhatsApp share picker).
+///     WhatsApp share picker). Needs a stored link.
 ///   * Copy link — clipboard, with a confirmation snackbar.
-///   * Email — `mailto:` with subject/body pre-filled.
+///     Needs a stored link.
+///   * Email — `mailto:` with subject/body pre-filled. Needs a
+///     stored link.
 ///
 /// Honesty rules:
 ///   * The link is the REAL stored PDF: [pdfUrl] when present, else
-///     the Drive view link built from [driveFileId]. When neither
-///     exists the actions are DISABLED with a tooltip saying why —
-///     never a dead button that pretends a PDF exists.
+///     the Drive view link built from [driveFileId] (read path for
+///     quotations saved before the 2026-12-05 Drive removal — the
+///     stored file is the byte-identical issued document). When
+///     neither exists, Preview/Print/Download render on demand
+///     when the caller supplies the renderer; otherwise they stay
+///     DISABLED with a tooltip saying why — never a dead button
+///     that pretends a PDF exists. Share actions always need the
+///     link (bytes cannot ride a `wa.me`/`mailto:` URL).
 ///   * Share text carries only the document number + customer name.
 ///     No amounts — vouchers are price-free by design, and a
 ///     quotation's price belongs in the PDF, not in a chat preview.
 library;
+
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -34,6 +44,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/design/console_palette.dart';
 import '../../../core/design/typography.dart';
 import '../../../core/utils/app_messenger.dart';
+import '../../../core/utils/export/pdf_deliver.dart';
 
 /// The shareable link for a stored PDF: the stored URL when present,
 /// else the Drive view link for the file id, else null (not stored).
@@ -83,13 +94,15 @@ String quotationMailtoUrl({
 }
 
 /// Preview / Print / Download / WhatsApp / Copy link / Email for one
-/// stored PDF.
+/// stored PDF — or, when no PDF is stored and the caller supplies
+/// [onDemandPdfBytes], for a PDF rendered on demand from the saved
+/// quotation (list rows without a stored pointer, 2026-12-05).
 ///
 /// Panel variant (default): a wrap of outlined buttons, for the
 /// builder's success panel and the vouchers tab. Compact variant
 /// ([compact] = true): a single popup-menu button sized for a table
 /// row's action slot.
-class QuotationPdfActions extends StatelessWidget {
+class QuotationPdfActions extends StatefulWidget {
   const QuotationPdfActions({
     required this.number,
     required this.customer,
@@ -99,6 +112,8 @@ class QuotationPdfActions extends StatelessWidget {
     this.whatsappPhone,
     this.email,
     this.compact = false,
+    this.onDemandPdfBytes,
+    this.onDemandTitle,
     super.key,
   });
 
@@ -119,16 +134,46 @@ class QuotationPdfActions extends StatelessWidget {
 
   final bool compact;
 
-  static const _notStoredTip =
-      'PDF not stored yet — save the PDF to Drive first';
+  /// Renders this document's PDF bytes on demand (saved-quotation
+  /// render — see `renderSavedQuotationPdf` in
+  /// `quotation_adapter.dart`). When set and no stored link
+  /// exists, Preview/Print/Download use it through the guarded
+  /// PDF runner; share actions still need the stored link. When
+  /// null, the link-only behaviour is unchanged.
+  final Future<Uint8List> Function()? onDemandPdfBytes;
 
-  String? get _link =>
-      quotationPdfShareLink(pdfUrl: pdfUrl, driveFileId: driveFileId);
+  /// File title for on-demand bytes (defaults to
+  /// `<number>-<customer>`).
+  final String? onDemandTitle;
+
+  @override
+  State<QuotationPdfActions> createState() => _QuotationPdfActionsState();
+}
+
+class _QuotationPdfActionsState extends State<QuotationPdfActions> {
+  /// An on-demand render is in flight for THIS widget: its actions
+  /// stay off until the guarded runner finishes (the runner also
+  /// guards console-wide, but the row must show its own busy state
+  /// instead of looking tappable).
+  bool _busy = false;
+
+  String get _notStoredTip => widget.kindLabel == 'Voucher'
+      ? 'PDF not available yet'
+      : 'PDF not available yet — open the quotation to download it';
+
+  static const _noLinkToShareTip =
+      'No stored PDF link to share — download the PDF instead';
+
+  String? get _link => quotationPdfShareLink(
+      pdfUrl: widget.pdfUrl, driveFileId: widget.driveFileId);
+
+  bool get _canRender =>
+      _link == null && widget.onDemandPdfBytes != null;
 
   String _text(String link) => quotationShareText(
-        kindLabel: kindLabel,
-        number: number,
-        customer: customer,
+        kindLabel: widget.kindLabel,
+        number: widget.number,
+        customer: widget.customer,
         link: link,
       );
 
@@ -156,19 +201,62 @@ class QuotationPdfActions extends StatelessWidget {
     }
   }
 
-  void _download(String link) => _open(link);
+  /// On-demand route: render through the one guarded runner (the
+  /// same "Preparing…" + plain-words failure the builder uses),
+  /// then deliver the bytes. Stored-link callers never come here.
+  Future<void> _renderAnd(String mode) async {
+    final render = widget.onDemandPdfBytes;
+    if (render == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await runPdfGuarded(() async {
+        final bytes = await render();
+        final title = widget.onDemandTitle ??
+            '${widget.number}-${widget.customer}';
+        switch (mode) {
+          case 'preview':
+            await previewPdf(bytes, title);
+          case 'print':
+            await printPdf(bytes, title);
+          default:
+            await deliverPdf(bytes, title);
+        }
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _download(String? link) {
+    if (link != null) {
+      _open(link);
+    } else {
+      _renderAnd('download');
+    }
+  }
 
   /// Preview and Print open the stored link in a new tab (Console UX
-  /// Phase 1, item 1): the Drive viewer shows the document, and its
-  /// own toolbar prints/downloads from there. Byte-based preview and
-  /// print (rendering the current draft) live in the builder's
-  /// action bar.
-  void _preview(String link) => _open(link);
+  /// Phase 1, item 1): the viewer shows the document, and its own
+  /// toolbar prints/downloads from there. Without a stored link
+  /// they render on demand when the caller supplied a renderer.
+  void _preview(String? link) {
+    if (link != null) {
+      _open(link);
+    } else {
+      _renderAnd('preview');
+    }
+  }
 
-  void _print(String link) => _open(link);
+  void _print(String? link) {
+    if (link != null) {
+      _open(link);
+    } else {
+      _renderAnd('print');
+    }
+  }
 
   void _whatsApp(String link) => _open(
-        quotationWhatsAppUrl(phone: whatsappPhone, text: _text(link)),
+        quotationWhatsAppUrl(phone: widget.whatsappPhone, text: _text(link)),
       );
 
   Future<void> _copy(BuildContext context, String link) async {
@@ -193,8 +281,9 @@ class QuotationPdfActions extends StatelessWidget {
 
   void _email(String link) => _open(
         quotationMailtoUrl(
-          email: email,
-          subject: '$kindLabel $number — MavensFLY Travel & Tours',
+          email: widget.email,
+          subject:
+              '${widget.kindLabel} ${widget.number} — MavensFLY Travel & Tours',
           body: _text(link),
         ),
       );
@@ -202,24 +291,35 @@ class QuotationPdfActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final link = _link;
-    if (compact) return _compact(context, link);
+    if (widget.compact) return _compact(context, link);
     return _panel(context, link);
   }
 
   Widget _panel(BuildContext context, String? link) {
-    final enabled = link != null;
+    final fileEnabled = (link != null || _canRender) && !_busy;
+    final shareEnabled = link != null && !_busy;
     Widget btn({
       required IconData icon,
       required String label,
       required VoidCallback? onPressed,
+      required String? tip,
     }) {
       final button = OutlinedButton.icon(
         onPressed: onPressed,
         icon: Icon(icon, size: 18),
         label: Text(label),
       );
-      return enabled ? button : Tooltip(message: _notStoredTip, child: button);
+      return tip == null ? button : Tooltip(message: tip, child: button);
     }
+
+    final fileTip = fileEnabled
+        ? null
+        : (_busy ? 'Preparing the PDF…' : _notStoredTip);
+    final shareTip = shareEnabled
+        ? null
+        : (_busy
+            ? 'Preparing the PDF…'
+            : (_canRender ? _noLinkToShareTip : _notStoredTip));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -231,36 +331,42 @@ class QuotationPdfActions extends StatelessWidget {
             btn(
               icon: Icons.visibility_outlined,
               label: 'Preview PDF',
-              onPressed: enabled ? () => _preview(link) : null,
+              onPressed: fileEnabled ? () => _preview(link) : null,
+              tip: fileTip,
             ),
             btn(
               icon: Icons.print_outlined,
               label: 'Print PDF',
-              onPressed: enabled ? () => _print(link) : null,
+              onPressed: fileEnabled ? () => _print(link) : null,
+              tip: fileTip,
             ),
             btn(
               icon: Icons.download_outlined,
               label: 'Download PDF',
-              onPressed: enabled ? () => _download(link) : null,
+              onPressed: fileEnabled ? () => _download(link) : null,
+              tip: fileTip,
             ),
             btn(
               icon: Icons.chat_outlined,
               label: 'WhatsApp',
-              onPressed: enabled ? () => _whatsApp(link) : null,
+              onPressed: shareEnabled ? () => _whatsApp(link!) : null,
+              tip: shareTip,
             ),
             btn(
               icon: Icons.link_outlined,
               label: 'Copy link',
-              onPressed: enabled ? () => _copy(context, link) : null,
+              onPressed: shareEnabled ? () => _copy(context, link!) : null,
+              tip: shareTip,
             ),
             btn(
               icon: Icons.mail_outline,
               label: 'Email',
-              onPressed: enabled ? () => _email(link) : null,
+              onPressed: shareEnabled ? () => _email(link!) : null,
+              tip: shareTip,
             ),
           ],
         ),
-        if (!enabled)
+        if (link == null && !_canRender)
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
@@ -273,87 +379,101 @@ class QuotationPdfActions extends StatelessWidget {
   }
 
   Widget _compact(BuildContext context, String? link) {
-    final enabled = link != null;
+    final fileEnabled = (link != null || _canRender) && !_busy;
+    final shareEnabled = link != null && !_busy;
+    final enabled = fileEnabled || shareEnabled;
     // 32px slot, matching the table's compact Open button — the
     // default 48px tap target overflows the row's action slot.
     return SizedBox(
       width: 32,
       height: 32,
       child: PopupMenuButton<String>(
-        tooltip: enabled ? 'PDF actions' : _notStoredTip,
+        tooltip:
+            _busy ? 'Preparing the PDF…' : (enabled ? 'PDF actions' : _notStoredTip),
         enabled: enabled,
         padding: EdgeInsets.zero,
-        icon: Icon(
-          Icons.ios_share_outlined,
-          size: 16,
-          color: enabled ? cc.ink700 : cc.textTertiary,
-        ),
-      onSelected: (action) {
-        if (link == null) return;
-        switch (action) {
-          case 'preview':
-            _preview(link);
-          case 'print':
-            _print(link);
-          case 'download':
-            _download(link);
-          case 'whatsapp':
-            _whatsApp(link);
-          case 'copy':
-            _copy(context, link);
-          case 'email':
-            _email(link);
-        }
-      },
-      itemBuilder: (_) => const [
-        PopupMenuItem(
-          value: 'preview',
-          child: ListTile(
-            dense: true,
-            leading: Icon(Icons.visibility_outlined, size: 18),
-            title: Text('Preview PDF'),
+        icon: _busy
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Icon(
+                Icons.ios_share_outlined,
+                size: 16,
+                color: enabled ? cc.ink700 : cc.textTertiary,
+              ),
+        onSelected: (action) {
+          switch (action) {
+            case 'preview':
+              _preview(link);
+            case 'print':
+              _print(link);
+            case 'download':
+              _download(link);
+            case 'whatsapp':
+              if (link != null) _whatsApp(link);
+            case 'copy':
+              if (link != null) _copy(context, link);
+            case 'email':
+              if (link != null) _email(link);
+          }
+        },
+        itemBuilder: (_) => [
+          PopupMenuItem(
+            value: 'preview',
+            enabled: fileEnabled,
+            child: const ListTile(
+              dense: true,
+              leading: Icon(Icons.visibility_outlined, size: 18),
+              title: Text('Preview PDF'),
+            ),
           ),
-        ),
-        PopupMenuItem(
-          value: 'print',
-          child: ListTile(
-            dense: true,
-            leading: Icon(Icons.print_outlined, size: 18),
-            title: Text('Print PDF'),
+          PopupMenuItem(
+            value: 'print',
+            enabled: fileEnabled,
+            child: const ListTile(
+              dense: true,
+              leading: Icon(Icons.print_outlined, size: 18),
+              title: Text('Print PDF'),
+            ),
           ),
-        ),
-        PopupMenuItem(
-          value: 'download',
-          child: ListTile(
-            dense: true,
-            leading: Icon(Icons.download_outlined, size: 18),
-            title: Text('Download PDF'),
+          PopupMenuItem(
+            value: 'download',
+            enabled: fileEnabled,
+            child: const ListTile(
+              dense: true,
+              leading: Icon(Icons.download_outlined, size: 18),
+              title: Text('Download PDF'),
+            ),
           ),
-        ),
-        PopupMenuItem(
-          value: 'whatsapp',
-          child: ListTile(
-            dense: true,
-            leading: Icon(Icons.chat_outlined, size: 18),
-            title: Text('Share on WhatsApp'),
+          PopupMenuItem(
+            value: 'whatsapp',
+            enabled: shareEnabled,
+            child: const ListTile(
+              dense: true,
+              leading: Icon(Icons.chat_outlined, size: 18),
+              title: Text('Share on WhatsApp'),
+            ),
           ),
-        ),
-        PopupMenuItem(
-          value: 'copy',
-          child: ListTile(
-            dense: true,
-            leading: Icon(Icons.link_outlined, size: 18),
-            title: Text('Copy link'),
+          PopupMenuItem(
+            value: 'copy',
+            enabled: shareEnabled,
+            child: const ListTile(
+              dense: true,
+              leading: Icon(Icons.link_outlined, size: 18),
+              title: Text('Copy link'),
+            ),
           ),
-        ),
-        PopupMenuItem(
-          value: 'email',
-          child: ListTile(
-            dense: true,
-            leading: Icon(Icons.mail_outline, size: 18),
-            title: Text('Email'),
+          PopupMenuItem(
+            value: 'email',
+            enabled: shareEnabled,
+            child: const ListTile(
+              dense: true,
+              leading: Icon(Icons.mail_outline, size: 18),
+              title: Text('Email'),
+            ),
           ),
-        ),
         ],
       ),
     );

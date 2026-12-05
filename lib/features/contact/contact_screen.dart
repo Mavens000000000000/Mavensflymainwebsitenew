@@ -122,14 +122,14 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
                       icon: Icons.facebook,
                       title: 'Facebook',
                       value: 'MavensFly Travel And Tours',
-                      onTap: () => openExternal(AppConstants.facebookUrl),
+                      onTap: () => openExternalWithFeedback(AppConstants.facebookUrl),
                     ),
                     _ContactTile(
                       icon: Icons.camera_alt_outlined,
                       title: 'Instagram',
                       value: '\u2066@mavensflytravelandtours\u2069',
                       onTap: () =>
-                          openExternal(AppConstants.instagramUrl),
+                          openExternalWithFeedback(AppConstants.instagramUrl),
                     ),
                     // The registered office belongs on the CONTACT page,
                     // not only in the footer. Two reasons, and they point
@@ -150,7 +150,7 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
                       value: '${AppConstants.officeStreet}, '
                           '${AppConstants.officeArea}, '
                           '${AppConstants.officeCity}',
-                      onTap: () => openExternal(AppConstants.mapsUrl),
+                      onTap: () => openExternalWithFeedback(AppConstants.mapsUrl),
                     ),
                   ],
                 ),

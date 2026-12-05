@@ -18,6 +18,7 @@ import '../../data/models/permissions.dart' show staffCan;
 import '../../data/models/sheet_connection.dart';
 import '../../data/sheets/sheets_sync.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
@@ -194,7 +195,7 @@ class _AdminSheetsSectionState
     final me = ref.watch(staffSelfProvider).value;
     final isSuper = me?.department == Department.superAdmin;
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: AsyncSection<List<SheetConnection>>(
         value: connections,
         what: 'the connected sheets',
@@ -341,17 +342,16 @@ class _AdminSheetsSectionState
           overflow: TextOverflow.ellipsis,
           style: AppType.bodySmall().copyWith(fontSize: 11.5),
         ),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          IconButton(
-            // A dry run of the import, so it goes through the same
-            // server action and answers to the same permission.
-            tooltip: _canSync
-                ? 'Test connection (reads, writes nothing)'
-                : 'Needs Sheets · Run syncs (or CRM · Edit)',
-            onPressed: busy || !_canSync ? null : () => _testConnection(c),
-            icon: const Icon(Icons.network_check, size: 18),
-          ),
-          IconButton(
+        // Six icon buttons are ~290px of trailing chrome: on a
+        // phone they crushed the name and status to a sliver. Below
+        // 640 the two everyday actions (Sync, Edit) stay visible and
+        // the rest move into an overflow menu — same handlers, same
+        // permissions, the quotations-list grammar. (MediaQuery,
+        // not LayoutBuilder: a ListTile trailing slot has no
+        // intrinsic width for a builder to measure against.)
+        trailing: Builder(builder: (context) {
+          final narrow = MediaQuery.sizeOf(context).width < 640;
+          final syncButton = IconButton(
             tooltip: _canSync
                 ? 'Sync now'
                 : 'Needs Sheets · Run syncs (or CRM · Edit)',
@@ -362,59 +362,130 @@ class _AdminSheetsSectionState
                     height: 16,
                     child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.sync, size: 18),
-          ),
-          IconButton(
-            tooltip: 'Column mapping',
-            onPressed:
-                _canManage ? () => _editMapping(context, c) : null,
-            icon: const Icon(Icons.account_tree_outlined, size: 18),
-          ),
-          IconButton(
+          );
+          final editButton = IconButton(
             tooltip: 'Edit',
             onPressed:
                 _canManage ? () => _editConnection(context, c) : null,
             icon: const Icon(Icons.edit_outlined, size: 18),
-          ),
-          IconButton(
-            // Pausing an importer is an UPDATE, which the rules open to
-            // the sync holders too — a sales lead who can run the
-            // import can stop one that is pulling in rubbish.
-            tooltip: c.enabled ? 'Disable' : 'Enable',
-            onPressed: !_canSync
-                ? null
-                : () => ref.read(adminRepoProvider).saveDoc(
-                    'sheetConnections', c.id, {'enabled': !c.enabled},
-                    logAs: 'Sheet "${c.name}" '
-                        '${c.enabled ? 'disabled' : 'enabled'}'),
-            icon: Icon(
-                c.enabled
-                    ? Icons.toggle_on_outlined
-                    : Icons.toggle_off_outlined,
-                size: 20,
-                color: c.enabled
-                    ? cc.success
-                    : cc.textTertiary),
-          ),
-          IconButton(
-            tooltip: 'Remove',
-            onPressed: !_canManage ? null : () async {
-              final ok = await confirmDialog(context,
-                  title: 'Remove sheet connection?',
-                  message:
-                      'Leads already imported from "${c.name}" stay in '
-                      'the CRM. Only the connection is removed.');
-              if (!ok || !mounted) return;
-              await runGuarded(
-                  context,
-                  () => ref.read(adminRepoProvider).deleteDoc(
-                      'sheetConnections', c.id,
-                      logAs: 'Sheet connection "${c.name}" removed'),
-                  success: '"${c.name}" disconnected.');
-            },
-            icon: Icon(Icons.delete_outline,
-                size: 18, color: cc.error),
-          ),
-        ]),
+          );
+          if (narrow) {
+            return Row(mainAxisSize: MainAxisSize.min, children: [
+              syncButton,
+              editButton,
+              PopupMenuButton<String>(
+                tooltip: 'More actions',
+                icon: const Icon(Icons.more_vert, size: 18),
+                onSelected: (v) async {
+                  if (v == 'test') _testConnection(c);
+                  if (v == 'mapping') _editMapping(context, c);
+                  if (v == 'toggle') {
+                    ref.read(adminRepoProvider).saveDoc(
+                        'sheetConnections', c.id, {'enabled': !c.enabled},
+                        logAs: 'Sheet "${c.name}" '
+                            '${c.enabled ? 'disabled' : 'enabled'}');
+                  }
+                  if (v == 'remove') {
+                    final ok = await confirmDialog(context,
+                        title: 'Remove sheet connection?',
+                        message:
+                            'Leads already imported from "${c.name}" stay in '
+                            'the CRM. Only the connection is removed.');
+                    if (!ok || !mounted) return;
+                    await runGuarded(
+                        context,
+                        () => ref.read(adminRepoProvider).deleteDoc(
+                            'sheetConnections', c.id,
+                            logAs: 'Sheet connection "${c.name}" removed'),
+                        success: '"${c.name}" disconnected.');
+                  }
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'test',
+                    enabled: !busy && _canSync,
+                    child: const Text('Test connection'),
+                  ),
+                  PopupMenuItem(
+                    value: 'mapping',
+                    enabled: _canManage,
+                    child: const Text('Column mapping'),
+                  ),
+                  PopupMenuItem(
+                    value: 'toggle',
+                    enabled: _canSync,
+                    child: Text(c.enabled ? 'Disable' : 'Enable'),
+                  ),
+                  PopupMenuItem(
+                    value: 'remove',
+                    enabled: _canManage,
+                    child: Text('Remove',
+                        style: TextStyle(color: cc.error)),
+                  ),
+                ],
+              ),
+            ]);
+          }
+          return Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(
+              // A dry run of the import, so it goes through the same
+              // server action and answers to the same permission.
+              tooltip: _canSync
+                  ? 'Test connection (reads, writes nothing)'
+                  : 'Needs Sheets · Run syncs (or CRM · Edit)',
+              onPressed:
+                  busy || !_canSync ? null : () => _testConnection(c),
+              icon: const Icon(Icons.network_check, size: 18),
+            ),
+            syncButton,
+            IconButton(
+              tooltip: 'Column mapping',
+              onPressed:
+                  _canManage ? () => _editMapping(context, c) : null,
+              icon: const Icon(Icons.account_tree_outlined, size: 18),
+            ),
+            editButton,
+            IconButton(
+              // Pausing an importer is an UPDATE, which the rules open to
+              // the sync holders too — a sales lead who can run the
+              // import can stop one that is pulling in rubbish.
+              tooltip: c.enabled ? 'Disable' : 'Enable',
+              onPressed: !_canSync
+                  ? null
+                  : () => ref.read(adminRepoProvider).saveDoc(
+                      'sheetConnections', c.id, {'enabled': !c.enabled},
+                      logAs: 'Sheet "${c.name}" '
+                          '${c.enabled ? 'disabled' : 'enabled'}'),
+              icon: Icon(
+                  c.enabled
+                      ? Icons.toggle_on_outlined
+                      : Icons.toggle_off_outlined,
+                  size: 20,
+                  color: c.enabled
+                      ? cc.success
+                      : cc.textTertiary),
+            ),
+            IconButton(
+              tooltip: 'Remove',
+              onPressed: !_canManage ? null : () async {
+                final ok = await confirmDialog(context,
+                    title: 'Remove sheet connection?',
+                    message:
+                        'Leads already imported from "${c.name}" stay in '
+                        'the CRM. Only the connection is removed.');
+                if (!ok || !mounted) return;
+                await runGuarded(
+                    context,
+                    () => ref.read(adminRepoProvider).deleteDoc(
+                        'sheetConnections', c.id,
+                        logAs: 'Sheet connection "${c.name}" removed'),
+                    success: '"${c.name}" disconnected.');
+              },
+              icon: Icon(Icons.delete_outline,
+                  size: 18, color: cc.error),
+            ),
+          ]);
+        }),
       ),
     );
   }
@@ -516,7 +587,7 @@ class _AdminSheetsSectionState
                           hintText:
                               'https://docs.google.com/spreadsheets/d/…')),
                   const SizedBox(height: AppSpace.md),
-                  Row(children: [
+                  AdaptiveRow(spacing: AppSpace.sm, children: [
                     Expanded(
                       child: TextField(
                           controller: tab,
@@ -524,7 +595,6 @@ class _AdminSheetsSectionState
                               labelText: 'Tab name (optional)',
                               hintText: 'Form Responses 1')),
                     ),
-                    const SizedBox(width: AppSpace.sm),
                     Expanded(
                       child: TextField(
                           controller: campaign,
@@ -533,7 +603,7 @@ class _AdminSheetsSectionState
                     ),
                   ]),
                   const SizedBox(height: AppSpace.md),
-                  Row(children: [
+                  AdaptiveRow(spacing: AppSpace.sm, children: [
                     Expanded(
                       child: DropdownButtonFormField<String>(
                         initialValue: dept,
@@ -550,7 +620,6 @@ class _AdminSheetsSectionState
                             setLocal(() => dept = v ?? 'sales'),
                       ),
                     ),
-                    const SizedBox(width: AppSpace.sm),
                     Expanded(
                       child: SwitchListTile(
                         dense: true,
@@ -687,16 +756,13 @@ class _AdminSheetsSectionState
                     Padding(
                       padding:
                           const EdgeInsets.only(bottom: AppSpace.sm),
-                      child: Row(children: [
-                        SizedBox(
-                            width: 160,
-                            child: Text(label,
-                                style: AppType.bodySmall().copyWith(
-                                    color: cc.textPrimary,
-                                    fontWeight: FontWeight.w600))),
-                        Expanded(
-                          child:
-                              DropdownButtonFormField<String>(
+                      // Label beside the dropdown on desktop, above
+                      // it on a phone — a fixed 160px label left the
+                      // dropdown ~150px in a 342px dialog, truncating
+                      // every sheet header it offered.
+                      child: LayoutBuilder(builder: (context, box) {
+                        final dropdown =
+                            DropdownButtonFormField<String>(
                             initialValue: headers
                                     .contains(mapping[field])
                                 ? mapping[field]
@@ -719,9 +785,26 @@ class _AdminSheetsSectionState
                                 mapping[field] = v;
                               }
                             }),
-                          ),
-                        ),
-                      ]),
+                        );
+                        final fieldLabel = Text(label,
+                            style: AppType.bodySmall().copyWith(
+                                color: cc.textPrimary,
+                                fontWeight: FontWeight.w600));
+                        if (box.maxWidth >= 480) {
+                          return Row(children: [
+                            SizedBox(width: 160, child: fieldLabel),
+                            Expanded(child: dropdown),
+                          ]);
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            fieldLabel,
+                            const SizedBox(height: 4),
+                            dropdown,
+                          ],
+                        );
+                      }),
                     ),
                 ],
               ),

@@ -179,91 +179,113 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
     final over = _events[e.id] ?? const {};
     final enabled = over['enabled'] != false;
     final priority = notifyPriority(e.id, matrix: matrix);
+    final labelBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(e.label,
+            style: AppType.body().copyWith(
+                fontSize: 13,
+                color:
+                    enabled ? cc.textPrimary : cc.textTertiary)),
+        Text(
+            [
+              kNotifyAudienceLabels[e.audience] ?? e.audience,
+              if (e.about.isNotEmpty) e.about,
+            ].join(' · '),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.bodySmall(color: cc.textTertiary)
+                .copyWith(fontSize: 10.5)),
+      ],
+    );
+    final priorityField = SizedBox(
+      width: 108,
+      child: DropdownButtonFormField<String>(
+        initialValue: priority,
+        isDense: true,
+        decoration: const InputDecoration(
+            isDense: true, border: OutlineInputBorder()),
+        items: [
+          for (final p in kNotifyPriorities)
+            DropdownMenuItem(
+              value: p,
+              child: Text(p,
+                  style: TextStyle(
+                      fontSize: 11.5,
+                      color: notifyPriorityColour(p))),
+            ),
+        ],
+        onChanged: enabled
+            ? (v) => _set(e.id, 'priority', v ?? e.priority)
+            : null,
+      ),
+    );
+    final channelToggles = <Widget>[
+      for (final ch in kNotifyChannels)
+        SizedBox(
+          width: 70,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(kNotifyChannelLabels[ch] ?? ch,
+                style: AppType.bodySmall(color: cc.textTertiary)
+                    .copyWith(fontSize: 9.5)),
+            Checkbox(
+              value: notifyChannelLive(e.id, ch, matrix: matrix),
+              // In-app is the record. It is shown so the row reads
+              // completely, and it cannot be unticked.
+              onChanged: ch == 'inApp' || !enabled
+                  ? null
+                  : (v) => _set(e.id, ch, v == true),
+            ),
+          ]),
+        ),
+      SizedBox(
+        width: 74,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('On',
+              style: AppType.bodySmall(color: cc.textTertiary)
+                  .copyWith(fontSize: 9.5)),
+          Switch(
+            value: enabled,
+            activeThumbColor: cc.gold600,
+            onChanged: (v) => _set(e.id, 'enabled', v),
+          ),
+        ]),
+      ),
+    ];
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: AdminPanel(
         child: Padding(
           padding: const EdgeInsets.symmetric(
               horizontal: AppSpace.smd, vertical: 6),
-          child: Row(children: [
-            Expanded(
-              flex: 4,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(e.label,
-                      style: AppType.body().copyWith(
-                          fontSize: 13,
-                          color: enabled
-                              ? cc.textPrimary
-                              : cc.textTertiary)),
-                  Text(
-                      [
-                        kNotifyAudienceLabels[e.audience] ?? e.audience,
-                        if (e.about.isNotEmpty) e.about,
-                      ].join(' · '),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.bodySmall(color: cc.textTertiary)
-                          .copyWith(fontSize: 10.5)),
-                ],
-              ),
-            ),
-            const SizedBox(width: AppSpace.sm),
-            SizedBox(
-              width: 108,
-              child: DropdownButtonFormField<String>(
-                initialValue: priority,
-                isDense: true,
-                decoration: const InputDecoration(
-                    isDense: true, border: OutlineInputBorder()),
-                items: [
-                  for (final p in kNotifyPriorities)
-                    DropdownMenuItem(
-                      value: p,
-                      child: Text(p,
-                          style: TextStyle(
-                              fontSize: 11.5,
-                              color: notifyPriorityColour(p))),
-                    ),
-                ],
-                onChanged: enabled
-                    ? (v) => _set(e.id, 'priority', v ?? e.priority)
-                    : null,
-              ),
-            ),
-            for (final ch in kNotifyChannels)
-              SizedBox(
-                width: 70,
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(kNotifyChannelLabels[ch] ?? ch,
-                      style: AppType.bodySmall(
-                              color: cc.textTertiary)
-                          .copyWith(fontSize: 9.5)),
-                  Checkbox(
-                    value: notifyChannelLive(e.id, ch, matrix: matrix),
-                    // In-app is the record. It is shown so the row reads
-                    // completely, and it cannot be unticked.
-                    onChanged: ch == 'inApp' || !enabled
-                        ? null
-                        : (v) => _set(e.id, ch, v == true),
-                  ),
-                ]),
-              ),
-            SizedBox(
-              width: 74,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text('On',
-                    style: AppType.bodySmall(color: cc.textTertiary)
-                        .copyWith(fontSize: 9.5)),
-                Switch(
-                  value: enabled,
-                  activeThumbColor: cc.gold600,
-                  onChanged: (v) => _set(e.id, 'enabled', v),
+          // The controls are ~470px of fixed width (priority 108 +
+          // 4 channels × 70 + On 74): in a phone-width dialog the
+          // one-row layout crushed the event label to nothing. Below
+          // 640 the label takes the top line and the controls wrap
+          // underneath it.
+          child: LayoutBuilder(builder: (context, box) {
+            if (box.maxWidth >= 640) {
+              return Row(children: [
+                Expanded(flex: 4, child: labelBlock),
+                const SizedBox(width: AppSpace.sm),
+                priorityField,
+                ...channelToggles,
+              ]);
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                labelBlock,
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: AppSpace.sm,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [priorityField, ...channelToggles],
                 ),
-              ]),
-            ),
-          ]),
+              ],
+            );
+          }),
         ),
       ),
     );

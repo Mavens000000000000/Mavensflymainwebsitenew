@@ -304,7 +304,17 @@ class CampaignPageView extends StatefulWidget {
 class _CampaignPageViewState extends State<CampaignPageView> {
   final _formKey = GlobalKey();
   final _detailsKey = GlobalKey();
+
+  /// Owns the page scroll so [_scrollTo] has a visible fallback
+  /// (back to the top) when its target section is not mounted.
+  final _pageScroll = ScrollController();
   bool _viewCounted = false;
+
+  @override
+  void dispose() {
+    _pageScroll.dispose();
+    super.dispose();
+  }
 
   String s(String key) => _strOf(widget.content[key]);
   List<dynamic> l(String key) => _listOf(widget.content[key]);
@@ -354,7 +364,10 @@ class _CampaignPageViewState extends State<CampaignPageView> {
     final number = (s('whatsapp').isEmpty ? '923257359610' : s('whatsapp'))
         .replaceAll(RegExp(r'[^0-9]'), '');
     final text = Uri.encodeComponent(s('whatsappPrefill'));
-    openExternal('https://wa.me/$number?text=$text');
+    openExternalWithFeedback('https://wa.me/$number?text=$text',
+        failureMessage: 'Could not open WhatsApp — your browser may '
+            'have blocked the new tab. Allow popups for this site, '
+            'or message us on the number shown on this page.');
   }
 
   /// Passport-in-advance hand-off. Documents are collected privately on
@@ -375,6 +388,19 @@ class _CampaignPageViewState extends State<CampaignPageView> {
     final ctx = key.currentContext;
     if (ctx != null) {
       Scrollable.ensureVisible(ctx,
+          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeInOut);
+      return;
+    }
+    // NEW-13: the target section is not mounted (closed/ended states
+    // render no form) — the CTA used to do nothing at all, which to
+    // a paid visitor reads as a broken page. Fall back visibly to
+    // the top of the page, where the hero and its contact actions
+    // are, and leave a debug trace of the missing target.
+    debugPrint('campaign _scrollTo: target not mounted — '
+        'falling back to top of page');
+    if (_pageScroll.hasClients) {
+      _pageScroll.animateTo(0,
           duration: const Duration(milliseconds: 450),
           curve: Curves.easeInOut);
     }
@@ -653,6 +679,7 @@ class _CampaignPageViewState extends State<CampaignPageView> {
             )
           : null,
       body: SingleChildScrollView(
+        controller: _pageScroll,
         child: Column(children: [
           // ── Header: light band, real logo, one way home ────────────
           // Light rather than the old navy: against the deep emerald

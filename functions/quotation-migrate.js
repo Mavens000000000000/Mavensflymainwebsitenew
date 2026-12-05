@@ -600,7 +600,15 @@ function shapeLine(bucket, r) {
   const base = { ...r };
   delete base.section;
   if (bucket === "hotels") {
-    return { ...base, hotel: r.item || "", pax: r.qty ?? null };
+    // Sheet Per Room lines with a BLANK Rooms cell were priced by
+    // the sheet as ONE room (stored line total = rate x nights,
+    // e.g. MFLY-UMR-2026-0356). Storing null there makes the
+    // builder read rooms as 0 and price the line at 0, disagreeing
+    // with the stored quotation total — normalise blank to 1 for
+    // Per Room lines only; every other value is carried verbatim.
+    const rooms = (r.rooms === null || r.rooms === undefined) &&
+        txt(r.basis) === "Per Room" ? 1 : r.rooms;
+    return { ...base, rooms, hotel: r.item || "", pax: r.qty ?? null };
   }
   if (bucket === "visas") {
     return { ...base, visaType: r.item || "",

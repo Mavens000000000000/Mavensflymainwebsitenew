@@ -37,7 +37,7 @@ Widget buildVideoEmbed(String url) {
   if (embed == null && !isFile) {
     return Center(
       child: FilledButton.icon(
-        onPressed: () => openExternal(url),
+        onPressed: () => openExternalWithFeedback(url),
         icon: const Icon(Icons.play_circle_outline),
         label: const Text('Play video'),
       ),

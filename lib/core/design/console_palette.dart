@@ -284,6 +284,64 @@ ThemeData consoleTheme(ConsolePalette p, ThemeData base) {
     dialogTheme: dark.dialogTheme.copyWith(
       backgroundColor: p.surface,
       surfaceTintColor: Colors.transparent,
+      // e3 — dialogs sit OVER the page (layout restructure S-1).
+      // The light console gets elevation 18 + the ink shadow from
+      // AppTheme.console's dialogTheme; this dark copy stated
+      // neither, so dark dialogs fell back to Material's default
+      // elevation and sat flatter than every sticky bar beneath
+      // them. Same elevation, same ink shadow, both brightnesses.
+      shadowColor: const Color(0x33004577),
+      elevation: 18,
+    ),
+    // Selected chips in the dark console: the same ice-tint
+    // selection the light chipTheme now carries (gold200 under a
+    // textPrimary label — 7.75:1 here), instead of ThemeData.dark's
+    // neutral container. Unselected chips sit on mist, like the
+    // light console's. No AppType here: typography.dart imports
+    // this file, so the label style is stated plainly.
+    chipTheme: dark.chipTheme.copyWith(
+      backgroundColor: p.mist,
+      selectedColor: p.gold200,
+      checkmarkColor: p.gold700,
+      labelStyle: TextStyle(color: p.textPrimary, fontSize: 13),
+      side: BorderSide(color: p.lineStrong, width: 0.8),
+    ),
+    // Console field chrome in dark (premium close-out): the dark
+    // branch built from ThemeData.dark() without the light
+    // console's inputDecorationTheme, so dark dialog fields fell
+    // back to Material's underline style. Mirrors
+    // AppTheme.console's dense outlined field (smd/10 padding,
+    // xs radius, lineStrong frame, gold600 focus) on the dark
+    // palette. Stated plainly — typography.dart imports this
+    // file, so no AppType here (same reason as chipTheme above).
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: p.surface,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.smd, vertical: 10),
+      hintStyle: TextStyle(color: p.textTertiary, fontSize: 13),
+      labelStyle: TextStyle(color: p.textSecondary, fontSize: 13),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+        borderSide: BorderSide(color: p.lineStrong),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+        borderSide: BorderSide(color: p.lineStrong),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+        borderSide: BorderSide(color: p.gold600, width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+        borderSide: BorderSide(color: p.error),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+        borderSide: BorderSide(color: p.error, width: 1.5),
+      ),
     ),
     popupMenuTheme: dark.popupMenuTheme.copyWith(
       color: p.surface,

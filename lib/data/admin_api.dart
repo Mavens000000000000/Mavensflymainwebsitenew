@@ -234,11 +234,13 @@ const Map<String, Duration> kGatewayWait = {
   'appendCentralLead': Duration(seconds: 90),
   'updateCentralLeads': Duration(minutes: 2),
   // Quotation wiring (Phase 1, D-09): save composes next -> upsert
-  // server-side; the PDF renders locally in the browser and uploads via
-  // quotationPdfStore (the upload is the long pole); voucher/status are
-  // single script calls; bookings is a read.
+  // server-side; the PDF renders locally in the browser for
+  // download/print (nothing uploads it — Drive storing was removed
+  // 2026-12-05 and `quotationPdfStore` now only refuses, so it needs
+  // no long wait and has no entry here); voucher/status are single
+  // script calls; bookings/list are reads.
   'quotationSave': Duration(minutes: 6),
-  'quotationPdfStore': Duration(minutes: 3),
+  'quotationList': Duration(seconds: 90),
   // Server policy allows the voucher 180s (request-fanout.js); the
   // client must outlast it or slow renders read as "still running"
   // false alarms while the server is still working (S1).

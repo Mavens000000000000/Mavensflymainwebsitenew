@@ -97,8 +97,13 @@ class AdminDashboardHome extends ConsumerWidget {
             .where((l) =>
                 l.assignedTo.isEmpty && l.status == LeadStatus.fresh)
             .length;
-        final inquiryCount =
-            scoped.where((l) => l.kind == LeadKind.inquiry).length;
+        // The pipeline's first stage is every lead in scope — the
+        // same number the band calls "Total enquiries". It once
+        // counted only kind==inquiry (250) while the band counted
+        // all leads (252, incl. 2 kind==booking), so the funnel's
+        // mouth disagreed with the headline above it. The stages
+        // after this one count by status across all leads, so the
+        // first stage must too.
         final bookingCount =
             scoped.where((l) => l.kind == LeadKind.booking).length;
         // The accounts gate, named once: the Accounts Pulse strip and
@@ -173,221 +178,85 @@ class AdminDashboardHome extends ConsumerWidget {
         final isSuper = me?.department == Department.superAdmin;
 
         return SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpace.md),
+          padding: const EdgeInsets.all(AppSpace.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Page header (redesign B3, spec §4.1). The gradient hero
-              // is retired: spec §1 allows gradients on the sidebar
-              // only, and the approved mockup opens the dashboard with
-              // a plain greeting + actions. What survives from the hero:
-              // the role eyebrow chip, the italic first-name accent, the
-              // role line, the calendar date, and both existing actions
-              // (Sync — super only, Refresh). New quotation is the one
-              // primary action, wired to the same flow B1's sidebar CTA
-              // opens.
-              Flex(
-                direction: _paneWidth(context) > 760
-                    ? Axis.horizontal
-                    : Axis.vertical,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: _paneWidth(context) > 760 ? 1 : 0,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: cc.mist,
-                            borderRadius:
-                                BorderRadius.circular(AppRadius.pill),
-                          ),
-                          child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.workspace_premium_outlined,
-                                    size: 12, color: cc.gold700),
-                                const SizedBox(width: 5),
-                                Text(
-                                    isSuper
-                                        ? 'CEO · SUPER ADMIN'
-                                        : (me?.department.label ?? '')
-                                            .toUpperCase(),
-                                    style: AppType.eyebrow(
-                                            color: cc.gold700)
-                                        .copyWith(
-                                            fontSize: 9,
-                                            letterSpacing: 1.6)),
-                              ]),
-                        ),
-                        const SizedBox(height: AppSpace.md),
-                        RichText(
-                          text: TextSpan(
-                            style: AppType.h1(color: cc.textPrimary)
-                                .copyWith(fontSize: 30),
-                            children: [
-                              TextSpan(
-                                  text: firstName.isEmpty
-                                      ? greeting
-                                      : '$greeting, '),
-                              if (firstName.isNotEmpty)
-                                TextSpan(
-                                    text: firstName,
-                                    style: TextStyle(
-                                        fontStyle: FontStyle.italic,
-                                        color: cc.gold600)),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: AppSpace.sm),
-                        Text(
-                            isSuper
-                                ? 'You have full authority across the '
-                                    'entire portal — real-time '
-                                    'visibility into bookings, leads, '
-                                    'payments, agents, vendors, '
-                                    'accounting & operations.'
-                                : 'Your ${me?.department.label} '
-                                    'workspace — leads, follow-ups '
-                                    'and documents in real time.',
-                            style: AppType.bodySmall(
-                                color: cc.textSecondary)),
-                        const SizedBox(height: AppSpace.sm),
-                        // Real context, not decoration: the actual
-                        // calendar date the figures on screen belong to.
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.calendar_today_outlined,
-                                size: 13, color: cc.textTertiary),
-                            const SizedBox(width: 6),
-                            Text(
-                              DateFormat('EEEE, d MMMM yyyy').format(now),
-                              style: AppType.labelSmall(
-                                      color: cc.textTertiary)
-                                  .copyWith(fontWeight: FontWeight.w600),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+              // Command band (layout restructure, slice-09 §2.1):
+              // greeting + the four Leads Pulse numbers + the one
+              // primary action, on the raised navy gradient. The
+              // numbers are the same scoped counts the retired
+              // StatCards read — including New leads in the slot
+              // spec's "Quotations" tile could not fill (this screen
+              // watches no quotations provider) — so the band adds
+              // no new reads. See _CommandBand.
+              _CommandBand(
+                wide: _paneWidth(context) > 760,
+                greeting: greeting,
+                firstName: firstName,
+                isSuper: isSuper,
+                departmentLabel: me?.department.label ?? '',
+                roleLine: isSuper
+                    ? 'You have full authority across the '
+                        'entire portal — real-time '
+                        'visibility into bookings, leads, '
+                        'payments, agents, vendors, '
+                        'accounting & operations.'
+                    : 'Your ${me?.department.label} '
+                        'workspace — leads, follow-ups '
+                        'and documents in real time.',
+                dateLabel:
+                    DateFormat('EEEE, d MMMM yyyy').format(now),
+                metrics: [
+                  (
+                    label: 'Total enquiries',
+                    value: '${scoped.length}',
+                    caption: '$leadsToday today',
                   ),
-                  const SizedBox(width: AppSpace.lg, height: AppSpace.md),
-                  Wrap(
-                    spacing: AppSpace.sm,
-                    runSpacing: AppSpace.sm,
-                    children: [
-                      if (isSuper)
-                        OutlinedButton.icon(
-                          onPressed: () async {
-                            final n = await seedFrontendData();
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                      content: Text(n == 0
-                                          ? 'Website content is already '
-                                              'in the backend.'
-                                          : '$n records imported from '
-                                              'the website content.')));
-                            }
-                          },
-                          icon: const Icon(Icons.cloud_download_outlined,
-                              size: 16),
-                          label: const Text('Sync website content'),
-                        ),
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          ref.invalidate(leadsProvider);
-                          ref.invalidate(activityProvider);
-                        },
-                        icon: const Icon(Icons.refresh, size: 16),
-                        label: const Text('Refresh'),
-                      ),
-                      if (me != null)
-                        FilledButton.icon(
-                          // gold600, not gold500: white on gold500 is
-                          // 4.32:1, under AA — the same call B1 made
-                          // for the sidebar CTA.
-                          style: FilledButton.styleFrom(
-                            backgroundColor: cc.gold600,
-                            foregroundColor: Colors.white,
-                          ),
-                          onPressed: () => _openNewQuotation(context, me!,
-                              onOpenSection: onOpenSection),
-                          icon: const Icon(Icons.add, size: 16),
-                          label: const Text('New quotation'),
-                        ),
-                    ],
+                  (
+                    label: 'Awaiting decision',
+                    value: '$quotedCount',
+                    caption: 'quoted, awaiting reply',
+                  ),
+                  (
+                    label: 'New leads',
+                    value: '$freshCount',
+                    caption: 'not yet contacted',
+                  ),
+                  (
+                    label: 'Confirmed',
+                    value: '${count(LeadStatus.won)}',
+                    caption: '$wonThisMonth won this month',
                   ),
                 ],
+                onRefresh: () {
+                  ref.invalidate(leadsProvider);
+                  ref.invalidate(activityProvider);
+                },
+                onSync: isSuper
+                    ? () async {
+                        final n = await seedFrontendData();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                  content: Text(n == 0
+                                      ? 'Website content is already '
+                                          'in the backend.'
+                                      : '$n records imported from '
+                                          'the website content.')));
+                        }
+                      }
+                    : null,
+                onNewQuotation: me != null
+                    ? () => _openNewQuotation(context, me!,
+                        onOpenSection: onOpenSection)
+                    : null,
               ),
-              const SizedBox(height: AppSpace.xl),
-              const DashboardSectionHeader(
-                  icon: Icons.bolt_outlined, title: 'Leads Pulse'),
-              const SizedBox(height: AppSpace.md),
-              // Redesign B3 (spec §4.1): four lead tiles on B2's
-              // StatCard. The old nine tiles (Leads Pulse 5 + Pipeline
-              // & Payments 4) are redistributed, none dropped: Leads
-              // today and Won this month become captions; Contacted and
-              // Lost become pipeline-strip stages below; Payment
-              // pending and Follow-ups due become attention-queue rows
-              // (Follow-ups also keeps its panel). Spec's "Quotations"
-              // tile has no source in this screen's data — the home
-              // watches no quotations provider, and adding one would be
-              // a new read this batch must not introduce — so New leads
-              // (fresh enquiries awaiting first touch) takes the slot.
-              _KpiWrap(cards: [
-                (
-                  label: 'Total enquiries',
-                  value: '${scoped.length}',
-                  color: cc.gold700,
-                  icon: Icons.people_alt_outlined,
-                  caption: '$leadsToday today',
-                ),
-                (
-                  label: 'Awaiting decision',
-                  value: '$quotedCount',
-                  color: quotedCount > 0 ? cc.warning : cc.ink500,
-                  icon: Icons.request_quote_outlined,
-                  caption: 'quoted, awaiting reply',
-                ),
-                (
-                  label: 'New leads',
-                  value: '$freshCount',
-                  color: cc.gold600,
-                  icon: Icons.bolt_outlined,
-                  caption: 'not yet contacted',
-                ),
-                (
-                  label: 'Confirmed',
-                  value: '${count(LeadStatus.won)}',
-                  color: cc.success,
-                  icon: Icons.verified_outlined,
-                  caption: '$wonThisMonth won this month',
-                ),
-              ]),
-              // Department pulses. Gated on the SAME checks the sidebar
-              // uses, and the gate sits OUTSIDE the widget: a panel that
-              // is never built never subscribes to streams this login
-              // cannot read (procurement/finance rules would reject the
-              // reads and the console would log permission errors on
-              // every dashboard visit).
-              if (canSeeProcurement) ...[
-                const SizedBox(height: AppSpace.xl),
-                const _ProcurementPulse(),
-              ],
-              if (canSeeAccounts) ...[
-                const SizedBox(height: AppSpace.xl),
-                const _AccountsPulse(),
-              ],
               const SizedBox(height: AppSpace.xl),
               // Redesign B3 (spec §4.1): today's work. Left (wide):
               // the attention queue + sales pipeline. Right: quick
               // actions + collection (accounts-gated, same gate as the
-              // Accounts Pulse above). Collapses at the same pane
+              // Accounts Pulse below). Collapses at the same pane
               // threshold as the panel pairs below.
               Flex(
                 direction: _paneWidth(context) > 1000
@@ -419,7 +288,7 @@ class AdminDashboardHome extends ConsumerWidget {
                           child: _PipelineStrip(stages: [
                             (
                               label: 'Enquiries',
-                              value: inquiryCount,
+                              value: scoped.length,
                               color: cc.gold700
                             ),
                             (
@@ -465,14 +334,53 @@ class AdminDashboardHome extends ConsumerWidget {
                         ),
                         if (canSeeAccounts) ...[
                           const SizedBox(height: AppSpace.lg),
-                          const _CollectionCard(),
+                          // NOT const (tour fix 2026-12-05): this
+                          // card paints from `cc`, and a const
+                          // widget is skipped when the console
+                          // root rebuilds on a brightness toggle —
+                          // it would keep its light-mode paint
+                          // (white panel in dark mode). Same for
+                          // the pulses below.
+                          _CollectionCard(),
                         ],
                       ],
                     ),
                   ),
                 ],
               ),
+              // Below the main split (slice-09 §2.1): the pulses
+              // keep their shared StatCard rows — the tile is
+              // unified centrally, so no second tile grammar here.
+              // Department pulses. Gated on the SAME checks the sidebar
+              // uses, and the gate sits OUTSIDE the widget: a panel that
+              // is never built never subscribes to streams this login
+              // cannot read (procurement/finance rules would reject the
+              // reads and the console would log permission errors on
+              // every dashboard visit).
+              if (canSeeProcurement) ...[
+                const SizedBox(height: AppSpace.xl),
+                _ProcurementPulse(),
+              ],
+              if (canSeeAccounts) ...[
+                const SizedBox(height: AppSpace.xl),
+                _AccountsPulse(),
+              ],
               const SizedBox(height: AppSpace.xl),
+              // Secondary zone (slice-09 §2.1): staff/campaign and
+              // follow-ups/activity detail, demoted below the main
+              // split with compact panels so the page reads
+              // band → work → detail.
+              Row(
+                children: [
+                  Text('TEAM & ACTIVITY DETAIL',
+                      style: AppType.eyebrow(color: cc.textTertiary)
+                          .copyWith(fontSize: 10, letterSpacing: 1.4)),
+                  const SizedBox(width: AppSpace.smd),
+                  Expanded(
+                      child: Container(height: 1, color: cc.line)),
+                ],
+              ),
+              const SizedBox(height: AppSpace.md),
               // Staff & campaign performance — the Main Admin's view of
               // who is handling what and which marketing pays off.
               Flex(
@@ -485,6 +393,7 @@ class AdminDashboardHome extends ConsumerWidget {
                     flex: _paneWidth(context) > 1000 ? 1 : 0,
                     child: DashboardPanel(
                       title: 'Staff performance',
+                      compact: true,
                       child: byStaff.isEmpty
                           ? _DashboardEmpty(
                               icon: Icons.group_outlined,
@@ -518,8 +427,7 @@ class AdminDashboardHome extends ConsumerWidget {
                                               overflow:
                                                   TextOverflow.ellipsis,
                                               style: AppType.bodySmall(
-                                                      color: AppColors
-                                                          .textPrimary)
+                                                      color: cc.textPrimary)
                                                   .copyWith(
                                                       fontSize: 12.5,
                                                       fontWeight:
@@ -534,7 +442,7 @@ class AdminDashboardHome extends ConsumerWidget {
                                                 .copyWith(
                                                     fontSize: 11.5)),
                                       ]),
-                                      const SizedBox(height: 6),
+                                      const SizedBox(height: AppSpace.xs2),
                                       DashboardProgressBar(
                                           value: winRate),
                                       const SizedBox(height: 2),
@@ -550,6 +458,7 @@ class AdminDashboardHome extends ConsumerWidget {
                     flex: _paneWidth(context) > 1000 ? 1 : 0,
                     child: DashboardPanel(
                       title: 'Campaign & source performance',
+                      compact: true,
                       child: byCampaign.isEmpty
                           ? _DashboardEmpty(
                               icon: Icons.campaign_outlined,
@@ -568,8 +477,7 @@ class AdminDashboardHome extends ConsumerWidget {
                                           overflow:
                                               TextOverflow.ellipsis,
                                           style: AppType.bodySmall(
-                                                  color: AppColors
-                                                      .textPrimary)
+                                                  color: cc.textPrimary)
                                               .copyWith(
                                                   fontSize: 12.5)),
                                     ),
@@ -596,9 +504,17 @@ class AdminDashboardHome extends ConsumerWidget {
                     flex: _paneWidth(context) > 1000 ? 1 : 0,
                     child: DashboardPanel(
                       title: 'Follow-ups due',
+                      compact: true,
                       child: dueFollowUps.isEmpty
-                          ? Text('Nothing due — clear desk!',
-                              style: AppType.bodySmall())
+                          // NOT const: reads `cc` — see
+                          // _CollectionCard note (brightness
+                          // toggle repaint).
+                          ? _DashboardEmpty(
+                              icon: Icons.check_circle_outline,
+                              message: 'Nothing due — clear desk! '
+                                  'Follow-ups you set on leads will '
+                                  'appear here when they fall due.',
+                            )
                           : Column(children: [
                               for (final l in dueFollowUps.take(8))
                                 ListTile(
@@ -623,8 +539,30 @@ class AdminDashboardHome extends ConsumerWidget {
                     flex: _paneWidth(context) > 1000 ? 1 : 0,
                     child: DashboardPanel(
                       title: 'Daily work report',
+                      compact: true,
                       child: activity.when(
-                        loading: () => const LinearProgressIndicator(),
+                        loading: () => Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (var i = 0; i < 3; i++)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      vertical: AppSpace.xs),
+                                  child: Container(
+                                    height: 12,
+                                    decoration: BoxDecoration(
+                                      color: cc.mist,
+                                      borderRadius:
+                                          BorderRadius.circular(AppRadius.xs),
+                                    ),
+                                  ),
+                                ),
+                              const SizedBox(height: AppSpace.sm),
+                              Text('Loading today\'s activity…',
+                                  style: AppType.bodySmall(
+                                      color: cc.textTertiary)),
+                            ],
+                          ),
                         error: (e, _) => Text(
                             e.toString().contains('permission-denied')
                                 ? 'Your account cannot read the '
@@ -656,8 +594,12 @@ class AdminDashboardHome extends ConsumerWidget {
                           final items =
                               today.isNotEmpty ? today : allItems;
                           return items.isEmpty
-                            ? Text('No activity yet.',
-                                style: AppType.bodySmall())
+                            ? _DashboardEmpty(
+                                icon: Icons.history,
+                                message: 'No activity yet — status '
+                                    'changes, notes and assignments '
+                                    'will appear here as the team works.',
+                              )
                             : Column(children: [
                                 if (today.isNotEmpty)
                                   Align(
@@ -685,8 +627,7 @@ class AdminDashboardHome extends ConsumerWidget {
                                         style: AppType.bodySmall()
                                             .copyWith(
                                                 fontSize: 12.5,
-                                                color: AppColors
-                                                    .textPrimary)),
+                                                color: cc.textPrimary)),
                                     subtitle: Text(
                                         '${a.byEmail} · '
                                         '${a.at == null ? '' : _fmt.format(a.at!)}',
@@ -708,7 +649,7 @@ class AdminDashboardHome extends ConsumerWidget {
   }
 }
 
-/// Responsive KPI row — the same column math as the Leads Pulse, shared
+/// Responsive KPI row for the department pulses — shared column math,
 /// by the department pulses so every card row breaks at the same widths.
 /// The width of the CONTENT PANE — which is not the width of the window.
 ///
@@ -732,6 +673,264 @@ double _paneWidth(BuildContext context) {
   final window = MediaQuery.sizeOf(context).width;
   // The rail is only mounted above the dashboard's own breakpoint.
   return window >= 980 ? window - 248 : window;
+}
+
+/// Command band (layout restructure, slice-09 §2.1): the
+/// dashboard's raised navy hero. Greeting left, the four Leads Pulse
+/// numbers right as large tabular figures ON the gradient (no card
+/// chrome), and "New quotation" as the band's single ice primary.
+/// Sync/Refresh are demoted to outlined on-band actions with their
+/// handlers unchanged.
+///
+/// The gradient and type use [AppColors] directly, NOT `cc`: the band
+/// is a brand surface that stays dark in both brightnesses (like the
+/// sidebar rail), while `cc`'s ink ramp inverts in dark mode and
+/// would paint the band near-white. The numbers are the same scoped
+/// counts the retired StatCards read — no new providers, no new
+/// reads. Elevation is e2 (raised) over the panels' e1.
+class _CommandBand extends StatelessWidget {
+  const _CommandBand({
+    required this.wide,
+    required this.greeting,
+    required this.firstName,
+    required this.isSuper,
+    required this.departmentLabel,
+    required this.roleLine,
+    required this.dateLabel,
+    required this.metrics,
+    required this.onRefresh,
+    this.onSync,
+    this.onNewQuotation,
+  });
+
+  /// Greeting beside numbers when the pane allows it, stacked
+  /// otherwise — decided by the caller with the same _paneWidth
+  /// measure the retired greeting Flex used.
+  final bool wide;
+  final String greeting;
+  final String firstName;
+  final bool isSuper;
+  final String departmentLabel;
+  final String roleLine;
+  final String dateLabel;
+  final List<({String label, String value, String caption})> metrics;
+  final VoidCallback onRefresh;
+  final VoidCallback? onSync;
+  final VoidCallback? onNewQuotation;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpace.lg),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.ink900, AppColors.ink800, AppColors.ink500],
+          stops: [0.0, 0.55, 1.0],
+        ),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        boxShadow: AppShadows.e2,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Flex(
+            direction: wide ? Axis.horizontal : Axis.vertical,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: wide ? 5 : 0,
+                child: _bandGreeting(),
+              ),
+              SizedBox(
+                width: wide ? AppSpace.xl : 0,
+                height: wide ? 0 : AppSpace.lg,
+              ),
+              Expanded(
+                flex: wide ? 6 : 0,
+                child: _BandMetrics(metrics: metrics),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.lg),
+          Wrap(
+            spacing: AppSpace.smd,
+            runSpacing: AppSpace.smd,
+            children: [
+              if (onNewQuotation != null)
+                FilledButton.icon(
+                  // gold600, not gold500: white on gold500 is 4.32:1,
+                  // under AA — the same call B1 made for the sidebar
+                  // CTA. AppColors (not cc) so the primary reads the
+                  // same on the always-dark band in both brightnesses.
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.gold600,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(0, 44),
+                  ),
+                  onPressed: onNewQuotation,
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('New quotation'),
+                ),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: BorderSide(
+                      color: Colors.white.withValues(alpha: .45)),
+                  minimumSize: const Size(0, 44),
+                ),
+                onPressed: onRefresh,
+                icon: const Icon(Icons.refresh, size: 16),
+                label: const Text('Refresh'),
+              ),
+              if (onSync != null)
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: BorderSide(
+                        color: Colors.white.withValues(alpha: .45)),
+                    minimumSize: const Size(0, 44),
+                  ),
+                  onPressed: onSync,
+                  icon: const Icon(Icons.cloud_download_outlined,
+                      size: 16),
+                  label: const Text('Sync website content'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bandGreeting() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding:
+              const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: .12),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            border:
+                Border.all(color: Colors.white.withValues(alpha: .22)),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.workspace_premium_outlined,
+                size: 12, color: AppColors.gold300),
+            const SizedBox(width: 5),
+            Text(
+                isSuper
+                    ? 'CEO · SUPER ADMIN'
+                    : departmentLabel.toUpperCase(),
+                style: AppType.eyebrow(color: AppColors.gold300)
+                    .copyWith(fontSize: 9, letterSpacing: 1.6)),
+          ]),
+        ),
+        const SizedBox(height: AppSpace.md),
+        RichText(
+          text: TextSpan(
+            style:
+                AppType.h1(color: Colors.white).copyWith(fontSize: 30),
+            children: [
+              TextSpan(
+                  text: firstName.isEmpty ? greeting : '$greeting, '),
+              if (firstName.isNotEmpty)
+                TextSpan(
+                    text: firstName,
+                    style: const TextStyle(
+                        fontStyle: FontStyle.italic,
+                        color: AppColors.gold300)),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpace.sm),
+        Text(roleLine,
+            style: AppType.bodySmall(
+                color: AppColors.textOnDarkMuted)),
+        const SizedBox(height: AppSpace.sm),
+        // Real context, not decoration: the actual calendar date the
+        // figures on screen belong to.
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.calendar_today_outlined,
+                size: 13, color: AppColors.gold300),
+            const SizedBox(width: 6),
+            Text(
+              dateLabel,
+              style: AppType.labelSmall(
+                      color: AppColors.textOnDarkMuted)
+                  .copyWith(fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// The band's four headline numbers: label + large tabular value +
+/// caption, set directly on the gradient. Widths come from the
+/// parent (never a fixed tile width), so the grid is 4-across when
+/// there is room and 2×2 on a phone.
+class _BandMetrics extends StatelessWidget {
+  const _BandMetrics({required this.metrics});
+
+  final List<({String label, String value, String caption})> metrics;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 680 ? 4 : 2;
+      final width =
+          ((constraints.maxWidth - (columns - 1) * AppSpace.md) /
+                  columns)
+              .clamp(0.0, double.infinity);
+      return Wrap(
+        spacing: AppSpace.md,
+        runSpacing: AppSpace.lg,
+        children: [
+          for (final m in metrics)
+            SizedBox(width: width, child: _BandMetric(metric: m)),
+        ],
+      );
+    });
+  }
+}
+
+class _BandMetric extends StatelessWidget {
+  const _BandMetric({required this.metric});
+
+  final ({String label, String value, String caption}) metric;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(metric.label.toUpperCase(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.eyebrow(color: AppColors.gold300)
+                .copyWith(fontSize: 10, letterSpacing: 1.4)),
+        const SizedBox(height: AppSpace.xs),
+        Text(metric.value,
+            style: AppType.price(color: Colors.white)
+                .copyWith(fontSize: 34, height: 1)),
+        const SizedBox(height: AppSpace.xs),
+        Text(metric.caption,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.bodySmall(
+                    color: AppColors.textOnDarkMuted)
+                .copyWith(fontSize: 11.5)),
+      ],
+    );
+  }
 }
 
 class _KpiWrap extends StatelessWidget {
@@ -799,7 +998,10 @@ class _ProcurementPulse extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const DashboardSectionHeader(
+        // NOT const: the header title reads `cc.textPrimary`;
+        // a const instance would keep its light-mode colour
+        // after a brightness toggle (dark-on-dark heading).
+        DashboardSectionHeader(
             icon: Icons.hotel_outlined, title: 'Procurement Pulse'),
         const SizedBox(height: AppSpace.md),
         _KpiWrap(cards: [
@@ -864,7 +1066,9 @@ class _AccountsPulse extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    const header = DashboardSectionHeader(
+    // NOT const: see _ProcurementPulse — the header title
+    // reads `cc`, so it must rebuild on a brightness toggle.
+    final header = DashboardSectionHeader(
         icon: Icons.account_balance_outlined, title: 'Accounts Pulse');
     final txnsAsync = ref.watch(finTxnsProvider);
     if (!txnsAsync.hasValue) {
@@ -1101,7 +1305,9 @@ class _AllClear extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const EmptyState.noneExist(
+    // NOT const: EmptyState paints from `cc`; a const instance
+    // would keep light-mode colours after a brightness toggle.
+    return EmptyState.noneExist(
       icon: Icons.check_circle_outline,
       title: 'All clear',
       message: 'Nothing needs attention right now.',
@@ -1210,7 +1416,7 @@ class _AttentionQueue extends StatelessWidget {
             showAllClearIfZero: rows.isEmpty,
             onReview: _review('Procurement Desk'),
           ),
-        if (rows.isEmpty && !canSeeProcurement) const _AllClear(),
+        if (rows.isEmpty && !canSeeProcurement) _AllClear(),
       ],
     );
   }
@@ -1237,7 +1443,7 @@ class _ProcurementAttentionRow extends ConsumerWidget {
         (m.byStatus[RequestStatus.awaitingCustomer] ?? 0);
     if (needBooking == 0) {
       return showAllClearIfZero
-          ? const _AllClear()
+          ? _AllClear()
           : const SizedBox.shrink();
     }
     return Column(
@@ -1272,7 +1478,7 @@ class _PipelineStrip extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text('${s.value}',
-                style: AppType.h2(color: s.color).copyWith(
+                style: AppType.price(color: s.color).copyWith(
                     fontSize: 21,
                     fontFeatures: const [FontFeature.tabularFigures()])),
             const SizedBox(height: 2),
@@ -1338,10 +1544,11 @@ class _QuickActions extends ConsumerWidget {
       children: [
         if (me != null)
           Expanded(
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: cc.gold600,
-                foregroundColor: Colors.white,
+            // Demoted: the command band above already carries the
+            // screen's one Filled "New quotation" primary — two
+            // filled primaries for one action split the accent.
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
                 minimumSize: const Size(0, 44),
               ),
               onPressed: () => _openNewQuotation(context, me!,
@@ -1429,7 +1636,7 @@ class _CollectionCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(rate == null ? '—' : '${(rate * 100).round()}%',
-              style: AppType.h2().copyWith(
+              style: AppType.price().copyWith(
                   fontSize: 26,
                   fontFeatures: const [FontFeature.tabularFigures()])),
           const SizedBox(height: AppSpace.sm),

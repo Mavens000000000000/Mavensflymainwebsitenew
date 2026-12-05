@@ -118,7 +118,7 @@ class DocStrings {
       'QUOTATION ${no.isEmpty ? '-' : no} · CONTINUED',
       'کوٹیشن ${no.isEmpty ? '-' : no} · جاری ہے');
   String get issuedOnSave =>
-      pick('Issued on save by the web app', 'تصدیق پر نمبر جاری ہوگا');
+      pick('Issued by the MavensFLY system on save', 'تصدیق پر نمبر جاری ہوگا');
   String get subtotal => pick('SUBTOTAL', 'ذیلی مجموعہ');
   String get rate => pick('RATE', 'ریٹ');
   String get scanWhatsapp =>

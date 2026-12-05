@@ -206,7 +206,7 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
   ];
 
   void _open(BuildContext context, String route) => route.startsWith('http')
-      ? openExternal(route)
+      ? openExternalWithFeedback(route)
       : context.go(route);
 
   @override
