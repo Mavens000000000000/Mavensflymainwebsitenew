@@ -82,11 +82,10 @@ const kPermRequires = <String, String>{
   'marketing.publish': 'marketing.view',
   // Vouchers
   'vouchers.issue': 'vouchers.view',
-  // Quotations (Phase 1 — PREPARED, UNDEPLOYED with the rules below:
-  // the server gate in server/app.js already enforces these keys, and
-  // the `quotations` collection rule is a prepared diff, not live.
-  // Department defaults do NOT grant them yet — that is an owner
-  // decision; until then only super-admins and systemAdmins pass.)
+  // Quotations: manage is inert without view. Department defaults
+  // and profiles DO grant both (owner decision 2026-12-06: every new
+  // staff user gets quotations access by default — nobody should
+  // have to ask for the toggle to be switched on per user).
   'quotations.manage': 'quotations.view',
   // Sheets
   'sheets.sync': 'sheets.view',
@@ -141,12 +140,11 @@ const kPermCatalog = <PermModule>[
     ('print', 'Print / download PDF'),
     ('export', 'Export Excel'),
   ]),
-  // Quotations (Phase 1 — PREPARED, UNDEPLOYED: the `quotations`
-  // collection rule is a prepared diff in firestore.rules, not live.
-  // `view` reads the console list (Firestore mirror); `manage` saves,
+  // Quotations: `view` reads the console list; `manage` saves,
   // changes status, and issues vouchers/PDFs through the gateway.
   // Client create/update stay forbidden by the rule — the server writes
-  // the mirror via the Admin SDK.
+  // the mirror via the Admin SDK. Granted by default in the profiles
+  // and department defaults below (owner decision 2026-12-06).
   PermModule('quotations', 'Quotations', [
     ('view', 'View quotations'),
     ('manage', 'Save quotations, change status, issue vouchers & PDFs'),
@@ -273,7 +271,7 @@ const kPermissionProfiles = <String, (String, List<String>)>{
       'groupTickets.create', 'groupTickets.edit', 'groupTickets.export',
       'users.view', 'users.create', 'users.edit', 'users.suspend',
       'users.resetPassword', 'notifications.view', 'sheets.view',
-      'sheets.sync',
+      'sheets.sync', 'quotations.view', 'quotations.manage',
     ]
   ),
   'standardAgent': (
@@ -283,6 +281,7 @@ const kPermissionProfiles = <String, (String, List<String>)>{
       'invoices.view', 'invoices.create', 'invoices.print',
       'bookings.view', 'bookings.update', 'packages.view',
       'groupTickets.view', 'notifications.view',
+      'quotations.view', 'quotations.manage',
     ]
   ),
   'financeOfficer': (
@@ -291,14 +290,14 @@ const kPermissionProfiles = <String, (String, List<String>)>{
       'accounts.view', 'accounts.post', 'accounts.reports',
       'invoices.view', 'invoices.create', 'invoices.edit',
       'invoices.print', 'invoices.export', 'crm.view',
-      'notifications.view',
+      'notifications.view', 'quotations.view',
     ]
   ),
   'viewOnly': (
     'View Only — read access, no changes',
     [
       'crm.view', 'invoices.view', 'bookings.view', 'packages.view',
-      'groupTickets.view', 'notifications.view',
+      'groupTickets.view', 'notifications.view', 'quotations.view',
     ]
   ),
 };
@@ -349,7 +348,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'accounts.costing',
     'invoices.view', 'invoices.create', 'invoices.edit',
     'invoices.print', 'invoices.export',
-    'crm.view',
+    'crm.view', 'quotations.view',
     'notifications.view',
   ],
   Department.sales: [
@@ -358,6 +357,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'invoices.view', 'invoices.create', 'invoices.print',
     'bookings.view', 'bookings.update', 'bookings.cancel',
     'packages.view', 'groupTickets.view',
+    'quotations.view', 'quotations.manage',
     'notifications.view',
   ],
   Department.umrah: [
@@ -367,6 +367,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'packages.view', 'packages.create', 'packages.edit',
     'packages.publish', 'packages.export',
     'invoices.view', 'invoices.create', 'invoices.print',
+    'quotations.view', 'quotations.manage',
     'notifications.view',
   ],
   Department.tours: [
@@ -375,6 +376,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'packages.view', 'packages.create', 'packages.edit',
     'packages.publish', 'packages.export',
     'invoices.view', 'invoices.create', 'invoices.print',
+    'quotations.view', 'quotations.manage',
     'notifications.view',
   ],
   Department.visas: [
@@ -383,6 +385,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'bookings.cancel',
     'packages.view',
     'invoices.view', 'invoices.create', 'invoices.print',
+    'quotations.view', 'quotations.manage',
     'notifications.view',
   ],
   Department.hotels: [
@@ -391,6 +394,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'procurement.view', 'procurement.manage', 'procurement.vendors',
     'packages.view',
     'invoices.view', 'invoices.create', 'invoices.print',
+    'quotations.view', 'quotations.manage',
     'notifications.view',
   ],
   Department.transport: [
@@ -407,6 +411,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'groupTickets.export',
     'procurement.view',
     'invoices.view', 'invoices.create', 'invoices.print',
+    'quotations.view', 'quotations.manage',
     'notifications.view',
   ],
   Department.groupTickets: [
@@ -415,6 +420,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'groupTickets.delete', 'groupTickets.export',
     'bookings.view',
     'invoices.view', 'invoices.create', 'invoices.print',
+    'quotations.view', 'quotations.manage',
     'notifications.view',
   ],
   // A marketing hire needs the content they publish and the leads their
