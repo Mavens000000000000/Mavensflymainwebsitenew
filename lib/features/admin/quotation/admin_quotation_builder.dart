@@ -1505,14 +1505,19 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         boxShadow: AppShadows.e2,
       ),
       child: pinned
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Flexible(
-                  child: SingleChildScrollView(child: _summaryTop()),
-                ),
-                _summaryBottom(isLast: isLast),
-              ],
+          ? SingleChildScrollView(
+              // The whole panel scrolls internally when the rail is
+              // short — the old Flexible-top split let the bottom
+              // block (NET + Continue + Save draft) overflow the
+              // card and paint under the Recent quotations card
+              // below (2026-12-06 screenshot).
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _summaryTop(),
+                  _summaryBottom(isLast: isLast),
+                ],
+              ),
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2404,6 +2409,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     var moreOpen = draft.extraBeds > 0;
     var showOptions = false;
     String? pickedName;
+    var pickEpoch = 0;
 
     void applyPick(MasterRow m, void Function(VoidCallback) setDlg) {
       setDlg(() {
@@ -2415,6 +2421,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           rateSar: _masterRate(m),
           extraBedRatePerNightSar: m.extraBedRateSar,
         );
+        pickEpoch++;
         nameCtrl.text = m.name;
         nameCtrl.selection =
             TextSelection.collapsed(offset: nameCtrl.text.length);
@@ -2529,6 +2536,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 _fieldRow([
                   _keyedTextField(
                     fieldKey: 'hotel-$k-city',
+                    epoch: pickEpoch,
                     label: 'City',
                     initialValue: draft.city,
                     onChanged: (v) =>
@@ -2537,6 +2545,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   ),
                   _keyedTextField(
                     fieldKey: 'hotel-$k-room',
+                    epoch: pickEpoch,
                     label: 'Room type',
                     initialValue: draft.roomType,
                     onChanged: (v) =>
@@ -2547,6 +2556,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 _fieldRow([
                   _keyedTextField(
                     fieldKey: 'hotel-$k-stars',
+                    epoch: pickEpoch,
                     label: 'Stars',
                     initialValue: draft.stars,
                     onChanged: (v) =>
@@ -2576,6 +2586,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 ]),
                 _dlgNumField(
                   fieldKey: 'hotel-$k-bedrate',
+                  epoch: pickEpoch,
                   label: 'Extra-bed rate / night (SAR)',
                   initialValue: draft.extraBedRatePerNightSar,
                   invalid: dlgInvalid,
@@ -2604,6 +2615,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               ]),
               _dlgNumField(
                 fieldKey: 'hotel-$k-rate',
+                epoch: pickEpoch,
                 label: 'Rate (SAR)',
                 initialValue: draft.rateSar,
                 invalid: dlgInvalid,
@@ -2683,6 +2695,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     final dlgInvalid = <String>{};
     var showOptions = false;
     String? pickedName;
+    var pickEpoch = 0;
 
     void applyPick(MasterRow m, void Function(VoidCallback) setDlg) {
       setDlg(() {
@@ -2691,6 +2704,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           duration: m.duration,
           rateSar: _masterRate(m),
         );
+        pickEpoch++;
         nameCtrl.text = m.name;
         nameCtrl.selection =
             TextSelection.collapsed(offset: nameCtrl.text.length);
@@ -2753,6 +2767,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               ),
               _keyedTextField(
                 fieldKey: 'visa-$k-duration',
+                epoch: pickEpoch,
                 label: 'Duration',
                 initialValue: draft.duration,
                 onChanged: (v) =>
@@ -2772,6 +2787,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 ),
                 _dlgNumField(
                   fieldKey: 'visa-$k-rate',
+                  epoch: pickEpoch,
                   label: 'Rate (SAR)',
                   initialValue: draft.rateSar,
                   invalid: dlgInvalid,
@@ -2848,6 +2864,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     var moreOpen = false;
     var showOptions = false;
     String? pickedName;
+    var pickEpoch = 0;
 
     void applyPick(MasterRow m, void Function(VoidCallback) setDlg) {
       setDlg(() {
@@ -2858,6 +2875,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           rate: _masterRate(m),
           currency: m.currency,
         );
+        pickEpoch++;
         nameCtrl.text = m.name;
         nameCtrl.selection =
             TextSelection.collapsed(offset: nameCtrl.text.length);
@@ -2936,6 +2954,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 _fieldRow([
                   _keyedTextField(
                     fieldKey: 'trn-$k-route',
+                    epoch: pickEpoch,
                     label: 'Route',
                     initialValue: draft.route,
                     onChanged: (v) =>
@@ -2944,6 +2963,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   ),
                   _keyedTextField(
                     fieldKey: 'trn-$k-vehicle',
+                    epoch: pickEpoch,
                     label: 'Vehicle',
                     initialValue: draft.vehicle,
                     onChanged: (v) =>
@@ -2987,6 +3007,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 ),
                 _dlgNumField(
                   fieldKey: 'trn-$k-rate',
+                  epoch: pickEpoch,
                   label: 'Rate',
                   initialValue: draft.rate,
                   invalid: dlgInvalid,
@@ -3073,6 +3094,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     var moreOpen = false;
     var showOptions = false;
     String? pickedName;
+    var pickEpoch = 0;
 
     void applyPick(MasterRow m, void Function(VoidCallback) setDlg) {
       setDlg(() {
@@ -3082,6 +3104,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           rate: _masterRate(m),
           currency: m.currency,
         );
+        pickEpoch++;
         nameCtrl.text = m.name;
         nameCtrl.selection =
             TextSelection.collapsed(offset: nameCtrl.text.length);
@@ -3156,6 +3179,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 _fieldRow([
                   _keyedTextField(
                     fieldKey: 'svc-$k-route',
+                    epoch: pickEpoch,
                     label: 'Route',
                     initialValue: draft.route,
                     onChanged: (v) =>
@@ -3231,6 +3255,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 ),
                 _dlgNumField(
                   fieldKey: 'svc-$k-rate',
+                  epoch: pickEpoch,
                   label: 'Rate',
                   initialValue: draft.rate,
                   invalid: dlgInvalid,
@@ -3464,6 +3489,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     required Set<String> invalid,
     required void Function(VoidCallback) setDlg,
     String? helper,
+    int epoch = 0,
   }) {
     final bad = invalid.contains(fieldKey);
     return Padding(
@@ -3475,7 +3501,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           SizedBox(
             height: 48,
             child: TextFormField(
-              key: ValueKey(fieldKey),
+              // Epoch in the key: a master pick changes initialValue,
+              // and a TextFormField only reads initialValue on first
+              // build — bumping the epoch rebuilds the field so the
+              // picked rate actually shows (2026-12-06 fix).
+              key: ValueKey('$fieldKey@$epoch'),
               initialValue: _fmtNum(initialValue),
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
@@ -5044,6 +5074,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     required ValueChanged<String> onChanged,
     TextInputType? keyboardType,
     String? helper,
+    int epoch = 0,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -5054,7 +5085,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           SizedBox(
             height: 48,
             child: TextFormField(
-              key: ValueKey(fieldKey),
+              // See _dlgNumField: epoch rebuilds the field when a
+              // master pick changes initialValue.
+              key: ValueKey('$fieldKey@$epoch'),
               initialValue: initialValue,
               keyboardType: keyboardType,
               decoration: _inputDecoration(),
