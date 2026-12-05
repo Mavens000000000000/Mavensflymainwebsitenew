@@ -1450,15 +1450,21 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             ? 'Autosave on'
             : 'Autosaved ${at.hour.toString().padLeft(2, '0')}:'
                 '${at.minute.toString().padLeft(2, '0')}';
-    final tone = _autosaveUnavailable ? cc.warning : cc.success;
+    // The chip rides the navy-gradient AppBar (premium v2), so it
+    // paints on a white-alpha bed with light tones — the light
+    // theme's success green is 2.3:1 on navy, ConsoleDark's is not.
+    final chipTone = _autosaveUnavailable
+        ? ConsoleDark.warning
+        : ConsoleDark.success;
     return Padding(
       padding: const EdgeInsets.only(right: AppSpace.sm),
       child: Center(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: tone.withValues(alpha: .12),
+            color: Colors.white.withValues(alpha: .14),
             borderRadius: BorderRadius.circular(AppRadius.pill),
+            border: Border.all(color: Colors.white.withValues(alpha: .22)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -1468,11 +1474,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       ? Icons.cloud_off_outlined
                       : Icons.cloud_done_outlined,
                   size: 14,
-                  color: tone),
+                  color: chipTone),
               const SizedBox(width: 5),
               Text(
                 label,
-                style: AppType.bodySmall(color: tone)
+                style: AppType.bodySmall(color: Colors.white)
                     .copyWith(fontWeight: FontWeight.w600, fontSize: 11.5),
               ),
             ],
@@ -1496,13 +1502,18 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// the divider never scroll away. In flow mode (narrow layout,
   /// inside the page scroll) the same two blocks stack plainly.
   Widget _summaryPanel({required bool isLast, bool pinned = false}) {
+    // Premium v2: the summary is the screen's signature surface —
+    // a dark receipt in the logo's own navy→blue gradient
+    // (AppColors, so it stays navy in both brightnesses, exactly
+    // like the NET band it replaces). White on its lightest stop
+    // (ink500) measures 9.92:1; the gold300 eyebrow 5.05:1.
     return Container(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: cc.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: cc.line),
-        boxShadow: AppShadows.e2,
+        gradient: AppColors.inkGradient,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        border: Border.all(color: AppColors.lineOnDark),
+        boxShadow: AppShadows.e3,
       ),
       child: pinned
           ? Column(
@@ -1540,8 +1551,17 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Summary', style: AppType.h3(color: cc.textPrimary)),
-        const SizedBox(height: AppSpace.sm),
+        Row(
+          children: [
+            const Icon(Icons.receipt_long_outlined,
+                size: 18, color: AppColors.gold300),
+            const SizedBox(width: 8),
+            Text('Summary',
+                style: AppType.h3(color: Colors.white)
+                    .copyWith(fontSize: 17, fontWeight: FontWeight.w800)),
+          ],
+        ),
+        const SizedBox(height: AppSpace.smd),
         _summaryKv('Service', _type.label),
         _summaryKv(
           'Customer',
@@ -1567,47 +1587,58 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: AppSpace.smd),
-        // The one bold moment of the screen: the money staff watch
-        // while pricing sits on a navy band (logo ink800; ink700 in
-        // dark so it still separates from the dark surface). White
-        // on ink800 measures 14.94:1, the gold300 eyebrow 7.6:1.
-        // AppColors, not cc — the band must stay navy in both
-        // brightnesses; cc.ink800 inverts to near-white at night.
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: cc.dark ? AppColors.ink700 : AppColors.ink800,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'NET TOTAL',
-                style: AppType.eyebrow(color: AppColors.gold300)
-                    .copyWith(fontSize: 11, letterSpacing: 1.4),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                rs(p.netTotalPkr.round()),
-                style: AppType.price(color: Colors.white)
-                    .copyWith(fontSize: 30),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'NET (SAR) ${_grouped(p.netTotalSar)} · ROE $_roe',
-                style: AppType.bodySmall(color: AppColors.textOnDarkMuted),
+        const SizedBox(height: AppSpace.md),
+        // Receipt divider: a dashed-feel rule between the facts
+        // and the money, the way a printed receipt separates them.
+        Row(
+          children: [
+            for (var i = 0; i < 24; i++) ...[
+              if (i > 0) const SizedBox(width: 4),
+              Expanded(
+                child: Container(
+                  height: 1.5,
+                  color: Colors.white.withValues(alpha: .28),
+                ),
               ),
             ],
+          ],
+        ),
+        const SizedBox(height: AppSpace.md),
+        // The one bold moment of the screen: the money staff watch
+        // while pricing, set huge in white tabular type on the
+        // receipt's navy gradient (the card IS the band now —
+        // premium v2). Eyebrow gold300: 5.05:1 at the gradient's
+        // lightest stop (ink500), 7.6:1 on ink800.
+        Text(
+          'NET TOTAL',
+          style: AppType.eyebrow(color: AppColors.gold300)
+              .copyWith(fontSize: 11, letterSpacing: 1.6),
+        ),
+        const SizedBox(height: 4),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            rs(p.netTotalPkr.round()),
+            softWrap: false,
+            style: AppType.price(color: Colors.white).copyWith(fontSize: 36),
           ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          'NET (SAR) ${_grouped(p.netTotalSar)} · ROE $_roe',
+          style: AppType.bodySmall(
+              color: Colors.white.withValues(alpha: .78)),
         ),
         if (_autosaveEnabled) ...[
           const SizedBox(height: AppSpace.smd),
           Row(
             children: [
-              Icon(Icons.cloud_done_outlined, size: 14, color: cc.success),
+              Icon(Icons.cloud_done_outlined,
+                  size: 14,
+                  color: _autosaveUnavailable
+                      ? ConsoleDark.warning
+                      : ConsoleDark.success),
               const SizedBox(width: 5),
               Expanded(
                 child: Text(
@@ -1620,8 +1651,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                               '${at.minute.toString().padLeft(2, '0')}',
                   style: AppType.bodySmall(
                           color: _autosaveUnavailable
-                              ? cc.warning
-                              : cc.success)
+                              ? ConsoleDark.warning
+                              : ConsoleDark.success)
                       .copyWith(fontWeight: FontWeight.w600, fontSize: 11.5),
                 ),
               ),
@@ -1632,7 +1663,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         Text(
           'Rates + ROE freeze on save — later master changes never '
           're-price this quotation.',
-          style: AppType.bodySmall(color: cc.textTertiary),
+          style: AppType.bodySmall(
+              color: Colors.white.withValues(alpha: .62)),
         ),
       ],
     );
@@ -1649,17 +1681,27 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         if (!isLast)
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
+            child: GradientPrimaryButton(
+              label: 'Continue',
+              icon: Icons.arrow_forward,
+              expand: true,
               onPressed: () => setState(() => _step++),
-              icon: const Icon(Icons.arrow_forward, size: 16),
-              label: const Text('Continue'),
             ),
           ),
         if (_autosaveEnabled) ...[
-          const SizedBox(height: AppSpace.sm),
+          const SizedBox(height: 10),
           SizedBox(
             width: double.infinity,
-            child: TextButton.icon(
+            height: 48,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: BorderSide(
+                    color: Colors.white.withValues(alpha: .55), width: 1.5),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+              ),
               // S1-15: an explicit press always answers — saved,
               // nothing new, blocked by the restore offer, or
               // storage refused.
@@ -1711,10 +1753,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   /// Label/value row sized for the 320px summary panel (the step
   /// forms' _kv reserves 170px for its label, which would starve
-  /// the value here).
+  /// the value here). Painted for the dark receipt card: label in
+  /// white at 62% (5.9:1 on the gradient's lightest stop), value
+  /// full white.
   Widget _summaryKv(String label, String value) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1722,14 +1766,15 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             width: 92,
             child: Text(
               label,
-              style: AppType.bodySmall(color: cc.textTertiary),
+              style: AppType.bodySmall(
+                  color: Colors.white.withValues(alpha: .62)),
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: AppType.bodySmall(color: cc.textPrimary)
-                  .copyWith(fontWeight: FontWeight.w600),
+              style: AppType.bodySmall(color: Colors.white)
+                  .copyWith(fontWeight: FontWeight.w700),
             ),
           ),
         ],
@@ -1748,26 +1793,38 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         ? 'an unnamed customer'
         : d.header.customer.trim();
     return Container(
-      margin: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm, AppSpace.md, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      margin: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.smd, AppSpace.md, 0),
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
       decoration: BoxDecoration(
-        color: cc.ink50,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: cc.ink500.withValues(alpha: .45)),
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.gold300, width: 1.5),
+        boxShadow: AppShadows.e1,
       ),
       child: Row(
         children: [
-          Icon(Icons.history_outlined, size: 16, color: cc.ink700),
-          const SizedBox(width: 8),
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: cc.gold100,
+              shape: BoxShape.circle,
+              border: Border.all(color: cc.gold200),
+            ),
+            child: Icon(Icons.history_outlined, size: 19, color: cc.gold700),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               'You have an autosaved draft for $who '
               '(${d.type.label}, saved '
               '${autosaveAgeLabel(offer.savedAt, DateTime.now())}). '
               'Restore it, or discard it and start fresh.',
-              style: AppType.bodySmall(color: cc.textPrimary),
+              style: AppType.bodySmall(color: cc.textPrimary)
+                  .copyWith(height: 1.35),
             ),
           ),
+          const SizedBox(width: 8),
           TextButton(
             onPressed: () => setState(() {
               _restoreOffer = null;
@@ -1775,7 +1832,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             }),
             child: const Text('Discard'),
           ),
-          FilledButton(
+          const SizedBox(width: 6),
+          GradientPrimaryButton(
+            label: 'Restore',
+            height: 44,
             // E-15: restoring over typing already done in this
             // fresh builder asks first — the restore replaces it.
             onPressed: () async {
@@ -1802,7 +1862,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               });
               _markClean();
             },
-            child: const Text('Restore draft'),
           ),
         ],
       ),
@@ -1833,13 +1892,24 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       child: Scaffold(
       backgroundColor: cc.paper,
       appBar: AppBar(
-        backgroundColor: cc.surface,
+        // Premium v2: the builder's bar carries the logo's own
+        // navy→blue gradient (AppColors, both brightnesses) so the
+        // screen reads as part of the console's navy chrome instead
+        // of a white island. White on the lightest stop (ink500)
+        // measures 9.92:1.
+        backgroundColor: AppColors.ink800,
+        foregroundColor: Colors.white,
         elevation: 0,
+        scrolledUnderElevation: 0,
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(gradient: AppColors.inkGradient),
+        ),
         title: Text(
           _header.quotationNo.isEmpty
               ? 'New quotation — ${_type.label}'
               : '${_header.quotationNo} — ${_type.label}',
-          style: AppType.h3(color: cc.textPrimary),
+          style: AppType.h3(color: Colors.white)
+              .copyWith(fontSize: 19, fontWeight: FontWeight.w800),
         ),
         actions: [_autosaveChip(), _actionMenu()],
       ),
@@ -1899,13 +1969,19 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                               // on the step being worked.
                               Container(
                                 key: _stepContentKey,
-                                padding: const EdgeInsets.all(AppSpace.lg),
+                                padding: const EdgeInsets.all(28),
                                 decoration: BoxDecoration(
                                   color: cc.surface,
                                   borderRadius:
-                                      BorderRadius.circular(AppRadius.lg),
+                                      BorderRadius.circular(AppRadius.xl),
                                   border: Border.all(color: cc.line),
-                                  boxShadow: AppShadows.e2,
+                                  // Premium v2: the working surface
+                                  // carries the marketing rest shadow
+                                  // (two layered brand-tinted falls)
+                                  // so it visibly floats on the
+                                  // paper ground — e2 alone read
+                                  // flat against paper.
+                                  boxShadow: AppShadows.rest,
                                 ),
                                 // S1-01: while the saved record is
                                 // still loading, fields do not take
@@ -1923,52 +1999,83 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                                     // its own job.
                                     Row(children: [
                                       Container(
-                                        padding:
-                                            const EdgeInsets.all(8),
+                                        width: 46,
+                                        height: 46,
                                         decoration: BoxDecoration(
-                                          color: cc.gold100,
+                                          gradient:
+                                              AppColors.inkGradient,
                                           borderRadius:
                                               BorderRadius.circular(
-                                                  AppRadius.xs),
+                                                  AppRadius.sm),
+                                          boxShadow: const [
+                                            BoxShadow(
+                                              color: Color(0x2E102748),
+                                              blurRadius: 10,
+                                              offset: Offset(0, 4),
+                                            ),
+                                          ],
                                         ),
                                         child: Icon(step.icon,
-                                            size: 18,
-                                            color: cc.gold600),
+                                            size: 22,
+                                            color: AppColors.gold300),
                                       ),
-                                      const SizedBox(width: AppSpace.sm),
+                                      const SizedBox(width: AppSpace.smd),
                                       Expanded(
                                         child: Text(step.title,
                                             style: AppType.h3(
                                                     color:
                                                         cc.textPrimary)
-                                                .copyWith(fontSize: 17)),
+                                                .copyWith(
+                                                    fontSize: 22,
+                                                    fontWeight:
+                                                        FontWeight.w800,
+                                                    letterSpacing: -0.3)),
                                       ),
                                       Container(
                                         padding:
                                             const EdgeInsets.symmetric(
-                                                horizontal: 10,
-                                                vertical: 4),
+                                                horizontal: 12,
+                                                vertical: 6),
                                         decoration: BoxDecoration(
-                                          color: cc.mist,
+                                          color: cc.gold100,
                                           borderRadius:
                                               BorderRadius.circular(
                                                   AppRadius.pill),
+                                          border: Border.all(
+                                              color: cc.gold200),
                                         ),
                                         child: Text(
                                           'Step ${_step + 1} of '
                                           '${steps.length}',
                                           style: AppType.bodySmall(
-                                                  color: cc.textSecondary)
+                                                  color: cc.gold700)
                                               .copyWith(
                                                   fontSize: 11.5,
                                                   fontWeight:
-                                                      FontWeight.w600),
+                                                      FontWeight.w700),
                                         ),
                                       ),
                                     ]),
-                                    const SizedBox(height: AppSpace.smd),
-                                    const Divider(height: 1),
-                                    const SizedBox(height: AppSpace.smd),
+                                    const SizedBox(height: AppSpace.md),
+                                    // Gradient rule instead of a
+                                    // hairline: the brand sweep
+                                    // fading out is the card's one
+                                    // decorative line.
+                                    Container(
+                                      height: 3,
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          colors: [
+                                            cc.gold500,
+                                            cc.gold500
+                                                .withValues(alpha: 0),
+                                          ],
+                                        ),
+                                        borderRadius:
+                                            BorderRadius.circular(2),
+                                      ),
+                                    ),
+                                    const SizedBox(height: AppSpace.md),
                                     AbsorbPointer(
                                       absorbing: _loadingExisting,
                                       // Step-enter transition: fade
@@ -2281,7 +2388,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               : 'Direct customer — B2C rates apply.',
         ),
         const SizedBox(height: 16),
-        _sectionHeader(Icons.person_outline, 'Customer'),
+        _sectionHeader(Icons.person_outline, 'Customer',
+            subtitle: 'Who this price is for'),
         _textField(
           label: 'Customer name',
           controller: _customerCtrl,
@@ -2330,27 +2438,32 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           onChanged: (v) => setState(() => _header = _header.copyWith(city: v)),
           helper: 'The customer\u2019s home city.',
         ),
-        _sectionHeader(Icons.groups_outlined, 'Travellers'),
+        _sectionHeader(Icons.groups_outlined, 'Travellers',
+            subtitle: 'How many people are travelling'),
         _stepper(
           label: 'Adults',
+          sub: '12+ years',
           value: _header.adults,
           onChanged: (v) =>
               setState(() => _header = _header.copyWith(adults: v)),
         ),
         _stepper(
           label: 'Children',
+          sub: '2–11 years',
           value: _header.children,
           onChanged: (v) =>
               setState(() => _header = _header.copyWith(children: v)),
         ),
         _stepper(
           label: 'Infants',
+          sub: 'under 2 years',
           value: _header.infants,
           onChanged: (v) =>
               setState(() => _header = _header.copyWith(infants: v)),
         ),
         _kv('Total travellers', '${_header.totalPax}'),
-        _sectionHeader(Icons.flight_takeoff_outlined, 'Trip dates'),
+        _sectionHeader(Icons.flight_takeoff_outlined, 'Trip dates',
+            subtitle: 'When they fly out and back'),
         _fieldRow([
           _dateButton(
             label: 'Take-off date',
@@ -2366,7 +2479,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           ),
         ]),
         _kv('Trip days', '${_header.tripDays ?? '—'}'),
-        _sectionHeader(Icons.notes_outlined, 'Notes'),
+        _sectionHeader(Icons.notes_outlined, 'Notes',
+            subtitle: 'Anything the desk should remember'),
         _textField(
           label: 'Remarks',
           controller: _remarksCtrl,
@@ -2375,7 +2489,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           helper: 'Anything the desk should remember. Optional.',
         ),
         if (_clientType == QuotationClientType.b2b) ...[
-          _sectionHeader(Icons.storefront_outlined, 'B2B agent'),
+          _sectionHeader(Icons.storefront_outlined, 'B2B agent',
+              subtitle: 'The agency this quotation is for'),
           _fieldRow([
             _textField(
               label: 'Agent / Agency',
@@ -2425,8 +2540,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         if (_hotels.isEmpty)
           _emptyState(
             icon: Icons.hotel_outlined,
-            line: 'No hotel lines yet. Add the first hotel to '
-                'price the stay.',
+            line: 'No hotel lines yet',
+            sub: 'Add the first hotel to price the stay.',
             actionLabel: 'Add hotel line',
             onAction: () => _editHotelLine(null),
           ),
@@ -2547,6 +2662,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           return _lineDialogShell(
             dlgCtx: dlgCtx,
             title: isNew ? 'Add hotel line' : 'Edit hotel line',
+            icon: Icons.hotel_outlined,
             totalText: 'SAR ${_grouped(total)}',
             digest: digest,
             canSave: dlgInvalid.isEmpty,
@@ -2738,8 +2854,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         if (_visas.isEmpty)
           _emptyState(
             icon: Icons.badge_outlined,
-            line: 'No visa lines yet. Add a line for each '
-                'traveller group below.',
+            line: 'No visa lines yet',
+            sub: 'Add a line for each traveller group below.',
           ),
         for (var i = 0; i < _visas.length; i++) _visaSummaryRow(_visas[i], i),
         Wrap(
@@ -2824,6 +2940,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             title: isNew
                 ? 'Add ${draft.category} visa line'
                 : 'Edit ${draft.category} visa line',
+            icon: Icons.badge_outlined,
             totalText: 'SAR ${_grouped(total)}',
             digest: digest,
             canSave: dlgInvalid.isEmpty,
@@ -2912,8 +3029,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         if (_transport.isEmpty)
           _emptyState(
             icon: Icons.directions_bus_outlined,
-            line: 'No transport lines yet. Add the first '
-                'transfer or ziyarat.',
+            line: 'No transport lines yet',
+            sub: 'Add the first transfer or ziyarat.',
             actionLabel: 'Add transport line',
             onAction: () => _editTransportLine(null),
           ),
@@ -3002,6 +3119,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           return _lineDialogShell(
             dlgCtx: dlgCtx,
             title: isNew ? 'Add transport line' : 'Edit transport line',
+            icon: Icons.directions_bus_outlined,
             totalText: '${draft.currency} ${_grouped(total)}',
             digest: digest,
             canSave: dlgInvalid.isEmpty,
@@ -3147,8 +3265,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         if (_services.isEmpty)
           _emptyState(
             icon: Icons.flight_outlined,
-            line: 'No service lines yet. Add the first flight, '
-                'tour, or other service.',
+            line: 'No service lines yet',
+            sub: 'Add the first flight, tour, or other service.',
             actionLabel: 'Add service line',
             onAction: () => _editServiceLine(null),
           ),
@@ -3237,6 +3355,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           return _lineDialogShell(
             dlgCtx: dlgCtx,
             title: isNew ? 'Add service line' : 'Edit service line',
+            icon: Icons.flight_outlined,
             totalText: '${draft.currency} ${_grouped(total)}',
             digest: digest,
             canSave: dlgInvalid.isEmpty,
@@ -3404,86 +3523,122 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         priced ? cc.success : (started ? cc.warning : cc.textTertiary);
     final markLabel =
         priced ? 'Priced' : (started ? 'Not priced yet' : 'Empty');
-    return Card(
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 8),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        side: BorderSide(color: cc.line),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
-          child: Row(
-            children: [
-              Icon(icon, size: 20, color: cc.gold600),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+    // Premium v2: the line reads as a rich card — tinted icon disc,
+    // status as a tinted pill (not a bare dot), the price set big,
+    // and a hover lift so the tap target answers the pointer.
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: _HoverLift(
+        builder: (hover) => Material(
+          color: cc.surface,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(
+                  color: hover ? cc.gold400 : cc.line,
+                  width: hover ? 1.5 : 1),
+              boxShadow: hover ? AppShadows.e1 : const <BoxShadow>[],
+            ),
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+                child: Row(
                   children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.body(color: cc.textPrimary)
-                          .copyWith(fontWeight: FontWeight.w600),
-                    ),
-                    if (digest.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          digest,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppType.bodySmall(color: cc.textTertiary),
-                        ),
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: cc.ink50,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: cc.line),
                       ),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 3),
-                      child: Row(
+                      child: Icon(icon, size: 20, color: cc.ink600),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              color: markColor,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 5),
                           Text(
-                            markLabel,
-                            style: AppType.bodySmall(color: markColor)
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.body(color: cc.textPrimary)
                                 .copyWith(
-                                    fontSize: 11, fontWeight: FontWeight.w700),
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700),
+                          ),
+                          if (digest.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                digest,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style:
+                                    AppType.bodySmall(color: cc.textTertiary),
+                              ),
+                            ),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: markColor.withValues(alpha: .12),
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.pill),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: BoxDecoration(
+                                      color: markColor,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    markLabel,
+                                    style: AppType.bodySmall(color: markColor)
+                                        .copyWith(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ],
                       ),
                     ),
+                    const SizedBox(width: AppSpace.sm),
+                    Text(
+                      totalText,
+                      softWrap: false,
+                      style: AppType.price(color: cc.textPrimary)
+                          .copyWith(fontSize: 16.5),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      tooltip: 'Remove line',
+                      constraints:
+                          const BoxConstraints(minWidth: 44, minHeight: 44),
+                      onPressed: onDelete,
+                    ),
+                    Icon(Icons.chevron_right,
+                        size: 20, color: cc.textTertiary),
                   ],
                 ),
               ),
-              const SizedBox(width: AppSpace.sm),
-              Text(
-                totalText,
-                softWrap: false,
-                style: AppType.price(color: cc.textPrimary)
-                    .copyWith(fontSize: 15),
-              ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline, size: 18),
-                tooltip: 'Remove line',
-                constraints:
-                    const BoxConstraints(minWidth: 44, minHeight: 44),
-                onPressed: onDelete,
-              ),
-              Icon(Icons.chevron_right, size: 20, color: cc.textTertiary),
-            ],
+            ),
           ),
         ),
       ),
@@ -3496,6 +3651,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Widget _lineDialogShell({
     required BuildContext dlgCtx,
     required String title,
+    IconData? icon,
     required List<Widget> fields,
     required String totalText,
     required String digest,
@@ -3506,7 +3662,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     return Dialog(
       backgroundColor: cc.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.lg),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -3517,19 +3673,45 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 20, 12, 0),
+              padding: const EdgeInsets.fromLTRB(24, 22, 12, 0),
               child: Row(
                 children: [
+                  if (icon != null) ...[
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        gradient: AppColors.inkGradient,
+                        shape: BoxShape.circle,
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x2E102748),
+                            blurRadius: 10,
+                            offset: Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Icon(icon, size: 21, color: AppColors.gold300),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
                   Expanded(
                     child: Text(
                       title,
-                      style: AppType.h2(color: cc.textPrimary),
+                      style: AppType.h2(color: cc.textPrimary)
+                          .copyWith(fontSize: 20, fontWeight: FontWeight.w800),
                     ),
                   ),
-                  IconButton(
-                    onPressed: onCancel,
-                    icon: const Icon(Icons.close),
-                    tooltip: 'Cancel',
+                  Container(
+                    decoration: BoxDecoration(
+                      color: cc.mist,
+                      shape: BoxShape.circle,
+                    ),
+                    child: IconButton(
+                      onPressed: onCancel,
+                      icon: const Icon(Icons.close),
+                      tooltip: 'Cancel',
+                    ),
                   ),
                 ],
               ),
@@ -3553,20 +3735,30 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _lineTotalStrip(amountText: totalText, digest: digest),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   Row(
                     children: [
                       Expanded(
-                        child: OutlinedButton(
-                          onPressed: onCancel,
-                          child: const Text('Cancel'),
+                        child: SizedBox(
+                          height: 52,
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.sm),
+                              ),
+                            ),
+                            onPressed: onCancel,
+                            child: const Text('Cancel'),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: FilledButton(
+                        child: GradientPrimaryButton(
+                          label: 'Save line',
+                          expand: true,
                           onPressed: canSave ? onSave : null,
-                          child: const Text('Save line'),
                         ),
                       ),
                     ],
@@ -3602,7 +3794,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         children: [
           _fieldLabel(label),
           SizedBox(
-            height: 48,
+            height: 52,
             child: TextFormField(
               // Epoch in the key: a master pick changes initialValue,
               // and a TextFormField only reads initialValue on first
@@ -3654,7 +3846,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         children: [
           _fieldLabel(label),
           SizedBox(
-            height: 48,
+            height: 52,
             child: TextFormField(
               key: ValueKey(fieldKey),
               initialValue: '$initialValue',
@@ -3722,7 +3914,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             ],
           ),
           SizedBox(
-            height: 48,
+            height: 52,
             child: TextFormField(
               controller: controller,
               autofocus: autofocus,
@@ -3791,11 +3983,21 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     final detail = _masterDetail(m);
     return InkWell(
       onTap: () => onPick(m),
+      hoverColor: cc.gold100.withValues(alpha: .5),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
-            Icon(_kindIcon(m.kind), size: 18, color: cc.gold600),
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: cc.ink50,
+                shape: BoxShape.circle,
+                border: Border.all(color: cc.line),
+              ),
+              child: Icon(_kindIcon(m.kind), size: 16, color: cc.ink600),
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -3824,7 +4026,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               rate > 0 ? '${m.currency} ${_grouped(rate)}' : '—',
               softWrap: false,
               style: AppType.price(color: cc.textPrimary)
-                  .copyWith(fontSize: 14),
+                  .copyWith(fontSize: 15),
             ),
           ],
         ),
@@ -3886,7 +4088,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
                     child: SizedBox(
-                      height: 48,
+                      height: 52,
                       child: TextFormField(
                         controller: searchCtrl,
                         autofocus: true,
@@ -3953,12 +4155,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         Container(
           decoration: BoxDecoration(
             color: cc.surface,
-            borderRadius: BorderRadius.circular(AppRadius.md),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
             border: Border.all(color: cc.line),
             boxShadow: AppShadows.e2,
           ),
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(20),
             child: Column(
               children: [
                 _moneyRow('Subtotal — Hotels (SAR)', p.hotelSubtotalSar, 'SAR'),
@@ -3987,43 +4189,18 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     ),
                     const SizedBox(width: 12),
                     SizedBox(
-                      width: 96,
-                      height: 40,
+                      width: 110,
+                      height: 52,
                       child: TextFormField(
                         initialValue: '$_roe',
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
-                        // 40px field with a visible focus ring (E3).
+                        // Filled field with a visible focus ring (E3).
                         // Red ring while the typed ROE does not
                         // parse (H-2) — the old rate stays in the
                         // model but Save/documents hold off.
-                        decoration: InputDecoration(
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.xs),
-                            borderSide: BorderSide(
-                              color: _roeInvalid ? cc.error : cc.line,
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.xs),
-                            borderSide: BorderSide(
-                              color: _roeInvalid ? cc.error : cc.line,
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.xs),
-                            borderSide: BorderSide(
-                              color: _roeInvalid ? cc.error : cc.ink500,
-                              width: 2,
-                            ),
-                          ),
-                        ),
+                        decoration: _inputDecoration(error: _roeInvalid),
                         onChanged: (v) {
                           final r = _parseDecimalInput(v);
                           setState(() {
@@ -4061,11 +4238,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   children: [
                     Expanded(
                       child: Container(
-                        height: 48,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        height: 52,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
                         decoration: BoxDecoration(
+                          color: cc.ink50,
                           border: Border.all(color: cc.line),
-                          borderRadius: BorderRadius.circular(AppRadius.xs),
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
                         ),
                         child: DropdownButton<DiscountType>(
                           value: _discountType,
@@ -4088,7 +4266,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     const SizedBox(width: 12),
                     SizedBox(
                       width: 140,
-                      height: 48,
+                      height: 52,
                       child: TextFormField(
                         key: const ValueKey('discount-value'),
                         // Blank (null) shows an empty field — never a
@@ -4147,12 +4325,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     vertical: AppSpace.lg,
                   ),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [cc.ink800, cc.ink500],
-                    ),
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    // AppColors, not cc: cc.ink800 inverts to
+                    // near-white in dark mode and swallowed the
+                    // white total. The receipt gradient stays
+                    // navy in both brightnesses.
+                    gradient: AppColors.inkGradient,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     boxShadow: AppShadows.e2,
                   ),
                   child: Column(
@@ -4161,8 +4339,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       Text(
                         'NET TOTAL (PKR)',
                         style: AppType.eyebrow(
-                          color: Colors.white.withValues(alpha: .72),
-                        ).copyWith(fontSize: 11, letterSpacing: 1.4),
+                          color: AppColors.gold300,
+                        ).copyWith(fontSize: 11, letterSpacing: 1.6),
                       ),
                       const SizedBox(height: 6),
                       FittedBox(
@@ -4173,7 +4351,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           softWrap: false,
                           style: AppType.price(
                             color: Colors.white,
-                          ).copyWith(fontSize: 34),
+                          ).copyWith(fontSize: 38),
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -4822,36 +5000,52 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   String _fmtDate(DateTime? d) =>
       d == null ? '—' : '${d.day} ${_monthsShort[d.month - 1]} ${d.year}';
 
+  /// Filled field treatment (premium v2, 2026-12-06): a soft ice
+  /// fill with a 12px radius reads as an app control, where the old
+  /// bare outline on white read as a raw web form. Focus is a 2px
+  /// ice ring (gold500 — 4.32:1 on the fill, non-text UI needs 3:1)
+  /// so the active field is unmistakable at a glance.
   InputDecoration _inputDecoration({String? hint, bool error = false}) =>
       InputDecoration(
         hintText: hint,
+        hintStyle: AppType.body(color: cc.textTertiary),
         isDense: true,
+        filled: true,
+        fillColor: cc.ink50,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xs),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
           borderSide: BorderSide(color: error ? cc.error : cc.line),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xs),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
           borderSide: BorderSide(color: error ? cc.error : cc.line),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xs),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
           borderSide: BorderSide(
-            color: error ? cc.error : cc.ink500,
+            color: error ? cc.error : cc.gold500,
             width: 2,
           ),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          borderSide: BorderSide(color: cc.error),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          borderSide: BorderSide(color: cc.error, width: 2),
         ),
       );
 
   Widget _fieldLabel(String label) => Padding(
-    padding: const EdgeInsets.only(bottom: 6),
+    padding: const EdgeInsets.only(bottom: 7),
     child: Text(
       label,
       style: AppType.bodySmall(
         color: cc.textPrimary,
-      ).copyWith(fontWeight: FontWeight.w600, fontSize: 13),
+      ).copyWith(fontWeight: FontWeight.w700, fontSize: 13.5),
     ),
   );
 
@@ -4874,7 +5068,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         padding: const EdgeInsets.only(top: 10, bottom: 6),
         child: Text(
           t.toUpperCase(),
-          style: AppType.eyebrow(color: cc.textTertiary)
+          style: AppType.eyebrow(color: cc.gold600)
               .copyWith(fontSize: 10.5, letterSpacing: 1.2),
         ),
       );
@@ -4893,36 +5087,43 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       button: true,
       expanded: expanded,
       label: 'More details',
-      child: InkWell(
-        onTap: onToggle,
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-        child: SizedBox(
-          height: 44,
-          child: Row(
-            children: [
-              Icon(
-                expanded ? Icons.expand_less : Icons.expand_more,
-                size: 18,
-                color: cc.gold600,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                'More details',
-                style: AppType.bodySmall(color: cc.gold600)
-                    .copyWith(fontWeight: FontWeight.w700),
-              ),
-              if (!expanded && digest.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    digest,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppType.bodySmall(color: cc.textTertiary),
+      child: Material(
+        color: cc.mist.withValues(alpha: .55),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: InkWell(
+          onTap: onToggle,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          child: SizedBox(
+            height: 44,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  Icon(
+                    expanded ? Icons.expand_less : Icons.expand_more,
+                    size: 18,
+                    color: cc.gold600,
                   ),
-                ),
-              ],
-            ],
+                  const SizedBox(width: 6),
+                  Text(
+                    'More details',
+                    style: AppType.bodySmall(color: cc.gold600)
+                        .copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  if (!expanded && digest.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        digest,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.bodySmall(color: cc.textTertiary),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -4936,15 +5137,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     required String amountText,
     required String digest,
   }) {
+    // Premium v2: the line's money rides a navy-gradient band (the
+    // receipt's smaller sibling) so the popup foot carries weight.
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.smd,
-        vertical: AppSpace.sm,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: cc.mist,
-        borderRadius: BorderRadius.circular(AppRadius.xs),
+        gradient: AppColors.inkGradient,
+        borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Row(
         children: [
@@ -4954,16 +5154,17 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Line total',
-                  style: AppType.bodySmall(color: cc.textPrimary)
-                      .copyWith(fontWeight: FontWeight.w700),
+                  'LINE TOTAL',
+                  style: AppType.eyebrow(color: AppColors.gold300)
+                      .copyWith(fontSize: 10.5, letterSpacing: 1.3),
                 ),
                 if (digest.isNotEmpty)
                   Text(
                     digest,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppType.bodySmall(color: cc.textTertiary)
+                    style: AppType.bodySmall(
+                            color: Colors.white.withValues(alpha: .78))
                         .copyWith(fontSize: 11.5),
                   ),
               ],
@@ -4973,7 +5174,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           Text(
             amountText,
             softWrap: false,
-            style: AppType.price(color: cc.textPrimary).copyWith(fontSize: 17),
+            style: AppType.price(color: Colors.white).copyWith(fontSize: 20),
           ),
         ],
       ),
@@ -5154,7 +5355,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         children: [
           _fieldLabel(label),
           SizedBox(
-            height: 48,
+            height: 52,
             child: TextFormField(
               controller: controller,
               keyboardType: keyboardType,
@@ -5186,7 +5387,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         children: [
           _fieldLabel(label),
           SizedBox(
-            height: 48,
+            height: 52,
             child: TextFormField(
               // See _dlgNumField: epoch rebuilds the field when a
               // master pick changes initialValue.
@@ -5226,7 +5427,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         children: [
           _fieldLabel(label),
           SizedBox(
-            height: 48,
+            height: 52,
             child: TextFormField(
               key: ValueKey(fieldKey),
               initialValue: _fmtNum(initialValue),
@@ -5272,7 +5473,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         children: [
           _fieldLabel(label),
           SizedBox(
-            height: 48,
+            height: 52,
             child: TextFormField(
               key: ValueKey(fieldKey),
               initialValue: '$initialValue',
@@ -5318,17 +5519,23 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     required ValueChanged<DateTime?> onPick,
     String? helper,
   }) {
+    // Premium v2: a big tappable date card — calendar disc, the
+    // date set large, chevron trailing. A chosen date earns the
+    // ice border + tint so "filled" reads at a glance. The picker
+    // call is unchanged.
+    final set = value != null;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _fieldLabel(label),
-          SizedBox(
-            height: 48,
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () async {
+          Material(
+            color: set ? cc.gold100 : cc.ink50,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              onTap: () async {
                 final picked = await showDatePicker(
                   context: context,
                   initialDate: value ?? DateTime.now(),
@@ -5337,8 +5544,48 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 );
                 if (picked != null) onPick(picked);
               },
-              icon: const Icon(Icons.calendar_today_outlined, size: 18),
-              label: Text(value == null ? 'Choose date' : _fmtDate(value)),
+              child: Container(
+                height: 56,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(
+                    color: set ? cc.gold400 : cc.line,
+                    width: set ? 1.5 : 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: set ? cc.gold600 : cc.surface,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                            color: set ? cc.gold600 : cc.line),
+                      ),
+                      child: Icon(Icons.calendar_today_outlined,
+                          size: 17,
+                          color: set ? Colors.white : cc.ink600),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        value == null ? 'Choose date' : _fmtDate(value),
+                        style: AppType.body(
+                                color: set
+                                    ? cc.textPrimary
+                                    : cc.textTertiary)
+                            .copyWith(
+                                fontSize: 15, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    Icon(Icons.chevron_right,
+                        size: 20, color: cc.textTertiary),
+                  ],
+                ),
+              ),
             ),
           ),
           if (helper != null) _helperText(helper),
@@ -5350,43 +5597,90 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// Minus / value / plus stepper with 48px targets.
   Widget _stepper({
     required String label,
+    String? sub,
     required int value,
     required ValueChanged<int> onChanged,
   }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+    // Premium v2: each traveller count is a friendly card with big
+    // round −/+ buttons (44px) and a plain-words caption, instead
+    // of bare icon buttons on a hairline row.
+    Widget stepButton(IconData icon, String tip, VoidCallback? onTap,
+        {required bool filled}) {
+      return Material(
+        color: filled ? cc.gold600 : cc.surface,
+        shape: CircleBorder(
+          side: BorderSide(color: filled ? cc.gold600 : cc.lineStrong),
+        ),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Tooltip(
+            message: tip,
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(
+                icon,
+                size: 20,
+                color: onTap == null
+                    ? cc.textTertiary
+                    : filled
+                        ? Colors.white
+                        : cc.ink600,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
+      ),
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              label,
-              style: AppType.bodySmall(
-                color: cc.textPrimary,
-              ).copyWith(fontWeight: FontWeight.w600, fontSize: 13),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: AppType.body(color: cc.textPrimary)
+                      .copyWith(fontWeight: FontWeight.w700, fontSize: 15),
+                ),
+                if (sub != null)
+                  Text(
+                    sub,
+                    style: AppType.bodySmall(color: cc.textTertiary)
+                        .copyWith(fontSize: 12),
+                  ),
+              ],
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.remove),
-            tooltip: 'One less',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: value > 0 ? () => onChanged(value - 1) : null,
+          stepButton(
+            Icons.remove,
+            'One less',
+            value > 0 ? () => onChanged(value - 1) : null,
+            filled: false,
           ),
           SizedBox(
-            width: 36,
+            width: 44,
             child: Text(
               '$value',
               textAlign: TextAlign.center,
-              style: AppType.body(
-                color: cc.textPrimary,
-              ).copyWith(fontWeight: FontWeight.w700),
+              style: AppType.price(color: cc.textPrimary)
+                  .copyWith(fontSize: 19),
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.add),
-            tooltip: 'One more',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: () => onChanged(value + 1),
-          ),
+          stepButton(Icons.add, 'One more', () => onChanged(value + 1),
+              filled: true),
         ],
       ),
     );
@@ -5408,7 +5702,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         children: [
           _fieldLabel(label),
           SizedBox(
-            height: 48,
+            height: 52,
             child: DropdownButtonFormField<T>(
               initialValue: value,
               isExpanded: true,
@@ -5493,7 +5787,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       padding: const EdgeInsets.all(AppSpace.md + 4),
       decoration: BoxDecoration(
         color: cc.surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: cc.line),
         boxShadow: AppShadows.e1,
       ),
@@ -5502,16 +5796,35 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         children: [
           Row(
             children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: cc.gold100,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: cc.gold200),
+                ),
+                child:
+                    Icon(Icons.history_outlined, size: 17, color: cc.gold600),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text('Recent quotations',
-                    style: AppType.h3(color: cc.textPrimary)),
+                    style: AppType.h3(color: cc.textPrimary)
+                        .copyWith(fontSize: 16, fontWeight: FontWeight.w800)),
               ),
-              IconButton(
-                icon: const Icon(Icons.refresh, size: 18),
-                tooltip: 'Refresh recent quotations',
-                constraints:
-                    const BoxConstraints(minWidth: 44, minHeight: 44),
-                onPressed: _recentLoading ? null : _loadRecent,
+              Container(
+                decoration: BoxDecoration(
+                  color: cc.mist,
+                  shape: BoxShape.circle,
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.refresh, size: 18),
+                  tooltip: 'Refresh recent quotations',
+                  constraints:
+                      const BoxConstraints(minWidth: 44, minHeight: 44),
+                  onPressed: _recentLoading ? null : _loadRecent,
+                ),
               ),
             ],
           ),
@@ -5531,9 +5844,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       color: Colors.transparent,
       child: InkWell(
         onTap: () => _openRecent(r),
-        borderRadius: BorderRadius.circular(AppRadius.xs),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        hoverColor: cc.gold100.withValues(alpha: .5),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
           child: Row(
             children: [
               Expanded(
@@ -5582,8 +5896,27 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   }
 
   Widget _blockTitle(String t) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Text(t, style: AppType.h3(color: cc.textPrimary)),
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          t,
+          style: AppType.h3(color: cc.textPrimary)
+              .copyWith(fontSize: 19, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          width: 36,
+          height: 3,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: [cc.gold500, cc.gold400]),
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+      ],
+    ),
   );
 
   /// Quotation type selector as premium tiles (owner complaint
@@ -5632,85 +5965,106 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// never alone — the check and the semantics carry it too).
   Widget _typeTile(QuotationType t, {VoidCallback? onPicked}) {
     final selected = _type == t;
+    // Premium v2: the selected tile wears the logo gradient
+    // (AppColors — stays navy in dark mode, where cc.ink800 used
+    // to invert to near-white and swallow the white label).
     return Semantics(
       button: true,
       selected: selected,
       label: '${t.label} (${t.code})',
-      child: Material(
-        color: selected ? cc.ink800 : cc.surface,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: InkWell(
-          onTap: () {
-            setState(() => _type = t);
-            onPicked?.call();
-          },
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          hoverColor: cc.gold100.withValues(alpha: .55),
-          splashColor: cc.gold100,
-          child: AnimatedContainer(
-            duration: AppMotion.uiBase,
-            curve: Curves.easeOutCubic,
-            height: 92,
-            padding: const EdgeInsets.all(AppSpace.smd),
+      child: _HoverLift(
+        builder: (hover) => Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: Ink(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              border: Border.all(
-                color: selected ? cc.gold500 : cc.line,
-                width: selected ? 2 : 1,
-              ),
+              gradient: selected ? AppColors.inkGradient : null,
+              color: selected ? null : cc.surface,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              boxShadow: (selected || hover)
+                  ? AppShadows.e1
+                  : const <BoxShadow>[],
             ),
-            child: Stack(
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            child: InkWell(
+              onTap: () {
+                setState(() => _type = t);
+                onPicked?.call();
+              },
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              hoverColor: cc.gold100.withValues(alpha: .55),
+              splashColor: cc.gold100,
+              child: AnimatedContainer(
+                duration: AppMotion.uiBase,
+                curve: Curves.easeOutCubic,
+                height: 100,
+                padding: const EdgeInsets.all(AppSpace.smd),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(
+                    color: selected
+                        ? AppColors.gold500
+                        : (hover ? cc.gold400 : cc.line),
+                    width: selected ? 2 : 1,
+                  ),
+                ),
+                child: Stack(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? cc.gold500.withValues(alpha: .18)
-                            : cc.gold100,
-                        borderRadius: BorderRadius.circular(AppRadius.xs),
-                      ),
-                      child: Icon(
-                        _typeIcon(t),
-                        size: 17,
-                        color: selected ? cc.gold300 : cc.gold600,
-                      ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? Colors.white.withValues(alpha: .16)
+                                : cc.gold100,
+                            borderRadius: BorderRadius.circular(AppRadius.xs),
+                          ),
+                          child: Icon(
+                            _typeIcon(t),
+                            size: 17,
+                            color: selected
+                                ? AppColors.gold300
+                                : cc.gold600,
+                          ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          t.label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.body(
+                            color: selected ? Colors.white : cc.textPrimary,
+                          ).copyWith(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            height: 1.15,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          t.code,
+                          style: AppType.labelSmall(
+                            color: selected
+                                ? AppColors.gold300
+                                : cc.textTertiary,
+                          ).copyWith(letterSpacing: 1.1),
+                        ),
+                      ],
                     ),
-                    const Spacer(),
-                    Text(
-                      t.label,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.body(
-                        color: selected ? Colors.white : cc.textPrimary,
-                      ).copyWith(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.15,
+                    if (selected)
+                      const Positioned(
+                        top: 0,
+                        right: 0,
+                        child: Icon(
+                          Icons.check_circle,
+                          size: 18,
+                          color: AppColors.gold500,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      t.code,
-                      style: AppType.labelSmall(
-                        color: selected ? cc.gold300 : cc.textTertiary,
-                      ).copyWith(letterSpacing: 1.1),
-                    ),
                   ],
                 ),
-                if (selected)
-                  Positioned(
-                    top: 0,
-                    right: 0,
-                    child: Icon(
-                      Icons.check_circle,
-                      size: 18,
-                      color: cc.gold500,
-                    ),
-                  ),
-              ],
+              ),
             ),
           ),
         ),
@@ -5724,52 +6078,104 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// that reopens the tile grid in a dialog. One screen, one job:
   /// step 1 is for the customer, not for re-asking the type.
   Widget _typeBar() {
+    // Premium v2: the chosen service reads as a selected card —
+    // a gradient accent edge, a navy icon disc, the name big, the
+    // code as a chip. White card + e1 so it sits above the form.
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.smd,
-        vertical: AppSpace.sm,
-      ),
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
       decoration: BoxDecoration(
-        color: cc.ink50,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
       ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: cc.ink800,
-              borderRadius: BorderRadius.circular(AppRadius.xs),
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            Container(
+              width: 4,
+              decoration: BoxDecoration(
+                gradient: AppColors.inkGradient,
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
-            child: Icon(_typeIcon(_type), size: 18, color: cc.gold300),
-          ),
-          const SizedBox(width: AppSpace.smd),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'QUOTATION TYPE',
-                  style: AppType.eyebrow(color: cc.textTertiary)
-                      .copyWith(fontSize: 10, letterSpacing: 1.2),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${_type.label} · ${_type.code}',
-                  style: AppType.body(color: cc.textPrimary)
-                      .copyWith(fontSize: 15, fontWeight: FontWeight.w700),
-                ),
-              ],
+            const SizedBox(width: 14),
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                gradient: AppColors.inkGradient,
+                shape: BoxShape.circle,
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x2E102748),
+                    blurRadius: 10,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Icon(_typeIcon(_type),
+                  size: 22, color: AppColors.gold300),
             ),
-          ),
-          TextButton.icon(
-            onPressed: _changeTypeDialog,
-            icon: const Icon(Icons.swap_horiz, size: 17),
-            label: const Text('Change'),
-          ),
-        ],
+            const SizedBox(width: AppSpace.smd),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'QUOTATION TYPE',
+                    style: AppType.eyebrow(color: cc.gold600)
+                        .copyWith(fontSize: 10, letterSpacing: 1.4),
+                  ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          _type.label,
+                          style: AppType.body(color: cc.textPrimary)
+                              .copyWith(
+                                  fontSize: 17, fontWeight: FontWeight.w800),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: cc.ink50,
+                          borderRadius: BorderRadius.circular(AppRadius.xs),
+                          border: Border.all(color: cc.line),
+                        ),
+                        child: Text(
+                          _type.code,
+                          style: AppType.bodySmall(color: cc.ink600)
+                              .copyWith(
+                                  fontSize: 11, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+              ),
+              onPressed: _changeTypeDialog,
+              icon: const Icon(Icons.swap_horiz, size: 17),
+              label: const Text('Change'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -5783,7 +6189,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       builder: (dlgCtx) => Dialog(
         backgroundColor: cc.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
+          borderRadius: BorderRadius.circular(AppRadius.xl),
         ),
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -5795,19 +6201,37 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 20, 12, 0),
+                padding: const EdgeInsets.fromLTRB(24, 22, 12, 0),
                 child: Row(
                   children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        gradient: AppColors.inkGradient,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.swap_horiz,
+                          size: 20, color: AppColors.gold300),
+                    ),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         'Quotation type',
-                        style: AppType.h2(color: cc.textPrimary),
+                        style: AppType.h2(color: cc.textPrimary)
+                            .copyWith(fontSize: 20, fontWeight: FontWeight.w800),
                       ),
                     ),
-                    IconButton(
-                      onPressed: () => Navigator.of(dlgCtx).pop(),
-                      icon: const Icon(Icons.close),
-                      tooltip: 'Close',
+                    Container(
+                      decoration: BoxDecoration(
+                        color: cc.mist,
+                        shape: BoxShape.circle,
+                      ),
+                      child: IconButton(
+                        onPressed: () => Navigator.of(dlgCtx).pop(),
+                        icon: const Icon(Icons.close),
+                        tooltip: 'Close',
+                      ),
                     ),
                   ],
                 ),
@@ -5884,27 +6308,53 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// Section header for step 1's field groups: icon chip + title +
   /// hairline, so the customer form reads as a few named groups
   /// instead of one wall of boxes.
-  Widget _sectionHeader(IconData icon, String title) {
+  Widget _sectionHeader(IconData icon, String title, {String? subtitle}) {
     return Padding(
       padding: const EdgeInsets.only(top: AppSpace.md, bottom: AppSpace.smd),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(6),
+            width: 34,
+            height: 34,
             decoration: BoxDecoration(
               color: cc.gold100,
-              borderRadius: BorderRadius.circular(AppRadius.xs),
+              shape: BoxShape.circle,
+              border: Border.all(color: cc.gold200),
             ),
-            child: Icon(icon, size: 15, color: cc.gold600),
-          ),
-          const SizedBox(width: AppSpace.sm),
-          Text(
-            title,
-            style: AppType.body(color: cc.textPrimary)
-                .copyWith(fontSize: 14.5, fontWeight: FontWeight.w700),
+            child: Icon(icon, size: 17, color: cc.gold600),
           ),
           const SizedBox(width: AppSpace.smd),
-          const Expanded(child: Divider(height: 1)),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                style: AppType.body(color: cc.textPrimary)
+                    .copyWith(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+              if (subtitle != null)
+                Text(
+                  subtitle,
+                  style: AppType.bodySmall(color: cc.textTertiary)
+                      .copyWith(fontSize: 12),
+                ),
+            ],
+          ),
+          const SizedBox(width: AppSpace.smd),
+          Expanded(
+            child: Container(
+              height: 1.5,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    cc.gold300.withValues(alpha: .8),
+                    cc.gold300.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -5922,7 +6372,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       padding: const EdgeInsets.all(AppSpace.md + 4),
       decoration: BoxDecoration(
         color: cc.surface,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: cc.line),
         boxShadow: AppShadows.e1,
       ),
@@ -5931,7 +6381,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         children: [
           Row(
             children: [
-              Text('Readiness check', style: AppType.h3(color: cc.textPrimary)),
+              Text('Readiness check',
+                  style: AppType.h3(color: cc.textPrimary)
+                      .copyWith(fontSize: 16, fontWeight: FontWeight.w800)),
               const Spacer(),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -5955,13 +6407,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           ),
           const SizedBox(height: AppSpace.smd),
           ClipRRect(
-            borderRadius: BorderRadius.circular(3),
+            borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: checks.isEmpty ? 0 : done / checks.length,
-              minHeight: 6,
+              minHeight: 8,
               backgroundColor: cc.mist,
               valueColor: AlwaysStoppedAnimation(
-                allDone ? cc.success : cc.ink500,
+                allDone ? cc.success : cc.gold600,
               ),
             ),
           ),
@@ -5996,6 +6448,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Widget _emptyState({
     required IconData icon,
     required String line,
+    String? sub,
     String? actionLabel,
     VoidCallback? onAction,
   }) =>
@@ -6004,36 +6457,48 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpace.lg,
-          vertical: AppSpace.lg,
+          vertical: 28,
         ),
         decoration: BoxDecoration(
-          color: cc.ink50,
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          color: cc.surface,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           border: Border.all(color: cc.line),
+          boxShadow: AppShadows.e1,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              padding: const EdgeInsets.all(14),
+              width: 68,
+              height: 68,
               decoration: BoxDecoration(
                 color: cc.gold100,
                 shape: BoxShape.circle,
+                border: Border.all(color: cc.gold200, width: 1.5),
               ),
-              child: Icon(icon, size: 26, color: cc.gold600),
+              child: Icon(icon, size: 30, color: cc.gold600),
             ),
-            const SizedBox(height: AppSpace.smd),
+            const SizedBox(height: AppSpace.md),
             Text(
               line,
               textAlign: TextAlign.center,
-              style: AppType.body(color: cc.textSecondary),
+              style: AppType.body(color: cc.textPrimary)
+                  .copyWith(fontSize: 16, fontWeight: FontWeight.w700),
             ),
+            if (sub != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                sub,
+                textAlign: TextAlign.center,
+                style: AppType.bodySmall(color: cc.textTertiary),
+              ),
+            ],
             if (actionLabel != null && onAction != null) ...[
               const SizedBox(height: AppSpace.md),
-              FilledButton.icon(
+              GradientPrimaryButton(
+                label: actionLabel,
+                icon: Icons.add,
                 onPressed: onAction,
-                icon: const Icon(Icons.add, size: 18),
-                label: Text(actionLabel),
               ),
             ],
           ],
@@ -6042,10 +6507,23 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   Widget _addLineButton(String label, VoidCallback onPressed) => Padding(
     padding: const EdgeInsets.only(top: 4),
-    child: OutlinedButton.icon(
-      onPressed: onPressed,
-      icon: const Icon(Icons.add, size: 18),
-      label: Text(label),
+    child: SizedBox(
+      width: double.infinity,
+      height: 48,
+      child: OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          backgroundColor: cc.ink50,
+          foregroundColor: cc.gold700,
+          side: BorderSide(color: cc.gold300),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
+          textStyle: AppType.button().copyWith(fontSize: 14),
+        ),
+        onPressed: onPressed,
+        icon: const Icon(Icons.add, size: 18),
+        label: Text(label),
+      ),
     ),
   );
 
@@ -6135,6 +6613,37 @@ String _railGuidance(String reason) => switch (reason) {
 /// the left of the builder; on narrow screens it keeps the
 /// horizontal strip across the top. Same steps, same states, same
 /// taps in both shapes — only the axis changes.
+/// Hover lift for tappable cards (premium v2): on pointer hover the
+/// card lifts 1px and picks up a shadow — cheap transform/opacity
+/// motion (app-web-design §5.7), no layout thrash. The builder
+/// receives the hover state so callers can also tint borders.
+class _HoverLift extends StatefulWidget {
+  const _HoverLift({required this.builder});
+
+  final Widget Function(bool hover) builder;
+
+  @override
+  State<_HoverLift> createState() => _HoverLiftState();
+}
+
+class _HoverLiftState extends State<_HoverLift> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: AnimatedContainer(
+        duration: AppMotion.uiFast,
+        curve: Curves.easeOut,
+        transform: Matrix4.translationValues(0, _hover ? -1 : 0, 0),
+        child: widget.builder(_hover),
+      ),
+    );
+  }
+}
+
 class _StepRail extends StatelessWidget {
   const _StepRail({
     required this.steps,
@@ -6183,12 +6692,12 @@ class _StepRail extends StatelessWidget {
                   if (i > 0)
                     Container(
                       width: 28,
-                      height: 2,
+                      height: 3,
                       margin:
                           const EdgeInsets.symmetric(horizontal: AppSpace.sm),
                       decoration: BoxDecoration(
-                        color: i <= current ? cc.ink500 : cc.line,
-                        borderRadius: BorderRadius.circular(1),
+                        color: i <= current ? cc.gold500 : cc.line,
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                   _RailStep(
@@ -6233,32 +6742,42 @@ class _StepRail extends StatelessWidget {
                   .copyWith(fontSize: 11.5, fontWeight: FontWeight.w600),
             ),
           ),
-          Text(
-            '$done ready',
-            style: AppType.bodySmall(color: cc.textTertiary)
-                .copyWith(fontSize: 11.5),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: cc.gold100,
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              border: Border.all(color: cc.gold200),
+            ),
+            child: Text(
+              '$done ready',
+              style: AppType.bodySmall(color: cc.gold700)
+                  .copyWith(fontSize: 11, fontWeight: FontWeight.w700),
+            ),
           ),
         ]),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         LayoutBuilder(
           builder: (context, constraints) {
             return Stack(children: [
               Container(
-                height: 4,
+                height: 6,
                 width: double.infinity,
                 decoration: BoxDecoration(
                   color: cc.mist,
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: BorderRadius.circular(3),
                 ),
               ),
               AnimatedContainer(
                 duration: AppMotion.uiBase,
                 curve: Curves.easeOutCubic,
-                height: 4,
+                height: 6,
                 width: constraints.maxWidth * frac,
                 decoration: BoxDecoration(
-                  color: cc.gold600,
-                  borderRadius: BorderRadius.circular(2),
+                  gradient: LinearGradient(
+                    colors: [cc.gold600, cc.gold400],
+                  ),
+                  borderRadius: BorderRadius.circular(3),
                 ),
               ),
             ]);
@@ -6301,11 +6820,11 @@ class _StepRail extends StatelessWidget {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Container(
-                      width: 2,
+                      width: 3,
                       height: 18,
                       decoration: BoxDecoration(
-                        color: i <= current ? cc.ink500 : cc.line,
-                        borderRadius: BorderRadius.circular(1),
+                        color: i <= current ? cc.gold500 : cc.line,
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                   ),
@@ -6360,6 +6879,11 @@ class _RailStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final incomplete = state.validity == QuotationStepValidity.incomplete;
+    // Premium v2: the vertical rail's current step is a full
+    // navy-gradient pill with white text — the active screen is
+    // obvious at a glance. AppColors (not cc) so it stays navy in
+    // dark mode; white on ink500 = 9.92:1.
+    final onGradient = vertical && current;
     final label = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -6367,11 +6891,13 @@ class _RailStep extends StatelessWidget {
         Text(
           title,
           style: AppType.bodySmall(
-            color: current
-                ? cc.ink800
-                : done
-                    ? cc.textPrimary
-                    : cc.textTertiary,
+            color: onGradient
+                ? Colors.white
+                : current
+                    ? cc.ink800
+                    : done
+                        ? cc.textPrimary
+                        : cc.textTertiary,
           ).copyWith(
             fontSize: 12.5,
             fontWeight: current
@@ -6397,10 +6923,17 @@ class _RailStep extends StatelessWidget {
       // glance — the marker alone was too quiet at rail width.
       // Ink (not Container) so the splash still paints over it.
       child: Ink(
-        decoration: (vertical && current)
+        decoration: onGradient
             ? BoxDecoration(
-                color: cc.ink50,
+                gradient: AppColors.inkGradient,
                 borderRadius: BorderRadius.circular(AppRadius.sm),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x2E102748),
+                    blurRadius: 10,
+                    offset: Offset(0, 4),
+                  ),
+                ],
               )
             : null,
         child: Padding(
@@ -6419,12 +6952,16 @@ class _RailStep extends StatelessWidget {
                 shape: BoxShape.circle,
                 // B5 (spec §4.3): the active marker is ice. gold600
                 // (ice600) rather than gold500 — white on gold500
-                // measures 4.32:1, under AA for the number.
-                color: current
-                    ? cc.gold600
-                    : done
-                        ? cc.success
-                        : cc.mist,
+                // measures 4.32:1, under AA for the number. On the
+                // gradient pill (vertical rail) the marker flips to
+                // a white disc with a navy number.
+                color: onGradient
+                    ? Colors.white
+                    : current
+                        ? cc.gold600
+                        : done
+                            ? cc.success
+                            : cc.mist,
                 border: (!current && incomplete)
                     ? Border.all(color: cc.warning, width: 2)
                     : null,
@@ -6435,11 +6972,13 @@ class _RailStep extends StatelessWidget {
                   : Text(
                       '${index + 1}',
                       style: AppType.bodySmall(
-                        color: current
-                            ? Colors.white
-                            : incomplete
-                                ? cc.warning
-                                : cc.textSecondary,
+                        color: onGradient
+                            ? AppColors.ink800
+                            : current
+                                ? Colors.white
+                                : incomplete
+                                    ? cc.warning
+                                    : cc.textSecondary,
                       ).copyWith(fontWeight: FontWeight.w700),
                     ),
             ),
@@ -6525,9 +7064,9 @@ class _ActionBar extends StatelessWidget {
         // E2, lifted upward: the bar floats above the page.
         boxShadow: const [
           BoxShadow(
-            color: Color(0x14004577),
-            blurRadius: 18,
-            offset: Offset(0, -5),
+            color: Color(0x1A004577),
+            blurRadius: 24,
+            offset: Offset(0, -8),
           ),
         ],
       ),
@@ -6538,7 +7077,19 @@ class _ActionBar extends StatelessWidget {
           Row(
             children: [
               if (canGoBack)
-                TextButton(onPressed: onBack, child: const Text('Back')),
+                SizedBox(
+                  height: 52,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                    ),
+                    onPressed: onBack,
+                    icon: const Icon(Icons.arrow_back, size: 16),
+                    label: const Text('Back'),
+                  ),
+                ),
               // Wrap (not Row+Spacer): the trailing buttons wrap instead of
               // clipping on a narrow console. Build check: check_toolbars.mjs.
               Expanded(
@@ -6614,13 +7165,13 @@ class _ActionBar extends StatelessWidget {
                           ),
                         ],
                         child: Container(
+                          height: 52,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
-                            vertical: 12,
                           ),
                           decoration: BoxDecoration(
-                            border: Border.all(color: cc.line),
-                            borderRadius: BorderRadius.circular(AppRadius.xs),
+                            border: Border.all(color: cc.lineStrong),
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -6638,22 +7189,16 @@ class _ActionBar extends StatelessWidget {
                           ),
                         ),
                       ),
-                      FilledButton.icon(
+                      GradientPrimaryButton(
+                        label: saving ? savingLabel : 'Save quotation',
+                        icon: Icons.save_outlined,
                         onPressed: (ready && !saving) ? onSave : null,
-                        icon: const Icon(Icons.save_outlined, size: 18),
-                        label: Text(saving ? savingLabel : 'Save quotation'),
                       ),
                     ] else
-                      FilledButton(
+                      GradientPrimaryButton(
+                        label: 'Next',
+                        icon: Icons.arrow_forward,
                         onPressed: onNext,
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text('Next'),
-                            SizedBox(width: 6),
-                            Icon(Icons.arrow_forward, size: 16),
-                          ],
-                        ),
                       ),
                   ],
                 ),
@@ -6713,12 +7258,21 @@ class _ActionBar extends StatelessWidget {
               padding: const EdgeInsets.only(top: AppSpace.sm),
               child: InkWell(
                 onTap: onSaveHintTap,
-                borderRadius: BorderRadius.circular(AppRadius.xs),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: cc.warning.withValues(alpha: .10),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    border: Border.all(
+                        color: cc.warning.withValues(alpha: .35)),
+                  ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Icon(Icons.info_outline, size: 16, color: cc.warning),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           saveHint!,
@@ -6770,21 +7324,23 @@ class _NetTotalBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Premium v2: the narrow money bar is the receipt's strip —
+    // navy gradient, ice eyebrow, white tabular total.
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpace.lg,
-        vertical: AppSpace.sm,
+        vertical: AppSpace.smd,
       ),
       decoration: BoxDecoration(
-        color: cc.surface,
-        border: Border(top: BorderSide(color: cc.line)),
+        gradient: AppColors.inkGradient,
+        border: Border(top: BorderSide(color: AppColors.lineOnDark)),
         // E2, lifted upward like the action bar below it: the two
         // pinned bars read as one raised stack above the page.
         boxShadow: const [
           BoxShadow(
-            color: Color(0x14004577),
-            blurRadius: 18,
-            offset: Offset(0, -5),
+            color: Color(0x1A004577),
+            blurRadius: 24,
+            offset: Offset(0, -8),
           ),
         ],
       ),
@@ -6797,12 +7353,13 @@ class _NetTotalBar extends StatelessWidget {
               children: [
                 Text(
                   'NET TOTAL',
-                  style: AppType.eyebrow(color: cc.textTertiary)
+                  style: AppType.eyebrow(color: AppColors.gold300)
                       .copyWith(fontSize: 10, letterSpacing: 1.4),
                 ),
                 Text(
                   'NET (SAR) ${_grouped(netTotalSar)} · ROE $roe',
-                  style: AppType.bodySmall(color: cc.textTertiary),
+                  style: AppType.bodySmall(
+                      color: Colors.white.withValues(alpha: .78)),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -6812,7 +7369,7 @@ class _NetTotalBar extends StatelessWidget {
           const SizedBox(width: AppSpace.smd),
           Text(
             rs(netTotalPkr),
-            style: AppType.price(color: cc.textPrimary).copyWith(fontSize: 20),
+            style: AppType.price(color: Colors.white).copyWith(fontSize: 22),
           ),
         ],
       ),

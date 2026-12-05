@@ -130,7 +130,7 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
     return Dialog(
       backgroundColor: cc.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.lg),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -151,10 +151,18 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
+                          'NEW QUOTATION',
+                          style: AppType.eyebrow(color: cc.gold600)
+                              .copyWith(fontSize: 11, letterSpacing: 1.6),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
                           _page == 0
-                              ? 'New quotation — what are you quoting?'
+                              ? 'What are you quoting?'
                               : 'Who is this quotation for?',
-                          style: AppType.h2(color: cc.textPrimary),
+                          style: AppType.h2(color: cc.textPrimary)
+                              .copyWith(
+                                  fontSize: 26, fontWeight: FontWeight.w800),
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -168,10 +176,16 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
                       ],
                     ),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    tooltip: 'Cancel',
-                    onPressed: () => Navigator.of(context).pop(),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: cc.mist,
+                      shape: BoxShape.circle,
+                    ),
+                    child: IconButton(
+                      icon: const Icon(Icons.close),
+                      tooltip: 'Cancel',
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
                   ),
                 ],
               ),
@@ -197,9 +211,9 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
               crossAxisCount: cols,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: AppSpace.sm,
-              crossAxisSpacing: AppSpace.sm,
-              childAspectRatio: cols == 1 ? 2.6 : 0.88,
+              mainAxisSpacing: AppSpace.smd,
+              crossAxisSpacing: AppSpace.smd,
+              childAspectRatio: cols == 1 ? 2.6 : 0.82,
               children: [
                 for (final t in QuotationType.values)
                   _ServiceCard(
@@ -240,10 +254,11 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
               ),
             ),
             const SizedBox(width: AppSpace.sm),
-            FilledButton.icon(
+            GradientPrimaryButton(
+              label: 'Continue',
+              icon: Icons.arrow_forward,
+              height: 48,
               onPressed: () => setState(() => _page = 1),
-              icon: const Icon(Icons.arrow_forward, size: 16),
-              label: const Text('Continue'),
             ),
           ],
           ),
@@ -258,48 +273,68 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
       children: [
         // Chosen service summary + Change (mock).
         Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.md,
-            vertical: AppSpace.sm,
-          ),
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
           decoration: BoxDecoration(
-            color: cc.ink50,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
+            color: cc.surface,
+            borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(color: cc.line),
+            boxShadow: AppShadows.e1,
           ),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: cc.ink800,
-                  borderRadius: BorderRadius.circular(AppRadius.xs),
+          child: IntrinsicHeight(
+            child: Row(
+              children: [
+                Container(
+                  width: 4,
+                  decoration: BoxDecoration(
+                    gradient: AppColors.inkGradient,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
-                child: Icon(_serviceIcon[_type], size: 18, color: Colors.white),
-              ),
-              const SizedBox(width: AppSpace.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _type.label,
-                      style: AppType.body(color: cc.textPrimary)
-                          .copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    Text(
-                      '${quotationStepCount(_type)}-step builder · '
-                      'number issued on save',
-                      style: AppType.bodySmall(color: cc.textSecondary),
-                    ),
-                  ],
+                const SizedBox(width: 14),
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    gradient: AppColors.inkGradient,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(_serviceIcon[_type],
+                      size: 22, color: AppColors.gold300),
                 ),
-              ),
-              OutlinedButton(
-                onPressed: () => setState(() => _page = 0),
-                child: const Text('Change'),
-              ),
-            ],
+                const SizedBox(width: AppSpace.smd),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _type.label,
+                        style: AppType.body(color: cc.textPrimary)
+                            .copyWith(
+                                fontSize: 17, fontWeight: FontWeight.w800),
+                      ),
+                      Text(
+                        '${quotationStepCount(_type)}-step builder · '
+                        'number issued on save',
+                        style: AppType.bodySmall(color: cc.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                    ),
+                  ),
+                  onPressed: () => setState(() => _page = 0),
+                  icon: const Icon(Icons.swap_horiz, size: 17),
+                  label: const Text('Change'),
+                ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: AppSpace.md),
@@ -346,12 +381,12 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
                       .copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
               Container(
-                height: 48,
+                height: 52,
                 alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
-                  color: cc.mist,
-                  borderRadius: BorderRadius.circular(AppRadius.xs),
+                  color: cc.ink50,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
                   border: Border.all(color: cc.line),
                 ),
                 child: Text(
@@ -432,10 +467,18 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
           spacing: AppSpace.md,
           runSpacing: AppSpace.sm,
           children: [
-            TextButton.icon(
-              onPressed: () => setState(() => _page = 0),
-              icon: const Icon(Icons.arrow_back, size: 16),
-              label: const Text('Back'),
+            SizedBox(
+              height: 48,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                ),
+                onPressed: () => setState(() => _page = 0),
+                icon: const Icon(Icons.arrow_back, size: 16),
+                label: const Text('Back'),
+              ),
             ),
             Text(
               '${_adults + _children + _infants} traveller'
@@ -444,10 +487,11 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
               style: AppType.bodySmall(color: cc.textSecondary)
                   .copyWith(fontWeight: FontWeight.w700),
             ),
-            FilledButton.icon(
+            GradientPrimaryButton(
+              label: 'Create draft & open builder',
+              icon: Icons.arrow_forward,
+              height: 48,
               onPressed: _canCreate ? _create : null,
-              icon: const Icon(Icons.arrow_forward, size: 16),
-              label: const Text('Create draft & open builder'),
             ),
           ],
           ),
@@ -475,8 +519,8 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
       children: [
         Text(label,
             style: AppType.bodySmall(color: cc.textPrimary)
-                .copyWith(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
+                .copyWith(fontWeight: FontWeight.w700, fontSize: 13.5)),
+        const SizedBox(height: 7),
         TextField(
           controller: ctrl,
           maxLines: maxLines,
@@ -484,12 +528,22 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
           decoration: InputDecoration(
             hintText: hint,
             helperText: helper,
+            filled: true,
+            fillColor: cc.ink50,
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.xs),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
               borderSide: BorderSide(color: cc.line),
             ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              borderSide: BorderSide(color: cc.line),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              borderSide: BorderSide(color: cc.gold500, width: 2),
+            ),
             contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           ),
         ),
       ],
@@ -497,28 +551,69 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
   }
 
   Widget _dateField(String label, DateTime? value, ValueChanged<DateTime> onPick) {
+    final set = value != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label,
             style: AppType.bodySmall(color: cc.textPrimary)
-                .copyWith(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
-        OutlinedButton.icon(
-          onPressed: () async {
-            final picked = await showDatePicker(
-              context: context,
-              initialDate: value ?? DateTime.now(),
-              firstDate: DateTime(2024),
-              lastDate: DateTime(2032),
-            );
-            if (picked != null) onPick(picked);
-          },
-          icon: const Icon(Icons.calendar_month_outlined, size: 16),
-          label: Text(value == null ? 'Pick a date' : dayOf(value)),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(48),
-            alignment: Alignment.centerLeft,
+                .copyWith(fontWeight: FontWeight.w700, fontSize: 13.5)),
+        const SizedBox(height: 7),
+        Material(
+          color: set ? cc.gold100 : cc.ink50,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            onTap: () async {
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: value ?? DateTime.now(),
+                firstDate: DateTime(2024),
+                lastDate: DateTime(2032),
+              );
+              if (picked != null) onPick(picked);
+            },
+            child: Container(
+              height: 56,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                border: Border.all(
+                  color: set ? cc.gold400 : cc.line,
+                  width: set ? 1.5 : 1,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: set ? cc.gold600 : cc.surface,
+                      shape: BoxShape.circle,
+                      border:
+                          Border.all(color: set ? cc.gold600 : cc.line),
+                    ),
+                    child: Icon(Icons.calendar_month_outlined,
+                        size: 17,
+                        color: set ? Colors.white : cc.ink600),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      value == null ? 'Pick a date' : dayOf(value),
+                      style: AppType.body(
+                              color:
+                                  set ? cc.textPrimary : cc.textTertiary)
+                          .copyWith(
+                              fontSize: 15, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  Icon(Icons.chevron_right,
+                      size: 20, color: cc.textTertiary),
+                ],
+              ),
+            ),
           ),
         ),
       ],
@@ -531,11 +626,43 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
     int value,
     ValueChanged<int> onChanged,
   ) {
+    Widget stepButton(IconData icon, String tip, VoidCallback? onTap,
+        {required bool filled}) {
+      return Material(
+        color: filled ? cc.gold600 : cc.surface,
+        shape: CircleBorder(
+          side: BorderSide(color: filled ? cc.gold600 : cc.lineStrong),
+        ),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Tooltip(
+            message: tip,
+            child: SizedBox(
+              width: 36,
+              height: 36,
+              child: Icon(
+                icon,
+                size: 18,
+                color: onTap == null
+                    ? cc.textTertiary
+                    : filled
+                        ? Colors.white
+                        : cc.ink600,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
       decoration: BoxDecoration(
+        color: cc.surface,
         border: Border.all(color: cc.line),
-        borderRadius: BorderRadius.circular(AppRadius.xs),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        boxShadow: AppShadows.e1,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -545,24 +672,25 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
             children: [
               Text(label,
                   style: AppType.bodySmall(color: cc.textPrimary)
-                      .copyWith(fontWeight: FontWeight.w700)),
+                      .copyWith(fontWeight: FontWeight.w700, fontSize: 14)),
               Text(sub, style: AppType.bodySmall(color: cc.textTertiary)),
             ],
           ),
-          const SizedBox(width: 12),
-          IconButton(
-            icon: const Icon(Icons.remove, size: 16),
-            onPressed: value > 0 ? () => onChanged(value - 1) : null,
-            visualDensity: VisualDensity.compact,
-          ),
-          Text('$value',
+          const SizedBox(width: 14),
+          stepButton(Icons.remove, 'One less',
+              value > 0 ? () => onChanged(value - 1) : null,
+              filled: false),
+          SizedBox(
+            width: 36,
+            child: Text(
+              '$value',
+              textAlign: TextAlign.center,
               style: AppType.price(color: cc.textPrimary)
-                  .copyWith(fontSize: 16)),
-          IconButton(
-            icon: const Icon(Icons.add, size: 16),
-            onPressed: () => onChanged(value + 1),
-            visualDensity: VisualDensity.compact,
+                  .copyWith(fontSize: 17),
+            ),
           ),
+          stepButton(Icons.add, 'One more', () => onChanged(value + 1),
+              filled: true),
         ],
       ),
     );
@@ -584,8 +712,8 @@ class _FlowSteps extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 22,
-            height: 22,
+            width: 26,
+            height: 26,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
@@ -598,12 +726,12 @@ class _FlowSteps extends StatelessWidget {
                       : cc.mist,
             ),
             child: done
-                ? const Icon(Icons.check, size: 13, color: Colors.white)
+                ? const Icon(Icons.check, size: 14, color: Colors.white)
                 : Text(
                     '$n',
                     style: AppType.bodySmall(
                       color: current ? Colors.white : cc.textSecondary,
-                    ).copyWith(fontWeight: FontWeight.w700, fontSize: 11),
+                    ).copyWith(fontWeight: FontWeight.w700, fontSize: 12),
                   ),
           ),
           const SizedBox(width: 6),
@@ -619,11 +747,14 @@ class _FlowSteps extends StatelessWidget {
       );
     }
 
-    Widget line() => Container(
+    Widget line(bool filled) => Container(
           width: 28,
-          height: 2,
+          height: 3,
           margin: const EdgeInsets.symmetric(horizontal: 8),
-          color: cc.line,
+          decoration: BoxDecoration(
+            color: filled ? cc.gold500 : cc.line,
+            borderRadius: BorderRadius.circular(2),
+          ),
         );
 
     return FittedBox(
@@ -632,9 +763,9 @@ class _FlowSteps extends StatelessWidget {
       child: Row(
         children: [
           dot(1, 'Choose service'),
-          line(),
+          line(page >= 1),
           dot(2, 'Customer'),
-          line(),
+          line(page >= 2),
           dot(3, 'Build quotation'),
         ],
       ),
@@ -655,39 +786,53 @@ class _ServiceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Premium v2: the selected card wears the logo gradient with
+    // white text and an ice tick badge; unselected cards stay quiet
+    // surfaces with a tinted icon disc.
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.md),
+      borderRadius: BorderRadius.circular(AppRadius.lg),
       child: Stack(
         children: [
           Container(
-            padding: const EdgeInsets.all(AppSpace.md),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              // B5 (spec §4.3): the selected card carries an ice
-              // ring on an ice tint, plus the tick badge below.
-              color: selected ? cc.gold100 : cc.surface,
-              borderRadius: BorderRadius.circular(AppRadius.md),
+              gradient: selected ? AppColors.inkGradient : null,
+              color: selected ? null : cc.surface,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
               border: Border.all(
-                color: selected ? cc.gold500 : cc.line,
+                color: selected ? AppColors.gold500 : cc.line,
                 width: selected ? 2 : 1,
               ),
+              boxShadow: selected ? AppShadows.e2 : AppShadows.e1,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  padding: const EdgeInsets.all(8),
+                  width: 44,
+                  height: 44,
                   decoration: BoxDecoration(
-                    color: cc.ink100,
-                    borderRadius: BorderRadius.circular(AppRadius.xs),
+                    color: selected
+                        ? Colors.white.withValues(alpha: .16)
+                        : cc.ink50,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                        color: selected
+                            ? Colors.white.withValues(alpha: .3)
+                            : cc.line),
                   ),
-                  child: Icon(_serviceIcon[type], size: 20, color: cc.ink500),
+                  child: Icon(_serviceIcon[type],
+                      size: 20,
+                      color: selected ? AppColors.gold300 : cc.ink600),
                 ),
-                const SizedBox(height: AppSpace.sm),
+                const SizedBox(height: AppSpace.smd),
                 Text(
                   type.label,
-                  style: AppType.body(color: cc.textPrimary)
-                      .copyWith(fontWeight: FontWeight.w700),
+                  style: AppType.body(
+                          color: selected ? Colors.white : cc.textPrimary)
+                      .copyWith(
+                          fontWeight: FontWeight.w800, fontSize: 15),
                 ),
                 const SizedBox(height: 3),
                 Expanded(
@@ -695,29 +840,45 @@ class _ServiceCard extends StatelessWidget {
                     _serviceBlurb[type] ?? '',
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
-                    style: AppType.bodySmall(color: cc.textSecondary),
+                    style: AppType.bodySmall(
+                        color: selected
+                            ? Colors.white.withValues(alpha: .82)
+                            : cc.textSecondary),
                   ),
                 ),
-                Text(
-                  '${quotationStepCount(type)} steps',
-                  style: AppType.bodySmall(color: cc.ink500)
-                      .copyWith(fontWeight: FontWeight.w700),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? Colors.white.withValues(alpha: .16)
+                        : cc.gold100,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                  child: Text(
+                    '${quotationStepCount(type)} steps',
+                    style: AppType.bodySmall(
+                            color: selected
+                                ? AppColors.gold300
+                                : cc.gold700)
+                        .copyWith(fontSize: 11, fontWeight: FontWeight.w700),
+                  ),
                 ),
               ],
             ),
           ),
           if (selected)
             Positioned(
-              top: 8,
-              right: 8,
+              top: 10,
+              right: 10,
               child: Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
+                width: 24,
+                height: 24,
+                decoration: const BoxDecoration(
                   shape: BoxShape.circle,
-                  color: cc.gold600,
+                  color: AppColors.gold500,
                 ),
-                child: const Icon(Icons.check, size: 14, color: Colors.white),
+                child: const Icon(Icons.check, size: 15, color: Colors.white),
               ),
             ),
         ],

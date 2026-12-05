@@ -195,6 +195,100 @@ class SegmentedFilter extends StatelessWidget {
   }
 }
 
+// ── GradientPrimaryButton ────────────────────────────────────────────
+//
+// The ONE primary action of a view (premium-design-master §7: exactly
+// one filled primary per viewport moment), painted in the brand's
+// ice sweep — navSelectedGradient, the same gradient the console
+// rail's selected item carries, so the strongest control on screen
+// and the current place in navigation read as one family. White on
+// its lightest stop (gold600) measures 5.95:1 — worst-stop AA pass,
+// computed, not claimed (see tokens.dart navSelected).
+//
+// A FilledButton cannot paint a gradient, so this is Ink + InkWell:
+// the splash is the press feedback (app-web-design §7.2), the
+// disabled state falls back to a quiet mist fill with tertiary text
+// (never a washed-out gradient pretending to be tappable).
+
+class GradientPrimaryButton extends StatelessWidget {
+  const GradientPrimaryButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.height = 52,
+    this.expand = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final double height;
+
+  /// Fill the available width (dialog footers, summary actions).
+  final bool expand;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    final content = Row(
+      mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 18, color: enabled ? Colors.white : cc.textTertiary),
+          const SizedBox(width: 8),
+        ],
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.button()
+                .copyWith(color: enabled ? Colors.white : cc.textTertiary),
+          ),
+        ),
+      ],
+    );
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: label,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: Ink(
+          height: height,
+          decoration: BoxDecoration(
+            gradient: enabled ? AppColors.navSelectedGradient : null,
+            color: enabled ? null : cc.mist,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            boxShadow: enabled
+                ? const [
+                    BoxShadow(
+                      color: Color(0x2E0063BE),
+                      blurRadius: 14,
+                      offset: Offset(0, 5),
+                    ),
+                  ]
+                : const <BoxShadow>[],
+          ),
+          child: InkWell(
+            onTap: onPressed,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            splashColor: Colors.white.withValues(alpha: .18),
+            highlightColor: Colors.white.withValues(alpha: .08),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 22),
+              child: Center(child: content),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 // ── ConsoleTabBar ─────────────────────────────────────────────────────
 //
 // The module tab strip, in the SegmentedFilter grammar: a contained
