@@ -2047,7 +2047,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                                       isLast: isLast, pinned: true),
                                 ),
                                 const SizedBox(height: AppSpace.md),
-                                _recentQuotationsStrip(),
+                                // Capped so the strip can never
+                                // squeeze the Summary panel to zero
+                                // on short rails (2026-12-06).
+                                ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(maxHeight: 300),
+                                  child: _recentQuotationsStrip(capped: true),
+                                ),
                               ],
                             ),
                           ),
@@ -5416,7 +5423,44 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// the desk's latest work, one tap from opening. Same adapter
   /// rows and viewer scope as the list screen; display only — a
   /// tap opens that quotation through the list's own push.
-  Widget _recentQuotationsStrip() {
+  Widget _recentQuotationsStrip({bool capped = false}) {
+    // Rows part: capped (right rail) scrolls internally so the strip
+    // can never squeeze the Summary panel out of a short rail
+    // (2026-12-06: at 1409x666 the strip's intrinsic height left the
+    // Expanded summary at 0 and NET TOTAL vanished).
+    final Widget rowsPart;
+    if (_recentLoading) {
+      rowsPart = Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
+        child: Row(children: [
+          const SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          Text('Loading…', style: AppType.bodySmall(color: cc.textTertiary)),
+        ]),
+      );
+    } else if (_recentError != null) {
+      rowsPart = Text(_recentError!,
+          style: AppType.bodySmall(color: cc.textTertiary));
+    } else if (_recent.isEmpty) {
+      rowsPart = Text(
+        'No quotations yet — this will be the first.',
+        style: AppType.bodySmall(color: cc.textTertiary),
+      );
+    } else {
+      rowsPart = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < _recent.length; i++) ...[
+            if (i > 0) const Divider(height: AppSpace.md),
+            _recentRow(_recent[i]),
+          ],
+        ],
+      );
+    }
     return Container(
       padding: const EdgeInsets.all(AppSpace.md + 4),
       decoration: BoxDecoration(
@@ -5443,33 +5487,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               ),
             ],
           ),
-          if (_recentLoading)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
-              child: Row(children: [
-                const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                const SizedBox(width: AppSpace.sm),
-                Text('Loading…',
-                    style: AppType.bodySmall(color: cc.textTertiary)),
-              ]),
-            )
-          else if (_recentError != null)
-            Text(_recentError!,
-                style: AppType.bodySmall(color: cc.textTertiary))
-          else if (_recent.isEmpty)
-            Text(
-              'No quotations yet — this will be the first.',
-              style: AppType.bodySmall(color: cc.textTertiary),
-            )
+          if (capped)
+            Flexible(child: SingleChildScrollView(child: rowsPart))
           else
-            for (var i = 0; i < _recent.length; i++) ...[
-              if (i > 0) const Divider(height: AppSpace.md),
-              _recentRow(_recent[i]),
-            ],
+            rowsPart,
         ],
       ),
     );
