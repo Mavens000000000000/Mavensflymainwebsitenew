@@ -420,8 +420,7 @@ class AdminDashboardHome extends ConsumerWidget {
                                               overflow:
                                                   TextOverflow.ellipsis,
                                               style: AppType.bodySmall(
-                                                      color: AppColors
-                                                          .textPrimary)
+                                                      color: cc.textPrimary)
                                                   .copyWith(
                                                       fontSize: 12.5,
                                                       fontWeight:
@@ -436,7 +435,7 @@ class AdminDashboardHome extends ConsumerWidget {
                                                 .copyWith(
                                                     fontSize: 11.5)),
                                       ]),
-                                      const SizedBox(height: 6),
+                                      const SizedBox(height: AppSpace.xs2),
                                       DashboardProgressBar(
                                           value: winRate),
                                       const SizedBox(height: 2),
@@ -471,8 +470,7 @@ class AdminDashboardHome extends ConsumerWidget {
                                           overflow:
                                               TextOverflow.ellipsis,
                                           style: AppType.bodySmall(
-                                                  color: AppColors
-                                                      .textPrimary)
+                                                  color: cc.textPrimary)
                                               .copyWith(
                                                   fontSize: 12.5)),
                                     ),
@@ -501,8 +499,12 @@ class AdminDashboardHome extends ConsumerWidget {
                       title: 'Follow-ups due',
                       compact: true,
                       child: dueFollowUps.isEmpty
-                          ? Text('Nothing due — clear desk!',
-                              style: AppType.bodySmall())
+                          ? const _DashboardEmpty(
+                              icon: Icons.check_circle_outline,
+                              message: 'Nothing due — clear desk! '
+                                  'Follow-ups you set on leads will '
+                                  'appear here when they fall due.',
+                            )
                           : Column(children: [
                               for (final l in dueFollowUps.take(8))
                                 ListTile(
@@ -529,7 +531,28 @@ class AdminDashboardHome extends ConsumerWidget {
                       title: 'Daily work report',
                       compact: true,
                       child: activity.when(
-                        loading: () => const LinearProgressIndicator(),
+                        loading: () => Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (var i = 0; i < 3; i++)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      vertical: AppSpace.xs),
+                                  child: Container(
+                                    height: 12,
+                                    decoration: BoxDecoration(
+                                      color: cc.mist,
+                                      borderRadius:
+                                          BorderRadius.circular(AppRadius.xs),
+                                    ),
+                                  ),
+                                ),
+                              const SizedBox(height: AppSpace.sm),
+                              Text('Loading today\'s activity…',
+                                  style: AppType.bodySmall(
+                                      color: cc.textTertiary)),
+                            ],
+                          ),
                         error: (e, _) => Text(
                             e.toString().contains('permission-denied')
                                 ? 'Your account cannot read the '
@@ -561,8 +584,12 @@ class AdminDashboardHome extends ConsumerWidget {
                           final items =
                               today.isNotEmpty ? today : allItems;
                           return items.isEmpty
-                            ? Text('No activity yet.',
-                                style: AppType.bodySmall())
+                            ? const _DashboardEmpty(
+                                icon: Icons.history,
+                                message: 'No activity yet — status '
+                                    'changes, notes and assignments '
+                                    'will appear here as the team works.',
+                              )
                             : Column(children: [
                                 if (today.isNotEmpty)
                                   Align(
@@ -590,8 +617,7 @@ class AdminDashboardHome extends ConsumerWidget {
                                         style: AppType.bodySmall()
                                             .copyWith(
                                                 fontSize: 12.5,
-                                                color: AppColors
-                                                    .textPrimary)),
+                                                color: cc.textPrimary)),
                                     subtitle: Text(
                                         '${a.byEmail} · '
                                         '${a.at == null ? '' : _fmt.format(a.at!)}',
@@ -1435,7 +1461,7 @@ class _PipelineStrip extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text('${s.value}',
-                style: AppType.h2(color: s.color).copyWith(
+                style: AppType.price(color: s.color).copyWith(
                     fontSize: 21,
                     fontFeatures: const [FontFeature.tabularFigures()])),
             const SizedBox(height: 2),
@@ -1501,10 +1527,11 @@ class _QuickActions extends ConsumerWidget {
       children: [
         if (me != null)
           Expanded(
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: cc.gold600,
-                foregroundColor: Colors.white,
+            // Demoted: the command band above already carries the
+            // screen's one Filled "New quotation" primary — two
+            // filled primaries for one action split the accent.
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
                 minimumSize: const Size(0, 44),
               ),
               onPressed: () => _openNewQuotation(context, me!,
@@ -1592,7 +1619,7 @@ class _CollectionCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(rate == null ? '—' : '${(rate * 100).round()}%',
-              style: AppType.h2().copyWith(
+              style: AppType.price().copyWith(
                   fontSize: 26,
                   fontFeatures: const [FontFeature.tabularFigures()])),
           const SizedBox(height: AppSpace.sm),

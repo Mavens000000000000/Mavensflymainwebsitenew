@@ -92,9 +92,10 @@ const QUOTATION_WIRE = {
 };
 
 /** Gateway actions (server/app.js /admin/gateway) that ride this channel.
- * `quotationMasters` is served natively (functions/quotation-native.js);
- * on this sheet channel it answers `unsupported_action`, which the Dart
- * live masters source maps to the honest deploy-gated message. */
+ * `quotationMasters` and `quotationList` are served natively
+ * (functions/quotation-native.js); on this sheet channel they answer
+ * `unsupported_action`, which the Dart live sources map to the honest
+ * deploy-gated message (masters) or the Firestore fallback (list). */
 const QUOTATION_GATEWAY_ACTIONS = [
   "quotationSave",
   "quotationPdfStore",
@@ -102,6 +103,7 @@ const QUOTATION_GATEWAY_ACTIONS = [
   "quotationStatus",
   "quotationBookings",
   "quotationMasters",
+  "quotationList",
 ];
 
 /**
@@ -372,6 +374,11 @@ async function writeMirror(db, doc, log) {
  * rewrite the quotation's status, date or customer on the mirror doc.
  * A mirror failure must NEVER fail a store that already landed in
  * Drive — it is logged and the store stands.
+ *
+ * Retained after the 2026-12-05 Drive removal neutralisation: no
+ * action calls it any more (`quotationPdfStore` refuses before any
+ * web-app call), but the pointer writer stays for data-repair
+ * tooling, mirroring the native engine's `writeQuotationPdf`.
  */
 async function writeMirrorPdf(db, { number, theme, pdfUrl, driveFileId },
   log) {
@@ -406,35 +413,35 @@ function validatePdfBase64(pdfBase64) {
   const b64 = String(pdfBase64 || "").replace(/\s+/g, "");
   if (!b64) {
     return { error: "No PDF was received — render the quotation PDF " +
-      "again and tap Save PDF to Drive." };
+      "again and use Download or Print." };
   }
   if (b64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) {
     return { error: "The PDF data is not valid base64 — render the " +
-      "quotation PDF again and tap Save PDF to Drive." };
+      "quotation PDF again and use Download or Print." };
   }
   let bytes;
   try {
     bytes = Buffer.from(b64, "base64");
   } catch {
     return { error: "The PDF data could not be read — render the " +
-      "quotation PDF again and tap Save PDF to Drive." };
+      "quotation PDF again and use Download or Print." };
   }
   if (bytes.toString("base64") !== b64) {
     return { error: "The PDF data is not valid base64 — render the " +
-      "quotation PDF again and tap Save PDF to Drive." };
+      "quotation PDF again and use Download or Print." };
   }
   if (bytes.length === 0) {
     return { error: "The PDF file is empty — render the quotation PDF " +
-      "again and tap Save PDF to Drive." };
+      "again and use Download or Print." };
   }
   if (bytes.length > MAX_PDF_BYTES) {
     return { error: `The PDF is ${(bytes.length / 1024 / 1024).toFixed(1)} ` +
       `MB, over the ${MAX_PDF_BYTES / 1024 / 1024} MB limit — split the ` +
-      "quotation or ask the admin before storing it." };
+      "quotation or ask the admin." };
   }
   if (bytes.subarray(0, 4).toString("ascii") !== "%PDF") {
     return { error: "The file received is not a PDF — render the " +
-      "quotation PDF again and tap Save PDF to Drive." };
+      "quotation PDF again and use Download or Print." };
   }
   return { bytes };
 }
@@ -455,6 +462,29 @@ const done = (result) => ({ status: "done", result });
  */
 async function runQuotationAction({ db, log = null, postGateway, action,
   params = {}, by = "" }) {
+  // Drive removal (owner decision 2026-12-05: "PDF sirf
+  // download/print"), sheet-engine neutralisation: `quotationPdfStore`
+  // refuses exactly like the native engine — same validation order
+  // (number -> theme -> PDF bytes), same error codes, same plain
+  // message — and NEVER calls the sheet `storePdf`. Handled BEFORE
+  // the vault check, like native: the refusal needs no connection,
+  // so flipping QUOTATION_ENGINE back to sheet can never resume
+  // Drive storing. The engine flip itself is untouched.
+  if (action === "quotationPdfStore") {
+    const number = String(params.quotationNo || "");
+    const theme = String(params.theme || "premium");
+    if (!number) return failed("missing_number", "quotationNo is required.");
+    if (theme !== "premium" && theme !== "simple") {
+      return failed("invalid_theme",
+        `Unknown PDF theme "${theme.slice(0, 40)}" — use "premium" or ` +
+        `"simple".`);
+    }
+    const checked = validatePdfBase64(params.pdfBase64);
+    if (checked.error) return failed("invalid_pdf", checked.error);
+    return failed("pdf_store_disabled",
+      "PDFs are no longer stored in Drive — use Download or Print " +
+      "to get the PDF.");
+  }
   const creds = await quotationCreds(db);
   if (!creds.webAppUrl || !creds.workspaceId || !creds.workspaceToken) {
     return failed("quotation_not_configured",
@@ -521,9 +551,9 @@ async function runQuotationAction({ db, log = null, postGateway, action,
           `(${String((e && e.message) || e).slice(0, 200)})`, number);
       }
       // D-09: NO render step here. The Dart client renders the PDF
-      // locally after the save and stores it via `quotationPdfStore`.
-      // The mirror therefore carries no pdfUrl yet — the store updates
-      // just the PDF fields (writeMirrorPdf) when it lands.
+      // locally on demand for Download / Print (Drive storing was
+      // removed 2026-12-05; `quotationPdfStore` refuses). The mirror
+      // therefore carries no pdfUrl for new saves.
       const snapshotId = String(
         (saved && (saved.snapshotId || saved.snapshot || "")) || "");
       const customer = (quotation.customer || {}).name || "";
@@ -548,62 +578,9 @@ async function runQuotationAction({ db, log = null, postGateway, action,
       return done(result);
     }
 
-    if (action === "quotationPdfStore") {
-      const number = String(params.quotationNo || "");
-      const theme = String(params.theme || "premium");
-      if (!number) return failed("missing_number", "quotationNo is required.");
-      if (theme !== "premium" && theme !== "simple") {
-        return failed("invalid_theme",
-          `Unknown PDF theme "${theme.slice(0, 40)}" — use "premium" or ` +
-          `"simple".`);
-      }
-      // Validate BEFORE any web-app call: a bad payload must never
-      // reach the script, and must never half-land in Drive.
-      const checked = validatePdfBase64(params.pdfBase64);
-      if (checked.error) return failed("invalid_pdf", checked.error);
-      const fileName = String(params.fileName || "").trim()
-        .replace(/[\\/]+/g, "-") || `${number}.pdf`;
-      const safeFileName = /\.pdf$/i.test(fileName)
-        ? fileName : `${fileName}.pdf`;
-      let stored;
-      try {
-        stored = await call("storePdf", {
-          [QUOTATION_WIRE.numberField]: number,
-          [QUOTATION_WIRE.themeField]: theme,
-          fileName: safeFileName,
-          pdfBase64: checked.bytes.toString("base64"),
-        });
-      } catch (e) {
-        // The quotation is ALREADY SAVED — this failure is a pdfError
-        // on it, never a failed save. A lost reply is reported
-        // honestly: the file may already be in Drive, so the operator
-        // checks Drive before storing again instead of blindly
-        // re-storing (a re-store can duplicate the Drive file).
-        if (e && e.code === "transport_lost") {
-          return failed("pdf_store_failed",
-            "The PDF may already be stored but the reply was lost — " +
-            "check the Drive PDF folder before tapping Save PDF to " +
-            "Drive again.");
-        }
-        return failed("pdf_store_failed",
-          String((e && e.message) || e).slice(0, 300));
-      }
-      const { pdfUrl, driveFileId } = pdfOf(stored);
-      if (!pdfUrl && !driveFileId) {
-        return failed("pdf_store_failed",
-          "The quotation system stored the PDF but did not return a " +
-          "Drive link — check the Drive PDF folder before storing again.");
-      }
-      // Best-effort mirror update only: a mirror failure must NEVER
-      // fail a store that landed in Drive (writeMirrorPdf logs it).
-      await writeMirrorPdf(db, {
-        number, theme, pdfUrl, driveFileId,
-      }, log);
-      const result = { quotationNo: number, theme };
-      if (pdfUrl) result.pdfUrl = pdfUrl;
-      if (driveFileId) result.driveFileId = driveFileId;
-      return done(result);
-    }
+    // `quotationPdfStore` is refused before the vault check above
+    // (Drive removal neutralisation) — it never reaches this
+    // dispatch, and the sheet `storePdf` is never called.
 
     if (action === "quotationVoucher") {
       const number = String(params.quotationNo || "");

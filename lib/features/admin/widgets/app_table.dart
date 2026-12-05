@@ -1134,6 +1134,10 @@ class _AppTableState<T> extends State<AppTable<T>> {
           color: cc.surface,
           border: Border.all(color: cc.line),
           borderRadius: BorderRadius.circular(AppRadius.sm),
+          // e1, like the table card beside it (S-1): the peek was the
+          // one resting surface on the screen with no elevation, so
+          // it read as part of the page wash rather than a panel.
+          boxShadow: AppShadows.e1,
         ),
         padding: const EdgeInsets.all(AppSpace.smd),
         child: _peekBody(r),

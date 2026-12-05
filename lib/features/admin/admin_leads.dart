@@ -106,8 +106,19 @@ List<AppColumn<Lead>> leadColumns(DateTime now) {
       label: 'Value (PKR)',
       width: 108,
       numeric: true,
+      // `text` stays raw for search/sort/export; the cell carries
+      // the console money shape (rs + tabular, no wrap).
       text: (l) => l.valuePkr == 0 ? '' : '${l.valuePkr}',
       sortKey: (l) => l.valuePkr,
+      cell: (context, l) => Text(
+        l.valuePkr == 0 ? '—' : rs(l.valuePkr),
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: AppType.body(color: cc.textPrimary).copyWith(
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
     ),
     AppColumn(
       id: 'status',
@@ -399,6 +410,10 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                         rows: leads,
                         rowId: _key,
                         columns: leadColumns(DateTime.now()),
+                        // One search box: the pinned ToolbarSearch
+                        // above pre-filters the rows, so the table's
+                        // built-in field stays hidden.
+                        showSearch: false,
                         searchHint: 'Search name / phone / campaign…',
                         initialSortId: 'created',
                         initialAscending: false,
@@ -526,7 +541,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
           DetailRow('City', l.city.isEmpty ? '—' : l.city),
           DetailRow('Service', l.service.isEmpty ? '—' : l.service),
           DetailRow('Value',
-              l.valuePkr == 0 ? '—' : 'PKR ${l.valuePkr}'),
+              l.valuePkr == 0 ? '—' : rs(l.valuePkr)),
           DetailRow('Assigned', l.assignedTo.isEmpty ? '—' : l.assignedTo),
           DetailRow('Follow-up', _when(l.followUpAt)),
           if (l.summary.isNotEmpty) ...[
@@ -586,7 +601,12 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                 for (final v in LeadStatus.values)
                   SimpleDialogOption(
                     onPressed: () => Navigator.pop(context, v),
-                    child: Text(v.label),
+                    child: Row(children: [
+                      StatusPill(v.label, _statusColor(v)),
+                      const SizedBox(width: AppSpace.sm),
+                      Text(v.label,
+                          style: AppType.body(color: cc.textPrimary)),
+                    ]),
                   ),
               ],
             ),
@@ -818,7 +838,8 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
   }
 
   /// Manual CRM entry: walk-ins, phone calls, Meta/campaign leads.
-  void _newManualLead(BuildContext context, StaffMember? me) {
+  Future<void> _newManualLead(
+      BuildContext context, StaffMember? me) async {
     final name = TextEditingController();
     final phone = TextEditingController();
     final email = TextEditingController();
@@ -832,10 +853,15 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
     // S1-09: create in flight — Add Lead (and Cancel) stay off so
     // a double-tap cannot create the lead twice.
     var saving = false;
-    showDialog<void>(
+    String? formError;
+    // N-12 + barrier guard (close-out).
+    try {
+      await showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
+        builder: (context, setDialogState) => PopScope(
+          canPop: !saving,
+          child: AlertDialog(
           title: const Text('New Lead'),
           content: SizedBox(
             width: dialogWidth(context, 500),
@@ -843,18 +869,26 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('CUSTOMER',
+                        style: AppType.eyebrow(color: cc.gold600)),
+                  ),
+                  const SizedBox(height: AppSpace.sm),
                   AdaptiveRow(spacing: AppSpace.sm, children: [
                     Expanded(
                       child: TextField(
                           controller: name,
                           decoration: const InputDecoration(
-                              labelText: 'Customer name *')),
+                              labelText: 'Customer name *',
+                              helperText: 'As the customer gives it')),
                     ),
                     Expanded(
                       child: TextField(
                           controller: phone,
                           decoration: const InputDecoration(
-                              labelText: 'Phone / WhatsApp *')),
+                              labelText: 'Phone / WhatsApp *',
+                              helperText: 'At least 7 digits — quotes go here')),
                     ),
                   ]),
                   const SizedBox(height: AppSpace.md),
@@ -873,12 +907,19 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                     ),
                   ]),
                   const SizedBox(height: AppSpace.md),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('REQUIREMENT & ROUTING',
+                        style: AppType.eyebrow(color: cc.gold600)),
+                  ),
+                  const SizedBox(height: AppSpace.sm),
                   TextField(
                       controller: service,
                       decoration: const InputDecoration(
                           labelText:
                               'Required service (Umrah 15-day, Turkey '
-                              'visa…)')),
+                              'visa…)',
+                          helperText: 'What they asked for, in their words')),
                   const SizedBox(height: AppSpace.md),
                   AdaptiveRow(spacing: AppSpace.sm, children: [
                     Expanded(
@@ -934,7 +975,31 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                       controller: message,
                       maxLines: 2,
                       decoration: const InputDecoration(
-                          labelText: 'Notes / requirement details')),
+                          labelText: 'Notes / requirement details',
+                          helperText: 'Anything the next person must know')),
+                  if (formError != null) ...[
+                    const SizedBox(height: AppSpace.md),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.sm, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: cc.error.withValues(alpha: .08),
+                        border: Border.all(
+                            color: cc.error.withValues(alpha: .45)),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child: Row(children: [
+                        Icon(Icons.error_outline, size: 16, color: cc.error),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(formError!,
+                              style: AppType.bodySmall(color: cc.error)
+                                  .copyWith(fontWeight: FontWeight.w700)),
+                        ),
+                      ]),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -951,19 +1016,16 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                 // Say WHY nothing happened: the silent return read as
                 // a dead button, and operators pressed it repeatedly.
                 if (name.text.trim().isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Enter the customer\'s name '
-                              'before adding the lead.')));
+                  setDialogState(() => formError =
+                      'Enter the customer\'s name before adding the lead.');
                   return;
                 }
                 if (phone.text.trim().length < 7) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Enter a real phone number — '
-                              'at least 7 digits.')));
+                  setDialogState(() => formError =
+                      'Enter a real phone number — at least 7 digits.');
                   return;
                 }
+                setDialogState(() => formError = null);
                 // The whole form's typing lives in this dialog. It
                 // must not close on a save that did not happen.
                 setDialogState(() => saving = true);
@@ -990,9 +1052,19 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
               child: const Text('Add Lead'),
             ),
           ],
+          ),
         ),
       ),
-    );
+      );
+    } finally {
+      name.dispose();
+      phone.dispose();
+      email.dispose();
+      city.dispose();
+      service.dispose();
+      campaign.dispose();
+      message.dispose();
+    }
   }
 
   Future<void> _export(List<Lead> leads, {required bool pdf}) async {
@@ -1099,6 +1171,9 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              Text('CONTACT & CAMPAIGN',
+                  style: AppType.eyebrow(color: cc.gold600)),
+              const SizedBox(height: AppSpace.sm),
               DetailRow('Phone', lead.phone),
               DetailRow('Email', lead.email),
               DetailRow('City', lead.city),
@@ -1134,19 +1209,31 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                   DetailRow(e.key, e.value),
               ],
               const Divider(height: AppSpace.lg * 2),
+              Text('PIPELINE ACTIONS',
+                  style: AppType.eyebrow(color: cc.gold600)),
+              const SizedBox(height: AppSpace.sm),
               Wrap(
                 spacing: AppSpace.sm,
                 runSpacing: AppSpace.sm,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  DropdownButton<LeadStatus>(
-                    value: lead.status,
-                    underline: const SizedBox(),
-                    items: [
-                      for (final s in LeadStatus.values)
-                        DropdownMenuItem(
-                            value: s, child: Text('Status: ${s.label}')),
-                    ],
+                  // Premium field treatment (close-out): bare
+                  // DropdownButtons → DropdownButtonFormFields in
+                  // the console field grammar. Same values, same
+                  // onChanged (awaited + pop-on-success), same
+                  // disabled state; only the frame + label are new.
+                  SizedBox(
+                    width: 210,
+                    child: DropdownButtonFormField<LeadStatus>(
+                      initialValue: lead.status,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                          labelText: 'Status', isDense: true),
+                      items: [
+                        for (final s in LeadStatus.values)
+                          DropdownMenuItem(
+                              value: s, child: Text(s.label)),
+                      ],
                     // The permission the rules read for THIS row:
                     // bookings.update on a booking-kind lead, crm.edit
                     // on an inquiry. Disabled, and named, rather than
@@ -1171,28 +1258,33 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                               Navigator.pop(context);
                             }
                           },
+                    ),
                   ),
-                  DropdownButton<String>(
-                    value: lead.dept,
-                    underline: const SizedBox(),
-                    items: [
-                      for (final d in Department.values)
-                        if (d != Department.superAdmin)
-                          DropdownMenuItem(
-                              value: d.id,
-                              child: Text('Dept: ${d.label}')),
-                    ],
-                    onChanged: (d) async {
-                      if (d == null) return;
-                      // S1-02: awaited + guarded, pop only on
-                      // success — a refused dept change must not
-                      // look filed.
-                      final done = await runGuarded(
-                          context, () => repo.setLeadDept(lead, d));
-                      if (done && context.mounted) {
-                        Navigator.pop(context);
-                      }
-                    },
+                  SizedBox(
+                    width: 210,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: lead.dept,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                          labelText: 'Dept', isDense: true),
+                      items: [
+                        for (final d in Department.values)
+                          if (d != Department.superAdmin)
+                            DropdownMenuItem(
+                                value: d.id, child: Text(d.label)),
+                      ],
+                      onChanged: (d) async {
+                        if (d == null) return;
+                        // S1-02: awaited + guarded, pop only on
+                        // success — a refused dept change must not
+                        // look filed.
+                        final done = await runGuarded(
+                            context, () => repo.setLeadDept(lead, d));
+                        if (done && context.mounted) {
+                          Navigator.pop(context);
+                        }
+                      },
+                    ),
                   ),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.alarm, size: 16),
@@ -1305,20 +1397,26 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                         .where((s) => s.enabled)
                         .map((s) => s.email)
                         .toSet();
-                    return DropdownButton<String>(
-                      value: known.contains(lead.assignedTo)
-                          ? lead.assignedTo
-                          : '',
-                      underline: const SizedBox(),
-                      items: [
-                        const DropdownMenuItem(
-                            value: '',
-                            child: Text('Assign: nobody')),
-                        for (final s in staff.where((s) => s.enabled))
-                          DropdownMenuItem(
-                              value: s.email,
-                              child: Text('Assign: ${s.email}')),
-                      ],
+                    return SizedBox(
+                      width: 250,
+                      child: DropdownButtonFormField<String>(
+                        initialValue: known.contains(lead.assignedTo)
+                            ? lead.assignedTo
+                            : '',
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                            labelText: 'Assign', isDense: true),
+                        items: [
+                          const DropdownMenuItem(
+                              value: '', child: Text('nobody')),
+                          for (final s
+                              in staff.where((s) => s.enabled))
+                            DropdownMenuItem(
+                                value: s.email,
+                                child: Text(s.email,
+                                    overflow:
+                                        TextOverflow.ellipsis)),
+                        ],
                       onChanged: (v) async {
                         // S1-02: awaited + guarded, pop only on
                         // success.
@@ -1328,6 +1426,7 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                           Navigator.pop(context);
                         }
                       },
+                      ),
                     );
                   }),
                   OutlinedButton.icon(
@@ -1491,9 +1590,25 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
               ]),
               const SizedBox(height: AppSpace.sm),
               notes.when(
-                loading: () => const Padding(
-                    padding: EdgeInsets.all(8),
-                    child: LinearProgressIndicator()),
+                loading: () => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (var i = 0; i < 2; i++)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                              vertical: AppSpace.xs),
+                          child: Container(
+                            height: 12,
+                            decoration: BoxDecoration(
+                              color: cc.mist,
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.xs),
+                            ),
+                          ),
+                        ),
+                      Text('Loading notes…',
+                          style: AppType.bodySmall(color: cc.textTertiary)),
+                    ]),
                 error: (e, _) => Text(
                     e.toString().contains('permission-denied')
                         ? 'Your account cannot read this lead\'s notes.'
@@ -1680,9 +1795,29 @@ void _showBookingDocuments(BuildContext context, String bookingId) {
                   style: AppType.bodySmall(color: cc.error));
             }
             if (!snap.hasData) {
-              return const SizedBox(
-                  height: 90,
-                  child: Center(child: CircularProgressIndicator()));
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const LinearProgressIndicator(),
+                  const SizedBox(height: AppSpace.md),
+                  for (var i = 0; i < 2; i++)
+                    Padding(
+                      padding:
+                          const EdgeInsets.only(bottom: AppSpace.sm),
+                      child: Container(
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: cc.mist,
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.sm),
+                        ),
+                      ),
+                    ),
+                  Text('Loading documents…',
+                      style: AppType.bodySmall(color: cc.textTertiary)),
+                ],
+              );
             }
             final docs = snap.data!.docs;
             if (docs.isEmpty) {
@@ -1871,7 +2006,11 @@ Future<String?> _pickDept(BuildContext context) {
           if (d != Department.superAdmin && d != Department.hr)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(context, d.id),
-              child: Text(d.label),
+              child: Row(children: [
+                Icon(Icons.apartment_outlined, size: 18, color: cc.ink500),
+                const SizedBox(width: AppSpace.sm),
+                Text(d.label, style: AppType.body(color: cc.textPrimary)),
+              ]),
             ),
       ],
     ),
@@ -1888,14 +2027,26 @@ Future<String?> _pickStaff(
       children: [
         SimpleDialogOption(
           onPressed: () => Navigator.pop(context, ''),
-          child: const Text('— Unassign —'),
+          child: Row(children: [
+            Icon(Icons.person_off_outlined, size: 18, color: cc.textTertiary),
+            const SizedBox(width: AppSpace.sm),
+            Text('— Unassign —',
+                style: AppType.body(color: cc.textPrimary)),
+          ]),
         ),
         for (final s in staff.where((s) => s.enabled))
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context, s.email),
-            child: Text(
-                '${s.name.isEmpty ? s.email : s.name} · '
-                '${s.department.label}'),
+            child: Row(children: [
+              Icon(Icons.person_outline, size: 18, color: cc.ink500),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: Text(
+                    '${s.name.isEmpty ? s.email : s.name} · '
+                    '${s.department.label}',
+                    style: AppType.body(color: cc.textPrimary)),
+              ),
+            ]),
           ),
       ],
     ),

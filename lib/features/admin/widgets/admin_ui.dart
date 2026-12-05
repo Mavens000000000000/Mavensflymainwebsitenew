@@ -125,7 +125,13 @@ class StatCard extends StatelessWidget {
               ),
             ]),
             const SizedBox(height: AppSpace.sm2),
+            // One line, always: a large figure ("Rs 120,813,000")
+            // wrapping inside its tile breaks the KPI row's rhythm —
+            // the same defect class as the quotations-list Net Total
+            // wrap. Ellipsis is the last resort, never a second line.
             Text(value,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
                 style: AppType.h2().copyWith(
                     fontSize: 24,
                     height: 1,
@@ -700,15 +706,19 @@ class FilterDropdown<T> extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        border: Border.all(color: cc.line),
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        // lineStrong + xs, the console field frame (inputDecoration
+        // Theme): this control sat beside themed text fields wearing
+        // the marketing hairline (cc.line, 1.46:1) at a larger radius,
+        // so one toolbar held two different field grammars.
+        border: Border.all(color: cc.lineStrong),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
         color: cc.surface,
       ),
       child: DropdownButton<T>(
         value: value,
         underline: const SizedBox(),
         isDense: true,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
         hint: Text(label),
         items: [
           for (final item in items)
@@ -853,6 +863,13 @@ class AdminPanel extends StatelessWidget {
 }
 
 /// Simple confirmation dialog; resolves true when confirmed.
+///
+/// Premium chrome (close-out): icon-chip title in the console's
+/// dialog grammar, e3 via the theme dialogTheme (both
+/// brightnesses), destructive = error FilledButton + warning
+/// icon, non-destructive = accent FilledButton + help icon.
+/// Cancel stays a TextButton; the two actions are the only
+/// primaries in the region. API and return value unchanged.
 Future<bool> confirmDialog(BuildContext context,
     {required String title,
     required String message,
@@ -861,7 +878,25 @@ Future<bool> confirmDialog(BuildContext context,
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(title),
+      title: Row(children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: destructive
+                ? cc.error.withValues(alpha: .1)
+                : cc.gold100,
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+          ),
+          child: Icon(
+              destructive
+                  ? Icons.warning_amber_outlined
+                  : Icons.help_outline,
+              size: 17,
+              color: destructive ? cc.error : cc.gold600),
+        ),
+        const SizedBox(width: AppSpace.sm),
+        Expanded(child: Text(title)),
+      ]),
       content: Text(message, style: AppType.body()),
       actions: [
         TextButton(
@@ -870,7 +905,9 @@ Future<bool> confirmDialog(BuildContext context,
         FilledButton(
           style: destructive
               ? FilledButton.styleFrom(backgroundColor: cc.error)
-              : null,
+              : FilledButton.styleFrom(
+                  backgroundColor: cc.accent,
+                  foregroundColor: cc.onAccent),
           onPressed: () => Navigator.pop(context, true),
           child: Text(confirmLabel),
         ),
@@ -996,8 +1033,15 @@ class ConsoleSelectCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final interactive = onSelected != null;
+    // The selected fill is cc.ink800 — navy in light, near-white in
+    // dark (the ramp inverts). White type on the dark fill measured
+    // 1.16:1: the selected card's label was invisible in dark mode.
+    // The foreground flips with the fill, the same pattern AppTable's
+    // page button already uses: white on navy, paper on near-white
+    // (15.98:1).
+    final onSelected = cc.dark ? cc.paper : Colors.white;
     final labelStyle = AppType.bodySmall(
-      color: selected ? Colors.white : cc.textSecondary,
+      color: selected ? onSelected : cc.textSecondary,
     ).copyWith(
       fontSize: 13,
       fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
@@ -1032,7 +1076,7 @@ class ConsoleSelectCard extends StatelessWidget {
             if (leading != null) ...[
               Icon(leading,
                   size: 18,
-                  color: selected ? Colors.white : cc.textTertiary),
+                  color: selected ? onSelected : cc.textTertiary),
               const SizedBox(width: 10),
             ],
             if (stretch)
@@ -1046,7 +1090,7 @@ class ConsoleSelectCard extends StatelessWidget {
                     ? Icons.check_circle_rounded
                     : Icons.radio_button_unchecked_rounded,
                 size: 18,
-                color: selected ? Colors.white : cc.textTertiary,
+                color: selected ? onSelected : cc.textTertiary,
               ),
             ],
           ],

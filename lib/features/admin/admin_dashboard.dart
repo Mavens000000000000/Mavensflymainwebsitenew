@@ -807,7 +807,11 @@ class _NotificationCentreState extends State<_NotificationCentre> {
       ]),
       content: SizedBox(
         width: dialogWidth(context, 520),
-        height: 520,
+        // Capped to the viewport like the notify-matrix dialog: a
+        // fixed 520 + title + actions overflowed short windows
+        // (a 640px-tall laptop) instead of scrolling the list.
+        height: (MediaQuery.sizeOf(context).height * .7)
+            .clamp(280.0, 520.0),
         child: Column(children: [
           SizedBox(
             height: 36,

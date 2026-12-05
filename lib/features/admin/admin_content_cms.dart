@@ -10,6 +10,7 @@ import '../../core/design/typography.dart';
 import '../../data/cms_providers.dart';
 import '../../data/models/cms_models.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
@@ -29,7 +30,7 @@ class AdminContentCms extends StatelessWidget {
           // with — this screen used to start cold at the tab strip.
           const Padding(
             padding: EdgeInsets.fromLTRB(
-                AppSpace.md, AppSpace.md, AppSpace.md, 0),
+                AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
             child: SectionToolbar(
               title: 'Website Content',
               subtitle: 'Everything the public site shows — reviews, '
@@ -37,9 +38,9 @@ class AdminContentCms extends StatelessWidget {
                   'Edits go live on save; hidden items stay saved here.',
             ),
           ),
-          const SizedBox(height: AppSpace.sm),
+          const SizedBox(height: AppSpace.smd),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
             child: const ConsoleTabBar(
               tabs: [
                 'Reviews',
@@ -131,12 +132,12 @@ class _BotTabState extends ConsumerState<_BotTab> {
     }
     final repo = ref.read(adminRepoProvider);
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           AdminPanel(
-            padding: const EdgeInsets.all(AppSpace.md),
+            padding: const EdgeInsets.all(AppSpace.lg),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -298,7 +299,7 @@ class _CrudList<T> extends ConsumerWidget {
     final repo = ref.read(adminRepoProvider);
     final items = itemsOf(ref);
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -520,11 +521,14 @@ class _ReviewsTab extends ConsumerWidget {
     final name = TextEditingController(text: existing?.name);
     final detail = TextEditingController(text: existing?.detail);
     final quote = TextEditingController(text: existing?.quote);
-    final stars = TextEditingController(text: '${existing?.stars ?? 5}');
+    // A 1–5 rating is a CHOICE, not free text: it used to be a text
+    // field whose garbage saved silently as 5 (NEW-14). Five
+    // selectable tiles make an invalid rating untypeable, so the
+    // old parse-and-refuse path is gone because it cannot occur.
+    var stars = (existing?.stars ?? 5).clamp(1, 5);
     final video = TextEditingController(text: existing?.videoUrl);
     String? imageData = existing?.imageData;
     var saving = false;
-    String? starsError;
     showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -540,7 +544,6 @@ class _ReviewsTab extends ConsumerWidget {
                     ('Customer name', name, 1),
                     ('Detail (e.g. Executive Umrah — Lahore)', detail, 1),
                     ('Quote', quote, 3),
-                    ('Stars (1–5)', stars, 1),
                     ('Video URL (YouTube or .mp4, optional)', video, 1),
                   ])
                     Padding(
@@ -548,17 +551,39 @@ class _ReviewsTab extends ConsumerWidget {
                       child: TextField(
                         controller: c,
                         maxLines: lines,
-                        decoration: InputDecoration(
-                            labelText: label,
-                            errorText: label == 'Stars (1–5)'
-                                ? starsError
-                                : null),
-                        onChanged: label == 'Stars (1–5)'
-                            ? (_) => setDialogState(
-                                () => starsError = null)
-                            : null,
+                        decoration: InputDecoration(labelText: label),
                       ),
                     ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpace.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Stars',
+                            style: AppType.bodySmall(
+                                    color: cc.textPrimary)
+                                .copyWith(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 6),
+                        Row(children: [
+                          for (var i = 1; i <= 5; i++) ...[
+                            if (i > 1)
+                              const SizedBox(width: AppSpace.sm),
+                            Expanded(
+                              child: ConsoleSelectCard(
+                                label: '$i',
+                                leading: Icons.star,
+                                selected: stars == i,
+                                onSelected: (_) =>
+                                    setDialogState(() => stars = i),
+                              ),
+                            ),
+                          ],
+                        ]),
+                      ],
+                    ),
+                  ),
                   Row(
                     children: [
                       Expanded(
@@ -619,20 +644,11 @@ class _ReviewsTab extends ConsumerWidget {
               onPressed: saving
                   ? null
                   : () async {
-                // Garbage stars used to save silently as 5 — a
-                // published rating nobody chose (NEW-14).
-                final parsedStars = int.tryParse(stars.text.trim());
-                if (parsedStars == null ||
-                    parsedStars < 1 ||
-                    parsedStars > 5) {
-                  setDialogState(() => starsError =
-                      'Stars must be a whole number from 1 to 5.');
-                  return;
-                }
-                setDialogState(() {
-                  saving = true;
-                  starsError = null;
-                });
+                // `stars` is tile-chosen 1–5 by construction — the
+                // old text parse (garbage silently saved as 5,
+                // NEW-14) has nothing left to refuse.
+                final parsedStars = stars;
+                setDialogState(() => saving = true);
                 final saved = await runGuarded(
                     context,
                     () => ref.read(adminRepoProvider).saveDoc(
@@ -835,22 +851,34 @@ class _DocRequirementsTab extends ConsumerWidget {
                               'Document title (e.g. Passport front page)'),
                     ),
                     const SizedBox(height: AppSpace.md),
-                    DropdownButtonFormField<String>(
-                      initialValue: appliesTo,
-                      decoration: const InputDecoration(
-                          labelText: 'Required for bookings of'),
-                      items: const [
-                        DropdownMenuItem(
-                            value: 'all', child: Text('All bookings')),
-                        DropdownMenuItem(
-                            value: 'umrah',
-                            child: Text('Umrah packages only')),
-                        DropdownMenuItem(
-                            value: 'tours', child: Text('Tours only')),
-                      ],
-                      onChanged: (v) =>
-                          setDialogState(() => appliesTo = v ?? 'all'),
+                    // Three fixed choices as selectable tiles (the
+                    // console's selection grammar), not a dropdown
+                    // that hides two of the three answers behind a
+                    // tap. Same three stored values.
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('Required for bookings of',
+                          style: AppType.bodySmall(
+                                  color: cc.textPrimary)
+                              .copyWith(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600)),
                     ),
+                    const SizedBox(height: 6),
+                    for (final (value, label) in const [
+                      ('all', 'All bookings'),
+                      ('umrah', 'Umrah packages only'),
+                      ('tours', 'Tours only'),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: ConsoleSelectCard(
+                          label: label,
+                          selected: appliesTo == value,
+                          onSelected: (_) =>
+                              setDialogState(() => appliesTo = value),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -945,11 +973,11 @@ class _PricingTabState extends ConsumerState<_PricingTab> {
       _loaded = true;
     }
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
         child: AdminPanel(
-          padding: const EdgeInsets.all(AppSpace.md),
+          padding: const EdgeInsets.all(AppSpace.lg),
           child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -960,26 +988,35 @@ class _PricingTabState extends ConsumerState<_PricingTab> {
                 'then tax on the remainder. Set 0 to hide a line.',
                 style: AppType.bodySmall()),
             const SizedBox(height: AppSpace.lg),
-            TextField(
-              controller: _tax,
-              keyboardType: TextInputType.number,
-              onChanged: (_) => setState(() => _taxError = null),
-              decoration: InputDecoration(
-                  labelText: 'Tax %',
-                  suffixText: '%',
-                  errorText: _taxError),
-            ),
-            const SizedBox(height: AppSpace.md),
-            TextField(
-              controller: _discount,
-              keyboardType: TextInputType.number,
-              onChanged: (_) =>
-                  setState(() => _discountError = null),
-              decoration: InputDecoration(
-                  labelText: 'Discount %',
-                  suffixText: '%',
-                  errorText: _discountError),
-            ),
+            // The two percentages are one decision (subtotal −
+            // discount, then tax) — paired on desktop, stacked on a
+            // phone, instead of two full-width fields pretending to
+            // be unrelated.
+            AdaptiveRow(spacing: AppSpace.md, children: [
+              Expanded(
+                child: TextField(
+                  controller: _tax,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setState(() => _taxError = null),
+                  decoration: InputDecoration(
+                      labelText: 'Tax %',
+                      suffixText: '%',
+                      errorText: _taxError),
+                ),
+              ),
+              Expanded(
+                child: TextField(
+                  controller: _discount,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) =>
+                      setState(() => _discountError = null),
+                  decoration: InputDecoration(
+                      labelText: 'Discount %',
+                      suffixText: '%',
+                      errorText: _discountError),
+                ),
+              ),
+            ]),
             const SizedBox(height: AppSpace.lg),
             FilledButton.icon(
               onPressed: _saving
@@ -1226,11 +1263,11 @@ class _SettingsFormTabState extends ConsumerState<_SettingsFormTab> {
       _loaded = true;
     }
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 640),
         child: AdminPanel(
-          padding: const EdgeInsets.all(AppSpace.md),
+          padding: const EdgeInsets.all(AppSpace.lg),
           child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

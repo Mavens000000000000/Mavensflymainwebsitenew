@@ -40,6 +40,35 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
     ref.invalidate(rateOptionsProvider);
   }
 
+  /// The "pick the level above first" placeholder for a column
+  /// whose parent is not selected yet.
+  Widget _columnHint(IconData icon, String text) {
+    return Center(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 28, color: cc.textTertiary),
+        const SizedBox(height: AppSpace.sm),
+        Text(text, style: AppType.bodySmall(color: cc.textTertiary)),
+      ]),
+    );
+  }
+
+  /// Editor dialog title with the console's icon chip — the same
+  /// title grammar as the Packages / Visas / Group Tickets editors.
+  Widget _dialogTitle(IconData icon, String text) {
+    return Row(children: [
+      Container(
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: cc.gold100,
+          borderRadius: BorderRadius.circular(AppRadius.xs),
+        ),
+        child: Icon(icon, size: 17, color: cc.gold600),
+      ),
+      const SizedBox(width: AppSpace.sm),
+      Expanded(child: Text(text, overflow: TextOverflow.ellipsis)),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     // Loading and error used to render as "empty": `.value ?? []`
@@ -106,9 +135,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
       onAddEdit: (existing) => _editCategory(context, repo, existing),
     );
     final servicesColumn = _categoryId == null
-        ? Center(
-            child:
-                Text('Select a category', style: AppType.bodySmall()))
+        ? _columnHint(Icons.touch_app_outlined, 'Select a category')
         : _EntityColumn<ServiceItem>(
             title: 'Services',
             items: catServices,
@@ -124,8 +151,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
                 _editService(context, repo, _categoryId!, existing),
           );
     final ratesColumn = _serviceId == null
-        ? Center(
-            child: Text('Select a service', style: AppType.bodySmall()))
+        ? _columnHint(Icons.touch_app_outlined, 'Select a service')
         : _EntityColumn<RateOption>(
             title: 'Rate options',
             items: svcRates,
@@ -371,7 +397,8 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-        title: Text(existing == null ? 'New Category' : 'Edit Category'),
+        title: _dialogTitle(Icons.category_outlined,
+            existing == null ? 'New Category' : 'Edit Category'),
         content: SizedBox(
           width: dialogWidth(context, 420),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -450,7 +477,8 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-        title: Text(existing == null ? 'New Service' : 'Edit Service'),
+        title: _dialogTitle(Icons.miscellaneous_services_outlined,
+            existing == null ? 'New Service' : 'Edit Service'),
         content: SizedBox(
           width: dialogWidth(context, 460),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -523,7 +551,8 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-        title: Text(existing == null ? 'New Rate' : 'Edit Rate'),
+        title: _dialogTitle(Icons.payments_outlined,
+            existing == null ? 'New Rate' : 'Edit Rate'),
         content: SizedBox(
           width: dialogWidth(context, 420),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -664,9 +693,23 @@ class _EntityColumn<T> extends ConsumerWidget {
                     final item = items[i];
                     final id = idOf(item);
                     final selected = id == selectedId;
-                    return Card(
-                      color: selected ? cc.gold100 : cc.surface,
-                      child: ListTile(
+                    // The console's panel grammar (surface + hairline
+                    // + e1, accent border when selected) instead of
+                    // a stock Card — same tap, same actions.
+                    return DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.md),
+                        border: Border.all(
+                            color: selected ? cc.gold600 : cc.line),
+                        boxShadow: AppShadows.e1,
+                      ),
+                      child: Material(
+                        color: selected ? cc.gold100 : cc.surface,
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.md),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
                         dense: true,
                         onTap: () => onSelect(id),
                         title: Text(labelOf(item),
@@ -748,6 +791,7 @@ class _EntityColumn<T> extends ConsumerWidget {
                                   color: cc.error),
                             ),
                           ],
+                        ),
                         ),
                       ),
                     );

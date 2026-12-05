@@ -603,7 +603,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                   [
                     b.number,
                     if (c != null) bookingSpecFor(c.kind).label,
-                    if (c != null && c.sellPkr > 0) 'PKR ${c.sellPkr}',
+                    if (c != null && c.sellPkr > 0) rs(c.sellPkr),
                   ].join(' · '),
                   overflow: TextOverflow.ellipsis,
                   style: AppType.bodySmall(color: cc.textTertiary)

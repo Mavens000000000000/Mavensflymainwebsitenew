@@ -152,8 +152,13 @@ class _AdminWhatsAppTemplatesState
       }
       _loadFrom(saved.value);
     }
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.md),
+    // Pinned header + pinned save bar, list scrolls between them:
+    // with ~20 templates the Save button used to scroll away with
+    // the toolbar, so finishing an edit at the bottom meant
+    // scrolling back to the top to save it.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -163,45 +168,18 @@ class _AdminWhatsAppTemplatesState
                 'The exact message Twilio sends for every event. '
                 'Placeholders: {title} {body} {department} {by} {date}',
             count: kNotificationEvents.length,
-            actions: [
-              OutlinedButton.icon(
-                onPressed: () async {
-                  // One click used to wipe every edited template with
-                  // no confirm and no undo — the edits only survive if
-                  // the operator remembered NOT to press Save after.
-                  final go = await confirmDialog(
-                    context,
-                    title: 'Reset all templates?',
-                    message: 'Every template below reverts to its '
-                        'default wording. Your edits are lost when you '
-                        'save afterwards. This cannot be undone.',
-                    confirmLabel: 'Reset all',
-                  );
-                  if (!go) return;
-                  setState(() {
-                    for (final e in kNotificationEvents) {
-                      _controllers[e.id]!.text = e.defaultTemplate;
-                      _enabled[e.id] = true;
-                    }
-                  });
-                },
-                icon: const Icon(Icons.restart_alt, size: 16),
-                label: const Text('Reset all to defaults'),
-              ),
-              FilledButton.icon(
-                onPressed: _saving ? null : _saveAll,
-                icon: const Icon(Icons.save_outlined, size: 16),
-                label: Text(
-                    _saving ? 'Saving…' : 'Save all templates'),
-              ),
-            ],
           ),
           const SizedBox(height: AppSpace.md),
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
           for (final e in kNotificationEvents)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpace.md),
               child: AdminPanel(
-                padding: const EdgeInsets.all(AppSpace.md),
+                padding: const EdgeInsets.all(AppSpace.lg),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -303,6 +281,66 @@ class _AdminWhatsAppTemplatesState
                 ),
               ),
             ),
+                ],
+              ),
+            ),
+          ),
+          // Sticky save bar (e2, like the builder's action bar):
+          // the one Save for the whole screen, always in reach.
+          Container(
+            margin: const EdgeInsets.only(top: AppSpace.sm),
+            padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.smd, vertical: AppSpace.sm),
+            decoration: BoxDecoration(
+              color: cc.surface,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: cc.line),
+              boxShadow: AppShadows.e2,
+            ),
+            child: Wrap(
+              spacing: AppSpace.md,
+              runSpacing: AppSpace.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                    '${kNotificationEvents.length} templates — '
+                    'edits apply on save.',
+                    style: AppType.bodySmall(
+                        color: cc.textSecondary)),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    // One click used to wipe every edited template with
+                    // no confirm and no undo — the edits only survive if
+                    // the operator remembered NOT to press Save after.
+                    final go = await confirmDialog(
+                      context,
+                      title: 'Reset all templates?',
+                      message: 'Every template below reverts to its '
+                          'default wording. Your edits are lost when you '
+                          'save afterwards. This cannot be undone.',
+                      confirmLabel: 'Reset all',
+                    );
+                    if (!go) return;
+                    setState(() {
+                      for (final e in kNotificationEvents) {
+                        _controllers[e.id]!.text = e.defaultTemplate;
+                        _enabled[e.id] = true;
+                      }
+                    });
+                  },
+                  icon: const Icon(Icons.restart_alt, size: 16),
+                  label: const Text('Reset all to defaults'),
+                ),
+                FilledButton.icon(
+                  onPressed: _saving ? null : _saveAll,
+                  icon: const Icon(Icons.save_outlined, size: 16),
+                  label: Text(
+                      _saving ? 'Saving…' : 'Save all templates'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpace.lg),
         ],
       ),
     );

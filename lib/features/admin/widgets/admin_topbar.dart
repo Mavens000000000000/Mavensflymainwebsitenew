@@ -477,13 +477,18 @@ class _AccountMenu extends StatelessWidget {
           Container(
             width: 30,
             height: 30,
-            decoration: const BoxDecoration(
-                gradient: AppColors.goldGradient,
+            decoration: BoxDecoration(
+                // Solid accent + onAccent, like the sidebar's user
+                // card: white on the old gradient's light stop
+                // (gold400) measured 3.01:1 on the initial — the
+                // same failure tokens.dart already fixed for the
+                // rail. onAccent flips with the fill in dark mode.
+                color: cc.gold600,
                 shape: BoxShape.circle),
             alignment: Alignment.center,
             child: Text(initialChar,
-                style:
-                    AppType.h3(color: Colors.white).copyWith(fontSize: 14)),
+                style: AppType.h3(color: cc.onAccent)
+                    .copyWith(fontSize: 14)),
           ),
           if (wide) ...[
             const SizedBox(width: 8),

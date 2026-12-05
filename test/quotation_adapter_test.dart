@@ -16,6 +16,8 @@
 /// job-document mapping.
 library;
 
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/features/admin/quotation/admin_quotation_models.dart';
 import 'package:mavensfly/features/admin/quotation/document/document_models.dart';
@@ -51,6 +53,21 @@ class FakeListSource implements QuotationListSource {
 
   @override
   Future<List<Map<String, dynamic>>> fetchRows() async => rows;
+}
+
+/// Fallback list source that counts its reads, so the gateway-list
+/// tests can prove the fallback ran (or did not).
+class CountingListSource implements QuotationListSource {
+  CountingListSource(this.rows);
+
+  final List<Map<String, dynamic>> rows;
+  int calls = 0;
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchRows() async {
+    calls++;
+    return rows;
+  }
 }
 
 class FakeDocSource implements QuotationDocSource {
@@ -520,25 +537,15 @@ void main() {
   });
 
   group('saveQuotation', () {
-    test('success: quotationSave, then a LOCAL render + quotationPdfStore',
-        () async {
+    test('success: quotationSave only — no render, no store '
+        '(Drive removed 2026-12-05)', () async {
       final transport = FakeQuotationTransport({
         'quotationSave': (_) => {
               'quotationNo': 'MFLY-UMR-2026-0336',
               'snapshotId': 'snap-1',
             },
-        'quotationPdfStore': (params) {
-          expect(params['quotationNo'], 'MFLY-UMR-2026-0336');
-          expect(params['theme'], 'premium');
-          expect(params['fileName'], 'MFLY-UMR-2026-0336.pdf');
-          expect((params['pdfBase64'] as String).startsWith('JVBERi'),
-              isTrue);
-          return {
-            'quotationNo': 'MFLY-UMR-2026-0336',
-            'pdfUrl': 'https://drive.google.com/test-pdf',
-            'driveFileId': 'test-file-id',
-          };
-        },
+        // No quotationPdfStore handler: if the adapter still tried
+        // to store, the fake would throw and this test would fail.
       });
       final adapter = LiveQuotationAdapter(
         transport: transport,
@@ -546,13 +553,13 @@ void main() {
       );
       final result = await adapter.saveQuotation(_draft());
       expect(result.quotationNo, 'MFLY-UMR-2026-0336');
-      expect(result.pdfUrl, 'https://drive.google.com/test-pdf');
-      expect(result.driveFileId, 'test-file-id');
+      // PDFs are download/print only now: a save carries no link.
+      expect(result.pdfUrl, isNull);
+      expect(result.driveFileId, isNull);
       expect(result.snapshotId, 'snap-1');
       expect(result.pdfError, isNull);
-      // D-09: exactly two gateway calls, and the server NEVER renders.
-      expect(transport.calls.map((c) => c.$1).toList(),
-          ['quotationSave', 'quotationPdfStore']);
+      // Exactly one gateway call: the save itself.
+      expect(transport.calls.map((c) => c.$1).toList(), ['quotationSave']);
       final saveParams = transport.calls.first.$2;
       expect(saveParams['theme'], 'premium');
       expect(saveParams.containsKey('quotationNo'), isFalse);
@@ -582,11 +589,6 @@ void main() {
             'quotationNo': issued,
           };
         },
-        // D-09: the retry's landed save renders locally + stores.
-        'quotationPdfStore': (_) => {
-              'quotationNo': issued,
-              'pdfUrl': 'https://drive.google.com/test-pdf',
-            },
       });
       final adapter = LiveQuotationAdapter(
         transport: transport,
@@ -612,20 +614,15 @@ void main() {
       expect(transport.calls[1].$2['quotationNo'], issued);
     });
 
-    test('D-09: a stale server pdfError is superseded by the local render',
+    test('a stale server pdfError is ignored — no render, no store',
         () async {
       // An old server deploy still returns pdfError with the save.
-      // The new server never renders, so saveQuotation ignores the
-      // stale fields and renders + stores locally instead.
+      // Since the 2026-12-05 Drive removal the save neither renders
+      // nor stores, so the stale fields are simply ignored.
       final transport = FakeQuotationTransport({
         'quotationSave': (_) => {
               'quotationNo': 'MFLY-UMR-2026-0336',
               'pdfError': 'PDF renderer returned HTTP 500',
-            },
-        'quotationPdfStore': (_) => {
-              'quotationNo': 'MFLY-UMR-2026-0336',
-              'pdfUrl': 'https://drive.google.com/test-pdf',
-              'driveFileId': 'test-file-id',
             },
       });
       final adapter = LiveQuotationAdapter(
@@ -634,8 +631,9 @@ void main() {
       );
       final result = await adapter.saveQuotation(_draft());
       expect(result.quotationNo, 'MFLY-UMR-2026-0336');
-      expect(result.pdfUrl, 'https://drive.google.com/test-pdf');
+      expect(result.pdfUrl, isNull);
       expect(result.pdfError, isNull);
+      expect(transport.calls.map((c) => c.$1).toList(), ['quotationSave']);
     });
 
     test('saveQuotationJson passes a server pdfError through (old deploy)',
@@ -885,6 +883,167 @@ void main() {
     });
   });
 
+  group('GatewayQuotationListSource (summary projection)', () {
+    Map<String, dynamic> summaryRow(String number) => {
+          'number': number,
+          'date': '2026-11-28',
+          'customer': 'Test Customer',
+          'type': 'UMR',
+          'clientType': 'B2C',
+          'totalPax': 2,
+          'netTotalPkr': 500000,
+          'status': 'Draft',
+          'preparedBy': 'Test Admin',
+          'theme': 'premium',
+          'pdfUrl': '',
+          'driveFileId': '',
+          'updatedAt': '2026-11-28T10:00:00.000Z',
+        };
+
+    test('gateway rows are used; fallback never read', () async {
+      final fallback = CountingListSource([summaryRow('FALLBACK')]);
+      final source = GatewayQuotationListSource(
+        transport: FakeQuotationTransport({
+          'quotationList': (_) => {
+                'quotations': [summaryRow('MFLY-UMR-2026-0001')],
+              },
+        }),
+        fallback: fallback,
+      );
+      final rows = await source.fetchRows();
+      expect(rows.single['number'], 'MFLY-UMR-2026-0001');
+      expect(fallback.calls, 0);
+    });
+
+    test('gateway failure falls back to the full read (sheet mode)',
+        () async {
+      final fallback = CountingListSource([summaryRow('FALLBACK')]);
+      final source = GatewayQuotationListSource(
+        transport: FakeQuotationTransport({
+          'quotationList': (_) {
+            throw const QuotationAdapterException(
+                'unsupported action: quotationList');
+          },
+        }),
+        fallback: fallback,
+      );
+      final rows = await source.fetchRows();
+      expect(rows.single['number'], 'FALLBACK');
+      expect(fallback.calls, 1);
+    });
+
+    test('malformed gateway answer falls back, never partial rows',
+        () async {
+      for (final bad in <Map<String, dynamic>>[
+        {'quotations': 'not-a-list'},
+        {
+          'quotations': ['not-a-map']
+        },
+        {'wrongKey': []},
+      ]) {
+        final fallback = CountingListSource([summaryRow('FALLBACK')]);
+        final source = GatewayQuotationListSource(
+          transport: FakeQuotationTransport({
+            'quotationList': (_) => bad,
+          }),
+          fallback: fallback,
+        );
+        final rows = await source.fetchRows();
+        expect(rows.single['number'], 'FALLBACK', reason: '$bad');
+        expect(fallback.calls, 1, reason: '$bad');
+      }
+    });
+
+    test('legitimately empty gateway answer stays empty', () async {
+      final fallback = CountingListSource([summaryRow('FALLBACK')]);
+      final source = GatewayQuotationListSource(
+        transport: FakeQuotationTransport({
+          'quotationList': (_) => {'quotations': <dynamic>[]},
+        }),
+        fallback: fallback,
+      );
+      expect(await source.fetchRows(), isEmpty);
+      expect(fallback.calls, 0);
+    });
+
+    test('summary rows map through listQuotations unchanged', () async {
+      final adapter = LiveQuotationAdapter(
+        listSource: GatewayQuotationListSource(
+          transport: FakeQuotationTransport({
+            'quotationList': (_) => {
+                  'quotations': [summaryRow('MFLY-UMR-2026-0007')],
+                },
+          }),
+          fallback: CountingListSource(const []),
+        ),
+      );
+      final rows = await adapter.listQuotations();
+      expect(rows.single.number, 'MFLY-UMR-2026-0007');
+      expect(rows.single.netTotalPkr, 500000);
+      expect(rows.single.preparedBy, 'Test Admin');
+      expect(adapter.lastListSkipped, 0);
+    });
+  });
+
+  group('renderSavedQuotationPdf (list-row on-demand render)', () {
+    Map<String, dynamic> savedDoc({bool withPayload = true}) => {
+          'number': 'MFLY-UMR-2026-0352',
+          'customer': 'Test Customer',
+          'status': 'Draft',
+          'preparedBy': 'Test Admin',
+          'theme': 'simple',
+          'pdfUrl': '',
+          'driveFileId': '',
+          if (withPayload) 'quotation': _draft().toJson(),
+        };
+
+    test('renders the saved draft in its saved theme', () async {
+      QuotationDocument? seen;
+      final adapter = LiveQuotationAdapter(
+        docSource: FakeDocSource({'MFLY-UMR-2026-0352': savedDoc()}),
+      );
+      final (bytes, title) = await renderSavedQuotationPdf(
+        adapter,
+        'MFLY-UMR-2026-0352',
+        docSettingsLoader: () async => null,
+        pdfRenderer: (doc) async {
+          seen = doc;
+          return Uint8List.fromList([37, 80, 68, 70]);
+        },
+      );
+      expect(bytes, [37, 80, 68, 70]);
+      expect(title, 'MFLY-UMR-2026-0352-Test Customer');
+      expect(seen?.quotationNo, 'MFLY-UMR-2026-0352');
+      expect(seen?.theme, DocumentTheme.simple);
+      expect(seen?.isSample, isFalse);
+    });
+
+    test('summary-only record refuses in plain words', () async {
+      final adapter = LiveQuotationAdapter(
+        docSource:
+            FakeDocSource({'MFLY-UMR-2026-0352': savedDoc(withPayload: false)}),
+      );
+      await expectLater(
+        renderSavedQuotationPdf(adapter, 'MFLY-UMR-2026-0352',
+            docSettingsLoader: () async => null,
+            pdfRenderer: (_) async => Uint8List(0)),
+        throwsA(isA<QuotationAdapterException>()
+            .having((e) => e.code, 'code', 'summary_only')),
+      );
+    });
+
+    test('missing quotation refuses in plain words', () async {
+      final adapter = LiveQuotationAdapter(docSource: FakeDocSource({}));
+      await expectLater(
+        renderSavedQuotationPdf(adapter, 'MFLY-UMR-2026-9999',
+            docSettingsLoader: () async => null,
+            pdfRenderer: (_) async => Uint8List(0)),
+        throwsA(isA<QuotationAdapterException>()
+            .having((e) => e.code, 'code', 'quotation_not_found')),
+      );
+    });
+  });
+
   group('getMasters', () {
     test('sheet mode (deploy-gated) serves labelled mock rows', () async {
       // The default source is this exact fallback chain on the
@@ -1019,34 +1178,24 @@ void main() {
   });
 
   group('savePdfToDrive', () {
-    test('renders locally and stores via quotationPdfStore', () async {
-      final transport = FakeQuotationTransport({
-        'quotationPdfStore': (params) {
-          expect(params['quotationNo'], 'MFLY-UMR-2026-0336');
-          expect(params['theme'], 'simple');
-          expect(params['fileName'], 'MFLY-UMR-2026-0336.pdf');
-          expect(
-              (params['pdfBase64'] as String).startsWith('JVBERi'), isTrue);
-          return {
-            'quotationNo': 'MFLY-UMR-2026-0336',
-            'pdfUrl': 'https://drive.google.com/test-pdf',
-            'driveFileId': 'test-file-id',
-          };
-        },
-      });
+    test('refuses with pdf_store_disabled (Drive removed 2026-12-05)',
+        () async {
+      final transport = FakeQuotationTransport({});
       final adapter = LiveQuotationAdapter(
         transport: transport,
         docSettingsLoader: () async => null,
       );
-      final result = await adapter.savePdfToDrive(
-        quotationNo: 'MFLY-UMR-2026-0336',
-        theme: DocumentTheme.simple,
-        draft: _draft(),
+      await expectLater(
+        adapter.savePdfToDrive(
+          quotationNo: 'MFLY-UMR-2026-0336',
+          theme: DocumentTheme.simple,
+          draft: _draft(),
+        ),
+        throwsA(isA<QuotationAdapterException>()
+            .having((e) => e.code, 'code', 'pdf_store_disabled')),
       );
-      expect(result.pdfUrl, 'https://drive.google.com/test-pdf');
-      expect(result.driveFileId, 'test-file-id');
-      expect(transport.calls.length, 1);
-      expect(transport.calls.first.$1, 'quotationPdfStore');
+      // Nothing reached the gateway: no render, no store call.
+      expect(transport.calls, isEmpty);
     });
   });
 

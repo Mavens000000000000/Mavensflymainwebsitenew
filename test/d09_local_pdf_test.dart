@@ -10,15 +10,16 @@
 /// (b) the save flow completes with ZERO server-render calls — the
 ///     fake records every gateway action and the test asserts no
 ///     `premiumPdf` / `quotationPdf` ever appears;
-/// (c) store wiring — the adapter sends pdfBase64 + fileName to
-///     `quotationPdfStore` and attaches the returned pdfUrl/driveFileId;
-/// (d) render/store failure → the save stands with pdfError set.
+/// (c) no store wiring since the 2026-12-05 Drive removal — a save
+///     makes exactly one gateway call and carries no PDF link;
+/// (d) the renderer never runs on save — a throwing renderer cannot
+///     affect the landed save.
 ///
 /// Plus: the draft→document build (real vs sample banner gating,
-/// journey lines, pricing) and the `savePdfToDrive` export path.
+/// journey lines, pricing) and the `savePdfToDrive` refusal
+/// (pdf_store_disabled since 2026-12-05).
 library;
 
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -351,16 +352,13 @@ void main() {
     });
   });
 
-  group('D-09 (b) save flow: zero server renders', () {
-    test('save calls exactly quotationSave then quotationPdfStore',
+  group('D-09 (b) save flow: zero server renders, zero stores', () {
+    test('save calls exactly quotationSave (Drive removed 2026-12-05)',
         () async {
       final transport = _FakeTransport({
         'quotationSave': (_) => {'quotationNo': 'MFLY-UMR-2026-0336'},
-        'quotationPdfStore': (_) => {
-              'quotationNo': 'MFLY-UMR-2026-0336',
-              'pdfUrl': 'https://drive.google.com/test-pdf',
-              'driveFileId': 'test-file-id',
-            },
+        // No quotationPdfStore handler: a store attempt would throw
+        // in the fake and fail this test.
       });
       final adapter = LiveQuotationAdapter(
         transport: transport,
@@ -368,60 +366,20 @@ void main() {
       );
       final result = await adapter.saveQuotation(_d09Draft());
       expect(result.quotationNo, 'MFLY-UMR-2026-0336');
+      expect(result.pdfUrl, isNull);
+      expect(result.driveFileId, isNull);
+      expect(result.pdfError, isNull);
       final actions = transport.calls.map((c) => c.$1).toList();
-      expect(actions, ['quotationSave', 'quotationPdfStore']);
+      expect(actions, ['quotationSave']);
       expect(actions.contains('premiumPdf'), isFalse);
       expect(actions.contains('quotationPdf'), isFalse);
     });
   });
 
-  group('D-09 (c) store wiring', () {
-    test('quotationPdfStore gets pdfBase64 + fileName; links attach',
-        () async {
-      late final Map<String, dynamic> storeParams;
+  group('D-09 (c) no store wiring after Drive removal', () {
+    test('simple theme save also stores nothing', () async {
       final transport = _FakeTransport({
         'quotationSave': (_) => {'quotationNo': 'MFLY-UMR-2026-0336'},
-        'quotationPdfStore': (params) {
-          storeParams = Map<String, dynamic>.from(params);
-          return {
-            'quotationNo': 'MFLY-UMR-2026-0336',
-            'pdfUrl': 'https://drive.google.com/test-pdf',
-            'driveFileId': 'test-file-id',
-            'theme': 'premium',
-          };
-        },
-      });
-      final adapter = LiveQuotationAdapter(
-        transport: transport,
-        docSettingsLoader: () async => null,
-      );
-      final result = await adapter.saveQuotation(_d09Draft());
-      expect(result.pdfUrl, 'https://drive.google.com/test-pdf');
-      expect(result.driveFileId, 'test-file-id');
-      expect(result.pdfError, isNull);
-      expect(storeParams['quotationNo'], 'MFLY-UMR-2026-0336');
-      expect(storeParams['theme'], 'premium');
-      expect(storeParams['fileName'], 'MFLY-UMR-2026-0336.pdf');
-      final b64 = storeParams['pdfBase64'] as String;
-      // Plain base64, no data-URI prefix (the script rejects one).
-      expect(b64.startsWith('data:'), isFalse);
-      final bytes = base64Decode(b64);
-      expect(_isPdf(bytes), isTrue);
-      expect(bytes.length, greaterThan(12000));
-    });
-
-    test('simple theme stores with theme simple', () async {
-      late final Map<String, dynamic> storeParams;
-      final transport = _FakeTransport({
-        'quotationSave': (_) => {'quotationNo': 'MFLY-UMR-2026-0336'},
-        'quotationPdfStore': (params) {
-          storeParams = Map<String, dynamic>.from(params);
-          return {
-            'quotationNo': 'MFLY-UMR-2026-0336',
-            'pdfUrl': 'https://drive.google.com/test-pdf',
-            'driveFileId': 'test-file-id',
-          };
-        },
       });
       final adapter = LiveQuotationAdapter(
         transport: transport,
@@ -429,20 +387,16 @@ void main() {
       );
       final result =
           await adapter.saveQuotation(_d09Draft(theme: DocumentTheme.simple));
-      expect(result.pdfUrl, 'https://drive.google.com/test-pdf');
-      expect(storeParams['theme'], 'simple');
+      expect(result.pdfUrl, isNull);
+      expect(result.driveFileId, isNull);
+      expect(transport.calls.map((c) => c.$1).toList(), ['quotationSave']);
     });
   });
 
-  group('D-09 (d) render/store failure: save stands, pdfError set', () {
-    test('render failure → save stands with pdfError, no store call',
-        () async {
+  group('D-09 (d) renderer never runs on save', () {
+    test('a throwing renderer cannot affect the save', () async {
       final transport = _FakeTransport({
         'quotationSave': (_) => {'quotationNo': 'MFLY-UMR-2026-0336'},
-        'quotationPdfStore': (_) => {
-              'quotationNo': 'MFLY-UMR-2026-0336',
-              'pdfUrl': 'https://drive.google.com/test-pdf',
-            },
       });
       final adapter = LiveQuotationAdapter(
         transport: transport,
@@ -453,74 +407,16 @@ void main() {
       final result = await adapter.saveQuotation(_d09Draft());
       expect(result.quotationNo, 'MFLY-UMR-2026-0336');
       expect(result.pdfUrl, isNull);
-      expect(result.pdfError, isNotNull);
-      expect(result.pdfError, contains('could not be rendered'));
+      expect(result.pdfError, isNull);
       expect(
           transport.calls.map((c) => c.$1).toList(), ['quotationSave']);
     });
-
-    test('store failure → save stands with pdfError', () async {
-      final transport = _FakeTransport({
-        'quotationSave': (_) => {'quotationNo': 'MFLY-UMR-2026-0336'},
-        'quotationPdfStore': (_) {
-          throw const QuotationAdapterException(
-            'The PDF may already be stored but the reply was lost — '
-            'check the Drive PDF folder before tapping Save PDF to Drive '
-            'again.',
-            code: 'pdf_store_failed',
-          );
-        },
-      });
-      final adapter = LiveQuotationAdapter(
-        transport: transport,
-        docSettingsLoader: () async => null,
-      );
-      final result = await adapter.saveQuotation(_d09Draft());
-      expect(result.quotationNo, 'MFLY-UMR-2026-0336');
-      expect(result.pdfUrl, isNull);
-      expect(result.pdfError, contains('already be stored'));
-    });
   });
 
-  group('D-09 savePdfToDrive', () {
-    test('renders from the draft and stores (no quotationPdf call)',
+  group('D-09 savePdfToDrive (removed 2026-12-05)', () {
+    test('refuses with pdf_store_disabled, zero transport calls',
         () async {
-      final transport = _FakeTransport({
-        'quotationPdfStore': (params) {
-          expect(params['fileName'], 'MFLY-UMR-2026-0336.pdf');
-          return {
-            'quotationNo': 'MFLY-UMR-2026-0336',
-            'pdfUrl': 'https://drive.google.com/test-pdf',
-            'driveFileId': 'test-file-id',
-          };
-        },
-      });
-      final adapter = LiveQuotationAdapter(
-        transport: transport,
-        docSettingsLoader: () async => null,
-      );
-      final result = await adapter.savePdfToDrive(
-        quotationNo: 'MFLY-UMR-2026-0336',
-        theme: DocumentTheme.premium,
-        draft: _d09Draft(),
-      );
-      expect(result.pdfUrl, 'https://drive.google.com/test-pdf');
-      expect(result.driveFileId, 'test-file-id');
-      expect(transport.calls.map((c) => c.$1).toList(),
-          ['quotationPdfStore']);
-    });
-
-    test('store failure surfaces as the export error (code kept)',
-        () async {
-      final transport = _FakeTransport({
-        'quotationPdfStore': (_) {
-          throw const QuotationAdapterException(
-            'The PDF data is not valid — render again and tap Save PDF '
-            'to Drive.',
-            code: 'invalid_pdf',
-          );
-        },
-      });
+      final transport = _FakeTransport({});
       final adapter = LiveQuotationAdapter(
         transport: transport,
         docSettingsLoader: () async => null,
@@ -531,9 +427,10 @@ void main() {
           theme: DocumentTheme.premium,
           draft: _d09Draft(),
         ),
-        throwsA(isA<QuotationAdapterException>().having(
-            (e) => e.code, 'code', 'invalid_pdf')),
+        throwsA(isA<QuotationAdapterException>()
+            .having((e) => e.code, 'code', 'pdf_store_disabled')),
       );
+      expect(transport.calls, isEmpty);
     });
   });
 }

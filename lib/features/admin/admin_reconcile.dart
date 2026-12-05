@@ -225,9 +225,12 @@ class _BankReconcileScreenState
           const SizedBox(height: AppSpace.md),
           Expanded(
             child: rows.isEmpty
-                ? Center(
-                    child: Text('No entries on this account yet.',
-                        style: AppType.body()))
+                ? const EmptyState.noneExist(
+                    icon: Icons.fact_check_outlined,
+                    title: 'No entries on this account yet',
+                    message: 'Ledger entries for this account will '
+                        'appear here to tick against the statement.',
+                  )
                 : ListView.separated(
                     itemCount: rows.length,
                     separatorBuilder: (_, _) => const Divider(height: 1),
@@ -279,10 +282,13 @@ class _BankReconcileScreenState
                   ),
           ),
         ] else
-          Expanded(
-            child: Center(
-                child: Text('Pick a cash or bank account to begin.',
-                    style: AppType.body())),
+          const Expanded(
+            child: EmptyState.noneExist(
+              icon: Icons.account_balance_outlined,
+              title: 'Pick a cash or bank account',
+              message: 'Choose an account above and enter the '
+                  'statement closing balance to begin reconciling.',
+            ),
           ),
       ]),
     );

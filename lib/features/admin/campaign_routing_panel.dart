@@ -26,6 +26,7 @@ import '../../data/models/vendor.dart';
 import 'admin_hotel_desk.dart' show vendorsProvider;
 import '../../data/models/permissions.dart' show staffCan;
 import 'admin_providers.dart' show staffListProvider, staffSelfProvider;
+import 'widgets/admin_responsive.dart';
 
 /// Editable routing state for one campaign. Owned by the campaign
 /// editor so Save writes routing and content in a single document
@@ -203,18 +204,21 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
 
       Text('Vendor routing', style: AppType.bodySmall(color: cc.ink700)
           .copyWith(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 6),
+      // Premium selectable tiles (the ConsoleSelectCard grammar:
+      // the fill IS the state) instead of bare radio rows — this
+      // choice decides whether a promo leaks to every supplier,
+      // so it should read as four deliberate options, not a form
+      // default. Same _set call the radios made.
       for (final mode in CampaignRoutingMode.values)
-        RadioListTile<CampaignRoutingMode>(
-          value: mode,
-          // ignore: deprecated_member_use
-          groupValue: _r.mode,
-          // ignore: deprecated_member_use
-          onChanged: (m) => _set(_r.copyWith(mode: m)),
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: Text(mode.label, style: AppType.bodySmall()),
-          subtitle: Text(_modeBlurb(mode),
-              style: AppType.bodySmall(color: cc.ink500)),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: _ModeTile(
+            label: mode.label,
+            blurb: _modeBlurb(mode),
+            selected: _r.mode == mode,
+            onTap: () => _set(_r.copyWith(mode: mode)),
+          ),
         ),
 
       // ── Campaign-specific vendors: the campaign's own book.
@@ -272,7 +276,7 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
       ],
 
       const SizedBox(height: 14),
-      Row(children: [
+      AdaptiveRow(spacing: AppSpace.md, children: [
         Expanded(
           child: TextFormField(
             initialValue: _r.maxVendors == 0 ? '' : '${_r.maxVendors}',
@@ -285,7 +289,6 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
                 _set(_r.copyWith(maxVendors: int.tryParse(v.trim()) ?? 0)),
           ),
         ),
-        const SizedBox(width: AppSpace.md),
         Expanded(
           child: TextFormField(
             initialValue: _r.slaHours == 0 ? '' : '${_r.slaHours}',
@@ -476,7 +479,7 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
           ),
           if (has && _r.sheetUrl.isNotEmpty)
             OutlinedButton.icon(
-              onPressed: () => openExternal(_r.sheetUrl),
+              onPressed: () => openExternalWithFeedback(_r.sheetUrl),
               icon: const Icon(Icons.open_in_new, size: 16),
               label: const Text('Open sheet'),
             ),
@@ -495,6 +498,93 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
                   color: _sheetOk ? cc.success : cc.error)),
         ],
       ]),
+    );
+  }
+}
+
+/// One vendor-routing mode as a premium selectable tile: label +
+/// consequence blurb, selected = navy fill with the foreground
+/// flipped for the dark console (cc.ink800 inverts there), the
+/// same grammar as ConsoleSelectCard with room for the blurb a
+/// routing decision needs. 44px+ target, 160ms transition.
+class _ModeTile extends StatelessWidget {
+  const _ModeTile({
+    required this.label,
+    required this.blurb,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final String blurb;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final onSelected = cc.dark ? cc.paper : Colors.white;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: InkWell(
+          onTap: selected ? null : onTap,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOut,
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(
+                horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: selected ? cc.ink800 : cc.surface,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(
+                  color: selected ? cc.ink800 : cc.line),
+              boxShadow: selected ? AppShadows.e1 : const <BoxShadow>[],
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  selected
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  size: 18,
+                  color: selected ? onSelected : cc.textTertiary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label,
+                          style: AppType.bodySmall(
+                            color:
+                                selected ? onSelected : cc.textPrimary,
+                          ).copyWith(
+                              fontSize: 13,
+                              fontWeight: selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w600)),
+                      const SizedBox(height: 2),
+                      Text(blurb,
+                          style: AppType.bodySmall(
+                            color: selected
+                                ? onSelected.withValues(alpha: .78)
+                                : cc.ink500,
+                          ).copyWith(fontSize: 11.5)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

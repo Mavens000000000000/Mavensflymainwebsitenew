@@ -1,4 +1,4 @@
-/// Confirmed bookings + vouchers — mirrors the Sheets system.
+/// Confirmed bookings + vouchers in this system.
 ///
 /// Two invariants from the study, enforced here by CONSTRUCTION (not by a
 /// comment asking the next reader nicely):
@@ -9,7 +9,7 @@
 ///    (FULL/HOTEL/TRANSPORT/ZIYARAT/VISA/FLIGHT/TOUR) with an APPROVED
 ///    stamp. `AdminVoucher.issue` REFUSES any view-model that carries an
 ///    amount before a number is issued — the same refusal the study
-///    documents in the web app.
+///    documents in this system.
 library;
 
 import 'package:flutter/material.dart';
@@ -70,7 +70,7 @@ class AdminVoucherRequest {
 /// Voucher issuance with the price-free invariant enforced.
 ///
 /// Throws [StateError] if a voucher is ever requested against a quotation
-/// whose view-model carries pricing — mirroring the web app's refusal.
+/// whose view-model carries pricing — the price-free refusal.
 class AdminVoucher {
   const AdminVoucher._();
 
@@ -83,13 +83,13 @@ class AdminVoucher {
     if (carriesAmounts) {
       throw StateError(
         'Vouchers cannot carry prices — refused before numbering '
-        '(mirrors the web app rule).',
+        '(price-free voucher rule).',
       );
     }
-    // Numbering itself is issued by the web app under a lock; the UI
+    // Numbering itself is issued by the system under a lock; the UI
     // never allocates MFLY-VCH numbers.
     throw UnimplementedError(
-      'Voucher numbers are issued by the web app (MFLY-VCH-YYYY-NNNN).',
+      'Voucher numbers are issued by the system (MFLY-VCH-YYYY-NNNN).',
     );
   }
 }
@@ -250,7 +250,7 @@ class _BookingsTabState extends State<_BookingsTab> {
   List<AdminBooking> _rows = const [];
 
   /// Session cache (plan §5/K4): the register pull is a full script
-  /// read in sheet mode, so re-opening the tab reuses the last pull
+  /// read, so re-opening the tab reuses the last pull
   /// for a minute; Refresh always re-reads.
   static List<AdminBooking>? _cache;
   static DateTime? _cacheAt;
@@ -611,7 +611,7 @@ class _VouchersTabState extends State<_VouchersTab> {
 
   /// Issue a price-free voucher for a SAVED quotation (contract M-1).
   /// `carriesAmounts: false` is the proof — the request type cannot
-  /// represent amounts at all. A refusal from the web app (amount or
+  /// represent amounts at all. A refusal from the system (amount or
   /// wording leak) is shown verbatim; no number is ever invented here.
   Future<void> _issueVoucher() async {
     final no = _quotationNoCtrl.text.trim();
@@ -670,13 +670,21 @@ class _VouchersTabState extends State<_VouchersTab> {
               padding: const EdgeInsets.all(AppSpace.md),
               decoration: BoxDecoration(
                 color: cc.surface,
-                borderRadius: BorderRadius.circular(AppRadius.sm),
+                borderRadius: BorderRadius.circular(AppRadius.md),
                 border: Border.all(color: cc.line),
+                boxShadow: AppShadows.e1,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Pick a confirmed quotation', style: AppType.h3()),
+                  Row(children: [
+                    Icon(Icons.search, size: 18, color: cc.ink500),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                      child: Text('Pick a confirmed quotation',
+                          style: AppType.h3()),
+                    ),
+                  ]),
                   const SizedBox(height: 4),
                   Text(
                     'Pick from confirmed quotations and bookings — no need '
@@ -689,7 +697,8 @@ class _VouchersTabState extends State<_VouchersTab> {
               ),
             ),
             const SizedBox(height: 16),
-            Text('Quotation number', style: AppType.h3()),
+            Text('QUOTATION NUMBER',
+                style: AppType.eyebrow(color: cc.gold600)),
             const SizedBox(height: 8),
             SizedBox(
               height: 48,
@@ -698,7 +707,7 @@ class _VouchersTabState extends State<_VouchersTab> {
                 decoration: InputDecoration(
                   hintText: 'MFLY-UMR-2026-0001',
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
                     borderSide: BorderSide(color: cc.line),
                   ),
                 ),
@@ -706,7 +715,8 @@ class _VouchersTabState extends State<_VouchersTab> {
               ),
             ),
             const SizedBox(height: 12),
-            Text('Voucher scope', style: AppType.h3()),
+            Text('VOUCHER SCOPE',
+                style: AppType.eyebrow(color: cc.gold600)),
             const SizedBox(height: 8),
             // Scope pills (redesign B6, spec §4.4): the B2
             // SegmentedFilter — one scope is always selected, and
@@ -726,7 +736,7 @@ class _VouchersTabState extends State<_VouchersTab> {
                   const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
                 color: cc.ink50,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
                 border: Border.all(color: cc.line),
               ),
               child: Row(
@@ -745,17 +755,59 @@ class _VouchersTabState extends State<_VouchersTab> {
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: _busy ? null : _issueVoucher,
-              icon: const Icon(Icons.receipt_long_outlined),
-              label: Text(_busy ? 'Issuing…' : 'Issue voucher'),
+            const SizedBox(height: AppSpace.md),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.sm, vertical: AppSpace.sm),
+              decoration: BoxDecoration(
+                color: cc.surface,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(color: cc.line),
+                boxShadow: AppShadows.e2,
+              ),
+              child: Row(children: [
+                Expanded(
+                  child: Text(
+                    _quotationNoCtrl.text.trim().isEmpty
+                        ? 'No quotation selected yet'
+                        : '${_quotationNoCtrl.text.trim()} · ${_scope.label}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.bodySmall(color: cc.textSecondary)
+                        .copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                FilledButton.icon(
+                  onPressed: _busy ? null : _issueVoucher,
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: Text(_busy ? 'Issuing…' : 'Issue voucher'),
+                ),
+              ]),
             ),
             if (_error != null)
               Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(_error!,
-                    style: AppType.bodySmall(color: cc.error)),
+                padding: const EdgeInsets.only(top: AppSpace.sm),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.sm, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: cc.error.withValues(alpha: .08),
+                    border: Border.all(
+                        color: cc.error.withValues(alpha: .45)),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: Row(children: [
+                    Icon(Icons.error_outline, size: 16, color: cc.error),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(_error!,
+                          style: AppType.bodySmall(color: cc.error)
+                              .copyWith(fontWeight: FontWeight.w700)),
+                    ),
+                  ]),
+                ),
               ),
             if (_issued != null)
               Padding(
@@ -763,10 +815,28 @@ class _VouchersTabState extends State<_VouchersTab> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Voucher issued: ${_issued!.voucherNo}',
-                      style: AppType.bodySmall(color: cc.success)
-                          .copyWith(fontWeight: FontWeight.w700),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.sm, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: cc.success.withValues(alpha: .1),
+                        border: Border.all(
+                            color: cc.success.withValues(alpha: .4)),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child: Row(children: [
+                        Icon(Icons.check_circle_outline,
+                            size: 16, color: cc.success),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Voucher issued: ${_issued!.voucherNo}',
+                            style: AppType.bodySmall(color: cc.success)
+                                .copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ]),
                     ),
                     // Download / share the voucher PDF (owner order
                     // 2026-11-28). The voucher number is real; the
@@ -800,8 +870,9 @@ class _VouchersTabState extends State<_VouchersTab> {
                   padding: const EdgeInsets.all(AppSpace.md),
                   decoration: BoxDecoration(
                     color: cc.surface,
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(color: cc.line),
+                    boxShadow: AppShadows.e1,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -844,13 +915,42 @@ class _VouchersTabState extends State<_VouchersTab> {
   /// as the fallback (item 12).
   Widget _picker() {
     if (_pickLoading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 12),
-        child: LinearProgressIndicator(),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const LinearProgressIndicator(),
+          const SizedBox(height: AppSpace.sm),
+          for (var i = 0; i < 3; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.sm),
+              child: Container(
+                height: 36,
+                decoration: BoxDecoration(
+                  color: cc.mist,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+              ),
+            ),
+          Text('Loading confirmed quotations…',
+              style: AppType.bodySmall(color: cc.textTertiary)),
+        ],
       );
     }
     if (_pickError != null) {
-      return Text(_pickError!, style: AppType.bodySmall(color: cc.warning));
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: 8),
+        decoration: BoxDecoration(
+          color: cc.warning.withValues(alpha: .1),
+          border: Border.all(color: cc.warning.withValues(alpha: .45)),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+        ),
+        child: Row(children: [
+          Icon(Icons.warning_amber_outlined, size: 16, color: cc.warning),
+          const SizedBox(width: 8),
+          Expanded(child: Text(_pickError!, style: AppType.bodySmall(color: cc.textPrimary).copyWith(fontWeight: FontWeight.w600))),
+        ]),
+      );
     }
     final q = _pickQuery.trim().toLowerCase();
     bool hit(String s) => q.isEmpty || s.toLowerCase().contains(q);
@@ -882,7 +982,7 @@ class _VouchersTabState extends State<_VouchersTab> {
               hintText: 'Search number or customer…',
               prefixIcon: const Icon(Icons.search, size: 18),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
                 borderSide: BorderSide(color: cc.line),
               ),
               contentPadding:

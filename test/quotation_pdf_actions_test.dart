@@ -7,6 +7,8 @@
 /// otherwise; Copy link really writes the clipboard.
 library;
 
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -144,7 +146,7 @@ void main() {
       }
       // The honest reason is visible (caption) and on the tooltips.
       expect(
-        find.text('PDF not stored yet — save the PDF to Drive first'),
+        find.text('PDF not available yet — open the quotation to download it'),
         findsOneWidget,
       );
       expect(find.byType(Tooltip), findsWidgets);
@@ -220,8 +222,65 @@ void main() {
       expect(menu.enabled, isFalse);
       expect(
         menu.tooltip,
-        'PDF not stored yet — save the PDF to Drive first',
+        'PDF not available yet — open the quotation to download it',
       );
+    });
+
+    testWidgets('panel: on-demand renderer enables file actions only',
+        (tester) async {
+      await tester.pumpWidget(_host(QuotationPdfActions(
+        number: 'MFLY-UMR-2026-0352',
+        customer: 'TEST WALKTHROUGH',
+        onDemandPdfBytes: () async => Uint8List.fromList([37, 80, 68, 70]),
+      )));
+      for (final label in ['Preview PDF', 'Print PDF', 'Download PDF']) {
+        final button = tester.widget<OutlinedButton>(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byType(OutlinedButton),
+          ),
+        );
+        expect(button.onPressed, isNotNull, reason: label);
+      }
+      // Share actions still need a stored link.
+      for (final label in ['WhatsApp', 'Copy link', 'Email']) {
+        final button = tester.widget<OutlinedButton>(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byType(OutlinedButton),
+          ),
+        );
+        expect(button.onPressed, isNull, reason: label);
+      }
+      expect(find.textContaining('PDF not available yet'), findsNothing);
+    });
+
+    testWidgets('compact: on-demand renderer enables the menu',
+        (tester) async {
+      await tester.pumpWidget(_host(QuotationPdfActions(
+        number: 'MFLY-UMR-2026-0352',
+        customer: 'TEST WALKTHROUGH',
+        compact: true,
+        onDemandPdfBytes: () async => Uint8List.fromList([37, 80, 68, 70]),
+      )));
+      final menu = tester.widget<PopupMenuButton<String>>(
+        find.byType(PopupMenuButton<String>),
+      );
+      expect(menu.enabled, isTrue);
+      expect(menu.tooltip, 'PDF actions');
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      final items = tester
+          .widgetList<PopupMenuItem<String>>(
+              find.byType(PopupMenuItem<String>))
+          .toList();
+      final byValue = {for (final i in items) i.value: i.enabled};
+      expect(byValue['download'], isTrue);
+      expect(byValue['preview'], isTrue);
+      expect(byValue['print'], isTrue);
+      expect(byValue['whatsapp'], isFalse);
+      expect(byValue['copy'], isFalse);
+      expect(byValue['email'], isFalse);
     });
   });
 }

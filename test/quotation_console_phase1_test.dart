@@ -397,11 +397,9 @@ void main() {
         LiveQuotationAdapter(
           transport: _FakeTransport({
             'quotationSave': (_) => {'quotationNo': 'MFLY-UMR-2026-0336'},
-            'quotationPdfStore': (_) => {
-                  'quotationNo': 'MFLY-UMR-2026-0336',
-                  'pdfUrl': 'https://drive.example/q.pdf',
-                  'driveFileId': 'file-1',
-                },
+            // No quotationPdfStore handler: since the 2026-12-05
+            // Drive removal a save never stores, so a store attempt
+            // would throw in the fake and fail these tests.
           }),
           docSettingsLoader: () async => null,
           pdfRenderer: renderFails
@@ -410,7 +408,7 @@ void main() {
                   Uint8List.fromList('%PDF-1.4 fake'.codeUnits),
         );
 
-    test('saveQuotation reports saving → rendering → storing in order',
+    test('saveQuotation reports only saving (Drive removed 2026-12-05)',
         () async {
       final stages = <QuotationSaveStage>[];
       final result = await adapter().saveQuotation(
@@ -418,36 +416,28 @@ void main() {
         onStage: stages.add,
       );
       expect(result.quotationNo, 'MFLY-UMR-2026-0336');
-      expect(result.pdfUrl, 'https://drive.example/q.pdf');
-      expect(stages, [
-        QuotationSaveStage.saving,
-        QuotationSaveStage.rendering,
-        QuotationSaveStage.storing,
-      ]);
+      expect(result.pdfUrl, isNull);
+      expect(result.pdfError, isNull);
+      expect(stages, [QuotationSaveStage.saving]);
     });
 
-    test('savePdfToDrive reports rendering → storing', () async {
-      final stages = <QuotationSaveStage>[];
-      final result = await adapter().savePdfToDrive(
-        quotationNo: 'MFLY-UMR-2026-0336',
-        theme: DocumentTheme.premium,
-        draft: _draft(),
-        onStage: stages.add,
+    test('savePdfToDrive refuses with pdf_store_disabled', () async {
+      await expectLater(
+        adapter().savePdfToDrive(
+          quotationNo: 'MFLY-UMR-2026-0336',
+          theme: DocumentTheme.premium,
+          draft: _draft(),
+        ),
+        throwsA(isA<QuotationAdapterException>()
+            .having((e) => e.code, 'code', 'pdf_store_disabled')),
       );
-      expect(result.pdfUrl, 'https://drive.example/q.pdf');
-      expect(stages, [
-        QuotationSaveStage.rendering,
-        QuotationSaveStage.storing,
-      ]);
     });
 
-    test('item 18 — render failure pdfError carries no raw exception',
+    test('item 18 — a throwing renderer cannot affect the save',
         () async {
       final result = await adapter(renderFails: true).saveQuotation(_draft());
       expect(result.quotationNo, 'MFLY-UMR-2026-0336');
-      expect(result.pdfError, contains('could not be rendered'));
-      expect(result.pdfError, isNot(contains('RAW-RENDER-MARKER')));
-      expect(result.pdfError, isNot(contains('Exception')));
+      expect(result.pdfError, isNull);
     });
   });
 

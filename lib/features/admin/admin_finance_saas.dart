@@ -12,6 +12,7 @@ import '../../data/models/travel_package.dart';
 import '../../data/tax_split.dart';
 import 'admin_finance.dart' show showVoucherDialog;
 import 'admin_providers.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
@@ -178,16 +179,19 @@ class PostingCenterScreen extends ConsumerWidget {
     ];
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Posting Center', style: AppType.h3()),
-          const SizedBox(height: 4),
-          Text(
-              'Every posting writes a proper double entry and updates '
-              'ledgers, statements and reports instantly.',
-              style: AppType.bodySmall()),
+          // Shared SectionToolbar + page padding lg (premium
+          // pass): the screen used md padding and a hand-written
+          // title while sibling finance tabs use lg + toolbar.
+          const SectionToolbar(
+            title: 'Posting Center',
+            subtitle: 'Every posting writes a proper double entry '
+                'and updates ledgers, statements and reports '
+                'instantly.',
+          ),
           const SizedBox(height: AppSpace.md),
           for (final (title, tiles) in groups) ...[
             Padding(
@@ -196,15 +200,33 @@ class PostingCenterScreen extends ConsumerWidget {
               child: Text(title,
                   style: AppType.eyebrow(color: cc.gold600)),
             ),
-            Wrap(
+            // Parent-computed widths (the Overview pattern)
+            // instead of fixed 300px tiles: 3 across on desktop,
+            // 2 on tablet, full-width on a phone.
+            LayoutBuilder(builder: (context, constraints) {
+              final w = constraints.maxWidth;
+              final columns = w >= 1180 ? 3 : w >= 640 ? 2 : 1;
+              final width =
+                  ((w - (columns - 1) * AppSpace.md) / columns)
+                      .clamp(0.0, double.infinity);
+              return Wrap(
               spacing: AppSpace.md,
               runSpacing: AppSpace.md,
               children: [
                 for (final (icon, label, hint, onTap) in tiles)
                   SizedBox(
-                    width: 300,
-                    child: Card(
-                      child: InkWell(
+                    width: width,
+                    child: Container(
+                  decoration: BoxDecoration(
+                    color: cc.surface,
+                    borderRadius:
+                        BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: cc.line),
+                    boxShadow: AppShadows.e1,
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
                         onTap: onTap,
                         borderRadius:
                             BorderRadius.circular(AppRadius.md),
@@ -244,10 +266,13 @@ class PostingCenterScreen extends ConsumerWidget {
                           ),
                         ),
                       ),
+                    
                     ),
                   ),
+                  ),
               ],
-            ),
+              );
+            }),
           ],
         ],
       ),
@@ -333,44 +358,62 @@ class _ServiceCostingScreenState
     }
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            Expanded(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 320),
-                child: TextField(
-                  onChanged: (v) => setState(() => _search = v),
-                  decoration: const InputDecoration(
-                    hintText: 'Search packages & rates…',
-                    prefixIcon: Icon(Icons.search, size: 18),
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 10),
-                  ),
-                ),
+          // Shared SectionToolbar + ToolbarSearch (premium pass):
+          // no header, hand-rolled search, md page padding.
+          const SectionToolbar(
+            title: 'Service Costing',
+            subtitle: 'Departments only ever see selling prices. '
+                'Backend costs here stay private to Accounts Admin '
+                '& Super Admin and drive every margin report.',
+          ),
+          const SizedBox(height: AppSpace.smd),
+          Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ToolbarSearch(
+                hint: 'Search packages & rates…',
+                width: 320,
+                onChanged: (v) => setState(() => _search = v),
               ),
-            ),
-            Text(
-                '$costedCount/${shown.length} costed · '
-                'margin ${_rs(totalSell - totalCost)}',
-                style: AppType.bodySmall(color: cc.textPrimary)
-                    .copyWith(fontWeight: FontWeight.w700)),
-          ]),
-          const SizedBox(height: AppSpace.sm),
-          Text(
-              'Departments only ever see selling prices. Backend costs '
-              'here stay private to Accounts Admin & Super Admin and '
-              'drive every margin report.',
-              style: AppType.bodySmall()),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.md, vertical: AppSpace.sm),
+                decoration: BoxDecoration(
+                  color: cc.surface,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(color: cc.line),
+                  boxShadow: AppShadows.e1,
+                ),
+                child: Text(
+                    '$costedCount/${shown.length} costed · '
+                    'margin ${_rs(totalSell - totalCost)}',
+                    style: AppType.bodySmall(color: cc.textPrimary)
+                        .copyWith(
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const [
+                              FontFeature.tabularFigures()
+                            ])),
+              ),
+            ],
+          ),
           const SizedBox(height: AppSpace.md),
           Expanded(
             child: shown.isEmpty
-                ? Center(
-                    child: Text('No packages or rates found.',
-                        style: AppType.bodySmall()))
+                ? (items.isEmpty
+                    ? const EmptyState.noneExist(
+                        icon: Icons.price_change_outlined,
+                        title: 'No packages or rates yet',
+                        message: 'Selling prices come from Packages '
+                            '& Services — once they exist, set their '
+                            'backend costs here.',
+                      )
+                    : const EmptyState.noMatch())
                 : ListView.separated(
                     itemCount: shown.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 6),
@@ -383,8 +426,17 @@ class _ServiceCostingScreenState
                       final marginPct = cost == null || item.sellPkr == 0
                           ? null
                           : (margin * 100 / item.sellPkr);
-                      return Card(
-                        child: ListTile(
+                      return Container(
+                  decoration: BoxDecoration(
+                    color: cc.surface,
+                    borderRadius:
+                        BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: cc.line),
+                    boxShadow: AppShadows.e1,
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: ListTile(
                           dense: true,
                           onTap: () =>
                               _editCost(context, item, cost),
@@ -411,20 +463,31 @@ class _ServiceCostingScreenState
                                       'Sell ${_rs(item.sellPkr)} · '
                                       'Cost ${cost == null ? '—' : _rs(cost.totalCost)}'
                                       '${cost != null && cost.items.isNotEmpty ? ' (${cost.items.length} lines)' : ''}',
+                                      softWrap: false,
                                       style: AppType.bodySmall()
-                                          .copyWith(fontSize: 11.5)),
+                                          .copyWith(
+                                              fontSize: 11.5,
+                                              fontFeatures: const [
+                                                FontFeature
+                                                    .tabularFigures()
+                                              ])),
                                   Text(
                                       cost == null
                                           ? 'no cost set'
                                           : 'Margin ${_rs(margin)}'
                                               '${marginPct == null ? '' : ' (${marginPct.toStringAsFixed(1)}%)'}',
+                                      softWrap: false,
                                       style: AppType.h3().copyWith(
                                           fontSize: 13,
                                           color: cost == null
                                               ? cc.textTertiary
                                               : margin >= 0
                                                   ? cc.success
-                                                  : cc.error)),
+                                                  : cc.error,
+                                          fontFeatures: const [
+                                            FontFeature
+                                                .tabularFigures()
+                                          ])),
                                 ],
                               ),
                               const SizedBox(width: AppSpace.sm),
@@ -432,7 +495,9 @@ class _ServiceCostingScreenState
                             ],
                           ),
                         ),
-                      );
+                      
+                    ),
+                  );
                     },
                   ),
           ),
@@ -441,7 +506,7 @@ class _ServiceCostingScreenState
     );
   }
 
-  void _editCost(
+  Future<void> _editCost(
       BuildContext context,
       ({
         String type,
@@ -450,7 +515,7 @@ class _ServiceCostingScreenState
         String detail,
         int sellPkr
       }) item,
-      ServiceCost? existing) {
+      ServiceCost? existing) async {
     final note = TextEditingController(text: existing?.note);
     // Existing breakdown, or the legacy single figure as one line.
     final lines = <(TextEditingController, TextEditingController,
@@ -477,19 +542,25 @@ class _ServiceCostingScreenState
       ));
     }
     String? costError;
+    var saving = false;
     int totalOf() => lines.fold(
         0,
         (s, l) =>
             s +
             (parseMoneyInput(l.$3.text, allowNegative: true).value ??
                 0));
-    showDialog<void>(
+    // N-12 + barrier guard (close-out): dispose on close;
+    // PopScope blocks dismiss while the save is in flight.
+    try {
+      await showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) {
           final total = totalOf();
           final margin = item.sellPkr - total;
-          return AlertDialog(
+          return PopScope(
+            canPop: !saving,
+            child: AlertDialog(
             title: Row(children: [
               Expanded(child: Text('Costing — ${item.label}')),
               Text(
@@ -502,11 +573,38 @@ class _ServiceCostingScreenState
             ]),
             content: SizedBox(
               width: dialogWidth(context, 560),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+              // Error pinned above the scroll + totals pinned below
+              // it (premium pass, the File dialog grammar): the
+              // refusal used to sit at the scroll's bottom, and the
+              // margin lived only in the title. Same totalOf()/
+              // margin figures — display only.
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (costError != null) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: cc.error.withValues(alpha: .08),
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.sm),
+                        border: Border.all(
+                            color: cc.error.withValues(alpha: .4)),
+                      ),
+                      child: Text(costError!,
+                          style: AppType.bodySmall(color: cc.error)),
+                    ),
+                    const SizedBox(height: AppSpace.sm),
+                  ],
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                     Text(
                         'Selling price ${_rs(item.sellPkr)} (set by the '
                         'department) · Total cost ${_rs(total)}',
@@ -532,43 +630,67 @@ class _ServiceCostingScreenState
                       Padding(
                         padding:
                             const EdgeInsets.only(bottom: AppSpace.sm),
-                        child: Row(children: [
-                          Expanded(
-                            flex: 3,
-                            child: TextField(
-                                controller: lines[i].$1,
-                                decoration: const InputDecoration(
-                                    hintText: 'Item (visa / hotel / '
-                                        'ticket / transport / other)',
-                                    isDense: true)),
-                          ),
-                          const SizedBox(width: AppSpace.sm),
-                          Expanded(
-                            flex: 2,
-                            child: TextField(
-                                controller: lines[i].$2,
-                                decoration: const InputDecoration(
-                                    hintText: 'Supplier / vendor',
-                                    isDense: true)),
-                          ),
-                          const SizedBox(width: AppSpace.sm),
-                          SizedBox(
-                            width: 110,
-                            child: TextField(
-                                controller: lines[i].$3,
-                                keyboardType: TextInputType.number,
-                                onChanged: (_) => setDialogState(
-                                    () => costError = null),
-                                decoration: const InputDecoration(
-                                    hintText: 'PKR', isDense: true)),
-                          ),
-                          IconButton(
+                        // Below ~520px the vendor/amount stack under
+                        // the item instead of squeezing (the invoice
+                        // editor pattern). Same controllers/handlers.
+                        child: LayoutBuilder(builder: (context, box) {
+                          final desc = TextField(
+                              controller: lines[i].$1,
+                              decoration: const InputDecoration(
+                                  hintText: 'Item (visa / hotel / '
+                                      'ticket / transport / other)',
+                                  isDense: true));
+                          final vendor = TextField(
+                              controller: lines[i].$2,
+                              decoration: const InputDecoration(
+                                  hintText: 'Supplier / vendor',
+                                  isDense: true));
+                          // MoneyField (close-out): parser already
+                          // parseMoneyInput; column widened
+                          // 110 → 170 for the preview. Same
+                          // controller + error-clear behaviour.
+                          final amount = MoneyField(
+                              label: 'Amount',
+                              controller: lines[i].$3,
+                              allowNegative: true,
+                              hintText: 'PKR',
+                              onChanged: (_) => setDialogState(
+                                  () => costError = null));
+                          final remove = IconButton(
                             iconSize: 16,
-                            onPressed: () =>
-                                setDialogState(() => lines.removeAt(i)),
+                            onPressed: () => setDialogState(() {
+                              final gone = lines.removeAt(i);
+                              gone.$1.dispose();
+                              gone.$2.dispose();
+                              gone.$3.dispose();
+                            }),
                             icon: const Icon(Icons.close),
-                          ),
-                        ]),
+                          );
+                          if (box.maxWidth < 520) {
+                            return Column(
+                              crossAxisAlignment:
+                                  CrossAxisAlignment.stretch,
+                              children: [
+                                desc,
+                                const SizedBox(height: AppSpace.sm),
+                                Row(children: [
+                                  Expanded(child: vendor),
+                                  const SizedBox(width: AppSpace.sm),
+                                  SizedBox(width: 170, child: amount),
+                                  remove,
+                                ]),
+                              ],
+                            );
+                          }
+                          return Row(children: [
+                            Expanded(flex: 3, child: desc),
+                            const SizedBox(width: AppSpace.sm),
+                            Expanded(flex: 2, child: vendor),
+                            const SizedBox(width: AppSpace.sm),
+                            SizedBox(width: 170, child: amount),
+                            remove,
+                          ]);
+                        }),
                       ),
                     const SizedBox(height: AppSpace.sm),
                     TextField(
@@ -577,22 +699,42 @@ class _ServiceCostingScreenState
                           labelText: 'Notes (season, validity, '
                               'conditions…)'),
                     ),
-                    if (costError != null) ...[
-                      const SizedBox(height: AppSpace.sm),
-                      Text(costError!,
-                          style:
-                              AppType.bodySmall(color: cc.error)),
-                    ],
-                  ],
-                ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Container(
+                    width: double.infinity,
+                    padding:
+                        const EdgeInsets.only(top: AppSpace.smd),
+                    decoration: BoxDecoration(
+                      border: Border(
+                          top: BorderSide(color: cc.line)),
+                    ),
+                    child: Wrap(
+                      spacing: AppSpace.lg,
+                      runSpacing: AppSpace.sm,
+                      children: [
+                        _costStat('TOTAL COST', _rs(total)),
+                        _costStat('MARGIN', _rs(margin),
+                            color: margin >= 0
+                                ? cc.success
+                                : cc.error),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
             actions: [
               TextButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed:
+                      saving ? null : () => Navigator.pop(context),
                   child: const Text('Cancel')),
               FilledButton(
-                onPressed: () async {
+                onPressed: saving
+                    ? null
+                    : () async {
                   // One parse judges both the keep/drop guard and the
                   // saved value: the old guard parsed without the
                   // comma-strip the value parse used, so a "12,500"
@@ -619,7 +761,10 @@ class _ServiceCostingScreenState
                       ));
                     }
                   }
-                  setDialogState(() => costError = null);
+                  setDialogState(() {
+                    costError = null;
+                    saving = true;
+                  });
                   final saved = await runGuarded(
                       context,
                       () => ref.read(adminRepoProvider).saveDoc(
@@ -637,16 +782,47 @@ class _ServiceCostingScreenState
                       logAs:
                           'Costing "${item.label}" = ${_rs(totalOf())}'),
                       success: 'Costing saved.');
+                  if (context.mounted) {
+                    setDialogState(() => saving = false);
+                  }
                   if (saved && context.mounted) Navigator.pop(context);
                 },
-                child: const Text('Save Costing'),
+                child: Text(saving ? 'Saving…' : 'Save Costing'),
               ),
             ],
+            ),
           );
         },
       ),
-    );
+      );
+    } finally {
+      note.dispose();
+      for (final l in lines) {
+        l.$1.dispose();
+        l.$2.dispose();
+        l.$3.dispose();
+      }
+    }
   }
+
+  /// One figure in the costing dialog's sticky footer:
+  /// letterspaced label over a tabular value (the journal bar's
+  /// grammar).
+  Widget _costStat(String label, String value, {Color? color}) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label,
+              style: AppType.eyebrow(color: cc.textTertiary)
+                  .copyWith(fontSize: 9.5, letterSpacing: 1.4)),
+          Text(value,
+              style: AppType.h3(color: color).copyWith(fontSize: 15,
+                  fontFeatures: const [
+                    FontFeature.tabularFigures()
+                  ])),
+        ],
+      );
 }
 
 // ---------------------------------------------------------------------------
@@ -712,21 +888,28 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
         (settings?['charges'] as List? ?? const [])
             .map((c) => Map<String, dynamic>.from(c as Map)));
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.md),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 620),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Tax & Charges', style: AppType.h3()),
-            const SizedBox(height: 4),
-            Text(
-                'Applied live in the booking calculator and available '
-                'for invoices. Set 0 to disable a line.',
-                style: AppType.bodySmall()),
-            const SizedBox(height: AppSpace.lg),
-            Row(children: [
+    // Sticky Save bar (premium pass): Save used to sit at the
+    // scroll's bottom under the charges list. The form scrolls;
+    // Save stays pinned. Same controllers/handlers.
+    return Padding(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionToolbar(
+            title: 'Tax & Charges',
+            subtitle: 'Applied live in the booking calculator and '
+                'available for invoices. Set 0 to disable a line.',
+          ),
+          const SizedBox(height: AppSpace.md),
+          Expanded(
+            child: SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+            AdaptiveRow(spacing: AppSpace.md, children: [
               Expanded(
                 child: TextField(
                   controller: _tax,
@@ -738,7 +921,6 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
                       errorText: _taxError),
                 ),
               ),
-              const SizedBox(width: AppSpace.md),
               Expanded(
                 child: TextField(
                   controller: _discount,
@@ -771,8 +953,17 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
                   style: AppType.bodySmall())
             else
               for (var i = 0; i < charges.length; i++)
-                Card(
-                  child: ListTile(
+                Container(
+                  decoration: BoxDecoration(
+                    color: cc.surface,
+                    borderRadius:
+                        BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: cc.line),
+                    boxShadow: AppShadows.e1,
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: ListTile(
                     dense: true,
                     title: Text('${charges[i]['name']}',
                         style: AppType.h3().copyWith(fontSize: 14)),
@@ -814,9 +1005,25 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
                       ),
                     ]),
                   ),
+                
+                    ),
+                  ),
+            const SizedBox(height: AppSpace.xl),
+            const _TaxSplitCard(),
+                  ],
                 ),
-            const SizedBox(height: AppSpace.lg),
-            FilledButton.icon(
+              ),
+            ),
+          ),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.only(top: AppSpace.smd),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: cc.line)),
+            ),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
               onPressed: _saving
                   ? null
                   : () async {
@@ -866,27 +1073,30 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
                     },
               icon: const Icon(Icons.save_outlined),
               label: Text(_saving ? 'Saving…' : 'Save'),
+              ),
             ),
-            const SizedBox(height: AppSpace.xl),
-            const _TaxSplitCard(),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  void _editCharge(BuildContext context,
-      List<Map<String, dynamic>> charges, int? index) {
+  Future<void> _editCharge(BuildContext context,
+      List<Map<String, dynamic>> charges, int? index) async {
     final name = TextEditingController(
         text: index == null ? '' : '${charges[index]['name']}');
     final pct = TextEditingController(
         text: index == null ? '' : '${charges[index]['pct']}');
     String? nameError;
     String? pctError;
-    showDialog<void>(
+    var saving = false;
+    try {
+      await showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
+        builder: (context, setDialogState) => PopScope(
+          canPop: !saving,
+          child: AlertDialog(
         title: Text(index == null ? 'New Charge' : 'Edit Charge'),
         content: SizedBox(
           width: dialogWidth(context, 380),
@@ -912,10 +1122,13 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed:
+                  saving ? null : () => Navigator.pop(context),
               child: const Text('Cancel')),
           FilledButton(
-            onPressed: () async {
+            onPressed: saving
+                ? null
+                : () async {
               // An empty name used to make Save a dead button, and
               // an unparseable percentage saved as a live 0% charge
               // (audit F-8/H-12). Both now refuse with the reason
@@ -949,20 +1162,29 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
               } else {
                 charges[index] = entry;
               }
+              setDialogState(() => saving = true);
               final ok = await runGuarded(
                   context,
                   () => ref
                       .read(adminRepoProvider)
                       .saveSettings('pricing', {'charges': charges}),
                   success: 'Charges saved.');
+              if (context.mounted) {
+                setDialogState(() => saving = false);
+              }
               if (ok && context.mounted) Navigator.pop(context);
             },
-            child: const Text('Save'),
+            child: Text(saving ? 'Saving…' : 'Save'),
           ),
         ],
+          ),
         ),
       ),
-    );
+      );
+    } finally {
+      name.dispose();
+      pct.dispose();
+    }
   }
 }
 
@@ -1039,23 +1261,39 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
           settings['footerContactLine'] as String? ?? '';
       _loaded = true;
     }
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.md),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Document Branding', style: AppType.h3()),
-            const SizedBox(height: 4),
-            Text(
-                'Applied to every invoice, receipt, statement, report '
-                'and customer quotation PDF — including the quotation '
-                'the server emails and WhatsApps automatically. The '
-                'company logo is taken from Settings › Branding. Leave '
-                'a field empty to use the built-in default.',
-                style: AppType.bodySmall()),
-            const SizedBox(height: AppSpace.lg),
+    // Sectioned cards + sticky Save (premium pass): the screen
+    // was one bare stack of nine fields with Save at the bottom.
+    // Same controllers/save — containers only.
+    return Padding(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionToolbar(
+            title: 'Document Branding',
+            subtitle: 'Applied to every invoice, receipt, '
+                'statement, report and customer quotation PDF — '
+                'including the quotation the server emails and '
+                'WhatsApps automatically. The company logo is '
+                'taken from Settings › Branding. Leave a field '
+                'empty to use the built-in default.',
+          ),
+          const SizedBox(height: AppSpace.md),
+          Expanded(
+            child: SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+            AdminPanel(
+              padding: const EdgeInsets.all(AppSpace.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('INVOICES & RECEIPTS',
+                      style: AppType.eyebrow(color: cc.gold600)),
+                  const SizedBox(height: AppSpace.smd),
             TextField(
                 controller: _terms,
                 maxLines: 4,
@@ -1079,17 +1317,25 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
                     labelText:
                         'Signature label (default "Authorized '
                         'Signature")')),
-            const SizedBox(height: AppSpace.lg),
-            Text('Customer quotations',
-                style: AppType.h3().copyWith(fontSize: 15)),
-            const SizedBox(height: 4),
-            Text(
-                'The proforma quotation customers receive by email and '
-                'WhatsApp. Changes apply to every quotation generated '
-                'after saving — desk downloads and automatic sends '
-                'alike.',
-                style: AppType.bodySmall()),
+                ],
+              ),
+            ),
             const SizedBox(height: AppSpace.md),
+            AdminPanel(
+              padding: const EdgeInsets.all(AppSpace.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('CUSTOMER QUOTATIONS',
+                      style: AppType.eyebrow(color: cc.gold600)),
+                  const SizedBox(height: 4),
+                  Text(
+                      'The proforma quotation customers receive by '
+                      'email and WhatsApp. Changes apply to every '
+                      'quotation generated after saving — desk '
+                      'downloads and automatic sends alike.',
+                      style: AppType.bodySmall()),
+                  const SizedBox(height: AppSpace.md),
             TextField(
                 controller: _quoteTerms,
                 maxLines: 4,
@@ -1111,16 +1357,24 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
                     labelText: 'Quotation footer line',
                     helperText: 'Closing line on the desk-printed '
                         'quotation.')),
-            const SizedBox(height: AppSpace.lg),
-            Text('Document footer (all PDFs)',
-                style: AppType.h3().copyWith(fontSize: 15)),
-            const SizedBox(height: 4),
-            Text(
-                'The two contact lines at the bottom of every page. '
-                'Update these when the address, email or WhatsApp '
-                'number changes.',
-                style: AppType.bodySmall()),
+                ],
+              ),
+            ),
             const SizedBox(height: AppSpace.md),
+            AdminPanel(
+              padding: const EdgeInsets.all(AppSpace.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('DOCUMENT FOOTER (ALL PDFS)',
+                      style: AppType.eyebrow(color: cc.gold600)),
+                  const SizedBox(height: 4),
+                  Text(
+                      'The two contact lines at the bottom of every '
+                      'page. Update these when the address, email or '
+                      'WhatsApp number changes.',
+                      style: AppType.bodySmall()),
+                  const SizedBox(height: AppSpace.md),
             TextField(
                 controller: _footerAddress,
                 decoration: const InputDecoration(
@@ -1131,8 +1385,23 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
                 decoration: const InputDecoration(
                     labelText:
                         'Footer line 2 — email · WhatsApp · website')),
-            const SizedBox(height: AppSpace.lg),
-            FilledButton.icon(
+                ],
+              ),
+            ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.only(top: AppSpace.smd),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: cc.line)),
+            ),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
               onPressed: _saving
                   ? null
                   : () async {
@@ -1174,9 +1443,10 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
                     },
               icon: const Icon(Icons.save_outlined),
               label: Text(_saving ? 'Saving…' : 'Save'),
+              ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -1270,12 +1540,16 @@ class _TaxSplitCardState extends ConsumerState<_TaxSplitCard> {
   @override
   Widget build(BuildContext context) {
     final plan = _plan;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.md),
-        child: Column(
+    // AdminPanel (e1, panel padding) instead of a bare flat Card
+    // (premium pass) — same content, same buttons.
+    return AdminPanel(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text('TAX POSTING REPAIR',
+                style: AppType.eyebrow(color: cc.gold600)),
+            const SizedBox(height: 4),
             Text('Tax posting repair', style: AppType.h3()),
             const SizedBox(height: 4),
             Text(
@@ -1357,7 +1631,6 @@ class _TaxSplitCardState extends ConsumerState<_TaxSplitCard> {
               ],
             ]),
           ],
-        ),
       ),
     );
   }
@@ -1383,34 +1656,39 @@ class FinanceUsersScreen extends ConsumerWidget {
         .toList();
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            Text('Finance Users & Permissions', style: AppType.h3()),
-            const Spacer(),
-            FilledButton.icon(
-              onPressed: () => _editUser(context, ref, null, staff),
-              icon: const Icon(Icons.person_add_alt_outlined, size: 18),
-              label: const Text('Add Finance User'),
-            ),
-          ]),
-          const SizedBox(height: AppSpace.sm),
-          Text(
-              'Step 1: add the person under Staff with department '
-              '"Accounts Department" (they sign up at /admin with their '
-              'own password). Step 2: assign their permissions here. '
-              'Accounts-dept staff without a record here get full '
-              'access until configured.',
-              style: AppType.bodySmall()),
+          // Shared SectionToolbar + lg padding (premium pass).
+          SectionToolbar(
+            title: 'Finance Users & Permissions',
+            subtitle: 'Step 1: add the person under Staff with '
+                'department "Accounts Department" (they sign up at '
+                '/admin with their own password). Step 2: assign '
+                'their permissions here. Accounts-dept staff '
+                'without a record here get full access until '
+                'configured.',
+            count: users.length,
+            actions: [
+              FilledButton.icon(
+                onPressed: () => _editUser(context, ref, null, staff),
+                icon:
+                    const Icon(Icons.person_add_alt_outlined, size: 18),
+                label: const Text('Add Finance User'),
+              ),
+            ],
+          ),
           const SizedBox(height: AppSpace.md),
           Expanded(
             child: users.isEmpty
-                ? Center(
-                    child: Text(
-                        'No finance sub-users configured yet.',
-                        style: AppType.bodySmall()))
+                ? const EmptyState.noneExist(
+                    icon: Icons.admin_panel_settings_outlined,
+                    title: 'No finance sub-users yet',
+                    message: 'Add the person under Staff first, '
+                        'then assign their permissions here with '
+                        '"Add Finance User".',
+                  )
                 : ListView.separated(
                     itemCount: users.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 6),
@@ -1419,8 +1697,17 @@ class FinanceUsersScreen extends ConsumerWidget {
                       final grantCount = u.admin
                           ? FinanceUser.allPerms.length
                           : u.perms.values.where((v) => v).length;
-                      return Card(
-                        child: ListTile(
+                      return Container(
+                  decoration: BoxDecoration(
+                    color: cc.surface,
+                    borderRadius:
+                        BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: cc.line),
+                    boxShadow: AppShadows.e1,
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: ListTile(
                           dense: true,
                           onTap: () =>
                               _editUser(context, ref, u, staff),
@@ -1450,7 +1737,9 @@ class FinanceUsersScreen extends ConsumerWidget {
                           trailing:
                               const Icon(Icons.edit_outlined, size: 16),
                         ),
-                      );
+                      
+                    ),
+                  );
                     },
                   ),
           ),
@@ -1459,8 +1748,8 @@ class FinanceUsersScreen extends ConsumerWidget {
     );
   }
 
-  void _editUser(BuildContext context, WidgetRef ref,
-      FinanceUser? existing, List<StaffMember> staff) {
+  Future<void> _editUser(BuildContext context, WidgetRef ref,
+      FinanceUser? existing, List<StaffMember> staff) async {
     final email = TextEditingController(text: existing?.email);
     var role = existing?.role ??
         (existing?.admin == true ? 'accountsAdmin' : 'custom');
@@ -1468,6 +1757,7 @@ class FinanceUsersScreen extends ConsumerWidget {
     final perms = Map<String, bool>.from(existing?.perms ??
         {for (final (key, _) in FinanceUser.allPerms) key: false});
     String? emailError;
+    var saving = false;
     bool isAdminRole() =>
         role == 'financeManager' || role == 'accountsAdmin';
     void applyPreset(String r) {
@@ -1478,16 +1768,54 @@ class FinanceUsersScreen extends ConsumerWidget {
       }
     }
 
-    showDialog<void>(
+    // Sticky footer (close-out): the permission list is long —
+    // Save/Cancel now sit in a pinned e2 footer bar under the
+    // scroll, always reachable. Same fields, same save.
+    // N-12: email disposed on close; PopScope blocks dismiss
+    // while saving.
+    try {
+      await showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(existing == null
-              ? 'Add Finance User'
-              : existing.email),
-          content: SizedBox(
+        builder: (context, setDialogState) => PopScope(
+          canPop: !saving,
+          child: Dialog(
+          child: SizedBox(
             width: dialogWidth(context, 480),
-            child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                      AppSpace.lg, AppSpace.md, AppSpace.lg, 0),
+                  child: Row(children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: cc.gold100,
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.xs),
+                      ),
+                      child: Icon(Icons.manage_accounts_outlined,
+                          size: 17, color: cc.gold600),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                      child: Text(
+                          existing == null
+                              ? 'Add Finance User'
+                              : existing.email,
+                          style: AppType.h3(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis),
+                    ),
+                  ]),
+                ),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(
+                        AppSpace.lg, AppSpace.md, AppSpace.lg, 0),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1580,44 +1908,94 @@ class FinanceUsersScreen extends ConsumerWidget {
                       ),
                   ],
                 ],
-              ),
+                    ),
+                  ),
+                ),
+                // Pinned footer — Save/Cancel never scroll away.
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.lg,
+                      vertical: AppSpace.smd),
+                  decoration: BoxDecoration(
+                    color: cc.surface,
+                    border:
+                        Border(top: BorderSide(color: cc.line)),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x14004577),
+                        blurRadius: 18,
+                        offset: Offset(0, -5),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                          onPressed: saving
+                              ? null
+                              : () => Navigator.pop(context),
+                          child: const Text('Cancel')),
+                      const SizedBox(width: AppSpace.sm),
+                      FilledButton(
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                final e =
+                                    email.text.trim().toLowerCase();
+                                if (e.isEmpty) {
+                                  // Save used to do nothing at all
+                                  // here (audit H-12) — say what
+                                  // is missing instead.
+                                  setDialogState(() =>
+                                      emailError =
+                                          "Enter the staff member's email.");
+                                  return;
+                                }
+                                setDialogState(
+                                    () => saving = true);
+                                final saved = await runGuarded(
+                                    context,
+                                    () => ref
+                                        .read(adminRepoProvider)
+                                        .saveDoc(
+                                            'financeUsers',
+                                            e,
+                                            FinanceUser(
+                                                    email: e,
+                                                    admin:
+                                                        isAdminRole(),
+                                                    role: role,
+                                                    perms: perms,
+                                                    enabled: enabled)
+                                                .toMap(),
+                                            logAs:
+                                                'Finance user $e updated'),
+                                    success: 'Finance user saved.');
+                                if (context.mounted) {
+                                  setDialogState(
+                                      () => saving = false);
+                                }
+                                if (saved && context.mounted) {
+                                  Navigator.pop(context);
+                                }
+                              },
+                        child:
+                            Text(saving ? 'Saving…' : 'Save'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () async {
-                final e = email.text.trim().toLowerCase();
-                if (e.isEmpty) {
-                  // Save used to do nothing at all here (audit
-                  // H-12) — say what is missing instead.
-                  setDialogState(() => emailError =
-                      "Enter the staff member's email.");
-                  return;
-                }
-                final saved = await runGuarded(
-                    context,
-                    () => ref.read(adminRepoProvider).saveDoc(
-                    'financeUsers',
-                    e,
-                    FinanceUser(
-                            email: e,
-                            admin: isAdminRole(),
-                            role: role,
-                            perms: perms,
-                            enabled: enabled)
-                        .toMap(),
-                    logAs: 'Finance user $e updated'),
-                    success: 'Finance user saved.');
-                if (saved && context.mounted) Navigator.pop(context);
-              },
-              child: const Text('Save'),
-            ),
-          ],
+          ),
         ),
       ),
-    );
+      );
+    } finally {
+      email.dispose();
+    }
   }
 }

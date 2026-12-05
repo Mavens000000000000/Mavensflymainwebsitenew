@@ -15,6 +15,9 @@ import 'dart:async' show unawaited;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/design/console_palette.dart';
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/inquiry.dart';
@@ -42,6 +45,9 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
   late String _service = widget.initialService;
   final Map<String, TextEditingController> _fields = {};
   bool _saving = false;
+  // Pinned in-dialog error (premium close-out): the "fill a
+  // field" refusal used to be a SnackBar behind the modal.
+  String? _error;
 
   // §9 of the Central Leads brief: the desk records WHO the customer is
   // and WHERE the lead came from. These reach the request document and
@@ -127,11 +133,13 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
   Future<void> _save() async {
     final details = _details;
     if (details.values.every((v) => v.isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Fill in at least one field first.')));
+      setState(() => _error = 'Fill in at least one field first.');
       return;
     }
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     final now = DateTime.now();
     final destination = composeDestination(_service, details);
     final serviceType = composeServiceType(_service, details);
@@ -257,162 +265,298 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _saving = false);
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Could not save: $e')));
+        setState(() {
+          _saving = false;
+          _error = 'Could not save: $e';
+        });
       }
     }
+  }
+
+  Widget _section(String title, List<Widget> children) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: AppType.eyebrow(color: cc.gold600)),
+          const SizedBox(height: AppSpace.sm),
+          ...children,
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final fields = intakeFields[_service] ?? const <IntakeField>[];
-    return AlertDialog(
-      title: const Text('New procurement request'),
-      content: SizedBox(
-        width: 460,
-        child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            DropdownButtonFormField<String>(
-              initialValue: _service,
-              decoration: const InputDecoration(labelText: 'Service'),
-              items: [
-                for (final e in _serviceLabels.entries)
-                  DropdownMenuItem(value: e.key, child: Text(e.value)),
+    // Premium treatment (close-out): icon-chip title, three
+    // sectioned cards (Service / Customer / Requirement),
+    // error banner pinned above the footer, pinned actions,
+    // PopScope while saving. Every field, controller and the
+    // save flow are unchanged.
+    return PopScope(
+      canPop: !_saving,
+      child: Dialog(
+        child: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpace.lg, AppSpace.md, AppSpace.lg, 0),
+                child: Row(children: [
+                  Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: cc.gold100,
+                      borderRadius:
+                          BorderRadius.circular(AppRadius.xs),
+                    ),
+                    child: Icon(Icons.add_task_outlined,
+                        size: 17, color: cc.gold600),
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  Expanded(
+                    child: Text('New procurement request',
+                        style: AppType.h3()),
+                  ),
+                ]),
+              ),
+              if (_error != null) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                      AppSpace.lg, AppSpace.md, AppSpace.lg, 0),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: cc.error.withValues(alpha: .08),
+                      borderRadius:
+                          BorderRadius.circular(AppRadius.sm),
+                      border: Border.all(
+                          color: cc.error.withValues(alpha: .4)),
+                    ),
+                    child: Text(_error!,
+                        style: AppType.bodySmall(color: cc.error)),
+                  ),
+                ),
               ],
-              onChanged: (v) => setState(() => _service = v ?? _service),
-            ),
-            if (widget.campaigns.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                initialValue: _campaignId,
-                decoration: const InputDecoration(
-                    labelText: 'Campaign (optional)',
-                    helperText: 'A campaign lead rides the campaign\'s '
-                        'own vendor routing, not the plain service panel',
-                    helperMaxLines: 2),
-                items: [
-                  const DropdownMenuItem(
-                      value: '', child: Text('— no campaign —')),
-                  for (final c in widget.campaigns)
-                    DropdownMenuItem(value: c.$1, child: Text(c.$2)),
-                ],
-                onChanged: (v) => setState(() => _campaignId = v ?? ''),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(
+                      AppSpace.lg, AppSpace.md, AppSpace.lg, 0),
+                  child: Column(children: [
+                    _section('SERVICE', [
+                      DropdownButtonFormField<String>(
+                        initialValue: _service,
+                        decoration: const InputDecoration(
+                            labelText: 'Service'),
+                        items: [
+                          for (final e in _serviceLabels.entries)
+                            DropdownMenuItem(
+                                value: e.key, child: Text(e.value)),
+                        ],
+                        onChanged: (v) =>
+                            setState(() => _service = v ?? _service),
+                      ),
+                      if (widget.campaigns.isNotEmpty) ...[
+                        const SizedBox(height: AppSpace.sm),
+                        DropdownButtonFormField<String>(
+                          initialValue: _campaignId,
+                          decoration: const InputDecoration(
+                              labelText: 'Campaign (optional)',
+                              helperText:
+                                  'A campaign lead rides the campaign\'s '
+                                  'own vendor routing, not the plain service panel',
+                              helperMaxLines: 2),
+                          items: [
+                            const DropdownMenuItem(
+                                value: '',
+                                child: Text('— no campaign —')),
+                            for (final c in widget.campaigns)
+                              DropdownMenuItem(
+                                  value: c.$1, child: Text(c.$2)),
+                          ],
+                          onChanged: (v) =>
+                              setState(() => _campaignId = v ?? ''),
+                        ),
+                      ],
+                    ]),
+                    const SizedBox(height: AppSpace.md),
+                    _section('CUSTOMER (INTERNAL ONLY)', [
+                      TextField(
+                          controller: _customerName,
+                          decoration: const InputDecoration(
+                              labelText: 'Customer name',
+                              isDense: true)),
+                      const SizedBox(height: AppSpace.sm),
+                      Row(children: [
+                        Expanded(
+                          child: TextField(
+                              controller: _customerPhone,
+                              keyboardType: TextInputType.phone,
+                              decoration: const InputDecoration(
+                                  labelText: 'Phone / WhatsApp',
+                                  isDense: true)),
+                        ),
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(
+                          child: TextField(
+                              controller: _customerEmail,
+                              keyboardType:
+                                  TextInputType.emailAddress,
+                              decoration: const InputDecoration(
+                                  labelText: 'Email',
+                                  isDense: true)),
+                        ),
+                      ]),
+                      const SizedBox(height: AppSpace.sm),
+                      Row(children: [
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _source,
+                            decoration: const InputDecoration(
+                                labelText: 'Lead source'),
+                            items: const [
+                              DropdownMenuItem(
+                                  value: 'desk',
+                                  child: Text('Desk')),
+                              DropdownMenuItem(
+                                  value: 'whatsapp',
+                                  child: Text('WhatsApp')),
+                              DropdownMenuItem(
+                                  value: 'phone',
+                                  child: Text('Phone')),
+                              DropdownMenuItem(
+                                  value: 'walk-in',
+                                  child: Text('Walk-in')),
+                            ],
+                            onChanged: (v) => setState(
+                                () => _source = v ?? 'desk'),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _destination,
+                            decoration: const InputDecoration(
+                                labelText: 'Lead destination'),
+                            items: const [
+                              DropdownMenuItem(
+                                  value: 'auto',
+                                  child:
+                                      Text('Register + vendors')),
+                              DropdownMenuItem(
+                                  value: 'none',
+                                  child: Text('Register only')),
+                            ],
+                            onChanged: (v) => setState(
+                                () => _destination = v ?? 'auto'),
+                          ),
+                        ),
+                      ]),
+                    ]),
+                    const SizedBox(height: AppSpace.md),
+                    _section('REQUIREMENT', [
+                      for (final f in fields)
+                        Padding(
+                          padding:
+                              const EdgeInsets.only(bottom: 2),
+                          child: TextField(
+                            controller: _ctl(f.key),
+                            // A date field still accepts typing — an operator who
+                            // knows the format is faster than a picker — but the
+                            // calendar guarantees an ISO value, and the warning
+                            // below catches the rest. Before this, "15 Sept"
+                            // failed DateTime.tryParse, composeTypedFields dropped
+                            // the typed field WITHOUT A WORD, and the request
+                            // vanished from every date view while the raw string
+                            // still rode to the vendor.
+                            decoration: InputDecoration(
+                              labelText: f.label,
+                              hintText: f.hint.isEmpty
+                                  ? (f.date ? 'YYYY-MM-DD' : null)
+                                  : f.hint,
+                              isDense: true,
+                              errorText: _dateWarning(f),
+                              suffixIcon: !f.date
+                                  ? null
+                                  : IconButton(
+                                      tooltip: 'Pick a date',
+                                      icon: const Icon(
+                                          Icons.event_outlined,
+                                          size: 18),
+                                      onPressed: () =>
+                                          _pickDate(f.key),
+                                    ),
+                            ),
+                            onChanged: f.date
+                                ? (_) => setState(() {})
+                                : null,
+                          ),
+                        ),
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Customer details stay INTERNAL: they reach the Central '
+                          'Leads register and this desk only. Vendor sheets carry '
+                          'the requirement, never the person.',
+                          style: TextStyle(fontSize: 11.5),
+                        ),
+                      ),
+                    ]),
+                    const SizedBox(height: AppSpace.md),
+                  ]),
+                ),
+              ),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.lg,
+                    vertical: AppSpace.smd),
+                decoration: BoxDecoration(
+                  color: cc.surface,
+                  border: Border(top: BorderSide(color: cc.line)),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x14004577),
+                      blurRadius: 18,
+                      offset: Offset(0, -5),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                        onPressed: _saving
+                            ? null
+                            : () => Navigator.pop(context),
+                        child: const Text('Cancel')),
+                    const SizedBox(width: AppSpace.sm),
+                    FilledButton(
+                      onPressed: _saving ? null : _save,
+                      child: Text(
+                          _saving ? 'Saving…' : 'Raise request'),
+                    ),
+                  ],
+                ),
               ),
             ],
-            const SizedBox(height: 8),
-            TextField(
-                controller: _customerName,
-                decoration: const InputDecoration(
-                    labelText: 'Customer name', isDense: true)),
-            const SizedBox(height: 2),
-            Row(children: [
-              Expanded(
-                child: TextField(
-                    controller: _customerPhone,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                        labelText: 'Phone / WhatsApp', isDense: true)),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                    controller: _customerEmail,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
-                        labelText: 'Email', isDense: true)),
-              ),
-            ]),
-            const SizedBox(height: 8),
-            Row(children: [
-              Expanded(
-                child: DropdownButtonFormField<String>(
-                  initialValue: _source,
-                  decoration:
-                      const InputDecoration(labelText: 'Lead source'),
-                  items: const [
-                    DropdownMenuItem(value: 'desk', child: Text('Desk')),
-                    DropdownMenuItem(
-                        value: 'whatsapp', child: Text('WhatsApp')),
-                    DropdownMenuItem(value: 'phone', child: Text('Phone')),
-                    DropdownMenuItem(
-                        value: 'walk-in', child: Text('Walk-in')),
-                  ],
-                  onChanged: (v) => setState(() => _source = v ?? 'desk'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: DropdownButtonFormField<String>(
-                  initialValue: _destination,
-                  decoration: const InputDecoration(
-                      labelText: 'Lead destination'),
-                  items: const [
-                    DropdownMenuItem(
-                        value: 'auto',
-                        child: Text('Register + vendors')),
-                    DropdownMenuItem(
-                        value: 'none',
-                        child: Text('Register only')),
-                  ],
-                  onChanged: (v) =>
-                      setState(() => _destination = v ?? 'auto'),
-                ),
-              ),
-            ]),
-            const SizedBox(height: 8),
-            for (final f in fields)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 2),
-                child: TextField(
-                  controller: _ctl(f.key),
-                  // A date field still accepts typing — an operator who
-                  // knows the format is faster than a picker — but the
-                  // calendar guarantees an ISO value, and the warning
-                  // below catches the rest. Before this, "15 Sept"
-                  // failed DateTime.tryParse, composeTypedFields dropped
-                  // the typed field WITHOUT A WORD, and the request
-                  // vanished from every date view while the raw string
-                  // still rode to the vendor.
-                  decoration: InputDecoration(
-                    labelText: f.label,
-                    hintText: f.hint.isEmpty
-                        ? (f.date ? 'YYYY-MM-DD' : null)
-                        : f.hint,
-                    isDense: true,
-                    errorText: _dateWarning(f),
-                    suffixIcon: !f.date
-                        ? null
-                        : IconButton(
-                            tooltip: 'Pick a date',
-                            icon: const Icon(Icons.event_outlined, size: 18),
-                            onPressed: () => _pickDate(f.key),
-                          ),
-                  ),
-                  onChanged: f.date ? (_) => setState(() {}) : null,
-                ),
-              ),
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text(
-                'Customer details stay INTERNAL: they reach the Central '
-                'Leads register and this desk only. Vendor sheets carry '
-                'the requirement, never the person.',
-                style: TextStyle(fontSize: 11.5),
-              ),
-            ),
-          ]),
+          ),
         ),
       ),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel')),
-        FilledButton(
-          onPressed: _saving ? null : _save,
-          child: Text(_saving ? 'Saving…' : 'Raise request'),
-        ),
-      ],
     );
   }
 }

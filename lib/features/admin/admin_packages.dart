@@ -124,7 +124,7 @@ class _AdminPackagesSectionState
                   ),
                   FilledButton.icon(
                     onPressed: () => _edit(context, null),
-                    icon: const Icon(Icons.add),
+                    icon: const Icon(Icons.add, size: 18),
                     label: const Text('New Package / Service'),
                   ),
                 ],
@@ -237,8 +237,8 @@ class _AdminPackagesSectionState
         contentPadding: const EdgeInsets.symmetric(
             horizontal: AppSpace.md, vertical: 2),
         leading: Container(
-          width: 36,
-          height: 36,
+          width: 40,
+          height: 40,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: (p.enabled ? cc.gold600 : cc.textTertiary)
@@ -512,6 +512,35 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
   bool _saving = false;
   String? _error;
 
+  /// T-M4: set once a save has landed (or a discard was confirmed)
+  /// so the PopScope in build lets that one pop through.
+  bool _allowPop = false;
+
+  /// T-M4 baseline: every controller text + key state as the
+  /// editor opened. A landed save re-baselines it, so saved work
+  /// never reads as unsaved.
+  late String _baseline = _snapshot();
+
+  /// Everything Save would write, as one comparable string: all
+  /// field controllers, the FAQ/custom row controllers, the
+  /// storefront section and the featured switch.
+  String _snapshot() {
+    final parts = <String>[
+      for (final c in [
+        _type, _title, _subtitle, _description, _price, _currency,
+        _nights, _destination, _makkah, _madinah, _image, _gallery,
+        _inclusions, _exclusions, _itinerary, _requiredDocs, _terms,
+      ])
+        c.text,
+      for (final (a, b) in _faqs) '${a.text}\u0001${b.text}',
+      for (final (a, b) in _custom) '${a.text}\u0001${b.text}',
+      '${_category.name}|$_featured',
+    ];
+    return parts.join('\u0001');
+  }
+
+  bool get _isDirty => _snapshot() != _baseline;
+
   late PackageCategory _category =
       e?.category ?? PackageCategory.umrah;
   late final _type = TextEditingController(text: e?.type);
@@ -564,37 +593,75 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(e == null
-          ? 'New Package / Service'
-          : 'Edit "${e!.title}"'),
-      content: SizedBox(
-        width: dialogWidth(context, 700),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Errors used to go to a snackbar, which renders BEHIND
-              // this modal — Save simply looked dead (T-H3). The
-              // reason now sits inside the dialog.
-              if (_error != null) ...[
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: cc.error.withValues(alpha: .08),
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    border: Border.all(
-                        color: cc.error.withValues(alpha: .4)),
-                  ),
-                  child: Text(_error!,
-                      style: AppType.bodySmall(color: cc.error)),
-                ),
-                const SizedBox(height: AppSpace.md),
-              ],
-              AdaptiveRow(spacing: AppSpace.sm, children: [
+    // T-M4: leaving with unsaved edits asks first. Dirty is judged
+    // at pop time against the open-time snapshot, because typing
+    // in these fields does not rebuild the dialog — a build-time
+    // canPop would be stale the moment a key is pressed. A landed
+    // save sets _allowPop, so it never asks about saved work.
+    return PopScope(
+      canPop: _allowPop,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || _saving) return;
+        if (!_isDirty) {
+          setState(() => _allowPop = true);
+          Navigator.of(context).pop();
+          return;
+        }
+        final ok = await confirmDialog(context,
+            title: 'Discard unsaved changes?',
+            message: 'This package has changes that have not been '
+                'saved. Close without saving them?',
+            confirmLabel: 'Discard changes');
+        if (ok && mounted) {
+          setState(() => _allowPop = true);
+          Navigator.of(context).pop();
+        }
+      },
+      child: AlertDialog(
+      title: Row(children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: cc.gold100,
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+          ),
+          child: Icon(Icons.card_travel_outlined,
+              size: 17, color: cc.gold600),
+        ),
+        const SizedBox(width: AppSpace.sm),
+        Expanded(
+          child: Text(
+              e == null
+                  ? 'New Package / Service'
+                  : 'Edit "${e!.title}"',
+              overflow: TextOverflow.ellipsis),
+        ),
+      ]),
+      content: ConstrainedBox(
+        // Bounded width AND height, so the summary strip and the
+        // error banner below the scroll stay pinned with the
+        // actions instead of scrolling away on this long form
+        // (the Add Booking pattern). A fixed 62% is taller than
+        // what an AlertDialog gets on a short window once its
+        // title, actions and inset padding are taken out.
+        constraints: BoxConstraints(
+          maxWidth: dialogWidth(context, 700),
+          maxHeight: MediaQuery.sizeOf(context).height * .62,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _sectionCard(
+                      icon: Icons.info_outline,
+                      title: 'Basics',
+                      children: [
+                        AdaptiveRow(spacing: AppSpace.sm, children: [
                 Expanded(
                   flex: 2,
                   child: _typeField(),
@@ -644,8 +711,13 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
                   maxLines: 3,
                   decoration: const InputDecoration(
                       labelText: 'Description')),
-              const SizedBox(height: AppSpace.md),
-              AdaptiveRow(spacing: AppSpace.sm, children: [
+                      ],
+                    ),
+                    _sectionCard(
+                      icon: Icons.payments_outlined,
+                      title: 'Price & trip',
+                      children: [
+                        AdaptiveRow(spacing: AppSpace.sm, children: [
                 Expanded(
                   // The shared money field (spec §3): commas are
                   // fine and the operator sees "Will be saved as
@@ -693,8 +765,13 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
                           labelText: 'Madinah hotel (Umrah)')),
                 ),
               ]),
-              const SizedBox(height: AppSpace.md),
-              TextField(
+                      ],
+                    ),
+                    _sectionCard(
+                      icon: Icons.photo_library_outlined,
+                      title: 'Media',
+                      children: [
+                        TextField(
                   controller: _image,
                   decoration: const InputDecoration(
                       labelText: 'Image URL')),
@@ -705,8 +782,13 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
                   decoration: const InputDecoration(
                       labelText:
                           'Gallery photo URLs (one per line)')),
-              const SizedBox(height: AppSpace.md),
-              AdaptiveRow(spacing: AppSpace.sm, children: [
+                      ],
+                    ),
+                    _sectionCard(
+                      icon: Icons.list_alt_outlined,
+                      title: 'Inclusions & details',
+                      children: [
+                        AdaptiveRow(spacing: AppSpace.sm, children: [
                 Expanded(
                   child: TextField(
                       controller: _inclusions,
@@ -748,22 +830,38 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
                   maxLines: 2,
                   decoration: const InputDecoration(
                       labelText: 'Terms & conditions')),
-              const SizedBox(height: AppSpace.md),
-              _pairSection('FAQS', 'Question', 'Answer', _faqs),
-              const SizedBox(height: AppSpace.md),
-              _pairSection(
-                  'CUSTOM FIELDS — any structure this service needs',
-                  'Label (e.g. Visa validity)',
-                  'Value (e.g. 90 days)',
-                  _custom),
+                      ],
+                    ),
+                    _pairSection(Icons.quiz_outlined, 'FAQs', null,
+                        'Question', 'Answer', _faqs),
+                    _pairSection(
+                        Icons.tune_outlined,
+                        'Custom fields',
+                        'Any structure this service needs.',
+                        'Label (e.g. Visa validity)',
+                        'Value (e.g. 90 days)',
+                        _custom),
+                  ],
+                ),
+              ),
+            ),
+            _summaryStrip(),
+            // The refusal, pinned above the actions where the
+            // operator is already looking. It used to sit at the
+            // top of the scrolling form — on a 60-field editor a
+            // failed Save read as a dead button (T-H3).
+            if (_error != null) ...[
+              const SizedBox(height: AppSpace.sm),
+              _errorBanner(),
             ],
-          ),
+          ],
         ),
       ),
       actions: [
         TextButton(
-            onPressed:
-                _saving ? null : () => Navigator.pop(context),
+            onPressed: _saving
+                ? null
+                : () => Navigator.maybePop(context),
             child: const Text('Cancel')),
         FilledButton(
           // No try/catch and no busy flag before: a failed save was
@@ -878,11 +976,18 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
               }
               return;
             }
-            if (context.mounted) Navigator.pop(context);
+            if (context.mounted) {
+              // The save landed: clear dirty so the guard does not
+              // ask about changes already on the server.
+              _baseline = _snapshot();
+              _allowPop = true;
+              Navigator.pop(context);
+            }
           },
           child: Text(_saving ? 'Saving…' : 'Save'),
         ),
       ],
+      ),
     );
   }
 
@@ -907,40 +1012,185 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
     );
   }
 
+  /// One form section as a card: icon-chip + title header, then the
+  /// section's fields. Presentation only — every field inside is
+  /// the same widget with the same controller and callbacks as
+  /// before the cards existed (the Add Booking pattern).
+  Widget _sectionCard({
+    required IconData icon,
+    required String title,
+    required List<Widget> children,
+  }) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: AppSpace.smd),
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: cc.gold100,
+                borderRadius: BorderRadius.circular(AppRadius.xs),
+              ),
+              child: Icon(icon, size: 16, color: cc.gold600),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            Text(title,
+                style: AppType.h3(color: cc.textPrimary)
+                    .copyWith(fontSize: 15)),
+          ]),
+          const SizedBox(height: AppSpace.smd),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  /// The refusal banner, pinned above the actions (see build).
+  /// Errors used to go to a snackbar, which renders BEHIND this
+  /// modal — Save simply looked dead (T-H3).
+  Widget _errorBanner() {
+    return Container(
+      width: double.infinity,
+      padding:
+          const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: cc.error.withValues(alpha: .08),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: cc.error.withValues(alpha: .4)),
+      ),
+      child: Text(_error!,
+          style: AppType.bodySmall(color: cc.error)),
+    );
+  }
+
+  /// What Save will publish, pinned above the actions: the price
+  /// parsed with the SAME parser the save uses, so the pinned
+  /// figure is exactly what will be stored. Display only — the
+  /// save path below reads the controllers itself.
+  Widget _summaryStrip() {
+    return ListenableBuilder(
+      listenable: Listenable.merge([_price, _nights]),
+      builder: (context, _) {
+        final price = parseMoneyInput(_price.text);
+        final nights = parseMoneyInput(_nights.text);
+        final priceText = price.isValid && price.value != null
+            ? formatPkr(price.value!)
+            : '—';
+        final nightsText = nights.isValid &&
+                nights.value != null &&
+                nights.value! > 0
+            ? '${nights.value} nights'
+            : 'nights n/a';
+        return Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(top: AppSpace.sm),
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.md, vertical: AppSpace.sm2),
+          decoration: BoxDecoration(
+            color: cc.gold100,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            border: Border.all(
+                color: cc.gold600.withValues(alpha: .35)),
+          ),
+          child: Row(children: [
+            Icon(Icons.sell_outlined, size: 16, color: cc.gold700),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(
+              child: Text('Publishes at',
+                  style: AppType.bodySmall(color: cc.textSecondary)),
+            ),
+            Text(priceText,
+                style: AppType.price().copyWith(fontSize: 16)),
+            const SizedBox(width: AppSpace.sm),
+            Text('· $nightsText',
+                style:
+                    AppType.bodySmall(color: cc.textTertiary)),
+          ]),
+        );
+      },
+    );
+  }
+
   Widget _pairSection(
+      IconData icon,
       String title,
+      String? caption,
       String leftLabel,
       String rightLabel,
       List<(TextEditingController, TextEditingController)> rows) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    // The rows themselves are untouched (label/value pair + close
+    // button — the deferred layout item); the section only gains
+    // the card shell its sibling sections have.
+    return _sectionCard(
+      icon: icon,
+      title: title,
       children: [
-        Text(title, style: AppType.eyebrow(color: cc.gold600)),
-        const SizedBox(height: AppSpace.sm),
+        if (caption != null) ...[
+          Text(caption,
+              style: AppType.bodySmall(color: cc.textTertiary)),
+          const SizedBox(height: AppSpace.sm),
+        ],
         for (final (i, row) in rows.indexed)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpace.sm),
-            child: Row(children: [
-              Expanded(
-                child: TextField(
-                    controller: row.$1,
-                    decoration: InputDecoration(
-                        labelText: leftLabel, isDense: true)),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 2,
-                child: TextField(
-                    controller: row.$2,
-                    decoration: InputDecoration(
-                        labelText: rightLabel, isDense: true)),
-              ),
-              IconButton(
+            // The premium pass left these rows alone because
+            // AdaptiveRow stacks EVERY child on narrow screens —
+            // the close button would land full-width under the
+            // fields at 390px, detached from the row it removes.
+            // This layout wraps only the FIELDS: wide keeps the
+            // side-by-side row, narrow stacks the fields into a
+            // column, and the close button stays inline trailing
+            // at every width. Same fields, same handlers.
+            child: LayoutBuilder(builder: (context, constraints) {
+              final left = TextField(
+                  controller: row.$1,
+                  decoration: InputDecoration(
+                      labelText: leftLabel, isDense: true));
+              final right = TextField(
+                  controller: row.$2,
+                  decoration: InputDecoration(
+                      labelText: rightLabel, isDense: true));
+              final remove = IconButton(
                 tooltip: 'Remove row',
                 icon: const Icon(Icons.close, size: 15),
                 onPressed: () => setState(() => rows.removeAt(i)),
-              ),
-            ]),
+              );
+              if (constraints.maxWidth < 480) {
+                return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment:
+                              CrossAxisAlignment.stretch,
+                          children: [
+                            left,
+                            const SizedBox(height: 4),
+                            right,
+                          ],
+                        ),
+                      ),
+                      remove,
+                    ]);
+              }
+              return Row(children: [
+                Expanded(child: left),
+                const SizedBox(width: 8),
+                Expanded(flex: 2, child: right),
+                remove,
+              ]);
+            }),
           ),
         TextButton.icon(
           onPressed: () => setState(() => rows

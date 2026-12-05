@@ -271,8 +271,8 @@ class _AdminGroupTicketsSectionState
         contentPadding: const EdgeInsets.symmetric(
             horizontal: AppSpace.md, vertical: 4),
         leading: Container(
-          width: 42,
-          height: 42,
+          width: 40,
+          height: 40,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color:
@@ -592,6 +592,9 @@ class _AdminGroupTicketsSectionState
   void _edit(BuildContext context, GroupTicket? existing) {
     showDialog<void>(
       context: context,
+      // T-M4: a stray barrier tap must not discard this long form
+      // (the editor asks on Cancel/Escape when dirty).
+      barrierDismissible: false,
       builder: (_) => _GroupTicketEditor(existing: existing),
     );
   }
@@ -651,6 +654,38 @@ class _GroupTicketEditorState
   bool _saving = false;
   String? _error;
 
+  /// T-M4: set once a save has landed (or a discard was confirmed)
+  /// so the PopScope in build lets that one pop through.
+  bool _allowPop = false;
+
+  /// T-M4 baseline: every controller text + key state as the
+  /// editor opened. A landed save re-baselines it, so saved work
+  /// never reads as unsaved.
+  late String _baseline = _snapshot();
+
+  /// Everything Save would write, as one comparable string: the
+  /// field controllers, every segment's controllers, and the
+  /// trip/status/cabin selections.
+  String _snapshot() {
+    final parts = <String>[
+      for (final c in [
+        _baggage, _seatsTotal, _seatsAvailable, _cost, _sell,
+        _currency, _notes, _terms,
+      ])
+        c.text,
+      for (final s in _segments)
+        [
+          s.airline.text, s.flightNo.text, s.fromCity.text,
+          s.toCity.text, s.departDate.text, s.departTime.text,
+          s.arriveTime.text,
+        ].join('\u0001'),
+      '${_tripType.name}|$_status|$_cabin',
+    ];
+    return parts.join('\u0001');
+  }
+
+  bool get _isDirty => _snapshot() != _baseline;
+
   late TripType _tripType =
       widget.existing?.tripType ?? TripType.returnTrip;
   late String _status = widget.existing?.status ?? 'available';
@@ -693,42 +728,194 @@ class _GroupTicketEditorState
     super.dispose();
   }
 
+  /// One form section as a card: icon-chip + title header, then the
+  /// section's fields. Presentation only — every field inside is
+  /// the same widget with the same controller and callbacks as
+  /// before the cards existed (the Add Booking pattern).
+  Widget _sectionCard({
+    required IconData icon,
+    required String title,
+    required List<Widget> children,
+  }) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: AppSpace.smd),
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: cc.gold100,
+                borderRadius: BorderRadius.circular(AppRadius.xs),
+              ),
+              child: Icon(icon, size: 16, color: cc.gold600),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            Text(title,
+                style: AppType.h3(color: cc.textPrimary)
+                    .copyWith(fontSize: 15)),
+          ]),
+          const SizedBox(height: AppSpace.smd),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  /// The refusal banner, pinned above the actions (see build).
+  /// Refusals used to go to a snackbar behind this modal — Save
+  /// looked dead (T-H3).
+  Widget _errorBanner() {
+    return Container(
+      width: double.infinity,
+      padding:
+          const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: cc.error.withValues(alpha: .08),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: cc.error.withValues(alpha: .4)),
+      ),
+      child: Text(_error!,
+          style: AppType.bodySmall(color: cc.error)),
+    );
+  }
+
+  /// What Save will publish, pinned above the actions: seats and
+  /// selling price parsed with the SAME parser the save uses, so
+  /// the pinned figures are exactly what will be stored. Display
+  /// only — the save path reads the controllers itself.
+  Widget _summaryStrip() {
+    return ListenableBuilder(
+      listenable: Listenable.merge(
+          [_seatsAvailable, _seatsTotal, _sell, _currency]),
+      builder: (context, _) {
+        final avail = parseMoneyInput(_seatsAvailable.text);
+        final total = parseMoneyInput(_seatsTotal.text);
+        final sell = parseMoneyInput(_sell.text);
+        final seatsText = avail.isValid &&
+                avail.value != null &&
+                total.isValid &&
+                total.value != null
+            ? '${avail.value}/${total.value} seats'
+            : 'seats —';
+        final cur = _currency.text.trim().isEmpty
+            ? 'PKR'
+            : _currency.text.trim();
+        final priceText = sell.isValid && sell.value != null
+            ? '$cur ${_money.format(sell.value!)}'
+            : '—';
+        return Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(top: AppSpace.sm),
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.md, vertical: AppSpace.sm2),
+          decoration: BoxDecoration(
+            color: cc.gold100,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            border: Border.all(
+                color: cc.gold600.withValues(alpha: .35)),
+          ),
+          child: Row(children: [
+            Icon(Icons.event_seat_outlined,
+                size: 16, color: cc.gold700),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(
+              child: Text(seatsText,
+                  style: AppType.bodySmall(color: cc.textSecondary)
+                      .copyWith(fontFeatures: const [
+                    FontFeature.tabularFigures()
+                  ])),
+            ),
+            Text(priceText,
+                style: AppType.price().copyWith(fontSize: 16)),
+          ]),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(staffSelfProvider).value;
     final seesCost = me != null &&
         (me.department == Department.superAdmin ||
             me.department == Department.accounts);
-    return AlertDialog(
-      title: Text(widget.existing == null
-          ? 'New Group Ticket'
-          : 'Edit Group Ticket'),
-      content: SizedBox(
-        width: dialogWidth(context, 680),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Refusals used to go to a snackbar behind this modal —
-              // Save looked dead (T-H3). They render here now.
-              if (_error != null) ...[
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: cc.error.withValues(alpha: .08),
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    border: Border.all(
-                        color: cc.error.withValues(alpha: .4)),
-                  ),
-                  child: Text(_error!,
-                      style: AppType.bodySmall(color: cc.error)),
-                ),
-                const SizedBox(height: AppSpace.md),
-              ],
-              AdaptiveRow(spacing: AppSpace.sm, children: [
+    // T-M4: leaving with unsaved edits asks first. Dirty is judged
+    // at pop time against the open-time snapshot, because typing
+    // in these fields does not rebuild the dialog — a build-time
+    // canPop would be stale the moment a key is pressed. A landed
+    // save sets _allowPop, so it never asks about saved work.
+    return PopScope(
+      canPop: _allowPop,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || _saving) return;
+        if (!_isDirty) {
+          setState(() => _allowPop = true);
+          Navigator.of(context).pop();
+          return;
+        }
+        final ok = await confirmDialog(context,
+            title: 'Discard unsaved changes?',
+            message: 'This group ticket has changes that have not '
+                'been saved. Close without saving them?',
+            confirmLabel: 'Discard changes');
+        if (ok && mounted) {
+          setState(() => _allowPop = true);
+          Navigator.of(context).pop();
+        }
+      },
+      child: AlertDialog(
+      title: Row(children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: cc.gold100,
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+          ),
+          child: Icon(Icons.airplane_ticket_outlined,
+              size: 17, color: cc.gold600),
+        ),
+        const SizedBox(width: AppSpace.sm),
+        Expanded(
+          child: Text(
+              widget.existing == null
+                  ? 'New Group Ticket'
+                  : 'Edit Group Ticket',
+              overflow: TextOverflow.ellipsis),
+        ),
+      ]),
+      content: ConstrainedBox(
+        // Bounded width AND height, so the summary strip and the
+        // error banner below the scroll stay pinned with the
+        // actions (the Add Booking pattern).
+        constraints: BoxConstraints(
+          maxWidth: dialogWidth(context, 680),
+          maxHeight: MediaQuery.sizeOf(context).height * .62,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _sectionCard(
+                      icon: Icons.flight_outlined,
+                      title: 'Trip',
+                      children: [
+                        AdaptiveRow(spacing: AppSpace.sm, children: [
                 Expanded(
                   child: DropdownButtonFormField<TripType>(
                     initialValue: _tripType,
@@ -787,11 +974,13 @@ class _GroupTicketEditorState
                         setState(() => _status = v ?? 'available'),
                   ),
                 ),
-              ]),
-              const SizedBox(height: AppSpace.md),
-              Text('FLIGHT SEGMENTS',
-                  style: AppType.eyebrow(color: cc.gold600)),
-              const SizedBox(height: AppSpace.sm),
+                      ]),
+                      ],
+                    ),
+                    _sectionCard(
+                      icon: Icons.route_outlined,
+                      title: 'Flight segments',
+                      children: [
               for (final (i, s) in _segments.indexed) ...[
                 Container(
                   padding: const EdgeInsets.all(AppSpace.sm),
@@ -886,8 +1075,13 @@ class _GroupTicketEditorState
                     label: const Text('Add segment'),
                   ),
                 ),
-              const SizedBox(height: AppSpace.sm),
-              AdaptiveRow(spacing: AppSpace.sm, children: [
+                      ],
+                    ),
+                    _sectionCard(
+                      icon: Icons.event_seat_outlined,
+                      title: 'Seats & baggage',
+                      children: [
+                        AdaptiveRow(spacing: AppSpace.sm, children: [
                 Expanded(
                   child: TextField(
                       controller: _baggage,
@@ -909,8 +1103,13 @@ class _GroupTicketEditorState
                           labelText: 'Seats available')),
                 ),
               ]),
-              const SizedBox(height: AppSpace.md),
-              AdaptiveRow(spacing: AppSpace.sm, children: [
+                      ],
+                    ),
+                    _sectionCard(
+                      icon: Icons.payments_outlined,
+                      title: 'Price',
+                      children: [
+                        AdaptiveRow(spacing: AppSpace.sm, children: [
                 if (seesCost)
                   Expanded(
                     // The shared money field: "45,000" previews and
@@ -936,8 +1135,13 @@ class _GroupTicketEditorState
                           labelText: 'Currency')),
                 ),
               ]),
-              const SizedBox(height: AppSpace.md),
-              TextField(
+                      ],
+                    ),
+                    _sectionCard(
+                      icon: Icons.notes_outlined,
+                      title: 'Notes & terms',
+                      children: [
+                        TextField(
                   controller: _notes,
                   maxLines: 2,
                   decoration:
@@ -948,14 +1152,29 @@ class _GroupTicketEditorState
                   maxLines: 2,
                   decoration: const InputDecoration(
                       labelText: 'Terms & conditions (shown on PDF)')),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            _summaryStrip(),
+            // The refusal, pinned above the actions where the
+            // operator is already looking. It used to sit at the
+            // top of the scrolling form — a failed Save read as a
+            // dead button (T-H3).
+            if (_error != null) ...[
+              const SizedBox(height: AppSpace.sm),
+              _errorBanner(),
             ],
-          ),
+          ],
         ),
       ),
       actions: [
         TextButton(
-            onPressed:
-                _saving ? null : () => Navigator.pop(context),
+            onPressed: _saving
+                ? null
+                : () => Navigator.maybePop(context),
             child: const Text('Cancel')),
         FilledButton(
           // No busy-disable before: double-tap on "New" duplicated
@@ -1037,11 +1256,18 @@ class _GroupTicketEditorState
                     'Group ticket ${ticket.routeLabel} saved'),
                 success: 'Group ticket saved.');
             if (mounted) setState(() => _saving = false);
-            if (saved && context.mounted) Navigator.pop(context);
+            if (saved && context.mounted) {
+              // The save landed: clear dirty so the guard does not
+              // ask about changes already on the server.
+              _baseline = _snapshot();
+              _allowPop = true;
+              Navigator.pop(context);
+            }
           },
           child: Text(_saving ? 'Saving…' : 'Save group ticket'),
         ),
       ],
+      ),
     );
   }
 }

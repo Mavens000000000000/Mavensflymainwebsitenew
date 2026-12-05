@@ -103,6 +103,8 @@ class _AdminCrmInsightsState extends ConsumerState<AdminCrmInsights> {
                 leading: Icon(Icons.bolt_outlined,
                     size: 16, color: cc.gold600),
                 title: Text(a.summary,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: AppType.bodySmall()
                         .copyWith(color: cc.textPrimary)),
                 subtitle: Text(
@@ -219,7 +221,7 @@ class _AdminCrmInsightsState extends ConsumerState<AdminCrmInsights> {
               style: AppType.eyebrow(color: cc.textTertiary)
                   .copyWith(fontSize: 10.5, letterSpacing: 1.1)),
           Text(value,
-              style: AppType.h2(color: color).copyWith(
+              style: AppType.price(color: color).copyWith(
                   fontSize: large ? 30 : 20,
                   height: 1.1,
                   fontFeatures: const [FontFeature.tabularFigures()])),
@@ -304,17 +306,18 @@ class _AdminCrmInsightsState extends ConsumerState<AdminCrmInsights> {
           Expanded(
               child: Text(title.toUpperCase(),
                   style: AppType.eyebrow(color: cc.gold600))),
-          IconButton(
-            tooltip: 'Export Excel',
+          OutlinedButton.icon(
             icon: const Icon(Icons.grid_on, size: 16),
+            label: const Text('Excel'),
             onPressed: () => exportSheet(
                 'mavensfly-${title.toLowerCase().replaceAll(' ', '-')}.csv',
                 headers,
                 rows()),
           ),
-          IconButton(
-            tooltip: 'Export PDF',
+          const SizedBox(width: AppSpace.sm),
+          OutlinedButton.icon(
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+            label: const Text('PDF'),
             onPressed: () =>
                 runPdfGuarded(() => exportPdf(title, headers, rows())),
           ),

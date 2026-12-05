@@ -1,4 +1,4 @@
-/// Quotation builder — mirrors the Sheets system's QUOTATION tab form.
+/// Quotation builder — the quotation form for one quotation.
 ///
 /// Field inventory (exact, from the study):
 /// Header: Client Type (B2C/B2B), Quotation No, Date, Status, Document
@@ -25,15 +25,13 @@
 /// Print / Export PDF / Add service from catalog / Print voucher /
 /// Bookings & search.
 ///
-/// This screen is presentation + client-side assembly. Saves, numbering,
-/// PDFs, and sync stay with the deployed Apps Script web app (the system
-/// of record). No email-sending step exists in the real system — none is
-/// added here.
+/// This screen is presentation + client-side assembly. Saves and
+/// numbering stay with the system of record (the adapter); PDFs render
+/// locally from the same draft.
 library;
 
 import 'dart:async';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey, rootBundle;
@@ -74,10 +72,10 @@ typedef _RecentQuotation = ({
 
 /// Builder for one quotation. `type` selects the visible blocks (H/V/T/O);
 /// `header` carries the customer's trip data; `viewer` is for scope notes.
-/// `adapter` is the data seam (Phase 1): masters, save, and Drive PDF go
-/// through it. It defaults to [LiveQuotationAdapter] (gateway transport +
-/// Firestore mirror list + mock masters, labelled as samples until the
-/// live `masters` script action lands). [UnconnectedQuotationAdapter]
+/// `adapter` is the data seam (Phase 1): masters and save go through
+/// it. It defaults to [LiveQuotationAdapter] (gateway transport +
+/// Firestore list + mock masters, labelled as samples until the live
+/// masters read lands). [UnconnectedQuotationAdapter]
 /// stays for tests / offline use: every call fails honestly — the wizard
 /// never pretends a save happened.
 class AdminQuotationBuilder extends StatefulWidget {
@@ -270,7 +268,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   // the adapter is in, and how long the current busy operation has
   // been running, so "Saving…" is never an anonymous spinner.
   QuotationSaveStage? _saveStage;
-  QuotationSaveStage? _driveStage;
   Timer? _busyTimer;
   int _busyElapsed = 0;
 
@@ -278,7 +275,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   static String _stageLabel(QuotationSaveStage stage) => switch (stage) {
         QuotationSaveStage.saving => 'Saving quotation…',
         QuotationSaveStage.rendering => 'Rendering PDF…',
-        QuotationSaveStage.storing => 'Storing in Drive…',
+        QuotationSaveStage.storing => 'Preparing PDF…',
       };
 
   /// Stage + elapsed for a busy button/line, e.g.
@@ -313,11 +310,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   bool _statusBusy = false;
   String? _statusError;
   QuotationStatusResult? _statusResult;
-
-  // "Save PDF to Drive" state (Phase 1): the real PDF via the adapter.
-  bool _driveBusy = false;
-  String? _driveError;
-  QuotationPdfResult? _driveResult;
 
   // Reopen hydration (Step E follow-up, 2026-11-28): when the
   // builder opens an EXISTING quotation, the saved record loads
@@ -360,6 +352,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   final List<int> _visaKeys = [];
   final List<int> _transportKeys = [];
   final List<int> _serviceKeys = [];
+
+  // Line-card disclosure (owner 2026-12-05: "soooooo much
+  // confusing" — every field at once). Which cards are collapsed
+  // to their header, and which have "More details" open. Display
+  // only: values live in the line models either way, so a hidden
+  // field still saves and still prices exactly as before.
+  final Set<String> _collapsedLines = {};
+  final Set<String> _expandedLines = {};
 
   // Step 7 "add payment" form state.
   DateTime? _payDate;
@@ -843,6 +843,31 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     _serviceKeys
       ..clear()
       ..addAll([for (var i = 0; i < _services.length; i++) _nextLineKey++]);
+    // Display only: lines that arrive already priced open collapsed
+    // to their header (name + total); unfinished lines stay open so
+    // staff see what still needs work. Values are untouched.
+    _collapsedLines.clear();
+    _expandedLines.clear();
+    for (var i = 0; i < _hotels.length; i++) {
+      if (hotelLineIsPriced(_hotels[i])) {
+        _collapsedLines.add('hotel-${_hotelKeys[i]}');
+      }
+    }
+    for (var i = 0; i < _visas.length; i++) {
+      if (visaLineIsPriced(_visas[i])) {
+        _collapsedLines.add('visa-${_visaKeys[i]}');
+      }
+    }
+    for (var i = 0; i < _transport.length; i++) {
+      if (transportLineIsPriced(_transport[i])) {
+        _collapsedLines.add('trn-${_transportKeys[i]}');
+      }
+    }
+    for (var i = 0; i < _services.length; i++) {
+      if (serviceLineIsPriced(_services[i])) {
+        _collapsedLines.add('svc-${_serviceKeys[i]}');
+      }
+    }
   }
 
   /// The reopen banner: loading / failed / summary-only states, in
@@ -856,11 +881,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     }
     final String? message = _existingError ??
         (_existingSummaryOnly
-            ? 'This quotation was saved in the Sheets system — its '
-                'lines and prices are stored there and cannot be '
-                'loaded here yet, so the fields below start blank. '
-                'Do not save from this screen unless you mean to '
-                'replace the saved quotation.'
+            ? 'This is an older record whose lines were not migrated '
+                'into this system — only its summary is here, so the '
+                'fields below start blank. Do not save from this '
+                'screen unless you mean to replace the saved quotation.'
             : null);
     if (message == null) return const SizedBox.shrink();
     return Container(
@@ -1111,79 +1135,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             'Could not change the status. Nothing changed. '
             'Reason: ${_plainReason(e)}';
       });
-    }
-  }
-
-  /// "Save PDF to Drive": the real PDF, in the selected theme, rendered
-  /// locally from the draft and stored through the adapter (D-09:
-  /// `quotationPdfStore`). Needs a saved quotation number first.
-  Future<void> _savePdfToDrive() async {
-    final no = _header.quotationNo;
-    if (no.isEmpty) {
-      setState(() {
-        _driveError = 'Save the quotation first — Drive needs its MFLY number.';
-      });
-      return;
-    }
-    if (_numericBlocked) {
-      setState(() {
-        _driveError =
-            'Fix the highlighted number fields first — the PDF '
-            'would use the old values.';
-      });
-      return;
-    }
-    // S1-01: never store a PDF rendered from a half-loaded reopen.
-    if (_loadingExisting ||
-        _existingError != null ||
-        _existingSummaryOnly) {
-      setState(() {
-        _driveError =
-            'Wait for the saved quotation to finish loading — a PDF '
-            'stored now would not be the saved quotation.';
-      });
-      return;
-    }
-    if (_driveBusy) return;
-    setState(() {
-      _driveBusy = true;
-      _driveStage = QuotationSaveStage.rendering;
-      _driveError = null;
-    });
-    _startBusyTimer();
-    try {
-      final result = await widget.adapter.savePdfToDrive(
-        quotationNo: no,
-        theme: _theme,
-        draft: _draft(),
-        onStage: (stage) {
-          if (mounted) setState(() => _driveStage = stage);
-        },
-      );
-      if (!mounted) return;
-      setState(() {
-        _driveBusy = false;
-        _driveStage = null;
-        _driveResult = result;
-      });
-    } on QuotationAdapterException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _driveBusy = false;
-        _driveStage = null;
-        _driveError = e.message;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _driveBusy = false;
-        _driveStage = null;
-        _driveError =
-            'Could not save the PDF to Drive. Download PDF still '
-            'works. Reason: ${_plainReason(e)}';
-      });
-    } finally {
-      _stopBusyTimer();
     }
   }
 
@@ -1569,8 +1520,26 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         }
       }
     }
+    // A hidden field must be visible before it can be scrolled to:
+    // open its card and its "More details" first (display only).
+    String? lineKey;
+    if (fieldKey != null) {
+      final parts = fieldKey.split('-');
+      if (parts.length >= 2) lineKey = '${parts[0]}-${parts[1]}';
+    }
     if (target != null && target != _step) {
-      setState(() => _step = target!);
+      setState(() {
+        _step = target!;
+        if (lineKey != null) {
+          _collapsedLines.remove(lineKey);
+          _expandedLines.add(lineKey);
+        }
+      });
+    } else if (lineKey != null) {
+      setState(() {
+        _collapsedLines.remove(lineKey);
+        _expandedLines.add(lineKey);
+      });
     }
     // After the (possible) step swap, bring the field into view:
     // the exact keyed field when we know it, else the top of the
@@ -1734,7 +1703,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         ),
         const SizedBox(height: 2),
         Text(
-          'NET (SAR) ${p.netTotalSar.toStringAsFixed(0)} · ROE $_roe',
+          'NET (SAR) ${_grouped(p.netTotalSar)} · ROE $_roe',
           style: AppType.bodySmall(color: cc.textTertiary),
         ),
         if (_autosaveEnabled) ...[
@@ -2237,9 +2206,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             onExportPdf: _exportPdf,
             onPreviewVoucher: _previewVoucher,
             onPrintVoucher: _printVoucher,
-            onSavePdfToDrive: _savePdfToDrive,
-            driveBusy: _driveBusy,
-            driveLabel: _busyLabel(_driveStage),
           ),
         ],
           ),
@@ -2252,9 +2218,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// The MavensFLY menu actions — only actions that DO something are
   /// listed. Each one calls a real handler: Save goes to the adapter;
   /// Preview opens the locally rendered document in a new tab, Print
-  /// sends it to the print dialog, Download saves the file (D-09:
-  /// the downloaded quotation PDF is the same document that goes to
-  /// Drive — no longer a preview of a server render).
+  /// sends it to the print dialog, Download saves the file (the
+  /// downloaded quotation PDF is rendered locally from this draft).
   /// The other menu items (New / Open / Duplicate / Update Status /
   /// Prepare for Print / Add service / Bookings & search) were snackbars
   /// promising a connection that does not exist; they are removed, not
@@ -2367,7 +2332,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         _kv(
           'Quotation No',
           _header.quotationNo.isEmpty
-              ? 'Issued on save by the web app'
+              ? 'Issued on save by the system'
               : _header.quotationNo,
         ),
         _kv('Status', _status.label),
@@ -2378,22 +2343,23 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               setState(() => _header = _header.copyWith(documentTitle: v)),
           helper: 'Shown on the PDF. Leave blank for the default title.',
         ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            for (final c in QuotationClientType.values)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: _choiceChip(
-                  label: c.label,
-                  selected: _clientType == c,
-                  onSelected: (_) => setState(() => _clientType = c),
-                ),
-              ),
+        _fieldLabel('Client type'),
+        SegmentedFilter(
+          options: [
+            for (final c in QuotationClientType.values) SegmentedOption(c.label),
           ],
+          selectedIndex: QuotationClientType.values.indexOf(_clientType),
+          onChanged: (i) =>
+              setState(() => _clientType = QuotationClientType.values[i]),
+        ),
+        _helperText(
+          _clientType == QuotationClientType.b2b
+              ? 'Agent booking — B2B rates apply. Agent details are needed below.'
+              : 'Direct customer — B2C rates apply.',
         ),
         const SizedBox(height: 16),
         _blockTitle('Customer & trip'),
+        _miniHeader('Customer'),
         _textField(
           label: 'Customer name',
           controller: _customerCtrl,
@@ -2408,6 +2374,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             keyboardType: TextInputType.phone,
             onChanged: (v) =>
                 setState(() => _header = _header.copyWith(contact: v)),
+            helper: "Customer's phone number.",
           ),
           _textField(
             label: 'WhatsApp',
@@ -2415,6 +2382,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             keyboardType: TextInputType.phone,
             onChanged: (v) =>
                 setState(() => _header = _header.copyWith(whatsapp: v)),
+            helper: 'For sending the quotation and updates.',
           ),
         ]),
         _fieldRow([
@@ -2424,12 +2392,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             keyboardType: TextInputType.emailAddress,
             onChanged: (v) =>
                 setState(() => _header = _header.copyWith(email: v)),
+            helper: 'For sending the quotation PDF.',
           ),
           _textField(
             label: 'Nationality',
             controller: _nationalityCtrl,
             onChanged: (v) =>
                 setState(() => _header = _header.copyWith(nationality: v)),
+            helper: 'e.g. Pakistani.',
           ),
         ]),
         _textField(
@@ -2438,7 +2408,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           onChanged: (v) => setState(() => _header = _header.copyWith(city: v)),
           helper: 'The customer\u2019s home city.',
         ),
-        const SizedBox(height: 12),
+        _miniHeader('Travellers'),
         _stepper(
           label: 'Adults',
           value: _header.adults,
@@ -2458,7 +2428,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               setState(() => _header = _header.copyWith(infants: v)),
         ),
         _kv('Total travellers', '${_header.totalPax}'),
-        const SizedBox(height: 8),
+        _miniHeader('Trip dates'),
         _fieldRow([
           _dateButton(
             label: 'Take-off date',
@@ -2476,6 +2446,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         _kv('Trip days', '${_header.tripDays ?? '—'}'),
         _kv('Prepared by', _header.preparedBy),
         _kv('Valid until', '3 days from the save date'),
+        _miniHeader('Notes'),
         _textField(
           label: 'Remarks',
           controller: _remarksCtrl,
@@ -2484,19 +2455,21 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           helper: 'Anything the desk should remember. Optional.',
         ),
         if (_clientType == QuotationClientType.b2b) ...[
-          const SizedBox(height: 8),
+          _miniHeader('B2B agent'),
           _fieldRow([
             _textField(
               label: 'Agent / Agency',
               controller: _agentCtrl,
               onChanged: (v) =>
                   setState(() => _header = _header.copyWith(agentOrAgency: v)),
+              helper: 'Agency name for this B2B quotation.',
             ),
             _textField(
               label: 'Agent code',
               controller: _agentCodeCtrl,
               onChanged: (v) =>
                   setState(() => _header = _header.copyWith(agentCode: v)),
+              helper: 'Required for B2B quotations.',
             ),
           ]),
         ],
@@ -2518,7 +2491,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         ),
         _mastersNote(),
         if (_hotels.isEmpty)
-          _emptyBlock('No hotel lines yet — add the first below.'),
+          _emptyBlock(
+            'No hotel lines yet — pick a hotel above or add the first below.',
+            icon: Icons.hotel_outlined,
+          ),
         for (var i = 0; i < _hotels.length; i++) _hotelRow(_hotels[i], i),
         _addLineButton('Add hotel line', () {
           setState(() {
@@ -2532,7 +2508,49 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   Widget _hotelRow(HotelLine h, int i) {
     final k = _hotelKeys[i];
+    final lineKey = 'hotel-$k';
     void update(HotelLine next) => setState(() => _hotels[i] = next);
+    final total = hotelLineTotalSar(h);
+    final priced = hotelLineIsPriced(h);
+    final started = h.hotel.trim().isNotEmpty || h.rateSar > 0;
+    final collapsed = _collapsedLines.contains(lineKey);
+    // A hidden field with unparseable text must never stay hidden:
+    // the error has to be visible to be fixed. Extra beds price
+    // the line too, so they open "More details" as well.
+    final hasHiddenInvalid = _invalidNumFields.contains('hotel-$k-beds') ||
+        _invalidNumFields.contains('hotel-$k-bedrate');
+    final moreOpen =
+        _expandedLines.contains(lineKey) || hasHiddenInvalid || h.extraBeds > 0;
+    final perRoom = h.basis == RateBasis.perRoom;
+    final nights = h.nights;
+    final digest = total > 0 && nights != null
+        ? 'SAR ${_grouped(h.rateSar)} × '
+            '${perRoom ? '${h.rooms} ${_plural(h.rooms, 'room', 'rooms')}' : '${h.pax} ${_plural(h.pax, 'traveller', 'travellers')}'}'
+            ' × $nights ${_plural(nights, 'night', 'nights')}'
+            '${h.extraBeds > 0 ? ' + ${h.extraBeds} ${_plural(h.extraBeds, 'extra bed', 'extra beds')}' : ''}'
+        : '';
+    final moreDigest = [
+      if (h.city.isNotEmpty) h.city,
+      if (h.roomType.isNotEmpty) h.roomType,
+      if (h.stars.isNotEmpty) h.stars,
+      if (h.metersFromHaram.isNotEmpty) h.metersFromHaram,
+      if (h.extraBeds > 0)
+        '${h.extraBeds} ${_plural(h.extraBeds, 'extra bed', 'extra beds')}',
+    ].join(' · ');
+    Widget roomsField() => _keyedIntField(
+          fieldKey: 'hotel-$k-rooms',
+          label: 'Rooms',
+          initialValue: h.rooms,
+          onChanged: (v) => update(h.copyWith(rooms: v)),
+          helper: 'Rooms booked.',
+        );
+    Widget paxField() => _keyedIntField(
+          fieldKey: 'hotel-$k-pax',
+          label: 'Travellers in room',
+          initialValue: h.pax,
+          onChanged: (v) => update(h.copyWith(pax: v)),
+          helper: 'Prices the line when basis is not Per Room.',
+        );
     return Card(
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 8),
@@ -2545,151 +2563,186 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Hotel line ${i + 1}',
-                    style: AppType.body(
-                      color: cc.textPrimary,
-                    ).copyWith(fontWeight: FontWeight.w600),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline, size: 18),
-                  tooltip: 'Remove line',
-                  constraints: const BoxConstraints(
-                    minWidth: 44,
-                    minHeight: 44,
-                  ),
-                  onPressed: () => setState(() {
-                    _dropInvalidFor('hotel-${_hotelKeys[i]}-');
-                    _hotels.removeAt(i);
-                    _hotelKeys.removeAt(i);
-                  }),
-                ),
-              ],
+            _lineHeader(
+              title:
+                  '${i + 1}. ${h.hotel.trim().isEmpty ? 'New hotel line' : h.hotel.trim()}',
+              totalText: 'SAR ${_grouped(total)}',
+              priced: priced,
+              started: started,
+              collapsed: collapsed,
+              onToggle: () => _toggleLineCollapsed(lineKey),
+              onDelete: () => _deleteLineWithUndo(
+                lines: _hotels,
+                keys: _hotelKeys,
+                index: i,
+                keyPrefix: 'hotel-${_hotelKeys[i]}-',
+                label: 'Hotel line',
+              ),
             ),
-            _masterPicker(
-              label: 'Hotel — pick from masters',
-              kind: MasterKind.hotel,
-              onPick: (m) {
-                // The master sets both rates — any "unparseable"
-                // flag on them is stale now (H-1).
-                _invalidNumFields.remove('hotel-$k-rate');
-                _invalidNumFields.remove('hotel-$k-bedrate');
-                update(
-                  h.copyWith(
-                    hotel: m.name,
-                    city: m.city,
-                    stars: m.stars,
-                    roomType: m.roomType.isNotEmpty ? m.roomType : h.roomType,
-                    rateSar: _masterRate(m),
-                    extraBedRatePerNightSar: m.extraBedRateSar,
-                  ),
-                );
-              },
+            AnimatedSize(
+              duration: AppMotion.uiBase,
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: collapsed
+                  ? const SizedBox.shrink()
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _miniHeader('Hotel'),
+                        _masterPicker(
+                          label: 'Hotel — pick from masters',
+                          kind: MasterKind.hotel,
+                          onPick: (m) {
+                            // The master sets both rates — any "unparseable"
+                            // flag on them is stale now (H-1).
+                            _invalidNumFields.remove('hotel-$k-rate');
+                            _invalidNumFields.remove('hotel-$k-bedrate');
+                            update(
+                              h.copyWith(
+                                hotel: m.name,
+                                city: m.city,
+                                stars: m.stars,
+                                roomType: m.roomType.isNotEmpty
+                                    ? m.roomType
+                                    : h.roomType,
+                                rateSar: _masterRate(m),
+                                extraBedRatePerNightSar: m.extraBedRateSar,
+                              ),
+                            );
+                          },
+                        ),
+                        _keyedTextField(
+                          fieldKey: 'hotel-$k-name',
+                          label: 'Hotel name (manual)',
+                          initialValue: h.hotel,
+                          onChanged: (v) => update(h.copyWith(hotel: v)),
+                          helper:
+                              "Only if it isn't in masters — a pick fills this in.",
+                        ),
+                        _miniHeader('Stay'),
+                        _fieldRow([
+                          _dateButton(
+                            label: 'Check-in date',
+                            value: h.checkIn,
+                            onPick: (d) => update(h.copyWith(checkIn: d)),
+                          ),
+                          _dateButton(
+                            label: 'Check-out date',
+                            value: h.checkOut,
+                            onPick: (d) => update(h.copyWith(checkOut: d)),
+                          ),
+                        ]),
+                        _kv('Nights (auto)', '${h.nights ?? '—'}'),
+                        _moreToggle(
+                          expanded: moreOpen,
+                          digest: moreDigest,
+                          onToggle: () => _toggleLineExpanded(lineKey),
+                        ),
+                        AnimatedSize(
+                          duration: AppMotion.uiBase,
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: moreOpen
+                              ? Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    _fieldRow([
+                                      _keyedTextField(
+                                        fieldKey: 'hotel-$k-city',
+                                        label: 'City',
+                                        initialValue: h.city,
+                                        onChanged: (v) =>
+                                            update(h.copyWith(city: v)),
+                                        helper:
+                                            'Makkah, Madinah, or another city.',
+                                      ),
+                                      _keyedTextField(
+                                        fieldKey: 'hotel-$k-room',
+                                        label: 'Room type',
+                                        initialValue: h.roomType,
+                                        onChanged: (v) =>
+                                            update(h.copyWith(roomType: v)),
+                                        helper: 'e.g. Double, Triple, Quad.',
+                                      ),
+                                    ]),
+                                    _fieldRow([
+                                      _keyedTextField(
+                                        fieldKey: 'hotel-$k-stars',
+                                        label: 'Stars',
+                                        initialValue: h.stars,
+                                        onChanged: (v) =>
+                                            update(h.copyWith(stars: v)),
+                                        helper: 'e.g. 5 star.',
+                                      ),
+                                      _keyedTextField(
+                                        fieldKey: 'hotel-$k-meters',
+                                        label: 'Meters from Haram',
+                                        initialValue: h.metersFromHaram,
+                                        onChanged: (v) => update(
+                                            h.copyWith(metersFromHaram: v)),
+                                        helper:
+                                            'Distance from Haram, e.g. 300 m.',
+                                      ),
+                                    ]),
+                                    _fieldRow([
+                                      if (perRoom) paxField() else roomsField(),
+                                      _keyedIntField(
+                                        fieldKey: 'hotel-$k-beds',
+                                        label: 'Extra beds',
+                                        initialValue: h.extraBeds,
+                                        onChanged: (v) =>
+                                            update(h.copyWith(extraBeds: v)),
+                                        helper: 'Extra beds in the room.',
+                                      ),
+                                    ]),
+                                    _keyedNumField(
+                                      fieldKey: 'hotel-$k-bedrate',
+                                      label: 'Extra-bed rate / night (SAR)',
+                                      initialValue: h.extraBedRatePerNightSar,
+                                      onChanged: (v) => update(h.copyWith(
+                                          extraBedRatePerNightSar: v)),
+                                      helper:
+                                          'SAR per extra bed, per night.',
+                                    ),
+                                  ],
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        _miniHeader('Price'),
+                        _fieldRow([
+                          _dropdownField<RateBasis>(
+                            label: 'Rate basis',
+                            value: h.basis,
+                            items: RateBasis.values,
+                            display: (b) => b.label,
+                            onChanged: (b) {
+                              if (b != null) update(h.copyWith(basis: b));
+                            },
+                            helper:
+                                'Per Room prices by rooms; other bases price by travellers.',
+                          ),
+                          if (perRoom) roomsField() else paxField(),
+                        ]),
+                        _keyedNumField(
+                          fieldKey: 'hotel-$k-rate',
+                          label: 'Rate (SAR)',
+                          initialValue: h.rateSar,
+                          onChanged: (v) => update(h.copyWith(rateSar: v)),
+                          helper: 'SAR per night.',
+                        ),
+                        _lineTotalStrip(
+                          amountText: 'SAR ${_grouped(total)}',
+                          digest: digest,
+                        ),
+                      ],
+                    ),
             ),
-            _fieldRow([
-              _keyedTextField(
-                fieldKey: 'hotel-$k-name',
-                label: 'Hotel name',
-                initialValue: h.hotel,
-                onChanged: (v) => update(h.copyWith(hotel: v)),
-              ),
-              _keyedTextField(
-                fieldKey: 'hotel-$k-city',
-                label: 'City',
-                initialValue: h.city,
-                onChanged: (v) => update(h.copyWith(city: v)),
-              ),
-            ]),
-            _fieldRow([
-              _keyedTextField(
-                fieldKey: 'hotel-$k-stars',
-                label: 'Stars',
-                initialValue: h.stars,
-                onChanged: (v) => update(h.copyWith(stars: v)),
-              ),
-              _keyedTextField(
-                fieldKey: 'hotel-$k-room',
-                label: 'Room type',
-                initialValue: h.roomType,
-                onChanged: (v) => update(h.copyWith(roomType: v)),
-              ),
-            ]),
-            _fieldRow([
-              _keyedTextField(
-                fieldKey: 'hotel-$k-meters',
-                label: 'Meters from Haram',
-                initialValue: h.metersFromHaram,
-                onChanged: (v) => update(h.copyWith(metersFromHaram: v)),
-              ),
-              _dropdownField<RateBasis>(
-                label: 'Rate basis',
-                value: h.basis,
-                items: RateBasis.values,
-                display: (b) => b.label,
-                onChanged: (b) {
-                  if (b != null) update(h.copyWith(basis: b));
-                },
-              ),
-            ]),
-            _fieldRow([
-              _keyedIntField(
-                fieldKey: 'hotel-$k-rooms',
-                label: 'Rooms',
-                initialValue: h.rooms,
-                onChanged: (v) => update(h.copyWith(rooms: v)),
-              ),
-              _keyedIntField(
-                fieldKey: 'hotel-$k-pax',
-                label: 'Travellers in room',
-                initialValue: h.pax,
-                onChanged: (v) => update(h.copyWith(pax: v)),
-              ),
-            ]),
-            _fieldRow([
-              _dateButton(
-                label: 'Check-in date',
-                value: h.checkIn,
-                onPick: (d) => update(h.copyWith(checkIn: d)),
-              ),
-              _dateButton(
-                label: 'Check-out date',
-                value: h.checkOut,
-                onPick: (d) => update(h.copyWith(checkOut: d)),
-              ),
-            ]),
-            _kv('Nights (auto)', '${h.nights ?? '—'}'),
-            _fieldRow([
-              _keyedNumField(
-                fieldKey: 'hotel-$k-rate',
-                label: 'Rate (SAR)',
-                initialValue: h.rateSar,
-                onChanged: (v) => update(h.copyWith(rateSar: v)),
-              ),
-              _keyedIntField(
-                fieldKey: 'hotel-$k-beds',
-                label: 'Extra beds',
-                initialValue: h.extraBeds,
-                onChanged: (v) => update(h.copyWith(extraBeds: v)),
-              ),
-              _keyedNumField(
-                fieldKey: 'hotel-$k-bedrate',
-                label: 'Extra-bed rate / night (SAR)',
-                initialValue: h.extraBedRatePerNightSar,
-                onChanged: (v) =>
-                    update(h.copyWith(extraBedRatePerNightSar: v)),
-              ),
-            ]),
-            _kv('Line total (SAR)', _fmtNum(hotelLineTotalSar(h))),
           ],
         ),
       ),
     );
   }
-
   Widget _visaBlock() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2700,98 +2753,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           'type from the masters — the rate fills in.',
         ),
         _mastersNote(),
-        if (_visas.isEmpty) _emptyBlock('No visa lines yet.'),
-        for (var i = 0; i < _visas.length; i++)
-          Card(
-            elevation: 0,
-            margin: const EdgeInsets.only(bottom: 8),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              side: BorderSide(color: cc.line),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Visa line ${i + 1} — ${_visas[i].category}',
-                          style: AppType.body(
-                            color: cc.textPrimary,
-                          ).copyWith(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline, size: 18),
-                        tooltip: 'Remove line',
-                        constraints: const BoxConstraints(
-                          minWidth: 44,
-                          minHeight: 44,
-                        ),
-                        onPressed: () => setState(() {
-                          _dropInvalidFor('visa-${_visaKeys[i]}-');
-                          _visas.removeAt(i);
-                          _visaKeys.removeAt(i);
-                        }),
-                      ),
-                    ],
-                  ),
-                  _masterPicker(
-                    label: 'Visa type — pick from masters',
-                    kind: MasterKind.visa,
-                    onPick: (m) => setState(() {
-                      _invalidNumFields.remove('visa-${_visaKeys[i]}-rate');
-                      _visas[i] = _visas[i].copyWith(
-                        visaType: m.name,
-                        duration: m.duration,
-                        rateSar: _masterRate(m),
-                      );
-                    }),
-                  ),
-                  _fieldRow([
-                    _keyedTextField(
-                      fieldKey: 'visa-${_visaKeys[i]}-type',
-                      label: 'Visa type',
-                      initialValue: _visas[i].visaType,
-                      onChanged: (v) => setState(
-                        () => _visas[i] = _visas[i].copyWith(visaType: v),
-                      ),
-                    ),
-                    _keyedTextField(
-                      fieldKey: 'visa-${_visaKeys[i]}-duration',
-                      label: 'Duration',
-                      initialValue: _visas[i].duration,
-                      onChanged: (v) => setState(
-                        () => _visas[i] = _visas[i].copyWith(duration: v),
-                      ),
-                    ),
-                  ]),
-                  _fieldRow([
-                    _keyedIntField(
-                      fieldKey: 'visa-${_visaKeys[i]}-pax',
-                      label: 'Travellers',
-                      initialValue: _visas[i].pax,
-                      onChanged: (v) => setState(
-                        () => _visas[i] = _visas[i].copyWith(pax: v),
-                      ),
-                    ),
-                    _keyedNumField(
-                      fieldKey: 'visa-${_visaKeys[i]}-rate',
-                      label: 'Rate (SAR)',
-                      initialValue: _visas[i].rateSar,
-                      onChanged: (v) => setState(
-                        () => _visas[i] = _visas[i].copyWith(rateSar: v),
-                      ),
-                    ),
-                  ]),
-                  _kv('Line total (SAR)', _fmtNum(visaLineTotalSar(_visas[i]))),
-                ],
-              ),
-            ),
+        if (_visas.isEmpty)
+          _emptyBlock(
+            'No visa lines yet — add the first below.',
+            icon: Icons.badge_outlined,
           ),
+        for (var i = 0; i < _visas.length; i++) _visaRow(_visas[i], i),
         Wrap(
           spacing: 8,
           children: [
@@ -2809,6 +2776,124 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     );
   }
 
+  Widget _visaRow(VisaLine v, int i) {
+    final k = _visaKeys[i];
+    final lineKey = 'visa-$k';
+    final total = visaLineTotalSar(v);
+    final priced = visaLineIsPriced(v);
+    final started = v.visaType.trim().isNotEmpty || v.pax > 0 || v.rateSar > 0;
+    final collapsed = _collapsedLines.contains(lineKey);
+    final digest = total > 0
+        ? 'SAR ${_grouped(v.rateSar)} × ${v.pax} ${_plural(v.pax, 'traveller', 'travellers')}'
+        : '';
+    return Card(
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 8),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        side: BorderSide(color: cc.line),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _lineHeader(
+              title:
+                  '${i + 1}. ${v.visaType.trim().isEmpty ? 'New ${v.category} visa line' : '${v.visaType.trim()} — ${v.category}'}',
+              totalText: 'SAR ${_grouped(total)}',
+              priced: priced,
+              started: started,
+              collapsed: collapsed,
+              onToggle: () => _toggleLineCollapsed(lineKey),
+              onDelete: () => _deleteLineWithUndo(
+                lines: _visas,
+                keys: _visaKeys,
+                index: i,
+                keyPrefix: 'visa-${_visaKeys[i]}-',
+                label: 'Visa line',
+              ),
+            ),
+            AnimatedSize(
+              duration: AppMotion.uiBase,
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: collapsed
+                  ? const SizedBox.shrink()
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _miniHeader('Visa'),
+                        _masterPicker(
+                          label: 'Visa type — pick from masters',
+                          kind: MasterKind.visa,
+                          onPick: (m) => setState(() {
+                            _invalidNumFields.remove('visa-$k-rate');
+                            _visas[i] = _visas[i].copyWith(
+                              visaType: m.name,
+                              duration: m.duration,
+                              rateSar: _masterRate(m),
+                            );
+                          }),
+                        ),
+                        _fieldRow([
+                          _keyedTextField(
+                            fieldKey: 'visa-$k-type',
+                            label: 'Visa type (manual)',
+                            initialValue: v.visaType,
+                            onChanged: (val) => setState(
+                              () => _visas[i] =
+                                  _visas[i].copyWith(visaType: val),
+                            ),
+                            helper:
+                                "Only if it isn't in masters — a pick fills this in.",
+                          ),
+                          _keyedTextField(
+                            fieldKey: 'visa-$k-duration',
+                            label: 'Duration',
+                            initialValue: v.duration,
+                            onChanged: (val) => setState(
+                              () => _visas[i] =
+                                  _visas[i].copyWith(duration: val),
+                            ),
+                            helper:
+                                'e.g. 90 days — shown on the quotation.',
+                          ),
+                        ]),
+                        _miniHeader('Price'),
+                        _fieldRow([
+                          _keyedIntField(
+                            fieldKey: 'visa-$k-pax',
+                            label: 'Travellers',
+                            initialValue: v.pax,
+                            onChanged: (val) => setState(
+                              () => _visas[i] = _visas[i].copyWith(pax: val),
+                            ),
+                            helper: 'People on this visa line.',
+                          ),
+                          _keyedNumField(
+                            fieldKey: 'visa-$k-rate',
+                            label: 'Rate (SAR)',
+                            initialValue: v.rateSar,
+                            onChanged: (val) => setState(
+                              () =>
+                                  _visas[i] = _visas[i].copyWith(rateSar: val),
+                            ),
+                            helper: 'SAR per traveller.',
+                          ),
+                        ]),
+                        _lineTotalStrip(
+                          amountText: 'SAR ${_grouped(total)}',
+                          digest: digest,
+                        ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
   Widget _transportBlock() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2819,163 +2904,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           'Change any field after picking.',
         ),
         _mastersNote(),
-        if (_transport.isEmpty) _emptyBlock('No transport lines yet.'),
-        for (var i = 0; i < _transport.length; i++)
-          Card(
-            elevation: 0,
-            margin: const EdgeInsets.only(bottom: 8),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              side: BorderSide(color: cc.line),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Line ${i + 1} — ${_transport[i].service.isEmpty ? '—' : _transport[i].service}',
-                          style: AppType.body(
-                            color: cc.textPrimary,
-                          ).copyWith(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline, size: 18),
-                        tooltip: 'Remove line',
-                        constraints: const BoxConstraints(
-                          minWidth: 44,
-                          minHeight: 44,
-                        ),
-                        onPressed: () => setState(() {
-                          _dropInvalidFor('trn-${_transportKeys[i]}-');
-                          _transport.removeAt(i);
-                          _transportKeys.removeAt(i);
-                        }),
-                      ),
-                    ],
-                  ),
-                  _masterPicker(
-                    label: 'Service — pick from masters',
-                    kind: MasterKind.transport,
-                    onPick: (m) => setState(() {
-                      _invalidNumFields.remove('trn-${_transportKeys[i]}-rate');
-                      _transport[i] = _transport[i].copyWith(
-                        service: m.name,
-                        route: m.route,
-                        vehicle: m.vehicle,
-                        rate: _masterRate(m),
-                        currency: m.currency,
-                      );
-                    }),
-                  ),
-                  _fieldRow([
-                    _keyedTextField(
-                      fieldKey: 'trn-${_transportKeys[i]}-service',
-                      label: 'Service',
-                      initialValue: _transport[i].service,
-                      onChanged: (v) => setState(
-                        () =>
-                            _transport[i] = _transport[i].copyWith(service: v),
-                      ),
-                    ),
-                    _keyedTextField(
-                      fieldKey: 'trn-${_transportKeys[i]}-route',
-                      label: 'Route',
-                      initialValue: _transport[i].route,
-                      onChanged: (v) => setState(
-                        () => _transport[i] = _transport[i].copyWith(route: v),
-                      ),
-                    ),
-                  ]),
-                  _fieldRow([
-                    _keyedTextField(
-                      fieldKey: 'trn-${_transportKeys[i]}-vehicle',
-                      label: 'Vehicle',
-                      initialValue: _transport[i].vehicle,
-                      onChanged: (v) => setState(
-                        () =>
-                            _transport[i] = _transport[i].copyWith(vehicle: v),
-                      ),
-                    ),
-                    _keyedTextField(
-                      fieldKey: 'trn-${_transportKeys[i]}-category',
-                      label: 'Category',
-                      initialValue: _transport[i].category,
-                      onChanged: (v) => setState(
-                        () =>
-                            _transport[i] = _transport[i].copyWith(category: v),
-                      ),
-                    ),
-                  ]),
-                  _dateButton(
-                    label: 'Date',
-                    value: _transport[i].date,
-                    onPick: (d) => setState(
-                      () => _transport[i] = _transport[i].copyWith(date: d),
-                    ),
-                  ),
-                  _fieldRow([
-                    _dropdownField<RateBasis>(
-                      label: 'Rate basis',
-                      value: _transport[i].basis,
-                      items: RateBasis.values,
-                      display: (b) => b.label,
-                      onChanged: (b) {
-                        if (b != null) {
-                          setState(
-                            () => _transport[i] = _transport[i].copyWith(
-                              basis: b,
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                    _keyedIntField(
-                      fieldKey: 'trn-${_transportKeys[i]}-qty',
-                      label: 'Quantity',
-                      initialValue: _transport[i].qty,
-                      onChanged: (v) => setState(
-                        () => _transport[i] = _transport[i].copyWith(qty: v),
-                      ),
-                    ),
-                  ]),
-                  _fieldRow([
-                    _keyedNumField(
-                      fieldKey: 'trn-${_transportKeys[i]}-rate',
-                      label: 'Rate',
-                      initialValue: _transport[i].rate,
-                      onChanged: (v) => setState(
-                        () => _transport[i] = _transport[i].copyWith(rate: v),
-                      ),
-                    ),
-                    _dropdownField<String>(
-                      label: 'Currency',
-                      value: _transport[i].currency,
-                      items: const ['SAR', 'PKR'],
-                      display: (c) => c,
-                      onChanged: (c) {
-                        if (c != null) {
-                          setState(
-                            () => _transport[i] = _transport[i].copyWith(
-                              currency: c,
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                  ]),
-                  _kv(
-                    'Line total',
-                    '${_transport[i].currency} ${_fmtNum(lineTotal(_transport[i]))}',
-                  ),
-                ],
-              ),
-            ),
+        if (_transport.isEmpty)
+          _emptyBlock(
+            'No transport lines yet — add the first below.',
+            icon: Icons.directions_bus_outlined,
           ),
+        for (var i = 0; i < _transport.length; i++)
+          _transportRow(_transport[i], i),
         _addLineButton('Add transport / ziyarat line', () {
           setState(() {
             _transport.add(const TransportLine());
@@ -2986,6 +2921,218 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     );
   }
 
+  Widget _transportRow(TransportLine t, int i) {
+    final k = _transportKeys[i];
+    final lineKey = 'trn-$k';
+    final total = lineTotal(t);
+    final priced = transportLineIsPriced(t);
+    final started =
+        t.service.trim().isNotEmpty || t.route.trim().isNotEmpty || t.rate > 0;
+    final collapsed = _collapsedLines.contains(lineKey);
+    final moreOpen = _expandedLines.contains(lineKey);
+    final digest = total > 0 ? '${t.currency} ${_grouped(t.rate)} × ${t.qty}' : '';
+    final moreDigest = [
+      if (t.route.isNotEmpty) t.route,
+      if (t.vehicle.isNotEmpty) t.vehicle,
+      t.basis.label,
+      if (t.category.isNotEmpty) t.category,
+    ].join(' · ');
+    return Card(
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 8),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        side: BorderSide(color: cc.line),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _lineHeader(
+              title:
+                  '${i + 1}. ${t.service.trim().isEmpty ? 'New transport line' : t.service.trim()}',
+              totalText: '${t.currency} ${_grouped(total)}',
+              priced: priced,
+              started: started,
+              collapsed: collapsed,
+              onToggle: () => _toggleLineCollapsed(lineKey),
+              onDelete: () => _deleteLineWithUndo(
+                lines: _transport,
+                keys: _transportKeys,
+                index: i,
+                keyPrefix: 'trn-${_transportKeys[i]}-',
+                label: 'Transport line',
+              ),
+            ),
+            AnimatedSize(
+              duration: AppMotion.uiBase,
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: collapsed
+                  ? const SizedBox.shrink()
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _miniHeader('Service'),
+                        _masterPicker(
+                          label: 'Service — pick from masters',
+                          kind: MasterKind.transport,
+                          onPick: (m) => setState(() {
+                            _invalidNumFields.remove('trn-$k-rate');
+                            _transport[i] = _transport[i].copyWith(
+                              service: m.name,
+                              route: m.route,
+                              vehicle: m.vehicle,
+                              rate: _masterRate(m),
+                              currency: m.currency,
+                            );
+                          }),
+                        ),
+                        _keyedTextField(
+                          fieldKey: 'trn-$k-service',
+                          label: 'Service name (manual)',
+                          initialValue: t.service,
+                          onChanged: (v) => setState(
+                            () => _transport[i] =
+                                _transport[i].copyWith(service: v),
+                          ),
+                          helper:
+                              "Only if it isn't in masters — a pick fills this in.",
+                        ),
+                        _dateButton(
+                          label: 'Travel date',
+                          value: t.date,
+                          onPick: (d) => setState(
+                            () => _transport[i] =
+                                _transport[i].copyWith(date: d),
+                          ),
+                          helper: 'Date of this transport or ziyarat.',
+                        ),
+                        _moreToggle(
+                          expanded: moreOpen,
+                          digest: moreDigest,
+                          onToggle: () => _toggleLineExpanded(lineKey),
+                        ),
+                        AnimatedSize(
+                          duration: AppMotion.uiBase,
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: moreOpen
+                              ? Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    _fieldRow([
+                                      _keyedTextField(
+                                        fieldKey: 'trn-$k-route',
+                                        label: 'Route',
+                                        initialValue: t.route,
+                                        onChanged: (v) => setState(
+                                          () => _transport[i] =
+                                              _transport[i].copyWith(route: v),
+                                        ),
+                                        helper: 'e.g. Makkah › Madinah.',
+                                      ),
+                                      _keyedTextField(
+                                        fieldKey: 'trn-$k-vehicle',
+                                        label: 'Vehicle',
+                                        initialValue: t.vehicle,
+                                        onChanged: (v) => setState(
+                                          () => _transport[i] =
+                                              _transport[i]
+                                                  .copyWith(vehicle: v),
+                                        ),
+                                        helper: 'e.g. GMC, Coaster.',
+                                      ),
+                                    ]),
+                                    _fieldRow([
+                                      _dropdownField<RateBasis>(
+                                        label: 'Rate basis',
+                                        value: t.basis,
+                                        items: RateBasis.values,
+                                        display: (b) => b.label,
+                                        onChanged: (b) {
+                                          if (b != null) {
+                                            setState(
+                                              () => _transport[i] =
+                                                  _transport[i]
+                                                      .copyWith(basis: b),
+                                            );
+                                          }
+                                        },
+                                        helper:
+                                            'How the rate is counted — e.g. per vehicle.',
+                                      ),
+                                      _keyedTextField(
+                                        fieldKey: 'trn-$k-category',
+                                        label: 'Category',
+                                        initialValue: t.category,
+                                        onChanged: (v) => setState(
+                                          () => _transport[i] = _transport[i]
+                                              .copyWith(category: v),
+                                        ),
+                                        helper:
+                                            'Internal grouping — not shown to the customer.',
+                                      ),
+                                    ]),
+                                  ],
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        _miniHeader('Price'),
+                        _fieldRow([
+                          _keyedIntField(
+                            fieldKey: 'trn-$k-qty',
+                            label: 'Quantity',
+                            initialValue: t.qty,
+                            onChanged: (v) => setState(
+                              () => _transport[i] =
+                                  _transport[i].copyWith(qty: v),
+                            ),
+                            helper:
+                                'Vehicles or trips, as set in Rate basis.',
+                          ),
+                          _keyedNumField(
+                            fieldKey: 'trn-$k-rate',
+                            label: 'Rate',
+                            initialValue: t.rate,
+                            onChanged: (v) => setState(
+                              () => _transport[i] =
+                                  _transport[i].copyWith(rate: v),
+                            ),
+                            helper:
+                                'Per vehicle / trip, as set in Rate basis.',
+                          ),
+                        ]),
+                        _dropdownField<String>(
+                          label: 'Currency',
+                          value: t.currency,
+                          items: const ['SAR', 'PKR'],
+                          display: (c) => c,
+                          onChanged: (c) {
+                            if (c != null) {
+                              setState(
+                                () => _transport[i] =
+                                    _transport[i].copyWith(currency: c),
+                              );
+                            }
+                          },
+                          helper:
+                              "SAR or PKR — PKR converts at this quotation's ROE.",
+                        ),
+                        _lineTotalStrip(
+                          amountText: '${t.currency} ${_grouped(total)}',
+                          digest: digest,
+                        ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
   Widget _serviceBlock() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2996,178 +3143,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           'Change any field after picking.',
         ),
         _mastersNote(),
-        if (_services.isEmpty) _emptyBlock('No service lines yet.'),
-        for (var i = 0; i < _services.length; i++)
-          Card(
-            elevation: 0,
-            margin: const EdgeInsets.only(bottom: 8),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              side: BorderSide(color: cc.line),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Line ${i + 1} — ${_services[i].service.isEmpty ? '—' : _services[i].service}',
-                          style: AppType.body(
-                            color: cc.textPrimary,
-                          ).copyWith(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline, size: 18),
-                        tooltip: 'Remove line',
-                        constraints: const BoxConstraints(
-                          minWidth: 44,
-                          minHeight: 44,
-                        ),
-                        onPressed: () => setState(() {
-                          _dropInvalidFor('svc-${_serviceKeys[i]}-');
-                          _services.removeAt(i);
-                          _serviceKeys.removeAt(i);
-                        }),
-                      ),
-                    ],
-                  ),
-                  _masterPicker(
-                    label: 'Service — pick from catalog',
-                    kind: MasterKind.service,
-                    onPick: (m) => setState(() {
-                      _invalidNumFields.remove('svc-${_serviceKeys[i]}-rate');
-                      _services[i] = _services[i].copyWith(
-                        service: m.name,
-                        route: m.route,
-                        rate: _masterRate(m),
-                        currency: m.currency,
-                      );
-                    }),
-                  ),
-                  _fieldRow([
-                    _keyedTextField(
-                      fieldKey: 'svc-${_serviceKeys[i]}-service',
-                      label: 'Service',
-                      initialValue: _services[i].service,
-                      onChanged: (v) => setState(
-                        () => _services[i] = _services[i].copyWith(service: v),
-                      ),
-                    ),
-                    _keyedTextField(
-                      fieldKey: 'svc-${_serviceKeys[i]}-route',
-                      label: 'Route',
-                      initialValue: _services[i].route,
-                      onChanged: (v) => setState(
-                        () => _services[i] = _services[i].copyWith(route: v),
-                      ),
-                    ),
-                  ]),
-                  _fieldRow([
-                    _keyedTextField(
-                      fieldKey: 'svc-${_serviceKeys[i]}-details',
-                      label: 'Details',
-                      initialValue: _services[i].details,
-                      onChanged: (v) => setState(
-                        () => _services[i] = _services[i].copyWith(details: v),
-                      ),
-                    ),
-                    _keyedTextField(
-                      fieldKey: 'svc-${_serviceKeys[i]}-class',
-                      label: 'Class',
-                      initialValue: _services[i].travelClass,
-                      onChanged: (v) => setState(
-                        () => _services[i] = _services[i].copyWith(
-                          travelClass: v,
-                        ),
-                      ),
-                    ),
-                  ]),
-                  _fieldRow([
-                    _keyedTextField(
-                      fieldKey: 'svc-${_serviceKeys[i]}-type',
-                      label: 'Type',
-                      initialValue: _services[i].type,
-                      onChanged: (v) => setState(
-                        () => _services[i] = _services[i].copyWith(type: v),
-                      ),
-                    ),
-                    _keyedTextField(
-                      fieldKey: 'svc-${_serviceKeys[i]}-category',
-                      label: 'Category',
-                      initialValue: _services[i].category,
-                      onChanged: (v) => setState(
-                        () => _services[i] = _services[i].copyWith(category: v),
-                      ),
-                    ),
-                  ]),
-                  _dateButton(
-                    label: 'Date',
-                    value: _services[i].date,
-                    onPick: (d) => setState(
-                      () => _services[i] = _services[i].copyWith(date: d),
-                    ),
-                  ),
-                  _fieldRow([
-                    _dropdownField<RateBasis>(
-                      label: 'Rate basis',
-                      value: _services[i].basis,
-                      items: RateBasis.values,
-                      display: (b) => b.label,
-                      onChanged: (b) {
-                        if (b != null) {
-                          setState(
-                            () =>
-                                _services[i] = _services[i].copyWith(basis: b),
-                          );
-                        }
-                      },
-                    ),
-                    _keyedIntField(
-                      fieldKey: 'svc-${_serviceKeys[i]}-qty',
-                      label: 'Quantity',
-                      initialValue: _services[i].qty,
-                      onChanged: (v) => setState(
-                        () => _services[i] = _services[i].copyWith(qty: v),
-                      ),
-                    ),
-                  ]),
-                  _fieldRow([
-                    _keyedNumField(
-                      fieldKey: 'svc-${_serviceKeys[i]}-rate',
-                      label: 'Rate',
-                      initialValue: _services[i].rate,
-                      onChanged: (v) => setState(
-                        () => _services[i] = _services[i].copyWith(rate: v),
-                      ),
-                    ),
-                    _dropdownField<String>(
-                      label: 'Currency',
-                      value: _services[i].currency,
-                      items: const ['SAR', 'PKR'],
-                      display: (c) => c,
-                      onChanged: (c) {
-                        if (c != null) {
-                          setState(
-                            () => _services[i] = _services[i].copyWith(
-                              currency: c,
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                  ]),
-                  _kv(
-                    'Line total',
-                    '${_services[i].currency} ${_fmtNum(serviceLineTotal(_services[i]))}',
-                  ),
-                ],
-              ),
-            ),
+        if (_services.isEmpty)
+          _emptyBlock(
+            'No service lines yet — add the first below.',
+            icon: Icons.flight_outlined,
           ),
+        for (var i = 0; i < _services.length; i++) _serviceRow(_services[i], i),
         _addLineButton('Add service from catalog', () {
           setState(() {
             _services.add(const ServiceLine());
@@ -3178,6 +3159,242 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     );
   }
 
+  Widget _serviceRow(ServiceLine s, int i) {
+    final k = _serviceKeys[i];
+    final lineKey = 'svc-$k';
+    final total = serviceLineTotal(s);
+    final priced = serviceLineIsPriced(s);
+    final started =
+        s.service.trim().isNotEmpty || s.route.trim().isNotEmpty || s.rate > 0;
+    final collapsed = _collapsedLines.contains(lineKey);
+    final moreOpen = _expandedLines.contains(lineKey);
+    final digest = total > 0 ? '${s.currency} ${_grouped(s.rate)} × ${s.qty}' : '';
+    final moreDigest = [
+      if (s.route.isNotEmpty) s.route,
+      if (s.travelClass.isNotEmpty) s.travelClass,
+      if (s.type.isNotEmpty) s.type,
+      if (s.date != null) _fmtDate(s.date),
+      s.basis.label,
+      if (s.category.isNotEmpty) s.category,
+    ].join(' · ');
+    return Card(
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 8),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        side: BorderSide(color: cc.line),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _lineHeader(
+              title:
+                  '${i + 1}. ${s.service.trim().isEmpty ? 'New service line' : s.service.trim()}',
+              totalText: '${s.currency} ${_grouped(total)}',
+              priced: priced,
+              started: started,
+              collapsed: collapsed,
+              onToggle: () => _toggleLineCollapsed(lineKey),
+              onDelete: () => _deleteLineWithUndo(
+                lines: _services,
+                keys: _serviceKeys,
+                index: i,
+                keyPrefix: 'svc-${_serviceKeys[i]}-',
+                label: 'Service line',
+              ),
+            ),
+            AnimatedSize(
+              duration: AppMotion.uiBase,
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: collapsed
+                  ? const SizedBox.shrink()
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _miniHeader('Service'),
+                        _masterPicker(
+                          label: 'Service — pick from catalog',
+                          kind: MasterKind.service,
+                          onPick: (m) => setState(() {
+                            _invalidNumFields.remove('svc-$k-rate');
+                            _services[i] = _services[i].copyWith(
+                              service: m.name,
+                              route: m.route,
+                              rate: _masterRate(m),
+                              currency: m.currency,
+                            );
+                          }),
+                        ),
+                        _keyedTextField(
+                          fieldKey: 'svc-$k-service',
+                          label: 'Service name (manual)',
+                          initialValue: s.service,
+                          onChanged: (v) => setState(
+                            () => _services[i] =
+                                _services[i].copyWith(service: v),
+                          ),
+                          helper:
+                              "Only if it isn't in masters — a pick fills this in.",
+                        ),
+                        _moreToggle(
+                          expanded: moreOpen,
+                          digest: moreDigest,
+                          onToggle: () => _toggleLineExpanded(lineKey),
+                        ),
+                        AnimatedSize(
+                          duration: AppMotion.uiBase,
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: moreOpen
+                              ? Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    _fieldRow([
+                                      _keyedTextField(
+                                        fieldKey: 'svc-$k-route',
+                                        label: 'Route',
+                                        initialValue: s.route,
+                                        onChanged: (v) => setState(
+                                          () => _services[i] =
+                                              _services[i].copyWith(route: v),
+                                        ),
+                                        helper: 'e.g. Lahore › Jeddah.',
+                                      ),
+                                      _keyedTextField(
+                                        fieldKey: 'svc-$k-details',
+                                        label: 'Details',
+                                        initialValue: s.details,
+                                        onChanged: (v) => setState(
+                                          () => _services[i] = _services[i]
+                                              .copyWith(details: v),
+                                        ),
+                                        helper:
+                                            'Flight number, tour name, or notes.',
+                                      ),
+                                    ]),
+                                    _fieldRow([
+                                      _keyedTextField(
+                                        fieldKey: 'svc-$k-class',
+                                        label: 'Travel class',
+                                        initialValue: s.travelClass,
+                                        onChanged: (v) => setState(
+                                          () => _services[i] = _services[i]
+                                              .copyWith(travelClass: v),
+                                        ),
+                                        helper:
+                                            'For flights — e.g. Economy, Business.',
+                                      ),
+                                      _keyedTextField(
+                                        fieldKey: 'svc-$k-type',
+                                        label: 'Service type',
+                                        initialValue: s.type,
+                                        onChanged: (v) => setState(
+                                          () => _services[i] =
+                                              _services[i].copyWith(type: v),
+                                        ),
+                                        helper: 'e.g. Flight, Tour, Other.',
+                                      ),
+                                    ]),
+                                    _fieldRow([
+                                      _dateButton(
+                                        label: 'Travel date',
+                                        value: s.date,
+                                        onPick: (d) => setState(
+                                          () => _services[i] =
+                                              _services[i].copyWith(date: d),
+                                        ),
+                                        helper: 'Date of this service.',
+                                      ),
+                                      _dropdownField<RateBasis>(
+                                        label: 'Rate basis',
+                                        value: s.basis,
+                                        items: RateBasis.values,
+                                        display: (b) => b.label,
+                                        onChanged: (b) {
+                                          if (b != null) {
+                                            setState(
+                                              () => _services[i] =
+                                                  _services[i]
+                                                      .copyWith(basis: b),
+                                            );
+                                          }
+                                        },
+                                        helper:
+                                            'How the rate is counted — e.g. per person.',
+                                      ),
+                                    ]),
+                                    _keyedTextField(
+                                      fieldKey: 'svc-$k-category',
+                                      label: 'Category',
+                                      initialValue: s.category,
+                                      onChanged: (v) => setState(
+                                        () => _services[i] =
+                                            _services[i].copyWith(category: v),
+                                      ),
+                                      helper:
+                                          'Internal grouping — not shown to the customer.',
+                                    ),
+                                  ],
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        _miniHeader('Price'),
+                        _fieldRow([
+                          _keyedIntField(
+                            fieldKey: 'svc-$k-qty',
+                            label: 'Quantity',
+                            initialValue: s.qty,
+                            onChanged: (v) => setState(
+                              () => _services[i] =
+                                  _services[i].copyWith(qty: v),
+                            ),
+                            helper:
+                                'People, tickets, or services, as set in Rate basis.',
+                          ),
+                          _keyedNumField(
+                            fieldKey: 'svc-$k-rate',
+                            label: 'Rate',
+                            initialValue: s.rate,
+                            onChanged: (v) => setState(
+                              () => _services[i] =
+                                  _services[i].copyWith(rate: v),
+                            ),
+                            helper:
+                                'Per person / ticket, as set in Rate basis.',
+                          ),
+                        ]),
+                        _dropdownField<String>(
+                          label: 'Currency',
+                          value: s.currency,
+                          items: const ['SAR', 'PKR'],
+                          display: (c) => c,
+                          onChanged: (c) {
+                            if (c != null) {
+                              setState(
+                                () => _services[i] =
+                                    _services[i].copyWith(currency: c),
+                              );
+                            }
+                          },
+                          helper:
+                              "SAR or PKR — PKR converts at this quotation's ROE.",
+                        ),
+                        _lineTotalStrip(
+                          amountText: '${s.currency} ${_grouped(total)}',
+                          digest: digest,
+                        ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
   // ── Price summary ────────────────────────────────────────────────────
 
   Widget _priceSummary() {
@@ -3190,15 +3407,15 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           'SAR is the calculation currency. A saved quotation FREEZES its '
           'rates + ROE — later master changes never re-price old quotes.',
         ),
-        Card(
-          elevation: 0,
-          // E2: the price panel is the most important object on the
-          // step — border + ink-tinted shadow lift it off the page.
-          shape: RoundedRectangleBorder(
+        // E2: the price panel is the most important object on the
+        // step — a raised surface lifts it off the page.
+        Container(
+          decoration: BoxDecoration(
+            color: cc.surface,
             borderRadius: BorderRadius.circular(AppRadius.md),
-            side: BorderSide(color: cc.line),
+            border: Border.all(color: cc.line),
+            boxShadow: AppShadows.e2,
           ),
-          shadowColor: cc.ink800.withValues(alpha: .16),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -3221,9 +3438,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Text(
-                      'ROE (1 SAR = PKR)',
-                      style: AppType.body(color: cc.textPrimary),
+                    Expanded(
+                      child: Text(
+                        'ROE (1 SAR = PKR)',
+                        style: AppType.body(color: cc.textPrimary),
+                      ),
                     ),
                     const SizedBox(width: 12),
                     SizedBox(
@@ -3277,13 +3496,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                         },
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'per quotation',
-                      style: AppType.bodySmall(color: cc.textTertiary),
-                    ),
                   ],
                 ),
+                _helperText('Per quotation — freezes on save.'),
                 if (_roeInvalid)
                   _errorText(
                     'Enter the ROE as a number above 0 — e.g. 74.50. '
@@ -3409,15 +3624,20 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                         ).copyWith(fontSize: 11, letterSpacing: 1.4),
                       ),
                       const SizedBox(height: 6),
-                      Text(
-                        'PKR ${p.netTotalPkr.toStringAsFixed(0)}',
-                        style: AppType.price(
-                          color: Colors.white,
-                        ).copyWith(fontSize: 34),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          rs(p.netTotalPkr.round()),
+                          softWrap: false,
+                          style: AppType.price(
+                            color: Colors.white,
+                          ).copyWith(fontSize: 34),
+                        ),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'NET (SAR) ${p.netTotalSar.toStringAsFixed(0)} · '
+                        'NET (SAR) ${_grouped(p.netTotalSar)} · '
                         'ROE $_roe',
                         style: AppType.bodySmall(
                           color: Colors.white.withValues(alpha: .78),
@@ -3478,15 +3698,20 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           Expanded(
             child: Text(
               label,
-              style: AppType.bodySmall(color: cc.textSecondary),
+              style: AppType.bodySmall(
+                color: strong ? cc.textPrimary : cc.textSecondary,
+              ).copyWith(
+                fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
+              ),
             ),
           ),
-          // Tabular figures keep money columns aligned as they change.
+          // Grouped tabular figures keep money columns aligned.
           Text(
-            '$ccy ${value.toStringAsFixed(0)}',
-            style: AppType.body(color: cc.textPrimary).copyWith(
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [ui.FontFeature.tabularFigures()],
+            '$ccy ${_grouped(value)}',
+            softWrap: false,
+            style: AppType.price(color: cc.textPrimary).copyWith(
+              fontSize: strong ? 16 : 14.5,
+              fontWeight: strong ? FontWeight.w800 : FontWeight.w700,
             ),
           ),
         ],
@@ -3564,12 +3789,28 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   Row(
                     children: [
                       Expanded(
-                        child: Text(
-                          '${_fmtDate(_payments[i].date)} — ${_payments[i].method} — '
-                          'PKR ${_payments[i].amountPkr.toStringAsFixed(0)}'
-                          '${_payments[i].reference.isEmpty ? '' : ' (${_payments[i].reference})'}',
-                          style: AppType.bodySmall(color: cc.textPrimary),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '${_fmtDate(_payments[i].date)} — ${_payments[i].method}',
+                              style: AppType.bodySmall(color: cc.textPrimary),
+                            ),
+                            if (_payments[i].reference.isNotEmpty)
+                              Text(
+                                _payments[i].reference,
+                                style: AppType.bodySmall(
+                                    color: cc.textTertiary),
+                              ),
+                          ],
                         ),
+                      ),
+                      Text(
+                        rs(_payments[i].amountPkr.round()),
+                        softWrap: false,
+                        style: AppType.price(color: cc.textPrimary)
+                            .copyWith(fontSize: 14),
                       ),
                       IconButton(
                         icon: const Icon(Icons.delete_outline, size: 18),
@@ -3578,7 +3819,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           minWidth: 44,
                           minHeight: 44,
                         ),
-                        onPressed: () => setState(() => _payments.removeAt(i)),
+                        onPressed: () => _deletePaymentWithUndo(i),
                       ),
                     ],
                   ),
@@ -3671,7 +3912,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   '${_header.adults}A / ${_header.children}C / ${_header.infants}I',
                 ),
                 _kv('Status', _status.label),
-                _kv('NET TOTAL', 'PKR ${p.netTotalPkr.toStringAsFixed(0)}'),
+                _kv('NET TOTAL', rs(p.netTotalPkr.round())),
                 _kv(
                   'Readiness',
                   _ready ? 'All checks pass' : 'Some checks incomplete',
@@ -3682,75 +3923,153 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           ),
         ),
         const SizedBox(height: 16),
-        _blockTitle('Proforma theme'),
-        _blockNote(
-          'Which proforma renders on Export PDF. Defaults to the '
-          'admin-only backend setting (Premium); this overrides it for '
-          'this quotation only.',
-        ),
-        Row(
-          children: [
-            for (final t in DocumentTheme.values)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ConsoleSelectCard(
-                    label: t == DocumentTheme.premium
-                        ? 'Premium — 4-page magazine'
-                        : 'Simple — 1-page dense',
-                    selected: _theme == t,
-                    onSelected: (v) {
-                      if (v) setState(() => _theme = t);
-                    },
+        // Document card: theme, language, and sharing the saved
+        // PDF in one place. Preview / print / download of the
+        // current draft live in the bottom Document menu — one
+        // obvious way for each job, nothing duplicated.
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(AppSpace.md + 4),
+          decoration: BoxDecoration(
+            color: cc.surface,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            border: Border.all(color: cc.line),
+            boxShadow: AppShadows.e1,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: cc.gold100,
+                      borderRadius: BorderRadius.circular(AppRadius.xs),
+                    ),
+                    child: Icon(Icons.description_outlined,
+                        size: 16, color: cc.gold600),
                   ),
-                ),
+                  const SizedBox(width: AppSpace.sm),
+                  Text('Document', style: AppType.h3(color: cc.textPrimary)),
+                ],
               ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        _blockTitle('Document language'),
-        _blockNote(
-          'The one language every document renders in — preview, '
-          'print, download and the stored PDF all use this choice. '
-          'Urdu is fully right-to-left in Naskh type — for clients '
-          'who read Urdu. Defaults to English; this overrides it for '
-          'this quotation only.',
-        ),
-        Row(
-          children: [
-            for (final l in DocumentLanguage.values)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ConsoleSelectCard(
-                    label: l == DocumentLanguage.english
-                        ? 'English'
-                        : 'Urdu — اردو',
-                    selected: _language == l,
-                    onSelected: (v) {
-                      if (v) {
-                        setState(() => _language = l);
-                        // One language truth (item 2): this picker is
-                        // the source; remember it so other screens'
-                        // print-language dialogs pre-select the same.
-                        PrintLanguagePreference.remember(l);
-                      }
-                    },
-                  ),
-                ),
+              _miniHeader('Proforma theme'),
+              Text(
+                'Which proforma renders on Download PDF. Premium is '
+                'the default.',
+                style: AppType.bodySmall(color: cc.textTertiary),
               ),
-          ],
+              const SizedBox(height: AppSpace.sm),
+              Row(
+                children: [
+                  for (final t in DocumentTheme.values)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ConsoleSelectCard(
+                          label: t == DocumentTheme.premium
+                              ? 'Premium — 4-page magazine'
+                              : 'Simple — 1-page dense',
+                          selected: _theme == t,
+                          onSelected: (v) {
+                            if (v) setState(() => _theme = t);
+                          },
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              _miniHeader('Document language'),
+              Text(
+                'The language every document renders in. Urdu is '
+                'right-to-left.',
+                style: AppType.bodySmall(color: cc.textTertiary),
+              ),
+              const SizedBox(height: AppSpace.sm),
+              Row(
+                children: [
+                  for (final l in DocumentLanguage.values)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ConsoleSelectCard(
+                          label: l == DocumentLanguage.english
+                              ? 'English'
+                              : 'Urdu — اردو',
+                          selected: _language == l,
+                          onSelected: (v) {
+                            if (v) {
+                              setState(() => _language = l);
+                              // One language truth (item 2): this picker is
+                              // the source; remember it so other screens'
+                              // print-language dialogs pre-select the same.
+                              PrintLanguagePreference.remember(l);
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              // Share the stored PDF (owner order 2026-11-28).
+              // Shown once this quotation has a number; the actions
+              // enable when a PDF is actually stored and stay
+              // disabled with the reason otherwise.
+              if (_header.quotationNo.isNotEmpty) ...[
+                _miniHeader('Share the saved PDF'),
+                QuotationPdfActions(
+                  number: _saved?.quotationNo ?? _header.quotationNo,
+                  customer: _header.customer,
+                  pdfUrl: _saved?.pdfUrl ??
+                      (_storedPdfUrl.isEmpty ? null : _storedPdfUrl),
+                  driveFileId: _saved?.driveFileId ??
+                      (_storedDriveFileId.isEmpty
+                          ? null
+                          : _storedDriveFileId),
+                  whatsappPhone: _header.whatsapp,
+                  email: _header.email,
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Text(
+                  'The buttons above open the saved PDF. To preview, '
+                  'print or download the current draft, use the '
+                  'Document menu below.',
+                  style: AppType.bodySmall(color: cc.textTertiary),
+                ),
+              ],
+            ],
+          ),
         ),
         const SizedBox(height: 16),
         _readinessCard(),
         const SizedBox(height: 8),
-        // Plain-words reason Save is off, shown where the operator looks.
+        // Plain-words reason Save is off, shown where the operator
+        // looks. Tappable: jumps to what is missing.
         if (_saveHint != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              _saveHint!,
-              style: AppType.bodySmall(color: cc.warning),
+            child: InkWell(
+              onTap: _jumpToFirstMissing,
+              borderRadius: BorderRadius.circular(AppRadius.xs),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _saveHint!,
+                        style: AppType.bodySmall(color: cc.warning).copyWith(
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Icon(Icons.arrow_forward, size: 14, color: cc.warning),
+                  ],
+                ),
+              ),
             ),
           ),
         if (_saving)
@@ -3816,11 +4135,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   ).copyWith(fontWeight: FontWeight.w700),
                 ),
                 // The save landed but the PDF render failed (M-3): the
-                // save stands — say so, and point at the retry.
+                // save stands — say so, and point at Download.
                 if (_saved!.pdfError != null)
                   Text(
                     'Saved, but the PDF could not be rendered: '
-                    '${_saved!.pdfError}. Tap Save PDF to Drive to try again.',
+                    '${_saved!.pdfError}. Use Download PDF below to '
+                    'get the document.',
                     style: AppType.bodySmall(color: cc.warning),
                   ),
                 if (_saved!.pdfUrl != null)
@@ -3832,136 +4152,113 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             ),
           ),
         Text(
-          'Save sends this quotation to the web app. The web app issues '
-          'the MFLY number and stores it. Download PDF saves the same '
-          'document to this device. Save PDF to Drive puts the same '
-          'document in Drive.',
+          'Save stores this quotation in this system and issues its '
+          'MFLY number.',
           style: AppType.bodySmall(color: cc.textTertiary),
         ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: _driveBusy ? null : _savePdfToDrive,
-          icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-          label: Text(
-              _driveBusy ? _busyLabel(_driveStage) : 'Save PDF to Drive'),
-        ),
-        if (_driveError != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              _driveError!,
-              style: AppType.bodySmall(color: cc.error),
-            ),
-          ),
-        if (_driveResult != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'PDF saved to Drive.',
-                  style: AppType.bodySmall(
-                    color: cc.success,
-                  ).copyWith(fontWeight: FontWeight.w700),
-                ),
-                SelectableText(
-                  _driveResult!.pdfUrl,
-                  style: AppType.bodySmall(color: cc.textPrimary),
-                ),
-              ],
-            ),
-          ),
-        // Download / share the stored PDF (owner order 2026-11-28).
-        // Shown once this quotation has a number; the actions enable
-        // when a PDF is actually stored (fresh save, explicit Drive
-        // store, or the reopened document's pointer) and stay
-        // disabled with the reason otherwise.
-        if (_header.quotationNo.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          QuotationPdfActions(
-            number: _saved?.quotationNo ?? _header.quotationNo,
-            customer: _header.customer,
-            pdfUrl: _driveResult?.pdfUrl ??
-                _saved?.pdfUrl ??
-                (_storedPdfUrl.isEmpty ? null : _storedPdfUrl),
-            driveFileId: _driveResult?.driveFileId ??
-                _saved?.driveFileId ??
-                (_storedDriveFileId.isEmpty ? null : _storedDriveFileId),
-            whatsappPhone: _header.whatsapp,
-            email: _header.email,
-          ),
-        ],
         const SizedBox(height: 16),
-        _blockTitle('Change status'),
-        _blockNote(
-          'A confirmed status creates the booking (MFLY-BKG-…). Save '
-          'the quotation first — a status needs its MFLY number.',
-        ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: _dropdownField<QuotationStatus>(
-                label: 'New status',
-                value: _newStatus,
-                items: QuotationStatus.values,
-                display: (s) => s.label,
-                onChanged: (s) {
-                  if (s != null) setState(() => _newStatus = s);
-                },
-              ),
-            ),
-            const SizedBox(width: 12),
-            Padding(
-              padding: const EdgeInsets.only(top: 30),
-              child: OutlinedButton(
-                // S1-08: off when nothing would change, and while
-                // hydration is still landing (S1-01).
-                onPressed: (_header.quotationNo.isEmpty ||
-                        _statusBusy ||
-                        _loadingExisting ||
-                        _newStatus == _status)
-                    ? null
-                    : _changeStatus,
-                child:
-                    Text(_statusBusy ? 'Updating…' : 'Update status'),
-              ),
-            ),
-          ],
-        ),
-        if (_statusError != null)
-          Text(_statusError!,
-              style: AppType.bodySmall(color: cc.error)),
-        if (_statusResult != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Status updated to ${_statusResult!.status.label}.',
-                  style: AppType.bodySmall(color: cc.success)
-                      .copyWith(fontWeight: FontWeight.w700),
-                ),
-                if (_statusResult!.bookingNo != null)
-                  Text(
-                    'Booking created: ${_statusResult!.bookingNo}',
-                    style: AppType.bodySmall(color: cc.textPrimary),
-                  ),
-                if (_statusResult!.bookingError != null)
-                  Text(
-                    'Status saved, but the booking could not be created: '
-                    '${_statusResult!.bookingError}',
-                    style: AppType.bodySmall(color: cc.warning),
-                  ),
-              ],
-            ),
+        // Status change as its own clear card.
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(AppSpace.md + 4),
+          decoration: BoxDecoration(
+            color: cc.surface,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            border: Border.all(color: cc.line),
+            boxShadow: AppShadows.e1,
           ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: cc.gold100,
+                      borderRadius: BorderRadius.circular(AppRadius.xs),
+                    ),
+                    child: Icon(Icons.flag_outlined,
+                        size: 16, color: cc.gold600),
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  Text('Change status',
+                      style: AppType.h3(color: cc.textPrimary)),
+                ],
+              ),
+              const SizedBox(height: AppSpace.sm),
+              Text(
+                'A confirmed status creates the booking. Save the '
+                'quotation first — a status needs its MFLY number.',
+                style: AppType.bodySmall(color: cc.textTertiary),
+              ),
+              const SizedBox(height: AppSpace.smd),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _dropdownField<QuotationStatus>(
+                      label: 'New status',
+                      value: _newStatus,
+                      items: QuotationStatus.values,
+                      display: (s) => s.label,
+                      onChanged: (s) {
+                        if (s != null) setState(() => _newStatus = s);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 30),
+                    child: OutlinedButton(
+                      // S1-08: off when nothing would change, and while
+                      // hydration is still landing (S1-01).
+                      onPressed: (_header.quotationNo.isEmpty ||
+                              _statusBusy ||
+                              _loadingExisting ||
+                              _newStatus == _status)
+                          ? null
+                          : _changeStatus,
+                      child:
+                          Text(_statusBusy ? 'Updating…' : 'Update status'),
+                    ),
+                  ),
+                ],
+              ),
+              if (_statusError != null)
+                Text(_statusError!,
+                    style: AppType.bodySmall(color: cc.error)),
+              if (_statusResult != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Status updated to ${_statusResult!.status.label}.',
+                        style: AppType.bodySmall(color: cc.success)
+                            .copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      if (_statusResult!.bookingNo != null)
+                        Text(
+                          'Booking created: ${_statusResult!.bookingNo}',
+                          style: AppType.bodySmall(color: cc.textPrimary),
+                        ),
+                      if (_statusResult!.bookingError != null)
+                        Text(
+                          'Status saved, but the booking could not be created: '
+                          '${_statusResult!.bookingError}',
+                          style: AppType.bodySmall(color: cc.warning),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
       ],
     );
   }
-
   // ── Small builders ───────────────────────────────────────────────────
 
   // Phase 1 form helpers (dev-skill §3.3): a real label above every
@@ -4029,47 +4326,268 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     child: Text(message, style: AppType.bodySmall(color: cc.error)),
   );
 
+  /// Mini section header inside a step or line card: groups fields
+  /// under a short plain label (Hotel / Stay / Price) so a long
+  /// form reads as a few small groups, not one wall of boxes.
+  Widget _miniHeader(String t) => Padding(
+        padding: const EdgeInsets.only(top: 10, bottom: 6),
+        child: Text(
+          t.toUpperCase(),
+          style: AppType.eyebrow(color: cc.textTertiary)
+              .copyWith(fontSize: 10.5, letterSpacing: 1.2),
+        ),
+      );
+
+  String _plural(int n, String one, String many) => n == 1 ? one : many;
+
+  /// Line-card header: name + status on the left, line total
+  /// (tabular, never ellipsised) on the right, then open/close and
+  /// delete. The same header on every line kind, so a collapsed
+  /// card still says which line it is and what it costs.
+  Widget _lineHeader({
+    required String title,
+    required String totalText,
+    required bool priced,
+    required bool started,
+    required bool collapsed,
+    required VoidCallback onToggle,
+    required VoidCallback onDelete,
+  }) {
+    final markColor =
+        priced ? cc.success : (started ? cc.warning : cc.textTertiary);
+    final markLabel = priced
+        ? 'Priced'
+        : (started ? 'Not priced yet' : 'Empty');
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.body(color: cc.textPrimary)
+                    .copyWith(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 2),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: markColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    markLabel,
+                    style: AppType.bodySmall(color: markColor)
+                        .copyWith(fontSize: 11, fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpace.sm),
+        Text(
+          totalText,
+          softWrap: false,
+          style: AppType.price(color: cc.textPrimary).copyWith(fontSize: 15),
+        ),
+        IconButton(
+          icon: Icon(collapsed ? Icons.expand_more : Icons.expand_less,
+              size: 20),
+          tooltip: collapsed ? 'Open line' : 'Close line',
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          onPressed: onToggle,
+        ),
+        IconButton(
+          icon: const Icon(Icons.delete_outline, size: 18),
+          tooltip: 'Remove line',
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          onPressed: onDelete,
+        ),
+      ],
+    );
+  }
+
+  /// "More details" disclosure row. Collapsed by default; the
+  /// digest keeps hidden values visible in one short line, so
+  /// nothing staff entered ever disappears without a trace.
+  Widget _moreToggle({
+    required bool expanded,
+    required String digest,
+    required VoidCallback onToggle,
+  }) {
+    return Semantics(
+      button: true,
+      expanded: expanded,
+      label: 'More details',
+      child: InkWell(
+        onTap: onToggle,
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+        child: SizedBox(
+          height: 44,
+          child: Row(
+            children: [
+              Icon(
+                expanded ? Icons.expand_less : Icons.expand_more,
+                size: 18,
+                color: cc.gold600,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'More details',
+                style: AppType.bodySmall(color: cc.gold600)
+                    .copyWith(fontWeight: FontWeight.w700),
+              ),
+              if (!expanded && digest.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    digest,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.bodySmall(color: cc.textTertiary),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Line total strip at the card bottom: the total is always
+  /// visible (open or collapsed, "More details" open or shut),
+  /// with a one-line digest of how it is counted.
+  Widget _lineTotalStrip({
+    required String amountText,
+    required String digest,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.smd,
+        vertical: AppSpace.sm,
+      ),
+      decoration: BoxDecoration(
+        color: cc.mist,
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Line total',
+                  style: AppType.bodySmall(color: cc.textPrimary)
+                      .copyWith(fontWeight: FontWeight.w700),
+                ),
+                if (digest.isNotEmpty)
+                  Text(
+                    digest,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.bodySmall(color: cc.textTertiary)
+                        .copyWith(fontSize: 11.5),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          Text(
+            amountText,
+            softWrap: false,
+            style: AppType.price(color: cc.textPrimary).copyWith(fontSize: 17),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _toggleLineCollapsed(String key) => setState(() {
+        if (!_collapsedLines.remove(key)) _collapsedLines.add(key);
+      });
+
+  void _toggleLineExpanded(String key) => setState(() {
+        if (!_expandedLines.remove(key)) _expandedLines.add(key);
+      });
+
   /// Parses a decimal rate/count input, comma-tolerant. Returns
   /// `(value, null)` when usable, `(null, null)` for blank text
   /// (the caller decides what blank means), and `(null, reason)`
   /// for text that cannot be used. Pure and total — never throws,
-  /// never silently zeroes (H-1/H-2). Local to the builder: the
-  /// shared MoneyField grammar is whole-rupee only and rates here
-  /// are decimals (SAR etc.).
+  /// never silently zeroes (H-1/H-2).
+  ///
+  /// E-11: delegates to the shared [parseDecimalInput] (same
+  /// comma/space stripping, one decimal point, never silent-zero)
+  /// adapted to this record shape, instead of a private copy of
+  /// the grammar. One semantic difference is preserved on purpose:
+  /// the old private parser accepted scientific notation via
+  /// `double.tryParse` ("1e3" = 1000) and a leading "+", which the
+  /// shared regex rejects — so a shared-parse refusal falls back
+  /// to that acceptance for finite, non-negative values. Pricing
+  /// behaviour is therefore identical for every input the old
+  /// parser accepted; only the grammar now lives in one place.
   ({double? value, String? error}) _parseDecimalInput(String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.isEmpty) return (value: null, error: null);
-    final cleaned = trimmed.replaceAll(',', '').replaceAll(' ', '');
-    final parsed = double.tryParse(cleaned);
-    if (parsed == null || !parsed.isFinite) {
-      return (
-        value: null,
-        error: 'Enter a number — commas are fine, e.g. 1,250.50.',
-      );
+    final shared = parseDecimalInput(raw);
+    if (shared.isValid) return (value: shared.value, error: null);
+    final cleaned =
+        raw.trim().replaceAll(',', '').replaceAll(' ', '');
+    final legacy = double.tryParse(cleaned);
+    if (legacy != null && legacy.isFinite && legacy >= 0) {
+      return (value: legacy, error: null);
     }
-    if (parsed < 0) {
+    if (legacy != null && legacy < 0) {
       return (value: null, error: 'This cannot be negative.');
     }
-    return (value: parsed, error: null);
+    return (
+      value: null,
+      error: 'Enter a number — commas are fine, e.g. 1,250.50.',
+    );
   }
 
   /// Whole-number variant of [_parseDecimalInput] for count fields
   /// (rooms, pax, beds, qty). Same comma tolerance, same contract.
+  ///
+  /// E-11: delegates to the shared [parseMoneyInput] — functionally
+  /// the whole-number grammar (digits only, commas fine, decimals
+  /// refused, never silent-zero) — adapted to this record shape.
+  /// [parsePkr] is deliberately NOT used: it is the stored/import
+  /// cell parser (strips currency words, accepts "25,000.00"), so
+  /// it would change what typed counts mean. The one legacy
+  /// difference is preserved like [_parseDecimalInput]: the old
+  /// parser accepted a leading "+" via `int.tryParse`, so a
+  /// shared-parse refusal falls back to that acceptance for
+  /// non-negative values.
   ({int? value, String? error}) _parseIntInput(String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.isEmpty) return (value: null, error: null);
-    final cleaned = trimmed.replaceAll(',', '').replaceAll(' ', '');
-    final parsed = int.tryParse(cleaned);
-    if (parsed == null) {
-      return (
-        value: null,
-        error: 'Enter a whole number — commas are fine, e.g. 1,000.',
-      );
+    final shared = parseMoneyInput(raw);
+    if (shared.isValid) return (value: shared.value, error: null);
+    final cleaned =
+        raw.trim().replaceAll(',', '').replaceAll(' ', '');
+    final legacy = int.tryParse(cleaned);
+    if (legacy != null && legacy >= 0) {
+      return (value: legacy, error: null);
     }
-    if (parsed < 0) {
+    if (legacy != null && legacy < 0) {
       return (value: null, error: 'This cannot be negative.');
     }
-    return (value: parsed, error: null);
+    return (
+      value: null,
+      error: 'Enter a whole number — commas are fine, e.g. 1,000.',
+    );
   }
 
   /// Records whether a line number field currently parses. Only
@@ -4086,6 +4604,73 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// line must never leave Save blocked behind it.
   void _dropInvalidFor(String keyPrefix) {
     _invalidNumFields.removeWhere((k) => k.startsWith(keyPrefix));
+  }
+
+  /// S1-19: delete one line with an Undo affordance. A mis-tap on a
+  /// fully-priced line used to be unrecoverable except by retyping.
+  /// The exact line object and its key go back at the same index —
+  /// field values live in the model (the keyed fields re-read them
+  /// by [ValueKey]), and the validity flags dropped with the line
+  /// are restored too, so Undo returns the line exactly as it was,
+  /// including a half-typed invalid rate still blocking Save.
+  void _deleteLineWithUndo<T>({
+    required List<T> lines,
+    required List<int> keys,
+    required int index,
+    required String keyPrefix,
+    required String label,
+  }) {
+    final removed = lines[index];
+    final removedKey = keys[index];
+    final droppedFlags = _invalidNumFields
+        .where((k) => k.startsWith(keyPrefix))
+        .toSet();
+    setState(() {
+      _dropInvalidFor(keyPrefix);
+      lines.removeAt(index);
+      keys.removeAt(index);
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(
+      content: Text('$label removed.'),
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () {
+          if (!mounted) return;
+          setState(() {
+            final at = index > lines.length ? lines.length : index;
+            lines.insert(at, removed);
+            keys.insert(at, removedKey);
+            _invalidNumFields.addAll(droppedFlags);
+          });
+        },
+      ),
+    ));
+  }
+
+  /// S1-19 (payments): same undo for a recorded payment row.
+  /// Payments carry no line key or validity flags — the object
+  /// itself is the whole state.
+  void _deletePaymentWithUndo(int index) {
+    final removed = _payments[index];
+    setState(() => _payments.removeAt(index));
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(
+      content: const Text('Payment removed.'),
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () {
+          if (!mounted) return;
+          setState(() {
+            final at =
+                index > _payments.length ? _payments.length : index;
+            _payments.insert(at, removed);
+          });
+        },
+      ),
+    ));
   }
 
   /// One-line, capped rendering of an error for operator-facing
@@ -4273,6 +4858,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     required String label,
     required DateTime? value,
     required ValueChanged<DateTime?> onPick,
+    String? helper,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -4297,6 +4883,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               label: Text(value == null ? 'Choose date' : _fmtDate(value)),
             ),
           ),
+          if (helper != null) _helperText(helper),
         ],
       ),
     );
@@ -4312,8 +4899,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: [
-          SizedBox(
-            width: 170,
+          Expanded(
             child: Text(
               label,
               style: AppType.bodySmall(
@@ -4355,6 +4941,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     required List<T> items,
     required String Function(T) display,
     required ValueChanged<T?> onChanged,
+    String? helper,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -4375,6 +4962,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               onChanged: onChanged,
             ),
           ),
+          if (helper != null) _helperText(helper),
         ],
       ),
     );
@@ -4392,9 +4980,19 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     if (_mastersLoading) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 12),
-        child: Text(
-          'Loading rate masters…',
-          style: AppType.bodySmall(color: cc.textTertiary),
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            Text(
+              'Loading rate masters…',
+              style: AppType.bodySmall(color: cc.textTertiary),
+            ),
+          ],
         ),
       );
     }
@@ -4438,16 +5036,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               },
             ),
           ),
-          // The live masters read is deploy-gated (contract §7.5): until
-          // it lands the adapter serves labelled sample rows. Say so,
-          // right where the operator picks — never present samples as
-          // real workbook rates.
+          // Until the live masters read lands the adapter serves
+          // labelled sample rows. Say so, right where the operator
+          // picks — never present samples as real rates.
           if (widget.adapter.mastersIsMock)
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                'Sample rows — not real workbook rates yet. The live '
-                'masters need the approved script update.',
+                'Sample rows — not live rates yet.',
                 style: AppType.bodySmall(color: cc.textTertiary),
               ),
             ),
@@ -4633,15 +5229,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                             ),
                           ],
                         ),
-                      // The live masters read is deploy-gated
-                      // (contract §7.5): sample rows are labelled
-                      // right where the operator picks — never
-                      // presented as real workbook rates.
+                      // Sample rows are labelled right where the
+                      // operator picks — never presented as real rates.
                       if (widget.adapter.mastersIsMock) ...[
                         const SizedBox(height: AppSpace.sm),
                         Text(
-                          'Sample rows — not real workbook rates yet. '
-                          'The live masters need the approved script update.',
+                          'Sample rows — not live rates yet.',
                           style: AppType.bodySmall(color: cc.textTertiary),
                         ),
                       ],
@@ -4709,7 +5302,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 children: [
                   Expanded(
                     child: Text(
-                      rate > 0 ? '${m.currency} ${_fmtNum(rate)}' : '—',
+                      rate > 0 ? '${m.currency} ${_grouped(rate)}' : '—',
                       style: AppType.price(color: cc.textPrimary)
                           .copyWith(fontSize: 17),
                     ),
@@ -4987,35 +5580,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     );
   }
 
-  /// Brand-styled choice chip: navy fill when selected, no checkmark
-  /// (the fill IS the state), pill radius from the token scale.
-  Widget _choiceChip({
-    required String label,
-    required bool selected,
-    required ValueChanged<bool> onSelected,
-  }) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: onSelected,
-      showCheckmark: false,
-      selectedColor: cc.ink800,
-      backgroundColor: cc.surface,
-      side: BorderSide(color: selected ? cc.ink800 : cc.line),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-      ),
-      labelStyle:
-          AppType.bodySmall(
-            color: selected ? Colors.white : cc.textSecondary,
-          ).copyWith(
-            fontSize: 13,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-          ),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-    );
-  }
-
   /// Readiness checklist as real checklist UI: a bordered card with an
   /// "X/5 ready" status pill, a progress bar, and checkbox rows. Every
   /// rule is still the same _readiness data that gates the final save —
@@ -5093,15 +5657,32 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     child: Text(t, style: AppType.bodySmall(color: cc.textTertiary)),
   );
 
-  Widget _emptyBlock(String t) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Text(
-      t,
-      style: AppType.bodySmall(
-        color: cc.textTertiary,
-      ).copyWith(fontStyle: FontStyle.italic),
-    ),
-  );
+  Widget _emptyBlock(String t, {IconData icon = Icons.add_circle_outline}) =>
+      Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.md,
+          vertical: AppSpace.md,
+        ),
+        decoration: BoxDecoration(
+          color: cc.mist,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          border: Border.all(color: cc.line),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: cc.gold600),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(
+              child: Text(
+                t,
+                style: AppType.bodySmall(color: cc.textSecondary),
+              ),
+            ),
+          ],
+        ),
+      );
 
   Widget _addLineButton(String label, VoidCallback onPressed) => Padding(
     padding: const EdgeInsets.only(top: 4),
@@ -5116,24 +5697,75 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     if (value.trim().isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 170,
-            child: Text(
-              label,
-              style: AppType.bodySmall(color: cc.textTertiary),
-            ),
-          ),
-          Expanded(
-            child: Text(value, style: AppType.bodySmall(color: cc.textPrimary)),
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final labelStyle = AppType.bodySmall(color: cc.textTertiary);
+          final valueStyle = AppType.bodySmall(color: cc.textPrimary);
+          // Narrow: label above value, so neither is squeezed.
+          if (c.maxWidth < 420) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: labelStyle),
+                Text(value, style: valueStyle),
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(width: 170, child: Text(label, style: labelStyle)),
+              Expanded(child: Text(value, style: valueStyle)),
+            ],
+          );
+        },
       ),
     );
   }
 }
+
+/// Grouped money for display: 120813000 → "120,813,000".
+/// Display only — field text keeps its own formatter so typed
+/// values round-trip exactly as before. Top-level because the
+/// NET bar widget shares it with the builder state.
+String _grouped(double v) {
+  final neg = v < 0;
+  final abs = v.abs();
+  final s =
+      abs == abs.roundToDouble() ? abs.toStringAsFixed(0) : abs.toStringAsFixed(2);
+  final parts = s.split('.');
+  final intPart = parts[0];
+  final buf = StringBuffer();
+  for (var i = 0; i < intPart.length; i++) {
+    if (i > 0 && (intPart.length - i) % 3 == 0) buf.write(',');
+    buf.write(intPart[i]);
+  }
+  final out = parts.length > 1 ? '$buf.${parts[1]}' : '$buf';
+  return neg ? '-$out' : out;
+}
+
+/// Rail warning in plain words: what to do, not what is wrong.
+/// The validity reasons themselves are unchanged (they live in
+/// quotation_step_validity.dart); this only rewords the display.
+String _railGuidance(String reason) => switch (reason) {
+      'customer name missing' => 'Add customer name',
+      'travellers missing' => 'Add travellers',
+      'travel dates missing' => 'Add travel dates',
+      'agent details missing' => 'Add agent + code',
+      'stay dates missing' => 'Add stay dates',
+      'rate missing' => 'Add a rate',
+      'duration missing' => 'Add duration',
+      'no priced lines yet' => 'Price a line first',
+      'adults/children/infants pax missing' => 'Add travellers',
+      'take-off and return dates missing' => 'Add travel dates',
+      'at least one priced line missing' => 'Price a line first',
+      'agent / agency + agent code (b2b) missing' => 'Add agent + code',
+      'valid numbers (fix highlighted fields) missing' =>
+        'Fix highlighted fields',
+      'saved quotation finished loading missing' => 'Wait for loading',
+      'client type b2c missing' => 'Check client type',
+      _ => reason,
+    };
 
 /// Step rail for the quotation builder — numbered markers for a
 /// genuine sequence. Phase 2 (item 10): the marker now carries
@@ -5395,7 +6027,7 @@ class _RailStep extends StatelessWidget {
         ),
         if (!current && incomplete && state.reason != null)
           Text(
-            state.reason!,
+            _railGuidance(state.reason!),
             style: AppType.bodySmall(color: cc.warning)
                 .copyWith(fontSize: 10.5, fontWeight: FontWeight.w600),
           ),
@@ -5456,10 +6088,9 @@ class _RailStep extends StatelessWidget {
 /// Sticky action bar (E2) pinned to the bottom of the builder: the
 /// quotation's actions are always one tap away. Exactly one primary
 /// action per view — Next while building, Save on the review step
-/// (enabled only when every readiness check passes). The PDF button
-/// downloads the local document (D-09: the same document that goes to
-/// Drive through the adapter); the voucher button downloads a local
-/// preview.
+/// (enabled only when every readiness check passes). The Document
+/// menu previews, prints and downloads the local document; voucher
+/// entries download a local preview.
 class _ActionBar extends StatelessWidget {
   const _ActionBar({
     required this.canGoBack,
@@ -5480,9 +6111,6 @@ class _ActionBar extends StatelessWidget {
     required this.onExportPdf,
     required this.onPreviewVoucher,
     required this.onPrintVoucher,
-    required this.onSavePdfToDrive,
-    required this.driveBusy,
-    required this.driveLabel,
   });
 
   final bool canGoBack;
@@ -5515,11 +6143,6 @@ class _ActionBar extends StatelessWidget {
   final VoidCallback onExportPdf;
   final VoidCallback onPreviewVoucher;
   final VoidCallback onPrintVoucher;
-  final VoidCallback onSavePdfToDrive;
-  final bool driveBusy;
-
-  /// Stage + elapsed while storing to Drive.
-  final String driveLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -5557,11 +6180,10 @@ class _ActionBar extends StatelessWidget {
                   runSpacing: AppSpace.xs,
                   children: [
                     if (isLast) ...[
-                      // Phase 2 (item 19): one Document menu instead
-                      // of six competing buttons — every entry is
-                      // the same document, a different exit. Preview
-                      // stays visible (the desk's check-before-send)
-                      // and Save keeps the single primary slot.
+                      // One Document menu instead of competing
+                      // buttons — every entry is the same document,
+                      // a different exit. Save keeps the single
+                      // primary slot; nothing is duplicated.
                       PopupMenuButton<String>(
                         tooltip: 'Document actions',
                         onSelected: (a) {
@@ -5572,8 +6194,6 @@ class _ActionBar extends StatelessWidget {
                               onPrintPdf();
                             case 'downloadPdf':
                               onExportPdf();
-                            case 'drive':
-                              onSavePdfToDrive();
                             case 'previewVoucher':
                               onPreviewVoucher();
                             case 'printVoucher':
@@ -5606,18 +6226,6 @@ class _ActionBar extends StatelessWidget {
                               title: Text('Download PDF'),
                             ),
                           ),
-                          PopupMenuItem(
-                            value: 'drive',
-                            enabled: !driveBusy,
-                            child: ListTile(
-                              dense: true,
-                              leading:
-                                  const Icon(Icons.cloud_upload_outlined, size: 18),
-                              title: Text(
-                                driveBusy ? driveLabel : 'Save PDF to Drive',
-                              ),
-                            ),
-                          ),
                           const PopupMenuDivider(),
                           const PopupMenuItem(
                             value: 'previewVoucher',
@@ -5640,7 +6248,7 @@ class _ActionBar extends StatelessWidget {
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
-                            vertical: 10,
+                            vertical: 12,
                           ),
                           decoration: BoxDecoration(
                             border: Border.all(color: cc.line),
@@ -5652,7 +6260,7 @@ class _ActionBar extends StatelessWidget {
                               const Icon(Icons.description_outlined, size: 18),
                               const SizedBox(width: 6),
                               Text(
-                                driveBusy ? driveLabel : 'Document',
+                                'Document',
                                 style: AppType.bodySmall(
                                   color: cc.textPrimary,
                                 ).copyWith(fontWeight: FontWeight.w600),
@@ -5661,11 +6269,6 @@ class _ActionBar extends StatelessWidget {
                             ],
                           ),
                         ),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: onPreviewPdf,
-                        icon: const Icon(Icons.visibility_outlined, size: 18),
-                        label: const Text('Preview PDF'),
                       ),
                       FilledButton.icon(
                         onPressed: (ready && !saving) ? onSave : null,
@@ -5830,7 +6433,7 @@ class _NetTotalBar extends StatelessWidget {
                       .copyWith(fontSize: 10, letterSpacing: 1.4),
                 ),
                 Text(
-                  'NET (SAR) ${netTotalSar.toStringAsFixed(0)} · ROE $roe',
+                  'NET (SAR) ${_grouped(netTotalSar)} · ROE $roe',
                   style: AppType.bodySmall(color: cc.textTertiary),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

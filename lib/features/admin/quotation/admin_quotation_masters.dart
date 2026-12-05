@@ -1,8 +1,8 @@
-/// Masters UI — mirrors the Sheets system's five rate masters + service
-/// catalog + quotation types. ADMIN ONLY: rates are edited in the Admin
-/// workbook; staff workspaces hold a read-only copy re-applied on every
-/// sync. This screen shows the master vocabulary and the rate-change log;
-/// it never edits rates (that would bypass the workbook's locks + audit).
+/// Masters UI — the five rate masters + service catalog +
+/// quotation types in this system. ADMIN ONLY: rates are managed
+/// centrally; staff workspaces show a read-only copy. This screen
+/// shows the master vocabulary and the rate-change log; it never
+/// edits rates (that would bypass the rate-change log + audit).
 library;
 
 import 'package:flutter/material.dart';
@@ -18,13 +18,14 @@ import 'quotation_adapter.dart';
 
 /// Masters browser. `viewer` must be ADMIN; staff see an explanatory note
 /// (their workspace copy is read-only by design). Rows come from the
-/// adapter (Phase 1) — the ADMIN workbook's masters, with rates — not
+/// adapter — the current masters in this system, with rates — not
 /// from static column chips alone.
 class AdminQuotationMasters extends StatefulWidget {
   AdminQuotationMasters({
     required this.viewer,
     QuotationAdapter? adapter,
     this.tabControl,
+    this.onMastersLoaded,
     super.key,
   }) : adapter = adapter ?? LiveQuotationAdapter();
 
@@ -33,6 +34,11 @@ class AdminQuotationMasters extends StatefulWidget {
 
   /// The module tab bar, rendered in this screen's header row.
   final Widget? tabControl;
+
+  /// Reports the total master-row count after load, for the module
+  /// tab bar's count. Display only — never a fetch trigger; the
+  /// screen already loads every kind on open.
+  final ValueChanged<int>? onMastersLoaded;
 
   @override
   State<AdminQuotationMasters> createState() => _AdminQuotationMastersState();
@@ -73,6 +79,15 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
       _loading = false;
       _error = firstError;
     });
+    // Tab-bar count: report only a complete load — a partial sum
+    // would understate the masters.
+    if (firstError == null) {
+      var total = 0;
+      for (final rows in _masters.values) {
+        total += rows.length;
+      }
+      widget.onMastersLoaded?.call(total);
+    }
   }
 
   Future<(MasterKind, List<MasterRow>?, String?)> _fetchMaster(
@@ -105,8 +120,8 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
               icon: Icons.lock_outline,
               title: 'Masters are admin-only',
               message:
-                  'Rate masters live in the ADMIN workbook. Your workspace '
-                  'carries a read-only copy, refreshed automatically on sync.',
+                  'Rate masters are managed centrally. Your workspace '
+                  'shows the current rates in this system, read-only.',
             ),
           ),
         ],
@@ -119,7 +134,7 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
         children: [
           SectionToolbar(
             title: 'Rate masters',
-            subtitle: 'Single source of truth — edited in the ADMIN workbook',
+            subtitle: 'Single source of truth — read-only here',
             control: widget.tabControl,
           ),
           Container(
@@ -127,14 +142,14 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: cc.ink50,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
               border: Border.all(color: cc.line),
+              boxShadow: AppShadows.e1,
             ),
             child: Text(
-              'Rates edited here would bypass the workbook\'s locks, the '
-              'rate-change log, and the sync fingerprints — so this screen '
-              'is intentionally read-only. Edit in the Admin workbook; '
-              'staff copies refresh on sync (~2 min, or SYNC ALL).',
+              'Rates are not edited here, so every change stays in the '
+              'rate-change log — this screen is intentionally '
+              'read-only and shows the current rates in this system.',
               style: AppType.bodySmall(color: cc.ink700),
             ),
           ),
@@ -148,8 +163,9 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
                   const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
                 color: cc.ink50,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
                 border: Border.all(color: cc.line),
+                boxShadow: AppShadows.e1,
               ),
               child: Text(
                 'Sample rows for now — the live masters need the approved '
@@ -205,15 +221,37 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
       v > 0 ? v.toStringAsFixed(v == v.roundToDouble() ? 0 : 2) : '—';
 
   /// One master tab: the column vocabulary on top, the real rows below.
-  /// A rate of 0 in the workbook shows as "—" (no rate stored), never as
+  /// A rate of 0 shows as "—" (no rate stored), never as
   /// an invented price.
   Widget _masterTab(String title, MasterKind kind, List<String> columns) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpace.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const LinearProgressIndicator(),
+            const SizedBox(height: AppSpace.md),
+            for (var i = 0; i < 4; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                child: Container(
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: cc.mist,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                ),
+              ),
+            Text('Loading rate masters…',
+                style: AppType.bodySmall(color: cc.textTertiary)),
+          ],
+        ),
+      );
     }
     if (_error != null) {
       return Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpace.md),
         child: EmptyState(
           icon: Icons.cloud_off_outlined,
           title: 'Could not load masters',
@@ -227,7 +265,7 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
     }
     final rows = _masters[kind] ?? const <MasterRow>[];
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -235,9 +273,8 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
           const SizedBox(height: 4),
           Text(
             rows.isEmpty
-                ? 'No rows in this master yet. Rows are edited in the '
-                      'ADMIN workbook.'
-                : '${rows.length} rows from the ADMIN workbook — '
+                ? 'No rows in this master yet.'
+                : '${rows.length} rows in this system — '
                       'read-only here.',
             style: AppType.bodySmall(color: cc.textTertiary),
           ),
@@ -247,10 +284,17 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
             runSpacing: 6,
             children: [
               for (final c in columns)
-                Chip(
-                  label: Text(c, style: AppType.bodySmall()),
-                  backgroundColor: cc.surface,
-                  side: BorderSide(color: cc.line),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: cc.mist,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    border: Border.all(color: cc.line),
+                  ),
+                  child: Text(c,
+                      style: AppType.bodySmall(color: cc.textSecondary)
+                          .copyWith(fontWeight: FontWeight.w600)),
                 ),
             ],
           ),
@@ -258,7 +302,7 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
           for (final row in rows) _masterRowCard(row),
           const SizedBox(height: 12),
           Text(
-            'Rows sync from the Admin workbook. Every service carries '
+            'Rates shown are the current rates in this system. Every service carries '
             'Adult / Child / Infant × B2B / B2C (6 rate columns) and a '
             'child/infant rule: Own rate, Same as adult, Free, or Not '
             'available.',
@@ -276,37 +320,69 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
       MasterKind.transport => '${row.route} · ${row.vehicle}'.trim(),
       MasterKind.service => row.route,
     };
-    return Card(
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 8),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-        side: BorderSide(color: cc.line),
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpace.sm),
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
       ),
-      child: ListTile(
-        title: Text(
-          row.name,
-          style: AppType.body(
-            color: cc.textPrimary,
-          ).copyWith(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Text(
-          [
-            if (detail.trim().isNotEmpty) detail,
-            'B2C adult: ${row.currency} ${_rate(row.rateB2CAdult)} · '
-                'B2B adult: ${row.currency} ${_rate(row.rateB2BAdult)}'
-                '${row.extraBedRateSar > 0 ? ' · Extra bed: ${row.currency} ${_rate(row.extraBedRateSar)}' : ''}',
-          ].join('\n'),
-          style: AppType.bodySmall(color: cc.textSecondary),
-        ),
-        isThreeLine: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  row.name,
+                  style: AppType.body(
+                    color: cc.textPrimary,
+                  ).copyWith(fontWeight: FontWeight.w700),
+                ),
+                if (detail.trim().isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.xxs),
+                  Text(detail,
+                      style: AppType.bodySmall(color: cc.textSecondary)),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpace.md),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text('B2C ${row.currency} ${_rate(row.rateB2CAdult)}',
+                  softWrap: false,
+                  style: AppType.price(color: cc.ink800)
+                      .copyWith(fontSize: 13)),
+              Text('B2B ${row.currency} ${_rate(row.rateB2BAdult)}',
+                  softWrap: false,
+                  style: AppType.bodySmall(color: cc.textSecondary)
+                      .copyWith(
+                          fontFeatures: const [
+                        FontFeature.tabularFigures()
+                      ])),
+              if (row.extraBedRateSar > 0)
+                Text(
+                    'Extra bed ${row.currency} ${_rate(row.extraBedRateSar)}',
+                    softWrap: false,
+                    style: AppType.bodySmall(color: cc.textTertiary)
+                        .copyWith(fontFeatures: const [
+                      FontFeature.tabularFigures()
+                    ])),
+            ],
+          ),
+        ],
       ),
     );
   }
 
   Widget _typesTab() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -319,20 +395,45 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
           ),
           const SizedBox(height: 12),
           for (final t in QuotationType.values)
-            Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                title: Text(
-                  '${t.label} (${t.code})',
-                  style: AppType.body(
-                    color: cc.textPrimary,
-                  ).copyWith(fontWeight: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  'Sections: ${_sectionsLabel(t.sections)}',
-                  style: AppType.bodySmall(color: cc.textSecondary),
-                ),
+            Container(
+              margin: const EdgeInsets.only(bottom: AppSpace.sm),
+              padding: const EdgeInsets.all(AppSpace.md),
+              decoration: BoxDecoration(
+                color: cc.surface,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(color: cc.line),
+                boxShadow: AppShadows.e1,
               ),
+              child: Row(children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: cc.mist,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: Icon(Icons.description_outlined,
+                      size: 18, color: cc.ink500),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${t.label} (${t.code})',
+                        style: AppType.body(
+                          color: cc.textPrimary,
+                        ).copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      Text(
+                        'Sections: ${_sectionsLabel(t.sections)}',
+                        style:
+                            AppType.bodySmall(color: cc.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+              ]),
             ),
         ],
       ),
@@ -351,12 +452,12 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
 
   Widget _changeLogTab() {
     return const Padding(
-      padding: EdgeInsets.all(16),
+      padding: EdgeInsets.all(AppSpace.md),
       child: EmptyState(
         icon: Icons.history,
         title: 'Rate change log',
         message:
-            'Every master edit in the Admin workbook is logged here with '
+            'Every master edit is logged here with '
             'who, what, and when. Staff cannot edit or clear this log.',
       ),
     );

@@ -18,6 +18,7 @@ import '../../data/notifications.dart'
 import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_notify_matrix.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
@@ -162,18 +163,19 @@ class _CurrencyRatesCardState extends ConsumerState<_CurrencyRatesCard> {
                 'Leave a rate blank to keep the saved rate.',
                 style: AppType.bodySmall()),
             const SizedBox(height: AppSpace.lg),
-            Row(children: [
+            // Paired on desktop, stacked on a phone: bare Rows kept
+            // two "1 USD = ? PKR" fields side by side at 390px,
+            // where each label squeezed to a sliver.
+            AdaptiveRow(spacing: AppSpace.md, children: [
               rateField(_usd, '1 USD = ? PKR', _usdError,
                   () => setState(() => _usdError = null)),
-              const SizedBox(width: AppSpace.md),
               rateField(_sar, '1 SAR = ? PKR', _sarError,
                   () => setState(() => _sarError = null)),
             ]),
             const SizedBox(height: AppSpace.md),
-            Row(children: [
+            AdaptiveRow(spacing: AppSpace.md, children: [
               rateField(_gbp, '1 GBP = ? PKR', _gbpError,
                   () => setState(() => _gbpError = null)),
-              const SizedBox(width: AppSpace.md),
               rateField(_aed, '1 AED = ? PKR', _aedError,
                   () => setState(() => _aedError = null)),
             ]),
@@ -492,7 +494,12 @@ class _AdminSettingsSectionState
                       '600 KB.',
                       style: AppType.bodySmall()),
                   const SizedBox(height: AppSpace.lg),
-                  Row(
+                  // Wrap, not Row: two logo previews side by side
+                  // need ~400px and overflowed a 390px phone instead
+                  // of stacking.
+                  Wrap(
+                    spacing: AppSpace.md,
+                    runSpacing: AppSpace.sm,
                     children: [
                       Container(
                         padding: const EdgeInsets.all(AppSpace.md),
@@ -503,7 +510,6 @@ class _AdminSettingsSectionState
                         ),
                         child: const BrandLogo(height: 56),
                       ),
-                      const SizedBox(width: AppSpace.md),
                       Container(
                         padding: const EdgeInsets.all(AppSpace.md),
                         decoration: BoxDecoration(

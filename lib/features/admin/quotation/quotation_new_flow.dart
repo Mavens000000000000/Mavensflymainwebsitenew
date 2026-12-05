@@ -7,7 +7,7 @@
 /// The dialogs collect ONLY what the builder's step 1 already holds
 /// (type, client type, customer, WhatsApp, email, travellers, dates,
 /// notes). Nothing here numbers, prices, or saves anything: the
-/// number is still issued by the web app on save, and the draft
+/// number is issued by the system on save, and the draft
 /// autosaves from the moment the builder opens.
 library;
 
@@ -17,7 +17,9 @@ import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../data/models/cms_models.dart';
+import '../widgets/admin_responsive.dart';
 import '../widgets/admin_ui.dart';
+import '../widgets/console_components.dart';
 import 'admin_quotation_models.dart';
 
 /// What the flow hands back: the chosen service + a prefilled header.
@@ -213,7 +215,16 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
           },
         ),
         const SizedBox(height: AppSpace.md),
-        Row(
+        Container(
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.sm, vertical: AppSpace.sm),
+          decoration: BoxDecoration(
+            color: cc.surface,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: cc.line),
+            boxShadow: AppShadows.e2,
+          ),
+          child: Row(
           children: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -235,6 +246,7 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
               label: const Text('Continue'),
             ),
           ],
+          ),
         ),
       ],
     );
@@ -291,29 +303,29 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
           ),
         ),
         const SizedBox(height: AppSpace.md),
+        Text('CLIENT TYPE',
+            style: AppType.eyebrow(color: cc.gold600)),
+        const SizedBox(height: AppSpace.xxs),
         Text('Client type',
             style: AppType.bodySmall(color: cc.textPrimary)
                 .copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
-        SegmentedButton<QuotationClientType>(
-          segments: const [
-            ButtonSegment(
-              value: QuotationClientType.b2c,
-              icon: Icon(Icons.person_outline, size: 16),
-              label: Text('B2C — Direct customer'),
-            ),
-            ButtonSegment(
-              value: QuotationClientType.b2b,
-              icon: Icon(Icons.business_outlined, size: 16),
-              label: Text('B2B — Travel agent'),
-            ),
+        SegmentedFilter(
+          options: const [
+            SegmentedOption('B2C — Direct customer'),
+            SegmentedOption('B2B — Travel agent'),
           ],
-          selected: {_clientType},
-          onSelectionChanged: (s) => setState(() => _clientType = s.first),
+          selectedIndex:
+              _clientType == QuotationClientType.b2c ? 0 : 1,
+          onChanged: (i) => setState(() => _clientType = i == 0
+              ? QuotationClientType.b2c
+              : QuotationClientType.b2b),
         ),
         const SizedBox(height: AppSpace.md),
         _twoCol(
-          _field('Customer name', _nameCtrl, hint: 'Customer name'),
+          _field('Customer name', _nameCtrl,
+              hint: 'Customer name',
+              helper: 'As it should appear on the quotation.'),
           _field(
             'WhatsApp number',
             _whatsappCtrl,
@@ -323,7 +335,9 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
         ),
         const SizedBox(height: AppSpace.sm),
         _twoCol(
-          _field('Email (optional)', _emailCtrl, hint: 'customer@example.com'),
+          _field('Email (optional)', _emailCtrl,
+              hint: 'customer@example.com',
+              helper: 'Only used if the quotation is emailed.'),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -403,7 +417,16 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
           ),
         ),
         const SizedBox(height: AppSpace.md),
-        Wrap(
+        Container(
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.sm, vertical: AppSpace.sm),
+          decoration: BoxDecoration(
+            color: cc.surface,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: cc.line),
+            boxShadow: AppShadows.e2,
+          ),
+          child: Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: AppSpace.md,
@@ -414,32 +437,29 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
               icon: const Icon(Icons.arrow_back, size: 16),
               label: const Text('Back'),
             ),
+            Text(
+              '${_adults + _children + _infants} traveller'
+              '${(_adults + _children + _infants) == 1 ? '' : 's'} · '
+              '${_clientType.label}',
+              style: AppType.bodySmall(color: cc.textSecondary)
+                  .copyWith(fontWeight: FontWeight.w700),
+            ),
             FilledButton.icon(
               onPressed: _canCreate ? _create : null,
               icon: const Icon(Icons.arrow_forward, size: 16),
               label: const Text('Create draft & open builder'),
             ),
           ],
+          ),
         ),
       ],
     );
   }
 
   Widget _twoCol(Widget a, Widget b) {
-    return LayoutBuilder(
-      builder: (context, c) {
-        if (c.maxWidth < 560) {
-          return Column(children: [a, const SizedBox(height: AppSpace.sm), b]);
-        }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: a),
-            const SizedBox(width: AppSpace.md),
-            Expanded(child: b),
-          ],
-        );
-      },
+    return AdaptiveRow(
+      spacing: AppSpace.md,
+      children: [Expanded(child: a), Expanded(child: b)],
     );
   }
 
@@ -536,8 +556,8 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
             visualDensity: VisualDensity.compact,
           ),
           Text('$value',
-              style: AppType.body(color: cc.textPrimary)
-                  .copyWith(fontWeight: FontWeight.w700)),
+              style: AppType.price(color: cc.textPrimary)
+                  .copyWith(fontSize: 16)),
           IconButton(
             icon: const Icon(Icons.add, size: 16),
             onPressed: () => onChanged(value + 1),

@@ -17,6 +17,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../../core/design/console_palette.dart';
+import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../data/models/cms_models.dart';
 import '../quotation/admin_quotation_bookings.dart';
@@ -64,6 +65,7 @@ class _AdminQuotationModuleState extends State<AdminQuotationModule>
   /// Reported by the tabs after their own loads; null hides the count.
   int? _quotationCount;
   int? _bookingCount;
+  int? _mastersCount;
 
   @override
   void initState() {
@@ -101,12 +103,18 @@ class _AdminQuotationModuleState extends State<AdminQuotationModule>
     }
   }
 
+  void _setMastersCount(int n) {
+    if (mounted && _mastersCount != n) {
+      setState(() => _mastersCount = n);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final control = ConsoleTabBar(
       controller: _tabs,
       tabs: const ['Quotations', 'Bookings & vouchers', 'Masters'],
-      counts: [_quotationCount, _bookingCount, null],
+      counts: [_quotationCount, _bookingCount, _mastersCount],
     );
     return TabBarView(
       controller: _tabs,
@@ -127,6 +135,7 @@ class _AdminQuotationModuleState extends State<AdminQuotationModule>
           viewer: widget.viewer,
           adapter: widget.adapter,
           tabControl: control,
+          onMastersLoaded: _setMastersCount,
         ),
       ],
     );
@@ -156,21 +165,25 @@ class AdminQuotationButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // cc.ink800 inverts in the dark console (near-white), so a white
+    // label on it measured 1.16:1 there. The foreground flips with
+    // the fill — white on navy, paper on near-white.
+    final onNavy = cc.dark ? cc.paper : Colors.white;
     final style = compact
         ? FilledButton.styleFrom(
             backgroundColor: cc.ink800,
-            foregroundColor: Colors.white,
+            foregroundColor: onNavy,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.xs),
             ),
           )
         : FilledButton.styleFrom(
             backgroundColor: cc.ink800,
-            foregroundColor: Colors.white,
+            foregroundColor: onNavy,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.xs),
             ),
           );
     return FilledButton.icon(
@@ -182,7 +195,7 @@ class AdminQuotationButton extends StatelessWidget {
           : Text(
               'Quotation',
               style: AppType.labelSmall(
-                color: Colors.white,
+                color: onNavy,
               ).copyWith(fontSize: 14, fontWeight: FontWeight.w600),
             ),
     );

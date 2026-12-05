@@ -17,6 +17,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/admin_api.dart';
@@ -74,7 +75,16 @@ Future<void> issueAndOpenVoucher(
     await showDialog<void>(
       context: context,
       builder: (dctx) => AlertDialog(
-        title: Text('$subject is not ready for a voucher'),
+        // Premium treatment (premium pass): icon + subject title,
+        // blockers as directed checklist rows instead of bare
+        // "- text" lines. Wording identical — the refusal must
+        // read as clear directions, not an error.
+        title: Row(children: [
+          Icon(Icons.hourglass_top_outlined,
+              size: 22, color: cc.gold600),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(child: Text('$subject is not ready for a voucher')),
+        ]),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -86,8 +96,22 @@ Future<void> issueAndOpenVoucher(
             const SizedBox(height: AppSpace.sm),
             for (final b in e.blockers)
               Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text('- $b', style: AppType.bodySmall()),
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 1),
+                      child: Icon(
+                          Icons.radio_button_unchecked,
+                          size: 15,
+                          color: cc.gold600),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                        child: Text(b, style: AppType.bodySmall())),
+                  ],
+                ),
               ),
           ],
         ),

@@ -346,7 +346,24 @@ class _AdminBookingCrmSectionState
         // lens: a saved view that silently hid two thirds of the month
         // would be worse than no calendar at all.
         if (_calendar)
-          Expanded(child: BookingCalendar(bookings: mine))
+          Expanded(
+              child: BookingCalendar(
+            bookings: mine,
+            // Same quick-add flow as the toolbar's Add booking —
+            // the calendar's day-empty CTA is a second door into
+            // it, never a second create path. View-only users
+            // get no callback, so no CTA renders.
+            onAddBooking: canManage
+                ? () async {
+                    final made =
+                        await showNewBooking(context, ref);
+                    if (made != null && context.mounted) {
+                      await showBookingDetail(
+                          context, made.number);
+                    }
+                  }
+                : null,
+          ))
         else ...[
           // Layout restructure (§2.7): the 9-tile horizontal
           // conveyor becomes one compact lens bar with counts; the
@@ -681,9 +698,23 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
       // The selling figure is never hidden from anybody — it is the
       // one number the desk is accountable for. What it COST stays
       // behind `accounts.costing`, on the booking itself.
+      // `text` stays raw for search/sort/export; the cell carries
+      // the console money shape (rs + tabular, no wrap).
       text: (b) {
         final m = bookingMoney(b, invoices);
         return '${m.hasInvoice ? m.invoicedPkr : m.sellPkr}';
+      },
+      cell: (ctx, b) {
+        final m = bookingMoney(b, invoices);
+        return Text(
+          rs(m.hasInvoice ? m.invoicedPkr : m.sellPkr),
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: AppType.body(color: cc.textPrimary).copyWith(
+            fontWeight: FontWeight.w700,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        );
       },
       sortKey: (b) {
         final m = bookingMoney(b, invoices);
@@ -699,6 +730,22 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
       text: (b) {
         final m = bookingMoney(b, invoices);
         return m.hasInvoice ? '${m.outstandingPkr}' : 'no invoice';
+      },
+      cell: (ctx, b) {
+        final m = bookingMoney(b, invoices);
+        return Text(
+          m.hasInvoice ? rs(m.outstandingPkr) : 'no invoice',
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: AppType.body(
+                  color: m.hasInvoice && m.outstandingPkr > 0
+                      ? cc.error
+                      : cc.textPrimary)
+              .copyWith(
+            fontWeight: FontWeight.w700,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        );
       },
       sortKey: (b) => bookingMoney(b, invoices).outstandingPkr,
     ),
@@ -754,7 +801,7 @@ List<String> bookingProblems(ConfirmedBooking b, DateTime now) {
     out.add('confirmed with no reference');
   }
   if (b.cancellation.refundOutstanding) {
-    out.add('refund PKR ${b.cancellation.refundDuePkr} owed');
+    out.add('refund ${rs(b.cancellation.refundDuePkr)} owed');
   }
   for (final d in b.allDeadlines()) {
     if (d.tierAt(now) == AlertTier.critical) {
@@ -793,9 +840,9 @@ Widget bookingCrmPeek(
       DetailRow('Travels in',
           b.daysToTravel(now) == null ? '—' : '${b.daysToTravel(now)} days'),
       DetailRow('Selling',
-          'PKR ${m.hasInvoice ? m.invoicedPkr : m.sellPkr}'),
+          rs(m.hasInvoice ? m.invoicedPkr : m.sellPkr)),
       DetailRow('Outstanding',
-          m.hasInvoice ? 'PKR ${m.outstandingPkr}' : 'no invoice raised'),
+          m.hasInvoice ? rs(m.outstandingPkr) : 'no invoice raised'),
       DetailRow('Progress', '${(b.completion * 100).round()}% done'),
       if (problems.isNotEmpty) ...[
         const SizedBox(height: AppSpace.sm),

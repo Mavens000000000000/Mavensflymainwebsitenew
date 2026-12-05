@@ -8,6 +8,7 @@ import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/cms_providers.dart';
 import '../../data/content/content_models.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
@@ -48,7 +49,7 @@ class AdminVisasScreen extends ConsumerWidget {
             actions: [
               FilledButton.icon(
                 onPressed: () => _edit(context, ref, null),
-                icon: const Icon(Icons.add, size: 17),
+                icon: const Icon(Icons.add, size: 18),
                 label: const Text('New Visa'),
               ),
             ],
@@ -63,7 +64,7 @@ class AdminVisasScreen extends ConsumerWidget {
                         'tiers, requirements and cover photo.',
                     action: FilledButton.icon(
                       onPressed: () => _edit(context, ref, null),
-                      icon: const Icon(Icons.add, size: 17),
+                      icon: const Icon(Icons.add, size: 18),
                       label: const Text('New Visa'),
                     ),
                   )
@@ -73,16 +74,39 @@ class AdminVisasScreen extends ConsumerWidget {
                       final v = visas[i];
                       return Padding(
                         padding:
-                            const EdgeInsets.only(bottom: AppSpace.sm2),
+                            const EdgeInsets.only(bottom: AppSpace.sm),
                         child: AdminPanel(
                           child: ListTile(
-                            leading: Icon(
-                                v.enabled
-                                    ? Icons.approval_outlined
-                                    : Icons.visibility_off_outlined,
-                                color: v.enabled
-                                    ? cc.ink600
-                                    : cc.textTertiary),
+                            dense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: AppSpace.md, vertical: 2),
+                            // Same leading disc as the sibling
+                            // catalogue rows (Packages / Group
+                            // Tickets) — a bare icon read as the
+                            // odd one out.
+                            leading: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: (v.enabled
+                                        ? cc.ink600
+                                        : cc.textTertiary)
+                                    .withValues(alpha: .1),
+                                border: Border.all(
+                                    color: v.enabled
+                                        ? cc.ink600
+                                        : cc.textTertiary),
+                              ),
+                              child: Icon(
+                                  v.enabled
+                                      ? Icons.approval_outlined
+                                      : Icons.visibility_off_outlined,
+                                  size: 19,
+                                  color: v.enabled
+                                      ? cc.ink600
+                                      : cc.textTertiary),
+                            ),
                             title: Row(
                               children: [
                                 Flexible(
@@ -213,20 +237,51 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
   late bool _popular = v?.popular ?? false;
   late bool _enabled = v?.enabled ?? true;
   bool _saving = false;
+  String? _error;
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(v == null ? 'New Visa' : 'Edit ${v!.country}'),
-      content: SizedBox(
-        width: dialogWidth(context, 560),
+      title: Row(children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: cc.gold100,
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+          ),
+          child: Icon(Icons.approval_outlined,
+              size: 17, color: cc.gold600),
+        ),
+        const SizedBox(width: AppSpace.sm),
+        Expanded(
+          child: Text(v == null ? 'New Visa' : 'Edit ${v!.country}',
+              overflow: TextOverflow.ellipsis),
+        ),
+      ]),
+      content: ConstrainedBox(
+        // Bounded width AND height, so the summary strip and the
+        // error banner below the scroll stay pinned with the
+        // actions (the Add Booking pattern).
+        constraints: BoxConstraints(
+          maxWidth: dialogWidth(context, 560),
+          maxHeight: MediaQuery.sizeOf(context).height * .62,
+        ),
         child: Form(
           key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(children: [
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _sectionCard(
+                        icon: Icons.visibility_outlined,
+                        title: 'Visibility',
+                        children: [
+                          Row(children: [
                   Row(children: [
                     Switch(
                         value: _enabled,
@@ -243,8 +298,13 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
                             setState(() => _popular = x)),
                     const Text('Popular'),
                   ]),
-                ]),
-                const SizedBox(height: AppSpace.sm),
+                          ]),
+                        ],
+                      ),
+                      _sectionCard(
+                        icon: Icons.badge_outlined,
+                        title: 'Basics',
+                        children: [
                 _field(_country, 'Country / destination *',
                     validator: (x) => (x == null || x.trim().isEmpty)
                         ? 'Required'
@@ -260,19 +320,58 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
                       return null;
                     }),
                 _field(_type, 'Visa type (e.g. Visit visa 30/60 day)'),
-                _field(_processing, 'Processing time'),
-                _field(_stay, 'Length of stay'),
+                        ],
+                      ),
+                      _sectionCard(
+                        icon: Icons.schedule_outlined,
+                        title: 'Trip details',
+                        children: [
+                          AdaptiveRow(spacing: AppSpace.sm, children: [
+                            Expanded(
+                              child: _field(
+                                  _processing, 'Processing time'),
+                            ),
+                            Expanded(
+                              child:
+                                  _field(_stay, 'Length of stay'),
+                            ),
+                          ]),
                 _field(_cover, 'Cover photo URL (https://…)'),
+                        ],
+                      ),
+                      _sectionCard(
+                        icon: Icons.payments_outlined,
+                        title: 'Rates',
+                        children: [
                 _field(_tiers,
                     'Rates by days — one per line as: 30 days | 32000',
                     lines: 3),
+                        ],
+                      ),
+                      _sectionCard(
+                        icon: Icons.description_outlined,
+                        title: 'Content',
+                        children: [
                 _field(_requirements,
                     'Required documents — one per line', lines: 4),
                 _field(_overview, 'Overview (customer-facing)',
                     lines: 3),
                 _field(_notes, 'Note banner (optional)', lines: 2),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              _summaryStrip(),
+              // The refusal, pinned above the actions. It used to
+              // go to a snackbar, which renders BEHIND this modal —
+              // Save simply looked dead (T-H3).
+              if (_error != null) ...[
+                const SizedBox(height: AppSpace.sm),
+                _errorBanner(),
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -319,12 +418,126 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
     );
   }
 
+  /// One form section as a card: icon-chip + title header, then the
+  /// section's fields. Presentation only — every field inside is
+  /// the same widget with the same controller and validator as
+  /// before the cards existed (the Add Booking pattern).
+  Widget _sectionCard({
+    required IconData icon,
+    required String title,
+    required List<Widget> children,
+  }) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: AppSpace.smd),
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: cc.gold100,
+                borderRadius: BorderRadius.circular(AppRadius.xs),
+              ),
+              child: Icon(icon, size: 16, color: cc.gold600),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            Text(title,
+                style: AppType.h3(color: cc.textPrimary)
+                    .copyWith(fontSize: 15)),
+          ]),
+          const SizedBox(height: AppSpace.smd),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  /// The refusal banner, pinned above the actions (see build).
+  Widget _errorBanner() {
+    return Container(
+      width: double.infinity,
+      padding:
+          const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: cc.error.withValues(alpha: .08),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: cc.error.withValues(alpha: .4)),
+      ),
+      child: Text(_error!,
+          style: AppType.bodySmall(color: cc.error)),
+    );
+  }
+
+  /// What Save will publish, pinned above the actions: the tier
+  /// count and the lowest tier price, parsed with the SAME parser
+  /// the save uses. Display only — invalid lines are skipped here
+  /// and still refuse the save by name.
+  Widget _summaryStrip() {
+    return ListenableBuilder(
+      listenable: _tiers,
+      builder: (context, _) {
+        var count = 0;
+        int? lowest;
+        for (final line in _lines(_tiers)) {
+          if (!line.contains('|')) continue;
+          final parsed = parseMoneyInput(
+              line.substring(line.indexOf('|') + 1));
+          if (!parsed.isValid || parsed.value == null) continue;
+          count++;
+          if (lowest == null || parsed.value! < lowest) {
+            lowest = parsed.value;
+          }
+        }
+        return Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(top: AppSpace.sm),
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.md, vertical: AppSpace.sm2),
+          decoration: BoxDecoration(
+            color: cc.gold100,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            border: Border.all(
+                color: cc.gold600.withValues(alpha: .35)),
+          ),
+          child: Row(children: [
+            Icon(Icons.sell_outlined, size: 16, color: cc.gold700),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(
+              child: Text(
+                  count == 0
+                      ? 'No rate tiers yet'
+                      : '$count rate tier${count == 1 ? '' : 's'}',
+                  style: AppType.bodySmall(color: cc.textSecondary)),
+            ),
+            if (lowest != null) ...[
+              Text('from ',
+                  style:
+                      AppType.bodySmall(color: cc.textTertiary)),
+              Text(formatPkr(lowest!),
+                  style: AppType.price().copyWith(fontSize: 16)),
+            ],
+          ]),
+        );
+      },
+    );
+  }
+
   Widget _field(TextEditingController c, String label,
       {int lines = 1,
       bool enabled = true,
       String? Function(String?)? validator}) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpace.md),
+      padding: const EdgeInsets.only(bottom: AppSpace.smd),
       child: TextFormField(
         controller: c,
         maxLines: lines,
@@ -353,9 +566,7 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
       final parsed =
           parseMoneyInput(line.substring(line.indexOf('|') + 1));
       if (!parsed.isValid) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            content: Text('Rate line "$line": ${parsed.error}')));
+        setState(() => _error = 'Rate line "$line": ${parsed.error}');
         return;
       }
       tiers.add(VisaTier(
@@ -363,7 +574,10 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
         pricePkr: parsed.value ?? 0,
       ));
     }
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     final slug = (v?.slug ?? _slug.text.trim());
     final visa = VisaCountry(
       slug: slug,
@@ -387,8 +601,7 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Save failed: $e')));
+        setState(() => _error = 'Save failed: $e');
       }
     } finally {
       if (mounted) setState(() => _saving = false);

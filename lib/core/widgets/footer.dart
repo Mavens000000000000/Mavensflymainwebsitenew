@@ -215,14 +215,14 @@ class AppFooter extends ConsumerWidget {
                               // agreeing exactly, and "Punjab, P…" agrees
                               // with nothing.
                               maxLines: 8,
-                              onTap: () => openExternal(AppConstants.mapsUrl),
+                              onTap: () => openExternalWithFeedback(AppConstants.mapsUrl),
                             ),
                             const SizedBox(height: AppSpace.sm + 4),
                             _ContactRow(
                               icon: Icons.public,
                               text: 'https://mavensflytravel.com/',
                               onTap: () =>
-                                  openExternal('https://mavensflytravel.com/'),
+                                  openExternalWithFeedback('https://mavensflytravel.com/'),
                             ),
                           ],
                         ),
@@ -477,13 +477,13 @@ class _SocialButtonState extends State<_SocialButton> {
           actions: <Type, Action<Intent>>{
             ActivateIntent: CallbackAction<ActivateIntent>(
               onInvoke: (_) {
-                openExternal(widget.url);
+                openExternalWithFeedback(widget.url);
                 return null;
               },
             ),
           },
           child: GestureDetector(
-            onTap: () => openExternal(widget.url),
+            onTap: () => openExternalWithFeedback(widget.url),
             child: AnimatedContainer(
               duration: AppMotion.fast,
               width: 40,

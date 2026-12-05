@@ -1,5 +1,5 @@
-/// Quotation list — mirrors the Sheets system's CENTRAL QUOTATION DATABASE
-/// view: one row per quotation, full snapshot semantics (rates + ROE frozen
+/// Quotation list — one row per quotation in this system, full
+/// snapshot semantics (rates + ROE frozen
 /// at save time; the list never re-prices).
 ///
 /// Role awareness: ADMIN sees every quotation; STAFF sees only their own
@@ -19,6 +19,7 @@ import '../../../core/design/typography.dart';
 import '../../../core/storage/local_store_stub.dart'
     if (dart.library.js_interop) '../../../core/storage/local_store_web.dart';
 import '../../../core/utils/app_messenger.dart';
+import '../../../core/utils/export/pdf_deliver.dart';
 import '../../../data/models/cms_models.dart';
 import '../widgets/admin_ui.dart';
 import '../widgets/app_table.dart';
@@ -136,6 +137,11 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   /// the row's Duplicate action stays off until the builder opens,
   /// so a double-tap cannot stack two builders for one copy.
   String? _duplicatingNo;
+
+  /// Quotation number whose on-demand PDF render is in flight:
+  /// that row's PDF actions stay off (with a spinner on Download)
+  /// until the guarded runner finishes.
+  String? _pdfBusyNumber;
 
   bool get _isAdmin => widget.viewer.department == Department.superAdmin;
 
@@ -383,8 +389,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   }
 
   /// Duplicate: same content, NO number — the copy earns its own
-  /// MFLY number on save. A summary-only record (lines in the Sheets
-  /// system) cannot be duplicated honestly, and says so.
+  /// MFLY number on save. A summary-only record (no saved lines
+  /// in this system) cannot be duplicated honestly, and says so.
   Future<void> _duplicate(QuotationRow r) async {
     if (_duplicatingNo != null) return;
     setState(() => _duplicatingNo = r.number);
@@ -397,8 +403,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         messenger.showSnackBar(
           SnackBar(
             content: Text(
-              '${r.number} was saved in the Sheets system — its lines '
-              'cannot be duplicated here yet. Open it to work on the '
+              '${r.number} has no saved lines in this system to copy — '
+              'it cannot be duplicated here. Open it to work on the '
               'original.',
             ),
           ),
@@ -589,9 +595,9 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               // Download PDF as real buttons; Print / WhatsApp /
               // Duplicate live in the overflow (layout restructure
               // §2.2 — same handlers, narrower slot). Under 640 the
-              // whole cluster is the overflow alone. PDF actions stay
-              // disabled (with the reason as tooltip) until a PDF is
-              // stored for the row.
+              // whole cluster is the overflow alone. PDF file actions
+              // open the stored PDF or render on demand; share
+              // actions need the stored link.
               rowActions: (ctx, r) => [_rowActions(ctx, r)],
               columns: [
                 AppColumn<QuotationRow>(
@@ -709,7 +715,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               color: cc.ink50,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
               border: Border.all(color: cc.line),
             ),
             child: Row(
@@ -718,7 +724,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Numbers are issued by the web app on save '
+                    'Numbers are issued by the system on save '
                     '(MFLY-<TYPE>-<YEAR>-<NNNN>) — this screen never '
                     'invents one. Every quotation lives in this '
                     'system; the full history is on this list.',
@@ -765,7 +771,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         scoped.where((r) => r.status == s).length;
     const statuses = QuotationStatus.values;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: AppSpace.smd),
       child: SegmentedFilter(
         options: [
           SegmentedOption('All', count: scoped.length),
@@ -887,7 +893,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         ? 'Unnamed customer'
         : d.header.customer.trim();
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: AppSpace.smd),
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
         color: cc.surface,
@@ -1009,17 +1015,52 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     }
   }
 
+  /// On-demand PDF for a row with no stored pointer (Drive
+  /// removal, 2026-12-05): load the saved quotation and render
+  /// it through the guarded runner — the same bytes path as the
+  /// builder's Download/Print/Preview. Rows WITH a pointer never
+  /// come here (the stored file is the issued document). Adapter
+  /// failures (not found / summary-only) say why in plain words;
+  /// render/deliver failures go through the guarded runner's
+  /// plain message. Never silent either way.
+  Future<void> _renderRowPdf(QuotationRow r, String mode) async {
+    if (_pdfBusyNumber != null) return;
+    setState(() => _pdfBusyNumber = r.number);
+    try {
+      await runPdfGuarded(() async {
+        try {
+          final (bytes, title) =
+              await renderSavedQuotationPdf(widget.adapter, r.number);
+          switch (mode) {
+            case 'preview':
+              await previewPdf(bytes, title);
+            case 'print':
+              await printPdf(bytes, title);
+            default:
+              await deliverPdf(bytes, title);
+          }
+        } on QuotationAdapterException catch (e) {
+          showRootSnack(e.message, error: true);
+        }
+      });
+    } finally {
+      if (mounted) setState(() => _pdfBusyNumber = null);
+    }
+  }
+
   /// The visible row-action cluster (owner directive): Open/Edit and
   /// Download PDF as buttons; Print, WhatsApp, Duplicate, Preview /
   /// Copy link / Email in the overflow (layout restructure §2.2 —
   /// the same handlers, a 360px slot instead of 560). Under 640 the
-  /// cluster is the overflow alone. PDF actions are disabled with
-  /// the reason as tooltip until a PDF is stored.
+  /// cluster is the overflow alone. Download/Print/Preview open the
+  /// stored PDF when one exists and render on demand when it does
+  /// not; WhatsApp/Copy/Email need the stored link.
   Widget _rowActions(BuildContext ctx, QuotationRow r) {
     final link =
         quotationPdfShareLink(pdfUrl: r.pdfUrl, driveFileId: r.driveFileId);
-    final enabled = link != null;
-    const notStoredTip = 'PDF not stored yet — save the PDF to Drive first';
+    final busy = _pdfBusyNumber == r.number;
+    final fileEnabled = !busy;
+    final shareEnabled = link != null && !busy;
     String shareText() => quotationShareText(
           kindLabel: 'Quotation',
           number: r.number,
@@ -1034,7 +1075,11 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         case 'download':
         case 'print':
         case 'preview':
-          if (link != null) _openStoredPdf(link);
+          if (link != null) {
+            _openStoredPdf(link);
+          } else {
+            _renderRowPdf(r, a);
+          }
         case 'whatsapp':
           if (link != null) {
             _openStoredPdf(quotationWhatsAppUrl(text: shareText()));
@@ -1096,27 +1141,37 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         itemBuilder: (_) => [
           item('open', Icons.edit_outlined, 'Open / Edit'),
           item('download', Icons.download_outlined, 'Download PDF',
-              on: enabled),
-          item('print', Icons.print_outlined, 'Print PDF', on: enabled),
+              on: fileEnabled),
+          item('print', Icons.print_outlined, 'Print PDF', on: fileEnabled),
           item('whatsapp', Icons.chat_outlined, 'Share on WhatsApp',
-              on: enabled),
+              on: shareEnabled),
           item(
               'duplicate',
               Icons.content_copy_outlined,
               _duplicatingNo == r.number ? 'Loading copy…' : 'Duplicate',
               on: _duplicatingNo == null),
           item('preview', Icons.visibility_outlined, 'Preview PDF',
-              on: enabled),
-          item('copy', Icons.link_outlined, 'Copy link', on: enabled),
-          item('email', Icons.mail_outline, 'Email', on: enabled),
+              on: fileEnabled),
+          item('copy', Icons.link_outlined, 'Copy link', on: shareEnabled),
+          item('email', Icons.mail_outline, 'Email', on: shareEnabled),
         ],
       );
     }
 
     final download = OutlinedButton.icon(
-      onPressed: enabled ? () => _openStoredPdf(link) : null,
-      icon: const Icon(Icons.download_outlined, size: 16),
-      label: const Text('Download PDF'),
+      onPressed: fileEnabled
+          ? () => link != null
+              ? _openStoredPdf(link)
+              : _renderRowPdf(r, 'download')
+          : null,
+      icon: busy
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.download_outlined, size: 16),
+      label: Text(busy ? 'Preparing…' : 'Download PDF'),
       style: OutlinedButton.styleFrom(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         minimumSize: Size.zero,
@@ -1148,9 +1203,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
           ),
         ),
         const SizedBox(width: 6),
-        enabled
-            ? download
-            : Tooltip(message: notStoredTip, child: download),
+        download,
         PopupMenuButton<String>(
           icon: const Icon(Icons.more_vert, size: 17),
           tooltip: 'More actions',
@@ -1158,18 +1211,18 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
           onSelected: handle,
           itemBuilder: (_) => [
             item('print', Icons.print_outlined, 'Print PDF',
-                on: enabled),
+                on: fileEnabled),
             item('whatsapp', Icons.chat_outlined, 'Share on WhatsApp',
-                on: enabled),
+                on: shareEnabled),
             item(
                 'duplicate',
                 Icons.content_copy_outlined,
                 _duplicatingNo == r.number ? 'Loading copy…' : 'Duplicate',
                 on: _duplicatingNo == null),
             item('preview', Icons.visibility_outlined, 'Preview PDF',
-                on: enabled),
-            item('copy', Icons.link_outlined, 'Copy link', on: enabled),
-            item('email', Icons.mail_outline, 'Email', on: enabled),
+                on: fileEnabled),
+            item('copy', Icons.link_outlined, 'Copy link', on: shareEnabled),
+            item('email', Icons.mail_outline, 'Email', on: shareEnabled),
           ],
         ),
       ],

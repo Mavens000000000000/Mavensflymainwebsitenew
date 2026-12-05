@@ -22,7 +22,90 @@ import '../../data/admin_api.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
-import 'widgets/console_components.dart' show parseDecimalInput;
+import 'widgets/admin_responsive.dart';
+import 'widgets/console_components.dart'
+    show parseDecimalInput, SegmentedFilter, SegmentedOption;
+
+/// ── Premium pass helpers (2026-12-05) ────────────────────────────────
+///
+/// Display-only: sectioned cards with an icon header, and an inline
+/// banner whose meaning is icon + words (never colour alone). Mirrors
+/// the Hotel Desk helpers so sibling dialogs read as one system.
+Widget _premiumSection({
+  required IconData icon,
+  required String title,
+  String? subtitle,
+  required List<Widget> children,
+}) {
+  return Container(
+    width: double.infinity,
+    margin: const EdgeInsets.only(bottom: AppSpace.md),
+    padding: const EdgeInsets.all(AppSpace.md),
+    decoration: BoxDecoration(
+      color: cc.surface,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      border: Border.all(color: cc.line),
+      boxShadow: AppShadows.e1,
+    ),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: cc.ink50,
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+          ),
+          child: Icon(icon, size: 17, color: cc.ink700),
+        ),
+        const SizedBox(width: AppSpace.smd),
+        Expanded(
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: AppType.h3().copyWith(fontSize: 14)),
+                if (subtitle != null)
+                  Text(subtitle,
+                      style: AppType.bodySmall(color: cc.textTertiary)
+                          .copyWith(fontSize: 11.5)),
+              ]),
+        ),
+      ]),
+      const SizedBox(height: AppSpace.smd),
+      ...children,
+    ]),
+  );
+}
+
+Widget _inlineBanner({
+  required IconData icon,
+  required String text,
+  required Color color,
+}) {
+  return Container(
+    width: double.infinity,
+    padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.smd, vertical: AppSpace.sm),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .08),
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      border: Border.all(color: color.withValues(alpha: .45)),
+    ),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Icon(icon, size: 16, color: color),
+      const SizedBox(width: AppSpace.sm),
+      Expanded(
+        child: Text(text,
+            style: AppType.bodySmall(color: color)
+                .copyWith(fontSize: 12, fontWeight: FontWeight.w600)),
+      ),
+    ]),
+  );
+}
+
+TextStyle _tab(TextStyle s) =>
+    s.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 
 String newSheetToken() {
   const chars =
@@ -100,6 +183,11 @@ Future<void> showServiceRegistryDialog(
   // 0% margin. Now an unreadable keystroke keeps the last good value
   // and flags the field; Save refuses while any flag stands.
   final invalidNumeric = <String>{};
+  String? saveError;
+  // N-17: busy state for Save — the write is an idempotent merge,
+  // but a button that looks dead during the save invites a second
+  // press (the vendor/hotel dialogs already guard this way).
+  bool saving = false;
 
   await showDialog<void>(
     context: context,
@@ -108,8 +196,11 @@ Future<void> showServiceRegistryDialog(
         title: const Text('Services registry'),
         content: SizedBox(
           width: dialogWidth(context, 640),
-          height: 520,
-          child: ListView(children: [
+          height: (MediaQuery.sizeOf(context).height * .62)
+              .clamp(280.0, 560.0),
+          child: Column(children: [
+            Expanded(
+              child: ListView(children: [
             Text(
                 'One row per service. Disabled = no fan-out and hidden '
                 'from the desk filter. A required field that is blank '
@@ -226,10 +317,22 @@ Future<void> showServiceRegistryDialog(
                   Wrap(spacing: 6, runSpacing: 4, children: [
                     for (final f in fieldChoices[e.key]!)
                       FilterChip(
-                        label: Text(f, style: const TextStyle(fontSize: 11)),
+                        label: Text(f,
+                            style: TextStyle(
+                                fontSize: 11,
+                                color: (state[e.key]!['requiredFields']
+                                            as Set<String>)
+                                        .contains(f)
+                                    ? Colors.white
+                                    : null)),
                         selected: (state[e.key]!['requiredFields']
                                 as Set<String>)
                             .contains(f),
+                        // Ice fill when ticked: the console chip theme
+                        // sets no selectedColor, so required fields
+                        // read as muted grey.
+                        selectedColor: cc.gold600,
+                        checkmarkColor: Colors.white,
                         onSelected: (on) => setLocal(() {
                           final set = state[e.key]!['requiredFields']
                               as Set<String>;
@@ -262,21 +365,34 @@ Future<void> showServiceRegistryDialog(
                   const SizedBox(height: AppSpace.sm),
                 ],
               ),
+              ]),
+            ),
+            if (saveError != null) ...[
+              const SizedBox(height: AppSpace.smd),
+              _inlineBanner(
+                  icon: Icons.error_outline,
+                  text: saveError!,
+                  color: cc.error),
+            ],
           ]),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: saving
+                  ? null
+                  : () => Navigator.pop(context),
               child: const Text('Cancel')),
           FilledButton(
-            onPressed: () async {
+            onPressed: saving
+                ? null
+                : () async {
               if (invalidNumeric.isNotEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    backgroundColor: cc.error,
-                    content: const Text('Fix the highlighted number '
-                        'fields first — nothing was saved.')));
+                setLocal(() => saveError = 'Fix the highlighted '
+                    'number fields first — nothing was saved.');
                 return;
               }
+              setLocal(() => saveError = null);
+              setLocal(() => saving = true);
               await ref
                   .read(adminRepoProvider)
                   .saveSettings('serviceRegistry', {
@@ -309,14 +425,18 @@ Future<void> showServiceRegistryDialog(
               }).catchError((e) {
                 // Same rule as the pipeline dialog: a failed save must
                 // not close the dialog and look like a landed one.
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      backgroundColor: cc.error,
-                      content: Text('Nothing was saved: $e')));
-                }
+                setLocal(() {
+                  saving = false;
+                  saveError = 'Nothing was saved: $e';
+                });
               });
             },
-            child: const Text('Save'),
+            child: saving
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Text('Save'),
           ),
         ],
       ),
@@ -389,6 +509,10 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
   final fallbackMinutes = TextEditingController(
       text: ((settings?['quoteFallbackMinutes'] as num?)?.toInt() ?? 15)
           .toString());
+  String? saveError;
+  // N-17: busy state for Save (idempotent merge write; the button
+  // must not look dead while it runs).
+  bool saving = false;
   showDialog<void>(
     context: context,
     builder: (context) => StatefulBuilder(
@@ -396,11 +520,13 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
         title: const Text('Vendor pipeline'),
         content: SizedBox(
           width: dialogWidth(context, 520),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                 Text(
                     'Requests are pushed to each supplier\'s Google '
                     'Sheet and their quotes are read back every 15 '
@@ -408,6 +534,10 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                     'five-minute setup per sheet.',
                     style: AppType.bodySmall()),
                 const SizedBox(height: AppSpace.md),
+                _premiumSection(
+                  icon: Icons.tune_outlined,
+                  title: 'Pipeline',
+                  children: [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: pipelineEnabled,
@@ -429,6 +559,12 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                       'vendors" on the desk.',
                       style: AppType.bodySmall().copyWith(fontSize: 11.5)),
                 ),
+                  ],
+                ),
+                _premiumSection(
+                  icon: Icons.cloud_outlined,
+                  title: 'Gateway & pull',
+                  children: [
                 TextField(
                   controller: gateway,
                   onChanged: (_) => setLocal(() {}),
@@ -490,31 +626,42 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                   ),
                 ),
                 const SizedBox(height: AppSpace.sm),
-                Row(children: [
-                  Expanded(
-                    child: DropdownButtonFormField<int>(
-                      initialValue: pullMinutes,
-                      decoration: const InputDecoration(
-                          labelText: 'Pull frequency',
-                          helperText: 'How often quotes are read back'),
-                      items: const [
-                        DropdownMenuItem(value: 2, child: Text('Every 2 min')),
-                        DropdownMenuItem(value: 5, child: Text('Every 5 min')),
-                        DropdownMenuItem(
-                            value: 15, child: Text('Every 15 min')),
-                        DropdownMenuItem(
-                            value: 30, child: Text('Every 30 min')),
-                        DropdownMenuItem(
-                            value: 60, child: Text('Every 60 min')),
-                      ],
-                      onChanged: (v) => setLocal(() => pullMinutes = v ?? 5),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpace.md),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Pull frequency',
+                      style: AppType.bodySmall(color: cc.textPrimary)
+                          .copyWith(
+                              fontSize: 13, fontWeight: FontWeight.w600)),
+                ),
+                const SizedBox(height: 6),
+                SegmentedFilter(
+                  options: const [
+                    SegmentedOption('2 min'),
+                    SegmentedOption('5 min'),
+                    SegmentedOption('15 min'),
+                    SegmentedOption('30 min'),
+                    SegmentedOption('60 min'),
+                  ],
+                  selectedIndex:
+                      const [2, 5, 15, 30, 60].indexOf(pullMinutes),
+                  onChanged: (i) => setLocal(
+                      () => pullMinutes = const [2, 5, 15, 30, 60][i]),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('How often quotes are read back.',
+                      style: AppType.bodySmall(color: cc.textTertiary)
+                          .copyWith(fontSize: 11.5)),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                AdaptiveRow(children: [
                   Expanded(
                     child: TextField(
                       controller: maxVendors,
                       keyboardType: TextInputType.number,
+                      style: _tab(AppType.bodySmall(
+                              color: cc.textPrimary)
+                          .copyWith(fontSize: 14)),
                       decoration: const InputDecoration(
                           labelText: 'Max vendors per request',
                           helperText: 'Fan-out cap - protects goodwill'),
@@ -524,12 +671,19 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                 TextField(
                   controller: quoteExpiry,
                   keyboardType: TextInputType.number,
+                  style: _tab(AppType.bodySmall(color: cc.textPrimary)
+                      .copyWith(fontSize: 14)),
                   decoration: const InputDecoration(
                       labelText: 'Quote expiry (hours after Valid until)',
                       helperText: '0 = a quote goes stale the moment its '
                           'Valid until passes'),
                 ),
-                const SizedBox(height: AppSpace.sm),
+                  ],
+                ),
+                _premiumSection(
+                  icon: Icons.key_outlined,
+                  title: 'Sheet token & master sheet',
+                  children: [
                 // The token is a credential: masked by default,
                 // revealed on purpose, copied without being shown.
                 TextField(
@@ -639,7 +793,12 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                         'script too.',
                   ),
                 ),
-                const SizedBox(height: AppSpace.sm),
+                  ],
+                ),
+                _premiumSection(
+                  icon: Icons.notifications_outlined,
+                  title: 'Vendor notifications',
+                  children: [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: notifyVendors,
@@ -656,8 +815,9 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                   title:
                       const Text('Allow vendors to reply in WhatsApp'),
                   subtitle: Text(
-                      'The Google Sheet is ALWAYS the official '
-                      'quotation channel. Off (recommended): the '
+                      'Vendors quote in their Google Sheet — that '
+                      'stays the quotation channel. Off '
+                      '(recommended): the '
                       'message says chat replies are not monitored. '
                       'On: vendors may ask questions in chat.',
                       style: AppType.bodySmall().copyWith(fontSize: 11.5)),
@@ -682,7 +842,7 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                       style: AppType.bodySmall()),
                   contentPadding: EdgeInsets.zero,
                 ),
-                Row(children: [
+                AdaptiveRow(children: [
                   Expanded(
                     child: TextField(
                       controller: quietFrom,
@@ -693,7 +853,6 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                       ),
                     ),
                   ),
-                  const SizedBox(width: AppSpace.md),
                   Expanded(
                     child: TextField(
                       controller: quietTo,
@@ -705,6 +864,12 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                     ),
                   ),
                 ]),
+                  ],
+                ),
+                _premiumSection(
+                  icon: Icons.mail_outline,
+                  title: 'Customer delivery',
+                  children: [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: emailCustomers,
@@ -742,6 +907,12 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                       helperMaxLines: 2,
                     ),
                   ),
+                  ],
+                ),
+                _premiumSection(
+                  icon: Icons.alarm_outlined,
+                  title: 'Reminders',
+                  children: [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: remindVendors,
@@ -768,9 +939,10 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                     margin: const EdgeInsets.only(top: AppSpace.sm),
                     padding: const EdgeInsets.all(AppSpace.sm2),
                     decoration: BoxDecoration(
-                      color: cc.gold100,
+                      color: cc.warning.withValues(alpha: .08),
                       borderRadius: BorderRadius.circular(AppRadius.md),
-                      border: Border.all(color: cc.gold500),
+                      border: Border.all(
+                          color: cc.warning.withValues(alpha: .45)),
                     ),
                     // Turning this on starts sending mail to real
                     // people on the next approval. Saying so once,
@@ -780,19 +952,34 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                         'approval. The rate the customer is quoted is '
                         'whatever is on the request — check that it is '
                         'your selling price, not the supplier\'s.',
-                        style: AppType.bodySmall(color: cc.gold700)
+                        style: AppType.bodySmall(color: cc.warning)
                             .copyWith(fontSize: 11.5)),
                   ),
-              ],
+                  ],
+                ),
+                  ],
+                ),
+              ),
             ),
-          ),
+            if (saveError != null) ...[
+              const SizedBox(height: AppSpace.smd),
+              _inlineBanner(
+                  icon: Icons.error_outline,
+                  text: saveError!,
+                  color: cc.error),
+            ],
+          ]),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: saving
+                  ? null
+                  : () => Navigator.pop(context),
               child: const Text('Cancel')),
           FilledButton(
-            onPressed: () async {
+            onPressed: saving
+                ? null
+                : () async {
               if (rotated) {
                 // The next successful pull from each endpoint flips
                 // this back — see functions/vendor-pull.js. Until
@@ -811,11 +998,8 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
               if (gwUrl.isNotEmpty &&
                   !RegExp(r'^https://script\.google\.com/macros/s/[\w-]+/exec$')
                       .hasMatch(gwUrl)) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                      content: Text('Gateway URL must be an Apps Script '
-                          '/exec URL - not saved.')));
-                }
+                setLocal(() => saveError = 'Gateway URL must be an '
+                    'Apps Script /exec URL - not saved.');
                 return;
               }
               // Credential wipe-guard: an empty field NEVER overwrites a
@@ -881,13 +1065,13 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                 }
               }
               if (numProblem != null) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      backgroundColor: cc.error,
-                      content: Text(numProblem)));
-                }
+                setLocal(() => saveError = numProblem);
                 return;
               }
+              setLocal(() => saveError = null);
+              // Busy from the first settings write (the token
+              // rotation above keeps its original unguarded shape).
+              setLocal(() => saving = true);
               try {
               await ref.read(adminRepoProvider).saveSettings('integrations', {
                 'sheetToken': token.text.trim().isEmpty
@@ -935,11 +1119,10 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
               } catch (e) {
                 // The dialog stays open with everything typed: a save
                 // that failed must not LOOK like a save that landed.
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      backgroundColor: cc.error,
-                      content: Text('$e')));
-                }
+                setLocal(() {
+                  saving = false;
+                  saveError = '$e';
+                });
                 return;
               }
               if (context.mounted) {
@@ -948,7 +1131,12 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                 Navigator.pop(context);
               }
             },
-            child: const Text('Save'),
+            child: saving
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Text('Save'),
           ),
         ],
       ),
@@ -1025,6 +1213,11 @@ Future<void> showNotificationPipelinesDialog(
       },
   };
 
+  String? saveError;
+  // N-17: busy state for Save (idempotent merge write; the button
+  // must not look dead while it runs).
+  bool saving = false;
+
   Map<String, dynamic>? liveTemplate(String svc, String event) {
     for (final t in templates) {
       if (t['enabled'] != false &&
@@ -1052,8 +1245,11 @@ Future<void> showNotificationPipelinesDialog(
         title: const Text('Vendor notification pipelines'),
         content: SizedBox(
           width: dialogWidth(context, 720),
-          height: 540,
-          child: ListView(children: [
+          height: (MediaQuery.sizeOf(context).height * .62)
+              .clamp(280.0, 560.0),
+          child: Column(children: [
+            Expanded(
+              child: ListView(children: [
             Text(
                 'Per-service switches, applied by the server on the '
                 'very next request — no deploy. Sheet and WhatsApp are '
@@ -1124,39 +1320,46 @@ Future<void> showNotificationPipelinesDialog(
                                   color: cc.textTertiary)
                               .copyWith(fontSize: 11)),
                     ),
-                  // Two fixed-width fields (190 + 150) plus a gap need
-                  // 356px before the Test button is even asked for —
-                  // more than a phone-clamped dialog has. It wraps now
-                  // rather than overflowing inside its own dialog.
+                  // Paired control kept, premium-styled (close-out):
+                  // preset delays as segmented pills + the custom
+                  // minutes field beside them. Same state key, same
+                  // values; the custom field re-keys on a preset
+                  // tap so it shows the picked preset.
                   Wrap(
                       spacing: AppSpace.md,
                       runSpacing: AppSpace.sm,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                    SizedBox(
-                      width: 190,
-                      child: DropdownButtonFormField<int>(
-                        initialValue: delayChoices.contains(
-                                state[e.key]!['reminderMinutes'] as int)
-                            ? state[e.key]!['reminderMinutes'] as int
-                            : null,
-                        decoration: const InputDecoration(
-                            labelText: 'Reminder delay', isDense: true),
-                        items: [
-                          for (final m in delayChoices)
-                            DropdownMenuItem(
-                                value: m,
-                                child: Text(m >= 60
-                                    ? '${m ~/ 60} hour'
-                                    : '$m minutes')),
-                        ],
-                        onChanged: (v) => setLocal(() =>
-                            state[e.key]!['reminderMinutes'] = v ?? 5),
-                      ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Reminder delay',
+                            style: AppType.bodySmall(
+                                    color: cc.textSecondary)
+                                .copyWith(fontSize: 11.5)),
+                        const SizedBox(height: 4),
+                        SegmentedFilter(
+                          options: [
+                            for (final m in delayChoices)
+                              SegmentedOption(m >= 60
+                                  ? '${m ~/ 60} hour'
+                                  : '$m min'),
+                          ],
+                          selectedIndex: delayChoices.indexOf(
+                              state[e.key]!['reminderMinutes']
+                                  as int),
+                          onChanged: (i) => setLocal(() =>
+                              state[e.key]!['reminderMinutes'] =
+                                  delayChoices[i]),
+                        ),
+                      ],
                     ),
                     SizedBox(
                       width: 150,
                       child: TextFormField(
+                        key: ValueKey(
+                            state[e.key]!['reminderMinutes']),
                         initialValue:
                             '${state[e.key]!['reminderMinutes']}',
                         keyboardType: TextInputType.number,
@@ -1234,14 +1437,29 @@ Future<void> showNotificationPipelinesDialog(
                   const SizedBox(height: AppSpace.sm),
                 ],
               ),
+              ]),
+            ),
+            if (saveError != null) ...[
+              const SizedBox(height: AppSpace.smd),
+              _inlineBanner(
+                  icon: Icons.error_outline,
+                  text: saveError!,
+                  color: cc.error),
+            ],
           ]),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: saving
+                  ? null
+                  : () => Navigator.pop(context),
               child: const Text('Cancel')),
           FilledButton(
-            onPressed: () async {
+            onPressed: saving
+                ? null
+                : () async {
+              setLocal(() => saveError = null);
+              setLocal(() => saving = true);
               final stamp = DateTime.now().toUtc().toIso8601String();
               await ref
                   .read(adminRepoProvider)
@@ -1265,14 +1483,18 @@ Future<void> showNotificationPipelinesDialog(
                   Navigator.pop(context);
                 }
               }).catchError((e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      backgroundColor: cc.error,
-                      content: Text('Nothing was saved: $e')));
-                }
+                setLocal(() {
+                  saving = false;
+                  saveError = 'Nothing was saved: $e';
+                });
               });
             },
-            child: const Text('Save'),
+            child: saving
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Text('Save'),
           ),
         ],
       ),

@@ -258,8 +258,13 @@ class ConsoleTabBar extends StatelessWidget {
     final selected = i == c.index;
     final count =
         counts != null && i < counts!.length ? counts![i] : null;
+    // onAccent, not white: in the dark console gold600 is a LIGHT
+    // blue (#6FB4F2) and white on it measures 2.21:1 — the active
+    // tab's label was the faintest text on the bar. onAccent is
+    // white in light (5.95:1 on gold600) and the dark paper in
+    // dark (8.37:1), so the label flips with the fill.
     final labelStyle = AppType.bodySmall(
-      color: selected ? Colors.white : cc.textSecondary,
+      color: selected ? cc.onAccent : cc.textSecondary,
     ).copyWith(
       fontSize: 13,
       fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
@@ -294,7 +299,7 @@ class ConsoleTabBar extends StatelessWidget {
                       text: '  $count',
                       style: labelStyle.copyWith(
                           color: selected
-                              ? Colors.white70
+                              ? cc.onAccent.withValues(alpha: .72)
                               : cc.textTertiary,
                           fontWeight: FontWeight.w600),
                     ),

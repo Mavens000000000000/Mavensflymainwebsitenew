@@ -186,10 +186,29 @@ Future<void> showProcurementSettings(
   return showDialog<void>(
     context: deskContext,
     builder: (context) => AlertDialog(
-      title: const Text('Procurement settings'),
+      title: Row(children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: cc.gold100,
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+          ),
+          child: Icon(Icons.settings_outlined,
+              size: 17, color: cc.gold600),
+        ),
+        const SizedBox(width: AppSpace.sm),
+        const Expanded(
+          child: Text('Procurement settings',
+              overflow: TextOverflow.ellipsis),
+        ),
+      ]),
       content: SizedBox(
         width: dialogWidth(context, 620),
-        height: 560,
+        // Clamped to the window: a fixed 560 overflows a short
+        // landscape screen once title and actions are added.
+        height: (MediaQuery.sizeOf(context).height * 0.72)
+            .clamp(320.0, 560.0)
+            .toDouble(),
         child: DefaultTabController(
           length: 2,
           child: Column(children: [
@@ -285,11 +304,19 @@ Widget _groupTile(BuildContext context, BuildContext deskContext,
         color: cc.paper,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Icon(g.icon, size: 17, color: cc.ink800),
-          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: cc.gold100,
+              borderRadius: BorderRadius.circular(AppRadius.xs),
+            ),
+            child: Icon(g.icon, size: 16, color: cc.gold600),
+          ),
+          const SizedBox(width: AppSpace.sm),
           Expanded(
               child: Text(g.title,
                   style: AppType.h3().copyWith(fontSize: 13.5))),
@@ -333,10 +360,18 @@ Widget _simpleTile({
         color: cc.paper,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
       ),
       child: Row(children: [
-        Icon(icon, size: 17, color: cc.ink800),
-        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: cc.gold100,
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+          ),
+          child: Icon(icon, size: 16, color: cc.gold600),
+        ),
+        const SizedBox(width: AppSpace.sm),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: AppType.h3().copyWith(fontSize: 13.5)),
@@ -345,8 +380,13 @@ Widget _simpleTile({
           ]),
         ),
         const SizedBox(width: 8),
-        OutlinedButton(
-          style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+        // One "Open" grammar for the whole hub — the simple tiles
+        // used an outlined button where the group tiles used the
+        // navy filled one, for the identical action.
+        FilledButton(
+          style: FilledButton.styleFrom(
+              backgroundColor: cc.ink800,
+              visualDensity: VisualDensity.compact),
           onPressed: onOpen,
           child: const Text('Open', style: TextStyle(fontSize: 12)),
         ),

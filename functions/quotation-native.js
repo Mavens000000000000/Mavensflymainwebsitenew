@@ -79,16 +79,15 @@
  * V28-V30-PARITY.md for the assumption-by-assumption verdicts and
  * the helper bodies still absent (bkTxt_, bkVoucherCat_,
  * bkPhoneKey_, upsertAgentMaster_, BK_SCOPE_LABELS,
- * defaultClientType_). PDF storage: an injected
- * `storage` adapter wins (GCS at cutover); without one, the sheet's
- * `storePdf` -> Drive path is reused (Phases A-B keep Drive,
- * plan §6.4).
+ * defaultClientType_). PDF storage: REMOVED 2026-12-05 (owner
+ * decision — PDFs are download/print only, rendered on demand by
+ * the client). `quotationPdfStore` validates and refuses with
+ * `pdf_store_disabled`; pre-removal quotations keep their
+ * pdfUrl/driveFileId pointers as a read path.
  */
 
 const crypto = require("crypto");
 const {
-  quotationCreds,
-  callQuotationWebApp,
   validatePdfBase64,
   // Sheet-path lookup heuristic only (see BK_CONFIRMED): the native
   // booking-CREATION rule is the verbatim BK_CONFIRMED below.
@@ -356,6 +355,10 @@ async function writeQuotation(db, { number, quotation, theme = "premium",
  * fields (+ theme/updatedAt) — a store must never rewrite the
  * quotation itself. A failure here is logged and the store stands
  * (writeMirrorPdf discipline).
+ *
+ * Retained after the 2026-12-05 Drive removal: no action calls it
+ * any more (quotationPdfStore refuses), but the pointer writer
+ * stays exported for data-repair tooling.
  */
 async function writeQuotationPdf(db, { number, theme, pdfUrl, driveFileId,
   now = new Date() }, log = null) {
@@ -373,6 +376,90 @@ async function writeQuotationPdf(db, { number, theme, pdfUrl, driveFileId,
       });
     }
   }
+}
+
+/**
+ * The ONLY fields the quotations list reads from a row (audited
+ * 2026-12-05 against `admin_quotation_list.dart` + the adapter's
+ * `_quotationRow` mapper): the table columns (number, date,
+ * customer, type, client, pax, net total, status, PDF chip), the
+ * status/type/client filters, the KPI + segmented counts, the
+ * table search (which reads the same column texts), and the
+ * ADMIN-all / STAFF-own scope (`preparedBy`). `theme` rides for
+ * the row's PDF theme; `updatedAt` is the mapper's date fallback.
+ * Everything else on the stored doc — the full `quotation`
+ * payload (lines with rates, ROE, discount), payments, audit
+ * stamps — never leaves the server on a list read.
+ */
+const QUOTATION_LIST_FIELDS = [
+  "number", "date", "customer", "type", "clientType", "totalPax",
+  "netTotalPkr", "status", "preparedBy", "theme", "pdfUrl",
+  "driveFileId", "updatedAt",
+];
+
+/** List-date normalisation: stored dates are `yyyy-MM-dd` strings;
+ * a migrated Timestamp is rendered as its ISO date so the gateway
+ * JSON transport never hands the client an unparseable shape. */
+function listDateString(v) {
+  if (typeof v === "string") return v;
+  if (v && typeof v.toDate === "function") {
+    return v.toDate().toISOString().slice(0, 10);
+  }
+  if (v && typeof v.toISOString === "function") return v.toISOString();
+  return "";
+}
+
+/**
+ * Summary projection of one `quotations/{number}` doc for the
+ * list read. Mirrors the Dart mapper's THREE payload fallbacks
+ * exactly — customer from `quotation.customer.name` when the
+ * top-level field is empty, `netTotalPkr` from
+ * `quotation.pricing.netTotalPkr` when the top level reads 0,
+ * `totalPax` from `quotation.trip` (adults+children+infants) when
+ * the top level reads 0 — so a pre-Batch-3 doc shows the same
+ * figures the old full-collection read showed. Type / client /
+ * status / preparedBy are top-level verbatim (the mapper skips a
+ * row whose codes it cannot parse; the server never invents a
+ * fallback the mapper does not have, so counts cannot drift).
+ * Stored data shape is untouched — this is a read projection.
+ */
+function quotationListSummary(doc, id) {
+  const d = doc || {};
+  const payload = (d.quotation && typeof d.quotation === "object")
+    ? d.quotation : {};
+  const pricing = (payload.pricing && typeof payload.pricing === "object")
+    ? payload.pricing : {};
+  const trip = (payload.trip && typeof payload.trip === "object")
+    ? payload.trip : {};
+  const num = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  };
+  let netTotalPkr = num(d.netTotalPkr);
+  if (netTotalPkr === 0) netTotalPkr = num(pricing.netTotalPkr);
+  let totalPax = num(d.totalPax);
+  if (totalPax === 0) {
+    totalPax = num(trip.adults) + num(trip.children) + num(trip.infants);
+  }
+  let customer = String(d.customer || "");
+  if (!customer) {
+    customer = String(((payload.customer || {}).name) || "");
+  }
+  return {
+    number: String(d.number || id || ""),
+    date: listDateString(d.date),
+    customer,
+    type: String(d.type || ""),
+    clientType: String(d.clientType || ""),
+    totalPax,
+    netTotalPkr,
+    status: String(d.status || ""),
+    preparedBy: String(d.preparedBy || ""),
+    theme: String(d.theme || ""),
+    pdfUrl: String(d.pdfUrl || ""),
+    driveFileId: String(d.driveFileId || ""),
+    updatedAt: listDateString(d.updatedAt),
+  };
 }
 
 /**
@@ -1062,10 +1149,10 @@ class QuotationNativeError extends Error {
 
 /**
  * Runs one quotation gateway action on the NATIVE engine. Same
- * outcome envelope as runQuotationAction. `storage` (optional) is
- * the PDF store adapter `{ put({number, theme, fileName, bytes}) ->
- * {pdfUrl, fileId} }` (GCS at cutover); without it, pdfStore reuses
- * the sheet's Drive store (Phases A-B).
+ * outcome envelope as runQuotationAction. `storage` is accepted for
+ * call-site compatibility but no longer used: Drive PDF storage was
+ * removed 2026-12-05 (owner decision), so `quotationPdfStore`
+ * validates and refuses with `pdf_store_disabled`.
  */
 async function runNativeQuotationAction({ db, log = null, postGateway,
   action, params = {}, by = "", env = process.env, storage = null,
@@ -1119,6 +1206,15 @@ async function runNativeQuotationAction({ db, log = null, postGateway,
     }
 
     if (action === "quotationPdfStore") {
+      // Drive removal (owner decision 2026-12-05: "PDF sirf
+      // download/print"): PDFs are no longer stored anywhere by the
+      // backend. The client renders on demand for Download / Print /
+      // Preview. The action stays in the vocabulary so an older
+      // client gets a plain, honest refusal instead of an unknown
+      // action — validation order is unchanged (number -> theme ->
+      // PDF bytes) so malformed calls still fail the same way.
+      // Quotations saved before this change keep their pdfUrl /
+      // driveFileId pointers untouched (read path only).
       const number = String(params.quotationNo || "");
       const theme = String(params.theme || "premium");
       if (!number) return failed("missing_number", "quotationNo is required.");
@@ -1129,72 +1225,9 @@ async function runNativeQuotationAction({ db, log = null, postGateway,
       }
       const checked = validatePdfBase64(params.pdfBase64);
       if (checked.error) return failed("invalid_pdf", checked.error);
-      const fileName = String(params.fileName || "").trim()
-        .replace(/[\\/]+/g, "-") || `${number}.pdf`;
-      const safeFileName = /\.pdf$/i.test(fileName)
-        ? fileName : `${fileName}.pdf`;
-      let pdfUrl = "";
-      let driveFileId = "";
-      if (storage) {
-        let stored;
-        try {
-          stored = await storage.put(
-            { number, theme, fileName: safeFileName, bytes: checked.bytes });
-        } catch (e) {
-          return failed("pdf_store_failed",
-            String((e && e.message) || e).slice(0, 300));
-        }
-        pdfUrl = String((stored && stored.pdfUrl) || "");
-        driveFileId = String((stored && stored.fileId) || "");
-      } else {
-        // Phases A-B: Drive via the sheet's storePdf (plan §6.4).
-        const creds = await quotationCreds(db, env);
-        if (!creds.webAppUrl || !creds.workspaceId || !creds.workspaceToken) {
-          return failed("quotation_not_configured",
-            "The quotation connection is not set up yet — ask the admin " +
-            "to add it in Admin → Integrations (web app URL, workspace, " +
-            "token).");
-        }
-        let stored;
-        try {
-          stored = await callQuotationWebApp({
-            postGateway, creds, action: "storePdf",
-            params: {
-              quotationNo: number, theme, fileName: safeFileName,
-              pdfBase64: checked.bytes.toString("base64"),
-            },
-            log,
-          });
-        } catch (e) {
-          if (e && e.code === "transport_lost") {
-            return failed("pdf_store_failed",
-              "The PDF may already be stored but the reply was lost — " +
-              "check the Drive PDF folder before tapping Save PDF to " +
-              "Drive again.");
-          }
-          return failed("pdf_store_failed",
-            String((e && e.message) || e).slice(0, 300));
-        }
-        pdfUrl = String((stored && (stored.pdfUrl || stored.url ||
-          stored.driveUrl)) || "");
-        driveFileId = String((stored && (stored.driveFileId ||
-          stored.fileId || stored.driveId)) || "");
-      }
-      if (!pdfUrl && !driveFileId) {
-        return failed("pdf_store_failed",
-          "The PDF was stored but no link came back — check the PDF " +
-          "folder before storing again.");
-      }
-      await writeQuotationPdf(db,
-        { number, theme, pdfUrl, driveFileId, now }, log);
-      await writeQuotationAudit(db, {
-        action: "PDF_STORED", number, actor: by,
-        detail: `theme ${theme}`, now,
-      }, log);
-      const result = { quotationNo: number, theme };
-      if (pdfUrl) result.pdfUrl = pdfUrl;
-      if (driveFileId) result.driveFileId = driveFileId;
-      return done(result);
+      return failed("pdf_store_disabled",
+        "PDFs are no longer stored in Drive — use Download or Print " +
+        "to get the PDF.");
     }
 
     if (action === "quotationMasters") {
@@ -1208,6 +1241,25 @@ async function runNativeQuotationAction({ db, log = null, postGateway,
         includeInactive: params.includeInactive === true,
       });
       return done({ kind, rows });
+    }
+
+    if (action === "quotationList") {
+      // Server-side summary projection (2026-12-05): the client
+      // Firestore SDK has no field projection, so the list used to
+      // download every full payload (343 docs) to show 13 fields.
+      // Same collection, same date-desc order as the old client
+      // read; each doc is projected to QUOTATION_LIST_FIELDS only.
+      // Scoping stays client-side exactly as before (ADMIN all /
+      // STAFF own via preparedBy) — the server returns every row
+      // the old read returned, so filters, counts and search see
+      // the identical set. On the sheet engine this action answers
+      // unsupported_action and the client falls back to the old
+      // Firestore read.
+      const snap = await db.collection("quotations")
+        .orderBy("date", "desc").get();
+      const quotations = snap.docs.map((d) =>
+        quotationListSummary(d.data() || {}, d.id));
+      return done({ quotations });
     }
 
     if (action === "quotationBookings") {
@@ -1947,6 +1999,8 @@ module.exports = {
   writeQuotationAudit,
   writeQuotation,
   writeQuotationPdf,
+  QUOTATION_LIST_FIELDS,
+  quotationListSummary,
   readMasters,
   computeRateVersion,
   recomputeRateVersion,

@@ -466,9 +466,12 @@ class _AdminInvoicesSectionState
               d.kind == 'receipt' ? 'RECEIPT' : d.status.toUpperCase(),
               _docColor(d)),
           const SizedBox(height: AppSpace.sm),
-          DetailRow('Total', 'PKR ${d.totalPkr}'),
-          DetailRow('Paid', 'PKR ${d.paidPkr}'),
-          DetailRow('Outstanding', 'PKR ${d.balancePkr}'),
+          // formatPkr, not a raw interpolation: the peek showed
+          // "PKR 101000" while the table beside it showed
+          // "PKR 101,000" — one money shape everywhere.
+          DetailRow('Total', formatPkr(d.totalPkr)),
+          DetailRow('Paid', formatPkr(d.paidPkr)),
+          DetailRow('Outstanding', formatPkr(d.balancePkr)),
           DetailRow('Department', Department.byId(d.dept).label),
           if ((d.paymentMethod ?? '').isNotEmpty)
             DetailRow('Paid by', d.paymentMethod!),
@@ -482,7 +485,7 @@ class _AdminInvoicesSectionState
           for (final it in d.items.take(6))
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: Text('• ${it.title} — PKR ${it.totalPkr}',
+              child: Text('• ${it.title} — ${formatPkr(it.totalPkr)}',
                   style: AppType.bodyDense()),
             ),
         ],
@@ -679,11 +682,20 @@ class _InvoiceDetailDialogState
       ]),
       content: SizedBox(
         width: dialogWidth(context, 560),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
+        // Totals pinned below the scroll (the editor's live-totals
+        // grammar): on a long document the Balance sat below the
+        // fold while Mark paid waited in the actions. Same
+        // _totalRow figures, new position — display only.
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
               DetailRow('Number', doc.number),
               DetailRow('Type',
                   doc.isB2b ? 'B2B — Travel Agent' : 'B2C — Customer'),
@@ -716,34 +728,52 @@ class _InvoiceDetailDialogState
                     Text(
                         '${item.qty} × ${formatPkr(item.unitPkr)}'
                         '  =  ${formatPkr(item.totalPkr)}',
-                        style: AppType.bodySmall()),
+                        softWrap: false,
+                        style: AppType.bodySmall().copyWith(
+                            fontFeatures: const [
+                              FontFeature.tabularFigures()
+                            ])),
                   ]),
                 ),
-              const Divider(height: AppSpace.lg),
-              _totalRow('Subtotal', doc.subtotalPkr),
-              if (doc.discountTotalPkr > 0)
-                _totalRow('Discount'
-                    '${doc.discountPct > 0 ? ' (${doc.discountPct}% + flat)' : ''}',
-                    -doc.discountTotalPkr),
-              if (doc.marginPkr > 0)
-                _totalRow('Margin / charges', doc.marginPkr),
-              if (doc.taxPkr > 0) _totalRow('Tax / fees', doc.taxPkr),
-              _totalRow('Total', doc.totalPkr, bold: true),
-              if (!isReceipt) ...[
-                _totalRow('Paid', doc.paidPkr),
-                _totalRow('Balance', doc.balancePkr,
-                    bold: true,
-                    color: doc.balancePkr > 0
-                        ? cc.error
-                        : cc.success),
-              ],
               if (doc.notes.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.sm),
                 DetailRow('Notes', doc.notes),
               ],
               if (doc.terms.isNotEmpty) DetailRow('Terms', doc.terms),
-            ],
-          ),
+                  ],
+                ),
+              ),
+            ),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.only(top: AppSpace.smd),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: cc.line)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _totalRow('Subtotal', doc.subtotalPkr),
+                  if (doc.discountTotalPkr > 0)
+                    _totalRow('Discount'
+                        '${doc.discountPct > 0 ? ' (${doc.discountPct}% + flat)' : ''}',
+                        -doc.discountTotalPkr),
+                  if (doc.marginPkr > 0)
+                    _totalRow('Margin / charges', doc.marginPkr),
+                  if (doc.taxPkr > 0) _totalRow('Tax / fees', doc.taxPkr),
+                  _totalRow('Total', doc.totalPkr, bold: true),
+                  if (!isReceipt) ...[
+                    _totalRow('Paid', doc.paidPkr),
+                    _totalRow('Balance', doc.balancePkr,
+                        bold: true,
+                        color: doc.balancePkr > 0
+                            ? cc.error
+                            : cc.success),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
       ),
       actions: [
@@ -985,13 +1015,17 @@ class _InvoiceDetailDialogState
           width: 120,
           child: Text(formatPkr(amount),
               textAlign: TextAlign.right,
+              softWrap: false,
               style: (bold ? AppType.h3() : AppType.bodySmall())
                   .copyWith(
                       fontSize: bold ? 14 : 12,
                       color: color ??
                           (bold
                               ? cc.textPrimary
-                              : cc.textSecondary))),
+                              : cc.textSecondary),
+                      fontFeatures: const [
+                        FontFeature.tabularFigures()
+                      ])),
         ),
       ]),
     );
@@ -1005,14 +1039,35 @@ class _InvoiceDetailDialogState
         // "Payment received via" alone never said how much.
         title: Text('Payment of ${formatPkr(amountPkr)} received via'),
         children: [
-          for (final m in [
-            'Bank Transfer',
-            'Cash',
-            'Card'
+          // Premium selector rows (icon chip + label + chevron)
+          // instead of bare SimpleDialogOption text — same three
+          // values returned, display only.
+          for (final (m, icon) in [
+            ('Bank Transfer', Icons.account_balance_outlined),
+            ('Cash', Icons.payments_outlined),
+            ('Card', Icons.credit_card_outlined),
           ])
             SimpleDialogOption(
               onPressed: () => Navigator.pop(context, m),
-              child: Text(m),
+              child: Row(children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    gradient: AppColors.inkGradient,
+                    borderRadius:
+                        BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: Icon(icon, size: 17, color: cc.gold300),
+                ),
+                const SizedBox(width: AppSpace.smd),
+                Expanded(
+                    child: Text(m,
+                        style: AppType.h3()
+                            .copyWith(fontSize: 14))),
+                Icon(Icons.chevron_right,
+                    size: 18, color: cc.textTertiary),
+              ]),
             ),
         ],
       ),
@@ -1147,6 +1202,7 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
           decoration: BoxDecoration(
             color: cc.mist,
             borderRadius: BorderRadius.circular(AppRadius.sm),
+            border: Border.all(color: cc.line),
           ),
           child: Column(children: [
             line('Subtotal', liveSubtotal),
@@ -1249,6 +1305,17 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                       ),
                     );
                   }),
+                // Sectioned form (premium pass): the editor was one
+                // bare stack; eyebrows name each block so the eye
+                // lands on Customer / Line items / Charges without
+                // reading every label. Display only.
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(isB2b ? 'AGENT' : 'CUSTOMER',
+                      style:
+                          AppType.eyebrow(color: cc.gold600)),
+                ),
+                const SizedBox(height: AppSpace.sm),
                 AdaptiveRow(spacing: AppSpace.smd, children: [
                   Expanded(
                     child: TextField(
@@ -1393,6 +1460,13 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                     icon: const Icon(Icons.add, size: 16),
                     label: const Text('Add line'),
                   ),
+                ),
+                const SizedBox(height: AppSpace.lg),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('DISCOUNTS & CHARGES',
+                      style:
+                          AppType.eyebrow(color: cc.gold600)),
                 ),
                 const SizedBox(height: AppSpace.sm),
                 AdaptiveRow(spacing: AppSpace.sm, children: [

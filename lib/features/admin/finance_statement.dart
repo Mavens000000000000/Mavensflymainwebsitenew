@@ -359,9 +359,18 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               label: Text(
                   '${_d.format(range.start)} › ${_d.format(range.end)}'),
             ),
+            // Explicit selected colours: the console chipTheme sets
+            // no selectedColor, so a selected chip fell back to
+            // Material's muted grey container next to the ice-filled
+            // segmented pills (VISUAL-FIXES R2-4 pattern). Ice fill +
+            // white label/check when on, theme default when off.
             FilterChip(
               label: const Text('Visas only'),
               selected: _visasOnly,
+              selectedColor: cc.gold600,
+              checkmarkColor: Colors.white,
+              labelStyle: AppType.bodySmall(
+                  color: _visasOnly ? Colors.white : cc.textPrimary),
               onSelected: (v) => setState(() => _visasOnly = v),
             ),
             const InfoHint(
@@ -581,7 +590,22 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     final proceed = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Import Visa Entries (bulk)'),
+        // Light sectioning (close-out): icon-chip title in the
+        // console dialog grammar; the dialog stays short and
+        // single-purpose (simplicity standard) — no new fields.
+        title: Row(children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: cc.gold100,
+              borderRadius: BorderRadius.circular(AppRadius.xs),
+            ),
+            child: Icon(Icons.upload_file_outlined,
+                size: 17, color: cc.gold600),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          const Expanded(child: Text('Import Visa Entries (bulk)')),
+        ]),
         content: SizedBox(
           width: dialogWidth(context, 460),
           child: Column(
@@ -764,7 +788,26 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     await showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Import finished — ${tally.summary}'),
+        title: Row(children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: errors.isEmpty
+                  ? cc.success.withValues(alpha: .1)
+                  : cc.error.withValues(alpha: .08),
+              borderRadius: BorderRadius.circular(AppRadius.xs),
+            ),
+            child: Icon(
+                errors.isEmpty
+                    ? Icons.check_circle_outline
+                    : Icons.error_outline,
+                size: 17,
+                color: errors.isEmpty ? cc.success : cc.error),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+              child: Text('Import finished — ${tally.summary}')),
+        ]),
         content: SizedBox(
           width: dialogWidth(context, 460),
           child: errors.isEmpty

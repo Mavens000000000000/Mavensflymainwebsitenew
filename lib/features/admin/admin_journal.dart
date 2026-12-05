@@ -268,8 +268,12 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             const SizedBox(height: AppSpace.lg),
             FilledButton.icon(
               onPressed: _reset,
+              // Ice primary, same grammar as Post below — the navy
+              // fill was the one primary in the console that did
+              // not use the accent (§2.6).
               style: FilledButton.styleFrom(
-                  backgroundColor: cc.ink800),
+                  backgroundColor: cc.accent,
+                  foregroundColor: cc.onAccent),
               icon: const Icon(Icons.add, size: 17),
               label: const Text('New journal entry'),
             ),
@@ -295,30 +299,40 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
               controller: _scroll,
               padding: const EdgeInsets.all(AppSpace.lg),
               children: [
-                Text('Compound Journal Entry',
-                    style: AppType.h2Page()),
-                const SizedBox(height: 4),
-                Text(
-                    'Any number of debit and credit lines; posts only '
-                    'when the entry balances. Lines settle through the '
-                    'system Journal Clearing account, so every ledger '
-                    'and report stays exact.',
-                    style:
-                        AppType.bodySmall().copyWith(fontSize: 12.5)),
+                // Shared SectionToolbar (premium pass) — same
+                // title/subtitle words, console header grammar.
+                const SectionToolbar(
+                  title: 'Compound Journal Entry',
+                  subtitle: 'Any number of debit and credit lines; '
+                      'posts only when the entry balances. Lines '
+                      'settle through the system Journal Clearing '
+                      'account, so every ledger and report stays '
+                      'exact.',
+                ),
                 const SizedBox(height: AppSpace.md),
                 Wrap(
                     spacing: AppSpace.md,
                     runSpacing: AppSpace.sm,
                     children: [
-                      SizedBox(
-                        width: 320,
-                        child: TextField(
-                          controller: _description,
-                          decoration: const InputDecoration(
-                              labelText: 'Narration / description',
-                              isDense: true),
-                        ),
-                      ),
+                      // Responsive (close-out): was a fixed 320px
+                      // box. Narration is the audit sentence — it
+                      // takes the full row on a phone and caps at
+                      // 480 on desktop; the date button wraps
+                      // under it exactly as before.
+                      LayoutBuilder(builder: (context, box) {
+                        final w = box.maxWidth.isFinite
+                            ? box.maxWidth.clamp(240.0, 480.0)
+                            : 480.0;
+                        return SizedBox(
+                          width: w,
+                          child: TextField(
+                            controller: _description,
+                            decoration: const InputDecoration(
+                                labelText: 'Narration / description',
+                                isDense: true),
+                          ),
+                        );
+                      }),
                       OutlinedButton.icon(
                         onPressed: () async {
                           final picked = await showDatePicker(
@@ -385,9 +399,27 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                                 onSelectionChanged: (s) =>
                                     setState(
                                         () => l.debit = s.first),
-                                style: const ButtonStyle(
+                                // Ice selected segment (the console
+                                // accent grammar): the Material
+                                // default secondaryContainer read as
+                                // muted grey beside the ice Post
+                                // button. Display only — selection
+                                // semantics unchanged.
+                                style: ButtonStyle(
                                     visualDensity:
-                                        VisualDensity.compact),
+                                        VisualDensity.compact,
+                                    backgroundColor:
+                                        WidgetStateProperty.resolveWith(
+                                            (states) => states.contains(
+                                                    WidgetState.selected)
+                                                ? cc.gold600
+                                                : null),
+                                    foregroundColor:
+                                        WidgetStateProperty.resolveWith(
+                                            (states) => states.contains(
+                                                    WidgetState.selected)
+                                                ? Colors.white
+                                                : null)),
                               ),
                               SizedBox(
                                 width: 280,

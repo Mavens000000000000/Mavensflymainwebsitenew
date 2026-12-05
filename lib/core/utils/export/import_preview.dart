@@ -6,6 +6,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../design/console_palette.dart';
 import '../../design/tokens.dart';
 import '../../design/typography.dart';
 import 'csv_import.dart';
@@ -75,7 +76,23 @@ Future<List<List<String>>?> _pickAndParse(
   final action = await showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(title),
+      // Premium chrome (close-out): icon-chip title + sectioned
+      // columns. Same template/pick actions, same parsing.
+      title: Row(children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: cc.gold100,
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+          ),
+          child: Icon(Icons.upload_file_outlined,
+              size: 17, color: cc.gold600),
+        ),
+        const SizedBox(width: AppSpace.sm),
+        Expanded(
+            child: Text(title,
+                maxLines: 1, overflow: TextOverflow.ellipsis)),
+      ]),
       content: SizedBox(
         width: 420,
         child: Column(
@@ -88,6 +105,9 @@ Future<List<List<String>>?> _pickAndParse(
                 'are ignored.',
                 style: AppType.bodySmall()),
             const SizedBox(height: AppSpace.md),
+            Text('COLUMNS IN THIS FILE',
+                style: AppType.eyebrow(color: cc.gold600)),
+            const SizedBox(height: AppSpace.sm),
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (final c in columns)
                 Chip(
@@ -202,8 +222,28 @@ class _ImportPreviewDialogState extends State<_ImportPreviewDialog> {
   @override
   Widget build(BuildContext context) {
     final preview = _valid.take(12).toList(growable: false);
-    return AlertDialog(
-      title: Text('Preview — ${widget.title}'),
+    // Premium treatment (close-out): icon-chip title, sectioned
+    // body (summary / problems / preview), error banner pinned
+    // above the actions, navy preview header, PopScope while
+    // importing. Validation + onImport untouched.
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
+      title: Row(children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: cc.gold100,
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+          ),
+          child: Icon(Icons.fact_check_outlined,
+              size: 17, color: cc.gold600),
+        ),
+        const SizedBox(width: AppSpace.sm),
+        Expanded(
+            child: Text('Preview — ${widget.title}',
+                maxLines: 1, overflow: TextOverflow.ellipsis)),
+      ]),
       content: SizedBox(
         width: 760,
         child: Column(
@@ -211,12 +251,22 @@ class _ImportPreviewDialogState extends State<_ImportPreviewDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (_missingRequired.isNotEmpty)
-              Text(
-                  'Missing required columns: '
-                  '${_missingRequired.join(', ')}. Download the sample '
-                  'template and match its headers.',
-                  style: AppType.body()
-                      .copyWith(color: AppColors.error))
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: cc.error.withValues(alpha: .08),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(
+                      color: cc.error.withValues(alpha: .4)),
+                ),
+                child: Text(
+                    'Missing required columns: '
+                    '${_missingRequired.join(', ')}. Download the sample '
+                    'template and match its headers.',
+                    style: AppType.bodySmall(color: cc.error)),
+              )
             else ...[
               Row(children: [
                 Icon(
@@ -224,27 +274,30 @@ class _ImportPreviewDialogState extends State<_ImportPreviewDialog> {
                         ? Icons.error_outline
                         : Icons.check_circle_outline,
                     size: 18,
-                    color: _valid.isEmpty
-                        ? AppColors.error
-                        : AppColors.success),
+                    color: _valid.isEmpty ? cc.error : cc.success),
                 const SizedBox(width: 6),
-                Text(
-                    '${_valid.length} valid row(s) ready · '
-                    '${_errors.length} row(s) with problems',
-                    style: AppType.body()
-                        .copyWith(fontWeight: FontWeight.w600)),
+                Expanded(
+                  child: Text(
+                      '${_valid.length} valid row(s) ready · '
+                      '${_errors.length} row(s) with problems',
+                      style: AppType.body()
+                          .copyWith(fontWeight: FontWeight.w600)),
+                ),
               ]),
               if (_errors.isNotEmpty) ...[
+                const SizedBox(height: AppSpace.md),
+                Text('ROWS WITH PROBLEMS',
+                    style: AppType.eyebrow(color: cc.error)),
                 const SizedBox(height: AppSpace.sm),
                 Container(
                   width: double.infinity,
                   constraints: const BoxConstraints(maxHeight: 110),
                   padding: const EdgeInsets.all(AppSpace.sm),
                   decoration: BoxDecoration(
-                    color: AppColors.error.withValues(alpha: .06),
+                    color: cc.error.withValues(alpha: .06),
                     borderRadius: BorderRadius.circular(AppRadius.sm),
                     border: Border.all(
-                        color: AppColors.error.withValues(alpha: .3)),
+                        color: cc.error.withValues(alpha: .3)),
                   ),
                   child: SingleChildScrollView(
                     child: Text(_errors.join('\n'),
@@ -255,6 +308,9 @@ class _ImportPreviewDialogState extends State<_ImportPreviewDialog> {
               ],
               if (preview.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.md),
+                Text('PREVIEW',
+                    style: AppType.eyebrow(color: cc.gold600)),
+                const SizedBox(height: AppSpace.sm),
                 Flexible(
                   child: SingleChildScrollView(
                     child: SingleChildScrollView(
@@ -263,11 +319,17 @@ class _ImportPreviewDialogState extends State<_ImportPreviewDialog> {
                         headingRowHeight: 34,
                         dataRowMinHeight: 30,
                         dataRowMaxHeight: 34,
-                        headingTextStyle: AppType.eyebrow()
-                            .copyWith(fontSize: 9.5),
+                        headingRowColor:
+                            WidgetStatePropertyAll(AppColors.ink800),
                         columns: [
                           for (final c in widget.columns)
-                            DataColumn(label: Text(c.header)),
+                            DataColumn(
+                                label: Text(c.header,
+                                    style: AppType.bodySmall(
+                                            color: Colors.white)
+                                        .copyWith(
+                                            fontWeight:
+                                                FontWeight.w700))),
                         ],
                         rows: [
                           for (final row in preview)
@@ -294,7 +356,7 @@ class _ImportPreviewDialogState extends State<_ImportPreviewDialog> {
                         '…and ${_valid.length - preview.length} more '
                         'row(s)',
                         style: AppType.bodySmall(
-                            color: AppColors.textTertiary)),
+                            color: cc.textTertiary)),
                   ),
               ],
             ],
@@ -338,6 +400,7 @@ class _ImportPreviewDialogState extends State<_ImportPreviewDialog> {
                 },
         ),
       ],
+      ),
     );
   }
 }

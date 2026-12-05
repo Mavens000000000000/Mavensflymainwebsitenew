@@ -356,7 +356,7 @@ class _AdminMarketingSectionState
           IconButton(
             tooltip: 'Preview / open live page',
             icon: const Icon(Icons.open_in_new, size: 18),
-            onPressed: () => openExternal(
+            onPressed: () => openExternalWithFeedback(
                 'https://mavensflytravel.com/promo/${p.slug}'),
           ),
           // Preview is the only action a read-only viewer keeps: it
@@ -671,8 +671,8 @@ class _AdminMarketingSectionState
     // NOT barrier-dismissible: this is a ~60-field editor, and one
     // click on the dim background used to discard everything typed
     // since open — while the save path went to elaborate lengths to
-    // never lose a keystroke. Escape/Cancel still close it without
-    // saving (there is no unsaved-changes prompt yet).
+    // never lose a keystroke. Escape/Cancel now ask first when the
+    // editor is dirty (T-M4, see _CampaignEditorState._isDirty).
     showDialog<void>(
         context: context,
         barrierDismissible: false,
@@ -689,6 +689,67 @@ class _CampaignEditor extends ConsumerStatefulWidget {
 
 class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
   bool _saving = false;
+
+  /// T-H3: save refusals render here, pinned inside the dialog.
+  /// They used to go to a snackbar, which renders BEHIND this modal
+  /// — Save simply looked dead (the voucher/invoice banner pattern).
+  String? _error;
+
+  /// T-M4: set once a save has landed (or a discard was confirmed)
+  /// so the PopScope below lets that one pop through.
+  bool _allowPop = false;
+
+  /// T-M4 baseline: every controller text + key state as the editor
+  /// opened. Captured after the first frame because the page-content
+  /// controllers in [_c] are created lazily during that build.
+  String? _baseline;
+
+  /// Set when the form panel reports a change (the panel replaces
+  /// [_form] wholesale, so a text snapshot cannot see it).
+  bool _formEdited = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _baseline = _snapshot();
+    });
+  }
+
+  /// Everything Save would write, as one comparable string. Covers
+  /// all named controllers, the lazy page-content controllers, the
+  /// tier/FAQ row controllers, the visibility switches and the
+  /// routing. [_formEdited] rides along because the form panel's
+  /// state is an object swap, not text.
+  String _snapshot() {
+    final parts = <String>[
+      for (final c in [
+        _slug, _name, _start, _end, _seoTitle, _seoDesc, _seoOg,
+        _trust, _faqs,
+        _campHeroTitle, _campHeroSubtitle, _campBadgeLine,
+        _campBookingWindow, _campCountdownAt, _campBookingEndsAt,
+        _campFareFrom, _campFareTo, _campFareCurrency, _campFareLabel,
+        _campFareNote, _campFareDisclaimer, _campAdvanceTerms,
+        _campPassportNote, _campCtaPrimary, _campCtaSecondary,
+        _campTermsLines, _campPassportTitle, _campPassportBullets,
+        _campPassportCta, _campB2bTitle, _campB2bIntro,
+        _campB2bFootnote, _campFareTitle, _campAdvanceTitle,
+        _campHowTitle, _campHowSteps, _campFaqTitle, _campFormSubtitle,
+        _campCountdownLabel, _campCountdownOpenLabel, _campFooterContact,
+        _campEndedTitle, _campEndedBody,
+      ])
+        c.text,
+      for (final key in _c.keys.toList()..sort()) _c[key]!.text,
+      for (final (a, b) in _tierRows) '${a.text}\u0001${b.text}',
+      for (final (a, b) in _faqRows) '${a.text}\u0001${b.text}',
+      '$_noindex|$_campShowForm|$_campShowPassport|$_campShowWhatsApp',
+      _routing.toMap().toString(),
+      '$_routingEdited|$_formEdited',
+    ];
+    return parts.join('\u0001');
+  }
+
+  bool get _isDirty => _baseline != null && _snapshot() != _baseline;
   /// Edited in the routing panel, written by _save in the SAME document
   /// write as the content — two writes would let one land and one die.
   /// The campaign's own questions, or null while it still tracks the
@@ -986,9 +1047,8 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
     final slug = _slug.text.trim().toLowerCase().replaceAll(
         RegExp(r'[^a-z0-9-]'), '-');
     if (slug.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('A slug is required — it is the '
-              'ad URL: /promo/<slug>')));
+      setState(() => _error =
+          'A slug is required — it is the ad URL: /promo/<slug>');
       return;
     }
     final draft = <String, dynamic>{
@@ -1036,8 +1096,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
           'never be live.';
     }
     if (scheduleProblem != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(scheduleProblem)));
+      setState(() => _error = scheduleProblem);
       return;
     }
     final page = MarketingPage(
@@ -1073,7 +1132,10 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
     // reverted to the built-in defaults. On failure the dialog stays
     // open — the operator's typed content is never thrown away on an
     // unconfirmed save.
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       final db = FirebaseFirestore.instance;
       final ref = db.collection('marketingPages').doc(slug);
@@ -1154,6 +1216,10 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
         throw TimeoutException('server copy differs: ${mismatch.first}');
       }
       if (mounted) {
+        // The save landed: clear dirty so the guard below does not
+        // ask about changes that are already on the server.
+        _baseline = _snapshot();
+        _allowPop = true;
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text('Saved as draft — verified on the server. '
@@ -1161,36 +1227,145 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       }
     } on TimeoutException {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            duration: Duration(seconds: 10),
-            content: Text('Save NOT confirmed by the server — nothing '
-                'was lost from this form. Check your connection, close '
-                'every other tab of this site, and press Save draft '
-                'again.')));
+        setState(() => _error =
+            'Save NOT confirmed by the server — nothing was lost '
+            'from this form. Check your connection, close every '
+            'other tab of this site, and press Save draft again.');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            duration: const Duration(seconds: 10),
-            content: Text('Save failed: $e')));
+        setState(() => _error = 'Save failed: $e');
       }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
+  /// One paired-fields row (tier / FAQ) with its remove button.
+  ///
+  /// The premium pass left these rows alone because [AdaptiveRow]
+  /// stacks EVERY child on narrow screens — the close button would
+  /// land full-width under the fields at 390px, detached from the
+  /// row it removes. This layout wraps only the FIELDS: wide keeps
+  /// the side-by-side row, narrow stacks the fields into a column,
+  /// and the close button stays inline trailing at every width.
+  /// Same fields, same handlers — layout only.
+  Widget _pairedRow({
+    required List<Widget> fields,
+    bool stacked = false,
+    required String removeTooltip,
+    required VoidCallback onRemove,
+  }) {
+    final remove = IconButton(
+      tooltip: removeTooltip,
+      icon: const Icon(Icons.close, size: 16),
+      onPressed: onRemove,
+    );
+    if (stacked) {
+      return Row(crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(children: [
+                fields[0],
+                const SizedBox(height: 2),
+                fields[1],
+              ]),
+            ),
+            remove,
+          ]);
+    }
+    return LayoutBuilder(builder: (context, constraints) {
+      if (constraints.maxWidth < 480) {
+        return Row(crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _unflex(fields[0]),
+                    const SizedBox(height: 4),
+                    _unflex(fields[1]),
+                  ],
+                ),
+              ),
+              remove,
+            ]);
+      }
+      return Row(children: [
+        fields[0],
+        const SizedBox(width: AppSpace.sm),
+        fields[1],
+        remove,
+      ]);
+    });
+  }
+
+  /// Flex only makes sense on the Row axis; in the stacked Column
+  /// an [Expanded] would throw on unbounded height (AdaptiveRow's
+  /// rule) — unwrap to the inner field.
+  static Widget _unflex(Widget w) {
+    if (w is Expanded) return _unflex(w.child);
+    if (w is Flexible) return _unflex(w.child);
+    return w;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    // T-M4: leaving with unsaved edits asks first. Dirty is judged
+    // at pop time against the open-time snapshot, because typing
+    // in these fields does not rebuild the dialog — a build-time
+    // canPop would be stale the moment a key is pressed. A landed
+    // save sets _allowPop, so it never asks about saved work.
+    return PopScope(
+      canPop: _allowPop,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || _saving) return;
+        if (!_isDirty) {
+          setState(() => _allowPop = true);
+          Navigator.of(context).pop();
+          return;
+        }
+        final ok = await confirmDialog(context,
+            title: 'Discard unsaved changes?',
+            message: 'This campaign has changes that have not been '
+                'saved. Close without saving them?',
+            confirmLabel: 'Discard changes');
+        if (ok && mounted) {
+          setState(() => _allowPop = true);
+          Navigator.of(context).pop();
+        }
+      },
+      child: AlertDialog(
       title: Text(widget.existing == null
           ? 'New campaign'
           : 'Edit — ${widget.existing!.slug}'),
       content: SizedBox(
         width: dialogWidth(context, 640),
-        height: 560,
-        child: ListView(children: [
+        // Capped to the viewport: a fixed 560 + title + actions
+        // overflowed short windows instead of scrolling the form.
+        height: (MediaQuery.sizeOf(context).height * .86)
+            .clamp(320.0, 560.0),
+        child: Column(children: [
+          // T-H3: the refusal, pinned above the scroll where it
+          // cannot hide behind this modal (voucher pattern).
+          if (_error != null) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: cc.error.withValues(alpha: .08),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                border: Border.all(
+                    color: cc.error.withValues(alpha: .4)),
+              ),
+              child: Text(_error!,
+                  style: AppType.bodySmall(color: cc.error)),
+            ),
+            const SizedBox(height: AppSpace.sm),
+          ],
+          Expanded(
+            child: ListView(children: [
           AdaptiveRow(spacing: AppSpace.md, children: [
             Expanded(
                 child: TextField(
@@ -1262,7 +1437,10 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
           CampaignFormPanel(
             serviceKey: _routing.serviceKey,
             initial: _form,
-            onChanged: (f) => _form = f,
+            onChanged: (f) {
+              _form = f;
+              _formEdited = true;
+            },
           ),
           const Divider(height: 24),
           Align(
@@ -1518,35 +1696,33 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
           for (final (i, row) in _tierRows.indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
-              child: Row(children: [
-                SizedBox(
-                  width: 90,
-                  child: TextField(
-                    controller: row.$1,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                        labelText: 'Tickets', isDense: true),
+              child: _pairedRow(
+                fields: [
+                  SizedBox(
+                    width: 90,
+                    child: TextField(
+                      controller: row.$1,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                          labelText: 'Tickets', isDense: true),
+                    ),
                   ),
-                ),
-                const SizedBox(width: AppSpace.sm),
-                Expanded(
-                  child: TextField(
-                    controller: row.$2,
-                    decoration: const InputDecoration(
-                        labelText: 'Benefit (e.g. 1 Umrah visa free)',
-                        isDense: true),
+                  Expanded(
+                    child: TextField(
+                      controller: row.$2,
+                      decoration: const InputDecoration(
+                          labelText: 'Benefit (e.g. 1 Umrah visa free)',
+                          isDense: true),
+                    ),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Remove tier',
-                  icon: const Icon(Icons.close, size: 16),
-                  onPressed: () => setState(() {
-                    final (a, b) = _tierRows.removeAt(i);
-                    a.dispose();
-                    b.dispose();
-                  }),
-                ),
-              ]),
+                ],
+                removeTooltip: 'Remove tier',
+                onRemove: () => setState(() {
+                  final (a, b) = _tierRows.removeAt(i);
+                  a.dispose();
+                  b.dispose();
+                }),
+              ),
             ),
           const SizedBox(height: 6),
           Row(children: [
@@ -1566,34 +1742,28 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
           for (final (i, row) in _faqRows.indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(children: [
-                        TextField(
-                          controller: row.$1,
-                          decoration: const InputDecoration(
-                              labelText: 'Question', isDense: true),
-                        ),
-                        const SizedBox(height: 2),
-                        TextField(
-                          controller: row.$2,
-                          maxLines: 2,
-                          decoration: const InputDecoration(
-                              labelText: 'Answer', isDense: true),
-                        ),
-                      ]),
-                    ),
-                    IconButton(
-                      tooltip: 'Remove FAQ',
-                      icon: const Icon(Icons.close, size: 16),
-                      onPressed: () => setState(() {
-                        final (a, b) = _faqRows.removeAt(i);
-                        a.dispose();
-                        b.dispose();
-                      }),
-                    ),
-                  ]),
+              child: _pairedRow(
+                fields: [
+                  TextField(
+                    controller: row.$1,
+                    decoration: const InputDecoration(
+                        labelText: 'Question', isDense: true),
+                  ),
+                  TextField(
+                    controller: row.$2,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                        labelText: 'Answer', isDense: true),
+                  ),
+                ],
+                stacked: true,
+                removeTooltip: 'Remove FAQ',
+                onRemove: () => setState(() {
+                  final (a, b) = _faqRows.removeAt(i);
+                  a.dispose();
+                  b.dispose();
+                }),
+              ),
             ),
           const Divider(height: 24),
           Align(
@@ -1633,17 +1803,21 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
                     fontSize: 11.5,
                     color: _noindex ? null : cc.error)),
           ),
+            ]),
+          ),
         ]),
       ),
       actions: [
         TextButton(
-            onPressed:
-                _saving ? null : () => Navigator.pop(context),
+            onPressed: _saving
+                ? null
+                : () => Navigator.maybePop(context),
             child: const Text('Cancel')),
         FilledButton(
             onPressed: _saving ? null : _save,
             child: Text(_saving ? 'Saving…' : 'Save draft')),
       ],
+      ),
     );
   }
 }

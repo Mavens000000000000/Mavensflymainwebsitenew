@@ -31,6 +31,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/admin_api.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
@@ -196,7 +197,7 @@ class _AdminVendorWaTemplatesState
               const SizedBox(height: AppSpace.md),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(AppSpace.md),
+                padding: const EdgeInsets.all(AppSpace.lg),
                 decoration: BoxDecoration(
                   color: cc.paper,
                   borderRadius: BorderRadius.circular(AppRadius.md),
@@ -361,7 +362,10 @@ class _AdminVendorWaTemplatesState
               : 'Edit template'),
           content: SizedBox(
             width: dialogWidth(context, 480),
-            child: Column(
+            // Scrolls internally like every other console editor:
+            // the bare Column overflowed short windows.
+            child: SingleChildScrollView(
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -391,7 +395,7 @@ class _AdminVendorWaTemplatesState
                       labelText: 'Language (as approved, e.g. en, ur)'),
                 ),
                 const SizedBox(height: AppSpace.md),
-                Row(children: [
+                AdaptiveRow(spacing: AppSpace.md, children: [
                   Expanded(
                     child: DropdownButtonFormField<String>(
                       initialValue: service,
@@ -408,7 +412,6 @@ class _AdminVendorWaTemplatesState
                           setLocal(() => service = v ?? ''),
                     ),
                   ),
-                  const SizedBox(width: AppSpace.md),
                   Expanded(
                     child: DropdownButtonFormField<String>(
                       initialValue: event,
@@ -450,6 +453,7 @@ class _AdminVendorWaTemplatesState
                   ),
                 ],
               ],
+              ),
             ),
           ),
           actions: [
@@ -587,7 +591,7 @@ class _AdminVendorWaTemplatesState
             '$evLabel · ${e.value}',
     ];
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 860),
         child: Column(
@@ -637,7 +641,7 @@ class _AdminVendorWaTemplatesState
             ),
             const SizedBox(height: AppSpace.md),
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.md),
+              padding: const EdgeInsets.all(AppSpace.lg),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -689,10 +693,12 @@ class _AdminVendorWaTemplatesState
             ),
             const SizedBox(height: AppSpace.md),
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.md),
-              child: Row(children: [
+              padding: const EdgeInsets.all(AppSpace.lg),
+              child: AdaptiveRow(
+                  spacing: AppSpace.sm,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
                 const Icon(Icons.science_outlined, size: 18),
-                const SizedBox(width: AppSpace.sm),
                 Expanded(
                   child: Text(
                       'Test messages are built from a real sample request '
@@ -700,7 +706,6 @@ class _AdminVendorWaTemplatesState
                       'send uses.',
                       style: AppType.bodySmall()),
                 ),
-                const SizedBox(width: AppSpace.sm),
                 SizedBox(
                   width: 200,
                   child: DropdownButtonFormField<String>(
@@ -720,7 +725,7 @@ class _AdminVendorWaTemplatesState
             ),
             const SizedBox(height: AppSpace.md),
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.md),
+              padding: const EdgeInsets.all(AppSpace.lg),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -764,7 +769,7 @@ class _AdminVendorWaTemplatesState
               for (final t in templates)
                 Container(
                   margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(AppSpace.md),
+                  padding: const EdgeInsets.all(AppSpace.lg),
                   decoration: BoxDecoration(
                     color: cc.surface,
                     borderRadius: BorderRadius.circular(AppRadius.md),
@@ -772,22 +777,32 @@ class _AdminVendorWaTemplatesState
                         color: t['enabled'] != false
                             ? cc.line
                             : cc.gold700),
+                    // e1, like every other resting panel (S-1): these
+                    // rows were flat while the panels above them
+                    // floated — two elevations for one list.
+                    boxShadow: AppShadows.e1,
                   ),
                   child: Row(children: [
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(children: [
+                          // Wrap, not Row: a long template name plus
+                          // two status chips overflowed a phone row
+                          // instead of flowing to a second line.
+                          Wrap(
+                            spacing: AppSpace.sm,
+                            runSpacing: 4,
+                            crossAxisAlignment:
+                                WrapCrossAlignment.center,
+                            children: [
                             Text('${t['name'] ?? t['id']}',
                                 style: AppType.h3()
                                     .copyWith(fontSize: 13.5)),
-                            const SizedBox(width: AppSpace.sm),
                             t['enabled'] != false
                                 ? const StatusChip.confirmed('Active')
                                 : const StatusChip.followUp(
                                     'Disabled — sends blocked'),
-                            const SizedBox(width: AppSpace.sm),
                             // Live verdict from the last Validate run:
                             // configured and will-deliver are
                             // different facts.
@@ -846,58 +861,23 @@ class _AdminVendorWaTemplatesState
                         ],
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'Preview — what the variables resolve to',
-                      icon:
-                          const Icon(Icons.visibility_outlined, size: 16),
-                      onPressed: () => _preview(t),
-                    ),
-                    IconButton(
-                      tooltip: 'Validate against Twilio — does the SID '
-                          'exist and is it Meta-approved?',
-                      icon: _validatingId == t['id']
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2))
-                          : const Icon(Icons.fact_check_outlined,
-                              size: 16),
-                      onPressed: _validatingId == null
-                          ? () => _validate(t['id'] as String)
-                          : null,
-                    ),
-                    IconButton(
-                      tooltip: 'Copy Content SID',
-                      icon: const Icon(Icons.copy, size: 16),
-                      onPressed: () async {
-                        await Clipboard.setData(
-                            ClipboardData(text: '${t['sid'] ?? ''}'));
-                        _snack('SID copied.');
-                      },
-                    ),
-                    IconButton(
-                      tooltip: 'Send a test to the CEO WhatsApp',
-                      icon: _testingId == t['id']
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2))
-                          : const Icon(Icons.send_outlined, size: 16),
-                      onPressed: _testingId == null
-                          ? () => _test(t['id'] as String)
-                          : null,
-                    ),
-                    IconButton(
-                      tooltip: 'Edit',
-                      icon: const Icon(Icons.edit_outlined, size: 16),
-                      onPressed: () => _edit(t),
-                    ),
-                    IconButton(
-                      tooltip: 'Delete',
-                      icon: const Icon(Icons.delete_outline, size: 16),
-                      onPressed: () async {
+                    // Six icon buttons crushed the name/meta on a
+                    // phone. Below 640: Preview + Edit stay, the
+                    // rest go to an overflow menu — same handlers.
+                    ...() {
+                      final previewButton = IconButton(
+                        tooltip:
+                            'Preview — what the variables resolve to',
+                        icon: const Icon(Icons.visibility_outlined,
+                            size: 16),
+                        onPressed: () => _preview(t),
+                      );
+                      final editButton = IconButton(
+                        tooltip: 'Edit',
+                        icon: const Icon(Icons.edit_outlined, size: 16),
+                        onPressed: () => _edit(t),
+                      );
+                      Future<void> deleteTemplate() async {
                         // Deleting an enabled template removes its
                         // (service, event) coverage: the next vendor
                         // send falls back to free-form text, which
@@ -923,8 +903,101 @@ class _AdminVendorWaTemplatesState
                                 .doc(t['id'] as String)
                                 .delete(),
                             success: 'Template deleted.');
-                      },
-                    ),
+                      }
+
+                      if (MediaQuery.sizeOf(context).width < 640) {
+                        return <Widget>[
+                          previewButton,
+                          editButton,
+                          PopupMenuButton<String>(
+                            tooltip: 'More actions',
+                            icon: const Icon(Icons.more_vert, size: 16),
+                            onSelected: (v) async {
+                              if (v == 'validate') {
+                                _validate(t['id'] as String);
+                              }
+                              if (v == 'copy') {
+                                await Clipboard.setData(ClipboardData(
+                                    text: '${t['sid'] ?? ''}'));
+                                _snack('SID copied.');
+                              }
+                              if (v == 'test') {
+                                _test(t['id'] as String);
+                              }
+                              if (v == 'delete') deleteTemplate();
+                            },
+                            itemBuilder: (_) => [
+                              PopupMenuItem(
+                                value: 'validate',
+                                enabled: _validatingId == null,
+                                child: const Text('Validate'),
+                              ),
+                              const PopupMenuItem(
+                                value: 'copy',
+                                child: Text('Copy Content SID'),
+                              ),
+                              PopupMenuItem(
+                                value: 'test',
+                                enabled: _testingId == null,
+                                child: const Text('Send test'),
+                              ),
+                              PopupMenuItem(
+                                value: 'delete',
+                                child: Text('Delete',
+                                    style: TextStyle(color: cc.error)),
+                              ),
+                            ],
+                          ),
+                        ];
+                      }
+                      return <Widget>[
+                        previewButton,
+                        IconButton(
+                          tooltip: 'Validate against Twilio — does the SID '
+                              'exist and is it Meta-approved?',
+                          icon: _validatingId == t['id']
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2))
+                              : const Icon(Icons.fact_check_outlined,
+                                  size: 16),
+                          onPressed: _validatingId == null
+                              ? () => _validate(t['id'] as String)
+                              : null,
+                        ),
+                        IconButton(
+                          tooltip: 'Copy Content SID',
+                          icon: const Icon(Icons.copy, size: 16),
+                          onPressed: () async {
+                            await Clipboard.setData(ClipboardData(
+                                text: '${t['sid'] ?? ''}'));
+                            _snack('SID copied.');
+                          },
+                        ),
+                        IconButton(
+                          tooltip: 'Send a test to the CEO WhatsApp',
+                          icon: _testingId == t['id']
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2))
+                              : const Icon(Icons.send_outlined, size: 16),
+                          onPressed: _testingId == null
+                              ? () => _test(t['id'] as String)
+                              : null,
+                        ),
+                        editButton,
+                        IconButton(
+                          tooltip: 'Delete',
+                          icon:
+                              const Icon(Icons.delete_outline, size: 16),
+                          onPressed: deleteTemplate,
+                        ),
+                      ];
+                    }(),
                   ]),
                 ),
           ],

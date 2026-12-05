@@ -31,7 +31,7 @@
 /// `admin_dashboard.dart::_sections` one-for-one; `'quotations'` is
 /// the owner-ordered addition (every user gets a quotation button —
 /// permissionKey 'any') and is wired by the coordinator to the
-/// quotation-module screen built from the Sheets-system study.
+/// quotation-module screen (the native quotation system).
 /// `'bookingsVouchers'` (redesign B6) is a second door into that
 /// same module, landing on its BOOKINGS & VOUCHERS tab — same
 /// 'any' gate, so no login gains or loses a destination.
@@ -104,7 +104,7 @@ const kAdminNavItems = <AdminNavItem>[
       permissionKey: 'any',
       group: 'OVERVIEW'),
   // Owner directive 2026-10-30: every console user gets a quotation
-  // button. Mirrors the Sheets quotation system (see quotation agent);
+  // button. The native quotation system (see quotation agent);
   // wired by the coordinator.
   AdminNavItem(
       icon: Icons.request_quote_outlined,

@@ -173,16 +173,55 @@ class AdminDeliveryTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final vendors = ref.watch(vendorsProvider).value ?? const <Vendor>[];
-    final fanouts = ref.watch(fanoutRecordsProvider).value ??
-        const <FanoutRecord>[];
-    final pulls =
-        ref.watch(vendorPullsProvider).value ?? const <PullRecord>[];
+    final vendorsAsync = ref.watch(vendorsProvider);
+    final fanoutsAsync = ref.watch(fanoutRecordsProvider);
+    final pullsAsync = ref.watch(vendorPullsProvider);
+    final vendors = vendorsAsync.value ?? const <Vendor>[];
+    final fanouts = fanoutsAsync.value ?? const <FanoutRecord>[];
+    final pulls = pullsAsync.value ?? const <PullRecord>[];
+    // A stream that has not landed yet is not an empty desk: the
+    // sections below say "loading" instead of "nothing here"
+    // until their first snapshot arrives (slice-10 T-M5).
+    final loading = vendorsAsync.isLoading ||
+        fanoutsAsync.isLoading ||
+        pullsAsync.isLoading;
+
+    // Per-section stream errors with retry (close-out): the three
+    // streams are independent, so one failing must not blank the
+    // other two — each section names its own failure and offers
+    // its own Retry (invalidate = re-subscribe). Previously an
+    // error rendered as "empty", indistinguishable from no data.
+    Widget errorBanner(String what, Object error, VoidCallback retry) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(AppSpace.md),
+        decoration: BoxDecoration(
+          color: cc.error.withValues(alpha: .07),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: cc.error.withValues(alpha: .4)),
+        ),
+        child: Row(children: [
+          Icon(Icons.error_outline, size: 18, color: cc.error),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: Text('$what could not be loaded. $error',
+                style: AppType.bodySmall(color: cc.error)),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          OutlinedButton.icon(
+            onPressed: retry,
+            icon: const Icon(Icons.refresh, size: 16),
+            label: const Text('Retry'),
+          ),
+        ]),
+      );
+    }
 
     return ListView(
       children: [
-        Text('Supplier health',
-            style: AppType.h3().copyWith(fontSize: 15)),
+        if (loading) _loadingRow(),
+        _sectionHead(
+            Icons.health_and_safety_outlined, 'Supplier health'),
         const SizedBox(height: 4),
         Text(
             'Every supplier, whether their sheet is reachable, and the '
@@ -191,13 +230,16 @@ class AdminDeliveryTab extends ConsumerWidget {
             style: AppType.bodySmall(color: cc.textSecondary)
                 .copyWith(fontSize: 12)),
         const SizedBox(height: AppSpace.md),
-        if (vendors.isEmpty)
+        if (vendorsAsync.hasError)
+          errorBanner('Supplier health', vendorsAsync.error!,
+              () => ref.invalidate(vendorsProvider))
+        else if (vendors.isEmpty && !vendorsAsync.isLoading)
           _empty('No suppliers yet. Add them under Vendors.')
         else
           for (final v in vendors) _vendorHealth(v),
         const SizedBox(height: AppSpace.xl),
-        Text('Recent distributions',
-            style: AppType.h3().copyWith(fontSize: 15)),
+        _sectionHead(
+            Icons.outbox_outlined, 'Recent distributions'),
         const SizedBox(height: 4),
         Text(
             'One row per request that went out. "Delivered" means that '
@@ -205,14 +247,17 @@ class AdminDeliveryTab extends ConsumerWidget {
             style: AppType.bodySmall(color: cc.textSecondary)
                 .copyWith(fontSize: 12)),
         const SizedBox(height: AppSpace.md),
-        if (fanouts.isEmpty)
+        if (fanoutsAsync.hasError)
+          errorBanner('Recent distributions', fanoutsAsync.error!,
+              () => ref.invalidate(fanoutRecordsProvider))
+        else if (fanouts.isEmpty && !fanoutsAsync.isLoading)
           _empty(
               'Nothing distributed yet. This fills in once the Cloud '
               'Functions are deployed and a request comes in.')
         else
           for (final f in fanouts.take(50)) _fanoutTile(f),
         const SizedBox(height: AppSpace.xl),
-        Text('Recent pulls', style: AppType.h3().copyWith(fontSize: 15)),
+        _sectionHead(Icons.cloud_download_outlined, 'Recent pulls'),
         const SizedBox(height: 4),
         Text(
             'Every scheduled read of the supplier sheets. A quiet '
@@ -221,13 +266,48 @@ class AdminDeliveryTab extends ConsumerWidget {
             style: AppType.bodySmall(color: cc.textSecondary)
                 .copyWith(fontSize: 12)),
         const SizedBox(height: AppSpace.md),
-        if (pulls.isEmpty)
+        if (pullsAsync.hasError)
+          errorBanner('Recent pulls', pullsAsync.error!,
+              () => ref.invalidate(vendorPullsProvider))
+        else if (pulls.isEmpty && !pullsAsync.isLoading)
           _empty('No pulls recorded yet. The server pulls on the '
               'schedule set in Vendor pipeline › Pull every.')
         else
           for (final p in pulls) _pullTile(p),
       ],
     );
+  }
+
+  Widget _loadingRow() => Padding(
+        padding: const EdgeInsets.only(bottom: AppSpace.md),
+        child: Row(children: [
+          SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(
+                strokeWidth: 2, color: cc.gold600),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          Text('Loading delivery data…',
+              style: AppType.bodySmall(color: cc.textSecondary)),
+        ]),
+      );
+
+  /// Section header in the console's card grammar: icon chip +
+  /// title. The explanation sentence stays under it.
+  Widget _sectionHead(IconData icon, String title) {
+    return Row(children: [
+      Container(
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: cc.gold100,
+          borderRadius: BorderRadius.circular(AppRadius.xs),
+        ),
+        child: Icon(icon, size: 16, color: cc.gold600),
+      ),
+      const SizedBox(width: AppSpace.sm),
+      Text(title, style: AppType.h3().copyWith(fontSize: 15)),
+    ]);
   }
 
   Widget _empty(String message) => Container(
@@ -293,6 +373,7 @@ class AdminDeliveryTab extends ConsumerWidget {
         color: cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
       ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(icon, size: 18, color: colour),
@@ -307,9 +388,15 @@ class AdminDeliveryTab extends ConsumerWidget {
                       style: AppType.h3().copyWith(fontSize: 13.5)),
                 ),
                 if (v.serviceKeys.isNotEmpty)
-                  Text(v.serviceKeys.join(' · '),
-                      style: AppType.bodySmall(color: cc.textTertiary)
-                          .copyWith(fontSize: 11)),
+                  Flexible(
+                    child: Text(v.serviceKeys.join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style:
+                            AppType.bodySmall(color: cc.textTertiary)
+                                .copyWith(fontSize: 11)),
+                  ),
               ]),
               const SizedBox(height: 2),
               // The supplier's endpoint URL is a bearer credential and is
@@ -331,9 +418,10 @@ class AdminDeliveryTab extends ConsumerWidget {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
-        color: bad ? const Color(0x0BB3442E) : cc.surface,
+        color: bad ? cc.error.withValues(alpha: .07) : cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: bad ? cc.error : cc.line),
+        boxShadow: AppShadows.e1,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -348,7 +436,9 @@ class AdminDeliveryTab extends ConsumerWidget {
             ),
             Text(_when(p.at),
                 style: AppType.bodySmall(color: cc.textTertiary)
-                    .copyWith(fontSize: 11)),
+                    .copyWith(fontSize: 11, fontFeatures: const [
+                  FontFeature.tabularFigures()
+                ])),
           ]),
           // Same rule as distributions: only the failures expand.
           for (final v in p.vendors)
@@ -374,12 +464,13 @@ class AdminDeliveryTab extends ConsumerWidget {
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
         color: bad
-            ? const Color(0x0BB3442E)
+            ? cc.error.withValues(alpha: .07)
             : heldOnly ? cc.gold100 : cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: bad
             ? cc.error
             : heldOnly ? cc.gold500 : cc.line),
+        boxShadow: AppShadows.e1,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -393,7 +484,9 @@ class AdminDeliveryTab extends ConsumerWidget {
             ),
             Text(_when(f.at),
                 style: AppType.bodySmall(color: cc.textTertiary)
-                    .copyWith(fontSize: 11)),
+                    .copyWith(fontSize: 11, fontFeatures: const [
+                  FontFeature.tabularFigures()
+                ])),
           ]),
           const SizedBox(height: 4),
           if (f.held.isNotEmpty)

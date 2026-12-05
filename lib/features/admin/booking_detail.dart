@@ -28,6 +28,7 @@ import 'booking_providers.dart';
 import '../../data/admin_api.dart';
 import 'booking_repo.dart';
 import 'voucher_action.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
@@ -66,7 +67,30 @@ class BookingDetailDialog extends ConsumerWidget {
                   ? Text('$number is not there any more. It was deleted, '
                       'or the reference that brought you here is stale.',
                       style: AppType.bodySmall())
-                  : const Center(child: CircularProgressIndicator()),
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const LinearProgressIndicator(),
+                        const SizedBox(height: AppSpace.md),
+                        for (var i = 0; i < 3; i++)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                                bottom: AppSpace.sm),
+                            child: Container(
+                              height: 56,
+                              decoration: BoxDecoration(
+                                color: cc.mist,
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.md),
+                              ),
+                            ),
+                          ),
+                        Text('Loading booking…',
+                            style: AppType.bodySmall(
+                                color: cc.textTertiary)),
+                      ],
+                    ),
         ),
         actions: [
           TextButton(
@@ -199,7 +223,7 @@ class BookingDetailDialog extends ConsumerWidget {
     }
     if (b.cancellation.refundOutstanding) {
       lines.add((
-        'Refund of PKR ${b.cancellation.refundDuePkr} is owed and has '
+        'Refund of ${rs(b.cancellation.refundDuePkr)} is owed and has '
             'not been paid.',
         cc.error,
       ));
@@ -233,7 +257,7 @@ class BookingDetailDialog extends ConsumerWidget {
                 onPressed: () async {
                   final ok = await confirmDialog(context,
                       title: 'Refund handed back?',
-                      message: 'PKR ${b.cancellation.refundDuePkr} has '
+                      message: '${rs(b.cancellation.refundDuePkr)} has '
                           'been returned to the customer. The refund '
                           'stops being chased here and on the register; '
                           'the money itself is posted against the '
@@ -332,8 +356,9 @@ class BookingDetailDialog extends ConsumerWidget {
         Text(label.toUpperCase(),
             style: AppType.eyebrow(color: cc.textTertiary)
                 .copyWith(fontSize: 9)),
-        Text('PKR $pkr',
-            style: AppType.h3(color: colour ?? cc.ink800)
+        Text(rs(pkr),
+            softWrap: false,
+            style: AppType.price(color: colour ?? cc.ink800)
                 .copyWith(fontSize: 15)),
         if (caption != null)
           Text(caption,
@@ -590,6 +615,11 @@ class BookingDetailDialog extends ConsumerWidget {
         ),
       ),
     );
+    // N-12 (close-out): read the reason before disposing.
+    final reasonText = reason.text.trim();
+    reason.dispose();
+    penalty.dispose();
+    refund.dispose();
     if (go != true || !context.mounted) return;
     // Guarded: a failed write now says so instead of dying as an
     // unhandled async error after the dialog closed.
@@ -597,7 +627,7 @@ class BookingDetailDialog extends ConsumerWidget {
       context,
       () => repo.cancel(
         b,
-        reason: reason.text.trim(),
+        reason: reasonText,
         penaltyPkr: penaltyPkr,
         refundDuePkr: refundDuePkr,
       ),
@@ -768,35 +798,39 @@ class _TaskTile extends StatelessWidget {
     );
   }
 
-  Future<String?> _askReason(BuildContext context) {
+  Future<String?> _askReason(BuildContext context) async {
     final c = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Why is this not required?'),
-        content: SizedBox(
-          width: dialogWidth(context, 380),
-          child: TextField(
-            controller: c,
-            autofocus: true,
-            decoration: const InputDecoration(
-              labelText: 'Reason',
-              helperText: 'Recorded against your name. Without one this '
-                  'is indistinguishable from having done the work.',
-              helperMaxLines: 2,
+    try {
+      return await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Why is this not required?'),
+          content: SizedBox(
+            width: dialogWidth(context, 380),
+            child: TextField(
+              controller: c,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Reason',
+                helperText: 'Recorded against your name. Without one this '
+                    'is indistinguishable from having done the work.',
+                helperMaxLines: 2,
+              ),
             ),
           ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () => Navigator.pop(context, c.text.trim()),
+                child: const Text('Mark not required')),
+          ],
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, c.text.trim()),
-              child: const Text('Mark not required')),
-        ],
-      ),
-    );
+      );
+    } finally {
+      c.dispose();
+    }
   }
 }
 
@@ -981,6 +1015,12 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                   ),
                 ]),
               ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text('SERVICE & SUPPLIER',
+                  style: AppType.eyebrow(color: cc.gold600)),
+            ),
+            const SizedBox(height: AppSpace.sm),
             if (widget.existing == null)
               DropdownButtonFormField<String>(
                 initialValue: _kind,
@@ -1024,15 +1064,16 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                 (d) => setState(() => _start = d)),
             if (spec.wantsEnd)
               _dateRow(spec.endLabel, _end, (d) => setState(() => _end = d)),
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            AdaptiveRow(spacing: AppSpace.sm, children: [
               Expanded(
                   child: TextField(
                       controller: _pax,
                       keyboardType: TextInputType.number,
                       decoration: const InputDecoration(
-                          labelText: 'Travellers', isDense: true))),
-              if (widget.showCosts) ...[
-                const SizedBox(width: AppSpace.sm),
+                          labelText: 'Travellers',
+                          helperText: 'How many people travel on this service',
+                          isDense: true))),
+              if (widget.showCosts)
                 Expanded(
                     // The shared money field: "150,000" parses as
                     // 150000 with a live preview. The old plain field
@@ -1042,14 +1083,18 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                         label: 'Cost (PKR)',
                         controller: _cost,
                         hintText: 'e.g. 150,000')),
-              ],
-              const SizedBox(width: AppSpace.sm),
               Expanded(
                   child: MoneyField(
                       label: 'Selling (PKR)',
                       controller: _sell,
                       hintText: 'e.g. 175,000')),
             ]),
+            const SizedBox(height: AppSpace.md),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text('SERVICE DETAILS',
+                  style: AppType.eyebrow(color: cc.gold600)),
+            ),
             const SizedBox(height: AppSpace.sm),
             for (final f in spec.fields) _field(f),
             const SizedBox(height: AppSpace.md),
@@ -1217,40 +1262,39 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                 ],
                 onChanged: (v) => setLocal(() => tz = v ?? 'PKT'),
               ),
-              const SizedBox(height: AppSpace.md),
-              FilledButton(
-                onPressed: () async {
-                  final d = await showDatePicker(
-                    context: context,
-                    firstDate: DateTime.now()
-                        .subtract(const Duration(days: 30)),
-                    lastDate:
-                        DateTime.now().add(const Duration(days: 730)),
-                    initialDate: DateTime.now(),
-                  );
-                  if (d == null || !context.mounted) return;
-                  final t = await showTimePicker(
-                      context: context, initialTime: TimeOfDay.now());
-                  if (!context.mounted) return;
-                  Navigator.pop(
-                    context,
-                    BookingDeadline(
-                      kind: kind,
-                      at: DateTime(d.year, d.month, d.day, t?.hour ?? 23,
-                              t?.minute ?? 59)
-                          .toUtc(),
-                      tzLabel: tz,
-                    ),
-                  );
-                },
-                child: const Text('Pick the moment'),
-              ),
             ]),
           ),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context),
                 child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                final d = await showDatePicker(
+                  context: context,
+                  firstDate: DateTime.now()
+                      .subtract(const Duration(days: 30)),
+                  lastDate:
+                      DateTime.now().add(const Duration(days: 730)),
+                  initialDate: DateTime.now(),
+                );
+                if (d == null || !context.mounted) return;
+                final t = await showTimePicker(
+                    context: context, initialTime: TimeOfDay.now());
+                if (!context.mounted) return;
+                Navigator.pop(
+                  context,
+                  BookingDeadline(
+                    kind: kind,
+                    at: DateTime(d.year, d.month, d.day, t?.hour ?? 23,
+                            t?.minute ?? 59)
+                        .toUtc(),
+                    tzLabel: tz,
+                  ),
+                );
+              },
+              child: const Text('Pick the moment'),
+            ),
           ],
         ),
       ),
