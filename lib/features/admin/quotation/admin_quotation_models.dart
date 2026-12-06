@@ -317,9 +317,20 @@ class HotelLine {
   final DateTime? checkOut;
 
   /// Nights are auto-derived from check-in/out in the real system.
-  int? get nights => checkIn != null && checkOut != null
-      ? checkOut!.difference(checkIn!).inDays
-      : null;
+  /// H1 clamp (2026-12-06): a reversed stay (check-out before
+  /// check-in) clamps to 0 nights, never negative — the pricing
+  /// formula multiplies nights straight through, so a negative
+  /// span priced a negative line total that subtracted from the
+  /// quotation gross. The formula itself is unchanged; Save is
+  /// separately blocked while any stay is reversed (see
+  /// hotelLineDatesInvalid in document_wiring).
+  int? get nights {
+    final inDate = checkIn;
+    final outDate = checkOut;
+    if (inDate == null || outDate == null) return null;
+    final days = outDate.difference(inDate).inDays;
+    return days < 0 ? 0 : days;
+  }
 
   /// Master rate pre-fills; editable per quotation (override recorded in
   /// LINE ITEMS + AUDIT LOG, never propagated to the master).
@@ -555,7 +566,9 @@ class QuotationPricing {
   double get sarInPkr => grossTotalSar * roe;
   double get grossTotalPkr => sarInPkr + pkrItems;
 
-  double get discountPkr {
+  /// The discount exactly as the typed value computes it, BEFORE
+  /// the M3 bound below. The formula itself is unchanged.
+  double get _rawDiscountPkr {
     final dv = discountValue;
     if (dv == null) return 0; // blank value → no discount (sheet discBlank)
     switch (discountType) {
@@ -573,6 +586,35 @@ class QuotationPricing {
         // target NET TOTAL (PKR) in that mode.
         return grossTotalPkr - dv;
     }
+  }
+
+  /// M3 (2026-12-06): true when the typed discount does not fit
+  /// the gross — a percentage over 100, an amount over the gross,
+  /// or a Round To Total target above the gross (which makes the
+  /// raw discount negative) — so [discountPkr] had to be bounded.
+  /// The builder shows an inline note when this is true.
+  bool get discountWasClamped {
+    if (discountValue == null || discountType == DiscountType.none) {
+      return false;
+    }
+    final raw = _rawDiscountPkr;
+    return raw < 0 || raw > grossTotalPkr;
+  }
+
+  /// M3 clamp (2026-12-06): a BOUND, not a formula change. The
+  /// discount never exceeds the gross and never goes negative, so
+  /// NET = gross - discount can never go below Rs 0 (and a Round
+  /// To Total target above the gross can no longer push NET above
+  /// the gross via a negative discount). Every currently-valid
+  /// discount already sits inside [0, gross] and is untouched;
+  /// only previously-invalid inputs change.
+  double get discountPkr {
+    final raw = _rawDiscountPkr;
+    final gross = grossTotalPkr;
+    final cap = gross < 0 ? 0.0 : gross;
+    if (raw < 0) return 0;
+    if (raw > cap) return cap;
+    return raw;
   }
 
   double get netTotalPkr => grossTotalPkr - discountPkr;

@@ -458,19 +458,29 @@ Map<String, bool> defaultPermsFor(Department d) => {
 ///
 /// - Super admins (owner emails) and System Admins hold every
 ///   permission.
-/// - Users with an explicit permission map are checked against it.
-/// - Users without one fall back to [kDepartmentDefaults] — see the note
-///   there for why that is neither "everything" nor "nothing".
+/// - Users with a non-empty explicit permission map are checked
+///   against it, exactly as saved.
+/// - Users with an EMPTY map fall back to [kDepartmentDefaults] —
+///   see the note there for why that is neither "everything" nor
+///   "nothing", and the M17 note below for why the empty-map case
+///   no longer splits on `permsConfigured`.
 bool staffCan(StaffMember? me, String perm) {
   if (me == null || !me.enabled) return false;
   if (me.department == Department.superAdmin) return true;
   if (me.role == StaffRole.systemAdmin.id) return true;
-  // `permsConfigured`, not `perms.isNotEmpty` — see the note in
-  // firestore.rules. An admin who un-ticks every box has configured this
-  // account to hold nothing, and that must mean nothing. Reading it as
-  // "not configured yet" is how an empty map came to grant everything on
-  // the server.
-  if (me.permsConfigured || me.perms.isNotEmpty) {
+  // M17 (2026-12-06): an EMPTY map falls back to the department
+  // defaults, whether or not a human saved it. The create-user
+  // editor stamps permsConfigured: true even when no profile was
+  // picked and nothing was ticked, which used to land a brand-new
+  // user on zero permissions — exactly the per-user toggle
+  // friction the owner abolished on 2026-12-06 ("quotations
+  // default ON for new users"). No creation path can now yield a
+  // zero-permission user. Locking a user out is done by disabling
+  // the account (enabled: false, checked above); an empty map no
+  // longer means "hold nothing". A NON-empty map still governs
+  // exactly as saved, and the super-admin / systemAdmin bypasses
+  // above are untouched.
+  if (me.perms.isNotEmpty) {
     return me.perms[perm] ?? false;
   }
   return kDepartmentDefaults[me.department]?.contains(perm) ?? false;

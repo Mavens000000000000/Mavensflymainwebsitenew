@@ -54,6 +54,7 @@ class AppColumn<T> {
     required this.text,
     this.cell,
     this.width,
+    this.minWidth = 120,
     this.flex = 1,
     this.numeric = false,
     this.hiddenByDefault = false,
@@ -77,6 +78,14 @@ class AppColumn<T> {
   final Widget Function(BuildContext, T)? cell;
 
   final double? width;
+
+  /// Narrowest width a flex column is laid out at before the table
+  /// scrolls sideways instead of squeezing further. Fixed [width]
+  /// columns ignore it. The default keeps every existing table
+  /// exactly as it was; a column whose values run long (Leads'
+  /// Service) asks for more room here, per column, rather than the
+  /// floor rising console-wide.
+  final double minWidth;
   final int flex;
   final bool numeric;
   final bool hiddenByDefault;
@@ -274,7 +283,10 @@ class AppTable<T> extends StatefulWidget {
   /// part of a scrolling page.
   final bool stickyHeader;
 
-  /// Height of the scrolling row area when [stickyHeader] is on.
+  /// Height cap of the scrolling row area when [stickyHeader] is
+  /// on. A cap, not a promise: in a bounded slot shorter than the
+  /// cap plus the table's chrome, the body shrinks to fit the slot
+  /// (see `_bodyHeightFor`) rather than overflowing it.
   final double bodyMaxHeight;
 
   @override
@@ -347,12 +359,13 @@ class _AppTableState<T> extends State<AppTable<T>> {
 
   /// The narrowest width the header and rows lay out without
   /// overflowing: every fixed column, the action slot, the selection
-  /// checkbox, and 120px for each flex column so a name or a number
-  /// stays legible.
+  /// checkbox, and each flex column's [AppColumn.minWidth] (120px
+  /// unless the column asked for more) so a name or a number stays
+  /// legible.
   double get _minTableWidth {
     var w = 0.0;
     for (final c in _visible) {
-      w += c.width ?? 120;
+      w += c.width ?? c.minWidth;
     }
     if (widget.rowActions != null || widget.quickView != null) {
       w += widget.actionsWidth;
@@ -426,7 +439,24 @@ class _AppTableState<T> extends State<AppTable<T>> {
     if (_m.page >= _pageCount) _m.page = _pageCount == 0 ? 0 : _pageCount - 1;
 
     final wide = MediaQuery.sizeOf(context).width >= 1180;
-    final table = Column(
+    // ── THE BODY HEIGHT RESPECTS THE SLOT IT WAS GIVEN ──────────────
+    //
+    // `bodyMaxHeight` was applied as a flat 560 whatever the slot:
+    // toolbar + header + 560 of rows + pager is ~660px of table,
+    // and a screen that puts the table in an `Expanded` under its
+    // own header/KPI/search chrome can hand it far less than that
+    // on a short window. The Column then overflowed its slot and
+    // the last rows painted over whatever sat below the table
+    // (Leads' "Load older leads" button, 2026-12-06 audit D5).
+    //
+    // The cap is now min(bodyMaxHeight, slot minus chrome). On a
+    // tall screen nothing changes; on a short one the rows scroll
+    // inside a shorter body instead of painting outside the card.
+    // An unbounded slot (a table inside a page scroll) keeps the
+    // flat cap, exactly as before.
+    return LayoutBuilder(builder: (context, constraints) {
+      final bodyHeight = _bodyHeightFor(constraints);
+      final table = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -483,8 +513,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
                     // scroll between them inside the card.
                     _header(),
                     ConstrainedBox(
-                      constraints:
-                          BoxConstraints(maxHeight: widget.bodyMaxHeight),
+                      constraints: BoxConstraints(maxHeight: bodyHeight),
                       child: SingleChildScrollView(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -511,15 +540,38 @@ class _AppTableState<T> extends State<AppTable<T>> {
       ],
     );
 
-    if (!wide || _peeked == null || widget.quickView == null) return table;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: table),
-        const SizedBox(width: AppSpace.md),
-        SizedBox(width: 380, child: _peekPanel(_peeked as T)),
-      ],
-    );
+      if (!wide || _peeked == null || widget.quickView == null) {
+        return table;
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: table),
+          const SizedBox(width: AppSpace.md),
+          SizedBox(width: 380, child: _peekPanel(_peeked as T)),
+        ],
+      );
+    });
+  }
+
+  /// The row-area height for this build: [AppTable.bodyMaxHeight],
+  /// shrunk to fit a bounded slot once the table's own chrome
+  /// (toolbar, gap, header band, pager, bulk bar, card borders) is
+  /// taken out. Chrome heights are the widgets' own: the 38px
+  /// control row, the header band's padding + label, the pager's
+  /// 44px targets + padding, the bulk bar's margin + padding +
+  /// buttons — plus slack for a toolbar that wraps to a second
+  /// line on a narrow window. The estimate errs tall on purpose:
+  /// a body a few pixels shorter than it could be is invisible,
+  /// an overflow paints over the screen below.
+  double _bodyHeightFor(BoxConstraints constraints) {
+    if (!constraints.hasBoundedHeight) return widget.bodyMaxHeight;
+    var chrome = 38.0 + AppSpace.sm + 36 + 48;
+    if (_pageCount > 1) chrome += 60;
+    if (_m.selected.isNotEmpty) chrome += 62;
+    final room = constraints.maxHeight - chrome;
+    if (room >= widget.bodyMaxHeight) return widget.bodyMaxHeight;
+    return room < 80 ? 80 : room;
   }
 
   // ── toolbar ──────────────────────────────────────────────────────────

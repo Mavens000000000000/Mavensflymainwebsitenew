@@ -52,3 +52,43 @@ Future<void> downloadPdfBytes(Uint8List bytes, String filename) async {
 /// Opens the browser/OS print dialog for the document.
 Future<void> printPdfBytes(Uint8List bytes, String filename) =>
     Printing.layoutPdf(onLayout: (_) async => bytes, name: filename);
+
+/// What a share attempt did — three answers, because the caller's
+/// next step differs for each: `shared` is done, `cancelled` means
+/// the operator closed the share sheet (do nothing more), and
+/// `unsupported` means this browser cannot share files (fall back to
+/// download + attach).
+enum PdfShareResult { shared, cancelled, unsupported }
+
+/// Hands the PDF to the operating system's share sheet as a real
+/// file (Web Share API, level 2) — the route that restores sharing
+/// for documents with no stored link: since the 2026-12-05 Drive
+/// removal nothing stores quotation PDFs, so a `wa.me`/`mailto:` URL
+/// has no link to carry, but the rendered bytes can ride the share
+/// sheet into WhatsApp or Mail directly.
+///
+/// `canShare` is asked first: browsers without file sharing answer
+/// false (and older ones lack the methods entirely — the call throws,
+/// which the catch reads as unsupported). A rejected share whose
+/// error is AbortError is the operator cancelling, not a failure.
+Future<PdfShareResult> sharePdfBytes(Uint8List bytes, String filename,
+    {String? text}) async {
+  try {
+    final nav = web.window.navigator;
+    final file = web.File(
+      [bytes.toJS].toJS,
+      filename,
+      web.FilePropertyBag(type: 'application/pdf'),
+    );
+    final data = text == null
+        ? web.ShareData(files: [file].toJS)
+        : web.ShareData(files: [file].toJS, text: text);
+    if (!nav.canShare(data)) return PdfShareResult.unsupported;
+    await nav.share(data).toDart;
+    return PdfShareResult.shared;
+  } catch (e) {
+    return '$e'.contains('AbortError')
+        ? PdfShareResult.cancelled
+        : PdfShareResult.unsupported;
+  }
+}

@@ -99,6 +99,20 @@ bool visaLineIsPriced(VisaLine v) => visaLineTotalSar(v) > 0;
 bool transportLineIsPriced(TransportLine l) => lineTotal(l) > 0;
 bool serviceLineIsPriced(ServiceLine l) => serviceLineTotal(l) > 0;
 
+/// H1 (2026-12-06): true when BOTH stay dates are set and check-out
+/// is not after check-in (reversed or same-day). Compared on the
+/// raw dates, not on [HotelLine.nights] — nights now clamps a
+/// reversed span to 0, which is indistinguishable from a same-day
+/// stay. A line missing either date is NOT invalid here (it simply
+/// prices 0, as before). The builder blocks Save while any hotel
+/// line is invalid; the step rail mirrors it. Pricing is untouched.
+bool hotelLineDatesInvalid(HotelLine h) {
+  final inDate = h.checkIn;
+  final outDate = h.checkOut;
+  if (inDate == null || outDate == null) return false;
+  return !outDate.isAfter(inDate);
+}
+
 /// Live on-screen pricing: the same line-total functions the PDF path
 /// uses, applied to the builder's current lines. The old builder kept an
 /// all-zero [QuotationPricing] on screen, so the summary always read

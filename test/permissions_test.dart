@@ -161,6 +161,9 @@ void main() {
       // accounts.approve. This is the regression that must never return.
       for (final d in Department.values) {
         if (d == Department.superAdmin) continue;
+        // Phase 2 (model): `unknown` is a data-error sentinel, not a
+        // department — it holds no defaults and no usable set by design.
+        if (d == Department.unknown) continue;
         final me = who(d);
         expect(staffCan(me, 'users.delete'), isFalse,
             reason: '${d.id} must not be able to delete users by default');
@@ -173,6 +176,9 @@ void main() {
         () {
       for (final d in Department.values) {
         if (d == Department.superAdmin) continue;
+        // Phase 2 (model): `unknown` is a data-error sentinel, not a
+        // department — it holds no defaults and no usable set by design.
+        if (d == Department.unknown) continue;
         final granted = kDepartmentDefaults[d] ?? const <String>[];
         expect(granted, isNotEmpty,
             reason: '${d.id} would open the console to an empty sidebar');
@@ -198,33 +204,47 @@ void main() {
     });
   });
 
-  group('an account locked down to nothing', () {
-    // Found by audit: admin_staff writes `{for (e in entries) if (e.value)
-    // e.key: true}`, so un-ticking every chip writes {} — and both layers
-    // read an empty map as "never configured" and allowed everything.
-    // Parking a departing employee promoted them instead.
-    final locked = StaffMember(
+  group('an account saved with an empty map (M17, 2026-12-06)', () {
+    // M17: the create-user editor can save perms {} with
+    // permsConfigured: true when no profile was picked. An empty map
+    // now falls back to department defaults (owner decision: new
+    // users get their department's access by default — nobody should
+    // have to ask). It is NOT blanket-all, and locking a user out is
+    // done by disabling the account (enabled: false).
+    final emptyMap = StaffMember(
       email: 'x@mavensfly.dev',
-      name: 'Departing',
+      name: 'New joiner',
       department: Department.sales,
       enabled: true,
       perms: const {},
       permsConfigured: true,
     );
 
-    test('holds nothing at all', () {
-      for (final p in [
-        'crm.view', 'invoices.view', 'accounts.view', 'procurement.view',
-        'groupTickets.view', 'users.view', 'notifications.view',
-      ]) {
-        expect(staffCan(locked, p), isFalse, reason: '$p must be denied');
+    test('holds its department defaults', () {
+      for (final p in kDepartmentDefaults[Department.sales]!) {
+        expect(staffCan(emptyMap, p), isTrue, reason: '$p is a sales default');
       }
     });
 
-    test('and does NOT fall back to its department defaults', () {
-      expect(kDepartmentDefaults[Department.sales], contains('crm.view'));
-      expect(staffCan(locked, 'crm.view'), isFalse,
-          reason: 'configured-to-nothing is not the same as unconfigured');
+    test('and nothing beyond them', () {
+      for (final p in ['accounts.view', 'procurement.view', 'users.view']) {
+        expect(staffCan(emptyMap, p), isFalse,
+            reason: '$p is not a sales default');
+      }
+    });
+
+    test('a disabled account holds nothing', () {
+      final disabled = StaffMember(
+        email: 'x@mavensfly.dev',
+        name: 'Departing',
+        department: Department.sales,
+        enabled: false,
+        perms: const {},
+        permsConfigured: true,
+      );
+      for (final p in kDepartmentDefaults[Department.sales]!) {
+        expect(staffCan(disabled, p), isFalse, reason: '$p must be denied');
+      }
     });
   });
 

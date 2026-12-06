@@ -1232,6 +1232,9 @@ console.log('\n== The API honours the rules\' legacy clause ==');
   await db.collection('staff').doc('parked@mavensfly.dev').set({
     department: 'hotels', enabled: true, role: 'staff',
     perms: {}, permsConfigured: true });
+  await db.collection('staff').doc('hrparked@mavensfly.dev').set({
+    department: 'hr', enabled: true, role: 'staff',
+    perms: {}, permsConfigured: true });
   const app2 = createApp(db, { log: quiet,
     auth: { verifyIdToken: async (t) => ({ email: t, email_verified: true }) } });
   const srv2 = await new Promise((r) => {
@@ -1245,8 +1248,13 @@ console.log('\n== The API honours the rules\' legacy clause ==');
     });
   check('a never-configured account is admitted, as the rules admit it',
     (await hit('oldhand@mavensfly.dev')).status === 202);
-  check('an account configured to hold nothing is refused',
-    (await hit('parked@mavensfly.dev')).status === 403);
+  // M17 (2026-12-06): an empty explicit map falls back to department
+  // defaults — hotels defaults include procurement.manage, so the
+  // account is admitted; hr defaults do not, so it stays refused.
+  check('an empty-map account is admitted via department defaults (M17)',
+    (await hit('parked@mavensfly.dev')).status === 202);
+  check('department defaults are scoped (hr has no procurement.manage)',
+    (await hit('hrparked@mavensfly.dev')).status === 403);
   await new Promise((r) => setTimeout(r, 200));
   srv2.close();
 }

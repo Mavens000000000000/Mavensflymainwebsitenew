@@ -226,7 +226,9 @@ class DocumentPriceSummary {
   double get sarInPkr => grossTotalSar * roe;
   double get grossTotalPkr => sarInPkr + pkrItems;
 
-  double get discountPkr {
+  /// The discount exactly as the typed value computes it, BEFORE
+  /// the M3 bound below. The formula itself is unchanged.
+  double get _rawDiscountPkr {
     final dv = discountValue;
     if (dv == null) return 0; // blank value → no discount (sheet discBlank)
     switch (discountType) {
@@ -241,6 +243,19 @@ class DocumentPriceSummary {
       case DiscountType.roundToTotal:
         return grossTotalPkr - dv;
     }
+  }
+
+  /// M3 clamp (2026-12-06), mirroring QuotationPricing: a BOUND,
+  /// not a formula change. The discount never exceeds the gross
+  /// and never goes negative, so the printed NET can never go
+  /// below Rs 0. Currently-valid discounts are untouched.
+  double get discountPkr {
+    final raw = _rawDiscountPkr;
+    final gross = grossTotalPkr;
+    final cap = gross < 0 ? 0.0 : gross;
+    if (raw < 0) return 0;
+    if (raw > cap) return cap;
+    return raw;
   }
 
   double get netTotalPkr => grossTotalPkr - discountPkr;

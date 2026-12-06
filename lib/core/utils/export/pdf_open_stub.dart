@@ -19,3 +19,19 @@ Future<void> downloadPdfBytes(Uint8List bytes, String filename) =>
 /// System print dialog.
 Future<void> printPdfBytes(Uint8List bytes, String filename) =>
     Printing.layoutPdf(onLayout: (_) async => bytes, name: filename);
+
+/// What a share attempt did — see the web implementation.
+enum PdfShareResult { shared, cancelled, unsupported }
+
+/// Non-web share: the platform share/save sheet via Printing — the
+/// same route the download fallback above already takes. [text]
+/// cannot ride along on this route, so it is accepted and ignored.
+Future<PdfShareResult> sharePdfBytes(Uint8List bytes, String filename,
+    {String? text}) async {
+  try {
+    await Printing.sharePdf(bytes: bytes, filename: filename);
+    return PdfShareResult.shared;
+  } catch (_) {
+    return PdfShareResult.unsupported;
+  }
+}

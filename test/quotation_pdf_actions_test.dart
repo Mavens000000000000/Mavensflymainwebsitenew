@@ -65,6 +65,24 @@ void main() {
       expect(text.contains('SAR'), isFalse);
     });
 
+    test('share text without a link says the PDF is attached', () {
+      // The share-sheet route (audit M6): the file rides along, so
+      // the message must not dangle a missing link after a colon.
+      final text = quotationShareText(
+        kindLabel: 'Quotation',
+        number: 'MFLY-UMR-2026-0352',
+        customer: 'TEST WALKTHROUGH',
+      );
+      expect(
+        text,
+        'Assalam-o-Alaikum TEST WALKTHROUGH, your Quotation '
+        'MFLY-UMR-2026-0352 from MavensFLY Travel & Tours is ready '
+        '— attached as a PDF.',
+      );
+      expect(text.contains('PKR'), isFalse);
+      expect(text.contains('SAR'), isFalse);
+    });
+
     test('share text without a customer name stays clean', () {
       final text = quotationShareText(
         kindLabel: 'Voucher',
@@ -226,7 +244,7 @@ void main() {
       );
     });
 
-    testWidgets('panel: on-demand renderer enables file actions only',
+    testWidgets('panel: on-demand renderer enables file + share actions',
         (tester) async {
       await tester.pumpWidget(_host(QuotationPdfActions(
         number: 'MFLY-UMR-2026-0352',
@@ -242,16 +260,24 @@ void main() {
         );
         expect(button.onPressed, isNotNull, reason: label);
       }
-      // Share actions still need a stored link.
-      for (final label in ['WhatsApp', 'Copy link', 'Email']) {
+      // WhatsApp/Email share the rendered file (audit M6) — enabled
+      // without a stored link. Copy link still needs a real URL.
+      for (final label in ['WhatsApp', 'Email']) {
         final button = tester.widget<OutlinedButton>(
           find.ancestor(
             of: find.text(label),
             matching: find.byType(OutlinedButton),
           ),
         );
-        expect(button.onPressed, isNull, reason: label);
+        expect(button.onPressed, isNotNull, reason: label);
       }
+      final copy = tester.widget<OutlinedButton>(
+        find.ancestor(
+          of: find.text('Copy link'),
+          matching: find.byType(OutlinedButton),
+        ),
+      );
+      expect(copy.onPressed, isNull, reason: 'Copy link');
       expect(find.textContaining('PDF not available yet'), findsNothing);
     });
 
@@ -278,9 +304,11 @@ void main() {
       expect(byValue['download'], isTrue);
       expect(byValue['preview'], isTrue);
       expect(byValue['print'], isTrue);
-      expect(byValue['whatsapp'], isFalse);
+      // Share-sheet route (audit M6): WhatsApp/Email share the
+      // rendered file; Copy link still needs a stored URL.
+      expect(byValue['whatsapp'], isTrue);
       expect(byValue['copy'], isFalse);
-      expect(byValue['email'], isFalse);
+      expect(byValue['email'], isTrue);
     });
   });
 }
