@@ -334,12 +334,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   String? _mastersError;
   final Map<MasterKind, List<MasterRow>> _masters = {};
 
-  // Quotation Workspace (owner order 2026-12-05): the masters
-  // quick-pick panel and the recent-quotations strip live on this
-  // same page. Display/navigation state only — pricing, numbering
-  // and save flows never read these.
-  MasterKind? _workspaceKind;
-  bool? _mastersPanelOpen;
+  // The recent-quotations strip lives on this same page.
+  // Display/navigation state only — pricing, numbering and save
+  // flows never read these.
 
   bool _recentLoading = true;
   String? _recentError;
@@ -352,14 +349,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   final List<int> _visaKeys = [];
   final List<int> _transportKeys = [];
   final List<int> _serviceKeys = [];
-
-  // Line-card disclosure (owner 2026-12-05: "soooooo much
-  // confusing" — every field at once). Which cards are collapsed
-  // to their header, and which have "More details" open. Display
-  // only: values live in the line models either way, so a hidden
-  // field still saves and still prices exactly as before.
-  final Set<String> _collapsedLines = {};
-  final Set<String> _expandedLines = {};
 
   // Step 7 "add payment" form state.
   DateTime? _payDate;
@@ -518,15 +507,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   // already use — no pricing, numbering or save logic is added or
   // changed.
 
-  /// Master kinds this quotation type actually has lines for — the
-  /// same H/V/T/O grammar the steps follow.
-  List<MasterKind> get _visibleKinds => [
-        if (_type.showsHotels) MasterKind.hotel,
-        if (_type.showsVisas) MasterKind.visa,
-        if (_type.showsTransport) MasterKind.transport,
-        if (_type.showsOther) MasterKind.service,
-      ];
-
   String _kindLabel(MasterKind kind) => switch (kind) {
         MasterKind.hotel => 'Hotels',
         MasterKind.visa => 'Visa',
@@ -558,70 +538,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           ].join(' · '),
         MasterKind.service => m.route,
       };
-
-  /// Step index of a kind's block, by the step's own title — the
-  /// steps are type-dependent, so the index is looked up, never
-  /// assumed. -1 when the type has no such block.
-  int _stepIndexForKind(MasterKind kind) {
-    final title = switch (kind) {
-      MasterKind.hotel => 'Hotels',
-      MasterKind.visa => 'Visas',
-      MasterKind.transport => 'Transport & Ziyarat',
-      MasterKind.service => 'Flights / Tours / Other',
-    };
-    return _steps().indexWhere((s) => s.title == title);
-  }
-
-  /// Workspace quick-pick: adds a NEW line pre-filled from a master
-  /// row with exactly the field mapping the in-line master pickers
-  /// use (name + client-type rate via [_masterRate]), then jumps to
-  /// that block's step. It prices nothing itself — the line prices
-  /// through the same live pricing as every other line, and every
-  /// field stays editable in the step.
-  void _quickPickMaster(MasterRow m) {
-    setState(() {
-      switch (m.kind) {
-        case MasterKind.hotel:
-          _hotels.add(HotelLine(
-            hotel: m.name,
-            city: m.city,
-            stars: m.stars,
-            roomType: m.roomType,
-            rateSar: _masterRate(m),
-            extraBedRatePerNightSar: m.extraBedRateSar,
-          ));
-          _hotelKeys.add(_nextLineKey++);
-        case MasterKind.visa:
-          _visas.add(VisaLine(
-            visaType: m.name,
-            duration: m.duration,
-            rateSar: _masterRate(m),
-          ));
-          _visaKeys.add(_nextLineKey++);
-        case MasterKind.transport:
-          _transport.add(TransportLine(
-            service: m.name,
-            route: m.route,
-            vehicle: m.vehicle,
-            rate: _masterRate(m),
-            currency: m.currency,
-          ));
-          _transportKeys.add(_nextLineKey++);
-        case MasterKind.service:
-          _services.add(ServiceLine(
-            service: m.name,
-            route: m.route,
-            rate: _masterRate(m),
-            currency: m.currency,
-          ));
-          _serviceKeys.add(_nextLineKey++);
-      }
-      final idx = _stepIndexForKind(m.kind);
-      if (idx >= 0) _step = idx;
-    });
-    if (_contentScrollCtrl.hasClients) _contentScrollCtrl.jumpTo(0);
-    showRootSnack('Added ${m.name} — fill the rest in the step below.');
-  }
 
   /// Recent quotations for the workspace strip — the same adapter
   /// call and the same viewer scope as the list screen (ADMIN sees
@@ -843,31 +759,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     _serviceKeys
       ..clear()
       ..addAll([for (var i = 0; i < _services.length; i++) _nextLineKey++]);
-    // Display only: lines that arrive already priced open collapsed
-    // to their header (name + total); unfinished lines stay open so
-    // staff see what still needs work. Values are untouched.
-    _collapsedLines.clear();
-    _expandedLines.clear();
-    for (var i = 0; i < _hotels.length; i++) {
-      if (hotelLineIsPriced(_hotels[i])) {
-        _collapsedLines.add('hotel-${_hotelKeys[i]}');
-      }
-    }
-    for (var i = 0; i < _visas.length; i++) {
-      if (visaLineIsPriced(_visas[i])) {
-        _collapsedLines.add('visa-${_visaKeys[i]}');
-      }
-    }
-    for (var i = 0; i < _transport.length; i++) {
-      if (transportLineIsPriced(_transport[i])) {
-        _collapsedLines.add('trn-${_transportKeys[i]}');
-      }
-    }
-    for (var i = 0; i < _services.length; i++) {
-      if (serviceLineIsPriced(_services[i])) {
-        _collapsedLines.add('svc-${_serviceKeys[i]}');
-      }
-    }
   }
 
   /// The reopen banner: loading / failed / summary-only states, in
@@ -1459,30 +1350,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     return i; // Price summary
   }
 
-  /// Finds the element whose widget carries [key] under [root] —
-  /// line fields are keyed with their fieldKey (see _keyedTextField),
-  /// which is also how _invalidNumFields names them.
-  Element? _findByValueKey(Element root, ValueKey<String> key) {
-    Element? found;
-    void visit(Element e) {
-      if (found != null) return;
-      if (e.widget.key == key) {
-        found = e;
-        return;
-      }
-      e.visitChildElements(visit);
-    }
-
-    root.visitChildElements(visit);
-    return found;
-  }
-
   /// Save-hint tap (slice-09 §2.3 change 3): jump to the step that
-  /// owns the first missing/invalid item and scroll it into view.
-  /// Navigation only — validity and the save gate are read, never
-  /// changed. Priority: an unparseable number field (exact field),
-  /// then ROE/discount (price step), then the first incomplete
-  /// step from the rail states, then the first readiness failure.
+  /// owns the first missing/invalid item. Navigation only —
+  /// validity and the save gate are read, never changed. Priority:
+  /// an unparseable number field (its line's editor popup opens,
+  /// 2026-12-06), then ROE/discount (price step), then the first
+  /// incomplete step from the rail states, then the first
+  /// readiness failure.
   void _jumpToFirstMissing() {
     int? target;
     String? fieldKey;
@@ -1520,47 +1394,39 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         }
       }
     }
-    // A hidden field must be visible before it can be scrolled to:
-    // open its card and its "More details" first (display only).
-    String? lineKey;
+    if (target != null && target != _step) {
+      setState(() => _step = target!);
+    }
+    // A line field lives in that line's popup now: open it so the
+    // bad number is right in front of staff.
     if (fieldKey != null) {
       final parts = fieldKey.split('-');
-      if (parts.length >= 2) lineKey = '${parts[0]}-${parts[1]}';
-    }
-    if (target != null && target != _step) {
-      setState(() {
-        _step = target!;
-        if (lineKey != null) {
-          _collapsedLines.remove(lineKey);
-          _expandedLines.add(lineKey);
-        }
-      });
-    } else if (lineKey != null) {
-      final key = lineKey;
-      setState(() {
-        _collapsedLines.remove(key);
-        _expandedLines.add(key);
-      });
-    }
-    // After the (possible) step swap, bring the field into view:
-    // the exact keyed field when we know it, else the top of the
-    // step, where its first field sits.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final rootCtx = _stepContentKey.currentContext;
-      if (fieldKey != null && rootCtx != null) {
-        final el = _findByValueKey(
-            rootCtx as Element, ValueKey<String>(fieldKey));
-        if (el != null) {
-          Scrollable.ensureVisible(
-            el,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-            alignment: 0.15,
-          );
+      if (parts.length >= 2) {
+        final key = int.tryParse(parts[1]);
+        if (key != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            switch (parts[0]) {
+              case 'hotel':
+                final hi = _hotelKeys.indexOf(key);
+                if (hi >= 0) _editHotelLine(hi);
+              case 'visa':
+                final vi = _visaKeys.indexOf(key);
+                if (vi >= 0) _editVisaLine(vi);
+              case 'trn':
+                final ti = _transportKeys.indexOf(key);
+                if (ti >= 0) _editTransportLine(ti);
+              case 'svc':
+                final si = _serviceKeys.indexOf(key);
+                if (si >= 0) _editServiceLine(si);
+            }
+          });
           return;
         }
       }
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       if (_contentScrollCtrl.hasClients) {
         _contentScrollCtrl.animateTo(
           0,
@@ -1584,15 +1450,21 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             ? 'Autosave on'
             : 'Autosaved ${at.hour.toString().padLeft(2, '0')}:'
                 '${at.minute.toString().padLeft(2, '0')}';
-    final tone = _autosaveUnavailable ? cc.warning : cc.success;
+    // The chip rides the navy-gradient AppBar (premium v2), so it
+    // paints on a white-alpha bed with light tones — the light
+    // theme's success green is 2.3:1 on navy, ConsoleDark's is not.
+    final chipTone = _autosaveUnavailable
+        ? ConsoleDark.warning
+        : ConsoleDark.success;
     return Padding(
       padding: const EdgeInsets.only(right: AppSpace.sm),
       child: Center(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: tone.withValues(alpha: .12),
+            color: Colors.white.withValues(alpha: .14),
             borderRadius: BorderRadius.circular(AppRadius.pill),
+            border: Border.all(color: Colors.white.withValues(alpha: .22)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -1602,11 +1474,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       ? Icons.cloud_off_outlined
                       : Icons.cloud_done_outlined,
                   size: 14,
-                  color: tone),
+                  color: chipTone),
               const SizedBox(width: 5),
               Text(
                 label,
-                style: AppType.bodySmall(color: tone)
+                style: AppType.bodySmall(color: Colors.white)
                     .copyWith(fontWeight: FontWeight.w600, fontSize: 11.5),
               ),
             ],
@@ -1630,22 +1502,37 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// the divider never scroll away. In flow mode (narrow layout,
   /// inside the page scroll) the same two blocks stack plainly.
   Widget _summaryPanel({required bool isLast, bool pinned = false}) {
+    // Premium v2: the summary is the screen's signature surface —
+    // a dark receipt in the logo's own navy→blue gradient
+    // (AppColors, so it stays navy in both brightnesses, exactly
+    // like the NET band it replaces). White on its lightest stop
+    // (ink500) measures 9.92:1; the gold300 eyebrow 5.05:1.
     return Container(
-      padding: const EdgeInsets.all(AppSpace.md + 4),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: cc.surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: cc.line),
-        boxShadow: AppShadows.e2,
+        gradient: AppColors.inkGradient,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        border: Border.all(color: AppColors.lineOnDark),
+        boxShadow: AppShadows.e3,
       ),
       child: pinned
           ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              // Actions pin at the foot; only the facts + money
+              // scroll when the rail is short — Continue / Save
+              // draft can never hide below a fold (2026-12-06).
               children: [
-                Flexible(
-                  child: SingleChildScrollView(child: _summaryTop()),
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _summaryTop(),
+                        _summaryMoney(),
+                      ],
+                    ),
+                  ),
                 ),
-                _summaryBottom(isLast: isLast),
+                _summaryActions(isLast: isLast),
               ],
             )
           : Column(
@@ -1664,8 +1551,17 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Summary', style: AppType.h3(color: cc.textPrimary)),
-        const SizedBox(height: AppSpace.sm),
+        Row(
+          children: [
+            const Icon(Icons.receipt_long_outlined,
+                size: 18, color: AppColors.gold300),
+            const SizedBox(width: 8),
+            Text('Summary',
+                style: AppType.h3(color: Colors.white)
+                    .copyWith(fontSize: 17, fontWeight: FontWeight.w800)),
+          ],
+        ),
+        const SizedBox(height: AppSpace.smd),
         _summaryKv('Service', _type.label),
         _summaryKv(
           'Customer',
@@ -1683,35 +1579,66 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     );
   }
 
-  /// Summary NET TOTAL block + autosave state + actions — pinned
-  /// below the divider so the total is always on screen.
-  Widget _summaryBottom({required bool isLast}) {
+  /// Summary NET TOTAL block + autosave state — the money staff
+  /// watch while pricing. Actions live in [_summaryActions].
+  Widget _summaryMoney() {
     final p = _pricing;
     final at = _autosavedAt;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Divider(height: AppSpace.md),
+        const SizedBox(height: AppSpace.md),
+        // Receipt divider: a dashed-feel rule between the facts
+        // and the money, the way a printed receipt separates them.
+        Row(
+          children: [
+            for (var i = 0; i < 24; i++) ...[
+              if (i > 0) const SizedBox(width: 4),
+              Expanded(
+                child: Container(
+                  height: 1.5,
+                  color: Colors.white.withValues(alpha: .28),
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: AppSpace.md),
+        // The one bold moment of the screen: the money staff watch
+        // while pricing, set huge in white tabular type on the
+        // receipt's navy gradient (the card IS the band now —
+        // premium v2). Eyebrow gold300: 5.05:1 at the gradient's
+        // lightest stop (ink500), 7.6:1 on ink800.
         Text(
           'NET TOTAL',
-          style: AppType.eyebrow(color: cc.textTertiary)
-              .copyWith(fontSize: 11, letterSpacing: 1.4),
+          style: AppType.eyebrow(color: AppColors.gold300)
+              .copyWith(fontSize: 11, letterSpacing: 1.6),
         ),
         const SizedBox(height: 4),
-        Text(
-          rs(p.netTotalPkr.round()),
-          style: AppType.price(color: cc.textPrimary).copyWith(fontSize: 30),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            rs(p.netTotalPkr.round()),
+            softWrap: false,
+            style: AppType.price(color: Colors.white).copyWith(fontSize: 36),
+          ),
         ),
         const SizedBox(height: 2),
         Text(
           'NET (SAR) ${_grouped(p.netTotalSar)} · ROE $_roe',
-          style: AppType.bodySmall(color: cc.textTertiary),
+          style: AppType.bodySmall(
+              color: Colors.white.withValues(alpha: .78)),
         ),
         if (_autosaveEnabled) ...[
           const SizedBox(height: AppSpace.smd),
           Row(
             children: [
-              Icon(Icons.cloud_done_outlined, size: 14, color: cc.success),
+              Icon(Icons.cloud_done_outlined,
+                  size: 14,
+                  color: _autosaveUnavailable
+                      ? ConsoleDark.warning
+                      : ConsoleDark.success),
               const SizedBox(width: 5),
               Expanded(
                 child: Text(
@@ -1724,8 +1651,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                               '${at.minute.toString().padLeft(2, '0')}',
                   style: AppType.bodySmall(
                           color: _autosaveUnavailable
-                              ? cc.warning
-                              : cc.success)
+                              ? ConsoleDark.warning
+                              : ConsoleDark.success)
                       .copyWith(fontWeight: FontWeight.w600, fontSize: 11.5),
                 ),
               ),
@@ -1736,23 +1663,45 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         Text(
           'Rates + ROE freeze on save — later master changes never '
           're-price this quotation.',
-          style: AppType.bodySmall(color: cc.textTertiary),
+          style: AppType.bodySmall(
+              color: Colors.white.withValues(alpha: .62)),
         ),
+      ],
+    );
+  }
+
+  /// Continue + Save draft — pinned at the panel foot in the rail so
+  /// the actions are always reachable however short the rail is
+  /// (2026-12-06: whole-panel scroll hid them below the fold).
+  Widget _summaryActions({required bool isLast}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         const SizedBox(height: AppSpace.md),
         if (!isLast)
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
+            child: GradientPrimaryButton(
+              label: 'Continue',
+              icon: Icons.arrow_forward,
+              expand: true,
               onPressed: () => setState(() => _step++),
-              icon: const Icon(Icons.arrow_forward, size: 16),
-              label: const Text('Continue'),
             ),
           ),
         if (_autosaveEnabled) ...[
-          const SizedBox(height: AppSpace.sm),
+          const SizedBox(height: 10),
           SizedBox(
             width: double.infinity,
-            child: TextButton.icon(
+            height: 48,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: BorderSide(
+                    color: Colors.white.withValues(alpha: .55), width: 1.5),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+              ),
               // S1-15: an explicit press always answers — saved,
               // nothing new, blocked by the restore offer, or
               // storage refused.
@@ -1790,12 +1739,26 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     );
   }
 
+  /// Money block + actions as one column (stacked layout, where the
+  /// page itself scrolls).
+  Widget _summaryBottom({required bool isLast}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _summaryMoney(),
+        _summaryActions(isLast: isLast),
+      ],
+    );
+  }
+
   /// Label/value row sized for the 320px summary panel (the step
   /// forms' _kv reserves 170px for its label, which would starve
-  /// the value here).
+  /// the value here). Painted for the dark receipt card: label in
+  /// white at 62% (5.9:1 on the gradient's lightest stop), value
+  /// full white.
   Widget _summaryKv(String label, String value) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1803,14 +1766,15 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             width: 92,
             child: Text(
               label,
-              style: AppType.bodySmall(color: cc.textTertiary),
+              style: AppType.bodySmall(
+                  color: Colors.white.withValues(alpha: .62)),
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: AppType.bodySmall(color: cc.textPrimary)
-                  .copyWith(fontWeight: FontWeight.w600),
+              style: AppType.bodySmall(color: Colors.white)
+                  .copyWith(fontWeight: FontWeight.w700),
             ),
           ),
         ],
@@ -1829,26 +1793,38 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         ? 'an unnamed customer'
         : d.header.customer.trim();
     return Container(
-      margin: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm, AppSpace.md, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      margin: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.smd, AppSpace.md, 0),
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
       decoration: BoxDecoration(
-        color: cc.ink50,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: cc.ink500.withValues(alpha: .45)),
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.gold300, width: 1.5),
+        boxShadow: AppShadows.e1,
       ),
       child: Row(
         children: [
-          Icon(Icons.history_outlined, size: 16, color: cc.ink700),
-          const SizedBox(width: 8),
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: cc.gold100,
+              shape: BoxShape.circle,
+              border: Border.all(color: cc.gold200),
+            ),
+            child: Icon(Icons.history_outlined, size: 19, color: cc.gold700),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               'You have an autosaved draft for $who '
               '(${d.type.label}, saved '
               '${autosaveAgeLabel(offer.savedAt, DateTime.now())}). '
               'Restore it, or discard it and start fresh.',
-              style: AppType.bodySmall(color: cc.textPrimary),
+              style: AppType.bodySmall(color: cc.textPrimary)
+                  .copyWith(height: 1.35),
             ),
           ),
+          const SizedBox(width: 8),
           TextButton(
             onPressed: () => setState(() {
               _restoreOffer = null;
@@ -1856,7 +1832,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             }),
             child: const Text('Discard'),
           ),
-          FilledButton(
+          const SizedBox(width: 6),
+          GradientPrimaryButton(
+            label: 'Restore',
+            height: 44,
             // E-15: restoring over typing already done in this
             // fresh builder asks first — the restore replaces it.
             onPressed: () async {
@@ -1883,7 +1862,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               });
               _markClean();
             },
-            child: const Text('Restore draft'),
           ),
         ],
       ),
@@ -1914,13 +1892,24 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       child: Scaffold(
       backgroundColor: cc.paper,
       appBar: AppBar(
-        backgroundColor: cc.surface,
+        // Premium v2: the builder's bar carries the logo's own
+        // navy→blue gradient (AppColors, both brightnesses) so the
+        // screen reads as part of the console's navy chrome instead
+        // of a white island. White on the lightest stop (ink500)
+        // measures 9.92:1.
+        backgroundColor: AppColors.ink800,
+        foregroundColor: Colors.white,
         elevation: 0,
+        scrolledUnderElevation: 0,
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(gradient: AppColors.inkGradient),
+        ),
         title: Text(
           _header.quotationNo.isEmpty
               ? 'New quotation — ${_type.label}'
               : '${_header.quotationNo} — ${_type.label}',
-          style: AppType.h3(color: cc.textPrimary),
+          style: AppType.h3(color: Colors.white)
+              .copyWith(fontSize: 19, fontWeight: FontWeight.w800),
         ),
         actions: [_autosaveChip(), _actionMenu()],
       ),
@@ -1974,17 +1963,25 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              // E1: the working surface sits ON the page.
+                              // E2: the working surface is the raised
+                              // layer of the screen — rail and page
+                              // sit flat beneath it, so the eye lands
+                              // on the step being worked.
                               Container(
                                 key: _stepContentKey,
-                                padding:
-                                    const EdgeInsets.all(AppSpace.md + 4),
+                                padding: const EdgeInsets.all(28),
                                 decoration: BoxDecoration(
                                   color: cc.surface,
                                   borderRadius:
-                                      BorderRadius.circular(AppRadius.md),
+                                      BorderRadius.circular(AppRadius.xl),
                                   border: Border.all(color: cc.line),
-                                  boxShadow: AppShadows.e1,
+                                  // Premium v2: the working surface
+                                  // carries the marketing rest shadow
+                                  // (two layered brand-tinted falls)
+                                  // so it visibly floats on the
+                                  // paper ground — e2 alone read
+                                  // flat against paper.
+                                  boxShadow: AppShadows.rest,
                                 ),
                                 // S1-01: while the saved record is
                                 // still loading, fields do not take
@@ -2002,36 +1999,83 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                                     // its own job.
                                     Row(children: [
                                       Container(
-                                        padding:
-                                            const EdgeInsets.all(6),
+                                        width: 46,
+                                        height: 46,
                                         decoration: BoxDecoration(
-                                          color: cc.gold100,
+                                          gradient:
+                                              AppColors.inkGradient,
                                           borderRadius:
                                               BorderRadius.circular(
-                                                  AppRadius.xs),
+                                                  AppRadius.sm),
+                                          boxShadow: const [
+                                            BoxShadow(
+                                              color: Color(0x2E102748),
+                                              blurRadius: 10,
+                                              offset: Offset(0, 4),
+                                            ),
+                                          ],
                                         ),
                                         child: Icon(step.icon,
-                                            size: 16,
-                                            color: cc.gold600),
+                                            size: 22,
+                                            color: AppColors.gold300),
                                       ),
-                                      const SizedBox(width: AppSpace.sm),
+                                      const SizedBox(width: AppSpace.smd),
                                       Expanded(
                                         child: Text(step.title,
                                             style: AppType.h3(
                                                     color:
                                                         cc.textPrimary)
-                                                .copyWith(fontSize: 16)),
+                                                .copyWith(
+                                                    fontSize: 22,
+                                                    fontWeight:
+                                                        FontWeight.w800,
+                                                    letterSpacing: -0.3)),
                                       ),
-                                      Text(
-                                        'Step ${_step + 1} of ${steps.length}',
-                                        style: AppType.bodySmall(
-                                                color: cc.textTertiary)
-                                            .copyWith(fontSize: 11.5),
+                                      Container(
+                                        padding:
+                                            const EdgeInsets.symmetric(
+                                                horizontal: 12,
+                                                vertical: 6),
+                                        decoration: BoxDecoration(
+                                          color: cc.gold100,
+                                          borderRadius:
+                                              BorderRadius.circular(
+                                                  AppRadius.pill),
+                                          border: Border.all(
+                                              color: cc.gold200),
+                                        ),
+                                        child: Text(
+                                          'Step ${_step + 1} of '
+                                          '${steps.length}',
+                                          style: AppType.bodySmall(
+                                                  color: cc.gold700)
+                                              .copyWith(
+                                                  fontSize: 11.5,
+                                                  fontWeight:
+                                                      FontWeight.w700),
+                                        ),
                                       ),
                                     ]),
-                                    const SizedBox(height: AppSpace.smd),
-                                    const Divider(height: 1),
-                                    const SizedBox(height: AppSpace.smd),
+                                    const SizedBox(height: AppSpace.md),
+                                    // Gradient rule instead of a
+                                    // hairline: the brand sweep
+                                    // fading out is the card's one
+                                    // decorative line.
+                                    Container(
+                                      height: 3,
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          colors: [
+                                            cc.gold500,
+                                            cc.gold500
+                                                .withValues(alpha: 0),
+                                          ],
+                                        ),
+                                        borderRadius:
+                                            BorderRadius.circular(2),
+                                      ),
+                                    ),
+                                    const SizedBox(height: AppSpace.md),
                                     AbsorbPointer(
                                       absorbing: _loadingExisting,
                                       // Step-enter transition: fade
@@ -2090,25 +2134,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           ),
                           _restoreBanner(),
                           _existingBanner(),
-                          // Quotation Workspace: masters quick-pick
-                          // panel pinned above the step form. The
-                          // bottom inset is load-bearing (tour fix
-                          // 2026-12-05): with 0 here the scroll
-                          // viewport starts flush at the panel's
-                          // bottom edge, so scrolled step content
-                          // tucks under the panel (heading hidden,
-                          // first line under its shadow). A
-                          // permanent gap strip keeps the clip edge
-                          // in open space — content never slides
-                          // under the panel.
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                                AppSpace.lg,
-                                AppSpace.md,
-                                AppSpace.lg,
-                                AppSpace.md),
-                            child: _mastersWorkspacePanel(wide: false),
-                          ),
                           Expanded(child: contentScroll),
                         ],
                       );
@@ -2128,21 +2153,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                             children: [
                               _restoreBanner(),
                               _existingBanner(),
-                              // Quotation Workspace: masters
-                              // quick-pick panel pinned above the
-                              // step form, aligned with its inset.
-                              // Bottom inset: see the narrow branch
-                              // — a permanent gap strip so scrolled
-                              // step content clips in open space
-                              // instead of tucking under the panel.
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                    AppSpace.lg,
-                                    AppSpace.lg,
-                                    AppSpace.lg,
-                                    AppSpace.md),
-                                child: _mastersWorkspacePanel(wide: true),
-                              ),
                               Expanded(child: contentScroll),
                             ],
                           ),
@@ -2172,7 +2182,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                                       isLast: isLast, pinned: true),
                                 ),
                                 const SizedBox(height: AppSpace.md),
-                                _recentQuotationsStrip(),
+                                // Capped so the strip can never
+                                // squeeze the Summary panel to zero
+                                // on short rails (2026-12-06).
+                                ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(maxHeight: 260),
+                                  child: _recentQuotationsStrip(capped: true),
+                                ),
                               ],
                             ),
                           ),
@@ -2345,17 +2362,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _blockTitle('Quotation type'),
-        _typeTiles(),
-        const SizedBox(height: 16),
-        _blockTitle('Header'),
-        _kv(
-          'Quotation No',
-          _header.quotationNo.isEmpty
-              ? 'Issued on save by the system'
-              : _header.quotationNo,
-        ),
-        _kv('Status', _status.label),
+        _typeBar(),
+        const SizedBox(height: AppSpace.smd),
+        _metaStrip(),
+        const SizedBox(height: AppSpace.md),
         _textField(
           label: 'Document title',
           controller: _docTitleCtrl,
@@ -2378,8 +2388,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               : 'Direct customer — B2C rates apply.',
         ),
         const SizedBox(height: 16),
-        _blockTitle('Customer & trip'),
-        _miniHeader('Customer'),
+        _sectionHeader(Icons.person_outline, 'Customer',
+            subtitle: 'Who this price is for'),
         _textField(
           label: 'Customer name',
           controller: _customerCtrl,
@@ -2428,27 +2438,32 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           onChanged: (v) => setState(() => _header = _header.copyWith(city: v)),
           helper: 'The customer\u2019s home city.',
         ),
-        _miniHeader('Travellers'),
+        _sectionHeader(Icons.groups_outlined, 'Travellers',
+            subtitle: 'How many people are travelling'),
         _stepper(
           label: 'Adults',
+          sub: '12+ years',
           value: _header.adults,
           onChanged: (v) =>
               setState(() => _header = _header.copyWith(adults: v)),
         ),
         _stepper(
           label: 'Children',
+          sub: '2–11 years',
           value: _header.children,
           onChanged: (v) =>
               setState(() => _header = _header.copyWith(children: v)),
         ),
         _stepper(
           label: 'Infants',
+          sub: 'under 2 years',
           value: _header.infants,
           onChanged: (v) =>
               setState(() => _header = _header.copyWith(infants: v)),
         ),
         _kv('Total travellers', '${_header.totalPax}'),
-        _miniHeader('Trip dates'),
+        _sectionHeader(Icons.flight_takeoff_outlined, 'Trip dates',
+            subtitle: 'When they fly out and back'),
         _fieldRow([
           _dateButton(
             label: 'Take-off date',
@@ -2464,9 +2479,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           ),
         ]),
         _kv('Trip days', '${_header.tripDays ?? '—'}'),
-        _kv('Prepared by', _header.preparedBy),
-        _kv('Valid until', '3 days from the save date'),
-        _miniHeader('Notes'),
+        _sectionHeader(Icons.notes_outlined, 'Notes',
+            subtitle: 'Anything the desk should remember'),
         _textField(
           label: 'Remarks',
           controller: _remarksCtrl,
@@ -2475,7 +2489,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           helper: 'Anything the desk should remember. Optional.',
         ),
         if (_clientType == QuotationClientType.b2b) ...[
-          _miniHeader('B2B agent'),
+          _sectionHeader(Icons.storefront_outlined, 'B2B agent',
+              subtitle: 'The agency this quotation is for'),
           _fieldRow([
             _textField(
               label: 'Agent / Agency',
@@ -2499,295 +2514,356 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   // ── Blocks ───────────────────────────────────────────────────────────
 
+  // ── Line blocks: summary rows + popup editors (2026-12-06) ──────
+  // Owner redesign: each line is a compact summary row; tapping it
+  // opens a popup card with ONLY that line's fields (Save applies,
+  // Cancel discards — the editor works on a copy, so a cancelled
+  // edit never touches the quotation). The name field is
+  // type-to-search (owner orders 2026-12-06 00:40/00:41): matching
+  // masters appear as options while typing; no match shows nothing
+  // and the typed name stands as the name (free-text fallback, no
+  // error, no forced pick). Pricing, numbering, field keys and the
+  // invalid-number save gate keep their exact semantics — the
+  // dialog holds its own invalid set and blocks its own Save, so
+  // an unparseable number can never reach a line.
+
   Widget _hotelBlock() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _blockTitle('Hotel lines'),
         _blockNote(
-          'Pick a hotel from the masters — the rate fills in. Change '
-          'any field after picking. Nights count from check-in to '
-          'check-out.',
+          'Tap a line to edit it. When adding: type the hotel name — '
+          'matching masters appear; no match, the typed name is used.',
         ),
         _mastersNote(),
         if (_hotels.isEmpty)
-          _emptyBlock(
-            'No hotel lines yet — pick a hotel above or add the first below.',
+          _emptyState(
             icon: Icons.hotel_outlined,
+            line: 'No hotel lines yet',
+            sub: 'Add the first hotel to price the stay.',
+            actionLabel: 'Add hotel line',
+            onAction: () => _editHotelLine(null),
           ),
-        for (var i = 0; i < _hotels.length; i++) _hotelRow(_hotels[i], i),
-        _addLineButton('Add hotel line', () {
-          setState(() {
-            _hotels.add(const HotelLine());
-            _hotelKeys.add(_nextLineKey++);
-          });
-        }),
+        for (var i = 0; i < _hotels.length; i++) _hotelSummaryRow(_hotels[i], i),
+        if (_hotels.isNotEmpty)
+          _addLineButton('Add hotel line', () => _editHotelLine(null)),
       ],
     );
   }
 
-  Widget _hotelRow(HotelLine h, int i) {
-    final k = _hotelKeys[i];
-    final lineKey = 'hotel-$k';
-    void update(HotelLine next) => setState(() => _hotels[i] = next);
+  Widget _hotelSummaryRow(HotelLine h, int i) {
     final total = hotelLineTotalSar(h);
-    final priced = hotelLineIsPriced(h);
-    final started = h.hotel.trim().isNotEmpty || h.rateSar > 0;
-    final collapsed = _collapsedLines.contains(lineKey);
-    // A hidden field with unparseable text must never stay hidden:
-    // the error has to be visible to be fixed. Extra beds price
-    // the line too, so they open "More details" as well.
-    final hasHiddenInvalid = _invalidNumFields.contains('hotel-$k-beds') ||
-        _invalidNumFields.contains('hotel-$k-bedrate');
-    final moreOpen =
-        _expandedLines.contains(lineKey) || hasHiddenInvalid || h.extraBeds > 0;
-    final perRoom = h.basis == RateBasis.perRoom;
     final nights = h.nights;
-    final digest = total > 0 && nights != null
-        ? 'SAR ${_grouped(h.rateSar)} × '
-            '${perRoom ? '${h.rooms} ${_plural(h.rooms, 'room', 'rooms')}' : '${h.pax} ${_plural(h.pax, 'traveller', 'travellers')}'}'
-            ' × $nights ${_plural(nights, 'night', 'nights')}'
-            '${h.extraBeds > 0 ? ' + ${h.extraBeds} ${_plural(h.extraBeds, 'extra bed', 'extra beds')}' : ''}'
-        : '';
-    final moreDigest = [
+    final digest = [
       if (h.city.isNotEmpty) h.city,
       if (h.roomType.isNotEmpty) h.roomType,
-      if (h.stars.isNotEmpty) h.stars,
-      if (h.metersFromHaram.isNotEmpty) h.metersFromHaram,
-      if (h.extraBeds > 0)
-        '${h.extraBeds} ${_plural(h.extraBeds, 'extra bed', 'extra beds')}',
+      if (h.checkIn != null && h.checkOut != null)
+        '${_fmtDate(h.checkIn)} › ${_fmtDate(h.checkOut)}',
+      if (nights != null) '$nights ${_plural(nights, 'night', 'nights')}',
     ].join(' · ');
-    Widget roomsField() => _keyedIntField(
-          fieldKey: 'hotel-$k-rooms',
-          label: 'Rooms',
-          initialValue: h.rooms,
-          onChanged: (v) => update(h.copyWith(rooms: v)),
-          helper: 'Rooms booked.',
-        );
-    Widget paxField() => _keyedIntField(
-          fieldKey: 'hotel-$k-pax',
-          label: 'Travellers in room',
-          initialValue: h.pax,
-          onChanged: (v) => update(h.copyWith(pax: v)),
-          helper: 'Prices the line when basis is not Per Room.',
-        );
-    return Card(
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 8),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        side: BorderSide(color: cc.line),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _lineHeader(
-              title:
-                  '${i + 1}. ${h.hotel.trim().isEmpty ? 'New hotel line' : h.hotel.trim()}',
-              totalText: 'SAR ${_grouped(total)}',
-              priced: priced,
-              started: started,
-              collapsed: collapsed,
-              onToggle: () => _toggleLineCollapsed(lineKey),
-              onDelete: () => _deleteLineWithUndo(
-                lines: _hotels,
-                keys: _hotelKeys,
-                index: i,
-                keyPrefix: 'hotel-${_hotelKeys[i]}-',
-                label: 'Hotel line',
-              ),
-            ),
-            AnimatedSize(
-              duration: AppMotion.uiBase,
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.topCenter,
-              child: collapsed
-                  ? const SizedBox.shrink()
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _miniHeader('Hotel'),
-                        _masterPicker(
-                          label: 'Hotel — pick from masters',
-                          kind: MasterKind.hotel,
-                          onPick: (m) {
-                            // The master sets both rates — any "unparseable"
-                            // flag on them is stale now (H-1).
-                            _invalidNumFields.remove('hotel-$k-rate');
-                            _invalidNumFields.remove('hotel-$k-bedrate');
-                            update(
-                              h.copyWith(
-                                hotel: m.name,
-                                city: m.city,
-                                stars: m.stars,
-                                roomType: m.roomType.isNotEmpty
-                                    ? m.roomType
-                                    : h.roomType,
-                                rateSar: _masterRate(m),
-                                extraBedRatePerNightSar: m.extraBedRateSar,
-                              ),
-                            );
-                          },
-                        ),
-                        _keyedTextField(
-                          fieldKey: 'hotel-$k-name',
-                          label: 'Hotel name (manual)',
-                          initialValue: h.hotel,
-                          onChanged: (v) => update(h.copyWith(hotel: v)),
-                          helper:
-                              "Only if it isn't in masters — a pick fills this in.",
-                        ),
-                        _miniHeader('Stay'),
-                        _fieldRow([
-                          _dateButton(
-                            label: 'Check-in date',
-                            value: h.checkIn,
-                            onPick: (d) => update(h.copyWith(checkIn: d)),
-                          ),
-                          _dateButton(
-                            label: 'Check-out date',
-                            value: h.checkOut,
-                            onPick: (d) => update(h.copyWith(checkOut: d)),
-                          ),
-                        ]),
-                        _kv('Nights (auto)', '${h.nights ?? '—'}'),
-                        _moreToggle(
-                          expanded: moreOpen,
-                          digest: moreDigest,
-                          onToggle: () => _toggleLineExpanded(lineKey),
-                        ),
-                        AnimatedSize(
-                          duration: AppMotion.uiBase,
-                          curve: Curves.easeOutCubic,
-                          alignment: Alignment.topCenter,
-                          child: moreOpen
-                              ? Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
-                                  children: [
-                                    _fieldRow([
-                                      _keyedTextField(
-                                        fieldKey: 'hotel-$k-city',
-                                        label: 'City',
-                                        initialValue: h.city,
-                                        onChanged: (v) =>
-                                            update(h.copyWith(city: v)),
-                                        helper:
-                                            'Makkah, Madinah, or another city.',
-                                      ),
-                                      _keyedTextField(
-                                        fieldKey: 'hotel-$k-room',
-                                        label: 'Room type',
-                                        initialValue: h.roomType,
-                                        onChanged: (v) =>
-                                            update(h.copyWith(roomType: v)),
-                                        helper: 'e.g. Double, Triple, Quad.',
-                                      ),
-                                    ]),
-                                    _fieldRow([
-                                      _keyedTextField(
-                                        fieldKey: 'hotel-$k-stars',
-                                        label: 'Stars',
-                                        initialValue: h.stars,
-                                        onChanged: (v) =>
-                                            update(h.copyWith(stars: v)),
-                                        helper: 'e.g. 5 star.',
-                                      ),
-                                      _keyedTextField(
-                                        fieldKey: 'hotel-$k-meters',
-                                        label: 'Meters from Haram',
-                                        initialValue: h.metersFromHaram,
-                                        onChanged: (v) => update(
-                                            h.copyWith(metersFromHaram: v)),
-                                        helper:
-                                            'Distance from Haram, e.g. 300 m.',
-                                      ),
-                                    ]),
-                                    _fieldRow([
-                                      if (perRoom) paxField() else roomsField(),
-                                      _keyedIntField(
-                                        fieldKey: 'hotel-$k-beds',
-                                        label: 'Extra beds',
-                                        initialValue: h.extraBeds,
-                                        onChanged: (v) =>
-                                            update(h.copyWith(extraBeds: v)),
-                                        helper: 'Extra beds in the room.',
-                                      ),
-                                    ]),
-                                    _keyedNumField(
-                                      fieldKey: 'hotel-$k-bedrate',
-                                      label: 'Extra-bed rate / night (SAR)',
-                                      initialValue: h.extraBedRatePerNightSar,
-                                      onChanged: (v) => update(h.copyWith(
-                                          extraBedRatePerNightSar: v)),
-                                      helper:
-                                          'SAR per extra bed, per night.',
-                                    ),
-                                  ],
-                                )
-                              : const SizedBox.shrink(),
-                        ),
-                        _miniHeader('Price'),
-                        _fieldRow([
-                          _dropdownField<RateBasis>(
-                            label: 'Rate basis',
-                            value: h.basis,
-                            items: RateBasis.values,
-                            display: (b) => b.label,
-                            onChanged: (b) {
-                              if (b != null) update(h.copyWith(basis: b));
-                            },
-                            helper:
-                                'Per Room prices by rooms; other bases price by travellers.',
-                          ),
-                          if (perRoom) roomsField() else paxField(),
-                        ]),
-                        _keyedNumField(
-                          fieldKey: 'hotel-$k-rate',
-                          label: 'Rate (SAR)',
-                          initialValue: h.rateSar,
-                          onChanged: (v) => update(h.copyWith(rateSar: v)),
-                          helper: 'SAR per night.',
-                        ),
-                        _lineTotalStrip(
-                          amountText: 'SAR ${_grouped(total)}',
-                          digest: digest,
-                        ),
-                      ],
-                    ),
-            ),
-          ],
-        ),
+    return _lineSummaryRow(
+      icon: Icons.hotel_outlined,
+      title:
+          '${i + 1}. ${h.hotel.trim().isEmpty ? 'New hotel line' : h.hotel.trim()}',
+      digest: digest,
+      totalText: 'SAR ${_grouped(total)}',
+      priced: hotelLineIsPriced(h),
+      started: h.hotel.trim().isNotEmpty || h.rateSar > 0,
+      onTap: () => _editHotelLine(i),
+      onDelete: () => _deleteLineWithUndo(
+        lines: _hotels,
+        keys: _hotelKeys,
+        index: i,
+        keyPrefix: 'hotel-${_hotelKeys[i]}-',
+        label: 'Hotel line',
       ),
     );
   }
+
+  Future<void> _editHotelLine(int? index) async {
+    final isNew = index == null;
+    final idx = index ?? -1;
+    final k = isNew ? _nextLineKey++ : _hotelKeys[idx];
+    // A NEW line starts at 1 room / 1 traveller, not 0: the model
+    // default (0) prices a fresh line to SAR 0 and reads as broken
+    // in the popup. The model default itself is untouched — the
+    // adapter's deserialization still uses it — and the pricing
+    // formula is unchanged; only this new-draft seed differs.
+    var draft = isNew ? const HotelLine(rooms: 1, pax: 1) : _hotels[idx];
+    final nameCtrl = TextEditingController(text: draft.hotel);
+    final dlgInvalid = <String>{};
+    var moreOpen = draft.extraBeds > 0;
+    var showOptions = false;
+    String? pickedName;
+    var pickEpoch = 0;
+
+    void applyPick(MasterRow m, void Function(VoidCallback) setDlg) {
+      setDlg(() {
+        draft = draft.copyWith(
+          hotel: m.name,
+          city: m.city,
+          stars: m.stars,
+          roomType: m.roomType.isNotEmpty ? m.roomType : draft.roomType,
+          rateSar: _masterRate(m),
+          extraBedRatePerNightSar: m.extraBedRateSar,
+        );
+        pickEpoch++;
+        nameCtrl.text = m.name;
+        nameCtrl.selection =
+            TextSelection.collapsed(offset: nameCtrl.text.length);
+        pickedName = m.name;
+        showOptions = false;
+        dlgInvalid.remove('hotel-$k-rate');
+        dlgInvalid.remove('hotel-$k-bedrate');
+      });
+    }
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dlgCtx) => StatefulBuilder(
+        builder: (dlgCtx, setDlg) {
+          final total = hotelLineTotalSar(draft);
+          final perRoom = draft.basis == RateBasis.perRoom;
+          final nights = draft.nights;
+          final digest = total > 0 && nights != null
+              ? 'SAR ${_grouped(draft.rateSar)} × '
+                  '${perRoom ? '${draft.rooms} ${_plural(draft.rooms, 'room', 'rooms')}' : '${draft.pax} ${_plural(draft.pax, 'traveller', 'travellers')}'}'
+                  ' × $nights ${_plural(nights, 'night', 'nights')}'
+                  '${draft.extraBeds > 0 ? ' + ${draft.extraBeds} ${_plural(draft.extraBeds, 'extra bed', 'extra beds')}' : ''}'
+              : '';
+          final moreDigest = [
+            if (draft.city.isNotEmpty) draft.city,
+            if (draft.roomType.isNotEmpty) draft.roomType,
+            if (draft.stars.isNotEmpty) draft.stars,
+            if (draft.metersFromHaram.isNotEmpty) draft.metersFromHaram,
+            if (draft.extraBeds > 0)
+              '${draft.extraBeds} ${_plural(draft.extraBeds, 'extra bed', 'extra beds')}',
+          ].join(' · ');
+          Widget roomsField() => _dlgIntField(
+                fieldKey: 'hotel-$k-rooms',
+                label: 'Rooms',
+                initialValue: draft.rooms,
+                invalid: dlgInvalid,
+                setDlg: setDlg,
+                onChanged: (v) => draft = draft.copyWith(rooms: v),
+                helper: 'Rooms booked.',
+              );
+          Widget paxField() => _dlgIntField(
+                fieldKey: 'hotel-$k-pax',
+                label: 'Travellers in room',
+                initialValue: draft.pax,
+                invalid: dlgInvalid,
+                setDlg: setDlg,
+                onChanged: (v) => draft = draft.copyWith(pax: v),
+                helper: 'Prices the line when basis is not Per Room.',
+              );
+          return _lineDialogShell(
+            dlgCtx: dlgCtx,
+            title: isNew ? 'Add hotel line' : 'Edit hotel line',
+            icon: Icons.hotel_outlined,
+            totalText: 'SAR ${_grouped(total)}',
+            digest: digest,
+            canSave: dlgInvalid.isEmpty,
+            onCancel: () => Navigator.of(dlgCtx).pop(),
+            onSave: () {
+              setState(() {
+                if (isNew) {
+                  _hotels.add(draft);
+                  _hotelKeys.add(k);
+                } else {
+                  _hotels[idx] = draft;
+                }
+              });
+              Navigator.of(dlgCtx).pop();
+            },
+            fields: [
+              _masterTypeAhead(
+                label: 'Hotel',
+                kind: MasterKind.hotel,
+                controller: nameCtrl,
+                showOptions: showOptions,
+                picked: pickedName != null,
+                autofocus: isNew,
+                onTextChanged: (v) => setDlg(() {
+                  draft = draft.copyWith(hotel: v);
+                  showOptions = v.trim().isNotEmpty;
+                  if (pickedName != null && v != pickedName) {
+                    pickedName = null;
+                  }
+                }),
+                onPick: (m) => applyPick(m, setDlg),
+                onBrowse: () async {
+                  final m = await _browseMasters(MasterKind.hotel);
+                  if (m != null) applyPick(m, setDlg);
+                },
+              ),
+              _miniHeader('Stay'),
+              _fieldRow([
+                _dateButton(
+                  label: 'Check-in date',
+                  value: draft.checkIn,
+                  onPick: (d) =>
+                      setDlg(() => draft = draft.copyWith(checkIn: d)),
+                ),
+                _dateButton(
+                  label: 'Check-out date',
+                  value: draft.checkOut,
+                  onPick: (d) =>
+                      setDlg(() => draft = draft.copyWith(checkOut: d)),
+                ),
+              ]),
+              _kv('Nights (auto)', '${draft.nights ?? '—'}'),
+              _moreToggle(
+                expanded: moreOpen,
+                digest: moreDigest,
+                onToggle: () => setDlg(() => moreOpen = !moreOpen),
+              ),
+              if (moreOpen) ...[
+                _fieldRow([
+                  _keyedTextField(
+                    fieldKey: 'hotel-$k-city',
+                    epoch: pickEpoch,
+                    label: 'City',
+                    initialValue: draft.city,
+                    onChanged: (v) =>
+                        setDlg(() => draft = draft.copyWith(city: v)),
+                    helper: 'Makkah, Madinah, or another city.',
+                  ),
+                  _keyedTextField(
+                    fieldKey: 'hotel-$k-room',
+                    epoch: pickEpoch,
+                    label: 'Room type',
+                    initialValue: draft.roomType,
+                    onChanged: (v) =>
+                        setDlg(() => draft = draft.copyWith(roomType: v)),
+                    helper: 'e.g. Double, Triple, Quad.',
+                  ),
+                ]),
+                _fieldRow([
+                  _keyedTextField(
+                    fieldKey: 'hotel-$k-stars',
+                    epoch: pickEpoch,
+                    label: 'Stars',
+                    initialValue: draft.stars,
+                    onChanged: (v) =>
+                        setDlg(() => draft = draft.copyWith(stars: v)),
+                    helper: 'e.g. 5 star.',
+                  ),
+                  _keyedTextField(
+                    fieldKey: 'hotel-$k-meters',
+                    label: 'Meters from Haram',
+                    initialValue: draft.metersFromHaram,
+                    onChanged: (v) => setDlg(
+                        () => draft = draft.copyWith(metersFromHaram: v)),
+                    helper: 'Distance from Haram, e.g. 300 m.',
+                  ),
+                ]),
+                _fieldRow([
+                  if (perRoom) paxField() else roomsField(),
+                  _dlgIntField(
+                    fieldKey: 'hotel-$k-beds',
+                    label: 'Extra beds',
+                    initialValue: draft.extraBeds,
+                    invalid: dlgInvalid,
+                    setDlg: setDlg,
+                    onChanged: (v) => draft = draft.copyWith(extraBeds: v),
+                    helper: 'Extra beds in the room.',
+                  ),
+                ]),
+                _dlgNumField(
+                  fieldKey: 'hotel-$k-bedrate',
+                  epoch: pickEpoch,
+                  label: 'Extra-bed rate / night (SAR)',
+                  initialValue: draft.extraBedRatePerNightSar,
+                  invalid: dlgInvalid,
+                  setDlg: setDlg,
+                  onChanged: (v) =>
+                      draft = draft.copyWith(extraBedRatePerNightSar: v),
+                  helper: 'SAR per extra bed, per night.',
+                ),
+              ],
+              _miniHeader('Price'),
+              _fieldRow([
+                // Rate basis as a segmented tap control, not a
+                // dropdown: hotel pricing has exactly two behaviours
+                // (perRoom → rooms × nights; every other basis →
+                // pax × nights, document_wiring), so the control
+                // offers exactly those two. An existing line on
+                // another basis (perAdult, perNight…) shows
+                // Per Person selected — same pricing — and keeps
+                // its stored basis unless the user taps a segment
+                // (SegmentedFilter ignores taps on the selected one).
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _fieldLabel('Rate basis'),
+                      SegmentedFilter(
+                        options: const [
+                          SegmentedOption('Per Room'),
+                          SegmentedOption('Per Person'),
+                        ],
+                        selectedIndex: perRoom ? 0 : 1,
+                        onChanged: (i) => setDlg(() => draft =
+                            draft.copyWith(
+                              basis: i == 0
+                                  ? RateBasis.perRoom
+                                  : RateBasis.perPerson,
+                            )),
+                      ),
+                      _helperText(
+                        'Per Room prices by rooms; Per Person by '
+                        'travellers.',
+                      ),
+                    ],
+                  ),
+                ),
+                if (perRoom) roomsField() else paxField(),
+              ]),
+              _dlgNumField(
+                fieldKey: 'hotel-$k-rate',
+                epoch: pickEpoch,
+                label: 'Rate (SAR)',
+                initialValue: draft.rateSar,
+                invalid: dlgInvalid,
+                setDlg: setDlg,
+                onChanged: (v) => draft = draft.copyWith(rateSar: v),
+                helper: 'SAR per night.',
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    nameCtrl.dispose();
+  }
+
   Widget _visaBlock() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _blockTitle('Visa lines'),
         _blockNote(
-          'One line per group: Adult, Child, or Infant. Pick the visa '
-          'type from the masters — the rate fills in.',
+          'One line per group: Adult, Child, or Infant. Tap a line to '
+          'edit it — type the visa type and matching masters appear.',
         ),
         _mastersNote(),
         if (_visas.isEmpty)
-          _emptyBlock(
-            'No visa lines yet — add the first below.',
+          _emptyState(
             icon: Icons.badge_outlined,
+            line: 'No visa lines yet',
+            sub: 'Add a line for each traveller group below.',
           ),
-        for (var i = 0; i < _visas.length; i++) _visaRow(_visas[i], i),
+        for (var i = 0; i < _visas.length; i++) _visaSummaryRow(_visas[i], i),
         Wrap(
           spacing: 8,
           children: [
             for (final cat in ['Adult', 'Child', 'Infant'])
               OutlinedButton(
-                onPressed: () => setState(() {
-                  _visas.add(VisaLine(category: cat));
-                  _visaKeys.add(_nextLineKey++);
-                }),
+                onPressed: () => _editVisaLine(null, category: cat),
                 child: Text('Add $cat line'),
               ),
           ],
@@ -2796,625 +2872,1276 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     );
   }
 
-  Widget _visaRow(VisaLine v, int i) {
-    final k = _visaKeys[i];
-    final lineKey = 'visa-$k';
+  Widget _visaSummaryRow(VisaLine v, int i) {
     final total = visaLineTotalSar(v);
-    final priced = visaLineIsPriced(v);
-    final started = v.visaType.trim().isNotEmpty || v.pax > 0 || v.rateSar > 0;
-    final collapsed = _collapsedLines.contains(lineKey);
-    final digest = total > 0
-        ? 'SAR ${_grouped(v.rateSar)} × ${v.pax} ${_plural(v.pax, 'traveller', 'travellers')}'
-        : '';
-    return Card(
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 8),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        side: BorderSide(color: cc.line),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _lineHeader(
-              title:
-                  '${i + 1}. ${v.visaType.trim().isEmpty ? 'New ${v.category} visa line' : '${v.visaType.trim()} — ${v.category}'}',
-              totalText: 'SAR ${_grouped(total)}',
-              priced: priced,
-              started: started,
-              collapsed: collapsed,
-              onToggle: () => _toggleLineCollapsed(lineKey),
-              onDelete: () => _deleteLineWithUndo(
-                lines: _visas,
-                keys: _visaKeys,
-                index: i,
-                keyPrefix: 'visa-${_visaKeys[i]}-',
-                label: 'Visa line',
-              ),
-            ),
-            AnimatedSize(
-              duration: AppMotion.uiBase,
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.topCenter,
-              child: collapsed
-                  ? const SizedBox.shrink()
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _miniHeader('Visa'),
-                        _masterPicker(
-                          label: 'Visa type — pick from masters',
-                          kind: MasterKind.visa,
-                          onPick: (m) => setState(() {
-                            _invalidNumFields.remove('visa-$k-rate');
-                            _visas[i] = _visas[i].copyWith(
-                              visaType: m.name,
-                              duration: m.duration,
-                              rateSar: _masterRate(m),
-                            );
-                          }),
-                        ),
-                        _fieldRow([
-                          _keyedTextField(
-                            fieldKey: 'visa-$k-type',
-                            label: 'Visa type (manual)',
-                            initialValue: v.visaType,
-                            onChanged: (val) => setState(
-                              () => _visas[i] =
-                                  _visas[i].copyWith(visaType: val),
-                            ),
-                            helper:
-                                "Only if it isn't in masters — a pick fills this in.",
-                          ),
-                          _keyedTextField(
-                            fieldKey: 'visa-$k-duration',
-                            label: 'Duration',
-                            initialValue: v.duration,
-                            onChanged: (val) => setState(
-                              () => _visas[i] =
-                                  _visas[i].copyWith(duration: val),
-                            ),
-                            helper:
-                                'e.g. 90 days — shown on the quotation.',
-                          ),
-                        ]),
-                        _miniHeader('Price'),
-                        _fieldRow([
-                          _keyedIntField(
-                            fieldKey: 'visa-$k-pax',
-                            label: 'Travellers',
-                            initialValue: v.pax,
-                            onChanged: (val) => setState(
-                              () => _visas[i] = _visas[i].copyWith(pax: val),
-                            ),
-                            helper: 'People on this visa line.',
-                          ),
-                          _keyedNumField(
-                            fieldKey: 'visa-$k-rate',
-                            label: 'Rate (SAR)',
-                            initialValue: v.rateSar,
-                            onChanged: (val) => setState(
-                              () =>
-                                  _visas[i] = _visas[i].copyWith(rateSar: val),
-                            ),
-                            helper: 'SAR per traveller.',
-                          ),
-                        ]),
-                        _lineTotalStrip(
-                          amountText: 'SAR ${_grouped(total)}',
-                          digest: digest,
-                        ),
-                      ],
-                    ),
-            ),
-          ],
-        ),
+    final digest = [
+      if (v.duration.isNotEmpty) v.duration,
+      '${v.pax} ${_plural(v.pax, 'traveller', 'travellers')}',
+    ].join(' · ');
+    return _lineSummaryRow(
+      icon: Icons.badge_outlined,
+      title:
+          '${i + 1}. ${v.visaType.trim().isEmpty ? 'New ${v.category} visa line' : '${v.visaType.trim()} — ${v.category}'}',
+      digest: digest,
+      totalText: 'SAR ${_grouped(total)}',
+      priced: visaLineIsPriced(v),
+      started: v.visaType.trim().isNotEmpty || v.rateSar > 0,
+      onTap: () => _editVisaLine(i),
+      onDelete: () => _deleteLineWithUndo(
+        lines: _visas,
+        keys: _visaKeys,
+        index: i,
+        keyPrefix: 'visa-${_visaKeys[i]}-',
+        label: 'Visa line',
       ),
     );
   }
+
+  Future<void> _editVisaLine(int? index, {String category = 'Adult'}) async {
+    final isNew = index == null;
+    final idx = index ?? -1;
+    final k = isNew ? _nextLineKey++ : _visaKeys[idx];
+    var draft = isNew ? VisaLine(category: category) : _visas[idx];
+    final nameCtrl = TextEditingController(text: draft.visaType);
+    final dlgInvalid = <String>{};
+    var showOptions = false;
+    String? pickedName;
+    var pickEpoch = 0;
+
+    void applyPick(MasterRow m, void Function(VoidCallback) setDlg) {
+      setDlg(() {
+        draft = draft.copyWith(
+          visaType: m.name,
+          duration: m.duration,
+          rateSar: _masterRate(m),
+        );
+        pickEpoch++;
+        nameCtrl.text = m.name;
+        nameCtrl.selection =
+            TextSelection.collapsed(offset: nameCtrl.text.length);
+        pickedName = m.name;
+        showOptions = false;
+        dlgInvalid.remove('visa-$k-rate');
+      });
+    }
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dlgCtx) => StatefulBuilder(
+        builder: (dlgCtx, setDlg) {
+          final total = visaLineTotalSar(draft);
+          final digest = total > 0
+              ? 'SAR ${_grouped(draft.rateSar)} × ${draft.pax} '
+                  '${_plural(draft.pax, 'traveller', 'travellers')}'
+              : '';
+          return _lineDialogShell(
+            dlgCtx: dlgCtx,
+            title: isNew
+                ? 'Add ${draft.category} visa line'
+                : 'Edit ${draft.category} visa line',
+            icon: Icons.badge_outlined,
+            totalText: 'SAR ${_grouped(total)}',
+            digest: digest,
+            canSave: dlgInvalid.isEmpty,
+            onCancel: () => Navigator.of(dlgCtx).pop(),
+            onSave: () {
+              setState(() {
+                if (isNew) {
+                  _visas.add(draft);
+                  _visaKeys.add(k);
+                } else {
+                  _visas[idx] = draft;
+                }
+              });
+              Navigator.of(dlgCtx).pop();
+            },
+            fields: [
+              _masterTypeAhead(
+                label: 'Visa type',
+                kind: MasterKind.visa,
+                controller: nameCtrl,
+                showOptions: showOptions,
+                picked: pickedName != null,
+                autofocus: isNew,
+                onTextChanged: (v) => setDlg(() {
+                  draft = draft.copyWith(visaType: v);
+                  showOptions = v.trim().isNotEmpty;
+                  if (pickedName != null && v != pickedName) {
+                    pickedName = null;
+                  }
+                }),
+                onPick: (m) => applyPick(m, setDlg),
+                onBrowse: () async {
+                  final m = await _browseMasters(MasterKind.visa);
+                  if (m != null) applyPick(m, setDlg);
+                },
+              ),
+              _keyedTextField(
+                fieldKey: 'visa-$k-duration',
+                epoch: pickEpoch,
+                label: 'Duration',
+                initialValue: draft.duration,
+                onChanged: (v) =>
+                    setDlg(() => draft = draft.copyWith(duration: v)),
+                helper: 'e.g. 90 days — shown on the quotation.',
+              ),
+              _miniHeader('Price'),
+              _fieldRow([
+                _dlgIntField(
+                  fieldKey: 'visa-$k-pax',
+                  label: 'Travellers',
+                  initialValue: draft.pax,
+                  invalid: dlgInvalid,
+                  setDlg: setDlg,
+                  onChanged: (v) => draft = draft.copyWith(pax: v),
+                  helper: 'People on this visa line.',
+                ),
+                _dlgNumField(
+                  fieldKey: 'visa-$k-rate',
+                  epoch: pickEpoch,
+                  label: 'Rate (SAR)',
+                  initialValue: draft.rateSar,
+                  invalid: dlgInvalid,
+                  setDlg: setDlg,
+                  onChanged: (v) => draft = draft.copyWith(rateSar: v),
+                  helper: 'SAR per traveller.',
+                ),
+              ]),
+            ],
+          );
+        },
+      ),
+    );
+    nameCtrl.dispose();
+  }
+
   Widget _transportBlock() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _blockTitle('Transport & Ziyarat lines'),
         _blockNote(
-          'Pick a service from the masters — the rate fills in. '
-          'Change any field after picking.',
+          'Tap a line to edit it. Type the service name — matching '
+          'masters appear; no match, the typed name is used.',
         ),
         _mastersNote(),
         if (_transport.isEmpty)
-          _emptyBlock(
-            'No transport lines yet — add the first below.',
+          _emptyState(
             icon: Icons.directions_bus_outlined,
+            line: 'No transport lines yet',
+            sub: 'Add the first transfer or ziyarat.',
+            actionLabel: 'Add transport line',
+            onAction: () => _editTransportLine(null),
           ),
         for (var i = 0; i < _transport.length; i++)
-          _transportRow(_transport[i], i),
-        _addLineButton('Add transport / ziyarat line', () {
-          setState(() {
-            _transport.add(const TransportLine());
-            _transportKeys.add(_nextLineKey++);
-          });
-        }),
+          _transportSummaryRow(_transport[i], i),
+        if (_transport.isNotEmpty)
+          _addLineButton(
+              'Add transport line', () => _editTransportLine(null)),
       ],
     );
   }
 
-  Widget _transportRow(TransportLine t, int i) {
-    final k = _transportKeys[i];
-    final lineKey = 'trn-$k';
+  Widget _transportSummaryRow(TransportLine t, int i) {
     final total = lineTotal(t);
-    final priced = transportLineIsPriced(t);
-    final started =
-        t.service.trim().isNotEmpty || t.route.trim().isNotEmpty || t.rate > 0;
-    final collapsed = _collapsedLines.contains(lineKey);
-    final moreOpen = _expandedLines.contains(lineKey);
-    final digest = total > 0 ? '${t.currency} ${_grouped(t.rate)} × ${t.qty}' : '';
-    final moreDigest = [
+    final digest = [
       if (t.route.isNotEmpty) t.route,
       if (t.vehicle.isNotEmpty) t.vehicle,
-      t.basis.label,
-      if (t.category.isNotEmpty) t.category,
+      if (t.date != null) _fmtDate(t.date),
     ].join(' · ');
-    return Card(
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 8),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        side: BorderSide(color: cc.line),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _lineHeader(
-              title:
-                  '${i + 1}. ${t.service.trim().isEmpty ? 'New transport line' : t.service.trim()}',
-              totalText: '${t.currency} ${_grouped(total)}',
-              priced: priced,
-              started: started,
-              collapsed: collapsed,
-              onToggle: () => _toggleLineCollapsed(lineKey),
-              onDelete: () => _deleteLineWithUndo(
-                lines: _transport,
-                keys: _transportKeys,
-                index: i,
-                keyPrefix: 'trn-${_transportKeys[i]}-',
-                label: 'Transport line',
-              ),
-            ),
-            AnimatedSize(
-              duration: AppMotion.uiBase,
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.topCenter,
-              child: collapsed
-                  ? const SizedBox.shrink()
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _miniHeader('Service'),
-                        _masterPicker(
-                          label: 'Service — pick from masters',
-                          kind: MasterKind.transport,
-                          onPick: (m) => setState(() {
-                            _invalidNumFields.remove('trn-$k-rate');
-                            _transport[i] = _transport[i].copyWith(
-                              service: m.name,
-                              route: m.route,
-                              vehicle: m.vehicle,
-                              rate: _masterRate(m),
-                              currency: m.currency,
-                            );
-                          }),
-                        ),
-                        _keyedTextField(
-                          fieldKey: 'trn-$k-service',
-                          label: 'Service name (manual)',
-                          initialValue: t.service,
-                          onChanged: (v) => setState(
-                            () => _transport[i] =
-                                _transport[i].copyWith(service: v),
-                          ),
-                          helper:
-                              "Only if it isn't in masters — a pick fills this in.",
-                        ),
-                        _dateButton(
-                          label: 'Travel date',
-                          value: t.date,
-                          onPick: (d) => setState(
-                            () => _transport[i] =
-                                _transport[i].copyWith(date: d),
-                          ),
-                          helper: 'Date of this transport or ziyarat.',
-                        ),
-                        _moreToggle(
-                          expanded: moreOpen,
-                          digest: moreDigest,
-                          onToggle: () => _toggleLineExpanded(lineKey),
-                        ),
-                        AnimatedSize(
-                          duration: AppMotion.uiBase,
-                          curve: Curves.easeOutCubic,
-                          alignment: Alignment.topCenter,
-                          child: moreOpen
-                              ? Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
-                                  children: [
-                                    _fieldRow([
-                                      _keyedTextField(
-                                        fieldKey: 'trn-$k-route',
-                                        label: 'Route',
-                                        initialValue: t.route,
-                                        onChanged: (v) => setState(
-                                          () => _transport[i] =
-                                              _transport[i].copyWith(route: v),
-                                        ),
-                                        helper: 'e.g. Makkah › Madinah.',
-                                      ),
-                                      _keyedTextField(
-                                        fieldKey: 'trn-$k-vehicle',
-                                        label: 'Vehicle',
-                                        initialValue: t.vehicle,
-                                        onChanged: (v) => setState(
-                                          () => _transport[i] =
-                                              _transport[i]
-                                                  .copyWith(vehicle: v),
-                                        ),
-                                        helper: 'e.g. GMC, Coaster.',
-                                      ),
-                                    ]),
-                                    _fieldRow([
-                                      _dropdownField<RateBasis>(
-                                        label: 'Rate basis',
-                                        value: t.basis,
-                                        items: RateBasis.values,
-                                        display: (b) => b.label,
-                                        onChanged: (b) {
-                                          if (b != null) {
-                                            setState(
-                                              () => _transport[i] =
-                                                  _transport[i]
-                                                      .copyWith(basis: b),
-                                            );
-                                          }
-                                        },
-                                        helper:
-                                            'How the rate is counted — e.g. per vehicle.',
-                                      ),
-                                      _keyedTextField(
-                                        fieldKey: 'trn-$k-category',
-                                        label: 'Category',
-                                        initialValue: t.category,
-                                        onChanged: (v) => setState(
-                                          () => _transport[i] = _transport[i]
-                                              .copyWith(category: v),
-                                        ),
-                                        helper:
-                                            'Internal grouping — not shown to the customer.',
-                                      ),
-                                    ]),
-                                  ],
-                                )
-                              : const SizedBox.shrink(),
-                        ),
-                        _miniHeader('Price'),
-                        _fieldRow([
-                          _keyedIntField(
-                            fieldKey: 'trn-$k-qty',
-                            label: 'Quantity',
-                            initialValue: t.qty,
-                            onChanged: (v) => setState(
-                              () => _transport[i] =
-                                  _transport[i].copyWith(qty: v),
-                            ),
-                            helper:
-                                'Vehicles or trips, as set in Rate basis.',
-                          ),
-                          _keyedNumField(
-                            fieldKey: 'trn-$k-rate',
-                            label: 'Rate',
-                            initialValue: t.rate,
-                            onChanged: (v) => setState(
-                              () => _transport[i] =
-                                  _transport[i].copyWith(rate: v),
-                            ),
-                            helper:
-                                'Per vehicle / trip, as set in Rate basis.',
-                          ),
-                        ]),
-                        _dropdownField<String>(
-                          label: 'Currency',
-                          value: t.currency,
-                          items: const ['SAR', 'PKR'],
-                          display: (c) => c,
-                          onChanged: (c) {
-                            if (c != null) {
-                              setState(
-                                () => _transport[i] =
-                                    _transport[i].copyWith(currency: c),
-                              );
-                            }
-                          },
-                          helper:
-                              "SAR or PKR — PKR converts at this quotation's ROE.",
-                        ),
-                        _lineTotalStrip(
-                          amountText: '${t.currency} ${_grouped(total)}',
-                          digest: digest,
-                        ),
-                      ],
-                    ),
-            ),
-          ],
-        ),
+    return _lineSummaryRow(
+      icon: Icons.directions_bus_outlined,
+      title:
+          '${i + 1}. ${t.service.trim().isEmpty ? 'New transport line' : t.service.trim()}',
+      digest: digest,
+      totalText: '${t.currency} ${_grouped(total)}',
+      priced: transportLineIsPriced(t),
+      started:
+          t.service.trim().isNotEmpty || t.route.trim().isNotEmpty || t.rate > 0,
+      onTap: () => _editTransportLine(i),
+      onDelete: () => _deleteLineWithUndo(
+        lines: _transport,
+        keys: _transportKeys,
+        index: i,
+        keyPrefix: 'trn-${_transportKeys[i]}-',
+        label: 'Transport line',
       ),
     );
   }
+
+  Future<void> _editTransportLine(int? index) async {
+    final isNew = index == null;
+    final idx = index ?? -1;
+    final k = isNew ? _nextLineKey++ : _transportKeys[idx];
+    var draft = isNew ? const TransportLine() : _transport[idx];
+    final nameCtrl = TextEditingController(text: draft.service);
+    final dlgInvalid = <String>{};
+    var moreOpen = false;
+    var showOptions = false;
+    String? pickedName;
+    var pickEpoch = 0;
+
+    void applyPick(MasterRow m, void Function(VoidCallback) setDlg) {
+      setDlg(() {
+        draft = draft.copyWith(
+          service: m.name,
+          route: m.route,
+          vehicle: m.vehicle,
+          rate: _masterRate(m),
+          currency: m.currency,
+        );
+        pickEpoch++;
+        nameCtrl.text = m.name;
+        nameCtrl.selection =
+            TextSelection.collapsed(offset: nameCtrl.text.length);
+        pickedName = m.name;
+        showOptions = false;
+        dlgInvalid.remove('trn-$k-rate');
+      });
+    }
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dlgCtx) => StatefulBuilder(
+        builder: (dlgCtx, setDlg) {
+          final total = lineTotal(draft);
+          final digest = total > 0
+              ? '${draft.currency} ${_grouped(draft.rate)} × ${draft.qty}'
+              : '';
+          final moreDigest = [
+            if (draft.route.isNotEmpty) draft.route,
+            if (draft.vehicle.isNotEmpty) draft.vehicle,
+            draft.basis.label,
+            if (draft.category.isNotEmpty) draft.category,
+          ].join(' · ');
+          return _lineDialogShell(
+            dlgCtx: dlgCtx,
+            title: isNew ? 'Add transport line' : 'Edit transport line',
+            icon: Icons.directions_bus_outlined,
+            totalText: '${draft.currency} ${_grouped(total)}',
+            digest: digest,
+            canSave: dlgInvalid.isEmpty,
+            onCancel: () => Navigator.of(dlgCtx).pop(),
+            onSave: () {
+              setState(() {
+                if (isNew) {
+                  _transport.add(draft);
+                  _transportKeys.add(k);
+                } else {
+                  _transport[idx] = draft;
+                }
+              });
+              Navigator.of(dlgCtx).pop();
+            },
+            fields: [
+              _masterTypeAhead(
+                label: 'Service',
+                kind: MasterKind.transport,
+                controller: nameCtrl,
+                showOptions: showOptions,
+                picked: pickedName != null,
+                autofocus: isNew,
+                onTextChanged: (v) => setDlg(() {
+                  draft = draft.copyWith(service: v);
+                  showOptions = v.trim().isNotEmpty;
+                  if (pickedName != null && v != pickedName) {
+                    pickedName = null;
+                  }
+                }),
+                onPick: (m) => applyPick(m, setDlg),
+                onBrowse: () async {
+                  final m = await _browseMasters(MasterKind.transport);
+                  if (m != null) applyPick(m, setDlg);
+                },
+              ),
+              _dateButton(
+                label: 'Travel date',
+                value: draft.date,
+                onPick: (d) =>
+                    setDlg(() => draft = draft.copyWith(date: d)),
+              ),
+              _moreToggle(
+                expanded: moreOpen,
+                digest: moreDigest,
+                onToggle: () => setDlg(() => moreOpen = !moreOpen),
+              ),
+              if (moreOpen) ...[
+                _fieldRow([
+                  _keyedTextField(
+                    fieldKey: 'trn-$k-route',
+                    epoch: pickEpoch,
+                    label: 'Route',
+                    initialValue: draft.route,
+                    onChanged: (v) =>
+                        setDlg(() => draft = draft.copyWith(route: v)),
+                    helper: 'e.g. Makkah › Madinah.',
+                  ),
+                  _keyedTextField(
+                    fieldKey: 'trn-$k-vehicle',
+                    epoch: pickEpoch,
+                    label: 'Vehicle',
+                    initialValue: draft.vehicle,
+                    onChanged: (v) =>
+                        setDlg(() => draft = draft.copyWith(vehicle: v)),
+                    helper: 'e.g. GMC, Coaster.',
+                  ),
+                ]),
+                _fieldRow([
+                  _dropdownField<RateBasis>(
+                    label: 'Rate basis',
+                    value: draft.basis,
+                    items: RateBasis.values,
+                    display: (b) => b.label,
+                    onChanged: (b) {
+                      if (b != null) {
+                        setDlg(() => draft = draft.copyWith(basis: b));
+                      }
+                    },
+                    helper: 'How the rate is counted.',
+                  ),
+                  _keyedTextField(
+                    fieldKey: 'trn-$k-category',
+                    label: 'Category',
+                    initialValue: draft.category,
+                    onChanged: (v) =>
+                        setDlg(() => draft = draft.copyWith(category: v)),
+                    helper: 'e.g. Private, Shared.',
+                  ),
+                ]),
+              ],
+              _miniHeader('Price'),
+              _fieldRow([
+                _dlgIntField(
+                  fieldKey: 'trn-$k-qty',
+                  label: 'Quantity',
+                  initialValue: draft.qty,
+                  invalid: dlgInvalid,
+                  setDlg: setDlg,
+                  onChanged: (v) => draft = draft.copyWith(qty: v),
+                  helper: 'How many.',
+                ),
+                _dlgNumField(
+                  fieldKey: 'trn-$k-rate',
+                  epoch: pickEpoch,
+                  label: 'Rate',
+                  initialValue: draft.rate,
+                  invalid: dlgInvalid,
+                  setDlg: setDlg,
+                  onChanged: (v) => draft = draft.copyWith(rate: v),
+                  helper: 'Per unit, in the currency below.',
+                ),
+              ]),
+              _dropdownField<String>(
+                label: 'Currency',
+                value: draft.currency,
+                items: const ['SAR', 'PKR'],
+                display: (c) => c,
+                onChanged: (c) {
+                  if (c != null) {
+                    setDlg(() => draft = draft.copyWith(currency: c));
+                  }
+                },
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    nameCtrl.dispose();
+  }
+
   Widget _serviceBlock() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _blockTitle('Flights / Tours / Other services'),
+        _blockTitle('Flights, tours & other services'),
         _blockNote(
-          'Pick a service from the catalog — the rate fills in. '
-          'Change any field after picking.',
+          'Tap a line to edit it. Type the service name — matching '
+          'catalog entries appear; no match, the typed name is used.',
         ),
         _mastersNote(),
         if (_services.isEmpty)
-          _emptyBlock(
-            'No service lines yet — add the first below.',
+          _emptyState(
             icon: Icons.flight_outlined,
+            line: 'No service lines yet',
+            sub: 'Add the first flight, tour, or other service.',
+            actionLabel: 'Add service line',
+            onAction: () => _editServiceLine(null),
           ),
-        for (var i = 0; i < _services.length; i++) _serviceRow(_services[i], i),
-        _addLineButton('Add service from catalog', () {
-          setState(() {
-            _services.add(const ServiceLine());
-            _serviceKeys.add(_nextLineKey++);
-          });
-        }),
+        for (var i = 0; i < _services.length; i++)
+          _serviceSummaryRow(_services[i], i),
+        if (_services.isNotEmpty)
+          _addLineButton('Add service line', () => _editServiceLine(null)),
       ],
     );
   }
 
-  Widget _serviceRow(ServiceLine s, int i) {
-    final k = _serviceKeys[i];
-    final lineKey = 'svc-$k';
+  Widget _serviceSummaryRow(ServiceLine s, int i) {
     final total = serviceLineTotal(s);
-    final priced = serviceLineIsPriced(s);
-    final started =
-        s.service.trim().isNotEmpty || s.route.trim().isNotEmpty || s.rate > 0;
-    final collapsed = _collapsedLines.contains(lineKey);
-    final moreOpen = _expandedLines.contains(lineKey);
-    final digest = total > 0 ? '${s.currency} ${_grouped(s.rate)} × ${s.qty}' : '';
-    final moreDigest = [
+    final digest = [
       if (s.route.isNotEmpty) s.route,
-      if (s.travelClass.isNotEmpty) s.travelClass,
       if (s.type.isNotEmpty) s.type,
       if (s.date != null) _fmtDate(s.date),
-      s.basis.label,
-      if (s.category.isNotEmpty) s.category,
     ].join(' · ');
-    return Card(
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 8),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        side: BorderSide(color: cc.line),
+    return _lineSummaryRow(
+      icon: Icons.flight_outlined,
+      title:
+          '${i + 1}. ${s.service.trim().isEmpty ? 'New service line' : s.service.trim()}',
+      digest: digest,
+      totalText: '${s.currency} ${_grouped(total)}',
+      priced: serviceLineIsPriced(s),
+      started:
+          s.service.trim().isNotEmpty || s.route.trim().isNotEmpty || s.rate > 0,
+      onTap: () => _editServiceLine(i),
+      onDelete: () => _deleteLineWithUndo(
+        lines: _services,
+        keys: _serviceKeys,
+        index: i,
+        keyPrefix: 'svc-${_serviceKeys[i]}-',
+        label: 'Service line',
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _lineHeader(
-              title:
-                  '${i + 1}. ${s.service.trim().isEmpty ? 'New service line' : s.service.trim()}',
-              totalText: '${s.currency} ${_grouped(total)}',
-              priced: priced,
-              started: started,
-              collapsed: collapsed,
-              onToggle: () => _toggleLineCollapsed(lineKey),
-              onDelete: () => _deleteLineWithUndo(
-                lines: _services,
-                keys: _serviceKeys,
-                index: i,
-                keyPrefix: 'svc-${_serviceKeys[i]}-',
-                label: 'Service line',
+    );
+  }
+
+  Future<void> _editServiceLine(int? index) async {
+    final isNew = index == null;
+    final idx = index ?? -1;
+    final k = isNew ? _nextLineKey++ : _serviceKeys[idx];
+    var draft = isNew ? const ServiceLine() : _services[idx];
+    final nameCtrl = TextEditingController(text: draft.service);
+    final dlgInvalid = <String>{};
+    var moreOpen = false;
+    var showOptions = false;
+    String? pickedName;
+    var pickEpoch = 0;
+
+    void applyPick(MasterRow m, void Function(VoidCallback) setDlg) {
+      setDlg(() {
+        draft = draft.copyWith(
+          service: m.name,
+          route: m.route,
+          rate: _masterRate(m),
+          currency: m.currency,
+        );
+        pickEpoch++;
+        nameCtrl.text = m.name;
+        nameCtrl.selection =
+            TextSelection.collapsed(offset: nameCtrl.text.length);
+        pickedName = m.name;
+        showOptions = false;
+        dlgInvalid.remove('svc-$k-rate');
+      });
+    }
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dlgCtx) => StatefulBuilder(
+        builder: (dlgCtx, setDlg) {
+          final total = serviceLineTotal(draft);
+          final digest = total > 0
+              ? '${draft.currency} ${_grouped(draft.rate)} × ${draft.qty}'
+              : '';
+          final moreDigest = [
+            if (draft.route.isNotEmpty) draft.route,
+            if (draft.travelClass.isNotEmpty) draft.travelClass,
+            if (draft.type.isNotEmpty) draft.type,
+            if (draft.date != null) _fmtDate(draft.date),
+            draft.basis.label,
+            if (draft.category.isNotEmpty) draft.category,
+          ].join(' · ');
+          return _lineDialogShell(
+            dlgCtx: dlgCtx,
+            title: isNew ? 'Add service line' : 'Edit service line',
+            icon: Icons.flight_outlined,
+            totalText: '${draft.currency} ${_grouped(total)}',
+            digest: digest,
+            canSave: dlgInvalid.isEmpty,
+            onCancel: () => Navigator.of(dlgCtx).pop(),
+            onSave: () {
+              setState(() {
+                if (isNew) {
+                  _services.add(draft);
+                  _serviceKeys.add(k);
+                } else {
+                  _services[idx] = draft;
+                }
+              });
+              Navigator.of(dlgCtx).pop();
+            },
+            fields: [
+              _masterTypeAhead(
+                label: 'Service',
+                kind: MasterKind.service,
+                controller: nameCtrl,
+                showOptions: showOptions,
+                picked: pickedName != null,
+                autofocus: isNew,
+                onTextChanged: (v) => setDlg(() {
+                  draft = draft.copyWith(service: v);
+                  showOptions = v.trim().isNotEmpty;
+                  if (pickedName != null && v != pickedName) {
+                    pickedName = null;
+                  }
+                }),
+                onPick: (m) => applyPick(m, setDlg),
+                onBrowse: () async {
+                  final m = await _browseMasters(MasterKind.service);
+                  if (m != null) applyPick(m, setDlg);
+                },
+              ),
+              _moreToggle(
+                expanded: moreOpen,
+                digest: moreDigest,
+                onToggle: () => setDlg(() => moreOpen = !moreOpen),
+              ),
+              if (moreOpen) ...[
+                _fieldRow([
+                  _keyedTextField(
+                    fieldKey: 'svc-$k-route',
+                    epoch: pickEpoch,
+                    label: 'Route',
+                    initialValue: draft.route,
+                    onChanged: (v) =>
+                        setDlg(() => draft = draft.copyWith(route: v)),
+                    helper: 'e.g. LHE › JED.',
+                  ),
+                  _keyedTextField(
+                    fieldKey: 'svc-$k-details',
+                    label: 'Details',
+                    initialValue: draft.details,
+                    onChanged: (v) =>
+                        setDlg(() => draft = draft.copyWith(details: v)),
+                    helper: 'Anything the client should see.',
+                  ),
+                ]),
+                _fieldRow([
+                  _keyedTextField(
+                    fieldKey: 'svc-$k-class',
+                    label: 'Travel class',
+                    initialValue: draft.travelClass,
+                    onChanged: (v) => setDlg(
+                        () => draft = draft.copyWith(travelClass: v)),
+                    helper: 'e.g. Economy, Business.',
+                  ),
+                  _keyedTextField(
+                    fieldKey: 'svc-$k-type',
+                    label: 'Service type',
+                    initialValue: draft.type,
+                    onChanged: (v) =>
+                        setDlg(() => draft = draft.copyWith(type: v)),
+                    helper: 'e.g. Flight, Tour, Other.',
+                  ),
+                ]),
+                _fieldRow([
+                  _dateButton(
+                    label: 'Travel date',
+                    value: draft.date,
+                    onPick: (d) =>
+                        setDlg(() => draft = draft.copyWith(date: d)),
+                  ),
+                  _dropdownField<RateBasis>(
+                    label: 'Rate basis',
+                    value: draft.basis,
+                    items: RateBasis.values,
+                    display: (b) => b.label,
+                    onChanged: (b) {
+                      if (b != null) {
+                        setDlg(() => draft = draft.copyWith(basis: b));
+                      }
+                    },
+                    helper: 'How the rate is counted.',
+                  ),
+                ]),
+                _keyedTextField(
+                  fieldKey: 'svc-$k-category',
+                  label: 'Category',
+                  initialValue: draft.category,
+                  onChanged: (v) =>
+                      setDlg(() => draft = draft.copyWith(category: v)),
+                  helper: 'e.g. Adult, Child.',
+                ),
+              ],
+              _miniHeader('Price'),
+              _fieldRow([
+                _dlgIntField(
+                  fieldKey: 'svc-$k-qty',
+                  label: 'Quantity',
+                  initialValue: draft.qty,
+                  invalid: dlgInvalid,
+                  setDlg: setDlg,
+                  onChanged: (v) => draft = draft.copyWith(qty: v),
+                  helper: 'How many.',
+                ),
+                _dlgNumField(
+                  fieldKey: 'svc-$k-rate',
+                  epoch: pickEpoch,
+                  label: 'Rate',
+                  initialValue: draft.rate,
+                  invalid: dlgInvalid,
+                  setDlg: setDlg,
+                  onChanged: (v) => draft = draft.copyWith(rate: v),
+                  helper: 'Per unit, in the currency below.',
+                ),
+              ]),
+              _dropdownField<String>(
+                label: 'Currency',
+                value: draft.currency,
+                items: const ['SAR', 'PKR'],
+                display: (c) => c,
+                onChanged: (c) {
+                  if (c != null) {
+                    setDlg(() => draft = draft.copyWith(currency: c));
+                  }
+                },
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    nameCtrl.dispose();
+  }
+
+  // ── Shared line-editor pieces ────────────────────────────────────
+
+  /// One line at rest: name, digest, status, total — tap to edit,
+  /// trash to remove (with undo). The whole row is the tap target.
+  Widget _lineSummaryRow({
+    required IconData icon,
+    required String title,
+    required String digest,
+    required String totalText,
+    required bool priced,
+    required bool started,
+    required VoidCallback onTap,
+    required VoidCallback onDelete,
+  }) {
+    final markColor =
+        priced ? cc.success : (started ? cc.warning : cc.textTertiary);
+    final markLabel =
+        priced ? 'Priced' : (started ? 'Not priced yet' : 'Empty');
+    // Premium v2: the line reads as a rich card — tinted icon disc,
+    // status as a tinted pill (not a bare dot), the price set big,
+    // and a hover lift so the tap target answers the pointer.
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: _HoverLift(
+        builder: (hover) => Material(
+          color: cc.surface,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(
+                  color: hover ? cc.gold400 : cc.line,
+                  width: hover ? 1.5 : 1),
+              boxShadow: hover ? AppShadows.e1 : const <BoxShadow>[],
+            ),
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: cc.ink50,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: cc.line),
+                      ),
+                      child: Icon(icon, size: 20, color: cc.ink600),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.body(color: cc.textPrimary)
+                                .copyWith(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700),
+                          ),
+                          if (digest.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                digest,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style:
+                                    AppType.bodySmall(color: cc.textTertiary),
+                              ),
+                            ),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: markColor.withValues(alpha: .12),
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.pill),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: BoxDecoration(
+                                      color: markColor,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    markLabel,
+                                    style: AppType.bodySmall(color: markColor)
+                                        .copyWith(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Text(
+                      totalText,
+                      softWrap: false,
+                      style: AppType.price(color: cc.textPrimary)
+                          .copyWith(fontSize: 16.5),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      tooltip: 'Remove line',
+                      constraints:
+                          const BoxConstraints(minWidth: 44, minHeight: 44),
+                      onPressed: onDelete,
+                    ),
+                    Icon(Icons.chevron_right,
+                        size: 20, color: cc.textTertiary),
+                  ],
+                ),
               ),
             ),
-            AnimatedSize(
-              duration: AppMotion.uiBase,
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.topCenter,
-              child: collapsed
-                  ? const SizedBox.shrink()
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _miniHeader('Service'),
-                        _masterPicker(
-                          label: 'Service — pick from catalog',
-                          kind: MasterKind.service,
-                          onPick: (m) => setState(() {
-                            _invalidNumFields.remove('svc-$k-rate');
-                            _services[i] = _services[i].copyWith(
-                              service: m.name,
-                              route: m.route,
-                              rate: _masterRate(m),
-                              currency: m.currency,
-                            );
-                          }),
-                        ),
-                        _keyedTextField(
-                          fieldKey: 'svc-$k-service',
-                          label: 'Service name (manual)',
-                          initialValue: s.service,
-                          onChanged: (v) => setState(
-                            () => _services[i] =
-                                _services[i].copyWith(service: v),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Popup card shell for a line editor: title + close, scrollable
+  /// fields, pinned footer with the live line total and
+  /// Cancel / Save line. Same shape as the new-quotation dialog.
+  Widget _lineDialogShell({
+    required BuildContext dlgCtx,
+    required String title,
+    IconData? icon,
+    required List<Widget> fields,
+    required String totalText,
+    required String digest,
+    required bool canSave,
+    required VoidCallback onSave,
+    required VoidCallback onCancel,
+  }) {
+    return Dialog(
+      backgroundColor: cc.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 680,
+          maxHeight: MediaQuery.sizeOf(dlgCtx).height * .92,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 22, 12, 0),
+              child: Row(
+                children: [
+                  if (icon != null) ...[
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        gradient: AppColors.inkGradient,
+                        shape: BoxShape.circle,
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x2E102748),
+                            blurRadius: 10,
+                            offset: Offset(0, 4),
                           ),
-                          helper:
-                              "Only if it isn't in masters — a pick fills this in.",
-                        ),
-                        _moreToggle(
-                          expanded: moreOpen,
-                          digest: moreDigest,
-                          onToggle: () => _toggleLineExpanded(lineKey),
-                        ),
-                        AnimatedSize(
-                          duration: AppMotion.uiBase,
-                          curve: Curves.easeOutCubic,
-                          alignment: Alignment.topCenter,
-                          child: moreOpen
-                              ? Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
-                                  children: [
-                                    _fieldRow([
-                                      _keyedTextField(
-                                        fieldKey: 'svc-$k-route',
-                                        label: 'Route',
-                                        initialValue: s.route,
-                                        onChanged: (v) => setState(
-                                          () => _services[i] =
-                                              _services[i].copyWith(route: v),
-                                        ),
-                                        helper: 'e.g. Lahore › Jeddah.',
-                                      ),
-                                      _keyedTextField(
-                                        fieldKey: 'svc-$k-details',
-                                        label: 'Details',
-                                        initialValue: s.details,
-                                        onChanged: (v) => setState(
-                                          () => _services[i] = _services[i]
-                                              .copyWith(details: v),
-                                        ),
-                                        helper:
-                                            'Flight number, tour name, or notes.',
-                                      ),
-                                    ]),
-                                    _fieldRow([
-                                      _keyedTextField(
-                                        fieldKey: 'svc-$k-class',
-                                        label: 'Travel class',
-                                        initialValue: s.travelClass,
-                                        onChanged: (v) => setState(
-                                          () => _services[i] = _services[i]
-                                              .copyWith(travelClass: v),
-                                        ),
-                                        helper:
-                                            'For flights — e.g. Economy, Business.',
-                                      ),
-                                      _keyedTextField(
-                                        fieldKey: 'svc-$k-type',
-                                        label: 'Service type',
-                                        initialValue: s.type,
-                                        onChanged: (v) => setState(
-                                          () => _services[i] =
-                                              _services[i].copyWith(type: v),
-                                        ),
-                                        helper: 'e.g. Flight, Tour, Other.',
-                                      ),
-                                    ]),
-                                    _fieldRow([
-                                      _dateButton(
-                                        label: 'Travel date',
-                                        value: s.date,
-                                        onPick: (d) => setState(
-                                          () => _services[i] =
-                                              _services[i].copyWith(date: d),
-                                        ),
-                                        helper: 'Date of this service.',
-                                      ),
-                                      _dropdownField<RateBasis>(
-                                        label: 'Rate basis',
-                                        value: s.basis,
-                                        items: RateBasis.values,
-                                        display: (b) => b.label,
-                                        onChanged: (b) {
-                                          if (b != null) {
-                                            setState(
-                                              () => _services[i] =
-                                                  _services[i]
-                                                      .copyWith(basis: b),
-                                            );
-                                          }
-                                        },
-                                        helper:
-                                            'How the rate is counted — e.g. per person.',
-                                      ),
-                                    ]),
-                                    _keyedTextField(
-                                      fieldKey: 'svc-$k-category',
-                                      label: 'Category',
-                                      initialValue: s.category,
-                                      onChanged: (v) => setState(
-                                        () => _services[i] =
-                                            _services[i].copyWith(category: v),
-                                      ),
-                                      helper:
-                                          'Internal grouping — not shown to the customer.',
-                                    ),
-                                  ],
-                                )
-                              : const SizedBox.shrink(),
-                        ),
-                        _miniHeader('Price'),
-                        _fieldRow([
-                          _keyedIntField(
-                            fieldKey: 'svc-$k-qty',
-                            label: 'Quantity',
-                            initialValue: s.qty,
-                            onChanged: (v) => setState(
-                              () => _services[i] =
-                                  _services[i].copyWith(qty: v),
-                            ),
-                            helper:
-                                'People, tickets, or services, as set in Rate basis.',
-                          ),
-                          _keyedNumField(
-                            fieldKey: 'svc-$k-rate',
-                            label: 'Rate',
-                            initialValue: s.rate,
-                            onChanged: (v) => setState(
-                              () => _services[i] =
-                                  _services[i].copyWith(rate: v),
-                            ),
-                            helper:
-                                'Per person / ticket, as set in Rate basis.',
-                          ),
-                        ]),
-                        _dropdownField<String>(
-                          label: 'Currency',
-                          value: s.currency,
-                          items: const ['SAR', 'PKR'],
-                          display: (c) => c,
-                          onChanged: (c) {
-                            if (c != null) {
-                              setState(
-                                () => _services[i] =
-                                    _services[i].copyWith(currency: c),
-                              );
-                            }
-                          },
-                          helper:
-                              "SAR or PKR — PKR converts at this quotation's ROE.",
-                        ),
-                        _lineTotalStrip(
-                          amountText: '${s.currency} ${_grouped(total)}',
-                          digest: digest,
-                        ),
-                      ],
+                        ],
+                      ),
+                      child: Icon(icon, size: 21, color: AppColors.gold300),
                     ),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: AppType.h2(color: cc.textPrimary)
+                          .copyWith(fontSize: 20, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: cc.mist,
+                      shape: BoxShape.circle,
+                    ),
+                    child: IconButton(
+                      onPressed: onCancel,
+                      icon: const Icon(Icons.close),
+                      tooltip: 'Cancel',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: fields,
+                ),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: cc.line)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _lineTotalStrip(amountText: totalText, digest: digest),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 52,
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.sm),
+                              ),
+                            ),
+                            onPressed: onCancel,
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: GradientPrimaryButton(
+                          label: 'Save line',
+                          expand: true,
+                          onPressed: canSave ? onSave : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),
       ),
     );
   }
+
+  /// Decimal field inside a line-editor popup. Same contract as
+  /// [_keyedNumField] (comma-tolerant; unparseable or cleared text
+  /// flags the field) but the flag lives in the dialog's own set,
+  /// so the popup's Save — not the page's — is held off.
+  Widget _dlgNumField({
+    required String fieldKey,
+    required String label,
+    required double initialValue,
+    required ValueChanged<double> onChanged,
+    required Set<String> invalid,
+    required void Function(VoidCallback) setDlg,
+    String? helper,
+    int epoch = 0,
+  }) {
+    final bad = invalid.contains(fieldKey);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _fieldLabel(label),
+          SizedBox(
+            height: 52,
+            child: TextFormField(
+              style: AppType.body(color: cc.textPrimary),
+              // Epoch in the key: a master pick changes initialValue,
+              // and a TextFormField only reads initialValue on first
+              // build — bumping the epoch rebuilds the field so the
+              // picked rate actually shows (2026-12-06 fix).
+              key: ValueKey('$fieldKey@$epoch'),
+              initialValue: _fmtNum(initialValue),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: _inputDecoration(error: bad),
+              onChanged: (v) {
+                final r = _parseDecimalInput(v);
+                if (r.value != null) {
+                  setDlg(() {
+                    invalid.remove(fieldKey);
+                    onChanged(r.value!);
+                  });
+                } else {
+                  setDlg(() => invalid.add(fieldKey));
+                }
+              },
+            ),
+          ),
+          if (bad)
+            _errorText('Enter a number — commas are fine, e.g. 1,250.50.'),
+          if (helper != null) _helperText(helper),
+        ],
+      ),
+    );
+  }
+
+  /// Whole-number field inside a line-editor popup. Same contract
+  /// as [_keyedIntField]; see [_dlgNumField].
+  Widget _dlgIntField({
+    required String fieldKey,
+    required String label,
+    required int initialValue,
+    required ValueChanged<int> onChanged,
+    required Set<String> invalid,
+    required void Function(VoidCallback) setDlg,
+    String? helper,
+  }) {
+    final bad = invalid.contains(fieldKey);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _fieldLabel(label),
+          SizedBox(
+            height: 52,
+            child: TextFormField(
+              style: AppType.body(color: cc.textPrimary),
+              key: ValueKey(fieldKey),
+              initialValue: '$initialValue',
+              keyboardType: TextInputType.number,
+              decoration: _inputDecoration(error: bad),
+              onChanged: (v) {
+                final r = _parseIntInput(v);
+                if (r.value != null) {
+                  setDlg(() {
+                    invalid.remove(fieldKey);
+                    onChanged(r.value!);
+                  });
+                } else {
+                  setDlg(() => invalid.add(fieldKey));
+                }
+              },
+            ),
+          ),
+          if (bad)
+            _errorText('Enter a whole number — commas are fine, e.g. 1,000.'),
+          if (helper != null) _helperText(helper),
+        ],
+      ),
+    );
+  }
+
+  /// Type-to-search masters field (owner orders 2026-12-06
+  /// 00:40/00:41): staff type, matching masters appear as options
+  /// under the field; no match shows nothing and the typed text
+  /// stands as the name. "Browse all" is the quiet secondary path.
+  Widget _masterTypeAhead({
+    required String label,
+    required MasterKind kind,
+    required TextEditingController controller,
+    required bool showOptions,
+    required bool picked,
+    required bool autofocus,
+    required ValueChanged<String> onTextChanged,
+    required ValueChanged<MasterRow> onPick,
+    required VoidCallback onBrowse,
+  }) {
+    final query = controller.text.trim().toLowerCase();
+    final all = _masters[kind] ?? const <MasterRow>[];
+    final matches = query.isEmpty
+        ? const <MasterRow>[]
+        : all
+            .where((m) =>
+                m.name.toLowerCase().contains(query) ||
+                m.city.toLowerCase().contains(query))
+            .toList();
+    final shown = matches.take(6).toList();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(child: _fieldLabel(label)),
+              TextButton(
+                onPressed: onBrowse,
+                child: const Text('Browse all'),
+              ),
+            ],
+          ),
+          SizedBox(
+            height: 52,
+            child: TextFormField(
+              style: AppType.body(color: cc.textPrimary),
+              controller: controller,
+              autofocus: autofocus,
+              decoration: _inputDecoration(hint: 'Type to search…'),
+              onChanged: onTextChanged,
+            ),
+          ),
+          if (_mastersLoading)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  SizedBox(width: 8),
+                  Text('Loading masters…'),
+                ],
+              ),
+            )
+          else if (showOptions && shown.isNotEmpty)
+            Container(
+              margin: const EdgeInsets.only(top: 6),
+              decoration: BoxDecoration(
+                color: cc.surface,
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                border: Border.all(color: cc.line),
+                boxShadow: AppShadows.e1,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < shown.length; i++) ...[
+                    if (i > 0) Divider(height: 1, color: cc.line),
+                    _masterOptionRow(shown[i], onPick),
+                  ],
+                  if (matches.length > shown.length)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      child: Text(
+                        '+${matches.length - shown.length} more — keep typing',
+                        style: AppType.bodySmall(color: cc.textTertiary),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          if (picked)
+            _helperText('Filled from masters — edit any value below if needed.')
+          else
+            _helperText('Type to search masters, or just type the name.'),
+          if (widget.adapter.mastersIsMock)
+            _helperText(
+                'Sample masters shown until the live rate masters are connected.'),
+        ],
+      ),
+    );
+  }
+
+  /// One tappable master option (type-ahead + browse share it).
+  Widget _masterOptionRow(MasterRow m, ValueChanged<MasterRow> onPick) {
+    final rate = _masterRate(m);
+    final detail = _masterDetail(m);
+    return InkWell(
+      onTap: () => onPick(m),
+      hoverColor: cc.gold100.withValues(alpha: .5),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: cc.ink50,
+                shape: BoxShape.circle,
+                border: Border.all(color: cc.line),
+              ),
+              child: Icon(_kindIcon(m.kind), size: 16, color: cc.ink600),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    m.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.body(color: cc.textPrimary)
+                        .copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  if (detail.isNotEmpty)
+                    Text(
+                      detail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.bodySmall(color: cc.textTertiary),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              rate > 0 ? '${m.currency} ${_grouped(rate)}' : '—',
+              softWrap: false,
+              style: AppType.price(color: cc.textPrimary)
+                  .copyWith(fontSize: 15),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// "Browse all" secondary path: the full masters list for one
+  /// kind, searchable, tap to pick. Returns the picked row (or
+  /// null on cancel) — the editor applies it exactly like a
+  /// type-ahead pick.
+  Future<MasterRow?> _browseMasters(MasterKind kind) async {
+    final searchCtrl = TextEditingController();
+    var query = '';
+    final result = await showDialog<MasterRow>(
+      context: context,
+      builder: (dlgCtx) => StatefulBuilder(
+        builder: (dlgCtx, setDlg) {
+          final all = _masters[kind] ?? const <MasterRow>[];
+          final q = query.trim().toLowerCase();
+          final rows = q.isEmpty
+              ? all
+              : all
+                  .where((m) =>
+                      m.name.toLowerCase().contains(q) ||
+                      m.city.toLowerCase().contains(q))
+                  .toList();
+          return Dialog(
+            backgroundColor: cc.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 620,
+                maxHeight: MediaQuery.sizeOf(dlgCtx).height * .88,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 8, 0),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${_kindLabel(kind)} — all masters',
+                            style: AppType.h2(color: cc.textPrimary),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(dlgCtx).pop(),
+                          icon: const Icon(Icons.close),
+                          tooltip: 'Close',
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                    child: SizedBox(
+                      height: 52,
+                      child: TextFormField(
+                        style: AppType.body(color: cc.textPrimary),
+                        controller: searchCtrl,
+                        autofocus: true,
+                        decoration: _inputDecoration(hint: 'Search…'),
+                        onChanged: (v) => setDlg(() => query = v),
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    child: _mastersLoading
+                        ? const Padding(
+                            padding: EdgeInsets.all(24),
+                            child: CircularProgressIndicator(),
+                          )
+                        : rows.isEmpty
+                            ? Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Text(
+                                  all.isEmpty
+                                      ? 'No masters loaded for this kind yet.'
+                                      : 'No match — try another spelling.',
+                                  style: AppType.body(
+                                      color: cc.textSecondary),
+                                ),
+                              )
+                            : ListView.separated(
+                                shrinkWrap: true,
+                                padding:
+                                    const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                                itemCount: rows.length,
+                                separatorBuilder: (_, __) =>
+                                    Divider(height: 1, color: cc.line),
+                                itemBuilder: (_, i) => _masterOptionRow(
+                                  rows[i],
+                                  (m) => Navigator.of(dlgCtx).pop(m),
+                                ),
+                              ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    searchCtrl.dispose();
+    return result;
+  }
+
   // ── Price summary ────────────────────────────────────────────────────
 
   Widget _priceSummary() {
@@ -3432,12 +4159,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         Container(
           decoration: BoxDecoration(
             color: cc.surface,
-            borderRadius: BorderRadius.circular(AppRadius.md),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
             border: Border.all(color: cc.line),
             boxShadow: AppShadows.e2,
           ),
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(20),
             child: Column(
               children: [
                 _moneyRow('Subtotal — Hotels (SAR)', p.hotelSubtotalSar, 'SAR'),
@@ -3466,43 +4193,19 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     ),
                     const SizedBox(width: 12),
                     SizedBox(
-                      width: 96,
-                      height: 40,
+                      width: 110,
+                      height: 52,
                       child: TextFormField(
+                        style: AppType.body(color: cc.textPrimary),
                         initialValue: '$_roe',
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
-                        // 40px field with a visible focus ring (E3).
+                        // Filled field with a visible focus ring (E3).
                         // Red ring while the typed ROE does not
                         // parse (H-2) — the old rate stays in the
                         // model but Save/documents hold off.
-                        decoration: InputDecoration(
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.xs),
-                            borderSide: BorderSide(
-                              color: _roeInvalid ? cc.error : cc.line,
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.xs),
-                            borderSide: BorderSide(
-                              color: _roeInvalid ? cc.error : cc.line,
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.xs),
-                            borderSide: BorderSide(
-                              color: _roeInvalid ? cc.error : cc.ink500,
-                              width: 2,
-                            ),
-                          ),
-                        ),
+                        decoration: _inputDecoration(error: _roeInvalid),
                         onChanged: (v) {
                           final r = _parseDecimalInput(v);
                           setState(() {
@@ -3540,11 +4243,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   children: [
                     Expanded(
                       child: Container(
-                        height: 48,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        height: 52,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
                         decoration: BoxDecoration(
+                          color: cc.ink50,
                           border: Border.all(color: cc.line),
-                          borderRadius: BorderRadius.circular(AppRadius.xs),
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
                         ),
                         child: DropdownButton<DiscountType>(
                           value: _discountType,
@@ -3567,8 +4271,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     const SizedBox(width: 12),
                     SizedBox(
                       width: 140,
-                      height: 48,
+                      height: 52,
                       child: TextFormField(
+                        style: AppType.body(color: cc.textPrimary),
                         key: const ValueKey('discount-value'),
                         // Blank (null) shows an empty field — never a
                         // fake 0 (V-19 D1).
@@ -3626,12 +4331,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     vertical: AppSpace.lg,
                   ),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [cc.ink800, cc.ink500],
-                    ),
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    // AppColors, not cc: cc.ink800 inverts to
+                    // near-white in dark mode and swallowed the
+                    // white total. The receipt gradient stays
+                    // navy in both brightnesses.
+                    gradient: AppColors.inkGradient,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     boxShadow: AppShadows.e2,
                   ),
                   child: Column(
@@ -3640,8 +4345,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       Text(
                         'NET TOTAL (PKR)',
                         style: AppType.eyebrow(
-                          color: Colors.white.withValues(alpha: .72),
-                        ).copyWith(fontSize: 11, letterSpacing: 1.4),
+                          color: AppColors.gold300,
+                        ).copyWith(fontSize: 11, letterSpacing: 1.6),
                       ),
                       const SizedBox(height: 6),
                       FittedBox(
@@ -3652,7 +4357,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           softWrap: false,
                           style: AppType.price(
                             color: Colors.white,
-                          ).copyWith(fontSize: 34),
+                          ).copyWith(fontSize: 38),
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -4301,36 +5006,52 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   String _fmtDate(DateTime? d) =>
       d == null ? '—' : '${d.day} ${_monthsShort[d.month - 1]} ${d.year}';
 
+  /// Filled field treatment (premium v2, 2026-12-06): a soft ice
+  /// fill with a 12px radius reads as an app control, where the old
+  /// bare outline on white read as a raw web form. Focus is a 2px
+  /// ice ring (gold500 — 4.32:1 on the fill, non-text UI needs 3:1)
+  /// so the active field is unmistakable at a glance.
   InputDecoration _inputDecoration({String? hint, bool error = false}) =>
       InputDecoration(
         hintText: hint,
+        hintStyle: AppType.body(color: cc.textTertiary),
         isDense: true,
+        filled: true,
+        fillColor: cc.ink50,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xs),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
           borderSide: BorderSide(color: error ? cc.error : cc.line),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xs),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
           borderSide: BorderSide(color: error ? cc.error : cc.line),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xs),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
           borderSide: BorderSide(
-            color: error ? cc.error : cc.ink500,
+            color: error ? cc.error : cc.gold500,
             width: 2,
           ),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          borderSide: BorderSide(color: cc.error),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          borderSide: BorderSide(color: cc.error, width: 2),
         ),
       );
 
   Widget _fieldLabel(String label) => Padding(
-    padding: const EdgeInsets.only(bottom: 6),
+    padding: const EdgeInsets.only(bottom: 7),
     child: Text(
       label,
       style: AppType.bodySmall(
         color: cc.textPrimary,
-      ).copyWith(fontWeight: FontWeight.w600, fontSize: 13),
+      ).copyWith(fontWeight: FontWeight.w700, fontSize: 13.5),
     ),
   );
 
@@ -4353,90 +5074,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         padding: const EdgeInsets.only(top: 10, bottom: 6),
         child: Text(
           t.toUpperCase(),
-          style: AppType.eyebrow(color: cc.textTertiary)
+          style: AppType.eyebrow(color: cc.gold600)
               .copyWith(fontSize: 10.5, letterSpacing: 1.2),
         ),
       );
 
   String _plural(int n, String one, String many) => n == 1 ? one : many;
-
-  /// Line-card header: name + status on the left, line total
-  /// (tabular, never ellipsised) on the right, then open/close and
-  /// delete. The same header on every line kind, so a collapsed
-  /// card still says which line it is and what it costs.
-  Widget _lineHeader({
-    required String title,
-    required String totalText,
-    required bool priced,
-    required bool started,
-    required bool collapsed,
-    required VoidCallback onToggle,
-    required VoidCallback onDelete,
-  }) {
-    final markColor =
-        priced ? cc.success : (started ? cc.warning : cc.textTertiary);
-    final markLabel = priced
-        ? 'Priced'
-        : (started ? 'Not priced yet' : 'Empty');
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppType.body(color: cc.textPrimary)
-                    .copyWith(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 2),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: markColor,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    markLabel,
-                    style: AppType.bodySmall(color: markColor)
-                        .copyWith(fontSize: 11, fontWeight: FontWeight.w700),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: AppSpace.sm),
-        Text(
-          totalText,
-          softWrap: false,
-          style: AppType.price(color: cc.textPrimary).copyWith(fontSize: 15),
-        ),
-        IconButton(
-          icon: Icon(collapsed ? Icons.expand_more : Icons.expand_less,
-              size: 20),
-          tooltip: collapsed ? 'Open line' : 'Close line',
-          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-          onPressed: onToggle,
-        ),
-        IconButton(
-          icon: const Icon(Icons.delete_outline, size: 18),
-          tooltip: 'Remove line',
-          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-          onPressed: onDelete,
-        ),
-      ],
-    );
-  }
 
   /// "More details" disclosure row. Collapsed by default; the
   /// digest keeps hidden values visible in one short line, so
@@ -4450,36 +5093,43 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       button: true,
       expanded: expanded,
       label: 'More details',
-      child: InkWell(
-        onTap: onToggle,
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-        child: SizedBox(
-          height: 44,
-          child: Row(
-            children: [
-              Icon(
-                expanded ? Icons.expand_less : Icons.expand_more,
-                size: 18,
-                color: cc.gold600,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                'More details',
-                style: AppType.bodySmall(color: cc.gold600)
-                    .copyWith(fontWeight: FontWeight.w700),
-              ),
-              if (!expanded && digest.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    digest,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppType.bodySmall(color: cc.textTertiary),
+      child: Material(
+        color: cc.mist.withValues(alpha: .55),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: InkWell(
+          onTap: onToggle,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          child: SizedBox(
+            height: 44,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  Icon(
+                    expanded ? Icons.expand_less : Icons.expand_more,
+                    size: 18,
+                    color: cc.gold600,
                   ),
-                ),
-              ],
-            ],
+                  const SizedBox(width: 6),
+                  Text(
+                    'More details',
+                    style: AppType.bodySmall(color: cc.gold600)
+                        .copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  if (!expanded && digest.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        digest,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.bodySmall(color: cc.textTertiary),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -4493,15 +5143,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     required String amountText,
     required String digest,
   }) {
+    // Premium v2: the line's money rides a navy-gradient band (the
+    // receipt's smaller sibling) so the popup foot carries weight.
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.smd,
-        vertical: AppSpace.sm,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: cc.mist,
-        borderRadius: BorderRadius.circular(AppRadius.xs),
+        gradient: AppColors.inkGradient,
+        borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Row(
         children: [
@@ -4511,16 +5160,17 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Line total',
-                  style: AppType.bodySmall(color: cc.textPrimary)
-                      .copyWith(fontWeight: FontWeight.w700),
+                  'LINE TOTAL',
+                  style: AppType.eyebrow(color: AppColors.gold300)
+                      .copyWith(fontSize: 10.5, letterSpacing: 1.3),
                 ),
                 if (digest.isNotEmpty)
                   Text(
                     digest,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppType.bodySmall(color: cc.textTertiary)
+                    style: AppType.bodySmall(
+                            color: Colors.white.withValues(alpha: .78))
                         .copyWith(fontSize: 11.5),
                   ),
               ],
@@ -4530,20 +5180,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           Text(
             amountText,
             softWrap: false,
-            style: AppType.price(color: cc.textPrimary).copyWith(fontSize: 17),
+            style: AppType.price(color: Colors.white).copyWith(fontSize: 20),
           ),
         ],
       ),
     );
   }
-
-  void _toggleLineCollapsed(String key) => setState(() {
-        if (!_collapsedLines.remove(key)) _collapsedLines.add(key);
-      });
-
-  void _toggleLineExpanded(String key) => setState(() {
-        if (!_expandedLines.remove(key)) _expandedLines.add(key);
-      });
 
   /// Parses a decimal rate/count input, comma-tolerant. Returns
   /// `(value, null)` when usable, `(null, null)` for blank text
@@ -4719,8 +5361,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         children: [
           _fieldLabel(label),
           SizedBox(
-            height: 48,
+            height: 52,
             child: TextFormField(
+              style: AppType.body(color: cc.textPrimary),
               controller: controller,
               keyboardType: keyboardType,
               decoration: _inputDecoration(),
@@ -4742,6 +5385,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     required ValueChanged<String> onChanged,
     TextInputType? keyboardType,
     String? helper,
+    int epoch = 0,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -4750,9 +5394,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         children: [
           _fieldLabel(label),
           SizedBox(
-            height: 48,
+            height: 52,
             child: TextFormField(
-              key: ValueKey(fieldKey),
+              style: AppType.body(color: cc.textPrimary),
+              // See _dlgNumField: epoch rebuilds the field when a
+              // master pick changes initialValue.
+              key: ValueKey('$fieldKey@$epoch'),
               initialValue: initialValue,
               keyboardType: keyboardType,
               decoration: _inputDecoration(),
@@ -4788,8 +5435,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         children: [
           _fieldLabel(label),
           SizedBox(
-            height: 48,
+            height: 52,
             child: TextFormField(
+              style: AppType.body(color: cc.textPrimary),
               key: ValueKey(fieldKey),
               initialValue: _fmtNum(initialValue),
               keyboardType: const TextInputType.numberWithOptions(
@@ -4834,8 +5482,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         children: [
           _fieldLabel(label),
           SizedBox(
-            height: 48,
+            height: 52,
             child: TextFormField(
+              style: AppType.body(color: cc.textPrimary),
               key: ValueKey(fieldKey),
               initialValue: '$initialValue',
               keyboardType: TextInputType.number,
@@ -4880,17 +5529,23 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     required ValueChanged<DateTime?> onPick,
     String? helper,
   }) {
+    // Premium v2: a big tappable date card — calendar disc, the
+    // date set large, chevron trailing. A chosen date earns the
+    // ice border + tint so "filled" reads at a glance. The picker
+    // call is unchanged.
+    final set = value != null;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _fieldLabel(label),
-          SizedBox(
-            height: 48,
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () async {
+          Material(
+            color: set ? cc.gold100 : cc.ink50,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              onTap: () async {
                 final picked = await showDatePicker(
                   context: context,
                   initialDate: value ?? DateTime.now(),
@@ -4899,8 +5554,48 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 );
                 if (picked != null) onPick(picked);
               },
-              icon: const Icon(Icons.calendar_today_outlined, size: 18),
-              label: Text(value == null ? 'Choose date' : _fmtDate(value)),
+              child: Container(
+                height: 56,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(
+                    color: set ? cc.gold400 : cc.line,
+                    width: set ? 1.5 : 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: set ? cc.gold600 : cc.surface,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                            color: set ? cc.gold600 : cc.line),
+                      ),
+                      child: Icon(Icons.calendar_today_outlined,
+                          size: 17,
+                          color: set ? Colors.white : cc.ink600),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        value == null ? 'Choose date' : _fmtDate(value),
+                        style: AppType.body(
+                                color: set
+                                    ? cc.textPrimary
+                                    : cc.textTertiary)
+                            .copyWith(
+                                fontSize: 15, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    Icon(Icons.chevron_right,
+                        size: 20, color: cc.textTertiary),
+                  ],
+                ),
+              ),
             ),
           ),
           if (helper != null) _helperText(helper),
@@ -4912,43 +5607,90 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// Minus / value / plus stepper with 48px targets.
   Widget _stepper({
     required String label,
+    String? sub,
     required int value,
     required ValueChanged<int> onChanged,
   }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+    // Premium v2: each traveller count is a friendly card with big
+    // round −/+ buttons (44px) and a plain-words caption, instead
+    // of bare icon buttons on a hairline row.
+    Widget stepButton(IconData icon, String tip, VoidCallback? onTap,
+        {required bool filled}) {
+      return Material(
+        color: filled ? cc.gold600 : cc.surface,
+        shape: CircleBorder(
+          side: BorderSide(color: filled ? cc.gold600 : cc.lineStrong),
+        ),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Tooltip(
+            message: tip,
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(
+                icon,
+                size: 20,
+                color: onTap == null
+                    ? cc.textTertiary
+                    : filled
+                        ? Colors.white
+                        : cc.ink600,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
+      ),
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              label,
-              style: AppType.bodySmall(
-                color: cc.textPrimary,
-              ).copyWith(fontWeight: FontWeight.w600, fontSize: 13),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: AppType.body(color: cc.textPrimary)
+                      .copyWith(fontWeight: FontWeight.w700, fontSize: 15),
+                ),
+                if (sub != null)
+                  Text(
+                    sub,
+                    style: AppType.bodySmall(color: cc.textTertiary)
+                        .copyWith(fontSize: 12),
+                  ),
+              ],
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.remove),
-            tooltip: 'One less',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: value > 0 ? () => onChanged(value - 1) : null,
+          stepButton(
+            Icons.remove,
+            'One less',
+            value > 0 ? () => onChanged(value - 1) : null,
+            filled: false,
           ),
           SizedBox(
-            width: 36,
+            width: 44,
             child: Text(
               '$value',
               textAlign: TextAlign.center,
-              style: AppType.body(
-                color: cc.textPrimary,
-              ).copyWith(fontWeight: FontWeight.w700),
+              style: AppType.price(color: cc.textPrimary)
+                  .copyWith(fontSize: 19),
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.add),
-            tooltip: 'One more',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: () => onChanged(value + 1),
-          ),
+          stepButton(Icons.add, 'One more', () => onChanged(value + 1),
+              filled: true),
         ],
       ),
     );
@@ -4970,7 +5712,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         children: [
           _fieldLabel(label),
           SizedBox(
-            height: 48,
+            height: 52,
             child: DropdownButtonFormField<T>(
               initialValue: value,
               isExpanded: true,
@@ -4983,90 +5725,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             ),
           ),
           if (helper != null) _helperText(helper),
-        ],
-      ),
-    );
-  }
-
-  /// "Pick from masters" dropdown. A picker, not the value: choosing a
-  /// row fills the line's fields (name + pre-filled rate) and the fields
-  /// stay editable afterwards. When masters failed to load, this shows a
-  /// short honest note and the hand-typed fields still work.
-  Widget _masterPicker({
-    required String label,
-    required MasterKind kind,
-    required ValueChanged<MasterRow> onPick,
-  }) {
-    if (_mastersLoading) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Row(
-          children: [
-            const SizedBox(
-              width: 14,
-              height: 14,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            const SizedBox(width: AppSpace.sm),
-            Text(
-              'Loading rate masters…',
-              style: AppType.bodySmall(color: cc.textTertiary),
-            ),
-          ],
-        ),
-      );
-    }
-    final rows = _masters[kind] ?? const <MasterRow>[];
-    if (rows.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Text(
-          'No master rows loaded — type the name by hand below.',
-          style: AppType.bodySmall(color: cc.textTertiary),
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _fieldLabel(label),
-          SizedBox(
-            height: 48,
-            child: DropdownButtonFormField<MasterRow>(
-              initialValue: null,
-              isExpanded: true,
-              decoration: _inputDecoration(),
-              hint: const Text('Pick from masters'),
-              items: [
-                for (final row in rows)
-                  DropdownMenuItem(
-                    value: row,
-                    child: Text(
-                      row.city.isNotEmpty
-                          ? '${row.name} — ${row.city}'
-                          : row.name,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: (row) {
-                if (row != null) onPick(row);
-              },
-            ),
-          ),
-          // Until the live masters read lands the adapter serves
-          // labelled sample rows. Say so, right where the operator
-          // picks — never present samples as real rates.
-          if (widget.adapter.mastersIsMock)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                'Sample rows — not live rates yet.',
-                style: AppType.bodySmall(color: cc.textTertiary),
-              ),
-            ),
         ],
       ),
     );
@@ -5093,26 +5751,53 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     );
   }
 
-  /// Quotation Workspace masters panel (owner order 2026-12-05):
-  /// the rate masters live ON this page as quick-pick cards — tap
-  /// a card and a pre-filled line lands in the quotation. Same
-  /// rows, same rates, same client-type resolution as the in-line
-  /// pickers; this panel only changes WHERE the pick happens,
-  /// never what a pick means. Pinned above the step form in both
-  /// layouts; collapsible so the form keeps its room on short
-  /// screens (open by default on wide, closed on narrow).
-  Widget _mastersWorkspacePanel({required bool wide}) {
-    final kinds = _visibleKinds;
-    if (kinds.isEmpty) return const SizedBox.shrink();
-    final selected =
-        kinds.contains(_workspaceKind) ? _workspaceKind! : kinds.first;
-    final open = _mastersPanelOpen ?? wide;
-    final rows = _masters[selected] ?? const <MasterRow>[];
+  /// Recent quotations on the same page (owner order 2026-12-05):
+  /// the desk's latest work, one tap from opening. Same adapter
+  /// rows and viewer scope as the list screen; display only — a
+  /// tap opens that quotation through the list's own push.
+  Widget _recentQuotationsStrip({bool capped = false}) {
+    // Rows part: capped (right rail) scrolls internally so the strip
+    // can never squeeze the Summary panel out of a short rail
+    // (2026-12-06: at 1409x666 the strip's intrinsic height left the
+    // Expanded summary at 0 and NET TOTAL vanished).
+    final Widget rowsPart;
+    if (_recentLoading) {
+      rowsPart = Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
+        child: Row(children: [
+          const SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          Text('Loading…', style: AppType.bodySmall(color: cc.textTertiary)),
+        ]),
+      );
+    } else if (_recentError != null) {
+      rowsPart = Text(_recentError!,
+          style: AppType.bodySmall(color: cc.textTertiary));
+    } else if (_recent.isEmpty) {
+      rowsPart = Text(
+        'No quotations yet — this will be the first.',
+        style: AppType.bodySmall(color: cc.textTertiary),
+      );
+    } else {
+      rowsPart = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < _recent.length; i++) ...[
+            if (i > 0) const Divider(height: AppSpace.md),
+            _recentRow(_recent[i]),
+          ],
+        ],
+      );
+    }
     return Container(
       padding: const EdgeInsets.all(AppSpace.md + 4),
       decoration: BoxDecoration(
         color: cc.surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: cc.line),
         boxShadow: AppShadows.e1,
       ),
@@ -5122,294 +5807,41 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(7),
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
                   color: cc.gold100,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: cc.gold200),
                 ),
-                child: Icon(Icons.library_books_outlined,
-                    size: 17, color: cc.gold600),
+                child:
+                    Icon(Icons.history_outlined, size: 17, color: cc.gold600),
               ),
-              const SizedBox(width: AppSpace.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Rate masters',
-                        style: AppType.h3(color: cc.textPrimary)),
-                    Text(
-                      'Tap a card to add a pre-filled line to this quotation.',
-                      style: AppType.bodySmall(color: cc.textTertiary),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                icon: Icon(open ? Icons.expand_less : Icons.expand_more),
-                tooltip: open ? 'Hide masters' : 'Show masters',
-                constraints:
-                    const BoxConstraints(minWidth: 44, minHeight: 44),
-                onPressed: () => setState(() => _mastersPanelOpen = !open),
-              ),
-            ],
-          ),
-          AnimatedSize(
-            duration: AppMotion.uiBase,
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: open
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: AppSpace.smd),
-                      SegmentedFilter(
-                        options: [
-                          for (final k in kinds)
-                            SegmentedOption(_kindLabel(k),
-                                // No count while loading — a 0
-                                // shown before rows land would be
-                                // a lie about an empty master.
-                                count: _mastersLoading
-                                    ? null
-                                    : (_masters[k] ?? const <MasterRow>[])
-                                        .length),
-                        ],
-                        selectedIndex: kinds.indexOf(selected),
-                        onChanged: (i) =>
-                            setState(() => _workspaceKind = kinds[i]),
-                      ),
-                      const SizedBox(height: AppSpace.smd),
-                      if (_mastersLoading)
-                        Row(children: [
-                          const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                          const SizedBox(width: AppSpace.sm),
-                          Text('Loading rate masters…',
-                              style: AppType.bodySmall(
-                                  color: cc.textTertiary)),
-                        ])
-                      else if (_mastersError != null)
-                        Text(
-                          'Masters could not load ($_mastersError). '
-                          'You can still type each line by hand in the steps below.',
-                          style: AppType.bodySmall(color: cc.textTertiary),
-                        )
-                      else if (rows.isEmpty)
-                        Text(
-                          'No rows in this master yet — add lines by hand in the steps below.',
-                          style: AppType.bodySmall(color: cc.textTertiary),
-                        )
-                      else
-                        // Right-edge fade: the cut-off card reads as
-                        // "more to scroll", not as a broken layout.
-                        // The trailing padding lets the last card
-                        // scroll clear of the fade.
-                        Stack(
-                          children: [
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              padding: const EdgeInsets.only(
-                                  right: AppSpace.xl),
-                              child: Row(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.start,
-                                children: [
-                                  for (var i = 0; i < rows.length; i++) ...[
-                                    if (i > 0)
-                                      const SizedBox(width: AppSpace.smd),
-                                    _masterRateCard(rows[i]),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            Positioned(
-                              top: 0,
-                              bottom: 0,
-                              right: 0,
-                              width: 56,
-                              child: IgnorePointer(
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.centerLeft,
-                                      end: Alignment.centerRight,
-                                      colors: [
-                                        cc.surface.withValues(alpha: 0),
-                                        cc.surface,
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      // Sample rows are labelled right where the
-                      // operator picks — never presented as real rates.
-                      if (widget.adapter.mastersIsMock) ...[
-                        const SizedBox(height: AppSpace.sm),
-                        Text(
-                          'Sample rows — not live rates yet.',
-                          style: AppType.bodySmall(color: cc.textTertiary),
-                        ),
-                      ],
-                    ],
-                  )
-                : const SizedBox.shrink(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// One master rate card: name, the master's own detail line, and
-  /// the rate this quotation's client type would pre-fill —
-  /// tabular, and "—" when the master stores no rate (never an
-  /// invented price). The whole card is the tap target (44px+
-  /// both ways); the accent is spent only on the kind icon and
-  /// the "Add line" affordance.
-  Widget _masterRateCard(MasterRow m) {
-    final rate = _masterRate(m);
-    final detail = _masterDetail(m);
-    return Material(
-      color: cc.surface,
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      child: InkWell(
-        onTap: () => _quickPickMaster(m),
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: Container(
-          width: 232,
-          padding: const EdgeInsets.all(AppSpace.smd),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            border: Border.all(color: cc.line),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(_kindIcon(m.kind), size: 16, color: cc.gold600),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      m.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.body(color: cc.textPrimary).copyWith(
-                          fontSize: 14.5, fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ],
-              ),
-              if (detail.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  detail,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppType.bodySmall(color: cc.textTertiary),
-                ),
-              ],
-              const SizedBox(height: AppSpace.sm),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Text(
-                      rate > 0 ? '${m.currency} ${_grouped(rate)}' : '—',
-                      style: AppType.price(color: cc.textPrimary)
-                          .copyWith(fontSize: 17),
-                    ),
-                  ),
-                  Text(
-                    rate > 0 ? '${_clientType.label} adult' : 'no rate stored',
-                    style: AppType.bodySmall(color: cc.textTertiary),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpace.sm),
-              Row(
-                children: [
-                  Icon(Icons.add_circle_outline, size: 15, color: cc.gold600),
-                  const SizedBox(width: 5),
-                  Text(
-                    'Add line',
-                    style: AppType.bodySmall(color: cc.gold600)
-                        .copyWith(fontWeight: FontWeight.w700),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Recent quotations on the same page (owner order 2026-12-05):
-  /// the desk's latest work, one tap from opening. Same adapter
-  /// rows and viewer scope as the list screen; display only — a
-  /// tap opens that quotation through the list's own push.
-  Widget _recentQuotationsStrip() {
-    return Container(
-      padding: const EdgeInsets.all(AppSpace.md + 4),
-      decoration: BoxDecoration(
-        color: cc.surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: cc.line),
-        boxShadow: AppShadows.e1,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
+              const SizedBox(width: 10),
               Expanded(
                 child: Text('Recent quotations',
-                    style: AppType.h3(color: cc.textPrimary)),
+                    style: AppType.h3(color: cc.textPrimary)
+                        .copyWith(fontSize: 16, fontWeight: FontWeight.w800)),
               ),
-              IconButton(
-                icon: const Icon(Icons.refresh, size: 18),
-                tooltip: 'Refresh recent quotations',
-                constraints:
-                    const BoxConstraints(minWidth: 44, minHeight: 44),
-                onPressed: _recentLoading ? null : _loadRecent,
+              Container(
+                decoration: BoxDecoration(
+                  color: cc.mist,
+                  shape: BoxShape.circle,
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.refresh, size: 18),
+                  tooltip: 'Refresh recent quotations',
+                  constraints:
+                      const BoxConstraints(minWidth: 44, minHeight: 44),
+                  onPressed: _recentLoading ? null : _loadRecent,
+                ),
               ),
             ],
           ),
-          if (_recentLoading)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
-              child: Row(children: [
-                const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                const SizedBox(width: AppSpace.sm),
-                Text('Loading…',
-                    style: AppType.bodySmall(color: cc.textTertiary)),
-              ]),
-            )
-          else if (_recentError != null)
-            Text(_recentError!,
-                style: AppType.bodySmall(color: cc.textTertiary))
-          else if (_recent.isEmpty)
-            Text(
-              'No quotations yet — this will be the first.',
-              style: AppType.bodySmall(color: cc.textTertiary),
-            )
+          if (capped)
+            Flexible(child: SingleChildScrollView(child: rowsPart))
           else
-            for (var i = 0; i < _recent.length; i++) ...[
-              if (i > 0) const Divider(height: AppSpace.md),
-              _recentRow(_recent[i]),
-            ],
+            rowsPart,
         ],
       ),
     );
@@ -5422,9 +5854,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       color: Colors.transparent,
       child: InkWell(
         onTap: () => _openRecent(r),
-        borderRadius: BorderRadius.circular(AppRadius.xs),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        hoverColor: cc.gold100.withValues(alpha: .5),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
           child: Row(
             children: [
               Expanded(
@@ -5473,8 +5906,27 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   }
 
   Widget _blockTitle(String t) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Text(t, style: AppType.h3(color: cc.textPrimary)),
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          t,
+          style: AppType.h3(color: cc.textPrimary)
+              .copyWith(fontSize: 19, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          width: 36,
+          height: 3,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: [cc.gold500, cc.gold400]),
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+      ],
+    ),
   );
 
   /// Quotation type selector as premium tiles (owner complaint
@@ -5482,7 +5934,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// selection logic and type codes — the H/V/T/O grammar still
   /// drives steps and masters kinds; only the presentation changed.
   /// 4-across on desktop, 3 at mid widths, 2 at 390px.
-  Widget _typeTiles() {
+  ///
+  /// Since the 2026-12-06 layout pass the grid lives in the Change
+  /// dialog (step 1 shows a compact type bar instead — the wizard
+  /// already chose the type, so step 1 must not re-ask it with eight
+  /// cards). [onPicked] lets the dialog close itself on a tap; the
+  /// selection itself is the same setState it always was.
+  Widget _typeTiles({VoidCallback? onPicked}) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final w = constraints.maxWidth;
@@ -5494,7 +5952,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           runSpacing: gap,
           children: [
             for (final t in QuotationType.values)
-              SizedBox(width: tileW, child: _typeTile(t)),
+              SizedBox(width: tileW, child: _typeTile(t, onPicked: onPicked)),
           ],
         );
       },
@@ -5515,87 +5973,401 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// One type tile: icon chip, label, code. Selected = navy fill +
   /// ice ring + check (the fill and ring ARE the state, colour is
   /// never alone — the check and the semantics carry it too).
-  Widget _typeTile(QuotationType t) {
+  Widget _typeTile(QuotationType t, {VoidCallback? onPicked}) {
     final selected = _type == t;
+    // Premium v2: the selected tile wears the logo gradient
+    // (AppColors — stays navy in dark mode, where cc.ink800 used
+    // to invert to near-white and swallow the white label).
     return Semantics(
       button: true,
       selected: selected,
       label: '${t.label} (${t.code})',
-      child: Material(
-        color: selected ? cc.ink800 : cc.surface,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: InkWell(
-          onTap: () => setState(() => _type = t),
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          hoverColor: cc.gold100.withValues(alpha: .55),
-          splashColor: cc.gold100,
-          child: AnimatedContainer(
-            duration: AppMotion.uiBase,
-            curve: Curves.easeOutCubic,
-            height: 92,
-            padding: const EdgeInsets.all(AppSpace.smd),
+      child: _HoverLift(
+        builder: (hover) => Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: Ink(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              border: Border.all(
-                color: selected ? cc.gold500 : cc.line,
-                width: selected ? 2 : 1,
-              ),
+              gradient: selected ? AppColors.inkGradient : null,
+              color: selected ? null : cc.surface,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              boxShadow: (selected || hover)
+                  ? AppShadows.e1
+                  : const <BoxShadow>[],
             ),
-            child: Stack(
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            child: InkWell(
+              onTap: () {
+                setState(() => _type = t);
+                onPicked?.call();
+              },
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              hoverColor: cc.gold100.withValues(alpha: .55),
+              splashColor: cc.gold100,
+              child: AnimatedContainer(
+                duration: AppMotion.uiBase,
+                curve: Curves.easeOutCubic,
+                height: 100,
+                padding: const EdgeInsets.all(AppSpace.smd),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(
+                    color: selected
+                        ? AppColors.gold500
+                        : (hover ? cc.gold400 : cc.line),
+                    width: selected ? 2 : 1,
+                  ),
+                ),
+                child: Stack(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? cc.gold500.withValues(alpha: .18)
-                            : cc.gold100,
-                        borderRadius: BorderRadius.circular(AppRadius.xs),
-                      ),
-                      child: Icon(
-                        _typeIcon(t),
-                        size: 17,
-                        color: selected ? cc.gold300 : cc.gold600,
-                      ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? Colors.white.withValues(alpha: .16)
+                                : cc.gold100,
+                            borderRadius: BorderRadius.circular(AppRadius.xs),
+                          ),
+                          child: Icon(
+                            _typeIcon(t),
+                            size: 17,
+                            color: selected
+                                ? AppColors.gold300
+                                : cc.gold600,
+                          ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          t.label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.body(
+                            color: selected ? Colors.white : cc.textPrimary,
+                          ).copyWith(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            height: 1.15,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          t.code,
+                          style: AppType.labelSmall(
+                            color: selected
+                                ? AppColors.gold300
+                                : cc.textTertiary,
+                          ).copyWith(letterSpacing: 1.1),
+                        ),
+                      ],
                     ),
-                    const Spacer(),
-                    Text(
-                      t.label,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.body(
-                        color: selected ? Colors.white : cc.textPrimary,
-                      ).copyWith(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.15,
+                    if (selected)
+                      const Positioned(
+                        top: 0,
+                        right: 0,
+                        child: Icon(
+                          Icons.check_circle,
+                          size: 18,
+                          color: AppColors.gold500,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      t.code,
-                      style: AppType.labelSmall(
-                        color: selected ? cc.gold300 : cc.textTertiary,
-                      ).copyWith(letterSpacing: 1.1),
-                    ),
                   ],
                 ),
-                if (selected)
-                  Positioned(
-                    top: 0,
-                    right: 0,
-                    child: Icon(
-                      Icons.check_circle,
-                      size: 18,
-                      color: cc.gold500,
-                    ),
-                  ),
-              ],
+              ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// Compact selected-type bar for step 1 (2026-12-06 layout pass).
+  /// The wizard already chose the type, so step 1 shows WHAT was
+  /// chosen — icon chip, label, code — with one quiet Change action
+  /// that reopens the tile grid in a dialog. One screen, one job:
+  /// step 1 is for the customer, not for re-asking the type.
+  Widget _typeBar() {
+    // Premium v2: the chosen service reads as a selected card —
+    // a gradient accent edge, a navy icon disc, the name big, the
+    // code as a chip. White card + e1 so it sits above the form.
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            Container(
+              width: 4,
+              decoration: BoxDecoration(
+                gradient: AppColors.inkGradient,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                gradient: AppColors.inkGradient,
+                shape: BoxShape.circle,
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x2E102748),
+                    blurRadius: 10,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Icon(_typeIcon(_type),
+                  size: 22, color: AppColors.gold300),
+            ),
+            const SizedBox(width: AppSpace.smd),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'QUOTATION TYPE',
+                    style: AppType.eyebrow(color: cc.gold600)
+                        .copyWith(fontSize: 10, letterSpacing: 1.4),
+                  ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          _type.label,
+                          style: AppType.body(color: cc.textPrimary)
+                              .copyWith(
+                                  fontSize: 17, fontWeight: FontWeight.w800),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: cc.ink50,
+                          borderRadius: BorderRadius.circular(AppRadius.xs),
+                          border: Border.all(color: cc.line),
+                        ),
+                        child: Text(
+                          _type.code,
+                          style: AppType.bodySmall(color: cc.ink600)
+                              .copyWith(
+                                  fontSize: 11, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                foregroundColor: cc.textPrimary,
+                side: BorderSide(color: cc.line),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+              ),
+              onPressed: _changeTypeDialog,
+              icon: const Icon(Icons.swap_horiz, size: 17),
+              label: const Text('Change'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The type grid, on demand: same tiles, same selection logic —
+  /// a tap sets the type (steps re-derive from it exactly as before)
+  /// and closes the dialog.
+  Future<void> _changeTypeDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dlgCtx) => Dialog(
+        backgroundColor: cc.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 680,
+            maxHeight: MediaQuery.sizeOf(dlgCtx).height * .92,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 22, 12, 0),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        gradient: AppColors.inkGradient,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.swap_horiz,
+                          size: 20, color: AppColors.gold300),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Quotation type',
+                        style: AppType.h2(color: cc.textPrimary)
+                            .copyWith(fontSize: 20, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: cc.mist,
+                        shape: BoxShape.circle,
+                      ),
+                      child: IconButton(
+                        onPressed: () => Navigator.of(dlgCtx).pop(),
+                        icon: const Icon(Icons.close),
+                        tooltip: 'Close',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
+                child: Text(
+                  'Steps change to match the type. Nothing you have '
+                  'entered is lost.',
+                  style: AppType.bodySmall(color: cc.textTertiary),
+                ),
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+                  child: _typeTiles(
+                    onPicked: () => Navigator.of(dlgCtx).pop(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Read-only facts about this quotation as one compact chip strip
+  /// (number, status, prepared-by, validity). These are status, not
+  /// inputs — as full-width label/value rows they made step 1 read
+  /// as a form dump; as chips they read at a glance.
+  Widget _metaStrip() {
+    Widget chip(String label, String value) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: cc.mist,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+          ),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '$label  ',
+                  style: AppType.bodySmall(color: cc.textTertiary)
+                      .copyWith(fontSize: 11.5, fontWeight: FontWeight.w600),
+                ),
+                TextSpan(
+                  text: value,
+                  style: AppType.bodySmall(color: cc.textPrimary)
+                      .copyWith(fontSize: 11.5, fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+        );
+    return Wrap(
+      spacing: AppSpace.sm,
+      runSpacing: AppSpace.sm,
+      children: [
+        chip(
+          'Quotation No',
+          _header.quotationNo.isEmpty
+              ? 'Issued on save'
+              : _header.quotationNo,
+        ),
+        chip('Status', _status.label),
+        if (_header.preparedBy.trim().isNotEmpty)
+          chip('Prepared by', _header.preparedBy.trim()),
+        chip('Valid until', '3 days from save'),
+      ],
+    );
+  }
+
+  /// Section header for step 1's field groups: icon chip + title +
+  /// hairline, so the customer form reads as a few named groups
+  /// instead of one wall of boxes.
+  Widget _sectionHeader(IconData icon, String title, {String? subtitle}) {
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.md, bottom: AppSpace.smd),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: cc.gold100,
+              shape: BoxShape.circle,
+              border: Border.all(color: cc.gold200),
+            ),
+            child: Icon(icon, size: 17, color: cc.gold600),
+          ),
+          const SizedBox(width: AppSpace.smd),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                style: AppType.body(color: cc.textPrimary)
+                    .copyWith(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+              if (subtitle != null)
+                Text(
+                  subtitle,
+                  style: AppType.bodySmall(color: cc.textTertiary)
+                      .copyWith(fontSize: 12),
+                ),
+            ],
+          ),
+          const SizedBox(width: AppSpace.smd),
+          Expanded(
+            child: Container(
+              height: 1.5,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    cc.gold300.withValues(alpha: .8),
+                    cc.gold300.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -5612,7 +6384,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       padding: const EdgeInsets.all(AppSpace.md + 4),
       decoration: BoxDecoration(
         color: cc.surface,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: cc.line),
         boxShadow: AppShadows.e1,
       ),
@@ -5621,7 +6393,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         children: [
           Row(
             children: [
-              Text('Readiness check', style: AppType.h3(color: cc.textPrimary)),
+              Text('Readiness check',
+                  style: AppType.h3(color: cc.textPrimary)
+                      .copyWith(fontSize: 16, fontWeight: FontWeight.w800)),
               const Spacer(),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -5645,13 +6419,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           ),
           const SizedBox(height: AppSpace.smd),
           ClipRRect(
-            borderRadius: BorderRadius.circular(3),
+            borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: checks.isEmpty ? 0 : done / checks.length,
-              minHeight: 6,
+              minHeight: 8,
               backgroundColor: cc.mist,
               valueColor: AlwaysStoppedAnimation(
-                allDone ? cc.success : cc.ink500,
+                allDone ? cc.success : cc.gold600,
               ),
             ),
           ),
@@ -5677,39 +6451,91 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     child: Text(t, style: AppType.bodySmall(color: cc.textTertiary)),
   );
 
-  Widget _emptyBlock(String t, {IconData icon = Icons.add_circle_outline}) =>
+  /// Empty state for a line step: a designed invitation, not a
+  /// blank — soft icon disc, one line saying what is empty, and
+  /// (where the step has a single add action) the primary button
+  /// that fills it. While empty, that button is the step's ONE
+  /// primary action; the quiet outline add-button below the rows
+  /// only appears once a line exists.
+  Widget _emptyState({
+    required IconData icon,
+    required String line,
+    String? sub,
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) =>
       Container(
         width: double.infinity,
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.md,
-          vertical: AppSpace.md,
+          horizontal: AppSpace.lg,
+          vertical: 28,
         ),
         decoration: BoxDecoration(
-          color: cc.mist,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
+          color: cc.surface,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           border: Border.all(color: cc.line),
+          boxShadow: AppShadows.e1,
         ),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 18, color: cc.gold600),
-            const SizedBox(width: AppSpace.sm),
-            Expanded(
-              child: Text(
-                t,
-                style: AppType.bodySmall(color: cc.textSecondary),
+            Container(
+              width: 68,
+              height: 68,
+              decoration: BoxDecoration(
+                color: cc.gold100,
+                shape: BoxShape.circle,
+                border: Border.all(color: cc.gold200, width: 1.5),
               ),
+              child: Icon(icon, size: 30, color: cc.gold600),
             ),
+            const SizedBox(height: AppSpace.md),
+            Text(
+              line,
+              textAlign: TextAlign.center,
+              style: AppType.body(color: cc.textPrimary)
+                  .copyWith(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            if (sub != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                sub,
+                textAlign: TextAlign.center,
+                style: AppType.bodySmall(color: cc.textTertiary),
+              ),
+            ],
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: AppSpace.md),
+              GradientPrimaryButton(
+                label: actionLabel,
+                icon: Icons.add,
+                onPressed: onAction,
+              ),
+            ],
           ],
         ),
       );
 
   Widget _addLineButton(String label, VoidCallback onPressed) => Padding(
     padding: const EdgeInsets.only(top: 4),
-    child: OutlinedButton.icon(
-      onPressed: onPressed,
-      icon: const Icon(Icons.add, size: 18),
-      label: Text(label),
+    child: SizedBox(
+      width: double.infinity,
+      height: 48,
+      child: OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          backgroundColor: cc.ink50,
+          foregroundColor: cc.gold700,
+          side: BorderSide(color: cc.gold300),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
+          textStyle: AppType.button().copyWith(fontSize: 14),
+        ),
+        onPressed: onPressed,
+        icon: const Icon(Icons.add, size: 18),
+        label: Text(label),
+      ),
     ),
   );
 
@@ -5799,6 +6625,37 @@ String _railGuidance(String reason) => switch (reason) {
 /// the left of the builder; on narrow screens it keeps the
 /// horizontal strip across the top. Same steps, same states, same
 /// taps in both shapes — only the axis changes.
+/// Hover lift for tappable cards (premium v2): on pointer hover the
+/// card lifts 1px and picks up a shadow — cheap transform/opacity
+/// motion (app-web-design §5.7), no layout thrash. The builder
+/// receives the hover state so callers can also tint borders.
+class _HoverLift extends StatefulWidget {
+  const _HoverLift({required this.builder});
+
+  final Widget Function(bool hover) builder;
+
+  @override
+  State<_HoverLift> createState() => _HoverLiftState();
+}
+
+class _HoverLiftState extends State<_HoverLift> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: AnimatedContainer(
+        duration: AppMotion.uiFast,
+        curve: Curves.easeOut,
+        transform: Matrix4.translationValues(0, _hover ? -1 : 0, 0),
+        child: widget.builder(_hover),
+      ),
+    );
+  }
+}
+
 class _StepRail extends StatelessWidget {
   const _StepRail({
     required this.steps,
@@ -5847,12 +6704,12 @@ class _StepRail extends StatelessWidget {
                   if (i > 0)
                     Container(
                       width: 28,
-                      height: 2,
+                      height: 3,
                       margin:
                           const EdgeInsets.symmetric(horizontal: AppSpace.sm),
                       decoration: BoxDecoration(
-                        color: i <= current ? cc.ink500 : cc.line,
-                        borderRadius: BorderRadius.circular(1),
+                        color: i <= current ? cc.gold500 : cc.line,
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                   _RailStep(
@@ -5897,32 +6754,42 @@ class _StepRail extends StatelessWidget {
                   .copyWith(fontSize: 11.5, fontWeight: FontWeight.w600),
             ),
           ),
-          Text(
-            '$done ready',
-            style: AppType.bodySmall(color: cc.textTertiary)
-                .copyWith(fontSize: 11.5),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: cc.gold100,
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              border: Border.all(color: cc.gold200),
+            ),
+            child: Text(
+              '$done ready',
+              style: AppType.bodySmall(color: cc.gold700)
+                  .copyWith(fontSize: 11, fontWeight: FontWeight.w700),
+            ),
           ),
         ]),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         LayoutBuilder(
           builder: (context, constraints) {
             return Stack(children: [
               Container(
-                height: 4,
+                height: 6,
                 width: double.infinity,
                 decoration: BoxDecoration(
                   color: cc.mist,
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: BorderRadius.circular(3),
                 ),
               ),
               AnimatedContainer(
                 duration: AppMotion.uiBase,
                 curve: Curves.easeOutCubic,
-                height: 4,
+                height: 6,
                 width: constraints.maxWidth * frac,
                 decoration: BoxDecoration(
-                  color: cc.gold600,
-                  borderRadius: BorderRadius.circular(2),
+                  gradient: LinearGradient(
+                    colors: [cc.gold600, cc.gold400],
+                  ),
+                  borderRadius: BorderRadius.circular(3),
                 ),
               ),
             ]);
@@ -5965,11 +6832,11 @@ class _StepRail extends StatelessWidget {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Container(
-                      width: 2,
+                      width: 3,
                       height: 18,
                       decoration: BoxDecoration(
-                        color: i <= current ? cc.ink500 : cc.line,
-                        borderRadius: BorderRadius.circular(1),
+                        color: i <= current ? cc.gold500 : cc.line,
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                   ),
@@ -6024,6 +6891,11 @@ class _RailStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final incomplete = state.validity == QuotationStepValidity.incomplete;
+    // Premium v2: the vertical rail's current step is a full
+    // navy-gradient pill with white text — the active screen is
+    // obvious at a glance. AppColors (not cc) so it stays navy in
+    // dark mode; white on ink500 = 9.92:1.
+    final onGradient = vertical && current;
     final label = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -6031,11 +6903,13 @@ class _RailStep extends StatelessWidget {
         Text(
           title,
           style: AppType.bodySmall(
-            color: current
-                ? cc.ink800
-                : done
-                    ? cc.textPrimary
-                    : cc.textTertiary,
+            color: onGradient
+                ? Colors.white
+                : current
+                    ? cc.ink800
+                    : done
+                        ? cc.textPrimary
+                        : cc.textTertiary,
           ).copyWith(
             fontSize: 12.5,
             fontWeight: current
@@ -6056,7 +6930,25 @@ class _RailStep extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.pill),
-      child: Padding(
+      // In the vertical rail the current step also gets a filled
+      // background pill, so the active screen is obvious at a
+      // glance — the marker alone was too quiet at rail width.
+      // Ink (not Container) so the splash still paints over it.
+      child: Ink(
+        decoration: onGradient
+            ? BoxDecoration(
+                gradient: AppColors.inkGradient,
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x2E102748),
+                    blurRadius: 10,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              )
+            : null,
+        child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: AppSpace.sm,
           vertical: vertical ? AppSpace.sm : AppSpace.xs,
@@ -6072,12 +6964,16 @@ class _RailStep extends StatelessWidget {
                 shape: BoxShape.circle,
                 // B5 (spec §4.3): the active marker is ice. gold600
                 // (ice600) rather than gold500 — white on gold500
-                // measures 4.32:1, under AA for the number.
-                color: current
-                    ? cc.gold600
-                    : done
-                        ? cc.success
-                        : cc.mist,
+                // measures 4.32:1, under AA for the number. On the
+                // gradient pill (vertical rail) the marker flips to
+                // a white disc with a navy number.
+                color: onGradient
+                    ? Colors.white
+                    : current
+                        ? cc.gold600
+                        : done
+                            ? cc.success
+                            : cc.mist,
                 border: (!current && incomplete)
                     ? Border.all(color: cc.warning, width: 2)
                     : null,
@@ -6088,17 +6984,20 @@ class _RailStep extends StatelessWidget {
                   : Text(
                       '${index + 1}',
                       style: AppType.bodySmall(
-                        color: current
-                            ? Colors.white
-                            : incomplete
-                                ? cc.warning
-                                : cc.textSecondary,
+                        color: onGradient
+                            ? AppColors.ink800
+                            : current
+                                ? Colors.white
+                                : incomplete
+                                    ? cc.warning
+                                    : cc.textSecondary,
                       ).copyWith(fontWeight: FontWeight.w700),
                     ),
             ),
             const SizedBox(width: AppSpace.sm),
             if (vertical) Expanded(child: label) else label,
           ],
+        ),
         ),
       ),
     );
@@ -6177,9 +7076,9 @@ class _ActionBar extends StatelessWidget {
         // E2, lifted upward: the bar floats above the page.
         boxShadow: const [
           BoxShadow(
-            color: Color(0x14004577),
-            blurRadius: 18,
-            offset: Offset(0, -5),
+            color: Color(0x1A004577),
+            blurRadius: 24,
+            offset: Offset(0, -8),
           ),
         ],
       ),
@@ -6190,7 +7089,19 @@ class _ActionBar extends StatelessWidget {
           Row(
             children: [
               if (canGoBack)
-                TextButton(onPressed: onBack, child: const Text('Back')),
+                SizedBox(
+                  height: 52,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                    ),
+                    onPressed: onBack,
+                    icon: const Icon(Icons.arrow_back, size: 16),
+                    label: const Text('Back'),
+                  ),
+                ),
               // Wrap (not Row+Spacer): the trailing buttons wrap instead of
               // clipping on a narrow console. Build check: check_toolbars.mjs.
               Expanded(
@@ -6266,13 +7177,13 @@ class _ActionBar extends StatelessWidget {
                           ),
                         ],
                         child: Container(
+                          height: 52,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
-                            vertical: 12,
                           ),
                           decoration: BoxDecoration(
-                            border: Border.all(color: cc.line),
-                            borderRadius: BorderRadius.circular(AppRadius.xs),
+                            border: Border.all(color: cc.lineStrong),
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -6290,22 +7201,16 @@ class _ActionBar extends StatelessWidget {
                           ),
                         ),
                       ),
-                      FilledButton.icon(
+                      GradientPrimaryButton(
+                        label: saving ? savingLabel : 'Save quotation',
+                        icon: Icons.save_outlined,
                         onPressed: (ready && !saving) ? onSave : null,
-                        icon: const Icon(Icons.save_outlined, size: 18),
-                        label: Text(saving ? savingLabel : 'Save quotation'),
                       ),
                     ] else
-                      FilledButton(
+                      GradientPrimaryButton(
+                        label: 'Next',
+                        icon: Icons.arrow_forward,
                         onPressed: onNext,
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text('Next'),
-                            SizedBox(width: 6),
-                            Icon(Icons.arrow_forward, size: 16),
-                          ],
-                        ),
                       ),
                   ],
                 ),
@@ -6365,12 +7270,21 @@ class _ActionBar extends StatelessWidget {
               padding: const EdgeInsets.only(top: AppSpace.sm),
               child: InkWell(
                 onTap: onSaveHintTap,
-                borderRadius: BorderRadius.circular(AppRadius.xs),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: cc.warning.withValues(alpha: .10),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    border: Border.all(
+                        color: cc.warning.withValues(alpha: .35)),
+                  ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Icon(Icons.info_outline, size: 16, color: cc.warning),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           saveHint!,
@@ -6422,21 +7336,23 @@ class _NetTotalBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Premium v2: the narrow money bar is the receipt's strip —
+    // navy gradient, ice eyebrow, white tabular total.
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpace.lg,
-        vertical: AppSpace.sm,
+        vertical: AppSpace.smd,
       ),
       decoration: BoxDecoration(
-        color: cc.surface,
-        border: Border(top: BorderSide(color: cc.line)),
+        gradient: AppColors.inkGradient,
+        border: Border(top: BorderSide(color: AppColors.lineOnDark)),
         // E2, lifted upward like the action bar below it: the two
         // pinned bars read as one raised stack above the page.
         boxShadow: const [
           BoxShadow(
-            color: Color(0x14004577),
-            blurRadius: 18,
-            offset: Offset(0, -5),
+            color: Color(0x1A004577),
+            blurRadius: 24,
+            offset: Offset(0, -8),
           ),
         ],
       ),
@@ -6449,12 +7365,13 @@ class _NetTotalBar extends StatelessWidget {
               children: [
                 Text(
                   'NET TOTAL',
-                  style: AppType.eyebrow(color: cc.textTertiary)
+                  style: AppType.eyebrow(color: AppColors.gold300)
                       .copyWith(fontSize: 10, letterSpacing: 1.4),
                 ),
                 Text(
                   'NET (SAR) ${_grouped(netTotalSar)} · ROE $roe',
-                  style: AppType.bodySmall(color: cc.textTertiary),
+                  style: AppType.bodySmall(
+                      color: Colors.white.withValues(alpha: .78)),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -6464,7 +7381,7 @@ class _NetTotalBar extends StatelessWidget {
           const SizedBox(width: AppSpace.smd),
           Text(
             rs(netTotalPkr),
-            style: AppType.price(color: cc.textPrimary).copyWith(fontSize: 20),
+            style: AppType.price(color: Colors.white).copyWith(fontSize: 22),
           ),
         ],
       ),

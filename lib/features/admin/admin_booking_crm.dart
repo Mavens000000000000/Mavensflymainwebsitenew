@@ -625,6 +625,24 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
       },
     ),
     AppColumn(
+      id: 'travel',
+      label: 'Travel date',
+      width: 104,
+      // The actual departure day (2026-12-06 sweep: this board had
+      // only a days-count, no date — staff could not read WHEN a
+      // booking travels without opening it).
+      text: (b) => dayOf(b.travelStartAt),
+      sortKey: (b) => b.travelStartAt ?? DateTime(9999),
+    ),
+    AppColumn(
+      id: 'booked',
+      label: 'Booked',
+      width: 104,
+      hiddenByDefault: true,
+      text: (b) => dayOf(b.createdAt),
+      sortKey: (b) => b.createdAt ?? DateTime(9999),
+    ),
+    AppColumn(
       id: 'customer',
       label: 'Customer',
       flex: 3,
@@ -680,7 +698,6 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
       id: 'assigned',
       label: 'Assigned',
       flex: 2,
-      hiddenByDefault: true,
       text: (b) => b.assignedTo,
     ),
     AppColumn(
@@ -726,7 +743,8 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
       label: 'Outstanding',
       width: 116,
       numeric: true,
-      hiddenByDefault: true,
+      // Money still owed is essential on a bookings board — visible
+      // by default (2026-12-06 sweep; was hidden).
       text: (b) {
         final m = bookingMoney(b, invoices);
         return m.hasInvoice ? '${m.outstandingPkr}' : 'no invoice';

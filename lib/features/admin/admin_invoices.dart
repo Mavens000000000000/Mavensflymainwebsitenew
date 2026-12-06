@@ -571,7 +571,8 @@ List<AppColumn<InvoiceDoc>> invoiceColumns() => [
         id: 'paid',
         label: 'Paid (PKR)',
         width: 112,
-        hiddenByDefault: true,
+        // Reads with Total + Outstanding — visible by default
+        // (2026-12-06 sweep; was hidden).
         numeric: true,
         text: (d) => '${d.paidPkr}',
         sortKey: (d) => d.paidPkr,
