@@ -953,7 +953,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     try {
       final result = await widget.adapter.saveQuotation(
         _draft(),
-        retryQuotationNo: retryNo,
+        // Edit-in-place (2026-12-06): when this builder holds an
+        // already-numbered quotation (reopened, or saved once this
+        // session — _header.quotationNo is stamped on save), pass its
+        // number so the server upserts the SAME record. Without it
+        // every edit-save issued a fresh number and forked the
+        // quotation (0374 → 0375 in staging verification).
+        retryQuotationNo: retryNo ??
+            (_header.quotationNo.isNotEmpty ? _header.quotationNo : null),
         onStage: (stage) {
           if (mounted) setState(() => _saveStage = stage);
         },
