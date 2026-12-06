@@ -127,6 +127,17 @@ bool _within(ConfirmedBooking b, DateTime now, int from, int to) {
   return d != null && d >= from && d <= to;
 }
 
+/// Whole LOCAL days from [now] to [at] — the same day arithmetic
+/// `daysToTravel` uses. `difference().inDays` truncates toward zero,
+/// so a check-in twelve hours ago read as "0 days" and stayed on a
+/// "within 14 days" list it had already left.
+int _localDaysUntil(DateTime at, DateTime now) {
+  final a = at.toLocal(), n = now.toLocal();
+  return DateTime.utc(a.year, a.month, a.day)
+      .difference(DateTime.utc(n.year, n.month, n.day))
+      .inDays;
+}
+
 /// Everything the brief lists, plus the two the research said matter
 /// most and nobody asks for until they have lost money to them.
 final kBookingReports = <BookingReport>[
@@ -163,8 +174,8 @@ final kBookingReports = <BookingReport>[
         b.components.any((c) =>
             c.kind == 'hotel' &&
             c.startAt != null &&
-            c.startAt!.difference(now).inDays >= 0 &&
-            c.startAt!.difference(now).inDays <= 14),
+            _localDaysUntil(c.startAt!, now) >= 0 &&
+            _localDaysUntil(c.startAt!, now) <= 14),
   ),
   BookingReport(
     id: 'checkouts',
@@ -175,8 +186,8 @@ final kBookingReports = <BookingReport>[
         b.components.any((c) =>
             c.kind == 'hotel' &&
             c.endAt != null &&
-            c.endAt!.difference(now).inDays >= 0 &&
-            c.endAt!.difference(now).inDays <= 14),
+            _localDaysUntil(c.endAt!, now) >= 0 &&
+            _localDaysUntil(c.endAt!, now) <= 14),
   ),
   BookingReport(
     id: 'visa',
@@ -280,8 +291,8 @@ final kBookingReports = <BookingReport>[
         'deadline that cancels a confirmed sale in silence.',
     select: (b, now) =>
         _live(b) &&
-        b.components.any((c) => c.deadlines
-            .any((d) => d.kind == DeadlineKind.ticketing)),
+        b.components.any((c) => c.deadlines.any((d) =>
+            d.kind == DeadlineKind.ticketing && d.at.isAfter(now))),
   ),
   BookingReport(
     id: 'freecancel',
@@ -290,8 +301,8 @@ final kBookingReports = <BookingReport>[
         'only deadline that saves money rather than protecting revenue.',
     select: (b, now) =>
         _live(b) &&
-        b.components.any((c) => c.deadlines
-            .any((d) => d.kind == DeadlineKind.freeCancel)),
+        b.components.any((c) => c.deadlines.any((d) =>
+            d.kind == DeadlineKind.freeCancel && d.at.isAfter(now))),
   ),
   // Per-service, generated from the specs. Adding a service adds its
   // report with no code here.
@@ -450,9 +461,12 @@ ReportTable _serviceTable(
   for (final b in bookings) {
     for (final c in b.components) {
       if (c.kind != kind) continue;
-      final span = (c.startAt != null && c.endAt != null)
-          ? '${c.endAt!.difference(c.startAt!).inDays}'
-          : '';
+      // Legacy rows saved before the end-before-start guard can
+      // carry a negative span; print nothing rather than "-3".
+      final spanDays = (c.startAt != null && c.endAt != null)
+          ? c.endAt!.difference(c.startAt!).inDays
+          : null;
+      final span = (spanDays != null && spanDays >= 0) ? '$spanDays' : '';
       final next = c.nextDeadline(now);
       rows.add([
         b.number,

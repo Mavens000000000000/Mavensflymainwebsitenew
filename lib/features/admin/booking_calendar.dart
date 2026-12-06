@@ -97,6 +97,10 @@ List<BookingEvent> bookingEvents(ConfirmedBooking b, DateTime now) {
   final out = <BookingEvent>[];
 
   for (final c in b.components) {
+    // A cancelled leg's dates are not this booking's travel — the
+    // same line rollUp draws. Without it a cancelled hotel kept
+    // drawing check-ins nobody was going to make.
+    if (c.status == ComponentStatus.cancelled) continue;
     final spec = bookingSpecFor(c.kind);
     final who = [
       if (c.supplierName.isNotEmpty) c.supplierName,

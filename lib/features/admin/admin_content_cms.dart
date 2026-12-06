@@ -14,6 +14,16 @@ import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
+/// Data-URI mime for an uploaded image name. WebP uploads were
+/// labelled image/jpeg (only .png was checked), so the stored
+/// data URI lied about its own bytes.
+String _imageMime(String name) {
+  final n = name.toLowerCase();
+  if (n.endsWith('.png')) return 'image/png';
+  if (n.endsWith('.webp')) return 'image/webp';
+  return 'image/jpeg';
+}
+
 /// Website content manager: reviews, FAQs, offers, posts, hero text,
 /// footer/contact and SEO — everything editable, nothing hardcoded.
 class AdminContentCms extends StatelessWidget {
@@ -126,8 +136,10 @@ class _BotTabState extends ConsumerState<_BotTab> {
     final settings = ref.watch(botSettingsProvider).value;
     final enabled = (settings?['enabled'] as bool?) ?? true;
     if (!_loaded && settings != null) {
-      _greeting.text = settings['greeting'] as String? ?? '';
-      _fallback.text = settings['fallback'] as String? ?? '';
+      // toString, not a cast: a settings value written as another
+      // type (console edit) must read as text, not crash the tab.
+      _greeting.text = settings['greeting']?.toString() ?? '';
+      _fallback.text = settings['fallback']?.toString() ?? '';
       _loaded = true;
     }
     final repo = ref.read(adminRepoProvider);
@@ -442,9 +454,10 @@ Future<void> _formDialog(
   required String title,
   required List<(String label, TextEditingController c, int lines)> fields,
   required Future<void> Function() onSave,
-}) {
+}) async {
   var saving = false;
-  return showDialog(
+  String? firstFieldError;
+  await showDialog(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setLocal) => AlertDialog(
@@ -455,13 +468,19 @@ Future<void> _formDialog(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (final (label, c, lines) in fields)
+              for (final (i, (label, c, lines)) in fields.indexed)
                 Padding(
                   padding: const EdgeInsets.only(bottom: AppSpace.md),
                   child: TextField(
                     controller: c,
                     maxLines: lines,
-                    decoration: InputDecoration(labelText: label),
+                    onChanged: i == 0
+                        ? (_) =>
+                            setLocal(() => firstFieldError = null)
+                        : null,
+                    decoration: InputDecoration(
+                        labelText: label,
+                        errorText: i == 0 ? firstFieldError : null),
                   ),
                 ),
             ],
@@ -479,6 +498,15 @@ Future<void> _formDialog(
           onPressed: saving
               ? null
               : () async {
+            // The first field is the item's identity in every
+            // caller (question, title, keywords) — a blank one
+            // published a nameless row on the live site.
+            if (fields.isNotEmpty &&
+                fields.first.$2.text.trim().isEmpty) {
+              setLocal(() => firstFieldError =
+                  '${fields.first.$1} cannot be empty.');
+              return;
+            }
             setLocal(() => saving = true);
             // The dialog used to close whatever happened. A save the
             // rules refused looked exactly like a save that worked —
@@ -497,6 +525,11 @@ Future<void> _formDialog(
       ),
     ),
   );
+  // Callers create these controllers solely for this dialog and
+  // never reuse them; they were leaked on every open before.
+  for (final (_, c, _) in fields) {
+    c.dispose();
+  }
 }
 
 class _ReviewsTab extends ConsumerWidget {
@@ -529,6 +562,7 @@ class _ReviewsTab extends ConsumerWidget {
     final video = TextEditingController(text: existing?.videoUrl);
     String? imageData = existing?.imageData;
     var saving = false;
+    String? nameError;
     showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -551,7 +585,13 @@ class _ReviewsTab extends ConsumerWidget {
                       child: TextField(
                         controller: c,
                         maxLines: lines,
-                        decoration: InputDecoration(labelText: label),
+                        onChanged: c == name
+                            ? (_) =>
+                                setDialogState(() => nameError = null)
+                            : null,
+                        decoration: InputDecoration(
+                            labelText: label,
+                            errorText: c == name ? nameError : null),
                       ),
                     ),
                   Padding(
@@ -607,11 +647,7 @@ class _ReviewsTab extends ConsumerWidget {
                               }
                               return;
                             }
-                            final mime = file.name
-                                    .toLowerCase()
-                                    .endsWith('.png')
-                                ? 'image/png'
-                                : 'image/jpeg';
+                            final mime = _imageMime(file.name);
                             setDialogState(() => imageData =
                                 'data:$mime;base64,${base64Encode(bytes)}');
                           },
@@ -648,6 +684,12 @@ class _ReviewsTab extends ConsumerWidget {
                 // old text parse (garbage silently saved as 5,
                 // NEW-14) has nothing left to refuse.
                 final parsedStars = stars;
+                // A nameless review must not reach the homepage.
+                if (name.text.trim().isEmpty) {
+                  setDialogState(() =>
+                      nameError = 'Give the reviewer a name.');
+                  return;
+                }
                 setDialogState(() => saving = true);
                 final saved = await runGuarded(
                     context,
@@ -704,6 +746,7 @@ class _AirlinesTab extends ConsumerWidget {
     final name = TextEditingController(text: existing?.name);
     String? logoData = existing?.logoData;
     var saving = false;
+    String? nameError;
     showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -716,8 +759,11 @@ class _AirlinesTab extends ConsumerWidget {
               children: [
                 TextField(
                   controller: name,
-                  decoration: const InputDecoration(
-                      labelText: 'Airline name (e.g. QATAR AIRWAYS)'),
+                  onChanged: (_) =>
+                      setDialogState(() => nameError = null),
+                  decoration: InputDecoration(
+                      labelText: 'Airline name (e.g. QATAR AIRWAYS)',
+                      errorText: nameError),
                 ),
                 const SizedBox(height: AppSpace.md),
                 Row(
@@ -755,10 +801,7 @@ class _AirlinesTab extends ConsumerWidget {
                             }
                             return;
                           }
-                          final mime =
-                              file.name.toLowerCase().endsWith('.png')
-                                  ? 'image/png'
-                                  : 'image/jpeg';
+                          final mime = _imageMime(file.name);
                           setDialogState(() => logoData =
                               'data:$mime;base64,${base64Encode(bytes)}');
                         },
@@ -789,6 +832,13 @@ class _AirlinesTab extends ConsumerWidget {
               onPressed: saving
                   ? null
                   : () async {
+                // A nameless airline card must not reach the
+                // homepage partners section.
+                if (name.text.trim().isEmpty) {
+                  setDialogState(() =>
+                      nameError = 'Give the airline a name.');
+                  return;
+                }
                 setDialogState(() => saving = true);
                 final saved = await runGuarded(
                     context,
@@ -832,6 +882,7 @@ class _DocRequirementsTab extends ConsumerWidget {
         final title = TextEditingController(text: existing?.title);
         var appliesTo = existing?.appliesTo ?? 'all';
         var saving = false;
+        String? titleError;
         showDialog<void>(
           context: context,
           builder: (context) => StatefulBuilder(
@@ -846,9 +897,12 @@ class _DocRequirementsTab extends ConsumerWidget {
                   children: [
                     TextField(
                       controller: title,
-                      decoration: const InputDecoration(
+                      onChanged: (_) =>
+                          setDialogState(() => titleError = null),
+                      decoration: InputDecoration(
                           labelText:
-                              'Document title (e.g. Passport front page)'),
+                              'Document title (e.g. Passport front page)',
+                          errorText: titleError),
                     ),
                     const SizedBox(height: AppSpace.md),
                     // Three fixed choices as selectable tiles (the
@@ -892,6 +946,13 @@ class _DocRequirementsTab extends ConsumerWidget {
                   onPressed: saving
                       ? null
                       : () async {
+                    // A nameless required-document row would ask
+                    // customers for an unnamed upload.
+                    if (title.text.trim().isEmpty) {
+                      setDialogState(() => titleError =
+                          'Give the document a title.');
+                      return;
+                    }
                     setDialogState(() => saving = true);
                     final saved = await runGuarded(
                         context,
@@ -1258,7 +1319,9 @@ class _SettingsFormTabState extends ConsumerState<_SettingsFormTab> {
         : ref.watch(siteSettingsProvider).value;
     if (!_loaded && settings != null) {
       for (final e in _controllers.entries) {
-        e.value.text = settings[e.key] as String? ?? '';
+        // toString, not a cast — same reason as the bot tab: a
+        // non-string settings value must not crash the form.
+        e.value.text = settings[e.key]?.toString() ?? '';
       }
       _loaded = true;
     }

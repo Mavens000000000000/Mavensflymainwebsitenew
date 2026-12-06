@@ -352,6 +352,7 @@ class _AdminVendorWaTemplatesState
     var event = existing?['event'] as String? ?? 'newRequest';
     var enabled = existing?['enabled'] != false;
     var saving = false;
+    var dupWarned = false;
     String? dialogError;
     await showDialog<void>(
       context: context,
@@ -408,8 +409,10 @@ class _AdminVendorWaTemplatesState
                           DropdownMenuItem(
                               value: e.key, child: Text(e.value)),
                       ],
-                      onChanged: (v) =>
-                          setLocal(() => service = v ?? ''),
+                      onChanged: (v) => setLocal(() {
+                        service = v ?? '';
+                        dupWarned = false;
+                      }),
                     ),
                   ),
                   Expanded(
@@ -422,14 +425,19 @@ class _AdminVendorWaTemplatesState
                           DropdownMenuItem(
                               value: id, child: Text(label)),
                       ],
-                      onChanged: (v) =>
-                          setLocal(() => event = v ?? 'newRequest'),
+                      onChanged: (v) => setLocal(() {
+                        event = v ?? 'newRequest';
+                        dupWarned = false;
+                      }),
                     ),
                   ),
                 ]),
                 SwitchListTile(
                   value: enabled,
-                  onChanged: (v) => setLocal(() => enabled = v),
+                  onChanged: (v) => setLocal(() {
+                    enabled = v;
+                    dupWarned = false;
+                  }),
                   title: const Text('Enabled'),
                   subtitle: const Text(
                       'Disabled = sends for this service/event are '
@@ -471,6 +479,35 @@ class _AdminVendorWaTemplatesState
                       'A Twilio Content SID starts with "HX" '
                       'and is 34 characters.');
                   return;
+                }
+                // Two ENABLED templates for the same service+event:
+                // the server sends the first enabled one it finds
+                // (pickTemplate), so which wording a supplier gets
+                // becomes arbitrary. Warn once, allow on the
+                // second press — replacing a template legitimately
+                // starts with registering the new one (az-audit
+                // 2026-12-07).
+                if (enabled && !dupWarned) {
+                  final all =
+                      ref.read(vendorWaTemplatesProvider).value ??
+                          const [];
+                  final dup = all.where((t) =>
+                      t['id'] != existing?['id'] &&
+                      t['event'] == event &&
+                      (t['service'] ?? '') == service &&
+                      t['enabled'] != false);
+                  if (dup.isNotEmpty) {
+                    setLocal(() {
+                      dupWarned = true;
+                      dialogError =
+                          '"${dup.first['name'] ?? dup.first['id']}" '
+                          'already covers this service and event, and '
+                          'the server sends the first enabled one it '
+                          'finds. Press Save again to register anyway, '
+                          'then disable the old one.';
+                    });
+                    return;
+                  }
                 }
                 setLocal(() {
                   saving = true;

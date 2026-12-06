@@ -393,6 +393,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
     final subtitle = TextEditingController(text: existing?.subtitle);
     var dept = existing?.dept ?? 'visas';
     var saving = false;
+    String? titleError;
     await showDialog(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -404,8 +405,11 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
                 controller: title,
-                decoration: const InputDecoration(
-                    labelText: 'Title (e.g. Umrah Visa)')),
+                onChanged: (_) =>
+                    setDialogState(() => titleError = null),
+                decoration: InputDecoration(
+                    labelText: 'Title (e.g. Umrah Visa)',
+                    errorText: titleError)),
             const SizedBox(height: AppSpace.md),
             TextField(
                 controller: subtitle,
@@ -439,6 +443,13 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
             onPressed: saving
                 ? null
                 : () async {
+              // A blank title published a nameless category card
+              // on the live site; refuse it in-dialog instead.
+              if (title.text.trim().isEmpty) {
+                setDialogState(() =>
+                    titleError = 'Give the category a title.');
+                return;
+              }
               setDialogState(() => saving = true);
               final saved = await runGuarded(
                   context,
@@ -448,6 +459,10 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
                   ServiceCategory(
                     title: title.text.trim(),
                     subtitle: subtitle.text.trim(),
+                    // Carried through: omitting it reset every
+                    // edited category's storefront icon to the
+                    // generic 'category' glyph.
+                    icon: existing?.icon ?? 'category',
                     dept: dept,
                     order: existing?.order ?? DateTime.now().millisecondsSinceEpoch ~/ 1000,
                     enabled: existing?.enabled ?? true,
@@ -465,6 +480,8 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
         ),
       ),
     );
+    title.dispose();
+    subtitle.dispose();
   }
 
   Future<void> _editService(BuildContext context, AdminRepo repo,
@@ -473,6 +490,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
     final desc = TextEditingController(text: existing?.description);
     final image = TextEditingController(text: existing?.imageUrl);
     var saving = false;
+    String? titleError;
     await showDialog(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -484,8 +502,11 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
                 controller: title,
-                decoration: const InputDecoration(
-                    labelText: 'Title (e.g. Saudi Umrah Visa)')),
+                onChanged: (_) =>
+                    setDialogState(() => titleError = null),
+                decoration: InputDecoration(
+                    labelText: 'Title (e.g. Saudi Umrah Visa)',
+                    errorText: titleError)),
             const SizedBox(height: AppSpace.md),
             TextField(
                 controller: desc,
@@ -508,6 +529,13 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
             onPressed: saving
                 ? null
                 : () async {
+              // Same blank-title refusal as the category dialog:
+              // a nameless service row must not go live.
+              if (title.text.trim().isEmpty) {
+                setDialogState(() =>
+                    titleError = 'Give the service a title.');
+                return;
+              }
               setDialogState(() => saving = true);
               final saved = await runGuarded(
                   context,
@@ -537,6 +565,9 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
         ),
       ),
     );
+    title.dispose();
+    desc.dispose();
+    image.dispose();
   }
 
   Future<void> _editRate(BuildContext context, AdminRepo repo,
@@ -547,6 +578,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
     final detail = TextEditingController(text: existing?.detail);
     var saving = false;
     String? priceError;
+    String? labelError;
     await showDialog(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -558,8 +590,11 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
                 controller: label,
-                decoration: const InputDecoration(
-                    labelText: 'Label (e.g. 28 Days Visa)')),
+                onChanged: (_) =>
+                    setDialogState(() => labelError = null),
+                decoration: InputDecoration(
+                    labelText: 'Label (e.g. 28 Days Visa)',
+                    errorText: labelError)),
             const SizedBox(height: AppSpace.md),
             // The shared money field: "45,000" previews and saves
             // as 45000. The old plain field fed `int.tryParse ?? 0`
@@ -590,6 +625,13 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
             onPressed: saving
                 ? null
                 : () async {
+              // A blank label published a nameless price row on
+              // the live site; refuse it beside the field.
+              if (label.text.trim().isEmpty) {
+                setDialogState(() =>
+                    labelError = 'Give the rate a label.');
+                return;
+              }
               // A price that cannot be read blocks the save with
               // the reason — it never becomes a published Rs 0.
               // The reason renders in-dialog now; a snackbar would
@@ -630,6 +672,9 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
         ),
       ),
     );
+    label.dispose();
+    price.dispose();
+    detail.dispose();
   }
 }
 

@@ -11,6 +11,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter_riverpod/flutter_riverpod.dart'
+    show ProviderScope;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/design/console_palette.dart';
@@ -20,7 +22,10 @@ import '../../../core/storage/local_store_stub.dart'
     if (dart.library.js_interop) '../../../core/storage/local_store_web.dart';
 import '../../../core/utils/app_messenger.dart';
 import '../../../core/utils/export/pdf_deliver.dart';
+import '../../../data/admin_api.dart' show quotationShareLink;
 import '../../../data/models/cms_models.dart';
+import '../../../data/models/permissions.dart' show staffCan;
+import '../admin_invoices.dart' show showInvoiceEditor;
 import '../widgets/admin_ui.dart';
 import '../widgets/app_table.dart';
 import '../widgets/console_components.dart';
@@ -32,6 +37,7 @@ import 'quotation_adapter.dart';
 import 'quotation_draft_store.dart';
 import 'quotation_new_flow.dart';
 import 'quotation_pdf_actions.dart';
+import 'quotation_to_invoice.dart';
 
 /// A row in the quotation list. In the wired-up backend this is hydrated
 /// from the CENTRAL QUOTATION DATABASE (one row per quotation); until the
@@ -137,6 +143,14 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   /// the row's Duplicate action stays off until the builder opens,
   /// so a double-tap cannot stack two builders for one copy.
   String? _duplicatingNo;
+
+  /// Quotation number whose Create-invoice load is in flight (H3):
+  /// same guard as [_duplicatingNo] — a double-tap must not stack
+  /// two invoice editors (each would allocate its own number).
+  String? _invoicingNo;
+
+  /// H3: only staff who may raise invoices see the action at all.
+  bool get _canInvoice => staffCan(widget.viewer, 'invoices.create');
 
   /// Quotation number whose on-demand PDF render is in flight:
   /// that row's PDF actions stay off (with a spinner on Download)
@@ -452,6 +466,76 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
       );
     } finally {
       if (mounted) setState(() => _duplicatingNo = null);
+    }
+  }
+
+  /// H3 (2026-12-07): create an invoice from a saved quotation.
+  /// Loads the stored draft (frozen rates + ROE), maps it through
+  /// [quotationToInvoicePrefill], and opens the EXISTING invoice
+  /// editor prefilled — customer, lines with PKR amounts, discount,
+  /// total. Nothing is posted here: staff review in the editor and
+  /// press Save there (the editor's own allocator, guards and
+  /// ledger posting all apply unchanged). A summary-only record
+  /// (no saved lines) cannot be converted honestly, and says so —
+  /// same rule as Duplicate.
+  Future<void> _createInvoice(QuotationRow r) async {
+    if (_invoicingNo != null) return;
+    setState(() => _invoicingNo = r.number);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final saved = await widget.adapter.getQuotation(r.number);
+      if (!mounted) return;
+      final draft = saved?.draft;
+      if (draft == null) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              '${r.number} has no saved lines in this system — '
+              'an invoice cannot be built from it here. Open it to '
+              'work on the original.',
+            ),
+          ),
+        );
+        return;
+      }
+      final prefill =
+          quotationToInvoicePrefill(draft, quotationNo: r.number);
+      if (prefill.items.isEmpty) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              '${r.number} has no priced lines — there is nothing '
+              'to invoice. Add a priced line in the builder first.',
+            ),
+          ),
+        );
+        return;
+      }
+      await showInvoiceEditor(
+        context,
+        ProviderScope.containerOf(context),
+        partyType: prefill.partyType,
+        prefillName: prefill.customerName,
+        prefillPhone: prefill.phone,
+        prefillDept: prefill.dept,
+        prefillEmail: prefill.email,
+        prefillAgency: prefill.agencyName,
+        prefillCategory: prefill.serviceCategory,
+        prefillDiscountPkr: prefill.discountPkr,
+        prefillNotes: prefill.notes,
+        prefillItems: prefill.items,
+      );
+    } on QuotationAdapterException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content:
+              Text('Could not load that quotation to invoice it.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _invoicingNo = null);
     }
   }
 
@@ -1048,13 +1132,94 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     }
   }
 
+  /// Share route for a row with NO stored link (audit M6): render
+  /// the saved quotation on demand — the same bytes Download uses —
+  /// and hand the file to the system share sheet (Web Share API),
+  /// so WhatsApp/Mail receive the PDF itself. Where the browser
+  /// cannot share files, the PDF downloads and the channel opens
+  /// with the covering message for a manual attach, said out loud.
+  /// Rows WITH a stored link never come here (the stored file is
+  /// the issued document and its link is what gets shared).
+  Future<void> _shareRowPdf(QuotationRow r, String channel) async {
+    if (_pdfBusyNumber != null) return;
+    setState(() => _pdfBusyNumber = r.number);
+    try {
+      await runPdfGuarded(() async {
+        try {
+          final (bytes, title) =
+              await renderSavedQuotationPdf(widget.adapter, r.number);
+          final text = quotationShareText(
+            kindLabel: 'Quotation',
+            number: r.number,
+            customer: r.customer,
+          );
+          final result = await sharePdf(bytes, title, text: text);
+          if (result != PdfShareResult.unsupported) return;
+          await deliverPdf(bytes, title);
+          showRootSnack(
+            'PDF saved to your downloads — attach it in '
+            '${channel == 'whatsapp' ? 'WhatsApp' : 'your email'}.',
+          );
+          if (channel == 'whatsapp') {
+            _openStoredPdf(quotationWhatsAppUrl(text: text));
+          } else {
+            _openStoredPdf(quotationMailtoUrl(
+              subject:
+                  'Quotation ${r.number} — MavensFLY Travel & Tours',
+              body: text,
+            ));
+          }
+        } on QuotationAdapterException catch (e) {
+          showRootSnack(e.message, error: true);
+        }
+      });
+    } finally {
+      if (mounted) setState(() => _pdfBusyNumber = null);
+    }
+  }
+
+  /// M6 (2026-12-07) Copy link for a row with NO stored PDF link:
+  /// fetch the server's tokenised summary URL and copy it. Nothing
+  /// is copied on failure, and the failure is said in plain words —
+  /// never a guessed URL.
+  Future<void> _copyShareLink(QuotationRow r, BuildContext ctx) async {
+    final url = await quotationShareLink(r.number);
+    if (!ctx.mounted) return;
+    if (url == null) {
+      ScaffoldMessenger.of(ctx).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Could not get a share link — check your connection '
+              'and try again.'),
+        ),
+      );
+      return;
+    }
+    try {
+      await Clipboard.setData(ClipboardData(text: url));
+    } catch (_) {
+      if (ctx.mounted) {
+        ScaffoldMessenger.of(ctx).showSnackBar(
+          const SnackBar(content: Text('Could not copy the link — try again.')),
+        );
+      }
+      return;
+    }
+    if (ctx.mounted) {
+      ScaffoldMessenger.of(ctx).showSnackBar(
+        const SnackBar(content: Text('Quotation link copied')),
+      );
+    }
+  }
+
   /// The visible row-action cluster (owner directive): Open/Edit and
   /// Download PDF as buttons; Print, WhatsApp, Duplicate, Preview /
   /// Copy link / Email in the overflow (layout restructure §2.2 —
   /// the same handlers, a 360px slot instead of 560). Under 640 the
   /// cluster is the overflow alone. Download/Print/Preview open the
   /// stored PDF when one exists and render on demand when it does
-  /// not; WhatsApp/Copy/Email need the stored link.
+  /// not; WhatsApp/Email share the stored link or the rendered file,
+  /// Copy link copies the stored URL or the M6 summary URL.
   /// Row tap → focused card popup (2026-12-06 redesign): the
   /// quotation's facts and its actions in one calm card, without
   /// opening the full builder. "Open / Edit" (here and on the row)
@@ -1074,7 +1239,12 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
       builder: (dlgCtx) {
         final busy = _pdfBusyNumber == r.number;
         final fileEnabled = !busy;
-        final shareEnabled = link != null && !busy;
+        // WhatsApp/Email no longer wait for a stored link (audit
+        // M6): without one they share the on-demand render as a
+        // file. Copy link copies the stored URL when there is one,
+        // else the server's tokenised summary URL (M6, 2026-12-07).
+        final shareEnabled = !busy;
+        final copyEnabled = !busy;
         Widget fact(String label, String value) => Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
               child: Row(
@@ -1226,31 +1396,39 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                         Icons.chat_outlined,
                         'WhatsApp',
                         shareEnabled
-                            ? () => closeThen(() => _openStoredPdf(
-                                quotationWhatsAppUrl(text: shareText())))
+                            ? () => closeThen(() => link != null
+                                ? _openStoredPdf(
+                                    quotationWhatsAppUrl(text: shareText()))
+                                : _shareRowPdf(r, 'whatsapp'))
                             : null,
                       ),
                       actionBtn(
                         Icons.mail_outline,
                         'Email',
                         shareEnabled
-                            ? () => closeThen(() => _openStoredPdf(
-                                  quotationMailtoUrl(
-                                    subject:
-                                        'Quotation ${r.number} — MavensFLY Travel & Tours',
-                                    body: shareText(),
-                                  ),
-                                ))
+                            ? () => closeThen(() => link != null
+                                ? _openStoredPdf(
+                                      quotationMailtoUrl(
+                                        subject:
+                                            'Quotation ${r.number} — MavensFLY Travel & Tours',
+                                        body: shareText(),
+                                      ),
+                                    )
+                                : _shareRowPdf(r, 'email'))
                             : null,
                       ),
                       actionBtn(
                         Icons.link_outlined,
                         'Copy link',
-                        shareEnabled
+                        copyEnabled
                             ? () => closeThen(() async {
+                                  if (link == null) {
+                                    await _copyShareLink(r, context);
+                                    return;
+                                  }
                                   try {
                                     await Clipboard.setData(
-                                        ClipboardData(text: link!));
+                                        ClipboardData(text: link));
                                   } catch (_) {
                                     if (mounted) {
                                       ScaffoldMessenger.of(context)
@@ -1282,6 +1460,17 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                             ? () => closeThen(() => _duplicate(r))
                             : null,
                       ),
+                      if (_canInvoice)
+                        actionBtn(
+                          Icons.receipt_long_outlined,
+                          _invoicingNo == r.number
+                              ? 'Loading…'
+                              : 'Create invoice',
+                          _invoicingNo == null
+                              ? () =>
+                                  closeThen(() => _createInvoice(r))
+                              : null,
+                        ),
                     ],
                   ),
                 ],
@@ -1298,7 +1487,11 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         quotationPdfShareLink(pdfUrl: r.pdfUrl, driveFileId: r.driveFileId);
     final busy = _pdfBusyNumber == r.number;
     final fileEnabled = !busy;
-    final shareEnabled = link != null && !busy;
+    // WhatsApp/Email work without a stored link (share-sheet route,
+    // audit M6); Copy link copies the stored URL when there is one,
+    // else the server's tokenised summary URL (M6, 2026-12-07).
+    final shareEnabled = !busy;
+    final copyEnabled = !busy;
     String shareText() => quotationShareText(
           kindLabel: 'Quotation',
           number: r.number,
@@ -1321,11 +1514,18 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         case 'whatsapp':
           if (link != null) {
             _openStoredPdf(quotationWhatsAppUrl(text: shareText()));
+          } else {
+            _shareRowPdf(r, 'whatsapp');
           }
         case 'duplicate':
           if (_duplicatingNo == null) _duplicate(r);
+        case 'invoice':
+          if (_invoicingNo == null) _createInvoice(r);
         case 'copy':
-          if (link == null) return;
+          if (link == null) {
+            await _copyShareLink(r, ctx);
+            return;
+          }
           try {
             await Clipboard.setData(ClipboardData(text: link));
           } catch (_) {
@@ -1353,6 +1553,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                 body: shareText(),
               ),
             );
+          } else {
+            _shareRowPdf(r, 'email');
           }
       }
     }
@@ -1388,9 +1590,17 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               Icons.content_copy_outlined,
               _duplicatingNo == r.number ? 'Loading copy…' : 'Duplicate',
               on: _duplicatingNo == null),
+          if (_canInvoice)
+            item(
+                'invoice',
+                Icons.receipt_long_outlined,
+                _invoicingNo == r.number
+                    ? 'Loading…'
+                    : 'Create invoice',
+                on: _invoicingNo == null),
           item('preview', Icons.visibility_outlined, 'Preview PDF',
               on: fileEnabled),
-          item('copy', Icons.link_outlined, 'Copy link', on: shareEnabled),
+          item('copy', Icons.link_outlined, 'Copy link', on: copyEnabled),
           item('email', Icons.mail_outline, 'Email', on: shareEnabled),
         ],
       );
@@ -1457,9 +1667,17 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                 Icons.content_copy_outlined,
                 _duplicatingNo == r.number ? 'Loading copy…' : 'Duplicate',
                 on: _duplicatingNo == null),
+            if (_canInvoice)
+              item(
+                  'invoice',
+                  Icons.receipt_long_outlined,
+                  _invoicingNo == r.number
+                      ? 'Loading…'
+                      : 'Create invoice',
+                  on: _invoicingNo == null),
             item('preview', Icons.visibility_outlined, 'Preview PDF',
                 on: fileEnabled),
-            item('copy', Icons.link_outlined, 'Copy link', on: shareEnabled),
+            item('copy', Icons.link_outlined, 'Copy link', on: copyEnabled),
             item('email', Icons.mail_outline, 'Email', on: shareEnabled),
           ],
         ),

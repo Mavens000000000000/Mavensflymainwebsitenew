@@ -27,10 +27,26 @@ import '../../data/firebase/firebase_bootstrap.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
-String _when(String? iso) {
-  final d = DateTime.tryParse(iso ?? '')?.toLocal();
+/// Tolerant timestamp: the ledgers are server-written ISO strings
+/// today, but one Timestamp-typed doc used to throw on the
+/// `as String?` cast and take the whole tab down with it
+/// (az-audit 2026-12-07).
+String _when(Object? v) {
+  final d = switch (v) {
+    String s => DateTime.tryParse(s)?.toLocal(),
+    Timestamp t => t.toDate().toLocal(),
+    DateTime dt => dt.toLocal(),
+    _ => null,
+  };
   return d == null ? '—' : DateFormat('d MMM, HH:mm:ss').format(d);
 }
+
+/// Client-side text search over one ledger row — every value the
+/// row carries, nested lists included (their toString carries the
+/// text). The ledgers had no search at all: finding one email in
+/// 120 rows meant scrolling (az-audit 2026-12-07).
+bool _matches(Map<String, dynamic> r, String query) =>
+    query.isEmpty || r.values.join(' ').toLowerCase().contains(query);
 
 Stream<List<Map<String, dynamic>>> _tail(String collection,
     {String orderField = 'at'}) {
@@ -72,6 +88,7 @@ class _AdminSystemLogsState extends ConsumerState<AdminSystemLogs>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 4, vsync: this);
   bool _failedOnly = false;
+  String _query = '';
 
   @override
   void dispose() {
@@ -100,6 +117,17 @@ class _AdminSystemLogsState extends ConsumerState<AdminSystemLogs>
             ],
           ),
           const SizedBox(height: AppSpace.sm),
+          TextField(
+            onChanged: (v) =>
+                setState(() => _query = v.trim().toLowerCase()),
+            decoration: const InputDecoration(
+              isDense: true,
+              prefixIcon: Icon(Icons.search, size: 18),
+              labelText: 'Search these logs',
+              hintText: 'Recipient, subject, action, error…',
+            ),
+          ),
+          const SizedBox(height: AppSpace.sm),
           ConsoleTabBar(
             controller: _tabs,
             tabs: const [
@@ -114,10 +142,10 @@ class _AdminSystemLogsState extends ConsumerState<AdminSystemLogs>
             child: TabBarView(
               controller: _tabs,
               children: [
-                _EmailLogList(failedOnly: _failedOnly),
-                _GatewayJobsList(failedOnly: _failedOnly),
-                _OutboxList(failedOnly: _failedOnly),
-                _InternalQueueList(failedOnly: _failedOnly),
+                _EmailLogList(failedOnly: _failedOnly, query: _query),
+                _GatewayJobsList(failedOnly: _failedOnly, query: _query),
+                _OutboxList(failedOnly: _failedOnly, query: _query),
+                _InternalQueueList(failedOnly: _failedOnly, query: _query),
               ],
             ),
           ),
@@ -127,27 +155,35 @@ class _AdminSystemLogsState extends ConsumerState<AdminSystemLogs>
   }
 }
 
-/// The two empty answers a ledger can give (spec §3): nothing has
-/// happened yet, or things happened and the Failures-only filter is
-/// hiding all of them. They used to share one grey note box.
+/// The empty answers a ledger can give (spec §3): nothing has
+/// happened yet, things happened and the Failures-only filter is
+/// hiding all of them, or the search text matches none of them.
+/// They used to share one grey note box.
 Widget _emptyState({
   required bool failedOnly,
+  required String query,
   required IconData icon,
   required String emptyTitle,
   required String emptyMessage,
   required String noFailTitle,
 }) =>
-    failedOnly
+    query.isNotEmpty
         ? EmptyState.noMatch(
-            title: noFailTitle,
-            message: 'Rows exist, but none of them failed. Turn off '
-                '"Failures only" to see the full ledger.',
+            title: 'No rows match "$query"',
+            message: 'Rows exist, but none contain that text. Clear '
+                'the search to see the full ledger.',
           )
-        : EmptyState.noneExist(
-            icon: icon,
-            title: emptyTitle,
-            message: emptyMessage,
-          );
+        : failedOnly
+            ? EmptyState.noMatch(
+                title: noFailTitle,
+                message: 'Rows exist, but none of them failed. Turn '
+                    'off "Failures only" to see the full ledger.',
+              )
+            : EmptyState.noneExist(
+                icon: icon,
+                title: emptyTitle,
+                message: emptyMessage,
+              );
 
 /// One ledger row. Elevation follows the console decision (S-1):
 /// e1 + 1px border, like every other resting panel — the flat
@@ -211,8 +247,9 @@ Widget _logTile({
     );
 
 class _EmailLogList extends ConsumerWidget {
-  const _EmailLogList({required this.failedOnly});
+  const _EmailLogList({required this.failedOnly, required this.query});
   final bool failedOnly;
+  final String query;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -229,11 +266,14 @@ class _EmailLogList extends ConsumerWidget {
           builder: (_) => const SizedBox.shrink());
     }
     final rows = rowsAsync.value!;
-    final shown =
-        failedOnly ? rows.where((r) => r['ok'] != true).toList() : rows;
+    final shown = rows
+        .where((r) =>
+            (!failedOnly || r['ok'] != true) && _matches(r, query))
+        .toList();
     if (shown.isEmpty) {
       return _emptyState(
         failedOnly: failedOnly,
+        query: query,
         icon: Icons.mark_email_read_outlined,
         emptyTitle: 'No emails attempted yet',
         emptyMessage: 'Quotation emails land here the moment the desk '
@@ -247,7 +287,7 @@ class _EmailLogList extends ConsumerWidget {
         _logTile(
           bad: r['ok'] != true,
           title: '${r['to'] ?? '—'} · ${r['subject'] ?? ''}',
-          meta: '${r['via'] ?? ''} · ${_when(r['at'] as String?)}',
+          meta: '${r['via'] ?? ''} · ${_when(r['at'])}',
           detail: r['ok'] == true
               ? ''
               : '${r['error'] ?? 'send failed'}',
@@ -257,8 +297,9 @@ class _EmailLogList extends ConsumerWidget {
 }
 
 class _GatewayJobsList extends ConsumerWidget {
-  const _GatewayJobsList({required this.failedOnly});
+  const _GatewayJobsList({required this.failedOnly, required this.query});
   final bool failedOnly;
+  final String query;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -275,12 +316,15 @@ class _GatewayJobsList extends ConsumerWidget {
           builder: (_) => const SizedBox.shrink());
     }
     final rows = rowsAsync.value!;
-    final shown = failedOnly
-        ? rows.where((r) => r['status'] == 'failed').toList()
-        : rows;
+    final shown = rows
+        .where((r) =>
+            (!failedOnly || r['status'] == 'failed') &&
+            _matches(r, query))
+        .toList();
     if (shown.isEmpty) {
       return _emptyState(
         failedOnly: failedOnly,
+        query: query,
         icon: Icons.bolt_outlined,
         emptyTitle: 'No Gateway actions run yet',
         emptyMessage: 'Every admin button that talks to Google Sheets '
@@ -295,7 +339,7 @@ class _GatewayJobsList extends ConsumerWidget {
         _logTile(
           bad: r['status'] == 'failed',
           title: '${r['action'] ?? '—'} · ${r['by'] ?? ''}',
-          meta: '${r['status'] ?? ''} · ${_when(r['at'] as String?)}',
+          meta: '${r['status'] ?? ''} · ${_when(r['at'])}',
           detail: r['status'] == 'failed'
               ? '${r['error'] ?? 'failed'}'
               : (r['status'] == 'running'
@@ -308,8 +352,9 @@ class _GatewayJobsList extends ConsumerWidget {
 }
 
 class _OutboxList extends ConsumerWidget {
-  const _OutboxList({required this.failedOnly});
+  const _OutboxList({required this.failedOnly, required this.query});
   final bool failedOnly;
+  final String query;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -330,14 +375,26 @@ class _OutboxList extends ConsumerWidget {
     }
     final rows = rowsAsync.value!;
     bool anyFailed(Map<String, dynamic> r) {
+      // The filter must agree with the tile's own `bad` verdict:
+      // it used to look only at the WhatsApp list, so a row that
+      // GAVE UP (failed == true) or lost push deliveries vanished
+      // under "Failures only" (az-audit 2026-12-07).
+      if (r['failed'] == true) return true;
       final wa = r['whatsapp'] as List? ?? const [];
-      return wa.any((x) => x is Map && x['ok'] != true);
+      if (wa.any((x) => x is Map && x['ok'] != true)) return true;
+      final push = r['push'] as List? ?? const [];
+      return push.any(
+          (x) => x is Map && ((x['failed'] as num?) ?? 0) > 0);
     }
 
-    final shown = failedOnly ? rows.where(anyFailed).toList() : rows;
+    final shown = rows
+        .where((r) =>
+            (!failedOnly || anyFailed(r)) && _matches(r, query))
+        .toList();
     if (shown.isEmpty) {
       return _emptyState(
         failedOnly: failedOnly,
+        query: query,
         icon: Icons.notifications_outlined,
         emptyTitle: 'No staff notifications delivered yet',
         emptyMessage: 'Each event\'s WhatsApp and push delivery '
@@ -406,7 +463,7 @@ class _OutboxList extends ConsumerWidget {
             title:
                 '${r['title'] ?? r['type'] ?? '—'}'
                 '${(r['dept'] ?? '') == '' ? '' : ' · ${r['dept']}'}',
-            meta: _when((r['deliveredAt'] ?? r['at']) as String?),
+            meta: _when(r['deliveredAt'] ?? r['at']),
             detail: detail,
           );
         }),
@@ -420,8 +477,10 @@ String _maskPhone(String p) =>
     p.length < 6 ? p : '${p.substring(0, 4)}•••${p.substring(p.length - 3)}';
 
 class _InternalQueueList extends ConsumerWidget {
-  const _InternalQueueList({required this.failedOnly});
+  const _InternalQueueList(
+      {required this.failedOnly, required this.query});
   final bool failedOnly;
+  final String query;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -439,15 +498,17 @@ class _InternalQueueList extends ConsumerWidget {
           builder: (_) => const SizedBox.shrink());
     }
     final rows = rowsAsync.value!;
-    final shown = failedOnly
-        ? rows
-            .where((r) =>
-                r['sent'] != true && '${r['error'] ?? ''}'.isNotEmpty)
-            .toList()
-        : rows;
+    final shown = rows
+        .where((r) =>
+            (!failedOnly ||
+                (r['sent'] != true &&
+                    '${r['error'] ?? ''}'.isNotEmpty)) &&
+            _matches(r, query))
+        .toList();
     if (shown.isEmpty) {
       return _emptyState(
         failedOnly: failedOnly,
+        query: query,
         icon: Icons.schedule_outlined,
         emptyTitle: 'The internal queue is empty',
         emptyMessage: 'Quote-arrival pings to the office number queue '
@@ -461,7 +522,7 @@ class _InternalQueueList extends ConsumerWidget {
           bad: r['sent'] != true && '${r['error'] ?? ''}'.isNotEmpty,
           title: '${r['body'] ?? '—'}',
           meta:
-              '${r['sent'] == true ? 'sent' : 'queued'} · ${_when(r['at'] as String?)}',
+              '${r['sent'] == true ? 'sent' : 'queued'} · ${_when(r['at'])}',
           detail: '${r['error'] ?? ''}',
         ),
     ]);

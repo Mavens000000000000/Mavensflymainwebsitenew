@@ -179,6 +179,10 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                   '${_description.text.trim()} (compound $refNo)',
               refNo: refNo,
               approved: canApprove,
+              // The voucher dialog stamps who posted; compound
+              // journals did not, so the audit trail could not say
+              // whose entry a JV line was.
+              createdBy: ref.read(finPermsProvider).email,
             ).toMap());
       }
       // COMMIT POINT. Once this batch lands, the entry is in the

@@ -175,7 +175,12 @@ List<QuoteInsight> compareQuotes(
   // that somebody priced a different room.
   final selling = [for (final q in priced) priceOf(q).sellingPkr]..sort();
   final cheapest = selling.first;
-  final costs = [for (final q in priced) q.rate]..sort();
+  // On the CONVERTED rupee cost, like every other figure here. The
+  // median used to run over `q.rate` — the supplier's raw number —
+  // so once a converted SAR bid joined the race its 2,000 sat in the
+  // same list as PKR 150,000 bids, dragged the median, and earned a
+  // false "well below the others" flag (or hid a real one).
+  final costs = [for (final q in priced) priceOf(q).costPkr]..sort();
   final median = costs[costs.length ~/ 2];
 
   // Price, relative to the cheapest quote on the table: the cheapest
@@ -245,9 +250,9 @@ List<QuoteInsight> compareQuotes(
               'Partly quoted — a passenger fare is still blank'
             else if (q.available && q.rate == 0)
               'No rate given',
-          if (isPriced && q.rate < median * kSuspiciouslyLow)
+          if (isPriced && quotation.costPkr < median * kSuspiciouslyLow)
             'Well below the others — check the room type and meal plan',
-          if (isPriced && q.rate > median * kSuspiciouslyHigh)
+          if (isPriced && quotation.costPkr > median * kSuspiciouslyHigh)
             'Well above the others — check what is included',
           if (_expired(q.validity, at)) 'This rate has expired',
           if (isPriced && (vendorById[q.vendorId]?.quotesCount ?? 0) == 0)

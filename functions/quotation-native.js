@@ -308,6 +308,21 @@ async function writeQuotation(db, { number, quotation, theme = "premium",
   const hasTotals = pricing.netTotalPkr !== undefined &&
     pricing.netTotalPkr !== null;
   const netTotalPkr = hasTotals ? Number(pricing.netTotalPkr) || 0 : 0;
+  // C1 guard (2026-12-06): a plain re-save must never downgrade a
+  // non-Draft stored status back to Draft. Older clients sent
+  // "Draft" on every save, which silently un-sent / un-confirmed
+  // the quotation. Explicit status changes go through the separate
+  // quotationStatus action. The effective status is written to BOTH
+  // the top-level summary and the nested payload, so the reopen
+  // path (which reads the payload) cannot drift from the list.
+  const incomingStatus = String(quotation.status || "").trim();
+  const prevStatus = String(
+    prev.status || (prev.quotation || {}).status || "").trim();
+  const effectiveStatus = incomingStatus === "Draft" && prevStatus &&
+    prevStatus !== "Draft"
+    ? prevStatus
+    : (incomingStatus || prevStatus || "Draft");
+  const storedQuotation = { ...quotation, status: effectiveStatus };
   const doc = {
     // ── Mirror-compatible summary (Dart list mapper reads these) ──
     number,
@@ -318,7 +333,7 @@ async function writeQuotation(db, { number, quotation, theme = "premium",
     totalPax: Number(trip.adults || 0) + Number(trip.children || 0) +
       Number(trip.infants || 0),
     netTotalPkr,
-    status: String(quotation.status || prev.status || "Draft"),
+    status: effectiveStatus,
     preparedBy: String(trip.preparedBy || prev.preparedBy || ""),
     theme: theme || prev.theme || "premium",
     pdfUrl: prev.pdfUrl || "",
@@ -326,7 +341,7 @@ async function writeQuotation(db, { number, quotation, theme = "premium",
     updatedAt: now.toISOString(),
     source: "native",
     // ── The full record ──
-    quotation,
+    quotation: storedQuotation,
     payments,
     paymentReceivedPkr,
     remainingPkr: hasTotals ? netTotalPkr - paymentReceivedPkr : null,
@@ -347,7 +362,7 @@ async function writeQuotation(db, { number, quotation, theme = "premium",
       : null;
   }
   await ref.set(doc, { merge: true });
-  return { created: !existing.exists };
+  return { created: !existing.exists, status: effectiveStatus };
 }
 
 /**
@@ -460,6 +475,26 @@ function quotationListSummary(doc, id) {
     driveFileId: String(d.driveFileId || ""),
     updatedAt: listDateString(d.updatedAt),
   };
+}
+
+/**
+ * The caller's staff scope for list reads (M7, 2026-12-07 — see
+ * functions/staff-scope.js). The gateway passes `viewer` ({email,
+ * staff} — the staff document it already loaded for its permission
+ * check); a direct caller may pass only `by` (the verified email)
+ * and the staff document is loaded here. No identity at all
+ * (internal jobs, test rigs) resolves to null, which the filters
+ * read as "unfiltered" — the browser can never reach that branch
+ * because the gateway always carries a verified email.
+ */
+async function listScopeFor(db, { viewer = null, by = "" } = {}) {
+  // eslint-disable-next-line global-require
+  const { viewerScope, loadViewerScope } = require("./staff-scope");
+  if (viewer && (viewer.email || viewer.staff)) {
+    return viewerScope({ email: viewer.email || by, staff: viewer.staff });
+  }
+  if (by) return loadViewerScope(db, by);
+  return null;
 }
 
 /**
@@ -1156,7 +1191,7 @@ class QuotationNativeError extends Error {
  */
 async function runNativeQuotationAction({ db, log = null, postGateway,
   action, params = {}, by = "", env = process.env, storage = null,
-  now = new Date() }) {
+  now = new Date(), viewer = null }) {
   try {
     if (action === "quotationSave") {
       const quotation = params.quotation || {};
@@ -1200,7 +1235,10 @@ async function runNativeQuotationAction({ db, log = null, postGateway,
       }
       await writeQuotationAudit(db, {
         action: written.created ? "CREATE" : "UPDATE", number, actor: by,
-        detail: `status ${String(quotation.status || "Draft")}`, now,
+        // Audit the status actually stored (C1 guard may preserve a
+        // non-Draft status over an incoming "Draft").
+        detail: `status ${String(written.status || quotation.status || "Draft")}`,
+        now,
       }, log);
       return done({ quotationNo: number, theme });
     }
@@ -1249,36 +1287,56 @@ async function runNativeQuotationAction({ db, log = null, postGateway,
       // download every full payload (343 docs) to show 13 fields.
       // Same collection, same date-desc order as the old client
       // read; each doc is projected to QUOTATION_LIST_FIELDS only.
-      // Scoping stays client-side exactly as before (ADMIN all /
-      // STAFF own via preparedBy) — the server returns every row
-      // the old read returned, so filters, counts and search see
-      // the identical set. On the sheet engine this action answers
-      // unsupported_action and the client falls back to the old
-      // Firestore read.
+      // On the sheet engine this action answers unsupported_action
+      // and the client falls back to the old Firestore read.
+      //
+      // STAFF SCOPING IS SERVER-SIDE (M7, 2026-12-07): the rows are
+      // filtered through functions/staff-scope.js before they leave
+      // — a non-admin staffer receives only rows whose preparedBy
+      // is their own staff name; admins receive all. The envelope
+      // and the 13 fields are unchanged (filtering only), so the
+      // Dart list, its filters and its KPI counts see the same
+      // shapes over the scoped set; the Dart-side filter remains as
+      // a second layer and now agrees with the server.
       const snap = await db.collection("quotations")
         .orderBy("date", "desc").get();
-      const quotations = snap.docs.map((d) =>
+      const all = snap.docs.map((d) =>
         quotationListSummary(d.data() || {}, d.id));
+      // eslint-disable-next-line global-require
+      const { filterQuotationRows } = require("./staff-scope");
+      const quotations = filterQuotationRows(
+        await listScopeFor(db, { viewer, by }), all);
       return done({ quotations });
     }
 
     if (action === "quotationBookings") {
       const snap = await db.collection("quotationBookings")
         .orderBy("number", "desc").get();
-      const bookings = snap.docs.map((d) => {
-        const b = d.data() || {};
-        return {
-          number: String(b.number || d.id),
-          quotationNo: String(b.quotationNo || ""),
-          customer: String(b.customer || ""),
-          type: String(b.type || ""),
-          clientType: String(b.clientType || ""),
-          totalPax: Number(b.totalPax || 0),
-          takeOff: String(b.takeOff || ""),
-          returnDate: String(b.returnDate || ""),
-          status: String(b.status || ""),
-        };
-      });
+      // Same M7 scope as quotationList: a booking carries its
+      // quotation's preparedBy (buildBooking), so a non-admin
+      // staffer lists only bookings from their own quotations.
+      // Filtering happens on the stored doc, before projection —
+      // the projected shape is unchanged.
+      // eslint-disable-next-line global-require
+      const { canSeeQuotation } = require("./staff-scope");
+      const scope = await listScopeFor(db, { viewer, by });
+      const bookings = snap.docs
+        .filter((d) => canSeeQuotation(scope,
+          (d.data() || {}).preparedBy))
+        .map((d) => {
+          const b = d.data() || {};
+          return {
+            number: String(b.number || d.id),
+            quotationNo: String(b.quotationNo || ""),
+            customer: String(b.customer || ""),
+            type: String(b.type || ""),
+            clientType: String(b.clientType || ""),
+            totalPax: Number(b.totalPax || 0),
+            takeOff: String(b.takeOff || ""),
+            returnDate: String(b.returnDate || ""),
+            status: String(b.status || ""),
+          };
+        });
       return done({ bookings });
     }
 

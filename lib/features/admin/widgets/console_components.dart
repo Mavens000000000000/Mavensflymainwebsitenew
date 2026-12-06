@@ -4,8 +4,9 @@
 ///
 /// Everything here paints through `cc` (console_palette.dart), so
 /// both brightnesses come from the same code path as the rest of the
-/// console. Nothing in this file is wired into a screen yet — B3–B6
-/// adopt these; existing screens keep their current components.
+/// console. B3–B6 adopted these across the console (135 call sites
+/// in 29 files at the 2026-12-07 dashboard audit); the header's old
+/// "not wired into a screen yet" note was stale and is gone.
 library;
 
 import 'package:flutter/material.dart';
@@ -164,7 +165,10 @@ class SegmentedFilter extends StatelessWidget {
           child: AnimatedContainer(
             duration: AppMotion.uiFast,
             curve: Curves.easeOut,
-            constraints: const BoxConstraints(minHeight: 40),
+            // 44, not 40: the minimum tap target (app-web-design
+            // §7.1, premium-design-master §10). At 40 the pill was
+            // the smallest tappable thing in the console.
+            constraints: const BoxConstraints(minHeight: 44),
             padding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
@@ -263,12 +267,15 @@ class GradientPrimaryButton extends StatelessWidget {
             gradient: enabled ? AppColors.navSelectedGradient : null,
             color: enabled ? null : cc.mist,
             borderRadius: BorderRadius.circular(AppRadius.sm),
+            // Token, not a raw hex: 0x2E0063BE was gold600 at 18%
+            // written as a literal — the one place in this file a
+            // brand colour existed without a name (2026-12-07 audit).
             boxShadow: enabled
-                ? const [
+                ? [
                     BoxShadow(
-                      color: Color(0x2E0063BE),
+                      color: AppColors.gold600.withValues(alpha: .18),
                       blurRadius: 14,
-                      offset: Offset(0, 5),
+                      offset: const Offset(0, 5),
                     ),
                   ]
                 : const <BoxShadow>[],
@@ -376,7 +383,8 @@ class ConsoleTabBar extends StatelessWidget {
           child: AnimatedContainer(
             duration: AppMotion.uiFast,
             curve: Curves.easeOut,
-            constraints: const BoxConstraints(minHeight: 40),
+            // 44, not 40 — same tap-target floor as SegmentedFilter.
+            constraints: const BoxConstraints(minHeight: 44),
             padding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
@@ -560,6 +568,10 @@ class _MoneyFieldState extends State<MoneyField> {
               fontFeatures: const [FontFeature.tabularFigures()]),
           decoration: InputDecoration(
             isDense: true,
+            // 48px field floor (premium-design-master §8): isDense
+            // alone rendered this ~40px tall, under the compact-field
+            // minimum, on the console's most-typed money input.
+            constraints: const BoxConstraints(minHeight: 48),
             hintText: widget.hintText,
             errorText: _result.error,
             border: OutlineInputBorder(

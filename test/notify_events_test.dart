@@ -160,7 +160,13 @@ void main() {
 
     test('in-app is not offered as a choice on either screen', () {
       expect(panel.contains("ch == 'inApp' || !enabled"), isTrue);
-      expect(panel.contains("for (final ch in ['whatsapp', 'push'])"),
+      // Email joined the per-person list in the 2026-12-07 audit
+      // (the server already honoured a personal email opt-out;
+      // the dialog offered no way to set one). In-app stays
+      // unoffered — that is what this test guards.
+      expect(
+          panel.contains(
+              "for (final ch in ['whatsapp', 'push', 'email'])"),
           isTrue);
     });
 

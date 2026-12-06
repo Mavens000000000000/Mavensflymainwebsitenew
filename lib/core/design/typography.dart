@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'console_palette.dart';
+import 'script_font.dart';
 
 /// Typography.
 ///
@@ -47,8 +48,29 @@ import 'console_palette.dart';
 /// not a change of typeface, and it is the difference between the right
 /// font and the right typography.
 abstract final class AppType {
+  /// Appends the Arabic-script fallback face to a brand style.
+  ///
+  /// APPEND, never replace: google_fonts already puts the plain
+  /// family name in `fontFamilyFallback` (its variant families are
+  /// named like `Nunito_w500`, and the plain `Nunito` entry is its
+  /// own safety net while a variant loads). Replacing the list
+  /// would silently drop that net. The script face goes LAST, so
+  /// Latin text never touches it — the engine only consults a
+  /// fallback for glyphs the earlier faces do not carry.
+  ///
+  /// The face itself is registered lazily by [ScriptFont] after the
+  /// first frame; naming an unregistered family here is harmless —
+  /// the engine skips it and uses its runtime fallback, exactly as
+  /// before M13.
+  static TextStyle _withScriptFallback(TextStyle style) {
+    final existing = style.fontFamilyFallback ?? const <String>[];
+    if (existing.contains(ScriptFont.family)) return style;
+    return style.copyWith(
+        fontFamilyFallback: [...existing, ScriptFont.family]);
+  }
+
   static TextStyle display({Color? color}) =>
-      GoogleFonts.montserrat(
+      _withScriptFallback(GoogleFonts.montserrat(
         fontSize: 60,
         // w800, not the builder's w600. At 60px on a photographic hero,
         // w600 has no weight to hold against the image behind it.
@@ -59,38 +81,38 @@ abstract final class AppType {
         // negative tracking a serif does not.
         letterSpacing: -1.4,
         color: color ?? cc.textPrimary,
-      );
+      ));
 
   static TextStyle displayMobile({Color? color}) =>
       display(color: color)
           .copyWith(fontSize: 34, height: 1.14, letterSpacing: -0.7);
 
   static TextStyle h1({Color? color}) =>
-      GoogleFonts.montserrat(
+      _withScriptFallback(GoogleFonts.montserrat(
         fontSize: 42,
         fontWeight: FontWeight.w800,
         height: 1.1,
         letterSpacing: -1.0,
         color: color ?? cc.textPrimary,
-      );
+      ));
 
   static TextStyle h2({Color? color}) =>
-      GoogleFonts.montserrat(
+      _withScriptFallback(GoogleFonts.montserrat(
         fontSize: 32,
         fontWeight: FontWeight.w700,
         height: 1.15,
         letterSpacing: -0.6,
         color: color ?? cc.textPrimary,
-      );
+      ));
 
   static TextStyle h3({Color? color}) =>
-      GoogleFonts.montserrat(
+      _withScriptFallback(GoogleFonts.montserrat(
         fontSize: 18,
         fontWeight: FontWeight.w700,
         height: 1.3,
         letterSpacing: -0.1,
         color: color ?? cc.textPrimary,
-      );
+      ));
 
   /// The page title of a CONSOLE screen — the step that was missing.
   ///
@@ -103,13 +125,13 @@ abstract final class AppType {
   /// 32 is a marketing headline; on a dense screen with a toolbar and a
   /// table under it, it is a banner. 24 is a page title.
   static TextStyle h2Page({Color? color}) =>
-      GoogleFonts.montserrat(
+      _withScriptFallback(GoogleFonts.montserrat(
         fontSize: 24,
         fontWeight: FontWeight.w700,
         height: 1.25,
         letterSpacing: -0.3,
         color: color ?? cc.textPrimary,
-      );
+      ));
 
   // Running copy sat at w600 — semi-bold. That reads as emphasis rather
   // than as text: when every paragraph is bold, nothing in a paragraph
@@ -117,14 +139,14 @@ abstract final class AppType {
   // one step up from that, which keeps the extra weight this palette
   // needs on a light ground without the whole page shouting.
   static TextStyle body({Color? color}) =>
-      GoogleFonts.nunito(
+      _withScriptFallback(GoogleFonts.nunito(
           fontSize: 16.5, height: 1.75, color: color ?? cc.textSecondary,
-          fontWeight: FontWeight.w500);
+          fontWeight: FontWeight.w500));
 
   static TextStyle bodySmall({Color? color}) =>
-      GoogleFonts.nunito(
+      _withScriptFallback(GoogleFonts.nunito(
           fontSize: 14.5, height: 1.65, color: color ?? cc.textSecondary,
-          fontWeight: FontWeight.w500);
+          fontWeight: FontWeight.w500));
 
   /// The text size a dense table row is actually set at.
   ///
@@ -133,9 +155,9 @@ abstract final class AppType {
   /// **105 times** rather than use it. This is that size, named, with the
   /// tighter leading a row wants.
   static TextStyle bodyDense({Color? color}) =>
-      GoogleFonts.nunito(
+      _withScriptFallback(GoogleFonts.nunito(
           fontSize: 11.5, height: 1.4, color: color ?? cc.textSecondary,
-          fontWeight: FontWeight.w500);
+          fontWeight: FontWeight.w500));
 
   /// A column header, a chip, a unit suffix — the smallest type in the
   /// product. Below `eyebrow`'s 12, which the console reached under 37
@@ -144,28 +166,28 @@ abstract final class AppType {
   /// Weight and tracking do the work that size cannot: at 9px, w700 with
   /// open letter-spacing stays legible where a regular weight does not.
   static TextStyle labelSmall({Color? color}) =>
-      GoogleFonts.montserrat(
+      _withScriptFallback(GoogleFonts.montserrat(
         fontSize: 9,
         fontWeight: FontWeight.w700,
         height: 1.3,
         letterSpacing: 0.8,
         color: color ?? cc.textTertiary,
-      );
+      ));
 
   /// Uppercase gold section label, e.g. "OUR SERVICES".
   static TextStyle eyebrow({Color? color}) =>
-      GoogleFonts.montserrat(
+      _withScriptFallback(GoogleFonts.montserrat(
         fontSize: 12,
         fontWeight: FontWeight.w700,
         letterSpacing: 3.0,
         color: color ?? cc.gold600,
-      );
+      ));
 
-  static TextStyle button() => GoogleFonts.montserrat(
+  static TextStyle button() => _withScriptFallback(GoogleFonts.montserrat(
         fontSize: 14.5,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.3,
-      );
+      ));
 
   /// Prices and any figure that sits in a column or animates.
   ///
@@ -175,17 +197,17 @@ abstract final class AppType {
   /// jitters as each digit changes — the "1" is far narrower than the
   /// "8" beside it. Fixed-width digits hold the layout still.
   static TextStyle price({Color? color}) =>
-      GoogleFonts.montserrat(
+      _withScriptFallback(GoogleFonts.montserrat(
         fontSize: 26,
         fontWeight: FontWeight.w800,
         letterSpacing: -0.5,
         color: color ?? cc.textPrimary,
         fontFeatures: const [FontFeature.tabularFigures()],
-      );
+      ));
 
   static TextTheme textTheme() {
     final nunito = GoogleFonts.nunitoTextTheme();
-    return nunito.copyWith(
+    final themed = nunito.copyWith(
       displayLarge: display(),
       displayMedium: h1(),
       headlineMedium: h2(),
@@ -194,6 +216,30 @@ abstract final class AppType {
       bodyMedium: body(),
       bodySmall: bodySmall(),
       labelLarge: button(),
+    );
+    // The slots copyWith did not name (displaySmall, headlineLarge,
+    // titleMedium, ...) still carry only google_fonts' own fallback.
+    // A Text with a bare TextStyle inherits the ambient
+    // DefaultTextStyle from these slots, so every slot gets the
+    // script face appended — not just the eight above.
+    TextStyle? fb(TextStyle? s) =>
+        s == null ? null : _withScriptFallback(s);
+    return TextTheme(
+      displayLarge: fb(themed.displayLarge),
+      displayMedium: fb(themed.displayMedium),
+      displaySmall: fb(themed.displaySmall),
+      headlineLarge: fb(themed.headlineLarge),
+      headlineMedium: fb(themed.headlineMedium),
+      headlineSmall: fb(themed.headlineSmall),
+      titleLarge: fb(themed.titleLarge),
+      titleMedium: fb(themed.titleMedium),
+      titleSmall: fb(themed.titleSmall),
+      bodyLarge: fb(themed.bodyLarge),
+      bodyMedium: fb(themed.bodyMedium),
+      bodySmall: fb(themed.bodySmall),
+      labelLarge: fb(themed.labelLarge),
+      labelMedium: fb(themed.labelMedium),
+      labelSmall: fb(themed.labelSmall),
     );
   }
 }

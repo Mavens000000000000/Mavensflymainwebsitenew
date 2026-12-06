@@ -109,7 +109,7 @@ class BookingDetailDialog extends ConsumerWidget {
     return AlertDialog(
       titlePadding: const EdgeInsets.fromLTRB(
           AppSpace.lg, AppSpace.md, AppSpace.md, 0),
-      title: _header(context, b, now),
+      title: _header(context, b, now, repo, canManage),
       content: SizedBox(
         width: dialogWidth(context, 760),
         child: SingleChildScrollView(
@@ -156,7 +156,8 @@ class BookingDetailDialog extends ConsumerWidget {
     );
   }
 
-  Widget _header(BuildContext context, ConfirmedBooking b, DateTime now) {
+  Widget _header(BuildContext context, ConfirmedBooking b, DateTime now,
+      BookingRepo repo, bool canManage) {
     final days = b.daysToTravel(now);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
@@ -181,6 +182,38 @@ class BookingDetailDialog extends ConsumerWidget {
         Text(b.number,
             style: AppType.bodySmall(color: cc.textTertiary)),
         StatusPill(b.stage.label, _stageColour(b.stage)),
+        // The one control that moves a booking along its commercial
+        // stage (audit M11: BookingRepo.setStage existed with no UI
+        // caller, so nothing could advance Confirmed › Processing ›
+        // Ready for travel). Stage is a stored fact, not derived —
+        // rollUp() recomputes only the cached travel/deadline dates —
+        // so this picker writes it through the existing repo method,
+        // on the same bookings.update right as every other edit here.
+        // Cancelled is deliberately NOT in the list: cancelling takes
+        // bookings.cancel and records reason/penalty/refund through
+        // repo.cancel, and a cancelled booking gets no picker at all
+        // (un-cancelling here would orphan that record).
+        if (canManage && b.stage != BookingStage.cancelled)
+          PopupMenuButton<BookingStage>(
+            tooltip: 'Change status',
+            icon: const Icon(Icons.swap_horiz, size: 16),
+            itemBuilder: (_) => [
+              for (final s in BookingStage.values)
+                if (s != BookingStage.cancelled)
+                  PopupMenuItem(
+                    value: s,
+                    enabled: s != b.stage,
+                    child: Text(s == b.stage ? '${s.label} (current)' : s.label),
+                  ),
+            ],
+            onSelected: (s) async {
+              await runGuarded(
+                context,
+                () => repo.setStage(b, s),
+                success: 'Status › ${s.label}',
+              );
+            },
+          ),
         if (b.isTravelReady)
           StatusPill('READY TO TRAVEL', cc.success),
         if (days != null)
@@ -316,7 +349,7 @@ class BookingDetailDialog extends ConsumerWidget {
                 TextButton(
                   onPressed: () => showInvoiceEditor(
                     context,
-                    ref,
+                    ProviderScope.containerOf(context),
                     prefillName: b.customerName,
                     prefillPhone: b.phone,
                     prefillDept: b.dept,
@@ -594,6 +627,15 @@ class BookingDetailDialog extends ConsumerWidget {
                 style:
                     FilledButton.styleFrom(backgroundColor: cc.error),
                 onPressed: () {
+                  // A cancellation with no reason is a refund
+                  // decision nobody can reconstruct later — the
+                  // same rule the task waiver already follows.
+                  if (reason.text.trim().isEmpty) {
+                    setLocal(() => error =
+                        'Say why this booking is being cancelled. '
+                        'It is recorded against your name.');
+                    return;
+                  }
                   final p = parseMoneyInput(penalty.text);
                   if (!p.isValid) {
                     setLocal(() =>
@@ -857,6 +899,13 @@ class _Timeline extends StatelessWidget {
                 .limit(40)
                 .snapshots(),
             builder: (context, snap) {
+              // An errored stream never gets data — without this
+              // branch a denied read spun "Loading…" for ever.
+              if (snap.hasError) {
+                return Text(
+                    'The history could not be loaded. ${snap.error}',
+                    style: AppType.bodySmall(color: cc.error));
+              }
               if (!snap.hasData) {
                 return Text('Loading…', style: AppType.bodySmall());
               }
@@ -965,7 +1014,12 @@ class _ComponentEditorState extends State<_ComponentEditor> {
     for (final f in bookingSpecFor(_kind).fields) {
       final v = '${widget.existing?.fields[f.key] ?? ''}';
       if (f.kind == BookingFieldKind.choice) {
-        _choices[f.key] = v.isEmpty ? f.choices.first : v;
+        // Only a value the spec still offers — a stored choice the
+        // spec has since dropped would sit outside the dropdown's
+        // items and Flutter asserts on it (same guard as
+        // BookingFieldInputs).
+        _choices[f.key] =
+            f.choices.contains(v) ? v : f.choices.first;
       } else {
         _fields.putIfAbsent(f.key, () => TextEditingController(text: v));
       }
@@ -1320,6 +1374,15 @@ class _ComponentEditorState extends State<_ComponentEditor> {
     final sellP = parseMoneyInput(_sell.text);
     if (!sellP.isValid) {
       _showError('Selling (PKR): ${sellP.error}');
+      return;
+    }
+    // An end before its start is a negative stay nobody can chase —
+    // the nights figure, the calendar and the travel roll-up all
+    // read these two dates. Refuse it here, where it was typed.
+    if (_start != null && _end != null && _end!.isBefore(_start!)) {
+      final s = bookingSpecFor(_kind);
+      _showError('${s.endLabel} is before ${s.startLabel}. '
+          'Fix the dates — nothing was saved.');
       return;
     }
     // Required spec fields, the same rule the quick-add dialog

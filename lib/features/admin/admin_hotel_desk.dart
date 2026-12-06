@@ -3404,7 +3404,13 @@ List<AppColumn<HotelRequest>> requestColumns(List<VendorQuote> quotes) {
       label: 'Check-in',
       width: 104,
       hiddenByDefault: true,
-      text: (r) => DateFormat('d MMM yyyy').format(r.checkIn),
+      // A request with no check-in carries the model's DateTime(2000)
+      // default; formatting it unconditionally printed "1 Jan 2000"
+      // as though the customer had asked for it. Presence, not the
+      // magic value, decides — same guard _requestSummary uses.
+      text: (r) => r.hasCheckIn
+          ? DateFormat('d MMM yyyy').format(r.checkIn)
+          : '—',
       // A date rendered "3 Sep 2026" sorts alphabetically into
       // nonsense — April first, every year at once.
       sortKey: (r) => r.checkIn.millisecondsSinceEpoch,
@@ -3435,10 +3441,13 @@ List<String> _requestRow(HotelRequest r, List<VendorQuote> quotes) => [
       r.phone,
       r.city,
       r.hotelName,
-      DateFormat('d MMM yyyy').format(r.checkIn),
-      DateFormat('d MMM yyyy').format(r.checkOut),
-      '${r.rooms}',
-      '${r.adults + r.children}',
+      // Absent fields export as a dash, not the model's defaults:
+      // a dateless request exported "1 Jan 2000" check-in/out and a
+      // phantom 1 room / default pax into files people forward.
+      r.hasCheckIn ? DateFormat('d MMM yyyy').format(r.checkIn) : '—',
+      r.hasCheckOut ? DateFormat('d MMM yyyy').format(r.checkOut) : '—',
+      r.hasRooms ? '${r.rooms}' : '—',
+      r.hasPax ? '${r.adults + r.children}' : '—',
       '${quotes.where((q) => q.requestNumber == r.number).length}',
       _dt(r.createdAt),
     ];
@@ -3877,6 +3886,17 @@ Future<void> showCommsLogDialog(BuildContext context, HotelRequest r) {
                 .get(),
           ]),
           builder: (context, snap) {
+            // An errored future has no data either — without this
+            // branch a refused read spun forever and read as a
+            // delivery log that never loads.
+            if (snap.hasError) {
+              return Center(
+                child: Text(
+                    'Could not load the communications log: '
+                    '${snap.error}',
+                    style: AppType.bodySmall(color: cc.error)),
+              );
+            }
             if (!snap.hasData) {
               return const Center(child: CircularProgressIndicator());
             }
@@ -4128,10 +4148,22 @@ Widget _sendToVendorsButton(String requestId) => Builder(
 Future<void> _showFullSubmission(
     BuildContext context, HotelRequest r) async {
   final db = FirebaseFirestore.instance;
-  final results = await Future.wait([
-    db.collection('hotelRequests').doc(r.id).get(),
-    db.collection('hotelRequests').doc(r.id).collection('documents').get(),
-  ]);
+  // Guarded: a refused or offline read used to die as an unhandled
+  // async error — the button appeared dead and nobody was told why.
+  final List<dynamic> results;
+  try {
+    results = await Future.wait([
+      db.collection('hotelRequests').doc(r.id).get(),
+      db.collection('hotelRequests').doc(r.id).collection('documents').get(),
+    ]);
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          backgroundColor: cc.error,
+          content: Text('Could not load the complete submission: $e')));
+    }
+    return;
+  }
   if (!context.mounted) return;
   final raw = (results[0] as DocumentSnapshot).data()
           as Map<String, dynamic>? ??
@@ -4505,11 +4537,28 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
         .toList(growable: false);
 
     // Smart sorting: cheapest available first by default.
+    //
+    // On the CONVERTED rupee cost, never the supplier's raw figure:
+    // a SAR 1,500 bid sorted numerically above a PKR 100,000 one and
+    // read as the cheapest quote on the request. A quote whose rupee
+    // cost is unknown sorts after every known one — it cannot win a
+    // price race it has no price in — and a zero rate still goes last.
+    final sortFx = ref.watch(procurementFxProvider).value ?? FxRates.empty;
+    int? pkrOf(VendorQuote q) {
+      final c = costOf(q, sortFx);
+      return c is CostInPkr ? c.pkr : null;
+    }
+
     int cmpPrice(VendorQuote a, VendorQuote b) {
       if (a.available != b.available) return a.available ? -1 : 1;
       if (a.rate == 0) return 1;
       if (b.rate == 0) return -1;
-      return a.rate.compareTo(b.rate);
+      final pa = pkrOf(a);
+      final pb = pkrOf(b);
+      if (pa == null && pb == null) return a.rate.compareTo(b.rate);
+      if (pa == null) return 1;
+      if (pb == null) return -1;
+      return pa.compareTo(pb);
     }
 
     quotes = [...quotes]..sort(switch (_sort) {
@@ -4674,7 +4723,17 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                 FilledButton.icon(
-                  onPressed: () async {
+                  // Gated like its sibling buttons, and off entirely
+                  // once the request is finished: confirming a rate
+                  // moves the status to RATE_SELECTED, so on a
+                  // completed or cancelled request this button quietly
+                  // resurrected it — and left ungated, a staffer
+                  // without procurement.manage got an unhandled async
+                  // error instead of an answer.
+                  onPressed: !_can('procurement.manage') ||
+                          r.status.isTerminal
+                      ? null
+                      : () async {
                     final ctrl = TextEditingController();
                     String? rateError;
                     final rate = await showDialog<int>(
@@ -4733,14 +4792,25 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                         ),
                       ),
                     );
-                    if (rate != null && rate > 0) {
+                    if (rate != null && rate > 0 && context.mounted) {
                       // Confirmed rate unlocks Book Now on the
-                      // customer's tracker.
-                      await advanceHotelRequest(
-                          r, RequestStatus.rateSelected,
-                          note: 'Final rate confirmed: ${_rs(rate)}',
-                          confirmedRatePkr: rate,
-                          audit: ref.read(adminRepoProvider));
+                      // customer's tracker. Guarded, so a refused
+                      // write says so instead of dying as an
+                      // unhandled async error with the dialog closed
+                      // and nothing saved.
+                      await runGuarded(
+                        context,
+                        () => advanceHotelRequest(
+                            r, RequestStatus.rateSelected,
+                            note: 'Final rate confirmed: ${_rs(rate)}',
+                            confirmedRatePkr: rate,
+                            audit: ref.read(adminRepoProvider)),
+                        success:
+                            'Final rate confirmed: ${_rs(rate)}',
+                        denied:
+                            'Confirming a rate needs the '
+                            'procurement.manage permission.',
+                      );
                     }
                   },
                   style: FilledButton.styleFrom(
@@ -7000,7 +7070,10 @@ class _VendorDetailDialog extends ConsumerWidget {
                     padding: const EdgeInsets.only(bottom: 2),
                     child: Text(
                       '${q.requestNumber} · '
-                      '${q.available ? _rs(q.rate) : 'not available'}'
+                      // The supplier's own figure in their own
+                      // currency: _rs() on a SAR bid printed
+                      // "Rs 1,500" for a SAR 1,500 quote.
+                      '${q.available ? (q.currency.trim().toUpperCase() == 'PKR' || q.currency.trim().isEmpty ? _rs(q.rate) : '${q.currency.trim().toUpperCase()} ${NumberFormat('#,##0').format(q.rate)}') : 'not available'}'
                       '${q.roomType.isEmpty ? '' : ' · ${q.roomType}'}',
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,
@@ -7351,7 +7424,10 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
     // a token pasted here silently killed distribution for hours, and a
     // field that accepts the wrong value and fails later is worse than
     // one that refuses it now.
-    final hardError = sheetUrlError(url) ??
+    final hardError = (_name.text.trim().isEmpty
+            ? 'The vendor needs a name — nothing was saved.'
+            : null) ??
+        sheetUrlError(url) ??
         endpointUrlError(hook) ??
         _sheetIdProblem(_sheetId.text) ??
         // A typo'd priority used to save as 0 silently (sort order
@@ -9039,6 +9115,13 @@ class _HotelDialogState extends ConsumerState<_HotelDialog> {
       ];
 
   Future<void> _save() async {
+    // A nameless hotel published to the public directory is a blank
+    // card with a one-tap request button. Refuse it here.
+    if (_name.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('The hotel needs a name — nothing was saved.')));
+      return;
+    }
     final hotel = HotelProfile(
       name: _name.text.trim(),
       country: _country.text.trim(),

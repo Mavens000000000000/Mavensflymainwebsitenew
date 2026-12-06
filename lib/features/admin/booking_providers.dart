@@ -97,7 +97,12 @@ class BookingMoney {
   final bool hasInvoice;
   final String invoiceStatus;
 
-  int get marginPkr => sellPkr - costPkr;
+  /// Against the INVOICE when one exists — the same base the panel
+  /// prints as "Selling". Measured against the components' estimate
+  /// while the invoice total sat beside it, the margin disagreed
+  /// with the costing panel and the margin report by exactly the
+  /// difference between the estimate and the invoice.
+  int get marginPkr => (hasInvoice ? invoicedPkr : sellPkr) - costPkr;
 
   /// What the customer still owes. Against the INVOICE when one exists,
   /// because that is the document they were sent and the number the
@@ -108,7 +113,10 @@ class BookingMoney {
 
   bool get isPaid => hasInvoice && outstandingPkr <= 0;
 
-  double get marginPct => sellPkr == 0 ? 0 : marginPkr / sellPkr;
+  double get marginPct {
+    final base = hasInvoice ? invoicedPkr : sellPkr;
+    return base == 0 ? 0 : marginPkr / base;
+  }
 }
 
 /// Joins a booking to its invoice from the already-loaded invoice list.

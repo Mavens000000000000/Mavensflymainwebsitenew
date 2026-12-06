@@ -150,6 +150,17 @@ class _AdminWhatsAppTemplatesState
         // keeps its shape while the templates load.
         return const ConsoleTableSkeleton();
       }
+      if (saved.hasError) {
+        // An errored read used to fall through to _loadFrom(null):
+        // every template showed its DEFAULT wording, and pressing
+        // Save then overwrote the real saved templates with those
+        // defaults (az-audit 2026-12-07). Denied is not empty.
+        return AsyncSection<Map<String, dynamic>?>(
+            value: saved,
+            what: 'the WhatsApp templates',
+            onRetry: () => ref.invalidate(waTemplatesProvider),
+            builder: (_) => const SizedBox.shrink());
+      }
       _loadFrom(saved.value);
     }
     // Pinned header + pinned save bar, list scrolls between them:

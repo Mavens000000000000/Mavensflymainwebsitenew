@@ -302,7 +302,14 @@ class _ServiceCostingScreenState
   @override
   Widget build(BuildContext context) {
     final perms = ref.watch(finPermsProvider);
-    if (!perms.can('costing')) return const _AdminOnly();
+    // 'costingView' exists in the permission matrix ("View backend
+    // costing") but this screen demanded 'costing' (manage) to
+    // open at all — a view-only grant was a dead permission.
+    // View opens the screen; editing still needs 'costing'.
+    if (!perms.can('costing') && !perms.can('costingView')) {
+      return const _AdminOnly();
+    }
+    final canEditCosting = perms.can('costing');
 
     final packages = ref.watch(adminPackagesProvider).value ?? const [];
     final rates = ref.watch(rateOptionsProvider).value ?? const [];
@@ -438,8 +445,9 @@ class _ServiceCostingScreenState
                     color: Colors.transparent,
                     child: ListTile(
                           dense: true,
-                          onTap: () =>
-                              _editCost(context, item, cost),
+                          onTap: canEditCosting
+                              ? () => _editCost(context, item, cost)
+                              : null,
                           title: Text(item.label,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -490,8 +498,10 @@ class _ServiceCostingScreenState
                                           ])),
                                 ],
                               ),
-                              const SizedBox(width: AppSpace.sm),
-                              const Icon(Icons.edit_outlined, size: 16),
+                              if (canEditCosting) ...[
+                                const SizedBox(width: AppSpace.sm),
+                                const Icon(Icons.edit_outlined, size: 16),
+                              ],
                             ],
                           ),
                         ),

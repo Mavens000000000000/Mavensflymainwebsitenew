@@ -66,6 +66,12 @@ class _AdminGroupTicketsSectionState
     final seesCost = me != null &&
         (me.department == Department.superAdmin ||
             me.department == Department.accounts);
+    // The module defines create/edit/export permissions, but only
+    // Delete was gated — a view-only user saw working New / Edit /
+    // Import / Export controls. Gate them the same way Delete is.
+    final canCreate = staffCan(me, 'groupTickets.create');
+    final canEdit = staffCan(me, 'groupTickets.edit');
+    final canExport = staffCan(me, 'groupTickets.export');
     return AsyncSection<List<GroupTicket>>(
       value: ticketsAsync,
       what: 'the group tickets',
@@ -84,14 +90,25 @@ class _AdminGroupTicketsSectionState
         }
         if (_search.isNotEmpty) {
           final q = _search.toLowerCase();
+          // Flight numbers and dates are how the desk actually
+          // looks a group up ("SV-737", "15 Sep") — route/airline
+          // alone missed those.
           tickets = tickets
               .where((t) =>
                   t.routeLabel.toLowerCase().contains(q) ||
-                  t.headlineAirline.toLowerCase().contains(q))
+                  t.headlineAirline.toLowerCase().contains(q) ||
+                  t.segments.any((s) =>
+                      s.flightNo.toLowerCase().contains(q) ||
+                      s.departDate.toLowerCase().contains(q)))
               .toList(growable: false);
         }
-        final seatsLeft =
-            all.fold(0, (s, t) => s + (t.enabled ? t.seatsAvailable : 0));
+        // Closed groups are not sellable (the storefront provider
+        // excludes them), so their seats must not inflate the
+        // "Seats available" strip.
+        final seatsLeft = all.fold(
+            0,
+            (s, t) =>
+                s + (t.enabled && t.status != 'closed' ? t.seatsAvailable : 0));
         // Layout restructure (§2.11): controls pinned, list
         // virtualised; KPI tiles become one slim strip.
         return Padding(
@@ -106,30 +123,33 @@ class _AdminGroupTicketsSectionState
                     'multi-city groups.',
                 count: tickets.length,
                 actions: [
-                  OutlinedButton.icon(
-                    onPressed: () => _import(context),
-                    icon: const Icon(Icons.upload_file_outlined,
-                        size: 16),
-                    label: const Text('Import Excel'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () =>
-                        _export(tickets, seesCost: seesCost),
-                    icon: const Icon(Icons.grid_on, size: 16),
-                    label: const Text('Excel'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () =>
-                        _exportPdf(tickets, seesCost: seesCost),
-                    icon: const Icon(Icons.picture_as_pdf_outlined,
-                        size: 16),
-                    label: const Text('PDF'),
-                  ),
-                  FilledButton.icon(
-                    onPressed: () => _edit(context, null),
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('New Group Ticket'),
-                  ),
+                  if (canExport) ...[
+                    OutlinedButton.icon(
+                      onPressed: () => _import(context),
+                      icon: const Icon(Icons.upload_file_outlined,
+                          size: 16),
+                      label: const Text('Import Excel'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          _export(tickets, seesCost: seesCost),
+                      icon: const Icon(Icons.grid_on, size: 16),
+                      label: const Text('Excel'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          _exportPdf(tickets, seesCost: seesCost),
+                      icon: const Icon(Icons.picture_as_pdf_outlined,
+                          size: 16),
+                      label: const Text('PDF'),
+                    ),
+                  ],
+                  if (canCreate)
+                    FilledButton.icon(
+                      onPressed: () => _edit(context, null),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('New Group Ticket'),
+                    ),
                 ],
               ),
               const SizedBox(height: AppSpace.smd),
@@ -213,11 +233,13 @@ class _AdminGroupTicketsSectionState
                         message:
                             'Add your blocked-seat groups manually or '
                             'import a full inventory from Excel.',
-                        action: FilledButton.icon(
-                          onPressed: () => _edit(context, null),
-                          icon: const Icon(Icons.add, size: 18),
-                          label: const Text('Add first group'),
-                        ),
+                        action: canCreate
+                            ? FilledButton.icon(
+                                onPressed: () => _edit(context, null),
+                                icon: const Icon(Icons.add, size: 18),
+                                label: const Text('Add first group'),
+                              )
+                            : null,
                       )
                     : tickets.isEmpty
                         ? const EmptyState.noMatch(
@@ -233,7 +255,8 @@ class _AdminGroupTicketsSectionState
                             itemBuilder: (context, i) => Padding(
                               padding: const EdgeInsets.only(
                                   bottom: AppSpace.sm),
-                              child: _ticketTile(tickets[i], seesCost),
+                              child: _ticketTile(tickets[i], seesCost,
+                                  canEdit: canEdit),
                             ),
                           ),
               ),
@@ -263,11 +286,12 @@ class _AdminGroupTicketsSectionState
     );
   }
 
-  Widget _ticketTile(GroupTicket t, bool seesCost) {
+  Widget _ticketTile(GroupTicket t, bool seesCost,
+      {required bool canEdit}) {
     final repo = ref.read(adminRepoProvider);
     return AdminPanel(
       child: ListTile(
-        onTap: () => _edit(context, t),
+        onTap: canEdit ? () => _edit(context, t) : null,
         contentPadding: const EdgeInsets.symmetric(
             horizontal: AppSpace.md, vertical: 4),
         leading: Container(
@@ -382,7 +406,8 @@ class _AdminGroupTicketsSectionState
             onPressed: () => runPdfGuarded(() => printGroupTicketPdf(t),
                 label: 'fare sheet'),
           ),
-          IconButton(
+          if (canEdit)
+            IconButton(
             tooltip: t.enabled ? 'Hide from website' : 'Show on website',
             icon: Icon(
                 t.enabled
@@ -555,6 +580,24 @@ class _AdminGroupTicketsSectionState
               ),
           ];
           final seatsTotal = num('Seats total');
+          final seatsAvailRaw = (r['Seats available'] ?? '').isEmpty
+              ? seatsTotal
+              : num('Seats available');
+          // A sheet row claiming more available than total would
+          // publish "50 of 40" — clamp to the group size.
+          final seatsAvailable =
+              seatsAvailRaw > seatsTotal ? seatsTotal : seatsAvailRaw;
+          // Status arrives as an id ('soldOut'), a label
+          // ('Sold Out') or capitalised — only the exact id used
+          // to match, so 'Sold Out' silently imported as Available.
+          final statusRaw =
+              (r['Status'] ?? '').trim().toLowerCase().replaceAll(' ', '');
+          final status = switch (statusRaw) {
+            'filling' || 'fillingfast' => 'filling',
+            'soldout' => 'soldOut',
+            'closed' => 'closed',
+            _ => 'available',
+          };
           await repo.saveDoc(
               'groupTickets',
               null,
@@ -567,18 +610,13 @@ class _AdminGroupTicketsSectionState
                     : r['Class']!,
                 baggage: r['Baggage'] ?? '',
                 seatsTotal: seatsTotal,
-                seatsAvailable: (r['Seats available'] ?? '').isEmpty
-                    ? seatsTotal
-                    : num('Seats available'),
+                seatsAvailable: seatsAvailable,
                 costPrice: num('Cost price'),
                 sellingPrice: num('Selling price'),
                 currency: (r['Currency'] ?? '').isEmpty
                     ? 'PKR'
                     : r['Currency']!,
-                status: GroupTicket.statuses
-                        .contains((r['Status'] ?? '').trim())
-                    ? r['Status']!.trim()
-                    : 'available',
+                status: status,
                 notes: r['Notes'] ?? '',
               ).toMap(),
               logAs: 'Group ticket imported');
@@ -1193,6 +1231,16 @@ class _GroupTicketEditorState
                   _error = 'Add at least one flight segment.');
               return;
             }
+            // From/To are marked required, but a half-filled
+            // segment (From only) used to save as "Lahore > " on
+            // the website and the fare-sheet PDF.
+            final half = segments.indexWhere(
+                (s) => s.fromCity.isEmpty || s.toCity.isEmpty);
+            if (half >= 0) {
+              setState(() => _error =
+                  'Segment ${half + 1}: fill both From and To.');
+              return;
+            }
             // Every number goes through the one money parser: a
             // comma-typed price saves as its real value, and text
             // that cannot be read blocks the save with the reason
@@ -1217,13 +1265,36 @@ class _GroupTicketEditorState
             if (costPrice == null) return;
             final sellingPrice = wholeField(_sell, 'Selling price');
             if (sellingPrice == null) return;
-            // Seats gone → sold out automatically; seats added back to
-            // a sold-out group → available again. 'closed' stays manual.
+            // Selling price is marked required, but an empty field
+            // parsed to 0 and published "PKR 0" on the website.
+            if (sellingPrice <= 0) {
+              setState(() => _error =
+                  'Selling price: enter a price above 0.');
+              return;
+            }
+            // More seats available than the group holds saved
+            // happily before ("50 of 40" on the fare sheet).
+            if (seatsAvailable > seatsTotal) {
+              setState(() => _error =
+                  'Seats available ($seatsAvailable) cannot be more '
+                  'than seats total ($seatsTotal).');
+              return;
+            }
+            // Seats gone → sold out automatically. Seats added back
+            // to a group that was sold out at zero → available
+            // again. A Sold Out the operator picked by hand (seats
+            // still remaining) is respected, not silently flipped
+            // back to Available. 'closed' stays manual.
+            final wasSoldOutEmpty = widget.existing != null &&
+                widget.existing!.status == 'soldOut' &&
+                widget.existing!.seatsAvailable <= 0;
             final status = _status == 'closed'
                 ? 'closed'
                 : seatsAvailable <= 0
                     ? 'soldOut'
-                    : (_status == 'soldOut' ? 'available' : _status);
+                    : (_status == 'soldOut' && wasSoldOutEmpty
+                        ? 'available'
+                        : _status);
             final ticket = GroupTicket(
               tripType: _tripType,
               segments: segments,

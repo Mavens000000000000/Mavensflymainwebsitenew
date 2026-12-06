@@ -16,6 +16,7 @@
  *   PUBLIC, but only with the document's own unguessable key
  *     GET /q/o/:token  /q/v/:token     quotation open / view pixels
  *     GET /quote-pdf/:id?k=            the customer's quotation
+ *     GET /quotation-view/:number?k=   native-quotation summary (M6)
  *     GET /voucher-pdf/:id?k=          the traveller's voucher
  *     GET /booking-voucher-pdf/...     one component's voucher
  *
@@ -23,6 +24,7 @@
  *     POST /admin/voucher/:id
  *     POST /admin/booking-voucher/:number/:componentId
  *     POST /admin/quotation-pdf/:id        (decision-4 departments)
+ *     POST /admin/quotation-share/:number  (quotations.view/manage)
  *     POST /admin/next-invoice-number      (invoices.create)
  *     POST /admin/gateway              the whitelisted Gateway actions
  *
@@ -715,6 +717,121 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
     staff.permsConfigured !== true &&
     Object.keys(staff.perms || {}).length === 0;
 
+  /**
+   * M17 (2026-12-06): an EMPTY permission map — including one a
+   * human saved with nothing ticked (permsConfigured: true, which
+   * is what the create-user editor writes when no profile is
+   * picked) — resolves to the department defaults, mirroring
+   * staffCan() in lib/data/models/permissions.dart. It must NOT
+   * resolve to the legacy blanket above: a new user gets what
+   * their department plausibly needs, not everything. Locking a
+   * user out is enabled: false. A NON-empty map still governs
+   * exactly as saved, and the never-configured legacy blanket is
+   * unchanged. This table mirrors kDepartmentDefaults in
+   * permissions.dart (keyed by Department id, primary department
+   * only, like staffCan) — keep the two in step.
+   */
+  const DEPARTMENT_DEFAULTS = {
+    accounts: [
+      "accounts.view", "accounts.post", "accounts.reports",
+      "accounts.costing",
+      "invoices.view", "invoices.create", "invoices.edit",
+      "invoices.print", "invoices.export",
+      "crm.view", "quotations.view",
+      "notifications.view",
+    ],
+    sales: [
+      "crm.view", "crm.create", "crm.edit", "crm.assign", "crm.export",
+      "crm.insights",
+      "invoices.view", "invoices.create", "invoices.print",
+      "bookings.view", "bookings.update", "bookings.cancel",
+      "packages.view", "groupTickets.view",
+      "quotations.view", "quotations.manage",
+      "notifications.view",
+    ],
+    umrah: [
+      "crm.view", "crm.create", "crm.edit",
+      "bookings.view", "bookings.update", "bookings.approve",
+      "bookings.cancel",
+      "packages.view", "packages.create", "packages.edit",
+      "packages.publish", "packages.export",
+      "invoices.view", "invoices.create", "invoices.print",
+      "quotations.view", "quotations.manage",
+      "notifications.view",
+    ],
+    tours: [
+      "crm.view", "crm.create", "crm.edit",
+      "bookings.view", "bookings.update", "bookings.cancel",
+      "packages.view", "packages.create", "packages.edit",
+      "packages.publish", "packages.export",
+      "invoices.view", "invoices.create", "invoices.print",
+      "quotations.view", "quotations.manage",
+      "notifications.view",
+    ],
+    visas: [
+      "crm.view", "crm.create", "crm.edit",
+      "bookings.view", "bookings.update", "bookings.approve",
+      "bookings.cancel",
+      "packages.view",
+      "invoices.view", "invoices.create", "invoices.print",
+      "quotations.view", "quotations.manage",
+      "notifications.view",
+    ],
+    hotels: [
+      "crm.view", "crm.create", "crm.edit",
+      "bookings.view", "bookings.update", "bookings.cancel",
+      "procurement.view", "procurement.manage", "procurement.vendors",
+      "packages.view",
+      "invoices.view", "invoices.create", "invoices.print",
+      "quotations.view", "quotations.manage",
+      "notifications.view",
+    ],
+    transport: [
+      "crm.view", "crm.edit",
+      "bookings.view",
+      "procurement.view", "procurement.manage",
+      "packages.view",
+      "notifications.view",
+    ],
+    ticketing: [
+      "crm.view", "crm.create", "crm.edit",
+      "bookings.view", "bookings.update", "bookings.cancel",
+      "groupTickets.view", "groupTickets.create", "groupTickets.edit",
+      "groupTickets.export",
+      "procurement.view",
+      "invoices.view", "invoices.create", "invoices.print",
+      "quotations.view", "quotations.manage",
+      "notifications.view",
+    ],
+    groupTickets: [
+      "crm.view", "crm.create", "crm.edit",
+      "groupTickets.view", "groupTickets.create", "groupTickets.edit",
+      "groupTickets.delete", "groupTickets.export",
+      "bookings.view",
+      "invoices.view", "invoices.create", "invoices.print",
+      "quotations.view", "quotations.manage",
+      "notifications.view",
+    ],
+    digitalMarketing: [
+      "content.view", "content.edit",
+      "marketing.view", "marketing.manage",
+      "crm.view", "crm.insights",
+      "notifications.view",
+    ],
+    hr: [
+      "users.view", "users.create", "users.edit", "users.suspend",
+      "users.resetPassword",
+      "notifications.view",
+    ],
+  };
+  const deptDefaultHolds = (staff, permission) => {
+    const perms = (staff || {}).perms || {};
+    if (Object.keys(perms).length !== 0) return false;
+    const defaults =
+      DEPARTMENT_DEFAULTS[String((staff || {}).department || "")] || [];
+    return defaults.includes(permission);
+  };
+
   async function requireStaff(req, permission) {
     if (!auth) return { ok: false, status: 503, error: "auth unavailable" };
     const header = String((req.headers || {}).authorization || "");
@@ -756,7 +873,8 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
     // still passed this gate.
     const ok = !!staff && staff.enabled === true &&
       (staff.role === "systemAdmin" || legacyStaff(staff) ||
-        ((staff.perms || {})[permission] === true));
+        ((staff.perms || {})[permission] === true) ||
+        deptDefaultHolds(staff, permission));
     if (!ok) {
       log.warn("staff action denied", { email, permission });
       return { ok: false, status: 403, error: "not authorised" };
@@ -1163,7 +1281,8 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
       .includes(String((staff || {}).department || ""));
     const ok = !!staff && staff.enabled === true &&
       (staff.role === "systemAdmin" || legacyStaff(staff) ||
-        ((staff.perms || {})["procurement.view"] === true) || deptOk);
+        ((staff.perms || {})["procurement.view"] === true) ||
+        deptDefaultHolds(staff, "procurement.view") || deptOk);
     if (!ok) {
       log.warn("quotation-pdf denied", { email });
       return { ok: false, status: 403, error: "not authorised" };
@@ -1196,6 +1315,89 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         url: `/quote-pdf/${encodeURIComponent(id)}` +
           `?k=${encodeURIComponent(key)}`,
       });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * M6 (2026-12-07) — Copy link for NATIVE quotations.
+   *
+   * Native quotations have no server PDF (the Dart builder renders in
+   * the browser; `/quote-pdf` above serves hotelRequests only), and
+   * Drive storage was removed 2026-12-05 — so there was no URL to
+   * copy. This pair of routes is the smallest safe replacement: a
+   * staff press mints (once) a 128-bit `shareKey` on the quotation,
+   * and the public route renders a read-only HTML summary from the
+   * stored document. No Drive file, no PDF port, no guessable URL:
+   * the number alone opens nothing, and wrong number / wrong key are
+   * the same expired-link page. See functions/quotation-share.js.
+   *
+   * Gate: `quotations.view` OR `quotations.manage` — the link reveals
+   * exactly what a viewer of the quotation already sees. `{rotate:
+   * true}` mints a fresh key and kills every previously copied link.
+   */
+  app.post("/admin/quotation-share/:number", async (req, res, next) => {
+    try {
+      const gate = await requireStaffAny(req,
+        ["quotations.view", "quotations.manage"]);
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      const number = String(req.params.number || "");
+      const snap = await db.collection("quotations").doc(number).get();
+      const data = snap.data();
+      if (!data) {
+        res.status(404).json({ error: "quotation not found" });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const { ensureShareKey } = require("../functions/quotation-share.js");
+      const key = await ensureShareKey(db, number, data,
+        { rotate: !!(req.body && req.body.rotate) });
+      if (!key) {
+        res.status(404).json({ error: "no share link yet" });
+        return;
+      }
+      res.status(200).json({
+        url: `/quotation-view/${encodeURIComponent(number)}` +
+          `?k=${encodeURIComponent(key)}`,
+      });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  app.get("/quotation-view/:number", async (req, res, next) => {
+    try {
+      const snap = await db.collection("quotations")
+        .doc(String(req.params.number || "")).get();
+      const data = snap.data();
+      // eslint-disable-next-line global-require
+      const { shareKeyMatches, buildShareModel, renderShareHtml } =
+        require("../functions/quotation-share.js");
+      const key = String((req.query && req.query.k) || "");
+      if (!data || !shareKeyMatches(data.shareKey, key)) {
+        // Same page for wrong number and wrong key — no oracle, and
+        // a person holding an old link gets a way back to us.
+        res.status(404).type("html").send(
+          "<!doctype html><meta charset=utf-8><meta name=viewport " +
+          "content='width=device-width,initial-scale=1'><title>MavensFly" +
+          "</title><body style=\"font-family:system-ui,sans-serif;max-width:" +
+          "34rem;margin:12vh auto;padding:0 1.5rem;color:#0B1B33\">" +
+          "<h1 style=\"font-size:1.25rem\">This quotation link has expired" +
+          "</h1><p>Please reply to the message we sent you, or WhatsApp us on " +
+          "<a href=\"https://wa.me/923257359610\">+92 325 7359610</a> and we " +
+          "will resend it straight away.</p></body>");
+        return;
+      }
+      res.set("Cache-Control", "no-store, private");
+      res.set("Content-Security-Policy",
+        "default-src 'none'; style-src 'unsafe-inline'");
+      res.set("X-Content-Type-Options", "nosniff");
+      res.status(200).type("html")
+        .send(renderShareHtml(buildShareModel(data, req.params.number)));
     } catch (e) {
       next(e);
     }
@@ -1408,8 +1610,14 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
       // belongs to decides which permission may open it. A super admin
       // holds everything, so the default answers for that case.
       let holdsPerm = () => allowed;
+      // The caller's staff document, kept for the quotation runner:
+      // list scoping (M7) resolves the viewer's name/department/role
+      // from it (functions/staff-scope.js) instead of re-reading it.
+      // Null for a super admin, who needs no staff document.
+      let callerStaff = null;
       if (!allowed && email) {
         const staff = (await db.collection("staff").doc(email).get()).data();
+        callerStaff = staff || null;
         const perms = (staff || {}).perms || {};
         const act = String((req.body || {}).action);
         // Each action family needs ITS OWN key. procurement.manage is
@@ -1449,7 +1657,8 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         const blanket = signedIn &&
           (staff.role === "systemAdmin" || legacyStaff(staff));
         const holds = (...keys) =>
-          blanket || (signedIn && keys.some((k) => perms[k] === true));
+          blanket || (signedIn && keys.some((k) =>
+            perms[k] === true || deptDefaultHolds(staff, k)));
         holdsPerm = holds;
         allowed = sheetActions.includes(act)
           ? holds("crm.edit", "sheets.sync", "sheets.manage")
@@ -2247,6 +2456,12 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
             // delete them in Coolify at leisure).
             out = await runNativeQuotationAction({
               db, log, postGateway, action, params, by: email,
+              // M7 staff scoping: the verified identity + the staff
+              // document loaded for the permission check above.
+              // List actions filter to this viewer's own rows
+              // server-side (functions/staff-scope.js); the sheet
+              // engine below has no list action and needs none.
+              viewer: { email, staff: callerStaff },
             });
           } else {
             // eslint-disable-next-line global-require

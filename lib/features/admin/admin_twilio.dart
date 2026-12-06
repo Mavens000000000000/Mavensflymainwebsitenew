@@ -336,11 +336,17 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
                         'WhatsApp senders › register your business '
                         'number (Meta approves in 1–3 days), then '
                         'update the sender field above.',
-                    'One-time prerequisite: the Firebase project must '
-                        'be on the Blaze plan (Firebase console › '
-                        'Usage & billing) so the delivery function '
-                        'runs. It deploys automatically with the next '
-                        'code push once Blaze is on.',
+                    // Was a Blaze-plan prerequisite for a Cloud
+                    // Function: delivery runs on the API server
+                    // now (outbox listener + sweep — see Settings
+                    // › WhatsApp & Push Notifications), so the
+                    // step sent operators to a billing page for
+                    // nothing (az-audit 2026-12-07).
+                    'Delivery runs on the API server (the outbox '
+                        'listener and its sweep) — nothing to enable '
+                        'here. If a test message does not arrive, '
+                        'Admin › System Logs › Notifications shows '
+                        'the exact Twilio error.',
                     'Press "Send test message" — it must arrive on '
                         'the CEO WhatsApp.',
                   ].indexed)

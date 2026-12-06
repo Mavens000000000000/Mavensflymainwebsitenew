@@ -380,10 +380,17 @@ class _AdminSheetsSectionState
                   if (v == 'test') _testConnection(c);
                   if (v == 'mapping') _editMapping(context, c);
                   if (v == 'toggle') {
-                    ref.read(adminRepoProvider).saveDoc(
-                        'sheetConnections', c.id, {'enabled': !c.enabled},
-                        logAs: 'Sheet "${c.name}" '
-                            '${c.enabled ? 'disabled' : 'enabled'}');
+                    // Was fire-and-forget: a denied toggle flipped
+                    // nothing and said nothing (az-audit 2026-12-07).
+                    await runGuarded(
+                        context,
+                        () => ref.read(adminRepoProvider).saveDoc(
+                            'sheetConnections', c.id,
+                            {'enabled': !c.enabled},
+                            logAs: 'Sheet "${c.name}" '
+                                '${c.enabled ? 'disabled' : 'enabled'}'),
+                        success: '"${c.name}" '
+                            '${c.enabled ? 'disabled' : 'enabled'}.');
                   }
                   if (v == 'remove') {
                     final ok = await confirmDialog(context,
@@ -449,13 +456,20 @@ class _AdminSheetsSectionState
               // Pausing an importer is an UPDATE, which the rules open to
               // the sync holders too — a sales lead who can run the
               // import can stop one that is pulling in rubbish.
+              // Guarded like every other write here: the bare call
+              // swallowed denials whole (az-audit 2026-12-07).
               tooltip: c.enabled ? 'Disable' : 'Enable',
               onPressed: !_canSync
                   ? null
-                  : () => ref.read(adminRepoProvider).saveDoc(
-                      'sheetConnections', c.id, {'enabled': !c.enabled},
-                      logAs: 'Sheet "${c.name}" '
-                          '${c.enabled ? 'disabled' : 'enabled'}'),
+                  : () => runGuarded(
+                      context,
+                      () => ref.read(adminRepoProvider).saveDoc(
+                          'sheetConnections', c.id,
+                          {'enabled': !c.enabled},
+                          logAs: 'Sheet "${c.name}" '
+                              '${c.enabled ? 'disabled' : 'enabled'}'),
+                      success: '"${c.name}" '
+                          '${c.enabled ? 'disabled' : 'enabled'}.'),
               icon: Icon(
                   c.enabled
                       ? Icons.toggle_on_outlined
@@ -661,6 +675,12 @@ class _AdminSheetsSectionState
                   campaign: campaign.text.trim(),
                   dept: dept,
                   autoSync: autoSync,
+                  // Was not passed: the constructor defaults
+                  // enabled=true and toMap writes it, so editing a
+                  // DISABLED connection and pressing Save silently
+                  // switched its importer back on (az-audit
+                  // 2026-12-07).
+                  enabled: existing?.enabled ?? true,
                   mapping: existing?.mapping ?? const {},
                   headers: existing?.headers ?? const [],
                   importedCount: existing?.importedCount ?? 0,
@@ -834,6 +854,3 @@ class _AdminSheetsSectionState
     );
   }
 }
-
-
-/// `MF-` + 32 characters, from a cryptographic source.

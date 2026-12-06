@@ -12,13 +12,21 @@
 ///     on-demand bytes to the print dialog).
 ///   * Download PDF — opens the stored PDF link, or downloads the
 ///     on-demand bytes.
-///   * Share on WhatsApp — `wa.me` link with a short message + the
-///     PDF link (to the customer's number when known, else the
-///     WhatsApp share picker). Needs a stored link.
+///   * Share on WhatsApp — with a stored link, a `wa.me` URL with a
+///     short message + the PDF link (to the customer's number when
+///     known, else the WhatsApp share picker). Without a stored link
+///     but with an on-demand renderer, the rendered PDF itself is
+///     handed to the system share sheet as a file (Web Share API);
+///     where the browser cannot share files, the PDF downloads and
+///     WhatsApp opens for a manual attach.
 ///   * Copy link — clipboard, with a confirmation snackbar.
-///     Needs a stored link.
-///   * Email — `mailto:` with subject/body pre-filled. Needs a
-///     stored link.
+///     With a stored link it copies that; without one, when the
+///     caller supplies [QuotationPdfActions.onCopyShareLink], it
+///     copies the server's tokenised quotation-summary link (M6,
+///     2026-12-07). Without either there is no URL to copy.
+///   * Email — with a stored link, a `mailto:` with subject/body
+///     pre-filled. Without one, the same share-sheet route as
+///     WhatsApp, falling back to download + `mailto:`.
 ///
 /// Honesty rules:
 ///   * The link is the REAL stored PDF: [pdfUrl] when present, else
@@ -28,8 +36,8 @@
 ///     neither exists, Preview/Print/Download render on demand
 ///     when the caller supplies the renderer; otherwise they stay
 ///     DISABLED with a tooltip saying why — never a dead button
-///     that pretends a PDF exists. Share actions always need the
-///     link (bytes cannot ride a `wa.me`/`mailto:` URL).
+///     that pretends a PDF exists. Bytes still cannot ride a
+///     `wa.me`/`mailto:` URL — the share sheet is what carries them.
 ///   * Share text carries only the document number + customer name.
 ///     No amounts — vouchers are price-free by design, and a
 ///     quotation's price belongs in the PDF, not in a chat preview.
@@ -57,16 +65,20 @@ String? quotationPdfShareLink({String? pdfUrl, String? driveFileId}) {
 }
 
 /// Short share message: document number + customer name + link.
-/// Deliberately amount-free (see the file header).
+/// Deliberately amount-free (see the file header). Without a [link]
+/// (the PDF travels as an attached file instead — the share-sheet
+/// route for documents with no stored link) the message says so.
 String quotationShareText({
   required String kindLabel,
   required String number,
   required String customer,
-  required String link,
+  String? link,
 }) {
   final who = customer.trim().isEmpty ? '' : ' $customer';
-  return 'Assalam-o-Alaikum$who, your $kindLabel $number from '
-      'MavensFLY Travel & Tours is ready: $link';
+  final base = 'Assalam-o-Alaikum$who, your $kindLabel $number from '
+      'MavensFLY Travel & Tours is ready';
+  final url = (link ?? '').trim();
+  return url.isEmpty ? '$base — attached as a PDF.' : '$base: $url';
 }
 
 /// `wa.me` URL for [text]. With a [phone] (any local format — digits
@@ -114,6 +126,7 @@ class QuotationPdfActions extends StatefulWidget {
     this.compact = false,
     this.onDemandPdfBytes,
     this.onDemandTitle,
+    this.onCopyShareLink,
     super.key,
   });
 
@@ -138,13 +151,23 @@ class QuotationPdfActions extends StatefulWidget {
   /// render — see `renderSavedQuotationPdf` in
   /// `quotation_adapter.dart`). When set and no stored link
   /// exists, Preview/Print/Download use it through the guarded
-  /// PDF runner; share actions still need the stored link. When
+  /// PDF runner, and WhatsApp/Email share the rendered file
+  /// through the system share sheet (download + attach where the
+  /// browser cannot). Copy link still needs a stored link. When
   /// null, the link-only behaviour is unchanged.
   final Future<Uint8List> Function()? onDemandPdfBytes;
 
   /// File title for on-demand bytes (defaults to
   /// `<number>-<customer>`).
   final String? onDemandTitle;
+
+  /// M6 Copy-link route for documents with NO stored link: returns
+  /// the server's tokenised quotation-summary URL (see
+  /// `quotationShareLink` in admin_api.dart), or null when no link
+  /// could be obtained. When set, Copy link stays enabled without a
+  /// stored link and copies that URL; a null result is said out loud,
+  /// never a silent dead button. Stored-link callers never come here.
+  final Future<String?> Function()? onCopyShareLink;
 
   @override
   State<QuotationPdfActions> createState() => _QuotationPdfActionsState();
@@ -175,6 +198,13 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
         number: widget.number,
         customer: widget.customer,
         link: link,
+      );
+
+  /// The covering message when the PDF travels as a file, not a link.
+  String get _textNoLink => quotationShareText(
+        kindLabel: widget.kindLabel,
+        number: widget.number,
+        customer: widget.customer,
       );
 
   /// H-7: open [url] and SAY SO when the browser refuses. The old
@@ -259,6 +289,46 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
         quotationWhatsAppUrl(phone: widget.whatsappPhone, text: _text(link)),
       );
 
+  /// Share route for a document with NO stored link (the norm since
+  /// the 2026-12-05 Drive removal — audit M6): render the PDF on
+  /// demand and hand the bytes to the system share sheet as a file,
+  /// so WhatsApp/Mail receive the document itself. Where the browser
+  /// cannot share files, the PDF downloads and the channel opens
+  /// with the covering message for a manual attach — said out loud,
+  /// never a silent dead button. A cancelled share sheet ends here.
+  Future<void> _shareViaBytes(String channel) async {
+    final render = widget.onDemandPdfBytes;
+    if (render == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await runPdfGuarded(() async {
+        final bytes = await render();
+        final title = widget.onDemandTitle ??
+            '${widget.number}-${widget.customer}';
+        final result = await sharePdf(bytes, title, text: _textNoLink);
+        if (result != PdfShareResult.unsupported) return;
+        await deliverPdf(bytes, title);
+        showRootSnack(
+          'PDF saved to your downloads — attach it in '
+          '${channel == 'whatsapp' ? 'WhatsApp' : 'your email'}.',
+        );
+        if (channel == 'whatsapp') {
+          _open(quotationWhatsAppUrl(
+              phone: widget.whatsappPhone, text: _textNoLink));
+        } else {
+          _open(quotationMailtoUrl(
+            email: widget.email,
+            subject:
+                '${widget.kindLabel} ${widget.number} — MavensFLY Travel & Tours',
+            body: _textNoLink,
+          ));
+        }
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _copy(BuildContext context, String link) async {
     try {
       await Clipboard.setData(ClipboardData(text: link));
@@ -276,6 +346,49 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('PDF link copied')),
+    );
+  }
+
+  /// M6: copy the server's tokenised summary link (no stored PDF
+  /// link exists). The link is fetched first — nothing is copied on
+  /// failure, and the failure is said in plain words.
+  Future<void> _copyShareLink(BuildContext context) async {
+    final fetch = widget.onCopyShareLink;
+    if (fetch == null || _busy) return;
+    setState(() => _busy = true);
+    String? url;
+    try {
+      url = await fetch();
+    } catch (_) {
+      url = null;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!context.mounted) return;
+    if (url == null || url.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Could not get a share link — check your connection '
+              'and try again.'),
+        ),
+      );
+      return;
+    }
+    try {
+      await Clipboard.setData(ClipboardData(text: url));
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not copy the link — try again.'),
+        ),
+      );
+      return;
+    }
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Quotation link copied')),
     );
   }
 
@@ -297,7 +410,12 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
 
   Widget _panel(BuildContext context, String? link) {
     final fileEnabled = (link != null || _canRender) && !_busy;
-    final shareEnabled = link != null && !_busy;
+    // WhatsApp/Email work without a stored link now (share-sheet
+    // route); Copy link needs a stored URL or the M6 share-link
+    // fetcher.
+    final channelEnabled = (link != null || _canRender) && !_busy;
+    final copyEnabled =
+        (link != null || widget.onCopyShareLink != null) && !_busy;
     Widget btn({
       required IconData icon,
       required String label,
@@ -315,7 +433,10 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
     final fileTip = fileEnabled
         ? null
         : (_busy ? 'Preparing the PDF…' : _notStoredTip);
-    final shareTip = shareEnabled
+    final shareTip = channelEnabled
+        ? null
+        : (_busy ? 'Preparing the PDF…' : _notStoredTip);
+    final copyTip = copyEnabled
         ? null
         : (_busy
             ? 'Preparing the PDF…'
@@ -349,19 +470,30 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
             btn(
               icon: Icons.chat_outlined,
               label: 'WhatsApp',
-              onPressed: shareEnabled ? () => _whatsApp(link!) : null,
+              onPressed: channelEnabled
+                  ? () => link != null
+                      ? _whatsApp(link)
+                      : _shareViaBytes('whatsapp')
+                  : null,
               tip: shareTip,
             ),
             btn(
               icon: Icons.link_outlined,
               label: 'Copy link',
-              onPressed: shareEnabled ? () => _copy(context, link!) : null,
-              tip: shareTip,
+              onPressed: copyEnabled
+                  ? () => link != null
+                      ? _copy(context, link)
+                      : _copyShareLink(context)
+                  : null,
+              tip: copyTip,
             ),
             btn(
               icon: Icons.mail_outline,
               label: 'Email',
-              onPressed: shareEnabled ? () => _email(link!) : null,
+              onPressed: channelEnabled
+                  ? () =>
+                      link != null ? _email(link) : _shareViaBytes('email')
+                  : null,
               tip: shareTip,
             ),
           ],
@@ -380,8 +512,10 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
 
   Widget _compact(BuildContext context, String? link) {
     final fileEnabled = (link != null || _canRender) && !_busy;
-    final shareEnabled = link != null && !_busy;
-    final enabled = fileEnabled || shareEnabled;
+    final channelEnabled = (link != null || _canRender) && !_busy;
+    final copyEnabled =
+        (link != null || widget.onCopyShareLink != null) && !_busy;
+    final enabled = fileEnabled || channelEnabled;
     // 32px slot, matching the table's compact Open button — the
     // default 48px tap target overflows the row's action slot.
     return SizedBox(
@@ -412,11 +546,23 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
             case 'download':
               _download(link);
             case 'whatsapp':
-              if (link != null) _whatsApp(link);
+              if (link != null) {
+                _whatsApp(link);
+              } else {
+                _shareViaBytes('whatsapp');
+              }
             case 'copy':
-              if (link != null) _copy(context, link);
+              if (link != null) {
+                _copy(context, link);
+              } else {
+                _copyShareLink(context);
+              }
             case 'email':
-              if (link != null) _email(link);
+              if (link != null) {
+                _email(link);
+              } else {
+                _shareViaBytes('email');
+              }
           }
         },
         itemBuilder: (_) => [
@@ -449,7 +595,7 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
           ),
           PopupMenuItem(
             value: 'whatsapp',
-            enabled: shareEnabled,
+            enabled: channelEnabled,
             child: const ListTile(
               dense: true,
               leading: Icon(Icons.chat_outlined, size: 18),
@@ -458,7 +604,7 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
           ),
           PopupMenuItem(
             value: 'copy',
-            enabled: shareEnabled,
+            enabled: copyEnabled,
             child: const ListTile(
               dense: true,
               leading: Icon(Icons.link_outlined, size: 18),
@@ -467,7 +613,7 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
           ),
           PopupMenuItem(
             value: 'email',
-            enabled: shareEnabled,
+            enabled: channelEnabled,
             child: const ListTile(
               dense: true,
               leading: Icon(Icons.mail_outline, size: 18),

@@ -21,11 +21,18 @@ const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
 const FONT_DIR = join(ROOT, 'assets/google_fonts');
 const LIB = join(ROOT, 'lib');
 
-// Scripts Flutter is EXPECTED to serve from its runtime Noto fallback:
-// Arabic and Bengali for the language switcher, Devanagari, and emoji.
-// Bundling faces for those would charge every English visitor for them
-// (a pubspec `fonts:` family is loaded eagerly) — see
-// assets/google_fonts/README.md.
+// Scripts served from outside the two brand faces:
+//  - Arabic: since M13 (2026-12-07) NOT the runtime gstatic fallback
+//    any more — the bundled Noto Naskh Arabic (assets/pdf/fonts/
+//    urdu.ttf, already served for the PDF renderers) is registered
+//    lazily after the first frame by lib/core/design/script_font.dart
+//    and appended to every style's fontFamilyFallback. It is still
+//    not part of the intersection below because it is a fallback
+//    face, never the face a style names first.
+//  - Bengali, Devanagari and emoji: still Flutter's runtime Noto
+//    fallback. Bundling faces for those would charge every English
+//    visitor for them (a pubspec `fonts:` family is loaded eagerly)
+//    — see assets/google_fonts/README.md.
 // Codepoints this checker deliberately does not police.
 //
 // The emoji range (>= U+1F000) is exempt for a specific mechanism, not a

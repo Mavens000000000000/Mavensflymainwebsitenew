@@ -178,6 +178,85 @@ Future<VoucherLink> _issueVoucherAt(String path) async {
   );
 }
 
+/// Ask the server for the next sequential invoice number
+/// (`POST /admin/next-invoice-number`, gate `invoices.create`).
+///
+/// Returns the allocated `MF-INV-YYYYMMDD-NNNN`, or null on ANY
+/// failure — no signed-in user, network error, timeout, non-200
+/// (including the allocator's own 503), unreadable JSON, or a number
+/// that does not match the shape the app accepts. Null is the
+/// signal to fall back to the legacy client mint
+/// (`newInvoiceNumber` in admin_invoices.dart): invoice creation
+/// must never block on the allocator being reachable.
+///
+/// Synchronous like the voucher calls: one Firestore transaction
+/// server-side, no job/poll machinery. [b2b] draws from the
+/// separate B2B daily counter but keeps the same `MF-INV` shape.
+Future<String?> nextInvoiceNumber({bool b2b = false}) async {
+  try {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return null;
+    final idToken = await user.getIdToken();
+    final r = await http
+        .post(
+          Uri.parse('$kApiBase/admin/next-invoice-number'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $idToken',
+          },
+          body: json.encode({'b2b': b2b}),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (r.statusCode != 200) return null;
+    final decoded = json.decode(r.body);
+    if (decoded is! Map) return null;
+    final number = decoded['number']?.toString() ?? '';
+    // The same validator the server comment (app.js E.6) names: a
+    // number outside this shape would be rejected downstream, so
+    // treat it as no number rather than minting a broken document.
+    if (!RegExp(r'^MF-INV-\d{8}-\d{4,}$').hasMatch(number)) {
+      return null;
+    }
+    return number;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Ask the server for this quotation's customer share link
+/// (`POST /admin/quotation-share/:number`, gate
+/// `quotations.view`/`quotations.manage`) — the M6 Copy-link route.
+///
+/// The server mints (once) a 128-bit key on the quotation and returns
+/// the tokenised summary URL; the number alone opens nothing. Returns
+/// the absolute URL, or null on ANY failure — no signed-in user,
+/// network error, timeout, non-200, unreadable JSON. Null means "no
+/// link to copy": the caller says so in plain words and never copies
+/// a guessed URL. Synchronous like the voucher calls.
+Future<String?> quotationShareLink(String number) async {
+  try {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return null;
+    final idToken = await user.getIdToken();
+    final r = await http.post(
+      Uri.parse('$kApiBase/admin/quotation-share/'
+          '${Uri.encodeComponent(number)}'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $idToken',
+      },
+    ).timeout(const Duration(seconds: 15));
+    if (r.statusCode != 200) return null;
+    final decoded = json.decode(r.body);
+    if (decoded is! Map) return null;
+    final url = decoded['url']?.toString() ?? '';
+    if (!url.startsWith('/quotation-view/')) return null;
+    return '$kApiBase$url';
+  } catch (_) {
+    return null;
+  }
+}
+
 /// A Gateway job that finished as `failed`.
 ///
 /// An [Exception] whose message is exactly the job's recorded error, so

@@ -35,6 +35,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey, rootBundle;
+import 'package:flutter_riverpod/flutter_riverpod.dart'
+    show ProviderScope;
 
 import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
@@ -43,7 +45,10 @@ import '../../../core/utils/export/pdf_branding.dart' show mfDocSettings;
 import '../../../core/utils/app_messenger.dart';
 import '../../../core/utils/export/pdf_deliver.dart';
 import '../../../core/utils/export/print_language.dart';
+import '../../../data/admin_api.dart' show quotationShareLink;
 import '../../../data/models/cms_models.dart';
+import '../../../data/models/permissions.dart' show staffCan;
+import '../admin_invoices.dart' show showInvoiceEditor;
 import '../widgets/admin_ui.dart';
 import '../widgets/console_components.dart';
 import 'admin_quotation_models.dart';
@@ -55,6 +60,7 @@ import 'quotation_adapter.dart';
 import 'quotation_draft_store.dart';
 import 'quotation_pdf_actions.dart';
 import 'quotation_step_validity.dart';
+import 'quotation_to_invoice.dart';
 
 /// One row of the workspace recent-quotations strip — the fields
 /// the strip renders, mapped from the adapter's list rows. A local
@@ -805,6 +811,28 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   double _masterRate(MasterRow m) =>
       _clientType == QuotationClientType.b2b ? m.rateB2BAdult : m.rateB2CAdult;
 
+  /// H2 (2026-12-06): the visa pre-fill rate for the line's own
+  /// traveller kind. _masterRate always read the ADULT rate, so a
+  /// Child/Infant line silently prefilled the adult price. Kind
+  /// rates come from the master row (rateB2CChild etc., already
+  /// loaded by the adapter); a 0/absent kind rate prefills 0 for
+  /// staff to type — never a silent adult substitute. The master's
+  /// child/infant rule, when set, wins over the kind field:
+  /// "Free" prefills 0, "Same as adult" prefills the adult rate.
+  /// "Own rate" (and an empty/unknown rule, incl. "Not available")
+  /// uses the kind field as stored.
+  double _visaMasterRate(MasterRow m, String category) {
+    final isB2b = _clientType == QuotationClientType.b2b;
+    final adult = isB2b ? m.rateB2BAdult : m.rateB2CAdult;
+    final cat = category.trim().toLowerCase();
+    if (cat != 'child' && cat != 'infant') return adult;
+    final rule = m.childInfantRule.trim().toLowerCase();
+    if (rule == 'free') return 0;
+    if (rule == 'same as adult') return adult;
+    if (cat == 'child') return isB2b ? m.rateB2BChild : m.rateB2CChild;
+    return isB2b ? m.rateB2BInfant : m.rateB2CInfant;
+  }
+
   /// Live pricing: the on-screen summary uses the same line-total
   /// functions as the PDF path (Phase 1 — was an all-zero pricing object).
   QuotationPricing get _pricing => liveQuotationPricing(
@@ -851,6 +879,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           _existingError == null &&
           !_existingSummaryOnly,
     ),
+    // H1 (2026-12-06): a hotel stay whose check-out is not after
+    // check-in must never save. Nights clamp to 0 in the model so
+    // money can no longer go negative, but the dates themselves
+    // are still wrong — Save stays off until staff fix the stay.
+    (
+      label: 'Hotel line: check-out must be after check-in',
+      ok: !_hotels.any(hotelLineDatesInvalid),
+    ),
   ];
 
   bool get _ready => _readiness.every((r) => r.ok);
@@ -865,11 +901,32 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     return 'To save, still needed: $missing.';
   }
 
+  /// M4 (2026-12-06): the Valid Until carried when the header has
+  /// none yet — quotation date + 3 days, matching the server
+  /// expiry derivation (quotationValidUntil in
+  /// functions/quotation-native.js). An existing value (a reopened
+  /// quotation) always wins. Server expiry behaviour is unchanged.
+  DateTime _defaultValidUntil() {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day)
+        .add(const Duration(days: 3));
+  }
+
   /// The draft Save sends to the adapter (contract JSON shape).
+  /// C1 fix (2026-12-06): pass the live [_status] — omitting it made
+  /// every save send "Draft", silently resetting Sent/Confirmed
+  /// quotations on any edit-and-save. New quotations start at Draft
+  /// (header default), so they still save as Draft.
+  /// M4 (2026-12-06): carry Valid Until on the header — the
+  /// existing value when the quotation already has one, else
+  /// [_defaultValidUntil]. Without it the draft never carried the
+  /// field and every PDF printed a dash for VALID UNTIL.
   QuotationDraft _draft() => QuotationDraft(
     type: _type,
     clientType: _clientType,
-    header: _header,
+    header: _header.copyWith(
+      validUntil: _header.validUntil ?? _defaultValidUntil(),
+    ),
     hotels: List.of(_hotels),
     visas: List.of(_visas),
     transport: List.of(_transport),
@@ -881,6 +938,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     theme: _theme,
     language: _language,
     preparedBy: widget.viewer.name,
+    status: _status,
   );
 
   /// Save through the adapter. On success the real MFLY- number shows;
@@ -901,7 +959,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     try {
       final result = await widget.adapter.saveQuotation(
         _draft(),
-        retryQuotationNo: retryNo,
+        // Edit-in-place (2026-12-06): when this builder holds an
+        // already-numbered quotation (reopened, or saved once this
+        // session — _header.quotationNo is stamped on save), pass its
+        // number so the server upserts the SAME record. Without it
+        // every edit-save issued a fresh number and forked the
+        // quotation (0374 → 0375 in staging verification).
+        retryQuotationNo: retryNo ??
+            (_header.quotationNo.isNotEmpty ? _header.quotationNo : null),
         onStage: (stage) {
           if (mounted) setState(() => _saveStage = stage);
         },
@@ -945,6 +1010,66 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     } finally {
       _stopBusyTimer();
     }
+  }
+
+  /// H3 (2026-12-07): create an invoice from this quotation.
+  /// Only for a SAVED quotation with nothing unsaved on screen —
+  /// the invoice must carry the saved figures (frozen rates + ROE),
+  /// never half-typed edits the desk has not committed. Opens the
+  /// existing invoice editor prefilled; staff review and press
+  /// Save there. Nothing posts from here.
+  Future<void> _createInvoice() async {
+    final no = _header.quotationNo;
+    if (no.isEmpty) {
+      showRootSnack(
+          'Save the quotation first — an invoice is built from the '
+          'saved quotation.',
+          error: true);
+      return;
+    }
+    if (_loadingExisting || _saving) {
+      showRootSnack('Wait for the quotation to finish loading first.',
+          error: true);
+      return;
+    }
+    if (_numericBlocked) {
+      showRootSnack(
+          'Fix the highlighted amounts first — an invoice cannot be '
+          'built from figures that do not parse.',
+          error: true);
+      return;
+    }
+    if (_hasUnsavedEdits) {
+      showRootSnack(
+          'You have unsaved changes. Save the quotation first, then '
+          'create the invoice so the amounts match the saved '
+          'quotation.',
+          error: true);
+      return;
+    }
+    final prefill =
+        quotationToInvoicePrefill(_draft(), quotationNo: no);
+    if (prefill.items.isEmpty) {
+      showRootSnack(
+          'This quotation has no priced lines — there is nothing '
+          'to invoice.',
+          error: true);
+      return;
+    }
+    await showInvoiceEditor(
+      context,
+      ProviderScope.containerOf(context),
+      partyType: prefill.partyType,
+      prefillName: prefill.customerName,
+      prefillPhone: prefill.phone,
+      prefillDept: prefill.dept,
+      prefillEmail: prefill.email,
+      prefillAgency: prefill.agencyName,
+      prefillCategory: prefill.serviceCategory,
+      prefillDiscountPkr: prefill.discountPkr,
+      prefillNotes: prefill.notes,
+      prefillItems: prefill.items,
+    );
   }
 
   /// Change the quotation's status through the adapter. A confirmed
@@ -1104,7 +1229,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       language: _language,
       company: company,
       type: _type,
-      header: _header,
+      // M4 (2026-12-06): same Valid Until the save carries, so a
+      // preview/download before saving prints the date too.
+      header: _header.copyWith(
+        validUntil: _header.validUntil ?? _defaultValidUntil(),
+      ),
       pricing: pricing,
       sections: sections,
       terms: loadQuotationTerms(settings, _language),
@@ -2243,6 +2372,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             onExportPdf: _exportPdf,
             onPreviewVoucher: _previewVoucher,
             onPrintVoucher: _printVoucher,
+            // H3: shown only once the quotation is saved (has its
+            // MFLY number) and the viewer may raise invoices.
+            onCreateInvoice: _header.quotationNo.isNotEmpty &&
+                    staffCan(widget.viewer, 'invoices.create')
+                ? _createInvoice
+                : null,
           ),
         ],
           ),
@@ -2715,6 +2850,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 ),
               ]),
               _kv('Nights (auto)', '${draft.nights ?? '—'}'),
+              // H1: reversed/same-day stay — nights clamp to 0 so
+              // the total cannot go negative, and quotation Save
+              // stays blocked (see _readiness) until dates are fixed.
+              if (hotelLineDatesInvalid(draft))
+                _errorText('Check-out must be after check-in.'),
               _moreToggle(
                 expanded: moreOpen,
                 digest: moreDigest,
@@ -2901,27 +3041,54 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     final isNew = index == null;
     final idx = index ?? -1;
     final k = isNew ? _nextLineKey++ : _visaKeys[idx];
-    var draft = isNew ? VisaLine(category: category) : _visas[idx];
+    // M2 (2026-12-06): a NEW line starts at 1 traveller, mirroring
+    // the hotel seed (rooms: 1, pax: 1) — the model default (0)
+    // priced a fresh line to SAR 0 until staff typed a quantity.
+    // Model defaults stay 0; only this new-draft seed differs.
+    var draft = isNew ? VisaLine(category: category, pax: 1) : _visas[idx];
     final nameCtrl = TextEditingController(text: draft.visaType);
     final dlgInvalid = <String>{};
     var showOptions = false;
     String? pickedName;
     var pickEpoch = 0;
+    // M1: set when a non-SAR visa master is picked (rate not filled).
+    String? pickWarning;
 
     void applyPick(MasterRow m, void Function(VoidCallback) setDlg) {
+      // M1 (2026-12-06): visa lines are SAR-only (VisaLine.rateSar,
+      // no currency field). A non-SAR master must never price as
+      // SAR, so its rate is NOT filled — name + duration only,
+      // with a plain-words warning. Empty currency reads as SAR
+      // (the wire default, same fallback as transport lines).
+      final cur = m.currency.trim().toUpperCase();
+      final isSar = cur.isEmpty || cur == 'SAR';
+      // H2: the rate matches the line's traveller kind (see
+      // _visaMasterRate). Captured before setDlg per house rule.
+      final pickedRate = _visaMasterRate(m, draft.category);
       setDlg(() {
-        draft = draft.copyWith(
-          visaType: m.name,
-          duration: m.duration,
-          rateSar: _masterRate(m),
-        );
+        if (isSar) {
+          draft = draft.copyWith(
+            visaType: m.name,
+            duration: m.duration,
+            rateSar: pickedRate,
+          );
+          pickWarning = null;
+          dlgInvalid.remove('visa-$k-rate');
+        } else {
+          draft = draft.copyWith(
+            visaType: m.name,
+            duration: m.duration,
+          );
+          pickWarning =
+              'This visa master is priced in $cur — visa lines are SAR '
+              'only; add it as a Service line or fix the master.';
+        }
         pickEpoch++;
         nameCtrl.text = m.name;
         nameCtrl.selection =
             TextSelection.collapsed(offset: nameCtrl.text.length);
         pickedName = m.name;
         showOptions = false;
-        dlgInvalid.remove('visa-$k-rate');
       });
     }
 
@@ -2931,6 +3098,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       builder: (dlgCtx) => StatefulBuilder(
         builder: (dlgCtx, setDlg) {
           final total = visaLineTotalSar(draft);
+          final warning = pickWarning;
           final digest = total > 0
               ? 'SAR ${_grouped(draft.rateSar)} × ${draft.pax} '
                   '${_plural(draft.pax, 'traveller', 'travellers')}'
@@ -2969,6 +3137,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   showOptions = v.trim().isNotEmpty;
                   if (pickedName != null && v != pickedName) {
                     pickedName = null;
+                    pickWarning = null;
                   }
                 }),
                 onPick: (m) => applyPick(m, setDlg),
@@ -2977,6 +3146,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   if (m != null) applyPick(m, setDlg);
                 },
               ),
+              if (warning != null) _errorText(warning),
               _keyedTextField(
                 fieldKey: 'visa-$k-duration',
                 epoch: pickEpoch,
@@ -3074,7 +3244,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     final isNew = index == null;
     final idx = index ?? -1;
     final k = isNew ? _nextLineKey++ : _transportKeys[idx];
-    var draft = isNew ? const TransportLine() : _transport[idx];
+    // M2: new lines seed qty 1 (see _editVisaLine note).
+    var draft = isNew ? const TransportLine(qty: 1) : _transport[idx];
     final nameCtrl = TextEditingController(text: draft.service);
     final dlgInvalid = <String>{};
     var moreOpen = false;
@@ -3309,7 +3480,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     final isNew = index == null;
     final idx = index ?? -1;
     final k = isNew ? _nextLineKey++ : _serviceKeys[idx];
-    var draft = isNew ? const ServiceLine() : _services[idx];
+    // M2: new lines seed qty 1 (see _editVisaLine note).
+    var draft = isNew ? const ServiceLine(qty: 1) : _services[idx];
     final nameCtrl = TextEditingController(text: draft.service);
     final dlgInvalid = <String>{};
     var moreOpen = false;
@@ -4318,6 +4490,15 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     'Enter the discount as a number — commas are fine, '
                     'e.g. 5,000. The old discount stays until fixed.',
                   ),
+                // M3 (2026-12-06): the typed discount does not fit
+                // the gross and has been bounded in the model — say
+                // so where the discount is typed, instead of
+                // silently showing a clamped NET.
+                if (p.discountWasClamped)
+                  _errorText(
+                    'Discount is more than the total — NET cannot go '
+                    'below Rs 0, so the discount has been limited.',
+                  ),
                 _helperText(_discountValueHelp()),
                 _moneyRow('Discount (PKR)', p.discountPkr, 'PKR'),
                 const SizedBox(height: 12),
@@ -4754,6 +4935,24 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           : _storedDriveFileId),
                   whatsappPhone: _header.whatsapp,
                   email: _header.email,
+                  // Quotations saved since the 2026-12-05 Drive
+                  // removal have no stored PDF (audit M6) — render
+                  // the SAVED quotation on demand so Preview/Print/
+                  // Download and the WhatsApp/Email share-sheet route
+                  // work here too. This is the saved document, not
+                  // the unsaved draft (the Document menu below is
+                  // the draft's route, as the caption says).
+                  onDemandPdfBytes: () async {
+                    final (bytes, _) = await renderSavedQuotationPdf(
+                      widget.adapter,
+                      _saved?.quotationNo ?? _header.quotationNo,
+                    );
+                    return bytes;
+                  },
+                  // M6 (2026-12-07): Copy link without a stored PDF —
+                  // the server's tokenised summary URL.
+                  onCopyShareLink: () => quotationShareLink(
+                      _saved?.quotationNo ?? _header.quotationNo),
                 ),
                 const SizedBox(height: AppSpace.sm),
                 Text(
@@ -6599,6 +6798,9 @@ String _railGuidance(String reason) => switch (reason) {
       'travel dates missing' => 'Add travel dates',
       'agent details missing' => 'Add agent + code',
       'stay dates missing' => 'Add stay dates',
+      'check-out must be after check-in' => 'Fix stay dates',
+      'hotel line: check-out must be after check-in missing' =>
+        'Fix stay dates',
       'rate missing' => 'Add a rate',
       'duration missing' => 'Add duration',
       'no priced lines yet' => 'Price a line first',
@@ -7030,6 +7232,7 @@ class _ActionBar extends StatelessWidget {
     required this.onExportPdf,
     required this.onPreviewVoucher,
     required this.onPrintVoucher,
+    this.onCreateInvoice,
   });
 
   final bool canGoBack;
@@ -7062,6 +7265,11 @@ class _ActionBar extends StatelessWidget {
   final VoidCallback onExportPdf;
   final VoidCallback onPreviewVoucher;
   final VoidCallback onPrintVoucher;
+
+  /// H3: open the invoice editor prefilled from this quotation.
+  /// Null hides the button (unsaved quotation, or no
+  /// `invoices.create` permission) — the builder decides.
+  final VoidCallback? onCreateInvoice;
 
   @override
   Widget build(BuildContext context) {
@@ -7111,6 +7319,26 @@ class _ActionBar extends StatelessWidget {
                   runSpacing: AppSpace.xs,
                   children: [
                     if (isLast) ...[
+                      // H3: invoice from this quotation — beside
+                      // Document, before Save. Only present for a
+                      // saved quotation the viewer may invoice.
+                      if (onCreateInvoice != null)
+                        SizedBox(
+                          height: 52,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.sm),
+                              ),
+                            ),
+                            onPressed: onCreateInvoice,
+                            icon: const Icon(
+                                Icons.receipt_long_outlined,
+                                size: 16),
+                            label: const Text('Create invoice'),
+                          ),
+                        ),
                       // One Document menu instead of competing
                       // buttons — every entry is the same document,
                       // a different exit. Save keeps the single

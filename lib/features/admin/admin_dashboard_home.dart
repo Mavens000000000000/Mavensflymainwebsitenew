@@ -202,9 +202,15 @@ class AdminDashboardHome extends ConsumerWidget {
                         'visibility into bookings, leads, '
                         'payments, agents, vendors, '
                         'accounting & operations.'
-                    : 'Your ${me?.department.label} '
-                        'workspace — leads, follow-ups '
-                        'and documents in real time.',
+                    // me can still be null while staffSelf resolves;
+                    // the interpolation used to print "Your null
+                    // workspace" on the console's front door.
+                    : (me == null
+                        ? 'Your workspace — leads, follow-ups '
+                            'and documents in real time.'
+                        : 'Your ${me.department.label} '
+                            'workspace — leads, follow-ups '
+                            'and documents in real time.'),
                 dateLabel:
                     DateFormat('EEEE, d MMMM yyyy').format(now),
                 metrics: [
@@ -232,6 +238,15 @@ class AdminDashboardHome extends ConsumerWidget {
                 onRefresh: () {
                   ref.invalidate(leadsProvider);
                   ref.invalidate(activityProvider);
+                  // The pulses below watch these streams; a Refresh
+                  // that left them stale promised more than it did.
+                  // Invalidating a provider nobody watches is a
+                  // no-op, so non-accounts logins pay nothing.
+                  ref.invalidate(finTxnsProvider);
+                  ref.invalidate(partiesProvider);
+                  ref.invalidate(finAccountsProvider);
+                  ref.invalidate(hotelRequestsProvider);
+                  ref.invalidate(hotelQuotesProvider);
                 },
                 onSync: isSuper
                     ? () async {
@@ -248,7 +263,7 @@ class AdminDashboardHome extends ConsumerWidget {
                       }
                     : null,
                 onNewQuotation: me != null
-                    ? () => _openNewQuotation(context, me!,
+                    ? () => _openNewQuotation(context, me,
                         onOpenSection: onOpenSection)
                     : null,
               ),
@@ -341,7 +356,9 @@ class AdminDashboardHome extends ConsumerWidget {
                           // it would keep its light-mode paint
                           // (white panel in dark mode). Same for
                           // the pulses below.
-                          _CollectionCard(),
+                          _CollectionCard(
+                              onOpenSection: onOpenSection,
+                              canOpenSection: canOpenSection),
                         ],
                       ],
                     ),
@@ -363,7 +380,9 @@ class AdminDashboardHome extends ConsumerWidget {
               ],
               if (canSeeAccounts) ...[
                 const SizedBox(height: AppSpace.xl),
-                _AccountsPulse(),
+                _AccountsPulse(
+                    onOpenSection: onOpenSection,
+                    canOpenSection: canOpenSection),
               ],
               const SizedBox(height: AppSpace.xl),
               // Secondary zone (slice-09 §2.1): staff/campaign and
@@ -434,10 +453,16 @@ class AdminDashboardHome extends ConsumerWidget {
                                                           FontWeight
                                                               .w600)),
                                         ),
+                                        // The win % in words beside
+                                        // the bar: a bare bar asks
+                                        // the reader to estimate a
+                                        // ratio the screen already
+                                        // computed exactly.
                                         Text(
                                             '${s.total} leads · '
                                             '${s.won} won · '
-                                            '${s.open} open',
+                                            '${s.open} open · '
+                                            '${(winRate * 100).round()}% win',
                                             style: AppType.bodySmall()
                                                 .copyWith(
                                                     fontSize: 11.5)),
@@ -520,13 +545,35 @@ class AdminDashboardHome extends ConsumerWidget {
                                 ListTile(
                                   dense: true,
                                   contentPadding: EdgeInsets.zero,
+                                  // A ListTile with no onTap is a row
+                                  // that looks tappable and is not —
+                                  // and the attention queue above
+                                  // sends the operator here ("see
+                                  // the list below") with nowhere to
+                                  // go next. Same gated jump as the
+                                  // queue's Review buttons; null (no
+                                  // ripple, display-only) when this
+                                  // login cannot open Leads & CRM.
+                                  onTap: (onOpenSection != null &&
+                                          (canOpenSection == null ||
+                                              canOpenSection!(
+                                                  'Leads & CRM')))
+                                      ? () => onOpenSection!(
+                                          'Leads & CRM')
+                                      : null,
                                   leading: Icon(Icons.alarm,
                                       size: 16, color: cc.error),
                                   title: Text(l.name,
                                       style: AppType.h3()
                                           .copyWith(fontSize: 13.5)),
                                   subtitle: Text(
-                                      '${l.phone} · due ${_fmt.format(l.followUpAt!)}',
+                                      // Phone can be empty; the old
+                                      // interpolation then led with
+                                      // a stray "· due …".
+                                      [
+                                        if (l.phone.isNotEmpty) l.phone,
+                                        'due ${_fmt.format(l.followUpAt!)}',
+                                      ].join(' · '),
                                       style: AppType.bodySmall()
                                           .copyWith(fontSize: 11)),
                                 ),
@@ -653,7 +700,11 @@ class AdminDashboardHome extends ConsumerWidget {
 /// by the department pulses so every card row breaks at the same widths.
 /// The width of the CONTENT PANE — which is not the width of the window.
 ///
-/// The console's rail is 248px wide and it appears at a 980px window, so
+/// The console's rail is 248px wide and it appears at a 1100px window
+/// (admin_dashboard.dart's `wide` breakpoint; this comment and the
+/// fallback below said 980 until the 2026-12-07 audit, so between
+/// 980px and 1100px the page subtracted a rail that was actually a
+/// drawer and collapsed its panels 120px early), so
 /// every layout decision on this page that read `MediaQuery.sizeOf` was
 /// measuring a box 248px larger than the one it was laying out into. On
 /// a 1280px laptop the panels below thought they had 1280 and actually
@@ -671,8 +722,9 @@ double _paneWidth(BuildContext context) {
     return box.size.width;
   }
   final window = MediaQuery.sizeOf(context).width;
-  // The rail is only mounted above the dashboard's own breakpoint.
-  return window >= 980 ? window - 248 : window;
+  // The rail is only mounted above the dashboard's own breakpoint
+  // (1100 in admin_dashboard.dart — keep these two in step).
+  return window >= 1100 ? window - 248 : window;
 }
 
 /// Command band (layout restructure, slice-09 §2.1): the
@@ -992,6 +1044,31 @@ class _ProcurementPulse extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // deskMetricsProvider folds a still-loading stream into empty
+    // lists (`?? const []`), so without this check the pulse showed
+    // five real-looking zeroes — and the attention queue an "All
+    // clear" — for as long as the desk streams took to arrive. A
+    // KPI that is not a live count yet must say so, not print 0
+    // (premium-design-master §9). Watching the two streams here
+    // adds no read: deskMetricsProvider already subscribes to both.
+    final requestsAsync = ref.watch(hotelRequestsProvider);
+    final quotesAsync = ref.watch(hotelQuotesProvider);
+    if (!requestsAsync.hasValue || !quotesAsync.hasValue) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DashboardSectionHeader(
+              icon: Icons.hotel_outlined, title: 'Procurement Pulse'),
+          const SizedBox(height: AppSpace.md),
+          Text(
+              requestsAsync.hasError || quotesAsync.hasError
+                  ? 'Could not load the desk — open the Procurement '
+                      'Desk for details.'
+                  : 'Loading the desk…',
+              style: AppType.bodySmall()),
+        ],
+      );
+    }
     final m = ref.watch(deskMetricsProvider);
     final needBooking = (m.byStatus[RequestStatus.rateSelected] ?? 0) +
         (m.byStatus[RequestStatus.awaitingCustomer] ?? 0);
@@ -1062,7 +1139,14 @@ class _ProcurementPulse extends ConsumerWidget {
 /// today, what customers still owe, and what is in the till — from the
 /// same ledger stream the finance screens use, so the numbers agree.
 class _AccountsPulse extends ConsumerWidget {
-  const _AccountsPulse();
+  const _AccountsPulse({this.onOpenSection, this.canOpenSection});
+
+  /// Section jump for the error state's "Open Finance Dashboard"
+  /// action (2026-12-07 audit: the copy named a destination the
+  /// operator then had to hunt for in the rail). Same contract as
+  /// [AdminDashboardHome.onOpenSection]; null = no button.
+  final void Function(String label)? onOpenSection;
+  final bool Function(String label)? canOpenSection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1071,24 +1155,48 @@ class _AccountsPulse extends ConsumerWidget {
     final header = DashboardSectionHeader(
         icon: Icons.account_balance_outlined, title: 'Accounts Pulse');
     final txnsAsync = ref.watch(finTxnsProvider);
-    if (!txnsAsync.hasValue) {
+    final partiesAsync = ref.watch(partiesProvider);
+    final accountsAsync = ref.watch(finAccountsProvider);
+    // Parties/accounts were `?? const []` below this check, so while
+    // either stream was still loading the pulse printed a real-
+    // looking "Outstanding Rs 0 / Bank & cash Rs 0" — a fake zero
+    // on a money tile. All three streams must have landed before
+    // any figure here is shown as a figure.
+    if (!txnsAsync.hasValue ||
+        !partiesAsync.hasValue ||
+        !accountsAsync.hasValue) {
+      final failed = txnsAsync.hasError ||
+          partiesAsync.hasError ||
+          accountsAsync.hasError;
+      final canOpenFinance = onOpenSection != null &&
+          (canOpenSection == null ||
+              canOpenSection!('Finance Dashboard'));
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           header,
           const SizedBox(height: AppSpace.md),
           Text(
-              txnsAsync.hasError
+              failed
                   ? 'Could not load the books — open the Finance '
                       'Dashboard for details.'
                   : 'Loading the books…',
               style: AppType.bodySmall()),
+          if (failed && canOpenFinance) ...[
+            const SizedBox(height: AppSpace.sm),
+            TextButton(
+              onPressed: () => onOpenSection!('Finance Dashboard'),
+              style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 44)),
+              child: const Text('Open Finance Dashboard'),
+            ),
+          ],
         ],
       );
     }
     final txns = txnsAsync.value!;
-    final parties = ref.watch(partiesProvider).value ?? const [];
-    final accounts = ref.watch(finAccountsProvider).value ?? const [];
+    final parties = partiesAsync.value!;
+    final accounts = accountsAsync.value!;
     final now = DateTime.now();
     final today0 = DateTime(now.year, now.month, now.day);
     final today1 = today0.add(const Duration(days: 1));
@@ -1288,6 +1396,9 @@ class _AttentionRow extends StatelessWidget {
             TextButton(
               onPressed: onReview,
               style: TextButton.styleFrom(
+                // 44px floor: padding alone rendered this ~36px
+                // tall, under the console's tap-target minimum.
+                minimumSize: const Size(0, 44),
                 padding: const EdgeInsets.symmetric(
                     horizontal: AppSpace.sm, vertical: 8),
               ),
@@ -1322,8 +1433,10 @@ class _AllClear extends StatelessWidget {
 ///
 /// Review buttons (B1.1): each row jumps by exact sidebar label via
 /// [onOpenSection] — lead work to Leads & CRM, payments pending to
-/// Invoices & Receipts (the spec's unpaid-invoices row; the count
-/// behind it is won leads, the home loads no invoice data), the
+/// Leads & CRM too (2026-12-07 audit: the count behind that row is
+/// WON LEADS with money outstanding, and the old jump to Invoices &
+/// Receipts landed the operator on a list that does not contain
+/// them — a Review button must land where its count lives), the
 /// procurement line to Procurement Desk. A button renders only when
 /// the console supplied the callback and [canOpenSection] says this
 /// login can open that section — the same permission-filtered list
@@ -1400,7 +1513,7 @@ class _AttentionQueue extends StatelessWidget {
           color: cc.error,
           title: '$paymentPending payments pending',
           subtitle: 'Won leads with money still to receive',
-          onReview: _review('Invoices & Receipts'),
+          onReview: _review('Leads & CRM'),
         ),
     ];
     return Column(
@@ -1438,6 +1551,24 @@ class _ProcurementAttentionRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Same still-loading fold as _ProcurementPulse: deskMetrics
+    // reads empty lists until the streams land, which here meant a
+    // false "All clear" on a desk that had not loaded yet. While
+    // loading, say so in one muted line (only when this row owns
+    // the empty state) instead of declaring the desk clear.
+    final requestsAsync = ref.watch(hotelRequestsProvider);
+    final quotesAsync = ref.watch(hotelQuotesProvider);
+    if (!requestsAsync.hasValue || !quotesAsync.hasValue) {
+      if (!showAllClearIfZero) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.smd),
+        child: Text(
+            requestsAsync.hasError || quotesAsync.hasError
+                ? 'Could not check the procurement desk.'
+                : 'Checking the procurement desk…',
+            style: AppType.bodySmall(color: cc.textTertiary)),
+      );
+    }
     final m = ref.watch(deskMetricsProvider);
     final needBooking = (m.byStatus[RequestStatus.rateSelected] ?? 0) +
         (m.byStatus[RequestStatus.awaitingCustomer] ?? 0);
@@ -1497,11 +1628,22 @@ class _PipelineStrip extends StatelessWidget {
           children: [
             for (var i = 0; i < stages.length; i++) ...[
               Expanded(child: cell(stages[i])),
+              // A dot, not a chevron (2026-12-07 audit): chevrons
+              // promised a funnel sequence, but "Bookings" is a lead
+              // KIND overlapping every status and "Lost" is an exit,
+              // not a stage after Confirmed — the counts were never
+              // monotonic and the arrows said they should be.
               if (i < stages.length - 1)
                 Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Icon(Icons.chevron_right,
-                      size: 16, color: cc.textTertiary),
+                  padding: const EdgeInsets.only(top: 9),
+                  child: Container(
+                    width: 4,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: cc.lineStrong,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
                 ),
             ],
           ],
@@ -1540,37 +1682,55 @@ class _QuickActions extends ConsumerWidget {
       return Text('No quick actions for this account.',
           style: AppType.bodySmall(color: cc.textTertiary));
     }
-    return Row(
-      children: [
-        if (me != null)
-          Expanded(
-            // Demoted: the command band above already carries the
-            // screen's one Filled "New quotation" primary — two
-            // filled primaries for one action split the accent.
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 44),
-              ),
-              onPressed: () => _openNewQuotation(context, me!,
-                  onOpenSection: onOpenSection),
-              icon: const Icon(Icons.add, size: 16),
-              label: const Text('New quotation'),
+    // Demoted: the command band above already carries the screen's
+    // one Filled "New quotation" primary — two filled primaries for
+    // one action split the accent.
+    final quotationButton = me == null
+        ? null
+        : OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 44),
             ),
-          ),
-        if (me != null && canBook) const SizedBox(width: AppSpace.sm),
-        if (canBook)
-          Expanded(
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 44),
-              ),
-              onPressed: () => showNewBooking(context, ref),
-              icon: const Icon(Icons.event_available_outlined, size: 16),
-              label: const Text('New booking'),
+            onPressed: () => _openNewQuotation(context, me,
+                onOpenSection: onOpenSection),
+            icon: const Icon(Icons.add, size: 16),
+            label: const Text('New quotation'),
+          );
+    final bookingButton = !canBook
+        ? null
+        : OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 44),
             ),
-          ),
-      ],
-    );
+            onPressed: () => showNewBooking(context, ref),
+            icon: const Icon(Icons.event_available_outlined, size: 16),
+            label: const Text('New booking'),
+          );
+    // Narrow panes stack the pair full-width (2026-12-07 audit):
+    // side by side in a ~290px phone panel each button got ~140px
+    // and "New quotation" truncated to an ellipsis — the console's
+    // most-used action, unreadable at the width staff actually hold.
+    return LayoutBuilder(builder: (context, constraints) {
+      final buttons = [?quotationButton, ?bookingButton];
+      if (buttons.length == 2 && constraints.maxWidth < 420) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            buttons[0],
+            const SizedBox(height: AppSpace.sm),
+            buttons[1],
+          ],
+        );
+      }
+      return Row(
+        children: [
+          for (var i = 0; i < buttons.length; i++) ...[
+            if (i > 0) const SizedBox(width: AppSpace.sm),
+            Expanded(child: buttons[i]),
+          ],
+        ],
+      );
+    });
   }
 }
 
@@ -1583,24 +1743,50 @@ class _QuickActions extends ConsumerWidget {
 /// computed no rate; the formula is stated on the card so the number
 /// never pretends to be Finance's own definition.
 class _CollectionCard extends ConsumerWidget {
-  const _CollectionCard();
+  const _CollectionCard({this.onOpenSection, this.canOpenSection});
+
+  /// See [_AccountsPulse.onOpenSection] — same error-state jump.
+  final void Function(String label)? onOpenSection;
+  final bool Function(String label)? canOpenSection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final txnsAsync = ref.watch(finTxnsProvider);
-    if (!txnsAsync.hasValue) {
+    final partiesAsync = ref.watch(partiesProvider);
+    // Same fake-zero guard as _AccountsPulse: with parties still
+    // loading, outstanding read Rs 0 and the rate read a perfect
+    // 100% — the best-looking lie on the page.
+    if (!txnsAsync.hasValue || !partiesAsync.hasValue) {
+      final failed = txnsAsync.hasError || partiesAsync.hasError;
+      final canOpenFinance = onOpenSection != null &&
+          (canOpenSection == null ||
+              canOpenSection!('Finance Dashboard'));
       return DashboardPanel(
         title: 'Collection',
-        child: Text(
-            txnsAsync.hasError
-                ? 'Could not load the books — open the Finance '
-                    'Dashboard for details.'
-                : 'Loading the books…',
-            style: AppType.bodySmall()),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+                failed
+                    ? 'Could not load the books — open the Finance '
+                        'Dashboard for details.'
+                    : 'Loading the books…',
+                style: AppType.bodySmall()),
+            if (failed && canOpenFinance) ...[
+              const SizedBox(height: AppSpace.sm),
+              TextButton(
+                onPressed: () => onOpenSection!('Finance Dashboard'),
+                style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 44)),
+                child: const Text('Open Finance Dashboard'),
+              ),
+            ],
+          ],
+        ),
       );
     }
     final txns = txnsAsync.value!;
-    final parties = ref.watch(partiesProvider).value ?? const [];
+    final parties = partiesAsync.value!;
     final received = txns
         .where((x) => x.voucher == VoucherType.receipt && isLiveTxn(x))
         .fold(0, (s, x) => s + x.amountPkr);

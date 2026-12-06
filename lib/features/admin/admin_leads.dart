@@ -87,7 +87,10 @@ List<AppColumn<Lead>> leadColumns(DateTime now) {
     AppColumn(
       id: 'created',
       label: 'Date',
-      width: 96,
+      // 118, not 96: `_fmt` renders `5 Dec, 11:59 PM` (15-16 chars)
+      // at 11.5px with 8px cell padding each side — ~110px of text.
+      // At 96 every PM row ellipsized (2026-12-06 leads audit D1).
+      width: 118,
       text: (l) => _when(l.createdAt),
       // A date rendered "23 Aug" sorts alphabetically into nonsense.
       sortKey: (l) =>
@@ -99,6 +102,11 @@ List<AppColumn<Lead>> leadColumns(DateTime now) {
       id: 'service',
       label: 'Service',
       flex: 2,
+      // Service strings run long ("Umrah package with transport…")
+      // and this column was pinned at the table's 120px flex floor
+      // on laptop widths, ellipsizing at ~20 chars (audit D2). The
+      // higher floor is per-column; other tables keep 120.
+      minWidth: 170,
       text: (l) => l.service,
     ),
     AppColumn(
@@ -123,7 +131,10 @@ List<AppColumn<Lead>> leadColumns(DateTime now) {
     AppColumn(
       id: 'status',
       label: 'Status',
-      width: 118,
+      // 150, not 118: an overdue row carries the status pill AND
+      // the red `due` pill side by side (~145px with gap + cell
+      // padding), which clipped inside 118 (audit D3).
+      width: 150,
       text: (l) => l.status.label,
       cell: (context, l) => Row(mainAxisSize: MainAxisSize.min, children: [
         StatusPill(l.status.label, _statusColor(l.status)),
@@ -148,7 +159,9 @@ List<AppColumn<Lead>> leadColumns(DateTime now) {
     AppColumn(
       id: 'followUp',
       label: 'Follow-up',
-      width: 106,
+      // Same `d MMM, h:mm a` format as Date — same 118 it needs
+      // (106 was borderline, audit D1).
+      width: 118,
       // The follow-up date IS the leads workflow — visible by
       // default (2026-12-06 sweep; was hidden).
       text: (l) => _when(l.followUpAt),
@@ -267,6 +280,12 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
           l.phone.contains(q) ||
           l.email.toLowerCase().contains(q) ||
           l.city.toLowerCase().contains(q) ||
+          // Service, assignee and source are visible columns — a
+          // search that cannot find what is on screen reads as a
+          // broken search (2026-12-07 A-to-Z audit).
+          l.service.toLowerCase().contains(q) ||
+          l.assignedTo.toLowerCase().contains(q) ||
+          l.source.toLowerCase().contains(q) ||
           l.campaign.toLowerCase().contains(q) ||
           l.summary.toLowerCase().contains(q));
     }
@@ -1021,7 +1040,10 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                       'Enter the customer\'s name before adding the lead.');
                   return;
                 }
-                if (phone.text.trim().length < 7) {
+                // The helper promises digits, so count digits — a
+                // length check let "abc-defg" through as a phone
+                // number (2026-12-07 A-to-Z audit).
+                if (phone.text.replaceAll(RegExp(r'\D'), '').length < 7) {
                   setDialogState(() => formError =
                       'Enter a real phone number — at least 7 digits.');
                   return;
@@ -1299,8 +1321,18 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                             .subtract(const Duration(days: 1)),
                         lastDate: DateTime.now()
                             .add(const Duration(days: 365)),
-                        initialDate: DateTime.now()
-                            .add(const Duration(days: 1)),
+                        // Open on the follow-up already set, not
+                        // always tomorrow — re-picking from tomorrow
+                        // made an existing date look unset
+                        // (2026-12-07 A-to-Z audit). An overdue
+                        // follow-up is outside the picker's range,
+                        // so it falls back to tomorrow.
+                        initialDate: lead.followUpAt != null &&
+                                lead.followUpAt!.isAfter(DateTime.now()
+                                    .subtract(const Duration(days: 1)))
+                            ? lead.followUpAt!
+                            : DateTime.now()
+                                .add(const Duration(days: 1)),
                       );
                       if (date == null || !context.mounted) return;
                       final set = await runGuarded(
@@ -1310,6 +1342,25 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                       if (set && context.mounted) Navigator.pop(context);
                     },
                   ),
+                  // A follow-up could be set but never cleared —
+                  // the repository already accepts null and logs
+                  // "cleared"; the button was simply missing
+                  // (2026-12-07 A-to-Z audit).
+                  if (lead.followUpAt != null)
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.alarm_off_outlined,
+                          size: 16),
+                      label: const Text('Clear follow-up'),
+                      onPressed: () async {
+                        final cleared = await runGuarded(
+                            context,
+                            () => repo.setFollowUp(lead, null),
+                            success: 'Follow-up cleared.');
+                        if (cleared && context.mounted) {
+                          Navigator.pop(context);
+                        }
+                      },
+                    ),
                   // CONVERT TO BOOKING — beside Create invoice, because
                   // they are the two things that happen to a won lead
                   // and an operator looks for them in the same place.
@@ -1345,7 +1396,7 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                     label: const Text('Create invoice'),
                     onPressed: () => showInvoiceEditor(
                       context,
-                      ref,
+                      ProviderScope.containerOf(context),
                       prefillName: lead.name,
                       prefillPhone: lead.phone,
                       prefillDept: lead.dept,
@@ -1617,7 +1668,15 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                             'problem, not lost notes.',
                     style: AppType.bodySmall(color: cc.error)),
                 data: (items) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // An empty thread rendered as blank space —
+                    // indistinguishable from a load that produced
+                    // nothing (2026-12-07 A-to-Z audit).
+                    if (items.isEmpty)
+                      Text('No notes yet — add the first one above.',
+                          style: AppType.bodySmall(
+                              color: cc.textTertiary)),
                     for (final n in items)
                       ListTile(
                         dense: true,
