@@ -87,7 +87,10 @@ List<AppColumn<Lead>> leadColumns(DateTime now) {
     AppColumn(
       id: 'created',
       label: 'Date',
-      width: 96,
+      // 118, not 96: `_fmt` renders `5 Dec, 11:59 PM` (15-16 chars)
+      // at 11.5px with 8px cell padding each side — ~110px of text.
+      // At 96 every PM row ellipsized (2026-12-06 leads audit D1).
+      width: 118,
       text: (l) => _when(l.createdAt),
       // A date rendered "23 Aug" sorts alphabetically into nonsense.
       sortKey: (l) =>
@@ -99,6 +102,11 @@ List<AppColumn<Lead>> leadColumns(DateTime now) {
       id: 'service',
       label: 'Service',
       flex: 2,
+      // Service strings run long ("Umrah package with transport…")
+      // and this column was pinned at the table's 120px flex floor
+      // on laptop widths, ellipsizing at ~20 chars (audit D2). The
+      // higher floor is per-column; other tables keep 120.
+      minWidth: 170,
       text: (l) => l.service,
     ),
     AppColumn(
@@ -123,7 +131,10 @@ List<AppColumn<Lead>> leadColumns(DateTime now) {
     AppColumn(
       id: 'status',
       label: 'Status',
-      width: 118,
+      // 150, not 118: an overdue row carries the status pill AND
+      // the red `due` pill side by side (~145px with gap + cell
+      // padding), which clipped inside 118 (audit D3).
+      width: 150,
       text: (l) => l.status.label,
       cell: (context, l) => Row(mainAxisSize: MainAxisSize.min, children: [
         StatusPill(l.status.label, _statusColor(l.status)),
@@ -148,7 +159,9 @@ List<AppColumn<Lead>> leadColumns(DateTime now) {
     AppColumn(
       id: 'followUp',
       label: 'Follow-up',
-      width: 106,
+      // Same `d MMM, h:mm a` format as Date — same 118 it needs
+      // (106 was borderline, audit D1).
+      width: 118,
       // The follow-up date IS the leads workflow — visible by
       // default (2026-12-06 sweep; was hidden).
       text: (l) => _when(l.followUpAt),

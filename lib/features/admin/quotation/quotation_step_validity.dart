@@ -63,8 +63,14 @@ QuotationStepState customerStepState({
 
 /// Hotels block. Valid when at least one stay is priced; incomplete
 /// when stays exist but none is priced (rate or dates missing).
+/// H1 (2026-12-06): a stay whose check-out is not after check-in
+/// reads incomplete even when another stay is priced — the rail
+/// must not show a green check while Save is blocked on it.
 QuotationStepState hotelsStepState(List<HotelLine> hotels) {
   if (hotels.isEmpty) return _todo;
+  if (hotels.any(hotelLineDatesInvalid)) {
+    return _incomplete('check-out must be after check-in');
+  }
   if (hotels.any(hotelLineIsPriced)) return _valid;
   final anyNamed = hotels.any((h) => h.hotel.trim().isNotEmpty);
   if (!anyNamed) return _todo;

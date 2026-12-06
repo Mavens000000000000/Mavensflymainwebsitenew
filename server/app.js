@@ -715,6 +715,121 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
     staff.permsConfigured !== true &&
     Object.keys(staff.perms || {}).length === 0;
 
+  /**
+   * M17 (2026-12-06): an EMPTY permission map — including one a
+   * human saved with nothing ticked (permsConfigured: true, which
+   * is what the create-user editor writes when no profile is
+   * picked) — resolves to the department defaults, mirroring
+   * staffCan() in lib/data/models/permissions.dart. It must NOT
+   * resolve to the legacy blanket above: a new user gets what
+   * their department plausibly needs, not everything. Locking a
+   * user out is enabled: false. A NON-empty map still governs
+   * exactly as saved, and the never-configured legacy blanket is
+   * unchanged. This table mirrors kDepartmentDefaults in
+   * permissions.dart (keyed by Department id, primary department
+   * only, like staffCan) — keep the two in step.
+   */
+  const DEPARTMENT_DEFAULTS = {
+    accounts: [
+      "accounts.view", "accounts.post", "accounts.reports",
+      "accounts.costing",
+      "invoices.view", "invoices.create", "invoices.edit",
+      "invoices.print", "invoices.export",
+      "crm.view", "quotations.view",
+      "notifications.view",
+    ],
+    sales: [
+      "crm.view", "crm.create", "crm.edit", "crm.assign", "crm.export",
+      "crm.insights",
+      "invoices.view", "invoices.create", "invoices.print",
+      "bookings.view", "bookings.update", "bookings.cancel",
+      "packages.view", "groupTickets.view",
+      "quotations.view", "quotations.manage",
+      "notifications.view",
+    ],
+    umrah: [
+      "crm.view", "crm.create", "crm.edit",
+      "bookings.view", "bookings.update", "bookings.approve",
+      "bookings.cancel",
+      "packages.view", "packages.create", "packages.edit",
+      "packages.publish", "packages.export",
+      "invoices.view", "invoices.create", "invoices.print",
+      "quotations.view", "quotations.manage",
+      "notifications.view",
+    ],
+    tours: [
+      "crm.view", "crm.create", "crm.edit",
+      "bookings.view", "bookings.update", "bookings.cancel",
+      "packages.view", "packages.create", "packages.edit",
+      "packages.publish", "packages.export",
+      "invoices.view", "invoices.create", "invoices.print",
+      "quotations.view", "quotations.manage",
+      "notifications.view",
+    ],
+    visas: [
+      "crm.view", "crm.create", "crm.edit",
+      "bookings.view", "bookings.update", "bookings.approve",
+      "bookings.cancel",
+      "packages.view",
+      "invoices.view", "invoices.create", "invoices.print",
+      "quotations.view", "quotations.manage",
+      "notifications.view",
+    ],
+    hotels: [
+      "crm.view", "crm.create", "crm.edit",
+      "bookings.view", "bookings.update", "bookings.cancel",
+      "procurement.view", "procurement.manage", "procurement.vendors",
+      "packages.view",
+      "invoices.view", "invoices.create", "invoices.print",
+      "quotations.view", "quotations.manage",
+      "notifications.view",
+    ],
+    transport: [
+      "crm.view", "crm.edit",
+      "bookings.view",
+      "procurement.view", "procurement.manage",
+      "packages.view",
+      "notifications.view",
+    ],
+    ticketing: [
+      "crm.view", "crm.create", "crm.edit",
+      "bookings.view", "bookings.update", "bookings.cancel",
+      "groupTickets.view", "groupTickets.create", "groupTickets.edit",
+      "groupTickets.export",
+      "procurement.view",
+      "invoices.view", "invoices.create", "invoices.print",
+      "quotations.view", "quotations.manage",
+      "notifications.view",
+    ],
+    groupTickets: [
+      "crm.view", "crm.create", "crm.edit",
+      "groupTickets.view", "groupTickets.create", "groupTickets.edit",
+      "groupTickets.delete", "groupTickets.export",
+      "bookings.view",
+      "invoices.view", "invoices.create", "invoices.print",
+      "quotations.view", "quotations.manage",
+      "notifications.view",
+    ],
+    digitalMarketing: [
+      "content.view", "content.edit",
+      "marketing.view", "marketing.manage",
+      "crm.view", "crm.insights",
+      "notifications.view",
+    ],
+    hr: [
+      "users.view", "users.create", "users.edit", "users.suspend",
+      "users.resetPassword",
+      "notifications.view",
+    ],
+  };
+  const deptDefaultHolds = (staff, permission) => {
+    const perms = (staff || {}).perms || {};
+    if (Object.keys(perms).length !== 0) return false;
+    const defaults =
+      DEPARTMENT_DEFAULTS[String((staff || {}).department || "")] || [];
+    return defaults.includes(permission);
+  };
+
   async function requireStaff(req, permission) {
     if (!auth) return { ok: false, status: 503, error: "auth unavailable" };
     const header = String((req.headers || {}).authorization || "");
@@ -756,7 +871,8 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
     // still passed this gate.
     const ok = !!staff && staff.enabled === true &&
       (staff.role === "systemAdmin" || legacyStaff(staff) ||
-        ((staff.perms || {})[permission] === true));
+        ((staff.perms || {})[permission] === true) ||
+        deptDefaultHolds(staff, permission));
     if (!ok) {
       log.warn("staff action denied", { email, permission });
       return { ok: false, status: 403, error: "not authorised" };
@@ -1163,7 +1279,8 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
       .includes(String((staff || {}).department || ""));
     const ok = !!staff && staff.enabled === true &&
       (staff.role === "systemAdmin" || legacyStaff(staff) ||
-        ((staff.perms || {})["procurement.view"] === true) || deptOk);
+        ((staff.perms || {})["procurement.view"] === true) ||
+        deptDefaultHolds(staff, "procurement.view") || deptOk);
     if (!ok) {
       log.warn("quotation-pdf denied", { email });
       return { ok: false, status: 403, error: "not authorised" };
@@ -1449,7 +1566,8 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         const blanket = signedIn &&
           (staff.role === "systemAdmin" || legacyStaff(staff));
         const holds = (...keys) =>
-          blanket || (signedIn && keys.some((k) => perms[k] === true));
+          blanket || (signedIn && keys.some((k) =>
+            perms[k] === true || deptDefaultHolds(staff, k)));
         holdsPerm = holds;
         allowed = sheetActions.includes(act)
           ? holds("crm.edit", "sheets.sync", "sheets.manage")

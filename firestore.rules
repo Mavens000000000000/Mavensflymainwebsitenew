@@ -102,6 +102,31 @@ service cloud.firestore {
     // "configured to nothing" is now distinguishable from "never touched"
     // — while existing staff documents, which carry neither, still fall
     // through and nobody is locked out on deploy day.
+    // M17 (2026-12-06): department defaults for an EMPTY permission
+    // map — mirrors kDepartmentDefaults in
+    // lib/data/models/permissions.dart (keep in step; primary
+    // department only, like staffCan). An empty map a human saved
+    // (permsConfigured: true, nothing ticked — what the create-user
+    // editor writes when no profile is picked) resolves to these
+    // defaults, NOT to the legacy blanket in hasPerm below and NOT
+    // to nothing, so no creation path yields a zero-permission
+    // user. Locking a user out is enabled == false (isStaff). A
+    // non-empty map still governs exactly as saved.
+    function deptDefaultPerm(p) {
+      let dept = myStaff().get('department', '');
+      return (dept == 'accounts' && p in ['accounts.view', 'accounts.post', 'accounts.reports', 'accounts.costing', 'invoices.view', 'invoices.create', 'invoices.edit', 'invoices.print', 'invoices.export', 'crm.view', 'quotations.view', 'notifications.view'])
+        || (dept == 'sales' && p in ['crm.view', 'crm.create', 'crm.edit', 'crm.assign', 'crm.export', 'crm.insights', 'invoices.view', 'invoices.create', 'invoices.print', 'bookings.view', 'bookings.update', 'bookings.cancel', 'packages.view', 'groupTickets.view', 'quotations.view', 'quotations.manage', 'notifications.view'])
+        || (dept == 'umrah' && p in ['crm.view', 'crm.create', 'crm.edit', 'bookings.view', 'bookings.update', 'bookings.approve', 'bookings.cancel', 'packages.view', 'packages.create', 'packages.edit', 'packages.publish', 'packages.export', 'invoices.view', 'invoices.create', 'invoices.print', 'quotations.view', 'quotations.manage', 'notifications.view'])
+        || (dept == 'tours' && p in ['crm.view', 'crm.create', 'crm.edit', 'bookings.view', 'bookings.update', 'bookings.cancel', 'packages.view', 'packages.create', 'packages.edit', 'packages.publish', 'packages.export', 'invoices.view', 'invoices.create', 'invoices.print', 'quotations.view', 'quotations.manage', 'notifications.view'])
+        || (dept == 'visas' && p in ['crm.view', 'crm.create', 'crm.edit', 'bookings.view', 'bookings.update', 'bookings.approve', 'bookings.cancel', 'packages.view', 'invoices.view', 'invoices.create', 'invoices.print', 'quotations.view', 'quotations.manage', 'notifications.view'])
+        || (dept == 'hotels' && p in ['crm.view', 'crm.create', 'crm.edit', 'bookings.view', 'bookings.update', 'bookings.cancel', 'procurement.view', 'procurement.manage', 'procurement.vendors', 'packages.view', 'invoices.view', 'invoices.create', 'invoices.print', 'quotations.view', 'quotations.manage', 'notifications.view'])
+        || (dept == 'transport' && p in ['crm.view', 'crm.edit', 'bookings.view', 'procurement.view', 'procurement.manage', 'packages.view', 'notifications.view'])
+        || (dept == 'ticketing' && p in ['crm.view', 'crm.create', 'crm.edit', 'bookings.view', 'bookings.update', 'bookings.cancel', 'groupTickets.view', 'groupTickets.create', 'groupTickets.edit', 'groupTickets.export', 'procurement.view', 'invoices.view', 'invoices.create', 'invoices.print', 'quotations.view', 'quotations.manage', 'notifications.view'])
+        || (dept == 'groupTickets' && p in ['crm.view', 'crm.create', 'crm.edit', 'groupTickets.view', 'groupTickets.create', 'groupTickets.edit', 'groupTickets.delete', 'groupTickets.export', 'bookings.view', 'invoices.view', 'invoices.create', 'invoices.print', 'quotations.view', 'quotations.manage', 'notifications.view'])
+        || (dept == 'digitalMarketing' && p in ['content.view', 'content.edit', 'marketing.view', 'marketing.manage', 'crm.view', 'crm.insights', 'notifications.view'])
+        || (dept == 'hr' && p in ['users.view', 'users.create', 'users.edit', 'users.suspend', 'users.resetPassword', 'notifications.view']);
+    }
+
     function hasPerm(p) {
       return isSuperAdmin()
         || (isStaff()
@@ -114,7 +139,16 @@ service cloud.firestore {
                 // console showing that same user a restricted sidebar,
                 // which is the mismatch this whole exercise exists to end.
                 || (myStaff().get('permsConfigured', false) == false
-                    && myStaff().get('perms', {}).keys().size() == 0)));
+                    && myStaff().get('perms', {}).keys().size() == 0)
+                // M17 (2026-12-06): an EMPTY map that a human saved
+                // (permsConfigured: true) resolves to the department
+                // defaults above — the create-user editor writes
+                // exactly that shape when no profile is picked, and
+                // it must not mean zero permissions. NOT the legacy
+                // blanket: defaults only. Locking a user out is
+                // enabled == false.
+                || (myStaff().get('perms', {}).keys().size() == 0
+                    && deptDefaultPerm(p))));
     }
 
     // ── Public storefront content (CMS) ──────────────────────────────────
@@ -612,19 +646,68 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
-    // ── PREPARED — UNDEPLOYED (Phase 1 quotation wiring) ────────────
-    // The `quotations` collection is a READ MIRROR of the Sheets
-    // central database, written server-side by the gateway job (Admin
-    // SDK, bypasses rules) after a successful save. The Sheets system
-    // stays the system of record; this collection is NEVER a save
-    // destination, so clients cannot create or update it at all.
-    // DO NOT DEPLOY by copying this file alone: deployment is a
-    // separate owner step (firebase deploy --only firestore:rules),
-    // and the gateway actions + vault config must land with it.
-    // Until then the console list read is permission-denied (the rules
-    // do not exist live yet), and the wizard shows its honest error
-    // state + Retry — not an empty list.
+    // ── Quotation wiring (Phase 1) + web-native programme (Phase A) ──
+    // The `quotations` collection is written server-side by the gateway
+    // job (Admin SDK, bypasses rules): today a READ MIRROR of the
+    // Sheets central database; in the web-native programme (Phase A+,
+    // QUOTATION_ENGINE=native) the FULL record. Either way clients
+    // cannot create or update it — saves go through the gateway.
+    // Record note (2026-11-26): this block IS live (verified Step D,
+    // 2026-11-25 — the live rules already contain it). The repo file
+    // and the live rules differ in length (repo 1,081 lines vs live
+    // 1,321 at last check): NEVER deploy this file blindly — merge
+    // changes onto the LIVE rules at deploy time.
     match /quotations/{number} {
+      allow read: if hasPerm('quotations.view');
+      allow create, update: if false;
+      allow delete: if isSuperAdmin();
+    }
+
+    // ── Web-native quotation collections (Phase A — LOCAL ONLY) ──────
+    // All server-written (Admin SDK bypasses rules); clients read with
+    // `quotations.view` and can never write. Edits (masters grid,
+    // agents, settings) go through gateway actions so every change is
+    // validated + audited server-side. NOT YET DEPLOYED — merge onto
+    // the live rules at the Phase A deploy step (owner tap).
+    // Rate masters: one doc per kind, `rows[]` in workbook order.
+    match /quotationMasters/{kind} {
+      allow read: if hasPerm('quotations.view');
+      allow create, update: if false;
+      allow delete: if isSuperAdmin();
+    }
+    // Append-only master-edit history (RATE CHANGE LOG's successor).
+    match /rateChangeLog/{id} {
+      allow read: if hasPerm('quotations.view');
+      allow create, update: if false;
+      allow delete: if isSuperAdmin();
+    }
+    // Append-only quotation audit (AUDIT LOG's successor).
+    match /quotationAudit/{id} {
+      allow read: if hasPerm('quotations.view');
+      allow create, update: if false;
+      allow delete: if isSuperAdmin();
+    }
+    // Native booking register (separate from confirmedBookings).
+    match /quotationBookings/{number} {
+      allow read: if hasPerm('quotations.view');
+      allow create, update: if false;
+      allow delete: if isSuperAdmin();
+    }
+    // Voucher issue log (VOUCHER LOG's successor).
+    match /voucherLog/{number} {
+      allow read: if hasPerm('quotations.view');
+      allow create, update: if false;
+      allow delete: if isSuperAdmin();
+    }
+    // B2B agent register (AGENT MASTER + REGISTER merged at migration).
+    match /agents/{code} {
+      allow read: if hasPerm('quotations.view');
+      allow create, update: if false;
+      allow delete: if isSuperAdmin();
+    }
+    // Nightly integrity reports (Phase A Batch 4 — server-written by
+    // the quotation integrity cron, owner-readable).
+    match /quotationIntegrityReports/{id} {
       allow read: if hasPerm('quotations.view');
       allow create, update: if false;
       allow delete: if isSuperAdmin();

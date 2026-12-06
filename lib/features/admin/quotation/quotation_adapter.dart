@@ -350,6 +350,14 @@ class QuotationDraft {
             'recordedBy': p.recordedBy,
           },
       ],
+      // M4 (2026-12-06): carry Valid Until in the payload. The
+      // server expiry reads it back from here (quotationValidUntil
+      // in functions/quotation-native.js checks the payload's
+      // top-level validUntil first); an empty string when the
+      // header has none yet reads as "no explicit value" there and
+      // the server still derives quotation date + validityDays.
+      // Server expiry behaviour is unchanged.
+      'validUntil': _day(header.validUntil),
       'status': status.label,
     };
   }
@@ -375,6 +383,7 @@ class QuotationDraft {
     DocumentTheme theme = DocumentTheme.premium,
     DocumentLanguage language = DocumentLanguage.english,
     String preparedByFallback = '',
+    DateTime? validUntilFallback,
   }) {
     final customer = _jsonMap(json['customer']);
     final trip = _jsonMap(json['trip']);
@@ -412,6 +421,14 @@ class QuotationDraft {
         takeOff: _parseDate(trip['takeOff']),
         returnDate: _parseDate(trip['return']),
         preparedBy: preparedBy.isNotEmpty ? preparedBy : preparedByFallback,
+        // M4 (2026-12-06): restore Valid Until — payload top level
+        // first, then the trip block (both are spots the server
+        // expiry checks), then the caller's fallback (the stored
+        // document's own validUntil, else quotation date + 3 days
+        // for quotations saved before the field was carried).
+        validUntil: _parseDate(json['validUntil']) ??
+            _parseDate(trip['validUntil']) ??
+            validUntilFallback,
       ),
       hotels: [
         for (final h in _jsonList(lines['hotels']))
@@ -1387,12 +1404,26 @@ class LiveQuotationAdapter implements QuotationAdapter {
     // hydrates a draft — a summary-only doc returns draft: null so
     // the builder can say so instead of opening blank fields.
     final payload = doc['quotation'];
+    // M4 (2026-12-06): quotations saved before validUntil was
+    // carried have none in the payload, so their PDFs printed a
+    // dash for VALID UNTIL. Derive the fallback the way the
+    // server expiry does (quotationValidUntil in
+    // functions/quotation-native.js): an explicit top-level
+    // validUntil on the document (migrated docs land it there)
+    // wins, else the quotation date + 3 days (the doc's `date`
+    // stamp, else the date part of `createdAt`). The payload's
+    // own value still wins inside fromJson. Server expiry
+    // behaviour is unchanged.
+    final docDate = _parseDate(doc['date']) ?? _parseDate(doc['createdAt']);
+    final validUntilFallback = _parseDate(doc['validUntil']) ??
+        (docDate == null ? null : docDate.add(const Duration(days: 3)));
     final draft = payload is Map<String, dynamic>
         ? QuotationDraft.fromJson(
             payload,
             quotationNo: number,
             theme: theme,
             preparedByFallback: preparedBy,
+            validUntilFallback: validUntilFallback,
           )
         : null;
     return SavedQuotation(

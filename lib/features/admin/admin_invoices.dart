@@ -19,8 +19,10 @@ import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/utils/export/pdf_deliver.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
+import '../../data/admin_api.dart' show nextInvoiceNumber;
 import '../../data/doc_numbers.dart';
 import '../../data/invoice_cancel.dart';
+import '../../data/invoice_payment.dart';
 import '../../data/finance_providers.dart'
     show docSettingsProvider, partiesProvider;
 import '../../data/models/cms_models.dart';
@@ -154,29 +156,41 @@ class _AdminInvoicesSectionState
             .where((d) => d.status != 'cancelled')
             .fold(0, (s, d) => s + (d.balancePkr > 0 ? d.balancePkr : 0));
         // Collected = every receipt, plus the paid amount recorded
-        // on invoices that have NO receipt document. The mark-paid
-        // flow writes both (a receipt AND invoice.paidPkr), so
-        // summing both blindly would double-count; but an invoice
+        // on invoices that has NO receipt document behind it. The
+        // mark-paid flow writes both (a receipt AND invoice.paidPkr),
+        // so summing both blindly would double-count; but an invoice
         // paid through the editor's paid field carries paidPkr with
         // no receipt — and "Collected PKR 0" beside a PAID invoice
         // is how the headline lies. Receipts link back to their
         // invoice via relatedNumber (and by the INV→RCP number
         // shape, for any receipt missing the link).
-        final receiptedNumbers = <String>{
-          for (final d in all)
-            if (d.kind == 'receipt') ...[
-              if ((d.relatedNumber ?? '').isNotEmpty) d.relatedNumber!,
-              d.number.replaceFirst('RCP', 'INV'),
-            ],
-        };
-        final collectedTotal = all
-                .where((d) => d.kind == 'receipt')
-                .fold(0, (s, d) => s + d.totalPkr) +
+        //
+        // Instalment receipts (audit M9) make the old all-or-nothing
+        // dedupe wrong: an invoice with an editor advance AND
+        // instalment receipts has paidPkr larger than its receipts,
+        // and excluding the whole paidPkr would drop the advance
+        // from Collected. So the dedupe is per-invoice arithmetic:
+        // receipts in full, plus whatever paidPkr exceeds them.
+        final receiptedByInvoice = <String, int>{};
+        for (final d in all) {
+          if (d.kind != 'receipt') continue;
+          final inv = (d.relatedNumber ?? '').isNotEmpty
+              ? d.relatedNumber!
+              : d.number
+                  .replaceFirst('RCP', 'INV')
+                  .replaceAll(RegExp(r'-P\d+$'), '');
+          receiptedByInvoice[inv] =
+              (receiptedByInvoice[inv] ?? 0) + d.totalPkr;
+        }
+        final collectedTotal = receiptedByInvoice.values
+                .fold(0, (s, v) => s + v) +
             invoices
-                .where((d) =>
-                    d.status != 'cancelled' &&
-                    !receiptedNumbers.contains(d.number))
-                .fold(0, (s, d) => s + d.paidPkr);
+                .where((d) => d.status != 'cancelled')
+                .fold(0, (s, d) {
+              final unreceipted =
+                  d.paidPkr - (receiptedByInvoice[d.number] ?? 0);
+              return s + (unreceipted > 0 ? unreceipted : 0);
+            });
         // Virtualized: the header is item 0 and each document tile is
         // built only when scrolled into view. The old
         // SingleChildScrollView built EVERY tile eagerly — hundreds of
@@ -659,6 +673,7 @@ class _InvoiceDetailDialogState
   // invoices stream, so a build-local flag reset on every emission
   // and re-enabled Mark paid mid-write (audit P-04).
   bool _markingPaid = false;
+  bool _recordingPayment = false;
   bool _deleting = false;
 
   @override
@@ -833,6 +848,71 @@ class _InvoiceDetailDialogState
         // so pressing it posted a receipt for the full total against
         // money that had been given back. The repo refuses both cases
         // now; the button stops offering them.
+        //
+        // Record payment (audit M9) sits beside Mark paid on the same
+        // conditions: Mark paid settles the whole balance in one
+        // receipt; Record payment receipts ONE instalment — amount,
+        // date, method, reference — through the same posting path.
+        if (!isReceipt &&
+            doc.status != 'paid' &&
+            doc.status != 'cancelled' &&
+            doc.totalPkr - doc.paidPkr > 0)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.payments_outlined, size: 16),
+            label: Text(_recordingPayment
+                ? 'Recording…'
+                : 'Record payment'),
+            onPressed: _recordingPayment
+                ? null
+                : () async {
+                    setState(() => _recordingPayment = true);
+                    try {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final payment = await _askPayment(context, doc);
+                      if (payment == null) return;
+                      InvoiceDoc receipt;
+                      try {
+                        receipt = await repo.recordInvoicePayment(
+                          doc,
+                          amountPkr: payment.amountPkr,
+                          method: payment.method,
+                          paidAt: payment.paidAt,
+                          reference: payment.reference,
+                        );
+                      } catch (e) {
+                        messenger.showSnackBar(SnackBar(
+                            content: Text('${doc.number}: payment not '
+                                'recorded — '
+                                '${e is StateError ? e.message : e}'),
+                            backgroundColor: cc.error));
+                        return;
+                      }
+                      // The money is posted at this point. The
+                      // receipt PDF is attempted BEFORE the dialog
+                      // closes, and a render failure is reported by
+                      // name — the same contract as Mark paid.
+                      try {
+                        await printInvoicePdf(receipt,
+                            bankDetails: bank, docSettings: settings);
+                      } catch (e) {
+                        messenger.showSnackBar(SnackBar(
+                            content: Text('Payment recorded and receipt '
+                                '${receipt.number} is posted, but its '
+                                'PDF could not be prepared — reprint '
+                                'it from the list. ($e)'),
+                            backgroundColor: cc.error,
+                            duration: const Duration(seconds: 10)));
+                      }
+                      if (context.mounted) {
+                        Navigator.pop(context);
+                      }
+                    } finally {
+                      if (mounted) {
+                        setState(() => _recordingPayment = false);
+                      }
+                    }
+                  },
+          ),
         if (!isReceipt &&
             doc.status != 'paid' &&
             doc.status != 'cancelled' &&
@@ -1074,6 +1154,144 @@ class _InvoiceDetailDialogState
       ),
     );
   }
+
+  /// One instalment: amount, date, method, reference (audit M9).
+  /// The amount is judged by the same parser and the same refusals
+  /// as the editor and Mark paid — a comma-typed figure parses, an
+  /// amount over the outstanding balance is refused with the figures
+  /// named, and nothing posts from this dialog itself.
+  Future<({int amountPkr, String method, DateTime paidAt, String reference})?>
+      _askPayment(BuildContext context, InvoiceDoc doc) async {
+    final amount = TextEditingController();
+    final reference = TextEditingController();
+    var method = 'Bank Transfer';
+    var paidAt = DateTime.now();
+    String? error;
+    final outstanding = doc.totalPkr - doc.paidPkr;
+    final result = await showDialog<
+        ({int amountPkr, String method, DateTime paidAt, String reference})>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: Text('Record payment — ${doc.number}'),
+          content: SizedBox(
+            width: dialogWidth(context, 420),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(
+                  'Outstanding ${formatPkr(outstanding)} of '
+                  '${formatPkr(doc.totalPkr)}. The payment is receipted '
+                  'on its own dated receipt; the invoice balance drops '
+                  'by exactly this amount.',
+                  style: AppType.bodySmall()),
+              const SizedBox(height: AppSpace.md),
+              MoneyField(
+                label: 'Amount received (PKR)',
+                controller: amount,
+                hintText: 'e.g. 40,000',
+              ),
+              const SizedBox(height: AppSpace.sm),
+              DropdownButtonFormField<String>(
+                initialValue: method,
+                decoration: const InputDecoration(
+                    labelText: 'Received via', isDense: true),
+                items: [
+                  for (final m in ['Bank Transfer', 'Cash', 'Card'])
+                    DropdownMenuItem(value: m, child: Text(m)),
+                ],
+                onChanged: (v) =>
+                    setLocal(() => method = v ?? 'Bank Transfer'),
+              ),
+              const SizedBox(height: AppSpace.sm),
+              Row(children: [
+                Expanded(
+                  child: Text('Date received: ${_fmt.format(paidAt)}',
+                      style: AppType.bodySmall()),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: paidAt,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime.now(),
+                    );
+                    if (picked != null) {
+                      setLocal(() => paidAt = picked);
+                    }
+                  },
+                  child: const Text('Change'),
+                ),
+              ]),
+              TextField(
+                controller: reference,
+                decoration: const InputDecoration(
+                    labelText: 'Reference (optional)',
+                    hintText: 'e.g. bank ref / cheque no.',
+                    isDense: true),
+              ),
+              if (error != null)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(top: AppSpace.sm),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.sm, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: cc.error.withValues(alpha: .08),
+                    border: Border.all(
+                        color: cc.error.withValues(alpha: .45)),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: Row(children: [
+                    Icon(Icons.error_outline, size: 16, color: cc.error),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(error!,
+                          style: AppType.bodySmall(color: cc.error)
+                              .copyWith(fontWeight: FontWeight.w700)),
+                    ),
+                  ]),
+                ),
+            ]),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () {
+                final p = parseMoneyInput(amount.text);
+                if (!p.isValid) {
+                  setLocal(() => error = 'Amount received: ${p.error}');
+                  return;
+                }
+                final amountPkr = p.value ?? 0;
+                final refusal = paymentAmountError(
+                  amountPkr: amountPkr,
+                  totalPkr: doc.totalPkr,
+                  paidPkr: doc.paidPkr,
+                  status: doc.status,
+                );
+                if (refusal != null) {
+                  setLocal(() => error = refusal);
+                  return;
+                }
+                Navigator.pop(context, (
+                  amountPkr: amountPkr,
+                  method: method,
+                  paidAt: paidAt,
+                  reference: reference.text.trim(),
+                ));
+              },
+              child: const Text('Record payment'),
+            ),
+          ],
+        ),
+      ),
+    );
+    amount.dispose();
+    reference.dispose();
+    return result;
+  }
 }
 
 /// Invoice editor — also used by the Leads screen (prefilled).
@@ -1084,7 +1302,7 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
     String? prefillName,
     String? prefillPhone,
     String? prefillDept,
-    String? prefillItem}) {
+    String? prefillItem}) async {
   final me = ref.read(staffSelfProvider).value;
   final isB2b = (existing?.partyType ?? partyType) == 'b2b';
   // Minted ONCE per dialog, not once per press. The number used to be
@@ -1093,7 +1311,20 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
   // second DOCUMENT — the invoice list filled with near-duplicates of
   // one sale. Holding both the number and the id here makes every
   // retry an update of the same invoice.
-  final docNumber = existing?.number ?? newInvoiceNumber(b2b: isB2b);
+  //
+  // New invoices ask the server allocator first
+  // (POST /admin/next-invoice-number → MF-INV-YYYYMMDD-NNNN,
+  // collision-proof daily sequence). Any failure — endpoint down,
+  // 503, no staff session — falls back to the legacy client mint so
+  // creation never blocks. Existing invoices are never renumbered.
+  // Cancelling the dialog after a successful allocation burns that
+  // one sequence number (a gap, never a duplicate) — the safe side.
+  var docNumber = existing?.number ?? newInvoiceNumber(b2b: isB2b);
+  if (existing == null) {
+    final allocated = await nextInvoiceNumber(b2b: isB2b);
+    if (!context.mounted) return;
+    if (allocated != null) docNumber = allocated;
+  }
   var savedId = existing?.id;
   final name =
       TextEditingController(text: existing?.customerName ?? prefillName);
@@ -1643,6 +1874,26 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                     'Discount % must be between 0 and 100.'));
                 return;
               }
+              // Overpayment guard (audit D2): the Mark-paid path
+              // already refuses to receipt more than the balance;
+              // the editor did not, so Paid 150,000 on a 100,000
+              // invoice saved with a −50,000 balance and posted the
+              // full 150,000 as cash. Block it here, before anything
+              // posts — same figures InvoiceDoc.totalPkr applies.
+              final subtotal = parsedItems.fold(
+                  0, (s, item) => s + item.totalPkr);
+              final discountTotal =
+                  (subtotal * pct / 100).round() + discountAmount;
+              final totalPkr =
+                  subtotal - discountTotal + marginAmount + taxAmount;
+              if (paidAmount > totalPkr) {
+                setLocal(() => showFormError(
+                    'Paid amount (advance) ${formatPkr(paidAmount)} '
+                    'is more than the invoice total '
+                    '${formatPkr(totalPkr)}. Reduce Paid to the total '
+                    'or less — nothing was posted.'));
+                return;
+              }
               setLocal(() {
                 saving = true;
                 formError = null;
@@ -1662,11 +1913,19 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                 marginPkr: marginAmount,
                 taxPkr: taxAmount,
                 paidPkr: paidAmount,
-                status: existing?.status == 'paid'
-                    ? 'paid'
+                // Status is recomputed from the amounts on EVERY
+                // save (audit D5): the old rule preserved 'paid' on
+                // edit, so reducing Paid below the total left a
+                // PAID invoice with a balance owed and no Mark-paid
+                // route. 'cancelled' is the one status amounts must
+                // never resurrect — it is preserved as-is.
+                status: existing?.status == 'cancelled'
+                    ? 'cancelled'
                     : paidAmount <= 0
                         ? 'unpaid'
-                        : 'partial',
+                        : totalPkr > 0 && paidAmount >= totalPkr
+                            ? 'paid'
+                            : 'partial',
                 notes: notes.text.trim(),
                 terms: terms.text.trim(),
                 createdBy: me?.email ?? '',
@@ -1674,12 +1933,10 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                 paidAt: existing?.paidAt,
                 paymentMethod: existing?.paymentMethod,
               );
-              // Full payment upfront → paid.
-              final doc = draft.balancePkr <= 0 && paidAmount > 0
-                  ? InvoiceDoc.fromMap(
-                      existing?.id ?? '',
-                      {...draft.toMap(), 'status': 'paid'})
-                  : draft;
+              // Status was recomputed from the amounts above (full
+              // payment upfront → paid), so the draft IS the
+              // document to post — no second status override here.
+              final doc = draft;
               // Saving posts sale/tax/advance vouchers to the
               // ledger — read the figures back before they land,
               // like the journal and voucher posts (audit M-2).

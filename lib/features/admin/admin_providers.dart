@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/finance_providers.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/invoice_cancel.dart';
+import '../../data/invoice_payment.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/notifications.dart';
 import '../../data/models/booking.dart';
@@ -1473,10 +1474,30 @@ class AdminRepo {
           .where('refNo', isEqualTo: invoiceNumber.replaceFirst('INV', 'RCP'))
           .where('voucher', isEqualTo: VoucherType.receipt.name)
           .get();
-      return rcp.docs
+      var settled = rcp.docs
           .where((d) => d.data()['voided'] != true)
           .fold<int>(
               0, (a, d) => a + (d.data()['amountPkr'] as num? ?? 0).toInt());
+      // Instalment receipts (recordInvoicePayment) post under
+      // `<RCP>-P<paid-so-far>` references. They are settled cash in
+      // exactly the same sense — without counting them here, the
+      // next invoice save would read paidPkr as an advance and post
+      // the instalments a SECOND time under -ADV. The range runs on
+      // refNo alone (single-field index, no composite to deploy);
+      // the voucher kind is checked in Dart.
+      final prefix = instalmentRefPrefix(invoiceNumber);
+      final instalments = await _db
+          .collection('finTxns')
+          .where('refNo', isGreaterThanOrEqualTo: prefix)
+          .where('refNo', isLessThan: '$prefix\uf8ff')
+          .get();
+      settled += instalments.docs
+          .where((d) =>
+              d.data()['voided'] != true &&
+              d.data()['voucher'] == VoucherType.receipt.name)
+          .fold<int>(
+              0, (a, d) => a + (d.data()['amountPkr'] as num? ?? 0).toInt());
+      return settled;
     } catch (_) {
       return 0;
     }
@@ -1896,6 +1917,131 @@ class AdminRepo {
         title: 'Payment received — ${invoice.number}',
         body: '${invoice.customerName} · PKR ${invoice.totalPkr} '
             'via $method',
+        type: 'payment',
+        event: 'payment.received',
+        dept: 'accounts',
+        byEmail: _me?.email ?? '',
+      );
+    } catch (_) {
+      // The payment stands; only its notification is missing.
+    }
+    return receipt;
+  }
+
+  /// Records ONE instalment payment against an invoice and issues its
+  /// dated receipt (audit M9: part payments used to exist only as a
+  /// cumulative Paid-field edit — no dated receipt, no reference, no
+  /// per-instalment record).
+  ///
+  /// This is `markInvoicePaid` generalised to a part amount, NOT a
+  /// second ledger path: the same receipt voucher (Dr Cash/Bank, Cr
+  /// Accounts Receivable, same party, same dept), the same write
+  /// order (voucher, then receipt document, then the invoice flip —
+  /// so a mid-sequence failure leaves the invoice not-yet-updated and
+  /// a retry finishing the job), and the same amount refusals.
+  ///
+  /// Two things differ, both forced by instalments being several:
+  /// the receipt reference is per-instalment (`<RCP>-P<paid-so-far>`,
+  /// see invoice_payment.dart — a shared reference would make
+  /// autoPost overwrite the previous instalment instead of adding),
+  /// and the receipt document carries ONE line for the amount
+  /// received, so its total — the figure the receipt PDF prints as
+  /// "Amount received" and the Collected headline sums — is this
+  /// instalment, not the whole invoice.
+  Future<InvoiceDoc> recordInvoicePayment(
+    InvoiceDoc invoice, {
+    required int amountPkr,
+    required String method,
+    required DateTime paidAt,
+    String reference = '',
+  }) async {
+    final error = paymentAmountError(
+      amountPkr: amountPkr,
+      totalPkr: invoice.totalPkr,
+      paidPkr: invoice.paidPkr,
+      status: invoice.status,
+    );
+    if (error != null) {
+      throw StateError('${invoice.number}: $error Nothing was posted.');
+    }
+    final paidAfter = invoice.paidPkr + amountPkr;
+    final ref = reference.trim();
+    final receipt = InvoiceDoc(
+      number: instalmentReceiptNumber(invoice.number, paidAfter),
+      kind: 'receipt',
+      partyType: invoice.partyType,
+      customerName: invoice.customerName,
+      agencyName: invoice.agencyName,
+      phone: invoice.phone,
+      email: invoice.email,
+      dept: invoice.dept,
+      serviceCategory: invoice.serviceCategory,
+      items: [
+        InvoiceItem(
+            title: 'Payment against ${invoice.number}',
+            unitPkr: amountPkr),
+      ],
+      paidPkr: amountPkr,
+      status: 'paid',
+      notes: ref.isEmpty ? '' : 'Ref: $ref',
+      terms: invoice.terms,
+      createdBy: _me?.email ?? '',
+      paidAt: paidAt,
+      paymentMethod: method,
+      relatedNumber: invoice.number,
+    );
+    final (cashName, _) = _cashAccountFor(method);
+    final partyId = await partyIdFor(
+        name: invoice.customerName,
+        phone: invoice.phone,
+        email: invoice.email,
+        type: invoice.isB2b ? 'agent' : 'customer');
+    await autoPost(
+      invoiceId: invoice.id,
+      voucher: VoucherType.receipt,
+      refNo: receipt.number,
+      amountPkr: amountPkr,
+      debitAccountId: cashName == 'Bank Account' ? kBankId : kCashId,
+      creditAccountId: kAccountsReceivableId,
+      description:
+          'Payment ${invoice.number} — ${invoice.customerName} via $method'
+          '${ref.isEmpty ? '' : ' · Ref: $ref'}',
+      dept: invoice.dept,
+      partyId: partyId,
+      // The day the money arrived, not the day the invoice was
+      // raised — the whole point of a dated instalment receipt.
+      date: paidAt,
+    );
+    // The receipt DOCUMENT, keyed on its own number so a retry after
+    // a mid-sequence failure updates it rather than minting a second.
+    await _db
+        .collection('invoices')
+        .doc(receipt.number)
+        .set(receipt.toMap(), SetOptions(merge: true));
+    // Last, and only now: the invoice's paid figure and status. The
+    // status is recomputed from the amounts (the editor's rule), so
+    // a part payment reads 'partial' and the settling payment 'paid'.
+    await _db.collection('invoices').doc(invoice.id).update({
+      'status': statusAfterPayment(
+        totalPkr: invoice.totalPkr,
+        paidAfterPkr: paidAfter,
+        status: invoice.status,
+      ),
+      'paidPkr': paidAfter,
+      'paidAt': paidAt.toUtc().toIso8601String(),
+      'paymentMethod': method,
+    });
+    // Commit point passed: the payment stands. Log + notification
+    // are best-effort, exactly as in markInvoicePaid.
+    await _logBestEffort(
+        'payment',
+        '${invoice.number} payment PKR $amountPkr ($method)'
+        '${ref.isEmpty ? '' : ' · Ref: $ref'} — PKR $paidAfter of '
+        '${invoice.totalPkr} received');
+    try {
+      await pushNotification(
+        title: 'Payment received — ${invoice.number}',
+        body: '${invoice.customerName} · PKR $amountPkr via $method',
         type: 'payment',
         event: 'payment.received',
         dept: 'accounts',

@@ -4,7 +4,12 @@ import '../app_messenger.dart';
 import 'pdf_open_stub.dart' if (dart.library.js_interop) 'pdf_open_web.dart';
 
 export 'pdf_open_stub.dart' if (dart.library.js_interop) 'pdf_open_web.dart'
-    show openPdfInNewTab, downloadPdfBytes, printPdfBytes;
+    show
+        openPdfInNewTab,
+        downloadPdfBytes,
+        printPdfBytes,
+        sharePdfBytes,
+        PdfShareResult;
 
 /// Turns a human document title into a filename a browser will accept.
 ///
@@ -93,6 +98,25 @@ Future<void> previewPdf(Uint8List bytes, String title) async {
         'site, or use Download instead.',
         error: true);
   }
+}
+
+/// Hands the document to the system share sheet as a file, with an
+/// optional covering [text]. For documents with no stored link (the
+/// post-Drive-removal norm) this is the share route: the bytes ride
+/// into WhatsApp/Mail directly instead of a URL nobody hosts.
+///
+/// Returns what happened so the caller can fall back honestly:
+/// `unsupported` › download the PDF and open the channel for a manual
+/// attach; `cancelled` › the operator closed the sheet, do nothing.
+Future<PdfShareResult> sharePdf(Uint8List bytes, String title,
+    {String? text}) async {
+  if (bytes.isEmpty) {
+    showRootSnack('Could not share the document — it came out empty. '
+        'Please try again.',
+        error: true);
+    return PdfShareResult.unsupported;
+  }
+  return sharePdfBytes(bytes, pdfFileName(title), text: text);
 }
 
 /// Straight to the print dialog — for the rare document a user genuinely

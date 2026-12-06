@@ -1048,6 +1048,52 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     }
   }
 
+  /// Share route for a row with NO stored link (audit M6): render
+  /// the saved quotation on demand — the same bytes Download uses —
+  /// and hand the file to the system share sheet (Web Share API),
+  /// so WhatsApp/Mail receive the PDF itself. Where the browser
+  /// cannot share files, the PDF downloads and the channel opens
+  /// with the covering message for a manual attach, said out loud.
+  /// Rows WITH a stored link never come here (the stored file is
+  /// the issued document and its link is what gets shared).
+  Future<void> _shareRowPdf(QuotationRow r, String channel) async {
+    if (_pdfBusyNumber != null) return;
+    setState(() => _pdfBusyNumber = r.number);
+    try {
+      await runPdfGuarded(() async {
+        try {
+          final (bytes, title) =
+              await renderSavedQuotationPdf(widget.adapter, r.number);
+          final text = quotationShareText(
+            kindLabel: 'Quotation',
+            number: r.number,
+            customer: r.customer,
+          );
+          final result = await sharePdf(bytes, title, text: text);
+          if (result != PdfShareResult.unsupported) return;
+          await deliverPdf(bytes, title);
+          showRootSnack(
+            'PDF saved to your downloads — attach it in '
+            '${channel == 'whatsapp' ? 'WhatsApp' : 'your email'}.',
+          );
+          if (channel == 'whatsapp') {
+            _openStoredPdf(quotationWhatsAppUrl(text: text));
+          } else {
+            _openStoredPdf(quotationMailtoUrl(
+              subject:
+                  'Quotation ${r.number} — MavensFLY Travel & Tours',
+              body: text,
+            ));
+          }
+        } on QuotationAdapterException catch (e) {
+          showRootSnack(e.message, error: true);
+        }
+      });
+    } finally {
+      if (mounted) setState(() => _pdfBusyNumber = null);
+    }
+  }
+
   /// The visible row-action cluster (owner directive): Open/Edit and
   /// Download PDF as buttons; Print, WhatsApp, Duplicate, Preview /
   /// Copy link / Email in the overflow (layout restructure §2.2 —
@@ -1074,7 +1120,11 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
       builder: (dlgCtx) {
         final busy = _pdfBusyNumber == r.number;
         final fileEnabled = !busy;
-        final shareEnabled = link != null && !busy;
+        // WhatsApp/Email no longer wait for a stored link (audit
+        // M6): without one they share the on-demand render as a
+        // file. Copy link still needs a real URL.
+        final shareEnabled = !busy;
+        final copyEnabled = link != null && !busy;
         Widget fact(String label, String value) => Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
               child: Row(
@@ -1226,27 +1276,31 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                         Icons.chat_outlined,
                         'WhatsApp',
                         shareEnabled
-                            ? () => closeThen(() => _openStoredPdf(
-                                quotationWhatsAppUrl(text: shareText())))
+                            ? () => closeThen(() => link != null
+                                ? _openStoredPdf(
+                                    quotationWhatsAppUrl(text: shareText()))
+                                : _shareRowPdf(r, 'whatsapp'))
                             : null,
                       ),
                       actionBtn(
                         Icons.mail_outline,
                         'Email',
                         shareEnabled
-                            ? () => closeThen(() => _openStoredPdf(
-                                  quotationMailtoUrl(
-                                    subject:
-                                        'Quotation ${r.number} — MavensFLY Travel & Tours',
-                                    body: shareText(),
-                                  ),
-                                ))
+                            ? () => closeThen(() => link != null
+                                ? _openStoredPdf(
+                                      quotationMailtoUrl(
+                                        subject:
+                                            'Quotation ${r.number} — MavensFLY Travel & Tours',
+                                        body: shareText(),
+                                      ),
+                                    )
+                                : _shareRowPdf(r, 'email'))
                             : null,
                       ),
                       actionBtn(
                         Icons.link_outlined,
                         'Copy link',
-                        shareEnabled
+                        copyEnabled
                             ? () => closeThen(() async {
                                   try {
                                     await Clipboard.setData(
@@ -1298,7 +1352,10 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         quotationPdfShareLink(pdfUrl: r.pdfUrl, driveFileId: r.driveFileId);
     final busy = _pdfBusyNumber == r.number;
     final fileEnabled = !busy;
-    final shareEnabled = link != null && !busy;
+    // WhatsApp/Email work without a stored link (share-sheet route,
+    // audit M6); Copy link still needs a real URL.
+    final shareEnabled = !busy;
+    final copyEnabled = link != null && !busy;
     String shareText() => quotationShareText(
           kindLabel: 'Quotation',
           number: r.number,
@@ -1321,6 +1378,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         case 'whatsapp':
           if (link != null) {
             _openStoredPdf(quotationWhatsAppUrl(text: shareText()));
+          } else {
+            _shareRowPdf(r, 'whatsapp');
           }
         case 'duplicate':
           if (_duplicatingNo == null) _duplicate(r);
@@ -1353,6 +1412,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                 body: shareText(),
               ),
             );
+          } else {
+            _shareRowPdf(r, 'email');
           }
       }
     }
@@ -1390,7 +1451,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               on: _duplicatingNo == null),
           item('preview', Icons.visibility_outlined, 'Preview PDF',
               on: fileEnabled),
-          item('copy', Icons.link_outlined, 'Copy link', on: shareEnabled),
+          item('copy', Icons.link_outlined, 'Copy link', on: copyEnabled),
           item('email', Icons.mail_outline, 'Email', on: shareEnabled),
         ],
       );
@@ -1459,7 +1520,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                 on: _duplicatingNo == null),
             item('preview', Icons.visibility_outlined, 'Preview PDF',
                 on: fileEnabled),
-            item('copy', Icons.link_outlined, 'Copy link', on: shareEnabled),
+            item('copy', Icons.link_outlined, 'Copy link', on: copyEnabled),
             item('email', Icons.mail_outline, 'Email', on: shareEnabled),
           ],
         ),

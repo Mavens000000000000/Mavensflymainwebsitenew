@@ -109,7 +109,7 @@ class BookingDetailDialog extends ConsumerWidget {
     return AlertDialog(
       titlePadding: const EdgeInsets.fromLTRB(
           AppSpace.lg, AppSpace.md, AppSpace.md, 0),
-      title: _header(context, b, now),
+      title: _header(context, b, now, repo, canManage),
       content: SizedBox(
         width: dialogWidth(context, 760),
         child: SingleChildScrollView(
@@ -156,7 +156,8 @@ class BookingDetailDialog extends ConsumerWidget {
     );
   }
 
-  Widget _header(BuildContext context, ConfirmedBooking b, DateTime now) {
+  Widget _header(BuildContext context, ConfirmedBooking b, DateTime now,
+      BookingRepo repo, bool canManage) {
     final days = b.daysToTravel(now);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
@@ -181,6 +182,38 @@ class BookingDetailDialog extends ConsumerWidget {
         Text(b.number,
             style: AppType.bodySmall(color: cc.textTertiary)),
         StatusPill(b.stage.label, _stageColour(b.stage)),
+        // The one control that moves a booking along its commercial
+        // stage (audit M11: BookingRepo.setStage existed with no UI
+        // caller, so nothing could advance Confirmed › Processing ›
+        // Ready for travel). Stage is a stored fact, not derived —
+        // rollUp() recomputes only the cached travel/deadline dates —
+        // so this picker writes it through the existing repo method,
+        // on the same bookings.update right as every other edit here.
+        // Cancelled is deliberately NOT in the list: cancelling takes
+        // bookings.cancel and records reason/penalty/refund through
+        // repo.cancel, and a cancelled booking gets no picker at all
+        // (un-cancelling here would orphan that record).
+        if (canManage && b.stage != BookingStage.cancelled)
+          PopupMenuButton<BookingStage>(
+            tooltip: 'Change status',
+            icon: const Icon(Icons.swap_horiz, size: 16),
+            itemBuilder: (_) => [
+              for (final s in BookingStage.values)
+                if (s != BookingStage.cancelled)
+                  PopupMenuItem(
+                    value: s,
+                    enabled: s != b.stage,
+                    child: Text(s == b.stage ? '${s.label} (current)' : s.label),
+                  ),
+            ],
+            onSelected: (s) async {
+              await runGuarded(
+                context,
+                () => repo.setStage(b, s),
+                success: 'Status › ${s.label}',
+              );
+            },
+          ),
         if (b.isTravelReady)
           StatusPill('READY TO TRAVEL', cc.success),
         if (days != null)

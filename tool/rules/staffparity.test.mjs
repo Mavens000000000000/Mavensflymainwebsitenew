@@ -197,8 +197,11 @@ console.log('\n── 6. Invoice numbers: the gate ──');
   const noToken = await post('/admin/next-invoice-number', null, {});
   ok(noToken.status === 401, 'unauthenticated is 401');
 
+  // M17 (2026-12-06): an empty explicit map falls back to department
+  // defaults, and sales defaults include invoices.create — so the
+  // denial case is now hr (defaults: users.* + notifications only).
   const wrongPerm = await post('/admin/next-invoice-number',
-    'sales@mavensflytravel.com', {});
+    'hr@mavensflytravel.com', {});
   ok(wrongPerm.status === 403,
     'a staffer without invoices.create is 403');
 

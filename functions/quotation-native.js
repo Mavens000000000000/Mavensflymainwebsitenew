@@ -308,6 +308,21 @@ async function writeQuotation(db, { number, quotation, theme = "premium",
   const hasTotals = pricing.netTotalPkr !== undefined &&
     pricing.netTotalPkr !== null;
   const netTotalPkr = hasTotals ? Number(pricing.netTotalPkr) || 0 : 0;
+  // C1 guard (2026-12-06): a plain re-save must never downgrade a
+  // non-Draft stored status back to Draft. Older clients sent
+  // "Draft" on every save, which silently un-sent / un-confirmed
+  // the quotation. Explicit status changes go through the separate
+  // quotationStatus action. The effective status is written to BOTH
+  // the top-level summary and the nested payload, so the reopen
+  // path (which reads the payload) cannot drift from the list.
+  const incomingStatus = String(quotation.status || "").trim();
+  const prevStatus = String(
+    prev.status || (prev.quotation || {}).status || "").trim();
+  const effectiveStatus = incomingStatus === "Draft" && prevStatus &&
+    prevStatus !== "Draft"
+    ? prevStatus
+    : (incomingStatus || prevStatus || "Draft");
+  const storedQuotation = { ...quotation, status: effectiveStatus };
   const doc = {
     // ── Mirror-compatible summary (Dart list mapper reads these) ──
     number,
@@ -318,7 +333,7 @@ async function writeQuotation(db, { number, quotation, theme = "premium",
     totalPax: Number(trip.adults || 0) + Number(trip.children || 0) +
       Number(trip.infants || 0),
     netTotalPkr,
-    status: String(quotation.status || prev.status || "Draft"),
+    status: effectiveStatus,
     preparedBy: String(trip.preparedBy || prev.preparedBy || ""),
     theme: theme || prev.theme || "premium",
     pdfUrl: prev.pdfUrl || "",
@@ -326,7 +341,7 @@ async function writeQuotation(db, { number, quotation, theme = "premium",
     updatedAt: now.toISOString(),
     source: "native",
     // ── The full record ──
-    quotation,
+    quotation: storedQuotation,
     payments,
     paymentReceivedPkr,
     remainingPkr: hasTotals ? netTotalPkr - paymentReceivedPkr : null,
@@ -347,7 +362,7 @@ async function writeQuotation(db, { number, quotation, theme = "premium",
       : null;
   }
   await ref.set(doc, { merge: true });
-  return { created: !existing.exists };
+  return { created: !existing.exists, status: effectiveStatus };
 }
 
 /**
@@ -1200,7 +1215,10 @@ async function runNativeQuotationAction({ db, log = null, postGateway,
       }
       await writeQuotationAudit(db, {
         action: written.created ? "CREATE" : "UPDATE", number, actor: by,
-        detail: `status ${String(quotation.status || "Draft")}`, now,
+        // Audit the status actually stored (C1 guard may preserve a
+        // non-Draft status over an incoming "Draft").
+        detail: `status ${String(written.status || quotation.status || "Draft")}`,
+        now,
       }, log);
       return done({ quotationNo: number, theme });
     }
