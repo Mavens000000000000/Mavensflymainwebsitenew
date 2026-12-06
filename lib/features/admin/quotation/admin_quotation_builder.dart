@@ -35,6 +35,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey, rootBundle;
+import 'package:flutter_riverpod/flutter_riverpod.dart'
+    show ProviderScope;
 
 import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
@@ -43,7 +45,10 @@ import '../../../core/utils/export/pdf_branding.dart' show mfDocSettings;
 import '../../../core/utils/app_messenger.dart';
 import '../../../core/utils/export/pdf_deliver.dart';
 import '../../../core/utils/export/print_language.dart';
+import '../../../data/admin_api.dart' show quotationShareLink;
 import '../../../data/models/cms_models.dart';
+import '../../../data/models/permissions.dart' show staffCan;
+import '../admin_invoices.dart' show showInvoiceEditor;
 import '../widgets/admin_ui.dart';
 import '../widgets/console_components.dart';
 import 'admin_quotation_models.dart';
@@ -55,6 +60,7 @@ import 'quotation_adapter.dart';
 import 'quotation_draft_store.dart';
 import 'quotation_pdf_actions.dart';
 import 'quotation_step_validity.dart';
+import 'quotation_to_invoice.dart';
 
 /// One row of the workspace recent-quotations strip — the fields
 /// the strip renders, mapped from the adapter's list rows. A local
@@ -1004,6 +1010,66 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     } finally {
       _stopBusyTimer();
     }
+  }
+
+  /// H3 (2026-12-07): create an invoice from this quotation.
+  /// Only for a SAVED quotation with nothing unsaved on screen —
+  /// the invoice must carry the saved figures (frozen rates + ROE),
+  /// never half-typed edits the desk has not committed. Opens the
+  /// existing invoice editor prefilled; staff review and press
+  /// Save there. Nothing posts from here.
+  Future<void> _createInvoice() async {
+    final no = _header.quotationNo;
+    if (no.isEmpty) {
+      showRootSnack(
+          'Save the quotation first — an invoice is built from the '
+          'saved quotation.',
+          error: true);
+      return;
+    }
+    if (_loadingExisting || _saving) {
+      showRootSnack('Wait for the quotation to finish loading first.',
+          error: true);
+      return;
+    }
+    if (_numericBlocked) {
+      showRootSnack(
+          'Fix the highlighted amounts first — an invoice cannot be '
+          'built from figures that do not parse.',
+          error: true);
+      return;
+    }
+    if (_hasUnsavedEdits) {
+      showRootSnack(
+          'You have unsaved changes. Save the quotation first, then '
+          'create the invoice so the amounts match the saved '
+          'quotation.',
+          error: true);
+      return;
+    }
+    final prefill =
+        quotationToInvoicePrefill(_draft(), quotationNo: no);
+    if (prefill.items.isEmpty) {
+      showRootSnack(
+          'This quotation has no priced lines — there is nothing '
+          'to invoice.',
+          error: true);
+      return;
+    }
+    await showInvoiceEditor(
+      context,
+      ProviderScope.containerOf(context),
+      partyType: prefill.partyType,
+      prefillName: prefill.customerName,
+      prefillPhone: prefill.phone,
+      prefillDept: prefill.dept,
+      prefillEmail: prefill.email,
+      prefillAgency: prefill.agencyName,
+      prefillCategory: prefill.serviceCategory,
+      prefillDiscountPkr: prefill.discountPkr,
+      prefillNotes: prefill.notes,
+      prefillItems: prefill.items,
+    );
   }
 
   /// Change the quotation's status through the adapter. A confirmed
@@ -2306,6 +2372,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             onExportPdf: _exportPdf,
             onPreviewVoucher: _previewVoucher,
             onPrintVoucher: _printVoucher,
+            // H3: shown only once the quotation is saved (has its
+            // MFLY number) and the viewer may raise invoices.
+            onCreateInvoice: _header.quotationNo.isNotEmpty &&
+                    staffCan(widget.viewer, 'invoices.create')
+                ? _createInvoice
+                : null,
           ),
         ],
           ),
@@ -4877,6 +4949,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     );
                     return bytes;
                   },
+                  // M6 (2026-12-07): Copy link without a stored PDF —
+                  // the server's tokenised summary URL.
+                  onCopyShareLink: () => quotationShareLink(
+                      _saved?.quotationNo ?? _header.quotationNo),
                 ),
                 const SizedBox(height: AppSpace.sm),
                 Text(
@@ -7156,6 +7232,7 @@ class _ActionBar extends StatelessWidget {
     required this.onExportPdf,
     required this.onPreviewVoucher,
     required this.onPrintVoucher,
+    this.onCreateInvoice,
   });
 
   final bool canGoBack;
@@ -7188,6 +7265,11 @@ class _ActionBar extends StatelessWidget {
   final VoidCallback onExportPdf;
   final VoidCallback onPreviewVoucher;
   final VoidCallback onPrintVoucher;
+
+  /// H3: open the invoice editor prefilled from this quotation.
+  /// Null hides the button (unsaved quotation, or no
+  /// `invoices.create` permission) — the builder decides.
+  final VoidCallback? onCreateInvoice;
 
   @override
   Widget build(BuildContext context) {
@@ -7237,6 +7319,26 @@ class _ActionBar extends StatelessWidget {
                   runSpacing: AppSpace.xs,
                   children: [
                     if (isLast) ...[
+                      // H3: invoice from this quotation — beside
+                      // Document, before Save. Only present for a
+                      // saved quotation the viewer may invoice.
+                      if (onCreateInvoice != null)
+                        SizedBox(
+                          height: 52,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.sm),
+                              ),
+                            ),
+                            onPressed: onCreateInvoice,
+                            icon: const Icon(
+                                Icons.receipt_long_outlined,
+                                size: 16),
+                            label: const Text('Create invoice'),
+                          ),
+                        ),
                       // One Document menu instead of competing
                       // buttons — every entry is the same document,
                       // a different exit. Save keeps the single

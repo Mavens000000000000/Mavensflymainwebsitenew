@@ -42,6 +42,11 @@ class _BankReconcileScreenState
 
   @override
   Widget build(BuildContext context) {
+    // Ticking writes to the ledger — a view-only finance user could
+    // tick boxes here while every other finance screen checked the
+    // permission matrix (the journal screen locks outright). Ticks
+    // need posting rights; the screen stays readable without them.
+    final canTick = ref.watch(finPermsProvider).can('post');
     final accounts = (ref.watch(finAccountsProvider).value ?? const [])
         .where((a) => a.enabled && a.isCash)
         .toList(growable: false);
@@ -109,7 +114,11 @@ class _BankReconcileScreenState
     // human ticks off real bank lines against the ledger sat flush
     // against the rail, with nothing between the rail and the first
     // tick box.
-    final reconciled = diff == 0 && statement != 0;
+    // A zero-balance account reconciles too: the old `statement != 0`
+    // guard meant an account whose statement genuinely closes at
+    // Rs 0 could never show RECONCILED. What matters is that a
+    // balance was actually entered, not that it is non-zero.
+    final reconciled = diff == 0 && statementText.isNotEmpty;
     return Padding(
       padding: const EdgeInsets.all(AppSpace.lg),
       child:
@@ -222,6 +231,13 @@ class _BankReconcileScreenState
               ],
             ),
           ),
+          if (!canTick) ...[
+            const SizedBox(height: AppSpace.sm),
+            Text(
+                'View only — ticking entries needs finance posting '
+                'rights (Finance Users).',
+                style: AppType.bodySmall(color: cc.error)),
+          ],
           const SizedBox(height: AppSpace.md),
           Expanded(
             child: rows.isEmpty
@@ -249,7 +265,9 @@ class _BankReconcileScreenState
                         // (audit H-9). The checkbox reads from the
                         // stream, so a failure now says so and the
                         // tick visibly stays off.
-                        onChanged: (v) async {
+                        onChanged: !canTick
+                            ? null
+                            : (v) async {
                           await runGuarded(
                               context,
                               () => ref

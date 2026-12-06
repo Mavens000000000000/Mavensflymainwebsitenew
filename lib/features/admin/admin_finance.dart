@@ -1480,7 +1480,12 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                   decoration: const InputDecoration(
                       labelText: 'Debit account *'),
                   items: [
-                    for (final a in accounts.where((a) => a.enabled))
+                    // Journal Clearing excluded (the compound
+                    // journal screen already excludes it): posting
+                    // to it directly breaks the nets-to-zero
+                    // invariant every compound entry relies on.
+                    for (final a in accounts.where((a) =>
+                        a.enabled && a.name != 'Journal Clearing'))
                       DropdownMenuItem(
                           value: a.id,
                           child: Text('${a.name} (${a.type.label})')),
@@ -1493,7 +1498,8 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                   decoration: const InputDecoration(
                       labelText: 'Credit account *'),
                   items: [
-                    for (final a in accounts.where((a) => a.enabled))
+                    for (final a in accounts.where((a) =>
+                        a.enabled && a.name != 'Journal Clearing'))
                       DropdownMenuItem(
                           value: a.id,
                           child: Text('${a.name} (${a.type.label})')),
@@ -1745,7 +1751,14 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   int? get _pkrTypedValue {
     final typed = _amount.text.replaceAll(',', '').trim();
     if (typed.isEmpty) return null;
-    return int.tryParse(typed) ?? double.tryParse(typed)?.round();
+    final asInt = int.tryParse(typed);
+    if (asInt != null) return asInt;
+    // double.tryParse accepts "Infinity"/"NaN" — .round() on those
+    // throws, and this getter runs inside build (the preview), so
+    // typing the word crashed the dialog instead of refusing.
+    final asDouble = double.tryParse(typed);
+    if (asDouble == null || !asDouble.isFinite) return null;
+    return asDouble.round();
   }
 
   // FX figures go through the shared decimal parser (the Tax
@@ -1887,12 +1900,37 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       // the dialog wedged on "Saving…" with no message and no way
       // out but Cancel.
       await seedDefaultAccounts();
+      // The cash dropdown DISPLAYS the first enabled cash account
+      // when _cashAccountId is not among them, but the save posted
+      // to _cashAccountId regardless — so with the default Cash
+      // account disabled, the operator saw one account and the
+      // money landed in another (invisible in Bank & Cash, which
+      // lists enabled accounts only). Resolve the same account the
+      // dropdown shows, and refuse when there is none.
+      var cashId = _cashAccountId;
+      if (_needsCash) {
+        final cashAccounts =
+            (ref.read(finAccountsProvider).value ?? const <FinAccount>[])
+                .where((a) => a.isCash && a.enabled)
+                .toList();
+        if (cashAccounts.isEmpty) {
+          if (mounted) {
+            setState(() => _error =
+                'No enabled cash or bank account — enable one in '
+                'Chart of Accounts first.');
+          }
+          return;
+        }
+        if (!cashAccounts.any((a) => a.id == cashId)) {
+          cashId = cashAccounts.first.id;
+        }
+      }
       final (debit, credit) = switch (type) {
         VoucherType.sale => (kAccountsReceivableId, salesAccountFor(_dept)),
-        VoucherType.receipt => (_cashAccountId, kAccountsReceivableId),
+        VoucherType.receipt => (cashId, kAccountsReceivableId),
         VoucherType.bill => (cosAccountFor(_dept), kAccountsPayableId),
-        VoucherType.payment => (kAccountsPayableId, _cashAccountId),
-        VoucherType.expense => (_debitId!, _cashAccountId),
+        VoucherType.payment => (kAccountsPayableId, cashId),
+        VoucherType.expense => (_debitId!, cashId),
         VoucherType.transfer => (_debitId!, _creditId!),
         VoucherType.journal => (_debitId!, _creditId!),
       };
@@ -2683,7 +2721,10 @@ class _PartyStatementDialog extends ConsumerWidget {
       running += signed;
       rows.add([
         _d(t.date),
-        '${t.voucher.label}${t.description.isEmpty ? '' : ' — ${t.description}'}',
+        // Named by who is reading it (statementVoucherLabel): the
+        // PDF statement already called a customer refund "Refund"
+        // while this on-screen ledger called it "Vendor Payment".
+        '${statementVoucherLabel(party, t)}${t.description.isEmpty ? '' : ' — ${t.description}'}',
         signed >= 0 ? '+${_n.format(signed)}' : _n.format(signed),
         _n.format(running),
       ]);
@@ -2931,7 +2972,13 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     // field existed — is NOT zero: nothing here can know the split, so
     // the whole figure goes to revenue exactly as it used to, and the
     // operator is told why below.
-    final bookingTax = b.taxPkr ?? 0;
+    // A stored tax larger than the booking total is bad source
+    // data: `sell - tax` would post a NEGATIVE sale voucher, and
+    // every balance in the ledger assumes amountPkr is positive.
+    // Treat it like the unknown case — whole figure to revenue,
+    // operator told — rather than corrupting the sale leg.
+    final taxExceedsSell = (b.taxPkr ?? 0) > sell;
+    final bookingTax = taxExceedsSell ? 0 : (b.taxPkr ?? 0);
     final taxUnknown = b.taxPkr == null;
     final file = BookingFile(
       fileNo: fileNo,
@@ -3078,14 +3125,15 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
       // split, so the whole figure went to revenue. Said out loud, with
       // the number, because the alternative is a silently overstated
       // P&L that nobody has a reason to go looking for.
-      final legacyTax = taxUnknown && postSale && sell > 0;
+      final legacyTax =
+          (taxUnknown || taxExceedsSell) && postSale && sell > 0;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           duration: Duration(seconds: legacyTax ? 10 : 4),
           content: Text(
               '${fileExists ? 'File $fileNo already existed; missing '
                   'postings completed' : 'File $fileNo created'}'
               '${postedSale ? ' + sale posted' : ''}.'
-              '${legacyTax ? ' This booking predates the stored tax '
+              '${legacyTax ? ' This booking has no usable stored tax '
                   'split, so the whole $sell went to revenue — raise a '
                   'tax journal by hand if it was taxed.' : ''}'
               '${postedTax ? ' Tax $bookingTax posted to Taxes '
@@ -4390,10 +4438,16 @@ class _ReportsTab extends ConsumerWidget {
     final txns = ref.read(finTxnsProvider).value ?? const [];
     var book = cashBook(accounts, txns, range.$1, range.$2);
     if (bankOnly) {
+      // The seeded Bank account counts by ID as well as by name: a
+      // renamed bank ("Meezan Current") used to vanish from the
+      // Bank Book entirely, and the seeded Cash account is excluded
+      // by ID even if somebody renames it with "bank" in the name.
       book = book
           .where((r) =>
-              r.account.name.toLowerCase().contains('bank') ||
-              r.account.group.toLowerCase().contains('bank'))
+              r.account.id != kCashId &&
+              (r.account.id == kBankId ||
+                  r.account.name.toLowerCase().contains('bank') ||
+                  r.account.group.toLowerCase().contains('bank')))
           .toList();
     }
     final inflow =

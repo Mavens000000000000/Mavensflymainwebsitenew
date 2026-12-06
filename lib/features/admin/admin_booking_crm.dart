@@ -85,7 +85,9 @@ enum PaymentFilter {
             m.receivedPkr > 0 &&
             m.outstandingPkr > 0;
       case PaymentFilter.paid:
-        return m.hasInvoice && m.outstandingPkr <= 0;
+        // invoicedPkr > 0: a zero-total invoice has outstanding 0 with
+        // nothing ever paid — that is not "paid in full".
+        return m.hasInvoice && m.invoicedPkr > 0 && m.outstandingPkr <= 0;
     }
   }
 }
@@ -106,20 +108,25 @@ enum TravelWindow {
   final String label;
 
   bool matches(ConfirmedBooking b, DateTime now) {
-    final t = b.travelStartAt;
     if (this == TravelWindow.any) return true;
-    if (this == TravelWindow.undated) return t == null;
-    if (t == null) return false;
-    final days = t.difference(now).inHours / 24;
+    if (this == TravelWindow.undated) return b.travelStartAt == null;
+    // Calendar days via daysToTravel, the same measure the lenses and
+    // the "In" column use. The old fractional-hours version disagreed
+    // with them at every boundary: a departure 7 days 12 hours away
+    // was in "Next 7 days" on the lens but out of it here, and one
+    // that left yesterday morning was in neither "Next 7 days" nor
+    // "Already travelled".
+    final days = b.daysToTravel(now);
+    if (days == null) return false;
     switch (this) {
       case TravelWindow.week:
-        return days >= -1 && days <= 7;
+        return days >= 0 && days <= 7;
       case TravelWindow.month:
-        return days >= -1 && days <= 30;
+        return days >= 0 && days <= 30;
       case TravelWindow.quarter:
-        return days >= -1 && days <= 90;
+        return days >= 0 && days <= 90;
       case TravelWindow.past:
-        return days < -1;
+        return days < 0;
       case TravelWindow.any:
       case TravelWindow.undated:
         return true;
@@ -129,11 +136,18 @@ enum TravelWindow {
 
 /// Applies a lens. Pure, so the tile counts and the list can never
 /// disagree — they are the same function.
+///
+/// [invoices] is only read by the unpaid lens, and only to ADD
+/// bookings whose live invoice still has a balance. With the default
+/// empty list (invoices not loaded yet) that lens falls back to the
+/// invoice-number test, so the count never flickers to zero while the
+/// invoices stream is still on its way.
 List<ConfirmedBooking> applyLens(
   List<ConfirmedBooking> all,
   BookingLens lens,
-  DateTime now,
-) {
+  DateTime now, {
+  List<InvoiceDoc> invoices = const [],
+}) {
   int? days(ConfirmedBooking b) => b.daysToTravel(now);
   return switch (lens) {
     BookingLens.all => all,
@@ -175,13 +189,16 @@ List<ConfirmedBooking> applyLens(
         for (final b in all)
           if (b.stage.alertsLive && b.overdueTasks(now).isNotEmpty) b,
       ],
-    // Deliberately NOT computed from the invoice here: this list is
-    // rendered before the invoices stream may have arrived, and a tile
-    // that flickers from 9 to 0 and back is a tile nobody trusts. The
-    // detail panel does the join.
+    // "Payment outstanding" means money is still owed: no invoice
+    // raised yet, a cancelled invoice (no live document stands), or a
+    // live invoice with a balance. The old test stopped at the first
+    // case, so a part-paid booking — the exact one this lens exists
+    // to chase — never appeared on it. The invoice-number test still
+    // leads, so before the invoices stream arrives the count is the
+    // old stable one and only grows to the true figure.
     BookingLens.unpaid => [
         for (final b in all)
-          if (b.stage.alertsLive && b.invoiceNumber.isEmpty) b,
+          if (b.stage.alertsLive && _paymentOutstanding(b, invoices)) b,
       ],
     BookingLens.refundOwed => [
         for (final b in all) if (b.cancellation.refundOutstanding) b,
@@ -191,6 +208,15 @@ List<ConfirmedBooking> applyLens(
           if (b.stage.alertsLive && b.isTravelReady) b,
       ],
   };
+}
+
+/// Money still owed on [b]: no invoice raised, its invoice cancelled,
+/// or its live invoice carries a balance. See the unpaid lens.
+bool _paymentOutstanding(ConfirmedBooking b, List<InvoiceDoc> invoices) {
+  if (b.invoiceNumber.isEmpty) return true;
+  final m = bookingMoney(b, invoices);
+  if (m.invoiceStatus == 'cancelled') return true;
+  return m.hasInvoice && m.outstandingPkr > 0;
 }
 
 bool _sameDay(DateTime a, DateTime b) {
@@ -259,8 +285,15 @@ class _AdminBookingCrmSectionState
     final canManage = staffCan(me, 'bookings.update');
     final mine = ref.watch(myBookingsProvider);
     final now = DateTime.now().toUtc();
+    // Hoisted above the lens: the unpaid lens reads it too, and this
+    // is the same single in-memory list the Accounts screens already
+    // hold — no per-row read.
+    final invoices =
+        ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final staff =
+        ref.watch(staffListProvider).value ?? const <StaffMember>[];
 
-    var rows = applyLens(mine, _lens, now);
+    var rows = applyLens(mine, _lens, now, invoices: invoices);
     if (_service != null) {
       rows = [
         for (final b in rows)
@@ -273,11 +306,6 @@ class _AdminBookingCrmSectionState
     if (_travel != TravelWindow.any) {
       rows = [for (final b in rows) if (_travel.matches(b, now)) b];
     }
-    // Hoisted out of the payment filter: every money column reads it
-    // too, and this is the same single in-memory list the Accounts
-    // screens already hold — no per-row read.
-    final invoices =
-        ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
     if (_payment != PaymentFilter.any) {
       rows = [
         for (final b in rows)
@@ -373,7 +401,7 @@ class _AdminBookingCrmSectionState
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Expanded(child: _lensBar(mine, now)),
+              Expanded(child: _lensBar(mine, now, invoices)),
               const SizedBox(width: AppSpace.sm),
               const InfoHint(
                   'This list shows your department\'s bookings and any '
@@ -391,12 +419,13 @@ class _AdminBookingCrmSectionState
               stickyHeader: true,
               rows: rows,
               rowId: (b) => b.number,
-              columns: bookingCrmColumns(now, invoices),
+              columns: bookingCrmColumns(now, invoices, staff: staff),
               searchHint: 'Booking, customer, PNR, invoice…',
               exportName: 'mavensfly-bookings',
               toolbarExtras: _toolbarExtras(mine),
               onOpen: (b) => showBookingDetail(context, b.number),
-              quickView: (context, b) => bookingCrmPeek(b, now, invoices),
+              quickView: (context, b) =>
+                  bookingCrmPeek(b, now, invoices, staff: staff),
               emptyTitle: _lens == BookingLens.attention
                   ? 'Nothing needs attention'
                   : 'Nothing here',
@@ -420,8 +449,10 @@ class _AdminBookingCrmSectionState
   /// order. Red is reserved for the two lenses that cannot wait —
   /// Departing today and Overdue tasks — so "attention" keeps a
   /// gradient instead of four red tiles shouting at once.
-  Widget _lensBar(List<ConfirmedBooking> all, DateTime now) {
-    int n(BookingLens l) => applyLens(all, l, now).length;
+  Widget _lensBar(List<ConfirmedBooking> all, DateTime now,
+      List<InvoiceDoc> invoices) {
+    int n(BookingLens l) =>
+        applyLens(all, l, now, invoices: invoices).length;
     const order = [
       BookingLens.attention,
       BookingLens.departingToday,
@@ -601,7 +632,8 @@ class _AdminBookingCrmSectionState
 /// Order is the reading order of the row this replaced: when it
 /// travels, who it is, where it is up to, what it sold for.
 List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
-    DateTime now, List<InvoiceDoc> invoices) {
+    DateTime now, List<InvoiceDoc> invoices,
+    {List<StaffMember> staff = const []}) {
   String days(ConfirmedBooking b) {
     final d = b.daysToTravel(now);
     return d == null ? '—' : (d < 0 ? 'gone' : '$d');
@@ -698,7 +730,10 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
       id: 'assigned',
       label: 'Assigned',
       flex: 2,
-      text: (b) => b.assignedTo,
+      // assignedTo stores an email (that is what department scoping
+      // matches on). The board shows the person's name; the email
+      // stays searchable through the haystack below.
+      text: (b) => assigneeLabel(b, staff),
     ),
     AppColumn(
       id: 'phone',
@@ -765,7 +800,13 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
           ),
         );
       },
-      sortKey: (b) => bookingMoney(b, invoices).outstandingPkr,
+      // No-invoice rows sort below every real balance: their
+      // outstandingPkr falls back to the component sell total, which
+      // is an estimate, not money owed on a document.
+      sortKey: (b) {
+        final m = bookingMoney(b, invoices);
+        return m.hasInvoice ? m.outstandingPkr : -1;
+      },
     ),
     AppColumn(
       id: 'done',
@@ -795,6 +836,9 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
         b.requestRef,
         b.invoiceNumber,
         b.quotationNumber,
+        // The Assigned column now shows a name; the stored email must
+        // still find the booking.
+        b.assignedTo,
         for (final c in b.components) ...[
           c.supplierRef,
           c.supplierName,
@@ -830,9 +874,21 @@ List<String> bookingProblems(ConfirmedBooking b, DateTime now) {
   return out;
 }
 
+/// The assignee as a person reads it: staff name when the email
+/// resolves, the raw value when it does not (a departed staffer's
+/// bookings must not go blank), '—' when nobody is assigned.
+String assigneeLabel(ConfirmedBooking b, List<StaffMember> staff) {
+  if (b.assignedTo.isEmpty) return '—';
+  for (final s in staff) {
+    if (s.email == b.assignedTo && s.name.isNotEmpty) return s.name;
+  }
+  return b.assignedTo;
+}
+
 /// The peek: enough to decide whether to open it.
-Widget bookingCrmPeek(
-    ConfirmedBooking b, DateTime now, List<InvoiceDoc> invoices) {
+Widget bookingCrmPeek(ConfirmedBooking b, DateTime now,
+    List<InvoiceDoc> invoices,
+    {List<StaffMember> staff = const []}) {
   final m = bookingMoney(b, invoices);
   final problems = bookingProblems(b, now);
   return Column(
@@ -854,7 +910,7 @@ Widget bookingCrmPeek(
       ]),
       const SizedBox(height: AppSpace.sm),
       DetailRow('Phone', b.phone.isEmpty ? '—' : b.phone),
-      DetailRow('Assigned', b.assignedTo.isEmpty ? '—' : b.assignedTo),
+      DetailRow('Assigned', assigneeLabel(b, staff)),
       DetailRow('Travels in',
           b.daysToTravel(now) == null ? '—' : '${b.daysToTravel(now)} days'),
       DetailRow('Selling',

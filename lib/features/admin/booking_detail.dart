@@ -349,7 +349,7 @@ class BookingDetailDialog extends ConsumerWidget {
                 TextButton(
                   onPressed: () => showInvoiceEditor(
                     context,
-                    ref,
+                    ProviderScope.containerOf(context),
                     prefillName: b.customerName,
                     prefillPhone: b.phone,
                     prefillDept: b.dept,
@@ -627,6 +627,15 @@ class BookingDetailDialog extends ConsumerWidget {
                 style:
                     FilledButton.styleFrom(backgroundColor: cc.error),
                 onPressed: () {
+                  // A cancellation with no reason is a refund
+                  // decision nobody can reconstruct later — the
+                  // same rule the task waiver already follows.
+                  if (reason.text.trim().isEmpty) {
+                    setLocal(() => error =
+                        'Say why this booking is being cancelled. '
+                        'It is recorded against your name.');
+                    return;
+                  }
                   final p = parseMoneyInput(penalty.text);
                   if (!p.isValid) {
                     setLocal(() =>
@@ -890,6 +899,13 @@ class _Timeline extends StatelessWidget {
                 .limit(40)
                 .snapshots(),
             builder: (context, snap) {
+              // An errored stream never gets data — without this
+              // branch a denied read spun "Loading…" for ever.
+              if (snap.hasError) {
+                return Text(
+                    'The history could not be loaded. ${snap.error}',
+                    style: AppType.bodySmall(color: cc.error));
+              }
               if (!snap.hasData) {
                 return Text('Loading…', style: AppType.bodySmall());
               }
@@ -998,7 +1014,12 @@ class _ComponentEditorState extends State<_ComponentEditor> {
     for (final f in bookingSpecFor(_kind).fields) {
       final v = '${widget.existing?.fields[f.key] ?? ''}';
       if (f.kind == BookingFieldKind.choice) {
-        _choices[f.key] = v.isEmpty ? f.choices.first : v;
+        // Only a value the spec still offers — a stored choice the
+        // spec has since dropped would sit outside the dropdown's
+        // items and Flutter asserts on it (same guard as
+        // BookingFieldInputs).
+        _choices[f.key] =
+            f.choices.contains(v) ? v : f.choices.first;
       } else {
         _fields.putIfAbsent(f.key, () => TextEditingController(text: v));
       }
@@ -1353,6 +1374,15 @@ class _ComponentEditorState extends State<_ComponentEditor> {
     final sellP = parseMoneyInput(_sell.text);
     if (!sellP.isValid) {
       _showError('Selling (PKR): ${sellP.error}');
+      return;
+    }
+    // An end before its start is a negative stay nobody can chase —
+    // the nights figure, the calendar and the travel roll-up all
+    // read these two dates. Refuse it here, where it was typed.
+    if (_start != null && _end != null && _end!.isBefore(_start!)) {
+      final s = bookingSpecFor(_kind);
+      _showError('${s.endLabel} is before ${s.startLabel}. '
+          'Fix the dates — nothing was saved.');
       return;
     }
     // Required spec fields, the same rule the quick-add dialog

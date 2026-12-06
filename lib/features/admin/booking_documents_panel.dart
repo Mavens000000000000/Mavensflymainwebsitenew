@@ -89,7 +89,16 @@ class BookingDocumentsPanel extends ConsumerWidget {
                 ),
               ]),
             ),
-          if (slots.isEmpty && loose.isEmpty)
+          // While the stream is still loading, `docs` is empty and
+          // every required slot reads as missing — say so instead
+          // of flashing a false "No paperwork yet".
+          if (async.isLoading && !async.hasValue)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
+              child: Text('Loading documents…',
+                  style: AppType.bodySmall(color: cc.textTertiary)),
+            )
+          else if (slots.isEmpty && loose.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: AppSpace.sm),
               child: EmptyState.noneExist(
@@ -248,7 +257,17 @@ Future<void> uploadBookingDocument(
       extensions: ['png', 'jpg', 'jpeg', 'webp', 'pdf']);
   final file = await openFile(acceptedTypeGroups: [typeGroup]);
   if (file == null) return;
-  final bytes = await file.readAsBytes();
+  List<int> bytes;
+  try {
+    bytes = await file.readAsBytes();
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          backgroundColor: cc.error,
+          content: Text('${file.name} could not be read: $e')));
+    }
+    return;
+  }
   if (!context.mounted) return;
   if (bytes.length > kBookingDocMaxBytes) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -322,6 +341,15 @@ Future<void> viewBookingDocument(BuildContext context, WidgetRef ref,
     return;
   }
   if (!context.mounted) return;
+  // A missing blob decodes to zero bytes and used to open an empty
+  // viewer as if the file were fine. Say what is actually wrong.
+  if (data.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        backgroundColor: cc.error,
+        content: Text('${doc.fileName} has no stored copy — the '
+            'upload did not finish. Upload it again.')));
+    return;
+  }
   final isImage = data.startsWith('data:image');
   // Decoded once, guarded: the old unguarded base64Decode inside
   // build threw on a corrupt blob and took the dialog down with it

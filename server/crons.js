@@ -107,6 +107,26 @@ async function runQuotationIntegrityOnce(db, { log }) {
   return runQuotationIntegrity(db, { log });
 }
 
+/**
+ * Lead follow-up reminders (M16): the server-side twin of the
+ * console's sendFollowUpReminders, which only fired when somebody
+ * opened the admin console. The sweep claims the same per-day
+ * `followupNotified` stamp the console uses, so the two emitters can
+ * never both send for one lead on one day — whichever stamps first
+ * owns the day. Dark-able via settings/notifications
+ * followupRemindersEnabled === false (checked inside the sweep).
+ */
+async function runFollowupRemindersOnce(db, { log }) {
+  // eslint-disable-next-line global-require
+  const { runFollowupReminderSweep } =
+    require("../functions/lead-followup-alerts");
+  // eslint-disable-next-line global-require
+  const { queueStaffNotification } =
+    require("../functions/notify-outbox.js");
+  return runFollowupReminderSweep(db,
+    { queue: queueStaffNotification, log });
+}
+
 async function runRemindersOnce(db, { log }) {
   const result = await queueReminders(db, Date.now());
   let flushed = { released: 0, internal: 0 };
@@ -159,6 +179,7 @@ function startCrons(db, { log, messaging = null }) {
   };
   let outboxSweeping = false;
   let bookingAlertsRunning = false;
+  let followupRemindersRunning = false;
   let quotationExpireRunning = false;
   let quotationIntegrityRunning = false;
   const jobs = [
@@ -220,6 +241,28 @@ function startCrons(db, { log, messaging = null }) {
         }
       } finally {
         bookingAlertsRunning = false;
+      }
+    }),
+    // Follow-ups fall due on a calendar day, not on a document
+    // change — the same reason booking deadlines are swept. Every
+    // fifteen minutes, four minutes behind the booking sweep so the
+    // two never contend, capped at the console's own 15 per run.
+    // The per-day stamp makes a re-sweep a no-op, so a missed tick
+    // (deploy, crash) costs latency and never a duplicate.
+    cron.schedule("11-59/15 * * * *", async () => {
+      if (Date.now() < quotaHoldUntil) return;
+      if (followupRemindersRunning) return;
+      followupRemindersRunning = true;
+      try {
+        await runFollowupRemindersOnce(db, { log });
+      } catch (e) {
+        if (isQuotaExhausted(e)) { quotaHold("follow-up reminders", e); }
+        else {
+          log.error("follow-up reminders failed",
+            { error: String(e).slice(0, 300) });
+        }
+      } finally {
+        followupRemindersRunning = false;
       }
     }),
     // Minute tick; runs the pull when the admin-configured interval has
@@ -422,4 +465,5 @@ function startCrons(db, { log, messaging = null }) {
 
 module.exports = { startCrons, runPullOnce, runRemindersOnce, pullMinutes,
   runQuotationExpireOnce, runQuotationIntegrityOnce,
+  runFollowupRemindersOnce,
   isQuotaExhausted, readReport: report };

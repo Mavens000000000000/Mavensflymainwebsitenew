@@ -94,17 +94,20 @@ class FanoutRecord {
   factory FanoutRecord.fromMap(String id, Map<String, dynamic> m) =>
       FanoutRecord(
         id: id,
-        reference: m['reference'] as String? ?? m['requestId'] as String? ?? id,
-        at: DateTime.tryParse(m['at'] as String? ?? '')?.toLocal(),
-        service: m['service'] as String? ?? '',
+        // Stringified, not cast: one non-string field from the
+        // server threw inside the stream map and blanked the
+        // whole distributions section (az-audit 2026-12-07).
+        reference: '${m['reference'] ?? m['requestId'] ?? id}',
+        at: DateTime.tryParse('${m['at'] ?? ''}')?.toLocal(),
+        service: '${m['service'] ?? ''}',
         vendors: [
           for (final v in (m['vendors'] as List? ?? const []))
             if (v is Map) Map<String, dynamic>.from(v),
         ],
-        master: m['master'] as String? ?? '',
-        held: m['held'] as String? ?? '',
-        error: m['error'] as String? ?? '',
-        piiField: m['piiField'] as String? ?? '',
+        master: '${m['master'] ?? ''}',
+        held: '${m['held'] ?? ''}',
+        error: '${m['error'] ?? ''}',
+        piiField: '${m['piiField'] ?? ''}',
       );
 }
 
@@ -137,11 +140,14 @@ class PullRecord {
 
   int get failed =>
       vendors.where((v) => '${v['result']}'.startsWith('failed')).length;
-  int get written =>
-      vendors.fold(0, (total, v) => total + (v['written'] as int? ?? 0));
+  // num, not int: a double-typed count from the server threw on
+  // the cast and errored the whole pulls stream (az-audit
+  // 2026-12-07).
+  int get written => vendors.fold(
+      0, (total, v) => total + ((v['written'] as num?)?.toInt() ?? 0));
 
   factory PullRecord.fromMap(Map<String, dynamic> m) => PullRecord(
-        at: DateTime.tryParse(m['at'] as String? ?? '')?.toLocal(),
+        at: DateTime.tryParse('${m['at'] ?? ''}')?.toLocal(),
         vendors: [
           for (final v in (m['vendors'] as List? ?? const []))
             if (v is Map) Map<String, dynamic>.from(v),

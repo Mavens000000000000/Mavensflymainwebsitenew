@@ -223,6 +223,40 @@ Future<String?> nextInvoiceNumber({bool b2b = false}) async {
   }
 }
 
+/// Ask the server for this quotation's customer share link
+/// (`POST /admin/quotation-share/:number`, gate
+/// `quotations.view`/`quotations.manage`) — the M6 Copy-link route.
+///
+/// The server mints (once) a 128-bit key on the quotation and returns
+/// the tokenised summary URL; the number alone opens nothing. Returns
+/// the absolute URL, or null on ANY failure — no signed-in user,
+/// network error, timeout, non-200, unreadable JSON. Null means "no
+/// link to copy": the caller says so in plain words and never copies
+/// a guessed URL. Synchronous like the voucher calls.
+Future<String?> quotationShareLink(String number) async {
+  try {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return null;
+    final idToken = await user.getIdToken();
+    final r = await http.post(
+      Uri.parse('$kApiBase/admin/quotation-share/'
+          '${Uri.encodeComponent(number)}'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $idToken',
+      },
+    ).timeout(const Duration(seconds: 15));
+    if (r.statusCode != 200) return null;
+    final decoded = json.decode(r.body);
+    if (decoded is! Map) return null;
+    final url = decoded['url']?.toString() ?? '';
+    if (!url.startsWith('/quotation-view/')) return null;
+    return '$kApiBase$url';
+  } catch (_) {
+    return null;
+  }
+}
+
 /// A Gateway job that finished as `failed`.
 ///
 /// An [Exception] whose message is exactly the job's recorded error, so

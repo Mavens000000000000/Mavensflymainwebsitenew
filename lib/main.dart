@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
 import 'core/constants/app_constants.dart';
+import 'core/design/script_font.dart';
 import 'core/pixel/meta_pixel.dart';
 import 'core/debug_flags.dart';
 import 'core/i18n/app_lang.dart';
@@ -96,11 +97,30 @@ Future<void> main() async {
   runApp(const ProviderScope(child: MavensFlyApp()));
 }
 
-class MavensFlyApp extends ConsumerWidget {
+class MavensFlyApp extends ConsumerStatefulWidget {
   const MavensFlyApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MavensFlyApp> createState() => _MavensFlyAppState();
+}
+
+class _MavensFlyAppState extends ConsumerState<MavensFlyApp> {
+  @override
+  void initState() {
+    super.initState();
+    // M13: register the Arabic-script fallback face AFTER the first
+    // frame. First paint must never wait on a 200 KB font most
+    // visits never use (see ScriptFont). Registration alone does
+    // not re-lay-out text already on screen, so one rebuild follows
+    // a successful load — the same whole-tree rebuild a language
+    // switch already performs.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (await ScriptFont.ensureLoaded() && mounted) setState(() {});
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final lang = ref.watch(langProvider);
     return MaterialApp.router(
       title: AppConstants.companyName,

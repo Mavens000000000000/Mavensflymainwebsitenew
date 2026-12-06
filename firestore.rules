@@ -151,6 +151,57 @@ service cloud.firestore {
                     && deptDefaultPerm(p))));
     }
 
+    // ── Staff scoping (M7 quotations + M15 leads, 2026-12-07) ──────────
+    //
+    // The same predicates as functions/staff-scope.js, which filters
+    // the gateway's quotation list server-side. Here they guard
+    // single-document reads (`get`): opening another staffer's
+    // quotation or lead by id — the builder reopen, Duplicate, the
+    // on-demand PDF render, a lead detail — is refused even when the
+    // list was never involved.
+    //
+    // `list` is deliberately NOT scoped by these predicates. Rules
+    // are not filters: a list rule that references resource fields
+    // refuses every query that cannot PROVE the constraint, and the
+    // console's streams (leads: orderBy+limit across departments;
+    // quotations fallback: orderBy date) carry no such constraint —
+    // scoping `list` here would take the screens down for every
+    // non-admin, the exact failure the notifications rule below
+    // documents. The enforceable list boundary is the gateway
+    // (quotations) and the console's department filter (leads);
+    // closing SDK-level list reads needs constrained client queries
+    // + composite indexes, a separate deploy. What these helpers DO
+    // close today: cross-scope `get` by id, for every collection
+    // below that uses them.
+    //
+    // myName mirrors StaffMember.fromMap: a staff document with no
+    // name falls back to the email — which is also what the builder
+    // stamped into preparedBy for such an account.
+    function myName() {
+      return myStaff().get('name', request.auth.token.email);
+    }
+    function isAdminViewer() {
+      return isSuperAdmin()
+        || (isStaff()
+            && (myStaff().get('role', '') == 'systemAdmin'
+                || myStaff().get('department', '') == 'super'));
+    }
+    // Leads overseer: admins + accounts (works every department's
+    // money) — the Dart `_isOverseer` in admin_leads.dart.
+    function isLeadOverseer() {
+      return isAdminViewer()
+        || (isStaff() && myStaff().get('department', '') == 'accounts');
+    }
+    function canSeeQuotationDoc() {
+      return isAdminViewer()
+        || resource.data.get('preparedBy', '') == myName();
+    }
+    function canSeeLeadDoc() {
+      return isLeadOverseer()
+        || resource.data.get('dept', '') == myStaff().get('department', '')
+        || resource.data.get('assignedTo', '') == request.auth.token.email;
+    }
+
     // ── Public storefront content (CMS) ──────────────────────────────────
     // Anyone reads. Writes are gated on the permission the console
     // already gates the SCREEN on — bare isStaff() here meant an HR or
@@ -658,7 +709,16 @@ service cloud.firestore {
     // 1,321 at last check): NEVER deploy this file blindly — merge
     // changes onto the LIVE rules at deploy time.
     match /quotations/{number} {
-      allow read: if hasPerm('quotations.view');
+      // M7 (2026-12-07): single-document reads are staff-scoped —
+      // a non-admin staffer may open only quotations whose
+      // preparedBy is their own staff name (admins: all). This is
+      // the builder-reopen / Duplicate / PDF-render path. `list`
+      // stays on the permission alone: the gateway's quotationList
+      // is the filtered list path, and the Dart fallback list
+      // query carries no preparedBy constraint a rules-scoped list
+      // could prove (see the staff-scoping note at hasPerm).
+      allow get: if hasPerm('quotations.view') && canSeeQuotationDoc();
+      allow list: if hasPerm('quotations.view');
       allow create, update: if false;
       allow delete: if isSuperAdmin();
     }
@@ -689,7 +749,12 @@ service cloud.firestore {
     }
     // Native booking register (separate from confirmedBookings).
     match /quotationBookings/{number} {
-      allow read: if hasPerm('quotations.view');
+      // M7 (2026-12-07): same staff scope as quotations — a booking
+      // carries its quotation's preparedBy (buildBooking), so a
+      // non-admin staffer opens only bookings from their own
+      // quotations. `list` as on quotations above.
+      allow get: if hasPerm('quotations.view') && canSeeQuotationDoc();
+      allow list: if hasPerm('quotations.view');
       allow create, update: if false;
       allow delete: if isSuperAdmin();
     }
@@ -930,7 +995,16 @@ service cloud.firestore {
     // client is a suggestion.
     match /inquiries/{id} {
       allow create: if true;
-      allow read: if hasPerm('crm.view') || ownsEmail();
+      // M15 (2026-12-07): single-document reads are staff-scoped —
+      // a non-overseer staffer may open only their department's
+      // leads or leads assigned to them (overseers: admins +
+      // accounts, all). `list` stays on the permission alone: the
+      // console's lead streams are unconstrained orderBy+limit
+      // queries a scoped list rule would refuse outright (see the
+      // staff-scoping note at hasPerm); the customer hub's own
+      // email-constrained list rides ownsEmail exactly as before.
+      allow get: if (hasPerm('crm.view') && canSeeLeadDoc()) || ownsEmail();
+      allow list: if hasPerm('crm.view') || ownsEmail();
       allow update: if hasPerm('crm.edit');
       allow delete: if isSuperAdmin();
       match /notes/{noteId} {
@@ -941,7 +1015,13 @@ service cloud.firestore {
     }
     match /bookings/{id} {
       allow create: if true;
-      allow read: if hasPerm('bookings.view') || ownsEmail();
+      // M15 (2026-12-07): bookings are also leads (the CRM merges
+      // inquiries+bookings), so the same staff scope as inquiries
+      // guards single-document reads; `list` unchanged (see the
+      // staff-scoping note at hasPerm).
+      allow get: if (hasPerm('bookings.view') && canSeeLeadDoc())
+        || ownsEmail();
+      allow list: if hasPerm('bookings.view') || ownsEmail();
       allow update: if hasPerm('bookings.update');
       allow delete: if isSuperAdmin();
       // Notes ride BOTH surfaces: bookings are also leads (the CRM

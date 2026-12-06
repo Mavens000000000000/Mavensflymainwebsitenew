@@ -913,6 +913,18 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
           '${_spec.label} still needs: ${missing.join(', ')}.');
       return;
     }
+    // An end before its start saved a negative stay: the nights
+    // line quietly vanished (nightsBetween returns null) and the
+    // booking landed with dates nobody could chase. Refuse it.
+    if (_spec.wantsEnd &&
+        _start != null &&
+        _end != null &&
+        _end!.isBefore(_start!)) {
+      setState(() => _error =
+          '${_spec.endLabel} is before ${_spec.startLabel}. '
+          'Fix the dates — nothing was saved.');
+      return;
+    }
     setState(() {
       _saving = true;
       _error = '';

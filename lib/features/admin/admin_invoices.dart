@@ -513,7 +513,8 @@ class _AdminInvoicesSectionState
   /// rendering in the list, the filter and the PDFs: the workflow is
   /// gone, the records are not.
   void _newDocument(BuildContext context) {
-    showInvoiceEditor(context, ref, partyType: 'b2c');
+    showInvoiceEditor(context, ProviderScope.containerOf(context),
+        partyType: 'b2c');
   }
 
 }
@@ -839,7 +840,8 @@ class _InvoiceDetailDialogState
             icon: const Icon(Icons.edit_outlined),
             onPressed: () {
               Navigator.pop(context);
-              showInvoiceEditor(context, ref,
+              showInvoiceEditor(
+                  context, ProviderScope.containerOf(context),
                   existing: doc, partyType: doc.partyType);
             },
           ),
@@ -1294,16 +1296,31 @@ class _InvoiceDetailDialogState
   }
 }
 
-/// Invoice editor — also used by the Leads screen (prefilled).
+/// Invoice editor — also used by the Leads screen (prefilled) and
+/// by quotation -> invoice conversion (H3, 2026-12-07: full lines +
+/// discount prefilled from a saved quotation; staff still review
+/// and press Save — nothing posts until they do).
 /// [partyType] chooses the B2C/B2B field set.
-Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
+///
+/// Takes a [ProviderContainer], not a WidgetRef: the editor only
+/// READS providers (staff self, repo), and the quotation screens
+/// that now open it are plain StatefulWidgets with no WidgetRef of
+/// their own — they pass `ProviderScope.containerOf(context)`.
+Future<void> showInvoiceEditor(
+    BuildContext context, ProviderContainer container,
     {InvoiceDoc? existing,
     String partyType = 'b2c',
     String? prefillName,
     String? prefillPhone,
     String? prefillDept,
-    String? prefillItem}) async {
-  final me = ref.read(staffSelfProvider).value;
+    String? prefillItem,
+    String? prefillEmail,
+    String? prefillAgency,
+    String? prefillCategory,
+    int? prefillDiscountPkr,
+    String? prefillNotes,
+    List<InvoiceItem>? prefillItems}) async {
+  final me = container.read(staffSelfProvider).value;
   final isB2b = (existing?.partyType ?? partyType) == 'b2b';
   // Minted ONCE per dialog, not once per press. The number used to be
   // generated inside onPressed, so a failed save (see saveInvoice)
@@ -1328,21 +1345,24 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
   var savedId = existing?.id;
   final name =
       TextEditingController(text: existing?.customerName ?? prefillName);
-  final agency = TextEditingController(text: existing?.agencyName);
+  final agency =
+      TextEditingController(text: existing?.agencyName ?? prefillAgency);
   final phone =
       TextEditingController(text: existing?.phone ?? prefillPhone);
-  final email = TextEditingController(text: existing?.email);
-  final category =
-      TextEditingController(text: existing?.serviceCategory);
-  final discount =
-      TextEditingController(text: '${existing?.discountPkr ?? 0}');
+  final email =
+      TextEditingController(text: existing?.email ?? prefillEmail);
+  final category = TextEditingController(
+      text: existing?.serviceCategory ?? prefillCategory);
+  final discount = TextEditingController(
+      text: '${existing?.discountPkr ?? prefillDiscountPkr ?? 0}');
   final discountPct =
       TextEditingController(text: '${existing?.discountPct ?? 0}');
   final margin =
       TextEditingController(text: '${existing?.marginPkr ?? 0}');
   final tax = TextEditingController(text: '${existing?.taxPkr ?? 0}');
   final paid = TextEditingController(text: '${existing?.paidPkr ?? 0}');
-  final notes = TextEditingController(text: existing?.notes);
+  final notes =
+      TextEditingController(text: existing?.notes ?? prefillNotes);
   final terms = TextEditingController(text: existing?.terms);
   var dept = existing?.dept ??
       prefillDept ??
@@ -1362,6 +1382,12 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
 
   if (existing != null && existing.items.isNotEmpty) {
     for (final i in existing.items) {
+      addItem(title: i.title, qty: i.qty, unit: i.unitPkr);
+    }
+  } else if (prefillItems != null && prefillItems.isNotEmpty) {
+    // H3: full prefilled lines (quotation conversion) — amounts
+    // included, unlike the name-only lead/booking prefills below.
+    for (final i in prefillItems) {
       addItem(title: i.title, qty: i.qty, unit: i.unitPkr);
     }
   } else {
@@ -1955,7 +1981,7 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                 return;
               }
               try {
-                final saved = await ref
+                final saved = await container
                     .read(adminRepoProvider)
                     .saveInvoice(doc, existingId: savedId);
                 savedId = saved.id;

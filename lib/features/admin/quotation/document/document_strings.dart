@@ -1,10 +1,11 @@
 /// Quotation document localization: English | Urdu.
 ///
-/// Shaping pipeline (PENDING PROOF — see [_shapeUrdu]):
-///   logical Urdu string -> [_shapeUrdu] (currently pass-through)
-///   -> [pw.Text] with Noto Naskh Arabic font.
+/// Shaping pipeline (PROVEN 2026-12-07 — see [_shapeUrdu]):
+///   logical Urdu string -> [_shapeUrdu] (presentation forms + visual
+///   order via the pdf package's own Arabic reshaper)
+///   -> [pw.Text] with Noto Naskh Arabic font, drawn LTR as-is.
 ///
-/// Hard rules for whoever lands the proven shaper:
+/// Hard rules for whoever touches this:
 /// * NEVER set textDirection on shaped text — the pdf package's bidi
 ///   Normalization pass throws RangeError on presentation-form codepoints.
 /// * NEVER pass letterSpacing to Urdu text — tracking disconnects joining.
@@ -13,21 +14,26 @@ library;
 
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+// The pdf package's Arabic reshaper is not exported publicly; it is the
+// same convert() the package applies internally for RTL text, and its
+// tables cover the Urdu-specific letters. Version is locked by
+// pubspec.lock (3.13.0) — a future pdf upgrade that moves this file
+// fails loudly at compile, never silently.
+// ignore: implementation_imports
+import 'package:pdf/src/pdf/font/arabic.dart' as arabic;
 
 import '../admin_quotation_models.dart';
 import 'document_models.dart';
 import 'document_pdf_fonts.dart';
 import 'document_pdf_theme.dart' as th;
 
-/// Urdu shaping: HONEST FALLBACK — returns the logical string unchanged.
-///
-/// The dedicated Urdu-shaping proof (correct presentation forms in the Dart
-/// pdf package) is owned by the pre-print language-gate workstream. Until
-/// that lands a proven shaper, this MUST NOT claim shaping: the pdf
-/// package renders logical-order Arabic script without joining unless a
-/// proven reshape step is applied. When the proven shaper lands, replace
-/// [_shapeUrdu] with it — every call site already funnels through here.
-String _shapeUrdu(String s) => s;
+/// Urdu shaping (M5 fix, 2026-12-07): reshape logical-order Urdu into
+/// presentation forms in visual order so the pdf package — which draws
+/// glyphs LTR with no joining of its own — renders joined, correctly
+/// ordered Urdu. Verified by codepoint inspection against the bundled
+/// Noto Naskh faces (all emitted forms present in cmap). Every Urdu
+/// call site already funnels through here (pick/rs/rsAuto).
+String _shapeUrdu(String s) => arabic.convert(s);
 
 /// Naskh renders visually smaller than Latin at the same point size.
 const double _urduSizeBoost = 1.18;

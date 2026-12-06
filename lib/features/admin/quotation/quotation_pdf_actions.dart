@@ -20,7 +20,10 @@
 ///     where the browser cannot share files, the PDF downloads and
 ///     WhatsApp opens for a manual attach.
 ///   * Copy link — clipboard, with a confirmation snackbar.
-///     Needs a stored link — there is no URL to copy without one.
+///     With a stored link it copies that; without one, when the
+///     caller supplies [QuotationPdfActions.onCopyShareLink], it
+///     copies the server's tokenised quotation-summary link (M6,
+///     2026-12-07). Without either there is no URL to copy.
 ///   * Email — with a stored link, a `mailto:` with subject/body
 ///     pre-filled. Without one, the same share-sheet route as
 ///     WhatsApp, falling back to download + `mailto:`.
@@ -123,6 +126,7 @@ class QuotationPdfActions extends StatefulWidget {
     this.compact = false,
     this.onDemandPdfBytes,
     this.onDemandTitle,
+    this.onCopyShareLink,
     super.key,
   });
 
@@ -156,6 +160,14 @@ class QuotationPdfActions extends StatefulWidget {
   /// File title for on-demand bytes (defaults to
   /// `<number>-<customer>`).
   final String? onDemandTitle;
+
+  /// M6 Copy-link route for documents with NO stored link: returns
+  /// the server's tokenised quotation-summary URL (see
+  /// `quotationShareLink` in admin_api.dart), or null when no link
+  /// could be obtained. When set, Copy link stays enabled without a
+  /// stored link and copies that URL; a null result is said out loud,
+  /// never a silent dead button. Stored-link callers never come here.
+  final Future<String?> Function()? onCopyShareLink;
 
   @override
   State<QuotationPdfActions> createState() => _QuotationPdfActionsState();
@@ -337,6 +349,49 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
     );
   }
 
+  /// M6: copy the server's tokenised summary link (no stored PDF
+  /// link exists). The link is fetched first — nothing is copied on
+  /// failure, and the failure is said in plain words.
+  Future<void> _copyShareLink(BuildContext context) async {
+    final fetch = widget.onCopyShareLink;
+    if (fetch == null || _busy) return;
+    setState(() => _busy = true);
+    String? url;
+    try {
+      url = await fetch();
+    } catch (_) {
+      url = null;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!context.mounted) return;
+    if (url == null || url.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Could not get a share link — check your connection '
+              'and try again.'),
+        ),
+      );
+      return;
+    }
+    try {
+      await Clipboard.setData(ClipboardData(text: url));
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not copy the link — try again.'),
+        ),
+      );
+      return;
+    }
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Quotation link copied')),
+    );
+  }
+
   void _email(String link) => _open(
         quotationMailtoUrl(
           email: widget.email,
@@ -356,9 +411,11 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
   Widget _panel(BuildContext context, String? link) {
     final fileEnabled = (link != null || _canRender) && !_busy;
     // WhatsApp/Email work without a stored link now (share-sheet
-    // route); Copy link still needs a real URL.
+    // route); Copy link needs a stored URL or the M6 share-link
+    // fetcher.
     final channelEnabled = (link != null || _canRender) && !_busy;
-    final copyEnabled = link != null && !_busy;
+    final copyEnabled =
+        (link != null || widget.onCopyShareLink != null) && !_busy;
     Widget btn({
       required IconData icon,
       required String label,
@@ -423,7 +480,11 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
             btn(
               icon: Icons.link_outlined,
               label: 'Copy link',
-              onPressed: copyEnabled ? () => _copy(context, link!) : null,
+              onPressed: copyEnabled
+                  ? () => link != null
+                      ? _copy(context, link)
+                      : _copyShareLink(context)
+                  : null,
               tip: copyTip,
             ),
             btn(
@@ -452,7 +513,8 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
   Widget _compact(BuildContext context, String? link) {
     final fileEnabled = (link != null || _canRender) && !_busy;
     final channelEnabled = (link != null || _canRender) && !_busy;
-    final copyEnabled = link != null && !_busy;
+    final copyEnabled =
+        (link != null || widget.onCopyShareLink != null) && !_busy;
     final enabled = fileEnabled || channelEnabled;
     // 32px slot, matching the table's compact Open button — the
     // default 48px tap target overflows the row's action slot.
@@ -490,7 +552,11 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
                 _shareViaBytes('whatsapp');
               }
             case 'copy':
-              if (link != null) _copy(context, link);
+              if (link != null) {
+                _copy(context, link);
+              } else {
+                _copyShareLink(context);
+              }
             case 'email':
               if (link != null) {
                 _email(link);

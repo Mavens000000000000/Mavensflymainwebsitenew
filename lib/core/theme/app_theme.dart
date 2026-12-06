@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../design/script_font.dart';
 import '../design/tokens.dart';
 import '../design/typography.dart';
 
@@ -26,7 +27,16 @@ abstract final class AppTheme {
       surface: AppColors.surface,
       error: AppColors.error,
     );
-    final base = ThemeData(useMaterial3: true, colorScheme: scheme);
+    final base = ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      // M13: the Arabic-script fallback face. AppType.textTheme()
+      // appends it to every slot of the main text theme; naming it
+      // here covers the themes ThemeData derives itself (the
+      // primary text theme) from the same lazy registration — see
+      // ScriptFont. Naming an unregistered family is harmless.
+      fontFamilyFallback: ScriptFont.fallback,
+    );
     return base.copyWith(
       scaffoldBackgroundColor: AppColors.paper,
       // Routes cross-fade with a whisper of lift instead of the default

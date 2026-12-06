@@ -136,6 +136,23 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
       setState(() => _error = 'Fill in at least one field first.');
       return;
     }
+    // A reversed date pair saved cleanly and reached every vendor
+    // sheet as check-out before check-in (the desk's `nights` getter
+    // clamps the display, so nobody saw it). Refuse it here, where
+    // the operator can still fix the typing.
+    for (final (startKey, endKey, startLabel, endLabel) in const [
+      ('checkIn', 'checkOut', 'Check-in', 'Check-out'),
+      ('departDate', 'returnDate', 'Departure', 'Return'),
+    ]) {
+      final start = DateTime.tryParse(details[startKey] ?? '');
+      final end = DateTime.tryParse(details[endKey] ?? '');
+      if (start != null && end != null && end.isBefore(start)) {
+        setState(() => _error =
+            '$endLabel is before $startLabel — fix the dates first. '
+            'Nothing was saved.');
+        return;
+      }
+    }
     setState(() {
       _saving = true;
       _error = null;

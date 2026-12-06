@@ -152,7 +152,9 @@ final _sections = <_Section>[
   _Section(Icons.receipt_long_outlined, 'Invoices & Receipts',
       () => const AdminInvoicesSection(), _perm('invoices.view'),
       group: 'SALES'),
-  _Section(Icons.card_travel, 'Packages & Services',
+  // Outlined like every other rail icon — card_travel was the one
+  // filled glyph in a 38-item outlined set (2026-12-07 audit).
+  _Section(Icons.card_travel_outlined, 'Packages & Services',
       () => const AdminPackagesSection(), _perm('packages.view'),
       group: 'OPERATIONS'),
   _Section(Icons.airplane_ticket_outlined, 'Group Tickets',
@@ -247,7 +249,10 @@ final _sections = <_Section>[
   _Section(Icons.mark_email_read_outlined, 'Email & AI Setup',
       () => const AdminEmailAiSetup(), _superOnly,
       group: 'CONTENT & SYSTEM'),
-  _Section(Icons.receipt_long_outlined, 'System Logs',
+  // Was receipt_long_outlined — the same glyph as Invoices &
+  // Receipts, so two destinations in different groups were
+  // indistinguishable by icon (2026-12-07 audit).
+  _Section(Icons.list_alt_outlined, 'System Logs',
       () => const AdminSystemLogs(), _superOnly,
       group: 'CONTENT & SYSTEM'),
   _Section(Icons.settings_outlined, 'Settings',
@@ -314,10 +319,15 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     List<_Section> visible, {
     required bool drawer,
   }) async {
-    if (drawer) Navigator.of(context).maybePop(); // close drawer
+    // Captured before the await: `context` here is the caller's,
+    // and using it after the async gap is what the analyzer flagged
+    // (use_build_context_synchronously) — the State's `mounted`
+    // check does not guard somebody else's context.
+    final navigator = Navigator.of(context);
+    if (drawer) navigator.maybePop(); // close drawer
     final choice = await showNewQuotationFlow(context, viewer: me);
     if (choice == null || !mounted) return;
-    await Navigator.of(context).push(
+    await navigator.push(
       MaterialPageRoute(
         builder: (_) => AdminQuotationBuilder(
           viewer: me,
@@ -445,10 +455,15 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
                     Text('Could not check your access',
                         style: AppType.h2()),  // density: generous
                     const SizedBox(height: AppSpace.sm),
+                    // Plain copy only — this used to append the raw
+                    // exception string, the same "crash page" defect
+                    // the dashboard home's AsyncSection exists to
+                    // avoid. The retry below is the operator's move;
+                    // the exception text helped nobody act.
                     Text(
                       'This is a connection problem, not a permission '
-                      'one — your access is unchanged. '
-                      '${self.error}',
+                      'one — your access is unchanged. Check your '
+                      'connection and try again.',
                       textAlign: TextAlign.center,
                       style: AppType.bodySmall(),
                     ),
@@ -486,7 +501,10 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
                     Text(
                       'Your account exists but hasn\'t been assigned a '
                       'department yet. Ask the Super Admin to add '
-                      '"${FirebaseAuth.instance.currentUser?.email}" '
+                      // currentUser can be null mid-sign-out; the
+                      // interpolation used to print the word "null"
+                      // as the address to add.
+                      '${FirebaseAuth.instance.currentUser?.email ?? 'your account'} '
                       'under Staff.',
                       textAlign: TextAlign.center,
                       style: AppType.bodySmall(),
@@ -813,8 +831,10 @@ class _NotificationCentreState extends State<_NotificationCentre> {
         height: (MediaQuery.sizeOf(context).height * .7)
             .clamp(280.0, 520.0),
         child: Column(children: [
+          // 44, not 36: the filter chips are tap targets and 36px
+          // sat under the console's 44px floor (2026-12-07 audit).
           SizedBox(
-            height: 36,
+            height: 44,
             child: ListView(scrollDirection: Axis.horizontal, children: [
               FilterChip(
                 label: Text(unread == 0 ? 'Unread' : 'Unread ($unread)'),
@@ -927,8 +947,10 @@ class _NotificationCentreState extends State<_NotificationCentre> {
           ].join(' · '),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
+          // 11.5, not 10.5: the smallest readable caption step the
+          // rest of this dialog already uses for secondary text.
           style: AppType.bodySmall(color: cc.textTertiary)
-              .copyWith(fontSize: 10.5)),
+              .copyWith(fontSize: 11.5)),
       trailing: unread
           ? Container(
               width: 8,

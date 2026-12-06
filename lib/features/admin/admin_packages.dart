@@ -9,6 +9,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
@@ -24,6 +25,16 @@ import 'admin_providers.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
+
+final _grouped = NumberFormat('#,##0', 'en_PK');
+
+/// Price as the package's own currency names it. The catalogue
+/// used to format every row as PKR, so a package priced in USD
+/// read "PKR 1,200" in the admin while its PDF said "USD 1,200".
+String packagePriceLabel(int amount, String currency) =>
+    currency.trim().toUpperCase() == 'PKR' || currency.trim().isEmpty
+        ? formatPkr(amount)
+        : '${currency.trim().toUpperCase()} ${_grouped.format(amount)}';
 
 /// Common service types offered as suggestions — the field stays free
 /// text so any future type works without a code change.
@@ -289,7 +300,7 @@ class _AdminPackagesSectionState
             overflow: TextOverflow.ellipsis,
             style: AppType.bodySmall()),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          Text(formatPkr(p.pricePkr),
+          Text(packagePriceLabel(p.pricePkr, p.currency),
               style: AppType.price().copyWith(fontSize: 15)),
           const SizedBox(width: AppSpace.sm),
           IconButton(
@@ -384,7 +395,8 @@ class _AdminPackagesSectionState
   Future<void> _export(List<TravelPackage> items,
       {required bool csv}) {
     final headers = [
-      'Title', 'Type', 'Category', 'Subtitle', 'Price PKR', 'Nights',
+      'Title', 'Type', 'Category', 'Subtitle', 'Price PKR', 'Currency',
+      'Nights',
       'Destination', 'Makkah hotel', 'Madinah hotel', 'Inclusions',
       'Exclusions', 'Itinerary', 'Required documents', 'Terms',
       'Featured', 'Enabled'
@@ -393,7 +405,7 @@ class _AdminPackagesSectionState
       for (final p in items)
         [
           p.title, p.typeLabel, p.category.name, p.subtitle,
-          '${p.pricePkr}', '${p.nights}', p.destination ?? '',
+          '${p.pricePkr}', p.currency, '${p.nights}', p.destination ?? '',
           p.makkahHotel ?? '', p.madinahHotel ?? '',
           p.inclusions.join(' | '), p.exclusions.join(' | '),
           p.itinerary.join(' | '), p.requiredDocs.join(' | '),
@@ -411,7 +423,8 @@ class _AdminPackagesSectionState
             [
               for (final p in items)
                 [
-                  p.title, p.typeLabel, formatPkr(p.pricePkr),
+                  p.title, p.typeLabel,
+                  packagePriceLabel(p.pricePkr, p.currency),
                   '${p.nights}', p.destination ?? '—',
                   p.featured ? 'Yes' : '—', p.enabled ? 'Yes' : 'Hidden',
                 ]
@@ -437,6 +450,7 @@ class _AdminPackagesSectionState
         ImportColumn('Price PKR',
             required: true, example: '285000',
             validator: requiredNumber),
+        ImportColumn('Currency', example: 'PKR'),
         ImportColumn('Nights', example: '14',
             validator: optionalNumber),
         ImportColumn('Destination', example: 'Makkah & Madinah'),
@@ -467,6 +481,12 @@ class _AdminPackagesSectionState
             pricePkr:
                 int.tryParse((r['Price PKR'] ?? '').replaceAll(',', '')) ??
                     0,
+            // The export carries the currency now; without this the
+            // round trip silently re-priced every non-PKR package
+            // as PKR.
+            currency: (r['Currency'] ?? '').trim().isEmpty
+                ? 'PKR'
+                : r['Currency']!.trim(),
             nights: int.tryParse(r['Nights'] ?? '') ?? 0,
             destination: r['Destination'],
             makkahHotel: r['Makkah hotel'],
@@ -590,6 +610,25 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
         for (final l in c.text.split('\n'))
           if (l.trim().isNotEmpty) l.trim()
       ];
+
+  @override
+  void dispose() {
+    // Every controller this editor created dies with it — none
+    // were disposed before, so each open of this 60-field dialog
+    // leaked its whole field set for the life of the session.
+    for (final c in [
+      _type, _title, _subtitle, _description, _price, _currency,
+      _nights, _destination, _makkah, _madinah, _image, _gallery,
+      _inclusions, _exclusions, _itinerary, _requiredDocs, _terms,
+    ]) {
+      c.dispose();
+    }
+    for (final (a, b) in [..._faqs, ..._custom]) {
+      a.dispose();
+      b.dispose();
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1001,10 +1040,13 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
       onSelected: (v) => _type.text = v,
       fieldViewBuilder:
           (context, controller, focusNode, onFieldSubmitted) {
-        controller.addListener(() => _type.text = controller.text);
+        // onChanged, not addListener: the builder runs on every
+        // rebuild, and each run stacked another permanent listener
+        // on the Autocomplete's controller.
         return TextField(
           controller: controller,
           focusNode: focusNode,
+          onChanged: (v) => _type.text = v,
           decoration: const InputDecoration(
               labelText: 'Service type (any — e.g. Honeymoon Tour)'),
         );
@@ -1080,12 +1122,12 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
   /// save path below reads the controllers itself.
   Widget _summaryStrip() {
     return ListenableBuilder(
-      listenable: Listenable.merge([_price, _nights]),
+      listenable: Listenable.merge([_price, _nights, _currency]),
       builder: (context, _) {
         final price = parseMoneyInput(_price.text);
         final nights = parseMoneyInput(_nights.text);
         final priceText = price.isValid && price.value != null
-            ? formatPkr(price.value!)
+            ? packagePriceLabel(price.value!, _currency.text)
             : '—';
         final nightsText = nights.isValid &&
                 nights.value != null &&
@@ -1164,7 +1206,11 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
               final remove = IconButton(
                 tooltip: 'Remove row',
                 icon: const Icon(Icons.close, size: 15),
-                onPressed: () => setState(() => rows.removeAt(i)),
+                onPressed: () => setState(() {
+                  final gone = rows.removeAt(i);
+                  gone.$1.dispose();
+                  gone.$2.dispose();
+                }),
               );
               if (constraints.maxWidth < 480) {
                 return Row(

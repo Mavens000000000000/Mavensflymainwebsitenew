@@ -88,12 +88,22 @@ class _CurrencyRatesCardState extends ConsumerState<_CurrencyRatesCard> {
               'Nothing was saved — fix the highlighted rate.')));
       return;
     }
+    final payload = {
+      for (final e in parsed.entries)
+        if (!e.value.isEmpty) e.key: e.value.value!,
+    };
+    if (payload.isEmpty) {
+      // All four blank merges nothing — saying "saved, live on the
+      // site" for a no-op write teaches the operator that blank
+      // fields were stored (az-audit 2026-12-07).
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Nothing to save — blank rates keep the '
+              'saved values. Type a rate to change it.')));
+      return;
+    }
     setState(() => _saving = true);
     try {
-      await ref.read(adminRepoProvider).saveCurrency({
-        for (final e in parsed.entries)
-          if (!e.value.isEmpty) e.key: e.value.value!,
-      });
+      await ref.read(adminRepoProvider).saveCurrency(payload);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Currency rates saved — live on the site.')));
@@ -223,9 +233,18 @@ class _PaymentDetailsCardState extends ConsumerState<_PaymentDetailsCard> {
                 Text('Payment details saved — live at checkout now.')));
       }
     } catch (e) {
+      // Denied-aware wording like every sibling card — the raw
+      // exception told a non-super admin nothing actionable
+      // (az-audit 2026-12-07).
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Save failed: $e')));
+        final denied = e.toString().contains('permission-denied');
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: Text(denied
+                ? 'Nothing was saved — your account does not have '
+                    'permission to change payment details.'
+                : 'Nothing was saved. Check your connection and '
+                    'try again.')));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -574,8 +593,10 @@ class _AdminSettingsSectionState
                                 style: AppType.h3().copyWith(fontSize: 18)),
                             const SizedBox(height: AppSpace.sm),
                             Text(
-                                '• Currency rates & multi-language content\n'
-                                '• Payment gateway settings (PayFast card payments)',
+                                '• Multi-language content\n'
+                                'Currency rates and PayFast card payments '
+                                'are live above — this panel listed them as '
+                                'upcoming long after they shipped.',
                                 style: AppType.bodySmall()),
                           ],
                         ),
@@ -934,6 +955,7 @@ class _MarketingTrackingCardState
   final _pixelId = TextEditingController();
   final _gtmId = TextEditingController();
   bool _loaded = false;
+  bool _loadFailed = false;
   bool _saving = false;
 
   @override
@@ -944,7 +966,14 @@ class _MarketingTrackingCardState
       _pixelId.text = (d.data()?['metaPixelId'] as String?) ?? '';
       _gtmId.text = (d.data()?['gtmId'] as String?) ?? '';
       setState(() => _loaded = true);
-    }).catchError((_) {});
+    }).catchError((_) {
+      // Was silent: a failed load left both fields blank, and Save
+      // then wrote those blanks over the live Pixel/GTM IDs — with
+      // the server read-back happily confirming the wipe
+      // (az-audit 2026-12-07). Saving stays blocked until a load
+      // has actually landed.
+      if (mounted) setState(() => _loadFailed = true);
+    });
   }
 
   @override
@@ -1042,13 +1071,27 @@ class _MarketingTrackingCardState
                     style: AppType.h3().copyWith(fontSize: 18)),
               ),
               FilledButton.icon(
-                onPressed: _saving ? null : _save,
+                // Blocked until the saved IDs have loaded — saving
+                // over fields that never loaded would blank the
+                // live tracking (az-audit 2026-12-07).
+                onPressed: _saving || !_loaded ? null : _save,
                 icon: const Icon(Icons.track_changes_outlined, size: 16),
-                label:
-                    Text(_saving ? 'Saving…' : 'Save tracking settings'),
+                label: Text(_saving
+                    ? 'Saving…'
+                    : !_loaded
+                        ? 'Loading saved IDs…'
+                        : 'Save tracking settings'),
               ),
             ]),
             const SizedBox(height: AppSpace.sm),
+            if (_loadFailed) ...[
+              Text(
+                  'The saved tracking IDs could not be loaded, so '
+                  'saving is paused — it would overwrite them with '
+                  'blanks. Check your connection and reopen Settings.',
+                  style: AppType.bodySmall(color: cc.error)),
+              const SizedBox(height: AppSpace.sm),
+            ],
             Text(
                 'Paste your Meta Pixel ID to track ad conversions: '
                 'WhatsApp taps count as Contact, form submissions as '

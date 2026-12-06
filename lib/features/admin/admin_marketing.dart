@@ -507,6 +507,10 @@ class _AdminMarketingSectionState
       return;
     }
     final db = FirebaseFirestore.instance;
+    // Declared before the try: the success message after the
+    // commit reports it, and a try-scoped local would not
+    // survive to there.
+    var routingReadFailed = false;
     try {
     final target = db.collection('marketingPages').doc(slug);
     if ((await target.get()).exists) {
@@ -528,14 +532,19 @@ class _AdminMarketingSectionState
     // Read fresh rather than trusting the list's joined stream: the
     // vendor panel is the commercially sensitive half, and copying a
     // stale one to a new campaign is worse than copying none.
-    final srcRouting = await db
-        .collection('campaignRouting')
-        .doc(p.slug)
-        .get()
-        .then((d) => d.exists
-            ? CampaignRouting.fromMap(d.data() ?? const {})
-            : null)
-        .catchError((_) => null);
+    // A failed read and a genuinely absent routing doc used to
+    // land in the same null (catchError), so the copy silently
+    // lost its routing with a success message that never
+    // mentioned it (az-audit 2026-12-07). They are different
+    // facts and the operator is told which one happened.
+    CampaignRouting? srcRouting;
+    try {
+      final d = await db.collection('campaignRouting').doc(p.slug).get();
+      srcRouting =
+          d.exists ? CampaignRouting.fromMap(d.data() ?? const {}) : null;
+    } catch (_) {
+      routingReadFailed = true;
+    }
     // No routing on the source (a campaign that predates routing, or
     // one nobody configured): the copy still gets a routing document,
     // UNCONFIGURED, carrying the source page's service. That keeps the
@@ -586,8 +595,11 @@ class _AdminMarketingSectionState
     }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content:
-              Text('Duplicated as $slug (draft) — edit and publish '
+          content: Text(routingReadFailed
+              ? 'Duplicated as $slug (draft) — but the original '
+                  'routing could not be read, so the copy routes to '
+                  'nobody. Set its routing in Edit before publishing.'
+              : 'Duplicated as $slug (draft) — edit and publish '
                   'when ready.')));
     }
   }

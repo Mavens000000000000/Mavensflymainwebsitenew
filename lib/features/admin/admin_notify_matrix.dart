@@ -69,9 +69,14 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
       'events': _events,
       'whatsappEnabled': settings?['whatsappEnabled'] ?? true,
       'pushEnabled': settings?['pushEnabled'] ?? true,
+      // Was missing: notifyChannelLive checks matrix['emailEnabled'],
+      // so with the global email switch OFF the Email column still
+      // showed every tick as live (az-audit 2026-12-07).
+      'emailEnabled': settings?['emailEnabled'] ?? true,
     };
     final waOff = settings?['whatsappEnabled'] == false;
     final pushOff = settings?['pushEnabled'] == false;
+    final emailOff = settings?['emailEnabled'] == false;
 
     return Dialog(
       insetPadding: const EdgeInsets.all(AppSpace.md),
@@ -105,7 +110,7 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
               ),
             ]),
           ),
-          if (waOff || pushOff)
+          if (waOff || pushOff || emailOff)
             Padding(
               padding: const EdgeInsets.fromLTRB(
                   AppSpace.lg, AppSpace.sm, AppSpace.lg, 0),
@@ -115,10 +120,12 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                      '${waOff ? 'WhatsApp' : ''}'
-                      '${waOff && pushOff ? ' and ' : ''}'
-                      '${pushOff ? 'Push' : ''} '
-                      '${waOff && pushOff ? 'are' : 'is'} switched off '
+                      '${[
+                        if (waOff) 'WhatsApp',
+                        if (pushOff) 'Push',
+                        if (emailOff) 'Email',
+                      ].join(' and ')} '
+                      '${(waOff ? 1 : 0) + (pushOff ? 1 : 0) + (emailOff ? 1 : 0) > 1 ? 'are' : 'is'} switched off '
                       'for everything in the settings card above. These '
                       'ticks will take effect when it is switched back '
                       'on.',
@@ -349,6 +356,9 @@ class _MyNotifyDialogState extends ConsumerState<_MyNotifyDialog> {
       'events': (settings['events'] as Map?) ?? const {},
       'whatsappEnabled': settings['whatsappEnabled'] ?? true,
       'pushEnabled': settings['pushEnabled'] ?? true,
+      // Same omission as the admin matrix: without this the Email
+      // column below ignores the global email kill switch.
+      'emailEnabled': settings['emailEnabled'] ?? true,
     };
     final verified = me?.phoneVerified ?? false;
 
@@ -418,9 +428,14 @@ class _MyNotifyDialogState extends ConsumerState<_MyNotifyDialog> {
           child: Text(e.label,
               style: AppType.bodySmall().copyWith(fontSize: 12.5)),
         ),
-        for (final ch in ['whatsapp', 'push'])
+        // Email included: the server honours a per-person email
+        // opt-out (its channel resolver checks the person's prefs
+        // for every channel), but this dialog offered no way to
+        // set one — staff could silence WhatsApp and push, never
+        // email (az-audit 2026-12-07).
+        for (final ch in ['whatsapp', 'push', 'email'])
           SizedBox(
-            width: 92,
+            width: 84,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Checkbox(
                 value: notifyChannelLive(e.id, ch,

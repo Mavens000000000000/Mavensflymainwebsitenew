@@ -69,6 +69,10 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
   }
 
   Future<void> _refreshHealth() async {
+    // The post-save refresh fires 31s later via Future.delayed; if
+    // the operator left this screen meanwhile, the unguarded
+    // setState below threw after dispose (az-audit 2026-12-07).
+    if (!mounted) return;
     setState(() => _healthLoading = true);
     try {
       final r = await http
@@ -89,7 +93,14 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
     final host = _host.text.trim();
     final user = _user.text.trim();
     final pass = _pass.text;
-    final port = int.tryParse(_port.text.trim()) ?? 465;
+    // A mistyped port used to fall back to 465 silently — the
+    // vault then held a port nobody typed (az-audit 2026-12-07).
+    final port = int.tryParse(_port.text.trim());
+    if (port == null || port < 1 || port > 65535) {
+      _snack('The SMTP port must be a number between 1 and 65535 '
+          '(Hostinger SSL uses 465).');
+      return;
+    }
     if (host.isEmpty || !host.contains('.')) {
       _snack('The SMTP host looks wrong — Hostinger uses '
           'smtp.hostinger.com.');
