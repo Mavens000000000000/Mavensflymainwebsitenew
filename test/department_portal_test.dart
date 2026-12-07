@@ -22,6 +22,7 @@ import 'package:mavensfly/features/admin/admin_dashboard.dart';
 import 'package:mavensfly/features/admin/admin_hotel_desk.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/portal/department_portal.dart';
+import 'package:mavensfly/features/admin/widgets/admin_sidebar.dart';
 import 'package:mavensfly/features/procurement/desk_metrics.dart';
 
 const _owner = StaffMember(
@@ -220,6 +221,14 @@ void main() {
       expect(find.text('Finance Dashboard'), findsWidgets);
       expect(find.text('Invoices & Receipts'), findsOneWidget);
       // What the same login could read before, filed under one heading.
+      // It sits below the Accounting group, so the rail (a lazy list)
+      // is scrolled to it, as a person would.
+      final rail = find.descendant(
+          of: find.byType(AdminSidebar),
+          matching: find.byType(Scrollable));
+      await t.scrollUntilVisible(find.text('Leads & CRM'), 200,
+          scrollable: rail.first);
+      await t.pump();
       expect(find.text('SALES RECORDS'), findsOneWidget);
       expect(find.text('Quotations'), findsOneWidget);
       expect(find.text('Leads & CRM'), findsOneWidget);
