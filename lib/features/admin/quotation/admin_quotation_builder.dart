@@ -1012,6 +1012,154 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     }
   }
 
+  /// Save entry point for every Save control (sticky bar, app-bar
+  /// menu, Ctrl+S / Ctrl+Enter). Owner order 2026-12-07: a blocked
+  /// save must ALWAYS answer — a greyed-out button that does
+  /// nothing on tap is not an answer. When the quotation is not
+  /// ready this shows the popup naming exactly what is missing
+  /// instead of saving; only a save actually in flight stays
+  /// untappable. The gates themselves are unchanged — [_save] still
+  /// refuses a not-ready quotation.
+  Future<void> _saveOrExplain() async {
+    if (_saving) return;
+    if (!_ready) {
+      await _showSaveBlockedDialog();
+      return;
+    }
+    await _save();
+  }
+
+  /// Popup shown when Save is tapped but the quotation is not ready
+  /// yet. Lists EVERY missing/invalid item from the same [_readiness]
+  /// list the amber hint is built from, so the dialog and the hint
+  /// can never disagree. Each item is tappable and jumps to the
+  /// step/field that owns it; the one item with nowhere to jump to
+  /// (a quotation still loading) says so instead of pretending.
+  Future<void> _showSaveBlockedDialog() async {
+    final missing = _readiness.where((r) => !r.ok).toList();
+    if (missing.isEmpty) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dlgCtx) => Dialog(
+        backgroundColor: cc.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 22, 24, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: cc.warning.withValues(alpha: .14),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.warning_amber_outlined,
+                        size: 22,
+                        color: cc.warning,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Cannot save yet',
+                        style: AppType.h2(color: cc.textPrimary).copyWith(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'These are still missing — tap one to go to it.',
+                  style: AppType.body(color: cc.textSecondary),
+                ),
+                const SizedBox(height: 12),
+                for (final item in missing)
+                  _blockedSaveRow(dlgCtx, item.label),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () => Navigator.of(dlgCtx).pop(),
+                    child: const Text('Close'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// One row of the blocked-save popup. Tappable when the item has
+  /// a field to jump to; the loading item has none, so it shows its
+  /// wait note instead of an arrow.
+  Widget _blockedSaveRow(BuildContext dlgCtx, String label) {
+    final jumpable = label != 'Saved quotation finished loading';
+    final row = Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: cc.warning.withValues(alpha: .08),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: cc.warning.withValues(alpha: .30)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline, size: 18, color: cc.warning),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: AppType.body(color: cc.textPrimary)
+                      .copyWith(fontWeight: FontWeight.w700),
+                ),
+                if (!jumpable)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      'Wait a moment, then tap Save again.',
+                      style: AppType.bodySmall(color: cc.textSecondary),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (jumpable) ...[
+            const SizedBox(width: 8),
+            Icon(Icons.arrow_forward, size: 16, color: cc.warning),
+          ],
+        ],
+      ),
+    );
+    if (!jumpable) return row;
+    return InkWell(
+      onTap: () {
+        Navigator.of(dlgCtx).pop();
+        _jumpToMissing(label);
+      },
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: row,
+    );
+  }
+
   /// H3 (2026-12-07): create an invoice from this quotation.
   /// Only for a SAVED quotation with nothing unsaved on screen —
   /// the invoice must carry the saved figures (frozen rates + ROE),
@@ -1481,47 +1629,52 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   /// Save-hint tap (slice-09 §2.3 change 3): jump to the step that
   /// owns the first missing/invalid item. Navigation only —
-  /// validity and the save gate are read, never changed. Priority:
-  /// an unparseable number field (its line's editor popup opens,
-  /// 2026-12-06), then ROE/discount (price step), then the first
-  /// incomplete step from the rail states, then the first
-  /// readiness failure.
+  /// validity and the save gate are read, never changed.
   void _jumpToFirstMissing() {
+    final missing =
+        _readiness.where((r) => !r.ok).map((r) => r.label).toList();
+    if (missing.isEmpty) return;
+    _jumpToMissing(missing.first);
+  }
+
+  /// Jump to the step/field that owns one readiness [label] — the
+  /// same target the blocked-save popup uses for its tappable rows,
+  /// so hint tap and popup tap always land in the same place.
+  /// Customer name, pax, dates and the B2B agent fields all live on
+  /// the first step. A line field lives in that line's popup, so the
+  /// bad number (or the bad hotel dates) opens right in front of
+  /// staff. 'Saved quotation finished loading' has nowhere to jump
+  /// to — the operator waits, then taps Save again.
+  void _jumpToMissing(String label) {
+    if (label == 'Saved quotation finished loading') return;
     int? target;
     String? fieldKey;
-    if (_invalidNumFields.isNotEmpty) {
-      fieldKey = _invalidNumFields.first;
-      target = _stepIndexForBlock(fieldKey.split('-').first);
-    } else if (_roeInvalid || _discountInvalid) {
-      target = _stepIndexForBlock('price');
+    if (label == 'Valid numbers (fix highlighted fields)') {
+      if (_invalidNumFields.isNotEmpty) {
+        fieldKey = _invalidNumFields.first;
+        target = _stepIndexForBlock(fieldKey.split('-').first);
+      } else if (_roeInvalid || _discountInvalid) {
+        target = _stepIndexForBlock('price');
+      } else {
+        target = _stepIndexForBlock('price');
+      }
+    } else if (label == 'Hotel line: check-out must be after check-in') {
+      target = _stepIndexForBlock('hotel');
+      final bad = _hotels.indexWhere(hotelLineDatesInvalid);
+      if (bad >= 0 && bad < _hotelKeys.length) {
+        fieldKey = 'hotel-${_hotelKeys[bad]}';
+      }
+    } else if (label == 'At least one priced line') {
+      // First visible line block owns "priced line".
+      target = _stepIndexForBlock(_type.showsHotels
+          ? 'hotel'
+          : _type.showsVisas
+              ? 'visa'
+              : _type.showsTransport
+                  ? 'trn'
+                  : 'svc');
     } else {
-      final states = _stepStates();
-      for (var i = 0; i < states.length - 1; i++) {
-        if (states[i].validity == QuotationStepValidity.incomplete) {
-          target = i;
-          break;
-        }
-      }
-      if (target == null) {
-        // Only the review step reads incomplete (or everything is
-        // todo): aim by the first failing readiness label instead.
-        final missing =
-            _readiness.where((r) => !r.ok).map((r) => r.label).toList();
-        if (missing.isNotEmpty) {
-          final first = missing.first;
-          // First visible line block owns "priced line"; the
-          // customer/date/agent labels all live on step 1.
-          target = first == 'At least one priced line'
-              ? _stepIndexForBlock(_type.showsHotels
-                  ? 'hotel'
-                  : _type.showsVisas
-                      ? 'visa'
-                      : _type.showsTransport
-                          ? 'trn'
-                          : 'svc')
-              : 0;
-        }
-      }
+      target = 0;
     }
     if (target != null && target != _step) {
       setState(() => _step = target!);
@@ -2044,16 +2197,18 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       ),
       // Keyboard shortcuts (Phase 2, item 15): Ctrl+S save,
       // Ctrl+Enter next/save, Ctrl+P print, Esc back. The save
-      // shortcut honours the same readiness gate as the button —
-      // a shortcut can never save what the button would refuse.
+      // shortcut answers the same way as the button — it saves when
+      // ready, otherwise it shows what is missing. A shortcut can
+      // never save what the button would refuse, and it never
+      // stays silent either.
       body: CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.keyS, control: true): () {
-            if (_ready && !_saving) _save();
+            _saveOrExplain();
           },
           const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
             if (isLast) {
-              if (_ready && !_saving) _save();
+              _saveOrExplain();
             } else {
               setState(() => _step++);
             }
@@ -2347,7 +2502,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             onBack: () => setState(() => _step--),
             isLast: isLast,
             onNext: () => setState(() => _step++),
-            ready: _ready,
             saving: _saving,
             savingLabel: _busyLabel(_saveStage),
             // Item 10: the hint shows on EVERY step, not only the
@@ -2366,7 +2520,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             onRetrySave: _retryNumber == null
                 ? null
                 : () => _save(retryNo: _retryNumber),
-            onSave: _save,
+            // 2026-12-07: every Save tap answers — ready saves,
+            // not-ready shows the popup naming what is missing.
+            onSave: _saveOrExplain,
             onPreviewPdf: _previewPdf,
             onPrintPdf: _printPdf,
             onExportPdf: _exportPdf,
@@ -2403,15 +2559,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       onSelected: (a) {
         switch (a) {
           case 'save':
-            // S1-14: the menu tap itself must answer when Save is
-            // gated — _save() alone would return in silence.
-            if (_ready && !_saving) {
-              _save();
-            } else if (!_saving) {
-              showRootSnack(_saveHint ??
-                  'This quotation cannot be saved yet.',
-                  error: true);
-            }
+            // S1-14 (extended 2026-12-07): the menu tap itself must
+            // answer when Save is gated — it saves when ready,
+            // otherwise it shows the popup naming what is missing.
+            _saveOrExplain();
           case 'previewPdf':
             _previewPdf();
           case 'printPdf':
@@ -7208,17 +7359,18 @@ class _RailStep extends StatelessWidget {
 
 /// Sticky action bar (E2) pinned to the bottom of the builder: the
 /// quotation's actions are always one tap away. Exactly one primary
-/// action per view — Next while building, Save on the review step
-/// (enabled only when every readiness check passes). The Document
-/// menu previews, prints and downloads the local document; voucher
-/// entries download a local preview.
+/// action per view — Next while building, Save on the review step.
+/// Save is always tappable (2026-12-07): when the quotation is not
+/// ready, tapping it shows the popup naming what is missing instead
+/// of doing nothing — only a save actually in flight disables it.
+/// The Document menu previews, prints and downloads the local
+/// document; voucher entries download a local preview.
 class _ActionBar extends StatelessWidget {
   const _ActionBar({
     required this.canGoBack,
     required this.onBack,
     required this.isLast,
     required this.onNext,
-    required this.ready,
     required this.saving,
     required this.savingLabel,
     required this.saveHint,
@@ -7239,7 +7391,6 @@ class _ActionBar extends StatelessWidget {
   final VoidCallback onBack;
   final bool isLast;
   final VoidCallback onNext;
-  final bool ready;
   final bool saving;
 
   /// Stage + elapsed while saving ("Rendering PDF… (12s)").
@@ -7432,7 +7583,10 @@ class _ActionBar extends StatelessWidget {
                       GradientPrimaryButton(
                         label: saving ? savingLabel : 'Save quotation',
                         icon: Icons.save_outlined,
-                        onPressed: (ready && !saving) ? onSave : null,
+                        // Always tappable (2026-12-07) — onSave
+                        // explains what is missing when not ready.
+                        // Only a save in flight disables the button.
+                        onPressed: saving ? null : onSave,
                       ),
                     ] else
                       GradientPrimaryButton(
