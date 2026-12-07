@@ -46,6 +46,9 @@ class AdminSidebar extends StatelessWidget {
     required this.onToggleCollapse,
     this.isDrawer = false,
     this.me,
+    this.workspaceLabel,
+    this.onSwitchWorkspace,
+    this.showNewQuotation = true,
   });
 
   /// Pre-filtered, permission-visible destinations in nav order.
@@ -73,6 +76,18 @@ class AdminSidebar extends StatelessWidget {
   /// Null-safe: the card simply hides when identity is unavailable.
   final StaffMember? me;
 
+  /// The department this rail belongs to ("Sales & Operations"). Shown
+  /// under the brand in place of the generic STAFF CONSOLE line; null
+  /// keeps that line.
+  final String? workspaceLabel;
+
+  /// Opens the department chooser. Null for a login with one
+  /// department, which then sees no switch at all.
+  final VoidCallback? onSwitchWorkspace;
+
+  /// The pinned "+ New quotation" action. Off in Accounts & Finance.
+  final bool showNewQuotation;
+
   static const _railDivider =
       Divider(height: 1, color: Color(0x1FFFFFFF)); // white 12%
 
@@ -96,8 +111,11 @@ class AdminSidebar extends StatelessWidget {
       decoration: const BoxDecoration(gradient: _railGradient),
       child: Column(
         children: [
-          _BrandHeader(collapsed: rail),
-          _NewQuotationButton(collapsed: rail, onTap: onNewQuotation),
+          _BrandHeader(collapsed: rail, workspaceLabel: workspaceLabel),
+          if (onSwitchWorkspace != null)
+            _SwitchDepartment(collapsed: rail, onTap: onSwitchWorkspace!),
+          if (showNewQuotation)
+            _NewQuotationButton(collapsed: rail, onTap: onNewQuotation),
           _railDivider,
           Expanded(
             child: ListView(
@@ -169,8 +187,9 @@ class AdminSidebar extends StatelessWidget {
 /// The lockup renders at the mockup's size (168 wide, redesign B1):
 /// prominent, measured, never a hint.
 class _BrandHeader extends StatelessWidget {
-  const _BrandHeader({required this.collapsed});
+  const _BrandHeader({required this.collapsed, this.workspaceLabel});
   final bool collapsed;
+  final String? workspaceLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -204,11 +223,66 @@ class _BrandHeader extends StatelessWidget {
                   child: BrandLogo(height: 62, onDark: true),
                 ),
                 const SizedBox(height: 6),
-                Text('STAFF CONSOLE',
+                Text((workspaceLabel ?? 'Staff console').toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: AppType.eyebrow(color: AppColors.navGroup)
-                        .copyWith(fontSize: 10.5, letterSpacing: 2.3)),
+                        .copyWith(
+                            fontSize: 10.5,
+                            letterSpacing:
+                                workspaceLabel == null ? 2.3 : 1.5)),
               ],
             ),
+    );
+  }
+}
+
+/// "Switch department": only on a rail whose login may work in more
+/// than one department. Quiet on purpose — it is a way out, not the
+/// rail's main action.
+class _SwitchDepartment extends StatelessWidget {
+  const _SwitchDepartment({required this.collapsed, required this.onTap});
+
+  final bool collapsed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = Text('Switch department',
+        style: AppType.bodySmall(color: AppColors.textOnDarkMuted)
+            .copyWith(fontSize: 12.5, fontWeight: FontWeight.w600));
+    return Padding(
+      padding: EdgeInsets.fromLTRB(collapsed ? 8 : 12, 0, collapsed ? 8 : 12, 8),
+      child: Tooltip(
+        message: collapsed ? 'Switch department' : '',
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+            child: Container(
+              height: 44,
+              padding: EdgeInsets.symmetric(horizontal: collapsed ? 0 : 12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppRadius.xs),
+                border: Border.all(color: const Color(0x2EFFFFFF)),
+              ),
+              alignment: Alignment.center,
+              child: collapsed
+                  ? const Icon(Icons.swap_horiz,
+                      size: 18, color: AppColors.textOnDarkMuted)
+                  : Row(
+                      children: [
+                        const Icon(Icons.swap_horiz,
+                            size: 18, color: AppColors.textOnDarkMuted),
+                        const SizedBox(width: 10),
+                        Expanded(child: label),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

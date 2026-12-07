@@ -8,6 +8,7 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import 'firestore_health.dart';
+import 'portal/department_portal.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
 import '../../data/notifications.dart';
@@ -59,6 +60,58 @@ class _Section {
 
   /// Sidebar group header (e.g. "FINANCE"); '' = main group.
   final String group;
+
+  /// The same destination under another rail heading. Used by the
+  /// department views, which re-file a section without touching its
+  /// builder or its gate.
+  _Section inGroup(String g) =>
+      _Section(icon, label, builder, allowed, group: g);
+}
+
+/// The sections a department's rail offers, from the full list.
+///
+/// A VIEW over the same sections, never a new gate: every entry keeps
+/// its own `allowed` predicate, which the caller still applies, so a
+/// department view can only ever hide a destination — it cannot grant
+/// one. What the server allows is unchanged either way.
+///
+/// - Sales & Operations: everything except the Accounting group.
+/// - Accounts & Finance: the Accounting group first, with Invoices &
+///   Receipts filed beside the Finance Dashboard; then, for an Accounts
+///   login, the sales records it could already read (dashboard,
+///   quotations, bookings, leads) under one "SALES RECORDS" heading, so
+///   nobody loses a screen they had. The owner accounts get those in
+///   the Sales & Operations department instead, one switch away.
+List<_Section> _sectionsForWorkspace(
+    List<_Section> all, Workspace ws, StaffMember me) {
+  if (ws == Workspace.salesOps) {
+    return [
+      for (final s in all)
+        if (s.group != 'FINANCE') s,
+    ];
+  }
+  final finance = [
+    for (final s in all)
+      if (s.group == 'FINANCE') s,
+  ];
+  final invoices = [
+    for (final s in all)
+      if (s.label == 'Invoices & Receipts') s.inGroup('FINANCE'),
+  ];
+  final owner = me.department == Department.superAdmin;
+  return [
+    if (finance.isNotEmpty) finance.first,
+    ...invoices,
+    ...finance.skip(1),
+    if (!owner)
+      for (final s in all)
+        if (s.group != 'FINANCE' &&
+            s.group != 'CONTENT & SYSTEM' &&
+            s.label != 'Invoices & Receipts')
+          s.inGroup('SALES RECORDS'),
+    for (final s in all)
+      if (s.group == 'CONTENT & SYSTEM') s,
+  ];
 }
 
 /// Gate a sidebar entry on a PERMISSION rather than a department.
@@ -342,6 +395,10 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
   }
 
   int _index = 0;
+
+  /// The department the trail above belongs to. Indices are positions
+  /// in one department's rail, so a switch starts a fresh trail.
+  Workspace? _trailWorkspace;
   bool _navCollapsed = false;
   bool _remindersSent = false;
 
@@ -359,6 +416,10 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     // console that renders light for one frame and then flips to dark
     // reads as a rendering fault, not as a remembered preference.
     loadConsoleBrightness();
+    // The department chosen at the entrance is already set when the
+    // console opens straight after a sign-in; on a reload it comes
+    // back from the browser, like the brightness.
+    if (portalWorkspace.value == null) loadPortalWorkspace();
   }
 
   @override
@@ -403,9 +464,11 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
         ref.read(adminRepoProvider).sendFollowUpReminders(leads);
       }
     });
-    return ValueListenableBuilder<bool>(
-      valueListenable: consoleBrightness,
-      builder: (context, _, _) => Theme(
+    // Brightness and department both repaint the console and nothing
+    // else.
+    return ListenableBuilder(
+      listenable: Listenable.merge([consoleBrightness, portalWorkspace]),
+      builder: (context, _) => Theme(
         data: consoleTheme(cc, Theme.of(context)),
         child: _console(context),
       ),
@@ -523,6 +586,39 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
       );
     }
 
+    // ── Department (owner brief 2026-12-08) ─────────────────────────
+    // A login with one department opens it, whatever was asked for at
+    // the entrance is checked against the staff record, and a login
+    // with both (the owner accounts) chooses. None of this is the
+    // access control: every section below keeps its own gate and the
+    // server keeps its rules. See portal/department_portal.dart.
+    final allowedWorkspaces = workspacesFor(me);
+    final asked = portalWorkspace.value;
+    if (asked != null && !canEnterWorkspace(me, asked)) {
+      return WrongDepartment(
+        me: me,
+        asked: asked,
+        onSignOut: () => FirebaseAuth.instance.signOut(),
+      );
+    }
+    final workspace =
+        asked ?? (allowedWorkspaces.length == 1 ? allowedWorkspaces.first : null);
+    if (workspace == null) {
+      return DepartmentChooser(
+        me: me,
+        onSignOut: () => FirebaseAuth.instance.signOut(),
+      );
+    }
+    if (_trailWorkspace != workspace) {
+      // A different department is a different rail: start at its first
+      // screen with an empty trail. Plain assignment — this runs during
+      // build, before anything reads the index.
+      _trailWorkspace = workspace;
+      _index = 0;
+      _back.clear();
+      _forward.clear();
+    }
+
     // Quotations for EVERY console user (owner order 2026-10-30): the
     // entry sits right after Dashboard in OVERVIEW. The gate is `_any`;
     // the screens it opens are role-aware (ADMIN sees all, STAFF sees
@@ -579,7 +675,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
           group: 'OVERVIEW'),
       ..._sections.skip(1),
     ];
-    visible = allSections
+    visible = _sectionsForWorkspace(allSections, workspace, me)
         .where((s) => s.allowed(me))
         .toList(growable: false);
     final index = _index.clamp(0, visible.length - 1);
@@ -680,6 +776,16 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
               setState(() => _navCollapsed = !_navCollapsed),
           isDrawer: drawer,
           me: me, // identity card at the foot of the rail (display only)
+          workspaceLabel: workspace.label,
+          // Offered only to a login that has somewhere else to go.
+          onSwitchWorkspace: allowedWorkspaces.length > 1
+              ? () {
+                  if (drawer) Navigator.of(context).maybePop();
+                  setPortalWorkspace(null);
+                }
+              : null,
+          // Raising a quotation is Sales & Operations work.
+          showNewQuotation: workspace == Workspace.salesOps,
         );
 
     // The top bar's search pill (redesign B1): lands on Quotations,
