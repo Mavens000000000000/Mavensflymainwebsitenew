@@ -133,6 +133,11 @@ function localTime(v) {
  *  print one. A flight at 02:30 is not the same flight at midnight. */
 const TIME_MAP = {
   flight: ["departTime", "returnDepartTime"],
+  // A transfer is nothing without its hour. The pick-up and drop-off
+  // instants were stored on the component all along (startAt, endAt)
+  // and the voucher printed "Pick-up: <place>" with no time at all, so
+  // a driver and a family were handed a date and left to guess.
+  transport: ["pickupTime", "dropoffTime"],
 };
 
 /** The voucher record filed against one component, or an empty object. */
@@ -217,6 +222,32 @@ function bookingVoucherRequest(booking, componentId) {
       extracted[endClock] = localTime(c.endAt);
     }
   }
+  // A service whose end has a clock but no date row of its own (a
+  // transfer: DATE_MAP's end is null). The clock prints beside the
+  // drop-off point; when the drop-off falls on another day than the
+  // pick-up, the day is printed with it, because "02:15" alone would
+  // read as the same night.
+  if (!endKey && endClock && c.endAt && !extracted[endClock] &&
+      localTime(c.endAt)) {
+    const sameDay = !c.startAt || isoDate(c.startAt) === isoDate(c.endAt);
+    extracted[endClock] = sameDay
+      ? localTime(c.endAt)
+      : `${isoDate(c.endAt)} ${localTime(c.endAt)}`;
+  }
+
+  // The travellers typed on a package booking ("one per line, as
+  // printed in the passport") are the names its voucher must carry.
+  // The engine reads them as `passengerNames`, "; "-joined; the booking
+  // field is `travellers`, so they never reached the document. Names
+  // only: no passport number is read from anywhere here.
+  if (!extracted.passengerNames) {
+    const typed = String((c.fields || {}).travellers || "")
+      .split(/\r?\n|;/).map((s) => clip(s, 80)).filter(Boolean);
+    if (typed.length) {
+      extracted.passengerNames = typed.slice(0, 60).join("; ");
+    }
+  }
+  delete extracted.travellers;
 
   const ref = clip(c.supplierRef, 60);
   if (ref) {

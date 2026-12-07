@@ -105,6 +105,83 @@ test("a flight's spec keys are renamed to the engine's", () => {
   assert.equal(f.flightNo, undefined, "the spec key must not survive");
 });
 
+const transfer = (over = {}) => ({
+  id: "t1",
+  kind: "transport",
+  status: "confirmed",
+  supplierRef: "TRN-2210",
+  supplierName: "Al Haramain Transport",
+  // 09:30Z is 14:30 in Lahore; 11:00Z is 16:00.
+  startAt: "2026-09-20T09:30:00.000Z",
+  endAt: "2026-09-20T11:00:00.000Z",
+  fields: {
+    pickupPoint: "Jeddah Airport", dropPoint: "Swissotel Al Maqam",
+    vehicle: "GMC", pax: "6", driverContact: "0500000000",
+  },
+  ...over,
+});
+
+test("a transfer's voucher carries its pick-up and drop-off HOURS", () => {
+  // The instants were stored and the voucher printed a place with no
+  // time: a driver and a family were given a date and left to guess.
+  const b = booking({ components: [transfer()] });
+  const f = bookingVoucherRequest(b, "t1").issuedDocument.extracted;
+  assert.equal(f.serviceDate, "2026-09-20");
+  assert.equal(f.pickupTime, "14:30");
+  assert.equal(f.dropoffTime, "16:00");
+  assert.equal(f.dropoffPoint, "Swissotel Al Maqam");
+  const model = buildVoucherModel(bookingVoucherRequest(b, "t1"));
+  const text = JSON.stringify(model);
+  assert.ok(text.includes("14:30"), "the pick-up hour must be printed");
+  assert.ok(text.includes("16:00"), "the drop-off hour must be printed");
+});
+
+test("a drop-off on another day says which day", () => {
+  // 21:15Z on the 20th is 02:15 on the 21st in Lahore. "02:15" alone
+  // would read as the same night as the pick-up.
+  const b = booking({ components: [
+    transfer({ endAt: "2026-09-20T21:15:00.000Z" })] });
+  const f = bookingVoucherRequest(b, "t1").issuedDocument.extracted;
+  assert.equal(f.dropoffTime, "2026-09-21 02:15");
+});
+
+test("a transfer saved with a date only prints no invented hour", () => {
+  // Local midnight is a bare date: no 00:00 is made up for it.
+  const b = booking({ components: [transfer({
+    startAt: "2026-09-19T19:00:00.000Z", endAt: undefined })] });
+  const f = bookingVoucherRequest(b, "t1").issuedDocument.extracted;
+  assert.equal(f.serviceDate, "2026-09-20");
+  assert.equal(f.pickupTime, undefined);
+  assert.equal(f.dropoffTime, undefined);
+});
+
+test("a time the desk typed itself is never overwritten", () => {
+  const b = booking({ components: [transfer({
+    fields: { pickupPoint: "Jeddah Airport", pickupTime: "15:00" } })] });
+  const f = bookingVoucherRequest(b, "t1").issuedDocument.extracted;
+  assert.equal(f.pickupTime, "15:00");
+});
+
+test("the travellers typed on a package booking reach its voucher", () => {
+  // The booking field is `travellers`, one per line; the engine reads
+  // `passengerNames`. The names never reached the document.
+  const umrah = {
+    id: "u1", kind: "umrah", status: "confirmed", supplierRef: "UMR-88",
+    supplierName: "Operator", startAt: "2026-09-20T12:00:00.000Z",
+    endAt: "2026-09-27T06:00:00.000Z",
+    fields: { travellers: "AYESHA KHAN\nBILAL KHAN\n\n  SARA KHAN " },
+  };
+  const req = bookingVoucherRequest(booking({ components: [umrah] }), "u1");
+  const f = req.issuedDocument.extracted;
+  assert.equal(f.passengerNames, "AYESHA KHAN; BILAL KHAN; SARA KHAN");
+  assert.equal(f.travellers, undefined, "the spec key must not survive");
+  const model = buildVoucherModel(req);
+  const text = JSON.stringify(model);
+  for (const n of ["AYESHA KHAN", "BILAL KHAN", "SARA KHAN"]) {
+    assert.ok(text.includes(n), `${n} must be printed`);
+  }
+});
+
 test("a bare date (local midnight) stays on its own day, with no clock",
   () => {
     // A date saved with the time picker dismissed is local midnight:
