@@ -613,9 +613,14 @@ void main() {
       expect(find.textContaining('Retry save'), findsNothing);
     });
 
-    testWidgets(
-        'upsert_failed offers a same-number retry that reuses the number',
-        (tester) async {
+    // The retry is offered in two places (b4968db2, H-3): on the review
+    // step's panel and on the sticky bar, which is in sight from every
+    // step. Each offer is pressed in its own test below: an offer that
+    // asked for a fresh number would give the customer two.
+    Future<void> retryReusesTheNumber(
+      WidgetTester tester,
+      String offer,
+    ) async {
       final fake = FakeQuotationAdapter(
         saveMode: SaveMode.upsertFailedThenSuccess,
       );
@@ -631,15 +636,11 @@ void main() {
 
       expect(fake.saveCalls, 1);
       expect(find.textContaining('Saved. Quotation number:'), findsNothing);
-      // The retry is offered on the panel and on the sticky bar
-      // (b4968db2, H-3). Both call the same save with the number.
       expect(find.text('Retry save (same number)'), findsOneWidget);
       expect(find.text('Retry save with the SAME number'), findsOneWidget);
-      await tester.ensureVisible(
-        find.text('Retry save with the SAME number'),
-      );
+      await tester.ensureVisible(find.text(offer));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Retry save with the SAME number'));
+      await tester.tap(find.text(offer));
       await tester.pumpAndSettle();
 
       expect(fake.saveCalls, 2);
@@ -651,6 +652,18 @@ void main() {
       );
       expect(find.textContaining('Not saved.'), findsNothing);
       expect(find.textContaining('Retry save'), findsNothing);
+    }
+
+    testWidgets(
+        'upsert_failed offers a same-number retry that reuses the number',
+        (tester) async {
+      await retryReusesTheNumber(tester, 'Retry save with the SAME number');
+    });
+
+    testWidgets(
+        'upsert_failed: the retry on the sticky bar reuses the number too',
+        (tester) async {
+      await retryReusesTheNumber(tester, 'Retry save (same number)');
     });
   });
 
