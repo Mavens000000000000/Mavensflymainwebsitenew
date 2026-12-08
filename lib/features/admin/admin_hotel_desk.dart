@@ -4154,7 +4154,25 @@ String verifiedDayText(Object? raw) {
   return at == null ? text.split('T').first : dayOf(at.toLocal());
 }
 
-final _isoMoment = RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}');
+final _isoMoment =
+    RegExp(r'^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?');
+
+/// Whether the numbers of a matched moment are a real day and a real
+/// time. Dart does not refuse month 13 or hour 25: it rolls them forward
+/// into another date, and a typed value would then be shown to staff as
+/// a day nobody wrote.
+bool _isRealMoment(RegExpMatch m) {
+  final year = int.parse(m.group(1)!);
+  final month = int.parse(m.group(2)!);
+  final date = int.parse(m.group(3)!);
+  final day = DateTime.utc(year, month, date);
+  return day.year == year &&
+      day.month == month &&
+      day.day == date &&
+      int.parse(m.group(4)!) < 24 &&
+      int.parse(m.group(5)!) < 60 &&
+      int.parse(m.group(6) ?? '0') < 60;
+}
 
 /// One stored value as the request box prints it.
 ///
@@ -4163,11 +4181,13 @@ final _isoMoment = RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}');
 /// a check-in picked as 10 Dec. It is printed on this computer's clock:
 /// the day alone when the local time is exactly midnight, which is what
 /// a date picked without an hour is, otherwise the day and the hour.
-/// Anything that is not a full moment prints as it was typed.
+/// Anything that is not a full moment, or whose numbers are not a real
+/// day and time, prints as it was typed.
 String submittedValueText(dynamic v) {
   final s = '$v';
   if (s.startsWith('data:')) return '(attached file)';
-  if (_isoMoment.hasMatch(s)) {
+  final m = _isoMoment.firstMatch(s);
+  if (m != null && _isRealMoment(m)) {
     final at = DateTime.tryParse(s)?.toLocal();
     if (at != null) {
       final midnight = at.hour == 0 &&

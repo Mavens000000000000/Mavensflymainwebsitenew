@@ -273,6 +273,15 @@ void main() {
       expect(excelSerialDate('2026-13-01T10:00:00Z'), isNull);
     });
 
+    test('a time that is not a real time does not move the day', () {
+      // Dart does not refuse hour 25, it rolls it into the next day.
+      // Such a text is not a moment, so the day is the three numbers.
+      expect(excelSerialDate('2026-12-01T25:61'), serial(2026, 12, 1));
+      expect(excelSerialDate('2026-12-01 24:00:00'), serial(2026, 12, 1));
+      expect(excelSerialDate('2026-12-31T23:59:75'), serial(2026, 12, 31));
+      expect(excelSerialDate('2026-12-01T25:61:00Z'), serial(2026, 12, 1));
+    });
+
     test('the Daily Sales workbook carries each sale on its own day', () {
       // Built the way the Excel button of the Daily Sales report does:
       // period keys as year-month-day text, a TOTAL row, no title, and

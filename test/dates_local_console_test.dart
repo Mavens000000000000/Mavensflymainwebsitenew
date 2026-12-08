@@ -102,6 +102,13 @@ void main() {
         '2026-12-10 morning flight preferred',
         '2026-12-10T10:00 call the customer back',
         '2026-12-10Tuesday',
+        // Dart does not refuse month 13 or hour 25, it rolls them
+        // forward into a real but different date. These are not moments.
+        '2026-13-45T25:61',
+        '2026-02-30T00:00:00.000',
+        '2026-12-10T25:00',
+        '2026-12-10T10:61',
+        '2026-12-10T10:00:75',
         '10 Dec 2026',
         'Ajyad',
         '4',

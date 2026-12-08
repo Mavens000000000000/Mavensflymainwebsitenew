@@ -173,7 +173,14 @@ double? excelSerialDate(String s) {
     // A full moment (a time after the date) is one instant, and the day
     // it belongs to is the day on this computer's clock: a date picked
     // without an hour is stored as 19:00 UTC of the day before.
-    final moment = RegExp(r'^[T ]\d{2}:\d{2}').hasMatch(t.substring(10))
+    // Hour 25 or minute 61 is not a time: Dart would roll it into the
+    // next day, so such a text keeps the day of its three numbers.
+    final time = RegExp(r'^[T ](\d{2}):(\d{2})(?::(\d{2}))?')
+        .firstMatch(t.substring(10));
+    final moment = time != null &&
+            int.parse(time.group(1)!) < 24 &&
+            int.parse(time.group(2)!) < 60 &&
+            int.parse(time.group(3) ?? '0') < 60
         ? DateTime.tryParse(t)?.toLocal()
         : null;
     d = moment == null
