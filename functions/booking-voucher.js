@@ -44,6 +44,10 @@ const AIR_FIELDS = {
   returnFlightNo: "returnFlightNumber",
   transit: "stopCities",
   issuedAt: "issuedOn",
+  // The form's "Arrives (local time)" box is filed as `arriveAt`; the
+  // voucher's Arrives row reads `arriveDate`, so what the desk typed
+  // ("20 Sep 18:05") never printed. It is typed text, printed as typed.
+  arriveAt: "arriveDate",
 };
 
 /** Booking-spec field key → the key the voucher engine reads. */
@@ -107,6 +111,10 @@ const DATE_MAP = {
   other: ["serviceDate", null],
 };
 
+// Not a second engine: only the engine's own rule for how much of a
+// list row prints, so the mapper and the page can never disagree on it.
+const { clipList } = require("./voucher-model.js");
+
 const clip = (v, n = 300) => {
   if (v === null || v === undefined) return "";
   const s = String(v).trim();
@@ -162,11 +170,92 @@ const TIME_MAP = {
   transport: ["pickupTime", "dropoffTime"],
 };
 
+/**
+ * The booking fields that are lists, by the form's own names: every
+ * ticket number of a group, a tour's hotels, what is included and what
+ * is not. The 300 above cut the 21st ticket number in half before the
+ * engine ever saw it; these go through the engine's list rule instead,
+ * which ends on a whole item and says how many were left off.
+ */
+const LIST_FIELDS = new Set(
+  ["ticketNumbers", "accommodation", "inclusions", "exclusions"]);
+
+/**
+ * One line of the Travellers box, as the NAME on it.
+ *
+ * The box says one traveller per line, and the line used to print
+ * whole. A desk that keeps "ALI KHAN - AB1234567 - 0300 1234567" there
+ * for its own use would have handed a hotel clerk the passport number
+ * and the mobile as part of the name. So:
+ *
+ *   - a list number in front ("1.", "2)", "3 -") is not part of a name;
+ *   - a line that is only a name prints exactly as typed;
+ *   - from the first word that holds a digit or an @ the rest of the
+ *     line is dropped, together with what was left dangling in front
+ *     of it: punctuation, a bracket that never closes, and the label
+ *     of the number (passport, date of birth, CNIC, phone, email, age,
+ *     "No" or "Number", in the short forms a desk types);
+ *   - a line that STARTS with its number ("AB1234567 ALI KHAN") has no
+ *     name in front of it, and the traveller went missing from the
+ *     voucher without a word. The name is then what follows the last
+ *     number on the line, when anything does.
+ *
+ * Never cut at a comma: "KHAN, ALI" is a name.
+ */
+const LIST_NUMBER = /^\s*\(?\p{Nd}{1,3}\s*(?:[.):\-]+\s*|\s+)/u;
+const HOLDS_NUMBER = /[\p{Nd}@]/u;
+const DANGLING = /[\s\-\u2013\u2014,.:;|/\\#*+&([{]+$/;
+const LEADING = /^[\s\-\u2013\u2014,.:;|/\\#*+&)\]}]+/;
+const NUMBER_LABEL = new RegExp("(^|[^\\p{L}])(?:PP|PPT|P\\/P|PASSPORT|" +
+  "D\\.?O\\.?B|DATE\\s+OF\\s+BIRTH|CNIC|NIC|ID|PH|PHONE|MOB|MOBILE|" +
+  "CELL|TEL|CONTACT|WHATSAPP|EMAIL|AGE|NO|NUMBER)$", "iu");
+// Longer than any name, and short enough that the patterns above, each
+// anchored at the END of what it reads, cost nothing. Unbounded, one
+// saved line of a hundred thousand dashes held the whole API for most
+// of a minute every time its voucher was opened.
+const LINE_CEILING = 240;
+
+/** What stands in front of a number once the number is gone, without
+ *  the punctuation, open bracket and label that only led up to it. */
+function beforeNumber(text) {
+  let name = text;
+  for (let before = null; before !== name;) {
+    before = name;
+    name = name.replace(DANGLING, "").replace(NUMBER_LABEL, "$1");
+    // "ALI KHAN (child," : the bracket opened for the part just dropped.
+    const open = Math.max(name.lastIndexOf("("), name.lastIndexOf("["));
+    if (open >= 0 && !/[)\]]/.test(name.slice(open))) {
+      name = name.slice(0, open);
+    }
+  }
+  return name;
+}
+
+function travellerName(line) {
+  const typed = String(line || "").trim().slice(0, LINE_CEILING)
+    .replace(LIST_NUMBER, "").trim();
+  const hit = typed.search(HOLDS_NUMBER);
+  if (hit < 0) return clip(typed, 80);
+  // Back to the start of the word the digit or the @ sits in.
+  const name = beforeNumber(typed.slice(0, hit).replace(/\S+$/, ""));
+  if (name) return clip(name, 80);
+  // The number came first. What follows the LAST word holding a digit
+  // or an @ carries neither, so it can only be words; words that are
+  // nothing but a label ("0300 1234567 mobile") are not a traveller.
+  const after = typed.replace(/^.*[\p{Nd}@]\S*/su, "").replace(LEADING, "")
+    .trim();
+  return beforeNumber(after) ? clip(after, 80) : "";
+}
+
 /** "2 adults, 1 child" from a package booking's three counts, or "". */
 function headCount(fields) {
+  // A count is one to three digits and nothing else. The box is free
+  // text, and reading its leading digits printed "2 adults" for "2+1"
+  // and "1 infant" for "1.5": a figure the desk did not type. Anything
+  // that is not a plain count is left off rather than guessed.
   const n = (k) => {
-    const v = parseInt(clip((fields || {})[k], 6), 10);
-    return Number.isFinite(v) && v > 0 ? v : 0;
+    const s = clip((fields || {})[k], 40);
+    return /^\d{1,3}$/.test(s) ? parseInt(s, 10) : 0;
   };
   const out = [];
   const a = n("adults"), ch = n("children"), inf = n("infants");
@@ -240,7 +329,7 @@ function bookingVoucherRequest(booking, componentId) {
 
   for (const [k, v] of Object.entries(c.fields || {})) {
     const key = map[k] || k;
-    const s = clip(v);
+    const s = LIST_FIELDS.has(k) ? clipList(v) : clip(v);
     if (s) extracted[key] = s;
   }
 
@@ -275,10 +364,11 @@ function bookingVoucherRequest(booking, componentId) {
   // printed in the passport") are the names its voucher must carry.
   // The engine reads them as `passengerNames`, "; "-joined; the booking
   // field is `travellers`, so they never reached the document. Names
-  // only: no passport number is read from anywhere here.
+  // only: no passport number is read from anywhere here, and one typed
+  // beside a name is left off (travellerName).
   if (!extracted.passengerNames) {
     const typed = String((c.fields || {}).travellers || "")
-      .split(/\r?\n|;/).map((s) => clip(s, 80)).filter(Boolean);
+      .split(/\r?\n|;/).map(travellerName).filter(Boolean);
     if (typed.length) {
       extracted.passengerNames = typed.slice(0, 60).join("; ");
     }
