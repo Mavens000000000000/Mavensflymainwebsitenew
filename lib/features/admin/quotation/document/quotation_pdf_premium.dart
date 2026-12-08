@@ -59,7 +59,7 @@ pw.Document buildPremiumQuotationDocument(QuotationDocument doc) {
                 DocMeta(L.quotationNo, _docNo(doc, L)),
                 DocMeta(L.dateOfIssue, L.dateFmt(doc.generatedDate)),
                 DocMeta(L.validUntil, L.dateFmt(doc.validUntil)),
-                DocMeta(L.preparedFor, L.rsAuto(doc.customer),
+                DocMeta(L.preparedFor, doc.customer,
                     L.clientTypeLine(doc.clientType)),
               ], L),
               pw.SizedBox(height: 16),

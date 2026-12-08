@@ -348,7 +348,10 @@ pw.Widget docMetaStrip(List<DocMeta> items, DocStrings l) {
                 textAlign: blockAlign(l),
                 style: l.h(6.8, DocPdfColors.muted, bold: true, ls: 1.4)),
             pw.SizedBox(height: 3),
-            pw.Text(items[i].value,
+            // A customer name typed in Urdu can run over two lines in a
+            // quarter-width cell: [DocStrings.para] keeps its first words
+            // on the first line. Everything else stays the plain Text.
+            l.para(items[i].value,
                 textAlign: blockAlign(l),
                 style: l.h(9.5, DocPdfColors.navy, bold: true)),
             if (items[i].sub.isNotEmpty)

@@ -70,7 +70,7 @@ pw.Document _premiumVoucher(VoucherDocument doc) {
                 DocMeta(L.voucherNo, doc.voucherNo),
                 DocMeta(L.scope, L.voucherScopeLabel(doc.scope)),
                 DocMeta(L.dateOfIssue, L.dateFmt(doc.generatedDate)),
-                DocMeta(L.preparedFor, L.rsAuto(doc.customer)),
+                DocMeta(L.preparedFor, doc.customer),
               ], L),
               pw.SizedBox(height: 10),
               pw.Text(_paxLine(doc, L),
@@ -180,7 +180,9 @@ pw.Widget _voucherFooter(VoucherDocument doc, DocStrings l) {
             l.urdu
                 ? l.seq([
                     l.voucherPriceFreeNote,
-                    l.seq([l.voucherNo, '۔'], gap: ''),
+                    l.voucherNo,
+                    // The number, then the full stop at its left.
+                    l.seq([doc.voucherNo, '۔'], gap: ''),
                   ])
                 : '${l.voucherPriceFreeNote} Voucher ${doc.voucherNo}.',
             textAlign: blockAlign(l),
@@ -208,7 +210,9 @@ pw.Document _simpleVoucher(VoucherDocument doc) {
           pw.Text(L.urdu ? label : label.toUpperCase(),
               textAlign: blockAlign(L),
               style: L.s(6, DocPdfColors.muted, bold: true, ls: 0.8)),
-          pw.Text(value,
+          // The preparer's name may be typed in Urdu and run over two
+          // lines in its 120 pt cell: para keeps the first words first.
+          L.para(value,
               textAlign: blockAlign(L),
               style: L.s(7.5, DocPdfColors.navy, bold: true)),
         ],
@@ -261,7 +265,7 @@ pw.Document _simpleVoucher(VoucherDocument doc) {
                       child: metaCell(L.date, L.dateFmt(doc.generatedDate))),
                   pw.SizedBox(
                       width: 120,
-                      child: metaCell(L.preparedBy, L.rsAuto(doc.preparedBy))),
+                      child: metaCell(L.preparedBy, doc.preparedBy)),
                 ], L)),
               ],
             ),

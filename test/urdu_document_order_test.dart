@@ -15,7 +15,10 @@
 ///  * shaping twice does not turn the words back;
 ///  * English is untouched;
 ///  * a paragraph that runs over several lines starts each line at the
-///    right, first words on the first line.
+///    right, first words on the first line;
+///  * the real documents, built with the real fonts and read back word
+///    by word: every kind of place where Urdu can wrap, and the lines
+///    built from several parts, read in the typed order from the right.
 library;
 
 import 'dart:convert';
@@ -25,12 +28,18 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/features/admin/quotation/admin_quotation_models.dart';
 import 'package:mavensfly/features/admin/quotation/document/document_models.dart';
+import 'package:mavensfly/features/admin/quotation/document/document_pdf.dart';
 import 'package:mavensfly/features/admin/quotation/document/document_pdf_fonts.dart';
+import 'package:mavensfly/features/admin/quotation/document/document_samples.dart';
 import 'package:mavensfly/features/admin/quotation/document/document_strings.dart';
+import 'package:mavensfly/features/admin/quotation/document/voucher_pdf.dart';
 import 'package:pdf/pdf.dart';
 // The reshaper the documents use (see document_strings.dart).
 // ignore: implementation_imports
 import 'package:pdf/src/pdf/font/arabic.dart' as arabic;
+// A page's drawing commands, read back by the document tests below.
+// ignore: implementation_imports
+import 'package:pdf/src/pdf/obj/object_stream.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 const _band = 'پیش نظارہ — یہ واؤچر جاری نہیں ہوا';
@@ -113,6 +122,248 @@ final List<Map<String, dynamic>> _fixture = ((jsonDecode(
             File('test/fixtures/urdu_visual_order.json').readAsStringSync())
         as Map<String, dynamic>)['lines'] as List)
     .cast<Map<String, dynamic>>();
+
+/// One word as a page draws it: where its left end sits, and its
+/// characters in drawing order.
+class _Drawn {
+  _Drawn(this.page, this.x, this.y, this.text);
+  final int page;
+  final double x;
+  final double y;
+  final String text;
+}
+
+/// Builds the pages of [doc] and reads back every word they draw.
+///
+/// The pdf package draws each word of a Text on its own ("x y Td
+/// [<glyphs>]TJ"), as an index into the font's own character list. So
+/// the words, their places and their characters can be read back from
+/// the drawing commands without any outside tool.
+Future<List<_Drawn>> _drawnWords(pw.Document doc) async {
+  await doc.save();
+  final chars = <String, List<int>>{
+    for (final f in doc.document.fonts)
+      if (f is PdfTtfFont) f.name: f.unicodeCMap.cmap,
+  };
+  final out = <_Drawn>[];
+  final pages = doc.document.pdfPageList.pages;
+  // In stream order: save (q), restore (Q), a transform (cm), or one
+  // drawn word (BT ... ET). The transforms matter: the rotated sample
+  // watermark is drawn in its own coordinates, and only the transform
+  // puts it where it really is on the page.
+  final op = RegExp(r'(?<=^|\s)([qQ])(?=\s)|((?:\S+ ){6})cm(?=\s)|'
+      r'BT (.*?) ET',
+      dotAll: true);
+  final font = RegExp(r'(/F\d+) \S+ Tf');
+  final word = RegExp(r'(\S+) (\S+) Td \[<([0-9A-Fa-f]*)>\]TJ');
+  for (var p = 0; p < pages.length; p++) {
+    for (final content in pages[p].contents) {
+      if (content is! PdfObjectStream) continue;
+      final ops = latin1.decode(content.buf.output());
+      var ctm = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+      final saved = <List<double>>[];
+      for (final m in op.allMatches(ops)) {
+        if (m.group(1) == 'q') {
+          saved.add(ctm);
+        } else if (m.group(1) == 'Q') {
+          ctm = saved.removeLast();
+        } else if (m.group(2) != null) {
+          final n = m.group(2)!.trim().split(' ').map(double.parse).toList();
+          // The new transform applies first, then the current one.
+          ctm = [
+            n[0] * ctm[0] + n[1] * ctm[2],
+            n[0] * ctm[1] + n[1] * ctm[3],
+            n[2] * ctm[0] + n[3] * ctm[2],
+            n[2] * ctm[1] + n[3] * ctm[3],
+            n[4] * ctm[0] + n[5] * ctm[2] + ctm[4],
+            n[4] * ctm[1] + n[5] * ctm[3] + ctm[5],
+          ];
+        } else {
+          final f = font.firstMatch(m.group(3)!);
+          final w = word.firstMatch(m.group(3)!);
+          final list = f == null ? null : chars[f.group(1)];
+          if (w == null || list == null) continue;
+          final x = double.parse(w.group(1)!);
+          final y = double.parse(w.group(2)!);
+          final hex = w.group(3)!;
+          out.add(_Drawn(
+            p,
+            x * ctm[0] + y * ctm[2] + ctm[4],
+            x * ctm[1] + y * ctm[3] + ctm[5],
+            String.fromCharCodes([
+              for (var i = 0; i + 4 <= hex.length; i += 4)
+                list[int.parse(hex.substring(i, i + 4), radix: 16)],
+            ]),
+          ));
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/// The words of one printed line in the order a reader meets them:
+/// from the right.
+List<String> _readLine(List<_Drawn> all, _Drawn anyWordOfIt) {
+  final line = all
+      .where((w) => w.page == anyWordOfIt.page && w.y == anyWordOfIt.y)
+      .toList()
+    ..sort((a, b) => b.x.compareTo(a.x));
+  return [for (final w in line) w.text];
+}
+
+/// How one typed word looks once drawn.
+String _drawnWord(String typed) => urduDrawOrder(typed, shape: arabic.convert);
+
+/// Checks that the typed Urdu paragraph [typed] reads, on the page, from
+/// the top line down and each line from the right, in the order it was
+/// typed — and that it really ran over more than one line, so that a
+/// call site printing it as one reversed string would fail here.
+///
+/// Common words ("کے", "میں") turn up elsewhere on the page, so only the
+/// words drawn exactly once in the whole document are followed; the
+/// first typed word must be one of them.
+void _expectParagraph(List<_Drawn> all, String typed, String where) {
+  final expected = [
+    for (final w in typed.split(' '))
+      if (isTypedUrdu(w)) _drawnWord(w),
+  ];
+  final onPage = <String, int>{};
+  for (final w in all) {
+    onPage[w.text] = (onPage[w.text] ?? 0) + 1;
+  }
+  final inText = <String, int>{};
+  for (final w in expected) {
+    inText[w] = (inText[w] ?? 0) + 1;
+  }
+  final unique = [
+    for (final w in expected)
+      if (onPage[w] == 1 && inText[w] == 1) w,
+  ];
+  expect(unique, isNotEmpty, reason: '$where: none of its words is drawn');
+  expect(unique.first, expected.first,
+      reason: '$where: its first word must be drawn, once');
+  expect(unique.length, greaterThanOrEqualTo(5), reason: where);
+
+  final drawn = all.where((w) => unique.contains(w.text)).toList()
+    ..sort((a, b) => a.page != b.page
+        ? a.page - b.page
+        : a.y != b.y
+            ? b.y.compareTo(a.y) // top line first (y grows upwards)
+            : b.x.compareTo(a.x)); // then from the right
+  expect([for (final w in drawn) w.text], unique,
+      reason: '$where: read from the right, line by line, it must be the '
+          'typed order');
+  expect({for (final w in drawn) '${w.page}/${w.y}'}.length, greaterThan(1),
+      reason: '$where: the test text must run over more than one line');
+}
+
+// Long texts for every kind of place where Urdu can wrap. Each starts
+// with a word found nowhere else on the documents.
+const _longName = 'محمد عبدالرحمن صدیقی ولد حاجی عبدالغفور خان';
+const _longTerm = 'بالفرض منسوخی کی صورت میں ایئرلائن، ہوٹل اور سفارتخانے کی پالیسی '
+    'کے مطابق کٹوتی ہوگی اور باقی رقم پندرہ دن کے اندر واپس کی جائے گی '
+    'جبکہ بینک چارجز مسافر خود اٹھائیں۔';
+const _longIncluded = 'آرام دہ رہائش مدینہ منورہ میں مسجد نبوی کے قریب چار '
+    'راتیں اور مکہ مکرمہ میں حرم کے قریب تین راتیں بمعہ ناشتہ';
+const _longExcluded = 'بالخصوص ذاتی نوعیت کے تمام اخراجات مثلاً لانڈری، ٹیلیفون، منی '
+    'بار اور اضافی سامان کے چارجز اس پیکج میں شامل نہیں';
+const _longTitle = 'شاندار ہوٹل جو حرم کے بالکل سامنے واقع ہے اور جس کے '
+    'کمروں سے کعبہ شریف کا نظارہ ہوتا ہے';
+const _longNote = 'گزارش ہے کہ ادائیگی بینک ٹرانسفر، جاز کیش یا ایزی پیسہ سے '
+    'کی جائے اور اکاؤنٹ کی تفصیل درخواست پر دی جائے گی؛ بکنگ صرف ایڈوانس '
+    'موصول ہونے کے بعد پکی ہوگی اور باقی رقم روانگی سے کم از کم پندرہ دن '
+    'پہلے ادا کرنی ہوگی، ورنہ نشستیں اور کمرے کسی پیشگی اطلاع کے بغیر '
+    'منسوخ کیے جا سکتے ہیں اور اس سلسلے میں کمپنی کسی نقصان کی ذمہ دار '
+    'نہیں ہوگی۔';
+
+/// The Urdu sample quotation with the long texts above in place.
+QuotationDocument _longQuotation(QuotationDocument d) => QuotationDocument(
+      theme: d.theme,
+      language: d.language,
+      company: const DocumentCompany(paymentNote: _longNote),
+      isSample: d.isSample,
+      quotationNo: d.quotationNo,
+      clientType: d.clientType,
+      status: d.status,
+      documentTitle: d.documentTitle,
+      customer: _longName,
+      contact: d.contact,
+      whatsapp: d.whatsapp,
+      email: d.email,
+      nationality: d.nationality,
+      city: d.city,
+      adults: d.adults,
+      children: d.children,
+      infants: d.infants,
+      takeOff: d.takeOff,
+      returnDate: d.returnDate,
+      preparedBy: d.preparedBy,
+      generatedDate: d.generatedDate,
+      validUntil: d.validUntil,
+      remarks: d.remarks,
+      agentOrAgency: d.agentOrAgency,
+      agentCode: d.agentCode,
+      quotationType: d.quotationType,
+      sections: [
+        for (var n = 0; n < d.sections.length; n++)
+          _withTitle(d.sections[n], n == 0 ? _longTitle : null),
+      ],
+      pricing: d.pricing,
+      terms: [_longTerm, ...d.terms],
+      included: [_longIncluded, ...d.included],
+      excluded: [_longExcluded, ...d.excluded],
+      journeyTitle: d.journeyTitle,
+      journeyRoute: d.journeyRoute,
+    );
+
+/// [s] with its first line titled [title] (left as it is when null).
+DocumentSection _withTitle(DocumentSection s, String? title) =>
+    DocumentSection(
+      number: s.number,
+      kicker: s.kicker,
+      title: s.title,
+      columns: s.columns,
+      lines: [
+        for (var i = 0; i < s.lines.length; i++)
+          DocumentLine(
+            title: i == 0 && title != null ? title : s.lines[i].title,
+            subtitle: s.lines[i].subtitle,
+            detail: s.lines[i].detail,
+            columns: s.lines[i].columns,
+            amountSar: s.lines[i].amountSar,
+            rateLabel: s.lines[i].rateLabel,
+            amountNote: s.lines[i].amountNote,
+          ),
+      ],
+      subtotalSar: s.subtotalSar,
+      subtotalLabel: s.subtotalLabel,
+      footnotes: s.footnotes,
+    );
+
+/// The Urdu sample voucher with a long customer (or preparer) name and
+/// a long first line title.
+VoucherDocument _longVoucher(VoucherDocument d,
+        {String? customer, String? preparedBy}) =>
+    VoucherDocument.issue(
+      theme: d.theme,
+      language: d.language,
+      company: d.company,
+      voucherNo: d.voucherNo,
+      scope: d.scope,
+      customer: customer ?? d.customer,
+      adults: d.adults,
+      children: d.children,
+      infants: d.infants,
+      takeOff: d.takeOff,
+      returnDate: d.returnDate,
+      preparedBy: preparedBy ?? d.preparedBy,
+      generatedDate: d.generatedDate,
+      sections: [
+        for (var n = 0; n < d.sections.length; n++)
+          _withTitle(d.sections[n], n == 0 ? _longTitle : null),
+      ],
+    );
 
 void main() {
   final ur = DocStrings(DocumentLanguage.urdu);
@@ -506,6 +757,135 @@ void main() {
                 child: l.para(term,
                     style: style, textAlign: pw.TextAlign.right))));
       expect((await pdf.save()).length, greaterThan(1000));
+    });
+  });
+
+  group('on the documents: every place where Urdu can wrap', () {
+    // The pages themselves, built with the real fonts, and read back
+    // word by word. A call site that went back to one reversed string
+    // (pw.Text(l.rsAuto(...))) or glued shaped parts together again
+    // fails here.
+    const ur = DocumentLanguage.urdu;
+    final l = DocStrings(ur);
+
+    setUpAll(() async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      await DocPdfFonts.init((name) async =>
+          (await rootBundle.load('assets/pdf/$name')).buffer.asUint8List());
+      expect(DocPdfFonts.ready, isTrue, reason: '${DocPdfFonts.initError}');
+    });
+
+    test('a long name in a quarter-width meta cell (124 pt)', () {
+      final style = l.h(9.5, PdfColors.black, bold: true);
+      final widget = l.para(_longName, style: style);
+      expect(widget, isA<pw.LayoutBuilder>());
+      final built = (widget as pw.LayoutBuilder).builder(
+          pw.Context(document: pw.Document().document),
+          const pw.BoxConstraints(maxWidth: 124));
+      final lines = (built as pw.Text).text.toPlainText().split('\n');
+      expect(lines.length, greaterThan(1));
+      expect(_words(lines.first).last, arabic.convert('محمد'));
+      expect(_words(lines.last).first, arabic.convert('خان'));
+    });
+
+    test('premium quotation: name, terms, check lists, table, contact line',
+        () async {
+      final doc = _longQuotation(samplePremiumQuotation(language: ur));
+      final all = await _drawnWords(buildQuotationDocument(doc));
+      _expectParagraph(all, _longName, 'meta strip: prepared for');
+      _expectParagraph(all, _longTerm, 'terms');
+      _expectParagraph(all, _longIncluded, 'inclusions');
+      _expectParagraph(all, _longExcluded, 'exclusions');
+      _expectParagraph(all, _longTitle, 'service table: lead cell');
+
+      // "عمرہ مینیجر 03115166057 · عمرہ سپورٹ 03700752804", wherever it
+      // is printed: the label at the right, then its number.
+      final phone = doc.company.managerPhone;
+      final contact = all.where((w) => w.text == phone).toList();
+      expect(contact, isNotEmpty);
+      final typed = 'عمرہ مینیجر $phone · عمرہ سپورٹ '
+          '${doc.company.supportPhone}';
+      expect(l.rs(typed),
+          l.contactLine(doc.company.managerPhone, doc.company.supportPhone));
+      final reading = _words(_drawnWord(typed)).reversed.toList();
+      for (final w in contact) {
+        final line = _readLine(all, w);
+        final at = line.indexOf(reading.first);
+        expect(at, isNot(-1), reason: 'contact line: $line');
+        expect(line.sublist(at, at + reading.length), reading);
+      }
+
+      // Back-cover footer: "تیار کردہ <name> · <date> · کوٹیشن نمبر <no>".
+      final no = doc.quotationNo;
+      expect(no, isNotEmpty);
+      final footer = all
+          .where((w) => w.text == no)
+          .map((w) => _readLine(all, w))
+          .where((line) => line.contains(arabic.convert('تیار')))
+          .toList();
+      expect(footer, hasLength(1));
+      expect(footer.single.take(2).toList(),
+          [arabic.convert('تیار'), arabic.convert('کردہ')]);
+      expect(footer.single.sublist(footer.single.length - 3),
+          [arabic.convert('کوٹیشن'), arabic.convert('نمبر'), no]);
+    });
+
+    test('simple quotation: customer grid, terms, payment note, table, '
+        'footer', () async {
+      final doc = _longQuotation(sampleSimpleQuotation(language: ur));
+      final all = await _drawnWords(buildQuotationDocument(doc));
+      _expectParagraph(all, _longName, 'customer grid');
+      _expectParagraph(all, _longTerm, 'terms');
+      _expectParagraph(all, _longNote, 'payment note');
+      _expectParagraph(all, _longTitle, 'service table: lead cell');
+
+      // Footer: "تیار کردہ <name> · کوٹیشن نمبر <no> · ..." — the label
+      // at the right.
+      final footer = all
+          .where((w) => w.text == doc.quotationNo)
+          .map((w) => _readLine(all, w))
+          .where((line) => line.contains(arabic.convert('تیار')))
+          .toList();
+      expect(footer, hasLength(1));
+      expect(footer.single.take(2).toList(),
+          [arabic.convert('تیار'), arabic.convert('کردہ')]);
+    });
+
+    test('vouchers: name in the meta strip or the preparer cell, table, '
+        'footer with its number', () async {
+      const note = 'یہ بغیر قیمت کا سروس واؤچر ہے — اس پر کوئی رقم درج '
+          'نہیں۔';
+      expect(l.rs(note), l.voucherPriceFreeNote);
+      final premium = _longVoucher(samplePremiumVoucher(language: ur),
+          customer: _longName);
+      final simple = _longVoucher(sampleSimpleVoucher(language: ur),
+          preparedBy: _longName);
+      for (final doc in [premium, simple]) {
+        final where = doc.theme.name;
+        final all = await _drawnWords(buildVoucherDocument(doc));
+        _expectParagraph(
+            all,
+            _longName,
+            doc.theme == DocumentTheme.premium
+                ? 'meta strip: prepared for'
+                : 'prepared by');
+        _expectParagraph(all, _longTitle, '$where: service table');
+
+        // The price-free footer ends "... واؤچر نمبر <no>۔": label, then
+        // the number, then the full stop at its left.
+        final end = '۔${doc.voucherNo}';
+        // Printed at the foot of every page.
+        final footer = all.where((w) => w.text == end).toList();
+        expect(footer, isNotEmpty, reason: '$where footer');
+        for (final w in footer) {
+          expect(_readLine(all, w), [
+            ..._words(_drawnWord(note)).reversed,
+            arabic.convert('واؤچر'),
+            arabic.convert('نمبر'),
+            end,
+          ]);
+        }
+      }
     });
   });
 }
