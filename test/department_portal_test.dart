@@ -12,11 +12,18 @@
 //    login in the wrong department is told so and offered the right
 //    one, and an owner account chooses and can switch;
 //  - nobody loses a screen: an Accounts login keeps the sales records
-//    it could already read, filed under SALES RECORDS.
+//    it could already read, filed under SALES RECORDS;
+//  - the second review's fixes (8 Dec 2026): one row per door on a
+//    tablet, the icon beside the title on a phone, keyboard focus that
+//    can be seen, what a screen reader is told, a failed sign-in that
+//    is announced and leaves the keyboard on the password.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/design/tokens.dart';
+import 'package:mavensfly/core/widgets/brand_logo.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
@@ -26,6 +33,7 @@ import 'package:mavensfly/features/admin/admin_hotel_desk.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/portal/department_portal.dart';
 import 'package:mavensfly/features/admin/widgets/admin_sidebar.dart';
+import 'package:mavensfly/features/admin/widgets/admin_topbar.dart';
 import 'package:mavensfly/features/procurement/desk_metrics.dart';
 
 // One of the listed owner accounts: the CEO door, like the server,
@@ -52,6 +60,15 @@ const _hr = StaffMember(
   department: Department.hr,
 );
 
+// A staff record that SAYS Super Admin, under a login that is not on
+// the owner list: it opens both departments and not the CEO door.
+const _claimed = StaffMember(
+  email: 'not-on-the-owner-list',
+  name: 'Sana',
+  department: Department.superAdmin,
+  role: 'systemAdmin',
+);
+
 /// Which login the fake staff record below belongs to: 0 is the first
 /// person in the tab, 1 the next one, whose own record never arrives
 /// (a login that is not staff, or whose read the server refuses).
@@ -66,6 +83,38 @@ final _whoProvider = NotifierProvider<_Who, int>(_Who.new);
 Widget _console(StaffMember me) => ProviderScope(
       overrides: [
         staffSelfProvider.overrideWith((ref) => Stream.value(me)),
+        leadsProvider
+            .overrideWith((ref) => const AsyncValue.data(<Lead>[])),
+        activityProvider
+            .overrideWith((ref) => Stream.value(<ActivityEntry>[])),
+        notificationsProvider.overrideWith(
+            (ref, me) => Stream.value(<AppNotification>[])),
+        deskMetricsProvider.overrideWith((ref) => const DeskMetrics(
+              byStatus: {},
+              total: 0,
+              quotesReceived: 0,
+              awaitingVendors: 0,
+              available: 0,
+              notAvailable: 0,
+              responseRate: null,
+              medianResponse: null,
+              lowestQuotePkr: 0,
+              highestQuotePkr: 0,
+            )),
+        finTxnsProvider.overrideWith((ref) => Stream.value(<FinTxn>[])),
+        partiesProvider.overrideWith((ref) => Stream.value(<Party>[])),
+        finAccountsProvider
+            .overrideWith((ref) => Stream.value(<FinAccount>[])),
+      ],
+      child: const MaterialApp(home: AdminDashboard()),
+    );
+
+/// The console with the owner signed in first; when [_whoProvider]
+/// moves on, the next person's staff record is [next].
+Widget _consoleChangingLogin(Stream<StaffMember?> next) => ProviderScope(
+      overrides: [
+        staffSelfProvider.overrideWith((ref) =>
+            ref.watch(_whoProvider) == 0 ? Stream.value(_owner) : next),
         leadsProvider
             .overrideWith((ref) => const AsyncValue.data(<Lead>[])),
         activityProvider
@@ -178,6 +227,18 @@ void main() {
         role: 'systemAdmin',
       );
       expect(canEnterWorkspace(admin, Workspace.finance), isFalse);
+    });
+
+    test('signing out forgets the remembered door, so the next person '
+        'at this computer is not met by it', () async {
+      // Firebase is not started in a test and the page reload is the
+      // do-nothing stand-in, so this runs the helper's own steps only.
+      addTearDown(() => portalWorkspace.value = null);
+      portalWorkspace.value = Workspace.ceo;
+
+      await signOutOfConsole();
+
+      expect(portalWorkspace.value, isNull);
     });
 
     test('every login has at least one department', () {
@@ -323,6 +384,25 @@ void main() {
       expect(c.dy, greaterThan(b.dy), reason: 'stacked, not side by side');
       expect(a.dx, b.dx);
       expect(b.dx, c.dx);
+
+      // The icon shares the title's line. On a line of its own it cost
+      // every card 62 px and the third door began at the fold.
+      final title = t.getRect(find.text('Accounts & Finance'));
+      final icon = t.getRect(find.byIcon(Icons.account_balance_outlined));
+      expect(icon.right, lessThan(title.left));
+      expect(icon.center.dy, inInclusiveRange(title.top, title.bottom));
+      // Who the CEO door is for, at the end of its title's line.
+      final ceo = t.getRect(find.text('CEO'));
+      final pill = t.getRect(find.text('SUPER ADMIN'));
+      expect(pill.left, greaterThan(ceo.right));
+      expect(pill.center.dy, inInclusiveRange(ceo.top, ceo.bottom));
+      // The line under the title runs the card's full width, from the
+      // icon's edge.
+      final blurb = t.getRect(find.text(Workspace.ceo.blurb));
+      expect(blurb.top, greaterThan(ceo.bottom));
+      expect(blurb.left, lessThan(ceo.left));
+      // The third door is named and described on the first screenful.
+      expect(blurb.bottom, lessThan(844));
     });
 
     testWidgets('large text on a small phone: the entrance still lays '
@@ -362,6 +442,178 @@ void main() {
       final c = t.getTopLeft(find.text('CEO'));
       expect(c.dy, greaterThan(a.dy));
       expect(a.dx, c.dx);
+
+      // Each door is one row: icon, title and line, then the button at
+      // the row's end (a 160 px button, not one as wide as the window).
+      final signIns = find.text('Sign in');
+      expect(signIns, findsNWidgets(3));
+      for (final (i, w) in Workspace.values.indexed) {
+        final title = t.getRect(find.text(w.label));
+        final blurb = t.getRect(find.text(w.blurb));
+        final icon = t.getRect(find.byIcon(w.icon));
+        final signIn = t.getRect(signIns.at(i));
+        expect(icon.right, lessThan(title.left), reason: w.label);
+        expect(signIn.left, greaterThan(blurb.right), reason: w.label);
+        expect(signIn.center.dy, inInclusiveRange(title.top, blurb.bottom),
+            reason: w.label);
+        final button = t.getSize(find
+            .ancestor(of: signIns.at(i), matching: find.byType(FittedBox))
+            .first);
+        expect(button.width, lessThanOrEqualTo(160), reason: w.label);
+      }
+      // The buttons line up down the right-hand side.
+      expect(t.getCenter(signIns.at(0)).dx, t.getCenter(signIns.at(2)).dx);
+      // Nothing squeezed: a title stays on one line.
+      expect(t.getSize(find.text('Sales & Operations')).height,
+          lessThan(40));
+    });
+
+    testWidgets('on a desktop the logo starts on the heading\'s left '
+        'edge, the three buttons are level, and the footer says which '
+        'door the other teams use', (t) async {
+      _wide(t);
+      await t.pumpWidget(const ProviderScope(
+          child: MaterialApp(home: DepartmentGateway())));
+      await t.pump();
+      expect(t.takeException(), isNull);
+
+      // The logo row sits in the same centred column as the heading
+      // (it used to sit in the page gutter, 149 px to the left here).
+      final heading = t.getTopLeft(find.text('Choose your department'));
+      expect(t.getTopLeft(find.byType(BrandLogo)).dx, heading.dx);
+      expect(heading.dx, (1440 - 1080) / 2);
+
+      // Side by side the cards are one height and each button sits at
+      // the foot of its card, whatever the text above it wraps to.
+      final signIns = find.text('Sign in');
+      expect(signIns, findsNWidgets(3));
+      final dy = t.getTopLeft(signIns.at(0)).dy;
+      expect(t.getTopLeft(signIns.at(1)).dy, dy);
+      expect(t.getTopLeft(signIns.at(2)).dy, dy);
+
+      expect(
+          find.textContaining('Every team except Accounts, including '
+              'Marketing and HR, signs in through Sales & Operations.'),
+          findsOneWidget);
+    });
+
+    testWidgets('a screen reader is told what each door is, that the '
+        'title is a heading, and the name of the sign-in popup',
+        (t) async {
+      _wide(t);
+      final semantics = t.ensureSemantics();
+      await t.pumpWidget(const ProviderScope(
+          child: MaterialApp(home: DepartmentGateway())));
+      await t.pump();
+
+      // The door: a button that can take the focus, with its
+      // description (the card leaves everything inside it out, so it
+      // has to say these itself).
+      final door = find.bySemanticsLabel('Sign in to Accounts & Finance');
+      expect(
+          t.getSemantics(door),
+          containsSemantics(
+            isButton: true,
+            isFocusable: true,
+            isFocused: false,
+            hasTapAction: true,
+            hint: Workspace.finance.blurb,
+          ));
+      expect(t.getSemantics(find.text('Choose your department')),
+          containsSemantics(isHeader: true));
+
+      // The door says so when the keyboard is on it.
+      Focus.of(t.element(find.text('Accounts & Finance'))).requestFocus();
+      await t.pump();
+      await t.pump();
+      expect(t.getSemantics(door), containsSemantics(isFocused: true));
+
+      await t.tap(find.text('CEO'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      final popup = find.descendant(
+          of: find.byType(DepartmentSignInDialog),
+          matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.namesRoute == true));
+      expect(
+          t.getSemantics(popup),
+          containsSemantics(
+              namesRoute: true, scopesRoute: true, label: 'Sign in to CEO'));
+      semantics.dispose();
+    });
+
+    testWidgets('a failed sign-in is announced, leaves the department as '
+        'it was and puts the keyboard back on the password', (t) async {
+      _wide(t);
+      final semantics = t.ensureSemantics();
+      await t.pumpWidget(const ProviderScope(
+          child: MaterialApp(home: DepartmentGateway())));
+      await t.pump();
+      await t.tap(find.text('Sales & Operations'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+
+      await t.enterText(find.byType(TextField).first, 'someone');
+      await t.enterText(find.byType(TextField).last, 'a-wrong-password');
+      // The keyboard is on the Sign in button when it is pressed.
+      final button = find.text('Sign in to Sales & Operations');
+      Focus.of(t.element(button)).requestFocus();
+      await t.pump();
+      final password = t.widget<TextField>(find.byType(TextField).last);
+      expect(password.focusNode!.hasFocus, isFalse);
+
+      // Firebase is not started in a test, so the sign-in fails.
+      await t.tap(button);
+      await t.pump();
+      await t.pump();
+
+      const message = 'Could not sign in. Check your connection and try '
+          'again.';
+      expect(find.text(message), findsOneWidget);
+      expect(portalWorkspace.value, isNull);
+      // Said aloud when it appears.
+      final banner = find.ancestor(
+          of: find.text(message),
+          matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.liveRegion == true));
+      expect(banner, findsOneWidget);
+      expect(t.getSemantics(banner),
+          containsSemantics(isLiveRegion: true, label: message));
+      // The fields were never switched off, and the password has the
+      // keyboard again.
+      expect(password.focusNode!.hasFocus, isTrue);
+      for (final field in t.widgetList<TextField>(find.byType(TextField))) {
+        expect(field.enabled, isNot(false));
+        expect(field.readOnly, isFalse);
+      }
+      expect(t.takeException(), isNull);
+      semantics.dispose();
+    });
+
+    testWidgets('keyboard focus can be seen on the popup\'s Sign in '
+        'button and on Forgot password', (t) async {
+      _wide(t);
+      await t.pumpWidget(const ProviderScope(
+          child: MaterialApp(home: DepartmentGateway())));
+      await t.pump();
+      await t.tap(find.text('Accounts & Finance'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+
+      const focused = {WidgetState.focused};
+      // A navy button: the console's navy focus ring cannot be seen on
+      // it, so its ring is bright blue and 3 px.
+      final signIn = t.widget<FilledButton>(find.widgetWithText(
+          FilledButton, 'Sign in to Accounts & Finance'));
+      expect(signIn.style!.side!.resolve(focused),
+          const BorderSide(color: AppColors.gold400, width: 3));
+      expect(signIn.style!.side!.resolve(const {}), BorderSide.none);
+      // A text button: an edge, not only the faint tint behind it.
+      final forgot = t.widget<TextButton>(
+          find.widgetWithText(TextButton, 'Forgot password?'));
+      expect(forgot.style!.side!.resolve(focused),
+          const BorderSide(color: AppColors.gold700, width: 2));
+      expect(forgot.style!.side!.resolve(const {}), BorderSide.none);
     });
   });
 
@@ -419,6 +671,8 @@ void main() {
       expect(find.byType(WrongDepartment), findsOneWidget);
       expect(find.text('This account is not in Accounts & Finance'),
           findsOneWidget);
+      // Which login the refusal is about.
+      expect(find.text('Signed in as Bilal'), findsOneWidget);
       expect(find.text('Finance Dashboard'), findsNothing);
 
       await t.tap(find.text('Open Sales & Operations'));
@@ -547,6 +801,149 @@ void main() {
       expect(find.text('Open CEO'), findsNothing);
     });
 
+    testWidgets('a record that says Super Admin under a login that is '
+        'not an owner is told the CEO door is for the owner accounts, '
+        'and offered both departments', (t) async {
+      _wide(t);
+      _ignoreOverflow();
+      portalWorkspace.value = Workspace.ceo;
+      await t.pumpWidget(_console(_claimed));
+      await _settle(t);
+
+      expect(find.byType(WrongDepartment), findsOneWidget);
+      // "Not a Super Admin account, assigned to Accounts & Finance"
+      // would be untrue of this record twice over.
+      expect(find.text('The CEO door is for the owner accounts'),
+          findsOneWidget);
+      expect(find.text('This is not a Super Admin account'), findsNothing);
+      expect(
+          find.text('This account can open Accounts & Finance and Sales & '
+              'Operations. The CEO view was not opened.'),
+          findsOneWidget);
+      expect(find.text('Signed in as Sana'), findsOneWidget);
+      expect(find.text('Open Accounts & Finance'), findsOneWidget);
+      expect(find.text('Open Sales & Operations'), findsOneWidget);
+      expect(find.text('Open CEO'), findsNothing);
+      expect(find.byType(AdminSidebar), findsNothing);
+
+      await t.tap(find.text('Open Sales & Operations'));
+      await _settle(t);
+      expect(find.byType(WrongDepartment), findsNothing);
+      expect(find.text('SALES & OPERATIONS'), findsWidgets);
+    });
+
+    testWidgets('the refusal names the login by its address only when '
+        'the staff record has no name', (t) async {
+      _wide(t);
+      addTearDown(() => portalWorkspace.value = null);
+      await t.pumpWidget(MaterialApp(
+        home: WrongDepartment(
+          me: const StaffMember(
+              email: 'login-without-a-name',
+              name: '',
+              department: Department.sales),
+          asked: Workspace.finance,
+          onSignOut: () {},
+        ),
+      ));
+      await t.pump();
+
+      expect(find.text('Signed in as login-without-a-name'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('keyboard focus can be seen on the refusal\'s buttons',
+        (t) async {
+      _wide(t);
+      _ignoreOverflow();
+      const focused = {WidgetState.focused};
+      portalWorkspace.value = Workspace.finance;
+      await t.pumpWidget(_console(_salesAgent));
+      await _settle(t);
+
+      // The navy button: a bright-blue 3 px ring (the console's navy
+      // ring cannot be seen on a navy button).
+      final open = t.widget<FilledButton>(
+          find.widgetWithText(FilledButton, 'Open Sales & Operations'));
+      expect(open.style!.side!.resolve(focused),
+          const BorderSide(color: AppColors.gold400, width: 3));
+      // Sign out: no fixed edge of its own, so the console theme's
+      // focus edge (navy, 2 px) is the one drawn.
+      final signOut = find.widgetWithText(OutlinedButton, 'Sign out');
+      expect(t.widget<OutlinedButton>(signOut).style!.side, isNull);
+      expect(
+          Theme.of(t.element(signOut))
+              .outlinedButtonTheme
+              .style!
+              .side!
+              .resolve(focused),
+          const BorderSide(color: AppColors.ink800, width: 2));
+
+    });
+
+    testWidgets('keyboard focus can be seen on the chooser\'s Sign out, '
+        'which sits on the navy band', (t) async {
+      _wide(t);
+      await t.pumpWidget(_console(_owner));
+      await _settle(t);
+      expect(find.byType(DepartmentChooser), findsOneWidget);
+
+      // A solid white edge under focus (a text button's faint tint
+      // could not be found on the band).
+      final signOut = find.widgetWithText(OutlinedButton, 'Sign out');
+      expect(
+          t
+              .widget<OutlinedButton>(signOut)
+              .style!
+              .side!
+              .resolve(const {WidgetState.focused}),
+          const BorderSide(color: Colors.white, width: 2));
+      expect(t.getSize(signOut).height, greaterThanOrEqualTo(44));
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('an owner who switches door from Leads & CRM lands on '
+        'the new door\'s first section, with nothing to go back to',
+        (t) async {
+      _wide(t);
+      _ignoreOverflow();
+      await t.pumpWidget(_console(_owner));
+      await _settle(t);
+      await t.tap(find.text('Sales & Operations'));
+      await _settle(t);
+
+      final bar = find.byType(AdminTopBar);
+      final rail = find.descendant(
+          of: find.byType(AdminSidebar),
+          matching: find.byType(Scrollable));
+      await t.scrollUntilVisible(find.text('Leads & CRM'), 200,
+          scrollable: rail.first);
+      await t.tap(find.text('Leads & CRM'));
+      await _settle(t);
+      // Away from the first section, with a trail behind.
+      expect(find.descendant(of: bar, matching: find.text('Leads & CRM')),
+          findsOneWidget);
+      expect(find.byTooltip('Back'), findsWidgets);
+
+      await t.scrollUntilVisible(find.text('Switch department'), 200,
+          scrollable: rail.first);
+      await t.tap(find.text('Switch department'));
+      await _settle(t);
+      expect(find.byType(DepartmentChooser), findsOneWidget);
+      await t.tap(find.text('Accounts & Finance'));
+      await _settle(t);
+
+      // The other door's rail is a different list: the place kept from
+      // the last door would point at some other screen in it.
+      expect(
+          find.descendant(of: bar, matching: find.text('Finance Dashboard')),
+          findsOneWidget);
+      expect(find.descendant(of: bar, matching: find.text('Leads & CRM')),
+          findsNothing);
+      expect(find.byTooltip('Back'), findsNothing);
+      expect(find.byTooltip('Nothing to go back to'), findsWidgets);
+    });
+
     testWidgets('when the login in a tab changes, the console is never '
         'judged on the previous person\'s staff record', (t) async {
       // Found by the access review (SEC-1). When the signed-in account
@@ -558,36 +955,8 @@ void main() {
       _wide(t);
       _ignoreOverflow();
       portalWorkspace.value = Workspace.ceo;
-      await t.pumpWidget(ProviderScope(
-        overrides: [
-          staffSelfProvider.overrideWith((ref) => ref.watch(_whoProvider) == 0
-              ? Stream.value(_owner)
-              : const Stream<StaffMember?>.empty()),
-          leadsProvider
-              .overrideWith((ref) => const AsyncValue.data(<Lead>[])),
-          activityProvider
-              .overrideWith((ref) => Stream.value(<ActivityEntry>[])),
-          notificationsProvider.overrideWith(
-              (ref, me) => Stream.value(<AppNotification>[])),
-          deskMetricsProvider.overrideWith((ref) => const DeskMetrics(
-                byStatus: {},
-                total: 0,
-                quotesReceived: 0,
-                awaitingVendors: 0,
-                available: 0,
-                notAvailable: 0,
-                responseRate: null,
-                medianResponse: null,
-                lowestQuotePkr: 0,
-                highestQuotePkr: 0,
-              )),
-          finTxnsProvider.overrideWith((ref) => Stream.value(<FinTxn>[])),
-          partiesProvider.overrideWith((ref) => Stream.value(<Party>[])),
-          finAccountsProvider
-              .overrideWith((ref) => Stream.value(<FinAccount>[])),
-        ],
-        child: const MaterialApp(home: AdminDashboard()),
-      ));
+      await t.pumpWidget(
+          _consoleChangingLogin(const Stream<StaffMember?>.empty()));
       await _settle(t);
       // The owner is in the CEO view.
       expect(find.byType(AdminSidebar), findsOneWidget);
@@ -600,6 +969,34 @@ void main() {
       await _settle(t);
 
       expect(find.text('Checking your access…'), findsOneWidget);
+      expect(find.byType(AdminSidebar), findsNothing,
+          reason: 'the owner\'s menu must not stay up for the next person');
+      expect(find.text('CEO · SUPER ADMIN'), findsNothing);
+      expect(find.text('Owner'), findsNothing,
+          reason: 'nor the owner\'s name');
+    });
+
+    testWidgets('when the login changes and the next person\'s staff '
+        'record cannot be read, the console says so and shows nothing '
+        'of the last person\'s', (t) async {
+      // The same change of login, ending the other way: the server
+      // refuses the read (or the connection drops), so the record
+      // never arrives and the provider holds an error with the OWNER'S
+      // record still attached to it.
+      _wide(t);
+      _ignoreOverflow();
+      portalWorkspace.value = Workspace.ceo;
+      await t.pumpWidget(_consoleChangingLogin(
+          Stream<StaffMember?>.error(StateError('read refused'))));
+      await _settle(t);
+      expect(find.byType(AdminSidebar), findsOneWidget);
+
+      ProviderScope.containerOf(t.element(find.byType(AdminDashboard)))
+          .read(_whoProvider.notifier)
+          .nextPerson();
+      await _settle(t);
+
+      expect(find.text('Could not check your access'), findsOneWidget);
       expect(find.byType(AdminSidebar), findsNothing,
           reason: 'the owner\'s menu must not stay up for the next person');
       expect(find.text('CEO · SUPER ADMIN'), findsNothing);

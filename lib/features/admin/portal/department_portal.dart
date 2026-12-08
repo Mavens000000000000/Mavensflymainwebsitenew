@@ -180,8 +180,10 @@ class DepartmentGateway extends StatelessWidget {
       onOpen: (w) => _open(context, w),
       footer: 'Accounts are created by an administrator. There is no '
           'public sign-up. If you need access, ask your department admin '
-          'or the CEO office. The CEO door is for the Super Admin '
-          'accounts, which can also sign in through either department.',
+          'or the CEO office. Every team except Accounts, including '
+          'Marketing and HR, signs in through Sales & Operations. The CEO '
+          'door is for the Super Admin accounts, which can also sign in '
+          'through either department.',
     );
   }
 }
@@ -212,9 +214,15 @@ class DepartmentChooser extends StatelessWidget {
       action: 'Open',
       onOpen: setPortalWorkspace,
       footer: '',
+      // On the band, so the band's own outline button: its keyboard
+      // focus is a solid white edge (a text button's was a faint tint).
       trailing: onSignOut == null
           ? null
-          : TextButton(onPressed: onSignOut, child: const Text('Sign out')),
+          : OutlinedButton(
+              onPressed: onSignOut,
+              style: HeroButtons.secondary(),
+              child: const Text('Sign out'),
+            ),
     );
   }
 }
@@ -237,6 +245,11 @@ class WrongDepartment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final allowed = workspacesFor(me);
+    // A staff record marked Super Admin whose address is not an owner's
+    // opens both departments and not the CEO door (canEnterWorkspace).
+    // "Not a Super Admin account, assigned to Accounts & Finance" would
+    // be untrue of it twice over, so it is told what it can open.
+    final ownersOnly = asked == Workspace.ceo && allowed.length > 1;
     // The console's own light theme, whatever brightness the console
     // was left in: these screens paint fixed light surfaces, and a
     // dark console theme would put light-blue button text on white.
@@ -264,7 +277,9 @@ class WrongDepartment extends StatelessWidget {
                       size: 30, color: AppColors.ink400),
                   const SizedBox(height: AppSpace.md),
                   Text(
-                      asked == Workspace.ceo
+                      ownersOnly
+                          ? 'The CEO door is for the owner accounts'
+                          : asked == Workspace.ceo
                           ? 'This is not a Super Admin account'
                           : 'This account is not in ${asked.label}',
                       textAlign: TextAlign.center,
@@ -274,6 +289,10 @@ class WrongDepartment extends StatelessWidget {
                     allowed.isEmpty
                         ? 'It has not been given a department yet. Ask '
                             'an administrator to assign one.'
+                        : ownersOnly
+                            ? 'This account can open '
+                                '${allowed.map((w) => w.label).join(' and ')}. '
+                                'The CEO view was not opened.'
                         : asked == Workspace.ceo
                             ? 'It is assigned to ${allowed.first.label}. '
                                 'The CEO view was not opened.'
@@ -283,6 +302,14 @@ class WrongDepartment extends StatelessWidget {
                     style: AppType.bodySmall(
                         color: AppColors.textSecondary),
                   ),
+                  const SizedBox(height: AppSpace.sm),
+                  // Which login this is about: on a shared computer the
+                  // person reading may not be the one who signed in.
+                  Text(
+                    'Signed in as ${me.name.isNotEmpty ? me.name : me.email}',
+                    textAlign: TextAlign.center,
+                    style: AppType.bodySmall(color: AppColors.textTertiary),
+                  ),
                   const SizedBox(height: AppSpace.lg),
                   for (final w in allowed)
                     Padding(
@@ -291,13 +318,7 @@ class WrongDepartment extends StatelessWidget {
                         height: 48,
                         child: FilledButton(
                           onPressed: () => setPortalWorkspace(w),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.ink800,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.circular(AppRadius.sm)),
-                          ),
+                          style: _navyButton(),
                           child: Text('Open ${w.label}'),
                         ),
                       ),
@@ -306,9 +327,11 @@ class WrongDepartment extends StatelessWidget {
                     height: 48,
                     child: OutlinedButton(
                       onPressed: onSignOut,
+                      // No edge of its own: the console theme's edge
+                      // turns navy and 2 px under keyboard focus, and
+                      // a fixed one here hid that.
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.ink800,
-                        side: const BorderSide(color: AppColors.lineStrong),
                         shape: RoundedRectangleBorder(
                             borderRadius:
                                 BorderRadius.circular(AppRadius.sm)),
@@ -326,6 +349,25 @@ class WrongDepartment extends StatelessWidget {
     );
   }
 }
+
+/// The navy button of the two white cards (the refusal screen and the
+/// sign-in popup).
+///
+/// The console theme marks keyboard focus with a navy ring, which on a
+/// navy button cannot be seen. This one is bright blue and 3 px: it
+/// shows against the navy fill and against the white around it.
+ButtonStyle _navyButton() => FilledButton.styleFrom(
+      backgroundColor: AppColors.ink800,
+      disabledBackgroundColor: AppColors.ink300,
+      foregroundColor: Colors.white,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sm)),
+    ).copyWith(
+      side: WidgetStateProperty.resolveWith((states) =>
+          states.contains(WidgetState.focused)
+              ? const BorderSide(color: AppColors.gold400, width: 3)
+              : BorderSide.none),
+    );
 
 // ───────────────────────────── shared frame ────────────────────────────
 
@@ -369,12 +411,18 @@ class _PortalFrame extends StatelessWidget {
     final maxWidth = three ? 1080.0 : 880.0;
     // How far the cards rise into the band.
     final overlap = wide ? 64.0 : 40.0;
+    // Three doors on a window too narrow for three columns (760 to
+    // 999 px): one row per door. The phone's stacked card, stretched
+    // that wide, was mostly a 700 px button.
+    final shape = sideBySide
+        ? _CardShape.column
+        : (wide ? _CardShape.row : _CardShape.stacked);
     final cards = [
       for (final w in workspaces)
         _DepartmentCard(
           workspace: w,
           action: action,
-          compact: !sideBySide,
+          shape: shape,
           onTap: () => onOpen(w),
         ),
     ];
@@ -401,33 +449,33 @@ class _PortalFrame extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    SizedBox(
-                      height: 72,
-                      child: Row(
-                        children: [
-                          const SizedBox(
-                              width: 122,
-                              height: 45,
-                              child: BrandLogo(height: 45, onDark: true)),
-                          const Spacer(),
-                          // With a Sign out button beside it the clock
-                          // needs more room, or large text pushes the
-                          // row off a phone.
-                          if (width >= (trailing == null ? 360 : 480))
-                            const _LahoreClock(),
-                          if (trailing != null) ...[
-                            const SizedBox(width: AppSpace.sm),
-                            // White on the band, whatever the theme's
-                            // text-button colour is.
-                            TextButtonTheme(
-                              data: TextButtonThemeData(
-                                style: TextButton.styleFrom(
-                                    foregroundColor: Colors.white),
-                              ),
-                              child: trailing!,
-                            ),
-                          ],
-                        ],
+                    // In the same centred column as the heading and the
+                    // cards, so the logo and the heading start on one
+                    // left edge however wide the window is.
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: maxWidth),
+                        child: SizedBox(
+                          height: 72,
+                          child: Row(
+                            children: [
+                              const SizedBox(
+                                  width: 122,
+                                  height: 45,
+                                  child: BrandLogo(height: 45, onDark: true)),
+                              const Spacer(),
+                              // With a Sign out button beside it the clock
+                              // needs more room, or large text pushes the
+                              // row off a phone.
+                              if (width >= (trailing == null ? 360 : 480))
+                                const _LahoreClock(),
+                              if (trailing != null) ...[
+                                const SizedBox(width: AppSpace.sm),
+                                trailing!,
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                     SizedBox(height: wide ? 28 : 8),
@@ -447,13 +495,18 @@ class _PortalFrame extends StatelessWidget {
                                           fontSize: 11,
                                           letterSpacing: 2.2)),
                               const SizedBox(height: AppSpace.sm),
-                              Text(title,
-                                  style: AppType.h1(
-                                          color: AppColors.textOnDark)
-                                      .copyWith(
-                                          fontSize: wide ? 38 : 27,
-                                          letterSpacing:
-                                              wide ? -1.1 : -0.6)),
+                              // The page's heading, to a screen reader
+                              // as well as to the eye.
+                              Semantics(
+                                header: true,
+                                child: Text(title,
+                                    style: AppType.h1(
+                                            color: AppColors.textOnDark)
+                                        .copyWith(
+                                            fontSize: wide ? 38 : 27,
+                                            letterSpacing:
+                                                wide ? -1.1 : -0.6)),
+                              ),
                               const SizedBox(height: AppSpace.sm2),
                               ConstrainedBox(
                                 constraints:
@@ -538,21 +591,33 @@ class _PortalFrame extends StatelessWidget {
   }
 }
 
+/// How a door card arranges itself.
+enum _CardShape {
+  /// Side by side on a desktop: a tall card with the three points and
+  /// the button at its foot.
+  column,
+
+  /// One under another on a tablet-width window: each door is one row,
+  /// with the button at its end.
+  row,
+
+  /// One under another on a phone: the icon and the title share a
+  /// line, the button runs the full width.
+  stacked,
+}
+
 class _DepartmentCard extends StatefulWidget {
   const _DepartmentCard({
     required this.workspace,
     required this.action,
     required this.onTap,
-    required this.compact,
+    required this.shape,
   });
 
   final Workspace workspace;
   final String action;
   final VoidCallback onTap;
-
-  /// Stacked (a phone, or three cards on a narrow window): the three
-  /// points repeat the line above them, so they go first.
-  final bool compact;
+  final _CardShape shape;
 
   @override
   State<_DepartmentCard> createState() => _DepartmentCardState();
@@ -561,6 +626,10 @@ class _DepartmentCard extends StatefulWidget {
 class _DepartmentCardState extends State<_DepartmentCard> {
   bool _hover = false;
   bool _focus = false;
+
+  /// Whether the card holds the keyboard focus. [_focus] is only the
+  /// highlight, which is off while a pointer is in use.
+  bool _focused = false;
 
   static const _points = <Workspace, List<String>>{
     Workspace.salesOps: [
@@ -584,18 +653,174 @@ class _DepartmentCardState extends State<_DepartmentCard> {
   Widget build(BuildContext context) {
     final w = widget.workspace;
     final lit = _hover || _focus;
-    final compact = widget.compact;
+    final shape = widget.shape;
+    // A smaller tile on a phone, where it shares a line with the title.
+    final tileSize = shape == _CardShape.stacked ? 40.0 : 48.0;
+    final tile = Container(
+      width: tileSize,
+      height: tileSize,
+      decoration: BoxDecoration(
+        color: AppColors.ink50,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      child: Icon(w.icon,
+          size: tileSize / 2, color: AppColors.ink500),
+    );
+    // Who the CEO door is for, said on the door.
+    final pill = w != Workspace.ceo
+        ? null
+        : Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: AppColors.ink50,
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+            ),
+            child: Text('SUPER ADMIN',
+                style: AppType.eyebrow(color: AppColors.ink500)
+                    .copyWith(fontSize: 10.5, letterSpacing: 0.9)),
+          );
+    final title = Text(w.label,
+        style: AppType.h3(color: AppColors.textPrimary)
+            .copyWith(fontSize: 20));
+    final blurb = Text(w.blurb,
+        style: AppType.bodySmall(color: AppColors.textSecondary));
+    // The title with the pill on its line. A Wrap, so that with large
+    // text the pill drops under the title instead of squeezing it. On a
+    // phone the pill goes to the end of the line; in a row it follows
+    // the title.
+    final heading = Wrap(
+      alignment: shape == _CardShape.stacked
+          ? WrapAlignment.spaceBetween
+          : WrapAlignment.start,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppSpace.smd,
+      runSpacing: AppSpace.xs2,
+      children: [title, if (pill != null) pill],
+    );
+    final button = Container(
+      height: 46,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+      decoration: BoxDecoration(
+        color: lit ? AppColors.ink700 : AppColors.ink800,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      // Shrinks rather than overflows when very large text meets the
+      // fixed-width button of a row.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(widget.action,
+                style: AppType.button()
+                    .copyWith(fontSize: 14.5, color: Colors.white)),
+            const SizedBox(width: 8),
+            const Icon(Icons.chevron_right, size: 18, color: Colors.white),
+          ],
+        ),
+      ),
+    );
+    final Widget content = switch (shape) {
+      _CardShape.column => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(children: [tile, const Spacer(), if (pill != null) pill]),
+            const SizedBox(height: 18),
+            title,
+            const SizedBox(height: 6),
+            blurb,
+            const SizedBox(height: 16),
+            for (final p in _points[w]!)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 7),
+                child: Row(
+                  // The tick stays on the first line of a point that
+                  // wraps (2 px centres it on a 19.5 px line).
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 2),
+                      child: Icon(Icons.check_circle_outline,
+                          size: 15, color: AppColors.ink400),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(p,
+                          style: AppType.bodySmall(
+                                  color: AppColors.textTertiary)
+                              .copyWith(fontSize: 13)),
+                    ),
+                  ],
+                ),
+              ),
+            // Side by side the cards are stretched to one height; the
+            // spacer sends each button to the bottom, so the three
+            // stay in one line whatever each card's text wraps to.
+            const Spacer(),
+            const SizedBox(height: 14),
+            button,
+          ],
+        ),
+      // The two stacked shapes leave the three points out: they repeat
+      // the line above them. Their cards are as tall as their content.
+      _CardShape.row => Row(
+          children: [
+            tile,
+            const SizedBox(width: AppSpace.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  heading,
+                  const SizedBox(height: AppSpace.xs),
+                  blurb,
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpace.md),
+            SizedBox(width: 160, child: button),
+          ],
+        ),
+      // The tile shares the title's line: on its own line it cost every
+      // card 62 px, and the third door began at the bottom of a phone.
+      _CardShape.stacked => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                tile,
+                const SizedBox(width: AppSpace.smd),
+                Expanded(child: heading),
+              ],
+            ),
+            const SizedBox(height: AppSpace.sm2),
+            blurb,
+            const SizedBox(height: AppSpace.md),
+            button,
+          ],
+        ),
+    };
     return Semantics(
       button: true,
+      // Everything inside is left out, the focus node's own flags and
+      // the description included, so both are stated here.
       excludeSemantics: true,
+      focusable: true,
+      focused: _focused,
       // A screen reader's "activate" reaches the card too.
       onTap: widget.onTap,
       label: widget.action == 'Open'
           ? 'Open ${w.label}'
           : 'Sign in to ${w.label}',
+      hint: w.blurb,
       child: FocusableActionDetector(
         onShowHoverHighlight: (v) => setState(() => _hover = v),
         onShowFocusHighlight: (v) => setState(() => _focus = v),
+        onFocusChange: (v) => setState(() => _focused = v),
         mouseCursor: SystemMouseCursors.click,
         // Both: Space is ActivateIntent everywhere, and on the web
         // Enter is ButtonActivateIntent. A card that answers to one
@@ -611,7 +836,11 @@ class _DepartmentCardState extends State<_DepartmentCard> {
           behavior: HitTestBehavior.opaque,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            padding: EdgeInsets.all(compact ? 18 : 26),
+            padding: EdgeInsets.all(switch (shape) {
+              _CardShape.column => 26,
+              _CardShape.row => 20,
+              _CardShape.stacked => 18,
+            }),
             decoration: BoxDecoration(
               color: AppColors.surface,
               borderRadius: BorderRadius.circular(AppRadius.md),
@@ -632,95 +861,7 @@ class _DepartmentCardState extends State<_DepartmentCard> {
                 ),
               ],
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: AppColors.ink50,
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                      ),
-                      child:
-                          Icon(w.icon, size: 24, color: AppColors.ink500),
-                    ),
-                    const Spacer(),
-                    // Who the CEO door is for, said on the door.
-                    if (w == Workspace.ceo)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: AppColors.ink50,
-                          borderRadius:
-                              BorderRadius.circular(AppRadius.pill),
-                        ),
-                        child: Text('SUPER ADMIN',
-                            style: AppType.eyebrow(color: AppColors.ink500)
-                                .copyWith(
-                                    fontSize: 10.5, letterSpacing: 0.9)),
-                      ),
-                  ],
-                ),
-                SizedBox(height: compact ? 14 : 18),
-                Text(w.label,
-                    style: AppType.h3(color: AppColors.textPrimary)
-                        .copyWith(fontSize: 20)),
-                const SizedBox(height: 6),
-                Text(w.blurb,
-                    style: AppType.bodySmall(
-                        color: AppColors.textSecondary)),
-                SizedBox(height: compact ? 2 : 16),
-                if (!compact)
-                for (final p in _points[w]!)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 7),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.check_circle_outline,
-                            size: 15, color: AppColors.ink400),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(p,
-                              style: AppType.bodySmall(
-                                      color: AppColors.textTertiary)
-                                  .copyWith(fontSize: 13)),
-                        ),
-                      ],
-                    ),
-                  ),
-                // Side by side the cards are stretched to one height;
-                // the spacer sends each button to the bottom, so the
-                // three stay in one line whatever each card's text
-                // wraps to. Stacked cards are as tall as their content
-                // and must not have it.
-                if (!compact) const Spacer(),
-                const SizedBox(height: 14),
-                Container(
-                  height: 46,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: lit ? AppColors.ink700 : AppColors.ink800,
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(widget.action,
-                          style: AppType.button().copyWith(
-                              fontSize: 14.5, color: Colors.white)),
-                      const SizedBox(width: 8),
-                      const Icon(Icons.chevron_right,
-                          size: 18, color: Colors.white),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+            child: content,
           ),
         ),
       ),
@@ -887,7 +1028,13 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
             'and try again.');
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        // Back to the password, ready to be typed again. The Sign in
+        // button is switched off while it works and drops the focus,
+        // which left a keyboard user nowhere after a refusal.
+        if (_error != null) _passwordFocus.requestFocus();
+      }
     }
   }
 
@@ -942,7 +1089,9 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
           textInputAction: action,
           obscureText: obscure,
           autofocus: autofocus,
-          enabled: !_busy,
+          // Read-only while signing in, not disabled: a disabled field
+          // gives up the keyboard focus and does not get it back.
+          readOnly: _busy,
           keyboardType: keyboard,
           autofillHints: autofill,
           onSubmitted: (_) => (onSubmit ?? _signIn)(),
@@ -978,7 +1127,12 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
 
   Widget _banner(String text, {required bool error}) {
     final colour = error ? AppColors.error : AppColors.success;
-    return Container(
+    // A live region: a screen reader says the message when it appears,
+    // without the person having to go looking for it.
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: colour.withValues(alpha: 0.07),
@@ -998,6 +1152,7 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
           ),
         ],
       ),
+      ),
     );
   }
 
@@ -1006,6 +1161,7 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
     final w = widget.workspace;
     final size = MediaQuery.sizeOf(context);
     final phone = size.width < 520;
+    final p = phone ? 20.0 : 28.0;
     return PopScope(
       // A sign-in in flight is not interrupted by Esc or a stray tap.
       canPop: !_busy,
@@ -1015,10 +1171,19 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
             horizontal: phone ? 12 : 40, vertical: phone ? 12 : 24),
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.md)),
-        child: ConstrainedBox(
+        // A screen reader announces the popup by name when it opens,
+        // as it does for the console's other dialogs.
+        child: Semantics(
+          scopesRoute: true,
+          explicitChildNodes: true,
+          namesRoute: true,
+          label: 'Sign in to ${w.label}',
+          child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
           child: SingleChildScrollView(
-            padding: EdgeInsets.all(phone ? 20 : 28),
+            // Less at the bottom: the last thing in the popup is a
+            // 48 px tall text button, which brings its own space.
+            padding: EdgeInsets.fromLTRB(p, p, p, phone ? 10 : 14),
             child: AutofillGroup(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1114,14 +1279,7 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
                     height: 50,
                     child: FilledButton(
                       onPressed: _busy ? null : _signIn,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.ink800,
-                        disabledBackgroundColor: AppColors.ink300,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(AppRadius.sm)),
-                      ),
+                      style: _navyButton(),
                       child: _busy
                           ? const SizedBox(
                               width: 19,
@@ -1141,6 +1299,18 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
                     alignment: Alignment.center,
                     child: TextButton(
                       onPressed: _busy ? null : _forgotPassword,
+                      // Keyboard focus draws an edge; the default tint
+                      // behind a text button is too faint to find.
+                      style: ButtonStyle(
+                        shape: WidgetStatePropertyAll(RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.sm))),
+                        side: WidgetStateProperty.resolveWith((states) =>
+                            states.contains(WidgetState.focused)
+                                ? const BorderSide(
+                                    color: AppColors.gold700, width: 2)
+                                : BorderSide.none),
+                      ),
                       child: Text('Forgot password?',
                           style: AppType.button().copyWith(
                               fontSize: 13.5, color: AppColors.gold700)),
@@ -1149,6 +1319,7 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
                 ],
               ),
             ),
+          ),
           ),
         ),
       ),
