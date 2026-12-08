@@ -9,7 +9,7 @@
 ///
 /// This form is the whole thing:
 ///
-///   customer → phone → service → that service's own fields → price
+///   customer › phone › service › that service's own fields › price
 ///
 /// and one write at the end. No record is created until the operator
 /// presses Save, so an abandoned form leaves nothing behind — the old
@@ -961,7 +961,11 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
             startAt: _start,
             endAt: _spec.wantsEnd ? _end : null,
             sellPkr: sell,
-            fields: _inputs.values(),
+            // A transfer or a group ticket also keeps the picked date
+            // and hour as text, so its voucher prints the hour chosen
+            // here whatever zone this device is on.
+            fields: withPickedClock(_kind, _inputs.values(), _start,
+                _spec.wantsEnd ? _end : null),
           ),
         ],
         confirmedAt: now,

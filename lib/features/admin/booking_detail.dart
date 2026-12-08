@@ -27,6 +27,7 @@ import 'booking_documents_panel.dart';
 import 'booking_providers.dart';
 import '../../data/admin_api.dart';
 import 'booking_repo.dart';
+import 'booking_service_form.dart' show pickedClockShown, withPickedClock;
 import 'voucher_action.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
@@ -713,6 +714,9 @@ class _ComponentTile extends StatelessWidget {
         if ((c.fields[f.key] ?? '').toString().trim().isNotEmpty)
           '${c.fields[f.key]}',
     ].join(' · ');
+    // The hour as it was picked, which is the hour the voucher prints,
+    // on whatever device this row is read.
+    final at = pickedClockShown(c.kind, c.fields, c.startAt, c.endAt);
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
@@ -735,10 +739,14 @@ class _ComponentTile extends StatelessWidget {
           if (summary.isNotEmpty) summary,
           if (c.supplierRef.isNotEmpty) '${spec.refLabel}: ${c.supplierRef}',
           if (c.supplierName.isNotEmpty) c.supplierName,
-          if (c.startAt != null)
-            '${spec.startLabel} ${_when(c.startAt!)} ${c.tzLabel}',
-          if (c.endAt != null)
-            '${spec.endLabel} ${_when(c.endAt!)}',
+          // A transfer's hour is the clock at the pick-up place (Jeddah,
+          // Makkah), never Pakistan time. "PKT" beside it invited the
+          // desk to convert an hour that must be passed on as it is.
+          if (at.start != null)
+            '${spec.startLabel} ${_when(at.start!)} '
+                '${c.kind == 'transport' ? 'local time' : c.tzLabel}',
+          if (at.end != null)
+            '${spec.endLabel} ${_when(at.end!)}',
         ].join(' · '),
         style: AppType.bodySmall().copyWith(fontSize: 11.5),
       ),
@@ -985,8 +993,16 @@ class _ComponentEditorState extends State<_ComponentEditor> {
       text: '${widget.existing?.sellPkr ?? 0}');
   late final _pax =
       TextEditingController(text: '${widget.existing?.pax ?? 0}');
-  late DateTime? _start = widget.existing?.startAt;
-  late DateTime? _end = widget.existing?.endAt;
+  // What the two date rows open on. For a transfer or a group ticket
+  // saved from another time zone that is the hour picked there, not
+  // the same moment on this device's clock.
+  late final _opened = pickedClockShown(
+      widget.existing?.kind ?? '',
+      widget.existing?.fields ?? const {},
+      widget.existing?.startAt,
+      widget.existing?.endAt);
+  late DateTime? _start = _opened.start;
+  late DateTime? _end = _opened.end;
   late final Map<String, TextEditingController> _fields = {};
   late final Map<String, String> _choices = {};
   late List<BookingDeadline> _deadlines =
@@ -1401,23 +1417,36 @@ class _ComponentEditorState extends State<_ComponentEditor> {
       _showError('${spec.label} still needs: ${missing.join(', ')}.');
       return;
     }
+    // Dates left exactly as they opened keep the instants already
+    // stored, so a transfer saved in Jeddah and corrected in Lahore (a
+    // driver's number, say) does not move by the two hours between the
+    // desks. Once either date is changed, both are saved as this desk
+    // sees them.
+    bool same(DateTime? a, DateTime? b) =>
+        a == null || b == null ? a == b : a.isAtSameMomentAs(b);
+    final datesUntouched = widget.existing != null &&
+        same(_start, _opened.start) &&
+        same(_end, _opened.end);
     final c = BookingComponent(
       id: widget.existing?.id ?? widget.nextId,
       kind: _kind,
       status: _status,
       supplierName: _supplier.text.trim(),
       supplierRef: _ref.text.trim(),
-      startAt: _start,
-      endAt: _end,
+      startAt: datesUntouched ? widget.existing!.startAt : _start,
+      endAt: datesUntouched ? widget.existing!.endAt : _end,
       pax: paxP.value ?? 0,
       costPkr: costP.value ?? 0,
       sellPkr: sellP.value ?? 0,
       deadlines: _deadlines,
-      fields: {
+      // The clock text is written from what the two date rows show:
+      // this map is rebuilt from the spec's inputs on every save, so
+      // text carried over from the stored record would be dropped.
+      fields: withPickedClock(_kind, {
         for (final e in _fields.entries)
           if (e.value.text.trim().isNotEmpty) e.key: e.value.text.trim(),
         ..._choices,
-      },
+      }, _start, _end),
       confirmedAt: _status == ComponentStatus.confirmed
           ? (widget.existing?.confirmedAt ?? DateTime.now().toUtc())
           : null,
