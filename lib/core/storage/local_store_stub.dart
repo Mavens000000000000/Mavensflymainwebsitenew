@@ -3,6 +3,3 @@
 /// lifetime on a mobile client that is launched rather than linked into.
 String? readLocal(String key) => null;
 void writeLocal(String key, String value) {}
-
-/// Nothing to reload off the web: there is no page.
-void reloadPage() {}

@@ -271,13 +271,13 @@ Future<void> showProcurementSettings(
                           color: cc.textSecondary)),
                   const SizedBox(height: AppSpace.md),
                   Text('WHAT THE SUPPLIER\'S SHEET SAYS',
-                      style: AppType.eyebrow().copyWith(fontSize: 10)),
+                      style: AppType.eyebrow(color: cc.textTertiary).copyWith(fontSize: 10)),
                   const SizedBox(height: 6),
                   for (final (term, meaning) in kVendorStatusGlossary)
                     _term(term, meaning),
                   const SizedBox(height: AppSpace.lg),
                   Text('WHAT THE CUSTOMER SEES',
-                      style: AppType.eyebrow().copyWith(fontSize: 10)),
+                      style: AppType.eyebrow(color: cc.textTertiary).copyWith(fontSize: 10)),
                   const SizedBox(height: 6),
                   for (final (term, meaning) in kCustomerStatusGlossary)
                     _term(term, meaning),

@@ -279,15 +279,15 @@ void main() {
     });
 
     testWidgets('the CEO card opens the CEO sign-in popup, and the part '
-        'of a card that rises into the band still takes the tap',
+        'of a card that sits on the band still takes the tap',
         (t) async {
       _wide(t);
       await t.pumpWidget(const ProviderScope(
           child: MaterialApp(home: DepartmentGateway())));
       await t.pump();
 
-      // The card's icon tile sits in the strip that overlaps the band
-      // (the cards are shifted up into it). A tap there must land.
+      // The card's icon tile sits in the strip that lies over the
+      // band's overhang. A tap there must land on the card.
       await t.tap(find.byIcon(Icons.workspace_premium_outlined));
       await t.pump();
       await t.pump(const Duration(milliseconds: 300));
@@ -480,9 +480,20 @@ void main() {
       await _settle(t);
 
       expect(find.byType(DepartmentChooser), findsNothing);
-      // The rail names the view (the dashboard band says it too).
-      expect(find.text('CEO · SUPER ADMIN'), findsWidgets);
-      expect(find.text('New quotation'), findsWidgets);
+      // The RAIL names the view. Scoped to the rail, and counted: that
+      // text is also on the owner's user card in every door and on the
+      // dashboard band, so an unscoped check passed with the rail's
+      // own label missing. Two in the rail here (its heading and the
+      // user card); one in the other doors.
+      final inRail = find.byType(AdminSidebar);
+      expect(
+          find.descendant(
+              of: inRail, matching: find.text('CEO · SUPER ADMIN')),
+          findsNWidgets(2));
+      // The rail's own New quotation button (the band has one too).
+      expect(
+          find.descendant(of: inRail, matching: find.text('New quotation')),
+          findsOneWidget);
       expect(find.text('Switch department'), findsOneWidget);
       // Sales work and the books in the same menu (a lazy list, so it
       // is scrolled to each, as a person would).

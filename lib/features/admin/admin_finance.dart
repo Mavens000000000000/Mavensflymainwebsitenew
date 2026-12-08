@@ -315,53 +315,83 @@ class _OverviewTab extends ConsumerWidget {
           // the same glass panes the Sales dashboard uses. Same folds
           // as before; display only. The band's colours are fixed
           // (not cc), so it stays navy in both brightnesses.
-          ConsoleHero(
-            child: LayoutBuilder(builder: (context, constraints) {
-              final wide = constraints.maxWidth >= 720;
-              final head = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          LayoutBuilder(builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 768;
+            final head = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const HeroChip(
+                  icon: Icons.account_balance_outlined,
+                  label: 'Accounts & Finance',
+                ),
+                const SizedBox(height: AppSpace.md),
+                Text('Finance overview',
+                    style: AppType.h1(color: AppColors.textOnDark)
+                        .copyWith(fontSize: 30, letterSpacing: -0.8)),
+                const SizedBox(height: AppSpace.sm),
+                // The day the figures stand at. (Cash and bank is a
+                // balance, not a month's movement; each figure's own
+                // caption says what it covers.)
+                Text('As of ${DateFormat('d MMM yyyy').format(now)}',
+                    style: AppType.bodySmall(
+                        color: AppColors.textOnDarkMuted)),
+              ],
+            );
+            final cashCaption = cashAccounts.length == 1
+                ? '1 account'
+                : '${cashAccounts.length} accounts';
+            // On a phone the band is the header and nothing more; the
+            // two headline figures follow it as full-width white tiles,
+            // where a nine-digit balance still prints at full size.
+            // (Inside the band, two panes side by side shrank a real
+            // balance to half the size of the tiles underneath.)
+            if (constraints.maxWidth < 560) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const HeroChip(
-                    icon: Icons.account_balance_outlined,
-                    label: 'Accounts & Finance',
+                  ConsoleHero(
+                    padding: const EdgeInsets.all(AppSpace.md + 4),
+                    child: head,
                   ),
-                  const SizedBox(height: AppSpace.md),
-                  Text('Finance overview',
-                      style: AppType.h1(color: AppColors.textOnDark)
-                          .copyWith(fontSize: 30, letterSpacing: -0.8)),
-                  const SizedBox(height: AppSpace.sm),
-                  // The period the profit figure covers, stated: the
-                  // first of this month to today.
-                  Text(
-                      'Month to date: '
-                      '${DateFormat('d MMM').format(monthStart)} to '
-                      '${DateFormat('d MMM yyyy').format(now)}',
-                      style: AppType.bodySmall(
-                          color: AppColors.textOnDarkMuted)),
+                  const SizedBox(height: AppSpace.smd),
+                  StatCard(
+                      label: 'Cash & bank',
+                      caption: cashCaption,
+                      value: _rs(cashTotal),
+                      icon: Icons.account_balance_wallet_outlined,
+                      color: cc.ink800),
+                  const SizedBox(height: AppSpace.smd),
+                  StatCard(
+                      label: 'Net profit',
+                      caption: 'this month',
+                      value: _rs(pnl.netProfit),
+                      icon: Icons.savings_outlined,
+                      color: pnl.netProfit >= 0 ? cc.success : cc.error),
                 ],
               );
-              final figures = Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: HeroStat(
-                        label: 'Cash & bank',
-                        value: _rs(cashTotal),
-                        caption: cashAccounts.length == 1
-                            ? '1 account'
-                            : '${cashAccounts.length} accounts'),
-                  ),
-                  const SizedBox(width: AppSpace.smd),
-                  Expanded(
-                    child: HeroStat(
-                        label: 'Net profit',
-                        value: _rs(pnl.netProfit),
-                        caption: 'This month'),
-                  ),
-                ],
-              );
-              return wide
+            }
+            final figures = Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: HeroStat(
+                      label: 'Cash & bank',
+                      value: _rs(cashTotal),
+                      caption: cashCaption),
+                ),
+                const SizedBox(width: AppSpace.smd),
+                Expanded(
+                  child: HeroStat(
+                      label: 'Net profit',
+                      value: _rs(pnl.netProfit),
+                      caption: 'This month'),
+                ),
+              ],
+            );
+            return ConsoleHero(
+              child: wide
                   ? Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
@@ -378,9 +408,9 @@ class _OverviewTab extends ConsumerWidget {
                         const SizedBox(height: AppSpace.lg),
                         figures,
                       ],
-                    );
-            }),
-          ),
+                    ),
+            );
+          }),
           const SizedBox(height: AppSpace.xl),
           // The remaining six figures as the shared StatCard strip
           // (the private _Kpi is deleted). StatCard still carries

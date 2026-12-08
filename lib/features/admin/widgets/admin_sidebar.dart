@@ -403,7 +403,9 @@ class _NavRowState extends State<_NavRow> {
       duration: const Duration(milliseconds: 160),
       curve: Curves.easeOut,
       height: 40,
-      margin: const EdgeInsets.only(bottom: 2),
+      // 2 above and below: a 44 px pitch for a thumb, with the pill
+      // itself still 40 px tall.
+      margin: const EdgeInsets.symmetric(vertical: 2),
       decoration: BoxDecoration(
         // Active = a soft blue tint with navy type (ink800 on ink50
         // measures above 12:1); hover = the neutral fill. No bar and
@@ -411,7 +413,7 @@ class _NavRowState extends State<_NavRow> {
         color: widget.active
             ? cc.ink50
             : _hover
-                ? cc.mist
+                ? cc.paper
                 : Colors.transparent,
         borderRadius: BorderRadius.circular(AppRadius.xs),
       ),
@@ -529,7 +531,12 @@ class _NavBadge extends StatelessWidget {
       decoration: BoxDecoration(
         // Amber = needs a person: the warning colour as type on its
         // own 14% tint. Quiet = the neutral fill with secondary type.
-        color: amber ? cc.warning.withValues(alpha: 0.14) : cc.mist,
+        // Blended onto the surface, not laid over the row: over the
+        // active or hovered row the same tint fell under 4.5:1.
+        color: amber
+            ? Color.alphaBlend(
+                cc.warning.withValues(alpha: 0.14), cc.surface)
+            : cc.mist,
         borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Text(

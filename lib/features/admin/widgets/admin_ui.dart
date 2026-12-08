@@ -128,16 +128,25 @@ class StatCard extends StatelessWidget {
             // One line, always: a large figure ("Rs 120,813,000")
             // wrapping inside its tile breaks the KPI row's rhythm —
             // the same defect class as the quotations-list Net Total
-            // wrap. Ellipsis is the last resort, never a second line.
-            Text(value,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: AppType.h2().copyWith(
-                    fontSize: 24,
-                    height: 1,
-                    fontFeatures: const [
-                      FontFeature.tabularFigures()
-                    ])),
+            // wrap. And never cut short: on a phone a seven-digit
+            // rupee figure used to end in an ellipsis, which on a money
+            // tile is a wrong number. It shrinks to fit instead, in a
+            // box of fixed height so every tile in a row stays level.
+            SizedBox(
+              height: 24,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(value,
+                    softWrap: false,
+                    style: AppType.h2().copyWith(
+                        fontSize: 24,
+                        height: 1,
+                        fontFeatures: const [
+                          FontFeature.tabularFigures()
+                        ])),
+              ),
+            ),
             if (delta != null) ...[
               const SizedBox(height: 3),
               Text(delta!,

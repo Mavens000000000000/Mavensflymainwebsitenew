@@ -28,6 +28,7 @@ class ConsoleHero extends StatelessWidget {
     this.padding = const EdgeInsets.all(AppSpace.lg), // density: generous
     this.radius = AppRadius.lg,
     this.raised = true,
+    this.overhang = 0,
   });
 
   final Widget child;
@@ -40,8 +41,37 @@ class ConsoleHero extends StatelessWidget {
   /// is part of the page rather than something on it.
   final bool raised;
 
+  /// How far the band's colour runs BELOW its own box, for a band the
+  /// next thing on the page rises into (the entrance's cards). The band
+  /// is painted taller; nothing is moved. Whatever comes next in the
+  /// column lays out normally and simply paints over the overhang, so
+  /// taps, hover, focus order and the scroll length are all the plain
+  /// ones. (Lifting the cards with a Transform instead left a dead
+  /// strip of scrolling as tall as the lift under the last content.)
+  /// An overhanging band runs edge to edge: [radius] and [raised] are
+  /// not used.
+  final double overhang;
+
   @override
   Widget build(BuildContext context) {
+    if (overhang > 0) {
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: -overhang,
+            child: const DecoratedBox(
+              decoration: BoxDecoration(gradient: AppColors.heroGradient),
+              child: ClipRect(child: CustomPaint(painter: _HeroLight())),
+            ),
+          ),
+          Padding(padding: padding, child: child),
+        ],
+      );
+    }
     final shape = BorderRadius.circular(radius);
     return Container(
       width: double.infinity,
@@ -120,24 +150,36 @@ class HeroStat extends StatelessWidget {
         children: [
           // A label is never cut short: on a narrow pane it shrinks a
           // little instead ("AWAITING DECI…" told nobody anything).
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(label.toUpperCase(),
-                maxLines: 1,
-                style: AppType.eyebrow(color: AppColors.textOnDarkFaint)
-                    .copyWith(fontSize: 10.5, letterSpacing: 0.8)),
+          // Both scaled boxes have a FIXED height: a FittedBox that
+          // shrinks its child also shrinks itself, and two panes side
+          // by side then ended at different heights.
+          SizedBox(
+            height: 14,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              // A stated line height that fits the 14 px box, so the
+              // box only ever shrinks a label that is too WIDE.
+              child: Text(label.toUpperCase(),
+                  maxLines: 1,
+                  style: AppType.eyebrow(color: AppColors.textOnDarkFaint)
+                      .copyWith(
+                          fontSize: 10.5, letterSpacing: 0.8, height: 1.3)),
+            ),
           ),
           const SizedBox(height: 10),
           // A long rupee figure shrinks to fit its pane; it is never
           // cut off and never pushes the pane wider.
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(value,
-                maxLines: 1,
-                style: AppType.price(color: AppColors.textOnDark)
-                    .copyWith(fontSize: 30, height: 1)),
+          SizedBox(
+            height: 30,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(value,
+                  maxLines: 1,
+                  style: AppType.price(color: AppColors.textOnDark)
+                      .copyWith(fontSize: 30, height: 1)),
+            ),
           ),
           if (caption case final String c when c.isNotEmpty) ...[
             const SizedBox(height: 6),

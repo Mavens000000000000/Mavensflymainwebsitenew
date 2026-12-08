@@ -247,6 +247,18 @@ List<Lead> _sampleLeads() {
 void main() {
   setUpAll(_fonts);
 
+  // The widths between the two usual ones, where three cards have the
+  // least room side by side and where they stack.
+  for (final (label, w, h) in [('1024', 1024.0, 768.0), ('820', 820.0, 1180.0)]) {
+    _picture('entrance $label', (t) async {
+      _size(t, w, h);
+      await t.pumpWidget(_wrap(const DepartmentGateway()));
+      await _settle(t);
+      await _logo(t);
+      await _shot(t, '01-entrance-$label');
+    });
+  }
+
   // The screens behind the menu, as they look in the new theme. Each is
   // opened from the side menu, as a person would. A screen that needs
   // data this offline rig does not fake reports itself and is skipped.
