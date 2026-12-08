@@ -1,0 +1,92 @@
+[
+ {
+  "name": "S1 home opens on build B",
+  "ok": true
+ },
+ {
+  "name": "S1 console opens on build C after one automatic reload",
+  "ok": true,
+  "detail": "loads=3 (home, admin, 1 reload)"
+ },
+ {
+  "name": "S1 the old main.dart.js was really used first (came from the browser cache)",
+  "ok": true
+ },
+ {
+  "name": "S1 the start-up files were downloaded fresh",
+  "ok": true,
+  "detail": "/main.dart.js /flutter_bootstrap.js /main.dart.js_15.part.js /main.dart.js_15.part.js?dart2jsRetry=1 /main.dart.js_15.part.js?dart2jsRetry=2 /main.dart.js_15.part.js?dart2jsRetry=3"
+ },
+ {
+  "name": "S1 error screen never drawn, on any page load",
+  "ok": true,
+  "detail": "630 texts drawn in all"
+ },
+ {
+  "name": "S1 the stale mix really happened (dart2js retried to the end)",
+  "ok": true,
+  "detail": "/main.dart.js_15.part.js?dart2jsRetry=3 /main.dart.js_4.part.js?dart2jsRetry=3 /main.dart.js_23.part.js?dart2jsRetry=3 /main.dart.js_7.part.js?dart2jsRetry=3 /main.dart.js_5.part.js?dart2jsRetry=3 /main.dart.js_1.part.js?dart2jsRetry=3 /main.dart.js_15.part.js?dart2jsRetry=3"
+ },
+ {
+  "name": "S1b console opens on build B",
+  "ok": true
+ },
+ {
+  "name": "S1b public page /hotels repairs itself the same way, no error drawn",
+  "ok": true,
+  "detail": "loads=3 retries=2"
+ },
+ {
+  "name": "S2 permanent mix: one automatic reload, then the error with Try again",
+  "ok": true,
+  "detail": "loads=2"
+ },
+ {
+  "name": "S2 Try again forces one more reload, then stops",
+  "ok": true,
+  "detail": "buttons=1 loads=3"
+ },
+ {
+  "name": "S3 offline Try again: no reload, the error stays readable",
+  "ok": true,
+  "detail": "buttons=1 loads=3"
+ },
+ {
+  "name": "S4 home opens on release 9",
+  "ok": true
+ },
+ {
+  "name": "S4 release 9 in the cache: the page shows the Reload bar",
+  "ok": true,
+  "detail": "MavensFly was updated. Reload the page to finish loading it. Save your work first. Reload"
+ },
+ {
+  "name": "S4 one press of Reload opens the console on the new build",
+  "ok": true,
+  "detail": "loads=3"
+ },
+ {
+  "name": "S5 normal visits: no reload, no fresh downloads, no bar",
+  "ok": true,
+  "detail": "loads=3 main.dart.js requests=1 fresh=0 bar=0"
+ },
+ {
+  "name": "S6 storage blocked + permanent mix: no automatic reload, the error shows",
+  "ok": true,
+  "detail": "loads=1"
+ },
+ {
+  "name": "S6 Try again still works once, then no loop",
+  "ok": true,
+  "detail": "buttons=1 loads=2"
+ },
+ {
+  "name": "S7 home opens on build B",
+  "ok": true
+ },
+ {
+  "name": "S7 a part file missing on the server (404) is repaired by itself, no error drawn",
+  "ok": true,
+  "detail": "loads=3 404s=4"
+ }
+]

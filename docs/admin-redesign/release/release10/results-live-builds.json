@@ -1,0 +1,11 @@
+[
+ {
+  "name": "S7 home opens on build LIVE10",
+  "ok": true
+ },
+ {
+  "name": "S7 a part file missing on the server (404) is repaired by itself, no error drawn",
+  "ok": true,
+  "detail": "loads=3 404s=4 part=/main.dart.js_42.part.js"
+ }
+]
