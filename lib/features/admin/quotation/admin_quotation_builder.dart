@@ -5424,7 +5424,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         padding: const EdgeInsets.only(top: 10, bottom: 6),
         child: Text(
           t.toUpperCase(),
-          style: AppType.eyebrow(color: cc.gold600)
+          style: AppType.eyebrow(color: cc.textTertiary)
               .copyWith(fontSize: 10.5, letterSpacing: 1.2),
         ),
       );
@@ -6486,7 +6486,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 children: [
                   Text(
                     'QUOTATION TYPE',
-                    style: AppType.eyebrow(color: cc.gold600)
+                    style: AppType.eyebrow(color: cc.textTertiary)
                         .copyWith(fontSize: 10, letterSpacing: 1.4),
                   ),
                   const SizedBox(height: 3),

@@ -1295,7 +1295,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
               // finds the money block without reading every label.
               // Display only — fields, parsers and save untouched.
               Text('DETAILS',
-                  style: AppType.eyebrow(color: cc.gold600)),
+                  style: AppType.eyebrow(color: cc.textTertiary)),
               const SizedBox(height: AppSpace.sm),
               // Date
               OutlinedButton.icon(
@@ -1547,7 +1547,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                 const SizedBox(height: AppSpace.md),
               ],
               Text('AMOUNT',
-                  style: AppType.eyebrow(color: cc.gold600)),
+                  style: AppType.eyebrow(color: cc.textTertiary)),
               const SizedBox(height: AppSpace.sm),
               // Deliberately still a plain TextField (NOT MoneyField):
               // _pkrTypedValue rounds decimals where parseMoneyInput
@@ -1639,7 +1639,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
               ],
               const SizedBox(height: AppSpace.md),
               Text('NOTES & ATTACHMENT',
-                  style: AppType.eyebrow(color: cc.gold600)),
+                  style: AppType.eyebrow(color: cc.textTertiary)),
               const SizedBox(height: AppSpace.sm),
               TextField(
                 controller: _desc,
@@ -3572,7 +3572,7 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text('VENDOR COSTS',
-                      style: AppType.eyebrow(color: cc.gold600)),
+                      style: AppType.eyebrow(color: cc.textTertiary)),
                   Text('Total ${_rs(_costVal)}',
                       style: AppType.bodySmall().copyWith(
                           fontWeight: FontWeight.w700,

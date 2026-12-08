@@ -734,7 +734,7 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
               ],
               const SizedBox(height: AppSpace.lg),
               Text('PERMISSION PROFILE',
-                  style: AppType.eyebrow(color: cc.gold600)),
+                  style: AppType.eyebrow(color: cc.textTertiary)),
               const SizedBox(height: AppSpace.sm),
               DropdownButtonFormField<String>(
                 initialValue: _profile,

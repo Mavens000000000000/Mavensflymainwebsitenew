@@ -317,7 +317,7 @@ class BookingDetailDialog extends ConsumerWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start,
             children: [
           Row(children: [
-            Text('MONEY', style: AppType.eyebrow(color: cc.gold600)),
+            Text('MONEY', style: AppType.eyebrow(color: cc.textTertiary)),
             const SizedBox(width: 6),
             const InfoHint(
                 'These figures are read from the invoice and the ledger. '
@@ -408,7 +408,7 @@ class BookingDetailDialog extends ConsumerWidget {
             children: [
           Row(children: [
             Text('SERVICES',
-                style: AppType.eyebrow(color: cc.gold600)),
+                style: AppType.eyebrow(color: cc.textTertiary)),
             const Spacer(),
             if (canManage)
               TextButton.icon(
@@ -457,7 +457,7 @@ class BookingDetailDialog extends ConsumerWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start,
             children: [
           Row(children: [
-            Text('WORK', style: AppType.eyebrow(color: cc.gold600)),
+            Text('WORK', style: AppType.eyebrow(color: cc.textTertiary)),
             const SizedBox(width: 6),
             const InfoHint(
                 'Readiness waits on the BLOCKING items only. A booking at '
@@ -500,7 +500,7 @@ class BookingDetailDialog extends ConsumerWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start,
               children: [
             Text('CUSTOMER & LINKS',
-                style: AppType.eyebrow(color: cc.gold600)),
+                style: AppType.eyebrow(color: cc.textTertiary)),
             const SizedBox(height: AppSpace.sm),
             DetailRow('Name', b.customerName),
             DetailRow('Phone', b.phone),
@@ -888,7 +888,7 @@ class _Timeline extends StatelessWidget {
         padding: const EdgeInsets.all(AppSpace.md),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-          Text('HISTORY', style: AppType.eyebrow(color: cc.gold600)),
+          Text('HISTORY', style: AppType.eyebrow(color: cc.textTertiary)),
           const SizedBox(height: AppSpace.sm),
           StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
             stream: FirebaseFirestore.instance
@@ -1072,7 +1072,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
             Align(
               alignment: Alignment.centerLeft,
               child: Text('SERVICE & SUPPLIER',
-                  style: AppType.eyebrow(color: cc.gold600)),
+                  style: AppType.eyebrow(color: cc.textTertiary)),
             ),
             const SizedBox(height: AppSpace.sm),
             if (widget.existing == null)
@@ -1147,7 +1147,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
             Align(
               alignment: Alignment.centerLeft,
               child: Text('SERVICE DETAILS',
-                  style: AppType.eyebrow(color: cc.gold600)),
+                  style: AppType.eyebrow(color: cc.textTertiary)),
             ),
             const SizedBox(height: AppSpace.sm),
             for (final f in spec.fields) _field(f),
@@ -1250,7 +1250,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
   Widget _deadlineEditor() {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        Text('DEADLINES', style: AppType.eyebrow(color: cc.gold600)),
+        Text('DEADLINES', style: AppType.eyebrow(color: cc.textTertiary)),
         const SizedBox(width: 6),
         const InfoHint(
             'Stored as a moment, so the system can chase it. A hotel\'s '

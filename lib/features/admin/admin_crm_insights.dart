@@ -138,7 +138,7 @@ class _AdminCrmInsightsState extends ConsumerState<AdminCrmInsights> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('TEAM ACTIVITY — TODAY',
-                    style: AppType.eyebrow(color: cc.gold600)),
+                    style: AppType.eyebrow(color: cc.textTertiary)),
                 const SizedBox(height: AppSpace.sm),
                 if (scrollable)
                   Expanded(child: activityPanel(scrollable: true))
@@ -305,7 +305,7 @@ class _AdminCrmInsightsState extends ConsumerState<AdminCrmInsights> {
         Row(children: [
           Expanded(
               child: Text(title.toUpperCase(),
-                  style: AppType.eyebrow(color: cc.gold600))),
+                  style: AppType.eyebrow(color: cc.textTertiary))),
           OutlinedButton.icon(
             icon: const Icon(Icons.grid_on, size: 16),
             label: const Text('Excel'),

@@ -767,7 +767,7 @@ class _AdminVendorWaTemplatesState
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('TEMPLATE VARIABLES — the fixed contract',
-                      style: AppType.eyebrow(color: cc.gold600)),
+                      style: AppType.eyebrow(color: cc.textTertiary)),
                   const SizedBox(height: AppSpace.sm),
                   Text(
                       'Build every template body in Twilio\'s Content '

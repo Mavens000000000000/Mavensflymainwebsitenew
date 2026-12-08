@@ -256,7 +256,7 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
                 children: [
                   Text('CREDENTIALS',
                       style:
-                          AppType.eyebrow(color: cc.gold600)),
+                          AppType.eyebrow(color: cc.textTertiary)),
                   const SizedBox(height: AppSpace.sm),
                   Text(
                       'From console.twilio.com › dashboard. They are '
@@ -321,7 +321,7 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
                 children: [
                   Text('SETUP GUIDE',
                       style:
-                          AppType.eyebrow(color: cc.gold600)),
+                          AppType.eyebrow(color: cc.textTertiary)),
                   const SizedBox(height: AppSpace.sm),
                   for (final (i, step) in const [
                     'Create a free account at twilio.com/try-twilio '

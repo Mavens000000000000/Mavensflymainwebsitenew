@@ -54,7 +54,7 @@ class BookingDocumentsPanel extends ConsumerWidget {
             children: [
           Row(children: [
             Text('DOCUMENTS',
-                style: AppType.eyebrow(color: cc.gold600)),
+                style: AppType.eyebrow(color: cc.textTertiary)),
             const SizedBox(width: 6),
             const InfoHint(
                 'The required list comes from the services on this '

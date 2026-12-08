@@ -732,7 +732,7 @@ class _InvoiceDetailDialogState
               DetailRow('Against invoice', doc.relatedNumber ?? ''),
               const Divider(height: AppSpace.lg * 2),
               Text('LINE ITEMS',
-                  style: AppType.eyebrow(color: cc.gold600)),
+                  style: AppType.eyebrow(color: cc.textTertiary)),
               const SizedBox(height: AppSpace.sm),
               for (final item in doc.items)
                 Padding(
@@ -1571,7 +1571,7 @@ Future<void> showInvoiceEditor(
                   alignment: Alignment.centerLeft,
                   child: Text(isB2b ? 'AGENT' : 'CUSTOMER',
                       style:
-                          AppType.eyebrow(color: cc.gold600)),
+                          AppType.eyebrow(color: cc.textTertiary)),
                 ),
                 const SizedBox(height: AppSpace.sm),
                 AdaptiveRow(spacing: AppSpace.smd, children: [
@@ -1641,7 +1641,7 @@ Future<void> showInvoiceEditor(
                   alignment: Alignment.centerLeft,
                   child: Text('LINE ITEMS',
                       style:
-                          AppType.eyebrow(color: cc.gold600)),
+                          AppType.eyebrow(color: cc.textTertiary)),
                 ),
                 const SizedBox(height: AppSpace.sm),
                 for (final (i, row) in items.indexed)
@@ -1724,7 +1724,7 @@ Future<void> showInvoiceEditor(
                   alignment: Alignment.centerLeft,
                   child: Text('DISCOUNTS & CHARGES',
                       style:
-                          AppType.eyebrow(color: cc.gold600)),
+                          AppType.eyebrow(color: cc.textTertiary)),
                 ),
                 const SizedBox(height: AppSpace.sm),
                 AdaptiveRow(spacing: AppSpace.sm, children: [

@@ -892,7 +892,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Text('CUSTOMER',
-                        style: AppType.eyebrow(color: cc.gold600)),
+                        style: AppType.eyebrow(color: cc.textTertiary)),
                   ),
                   const SizedBox(height: AppSpace.sm),
                   AdaptiveRow(spacing: AppSpace.sm, children: [
@@ -930,7 +930,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Text('REQUIREMENT & ROUTING',
-                        style: AppType.eyebrow(color: cc.gold600)),
+                        style: AppType.eyebrow(color: cc.textTertiary)),
                   ),
                   const SizedBox(height: AppSpace.sm),
                   TextField(
@@ -1195,7 +1195,7 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text('CONTACT & CAMPAIGN',
-                  style: AppType.eyebrow(color: cc.gold600)),
+                  style: AppType.eyebrow(color: cc.textTertiary)),
               const SizedBox(height: AppSpace.sm),
               DetailRow('Phone', lead.phone),
               DetailRow('Email', lead.email),
@@ -1218,7 +1218,7 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
               if (attribution.isNotEmpty) ...[
                 const Divider(height: AppSpace.lg * 2),
                 Text('WHERE THIS LEAD CAME FROM',
-                    style: AppType.eyebrow(color: cc.gold600)),
+                    style: AppType.eyebrow(color: cc.textTertiary)),
                 const SizedBox(height: AppSpace.sm),
                 for (final r in attribution)
                   DetailRow(r.label, r.value),
@@ -1226,14 +1226,14 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
               if (answers.isNotEmpty) ...[
                 const Divider(height: AppSpace.lg * 2),
                 Text('FORM QUESTIONS & ANSWERS',
-                    style: AppType.eyebrow(color: cc.gold600)),
+                    style: AppType.eyebrow(color: cc.textTertiary)),
                 const SizedBox(height: AppSpace.sm),
                 for (final e in answers.entries)
                   DetailRow(e.key, e.value),
               ],
               const Divider(height: AppSpace.lg * 2),
               Text('PIPELINE ACTIONS',
-                  style: AppType.eyebrow(color: cc.gold600)),
+                  style: AppType.eyebrow(color: cc.textTertiary)),
               const SizedBox(height: AppSpace.sm),
               Wrap(
                 spacing: AppSpace.sm,
@@ -1605,7 +1605,7 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
               ),
               const Divider(height: AppSpace.lg * 2),
               Text('HISTORY & NOTES',
-                  style: AppType.eyebrow(color: cc.gold600)),
+                  style: AppType.eyebrow(color: cc.textTertiary)),
               const SizedBox(height: AppSpace.sm),
               Row(children: [
                 Expanded(
@@ -1772,7 +1772,7 @@ class _EditableFieldState extends State<_EditableField> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(widget.label,
-            style: AppType.eyebrow(color: cc.gold600)),
+            style: AppType.eyebrow(color: cc.textTertiary)),
         const SizedBox(height: 6),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(

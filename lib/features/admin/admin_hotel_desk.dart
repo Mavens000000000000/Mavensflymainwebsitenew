@@ -3953,7 +3953,7 @@ Future<void> showCommsLogDialog(BuildContext context, HotelRequest r) {
             Widget heading(String t) => Padding(
                   padding: const EdgeInsets.only(top: 10, bottom: 6),
                   child: Text(t,
-                      style: AppType.eyebrow(color: cc.gold600)),
+                      style: AppType.eyebrow(color: cc.textTertiary)),
                 );
             final sheetRows = [
               for (final v in (fanout['vendors'] as List? ?? const []))

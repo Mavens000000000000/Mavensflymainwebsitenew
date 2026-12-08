@@ -698,7 +698,7 @@ class _VouchersTabState extends State<_VouchersTab> {
             ),
             const SizedBox(height: 16),
             Text('QUOTATION NUMBER',
-                style: AppType.eyebrow(color: cc.gold600)),
+                style: AppType.eyebrow(color: cc.textTertiary)),
             const SizedBox(height: 8),
             SizedBox(
               height: 48,
@@ -716,7 +716,7 @@ class _VouchersTabState extends State<_VouchersTab> {
             ),
             const SizedBox(height: 12),
             Text('VOUCHER SCOPE',
-                style: AppType.eyebrow(color: cc.gold600)),
+                style: AppType.eyebrow(color: cc.textTertiary)),
             const SizedBox(height: 8),
             // Scope pills (redesign B6, spec §4.4): the B2
             // SegmentedFilter — one scope is always selected, and
