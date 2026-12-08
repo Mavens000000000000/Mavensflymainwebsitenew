@@ -1016,39 +1016,50 @@ class _VouchersTabState extends State<_VouchersTab> {
               border: Border.all(color: cc.line),
               borderRadius: BorderRadius.circular(AppRadius.sm),
             ),
-            child: ListView.separated(
-              shrinkWrap: true,
-              itemCount: rows.length,
-              separatorBuilder: (_, _) => Divider(height: 1, color: cc.line),
-              itemBuilder: (_, i) {
-                final row = rows[i];
-                final selected = _quotationNoCtrl.text.trim() == row.no;
-                return ListTile(
-                  dense: true,
-                  selected: selected,
-                  selectedTileColor: cc.ink50,
-                  leading: Icon(
-                    selected
-                        ? Icons.check_circle_outlined
-                        : Icons.description_outlined,
-                    size: 18,
-                    color: selected ? cc.success : cc.textSecondary,
-                  ),
-                  title: Text(
-                    row.label,
-                    style: AppType.bodySmall(color: cc.textPrimary)
-                        .copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    row.sub,
-                    style: AppType.bodySmall(color: cc.textSecondary),
-                  ),
-                  onTap: () => setState(() {
-                    _quotationNoCtrl.text = row.no;
-                    _error = null;
-                  }),
-                );
-              },
+            // The rows paint their picked highlight and tap ripple on
+            // the nearest Material. Without one of its own here, that
+            // was the page behind the card's fill, so neither showed.
+            // Clipped to the inside of the rounded border (its radius
+            // less the 1px line), so a highlighted row at the top or
+            // the bottom edge cannot paint over the corners.
+            child: Material(
+              type: MaterialType.transparency,
+              borderRadius: BorderRadius.circular(AppRadius.sm - 1),
+              clipBehavior: Clip.antiAlias,
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: rows.length,
+                separatorBuilder: (_, _) => Divider(height: 1, color: cc.line),
+                itemBuilder: (_, i) {
+                  final row = rows[i];
+                  final selected = _quotationNoCtrl.text.trim() == row.no;
+                  return ListTile(
+                    dense: true,
+                    selected: selected,
+                    selectedTileColor: cc.ink50,
+                    leading: Icon(
+                      selected
+                          ? Icons.check_circle_outlined
+                          : Icons.description_outlined,
+                      size: 18,
+                      color: selected ? cc.success : cc.textSecondary,
+                    ),
+                    title: Text(
+                      row.label,
+                      style: AppType.bodySmall(color: cc.textPrimary)
+                          .copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      row.sub,
+                      style: AppType.bodySmall(color: cc.textSecondary),
+                    ),
+                    onTap: () => setState(() {
+                      _quotationNoCtrl.text = row.no;
+                      _error = null;
+                    }),
+                  );
+                },
+              ),
             ),
           ),
       ],

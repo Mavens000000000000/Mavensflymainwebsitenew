@@ -1181,18 +1181,20 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       // Routing-wipe guard: if the routing stream had not emitted when
       // this editor opened and the panel was never touched, _routing
       // is the empty default. Writing it would un-route the live
-      // campaign, so skip the routing document — and keep the page's
-      // stored serviceKey mirror instead of the default's key.
+      // campaign, so skip the routing document — and leave the page's
+      // stored serviceKey mirror alone instead of writing the
+      // default's key.
       final skipRoutingWrite = widget.existing != null &&
           !_routingLoadedAtOpen &&
           !_routingEdited;
       if (skipRoutingWrite) {
-        final existingKey = widget.existing!.serviceKey.trim();
-        if (existingKey.isEmpty) {
-          pageMap.remove('serviceKey');
-        } else {
-          pageMap['serviceKey'] = existingKey;
-        }
+        // Left out, not written back: the Save is a merge, so a key
+        // that is not in the map keeps whatever is stored now. The key
+        // this editor opened with may be stale — a colleague who
+        // changed the service since wrote page and routing together,
+        // and putting the old key back on the page alone would make
+        // the two disagree.
+        pageMap.remove('serviceKey');
       }
       final batch = db.batch()
         ..set(ref, pageMap, SetOptions(merge: true));

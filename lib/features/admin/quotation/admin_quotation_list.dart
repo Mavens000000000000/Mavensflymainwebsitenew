@@ -659,9 +659,12 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               // moved into the overflow, handlers unchanged), so the
               // slot shrinks from 560 to 360 — and to a single
               // overflow button under 640, where 360px of actions
-              // would force the whole table sideways.
+              // would force the whole table sideways. 88, not 76: on a
+              // phone the overflow button keeps its 48px tap target,
+              // and with the table's 32px Open button beside it the
+              // pair spilled 12px out of a 76px slot.
               actionsWidth:
-                  MediaQuery.sizeOf(context).width < 640 ? 76 : 360,
+                  MediaQuery.sizeOf(context).width < 640 ? 88 : 360,
               // Sticky header + pinned pager (redesign B4, spec §3):
               // a long list never loses its column names or its
               // pager (S1's reachable-pager rule).
@@ -766,6 +769,14 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   id: 'pdf',
                   label: 'PDF',
                   text: (r) => _hasPdf(r) ? 'PDF stored' : 'No PDF yet',
+                  // The chip needs about 86px ("No PDF yet" with its
+                  // dot). At the table's narrowest the six flexible
+                  // parts (Customer counts twice) share 648px, 108px
+                  // each, so 92px of room inside the cell padding.
+                  // The label shortens with an ellipsis rather than
+                  // overflowing when columns are hidden or the text
+                  // is set larger.
+                  minWidth: 168,
                   cell: (ctx, r) => Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -778,11 +789,15 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                         ),
                       ),
                       const SizedBox(width: 5),
-                      Text(
-                        _hasPdf(r) ? 'PDF stored' : 'No PDF yet',
-                        style: AppType.bodySmall(
-                          color: _hasPdf(r) ? cc.success : cc.textTertiary,
-                        ).copyWith(fontWeight: FontWeight.w600),
+                      Flexible(
+                        child: Text(
+                          _hasPdf(r) ? 'PDF stored' : 'No PDF yet',
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.bodySmall(
+                            color: _hasPdf(r) ? cc.success : cc.textTertiary,
+                          ).copyWith(fontWeight: FontWeight.w600),
+                        ),
                       ),
                     ],
                   ),
