@@ -105,6 +105,42 @@ void main() {
       expect(LineOps.fromMap({'day': ''}).markedOn(const OpsDay(2026, 12, 8)),
           isTrue);
     });
+    // The server reads the stamp as `String(day || "")` (board-alerts.js):
+    // a value JavaScript counts as false is no stamp; a map, a list and
+    // every other value are text, and only the line's own date matches.
+    const lineDay = OpsDay(2026, 12, 8);
+    for (final (i, (value, text, marked)) in <(Object?, String, bool)>[
+      (null, '', true),
+      (false, '', true),
+      (0, '', true),
+      (0.0, '', true),
+      (-0.0, '', true),
+      (double.nan, '', true),
+      ('', '', true),
+      (true, 'true', false),
+      (7, '7', false),
+      (2.5, '2.5', false),
+      (double.infinity, 'Infinity', false),
+      (const <String, Object>{}, '[object Object]', false),
+      (const {'day': '2026-12-08'}, '[object Object]', false),
+      (const [], '', true),
+      (const [null], '', true),
+      (const [''], '', true),
+      (const [null, null], ',', false),
+      (const ['2026-12-08'], '2026-12-08', true),
+      (const ['2026-12-07'], '2026-12-07', false),
+      (const ['2026-12-08', '2026-12-08'], '2026-12-08,2026-12-08', false),
+      (const [0], '0', false),
+      (const [false], 'false', false),
+      (const [<String, Object>{}], '[object Object]', false),
+    ].indexed) {
+      test('day #$i ($value) reads as "$text", '
+          '${marked ? 'the' : 'not the'} line\'s day', () {
+        final ops = LineOps.fromMap({'status': 'noShow', 'day': value});
+        expect(ops.dayText, text);
+        expect(ops.markedOn(lineDay), marked);
+      });
+    }
   });
 
   group('lastChange, latestNote and freshness', () {

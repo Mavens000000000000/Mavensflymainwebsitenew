@@ -486,10 +486,8 @@ List<OpsFigure> stayFigures(List<StayView> stays,
       .where((s) => s.step == StayStep.checkedOut || s.step == StayStep.leftEarly)
       .length;
   final stillToLeave = leaving.length - left;
-  final leavingCaption = [
-    if (stillToLeave > 0) '$stillToLeave still to leave',
-    if (left > 0) '$left checked out',
-  ].join(', ');
+  // 3.7 gives this caption no rule for zero parts: both always show.
+  final leavingCaption = '$stillToLeave still to leave, $left checked out';
 
   final all = [
     for (final g in stayGroups(stays, StayTab.all, day: day, todayPk: todayPk))
@@ -522,8 +520,7 @@ List<OpsFigure> stayFigures(List<StayView> stays,
         leaveThatDay == 0
             ? 'none leave $words'
             : '$leaveThatDay of them leave $words'),
-    OpsFigure('Leaving $words', '${leaving.length}',
-        leavingCaption.isEmpty ? 'none' : leavingCaption),
+    OpsFigure('Leaving $words', '${leaving.length}', leavingCaption),
     OpsFigure('No confirmation number', '$missing',
         missing == 0 ? 'all stays have one' : missingCaption,
         warn: missing > 0),
@@ -556,15 +553,17 @@ class StayButton {
   final StayAction action;
 }
 
-/// The button on a stay in [tab] (3.6.5). [alarmDay] is `alarmDay(now)`;
-/// it decides when an unmarked stay's button turns dark (03:00 PKT, data
-/// C9). Left out, the button turns dark from midnight.
+/// The button on a stay in [tab] (3.6.5). [alarmDay] is `alarmDay(now)`,
+/// the same value [stayFlags] takes: it decides when an unmarked stay's
+/// button turns dark (03:00 PKT, data C9), so the button and the flag
+/// always change tone together. Required, so no caller can leave it out.
 StayButton? stayButton(StayView s, StayTab tab,
-    {required bool canEdit, required OpsDay todayPk, OpsDay? alarmDay}) {
+    {required bool canEdit,
+    required OpsDay todayPk,
+    required OpsDay alarmDay}) {
   if (!canEdit) return null;
   if (s.booking.stage == BookingStage.cancelled) return null;
-  final overdue =
-      stayFlags(s, todayPk: todayPk, alarmDay: alarmDay ?? todayPk).overdue;
+  final overdue = stayFlags(s, todayPk: todayPk, alarmDay: alarmDay).overdue;
   if (s.step.notMarked) {
     if (tab == StayTab.inHouse || tab == StayTab.departures) return null;
     if (s.checkIn > todayPk) return null;

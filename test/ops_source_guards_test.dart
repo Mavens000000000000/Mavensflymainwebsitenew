@@ -262,6 +262,16 @@ const _frozen = <String, String>{
 
 const _newEvents = {'transfer.noDriver', 'stay.unmarked'};
 
+/// The stream-phase switch. Two guards read files another stream brings:
+/// item 11 (stream C's server files) and the costing half of item 14
+/// (stream E's costing panel). On a stream branch, before those streams
+/// land, run the suite with `BOARDS_STREAM_PHASE` set (any value) and
+/// each of the two skips while its files are not there. Integration
+/// (design 7.4) runs without the switch, so both always run there and
+/// fail when stream C or E did not land.
+final bool _streamPhase =
+    (Platform.environment['BOARDS_STREAM_PHASE'] ?? '').trim().isNotEmpty;
+
 void main() {
   test('the lexer finds bodies, strings and comments as Dart does', () {
     const src = '''
@@ -454,8 +464,12 @@ int f(String a) { // a comment with ( and '
 
   final boardAlerts = File('functions/board-alerts.js');
   final opsTime = File('functions/ops-time.js');
+  final serverLanded = boardAlerts.existsSync() && opsTime.existsSync();
   test('11. the server alerts send in-app only, and only the two new events',
       () {
+    for (final f in [boardAlerts, opsTime]) {
+      expect(f.existsSync(), isTrue, reason: '${f.path} comes with stream C');
+    }
     final catalogue = _read('functions/notify-events.js');
     final known = {
       for (final m
@@ -482,10 +496,10 @@ int f(String a) { // a comment with ( and '
       expect(built.difference(_newEvents), isEmpty, reason: f.path);
     }
   },
-      skip: boardAlerts.existsSync() && opsTime.existsSync()
-          ? false
-          : 'functions/board-alerts.js and functions/ops-time.js come with '
-              'stream C; this item runs once they are in the tree');
+      skip: _streamPhase && !serverLanded
+          ? 'functions/board-alerts.js and functions/ops-time.js come with '
+              'stream C; skipped only while BOARDS_STREAM_PHASE is set'
+          : false);
 
   test('12. the frozen files are byte for byte as at the branch point', () {
     for (final MapEntry(key: path, value: sum) in _frozen.entries) {
@@ -545,8 +559,8 @@ int f(String a) { // a comment with ( and '
     expect(code.contains('repo.save('), isFalse);
     expect(code.contains('_write('), isFalse);
   },
-      skip: costing.contains('.addCost(')
-          ? false
-          : 'booking_costing.dart moves to addCost/removeCost with stream E; '
-              'this half runs once it does');
+      skip: _streamPhase && !costing.contains('.addCost(')
+          ? 'booking_costing.dart moves to addCost/removeCost with stream E; '
+              'skipped only while BOARDS_STREAM_PHASE is set'
+          : false);
 }

@@ -194,6 +194,31 @@ void _keepsTheRest(ConfirmedBooking fresh, OpsPlan p) {
 BookingComponent _line(OpsPlan p) =>
     p.nextBooking!.components.firstWhere((c) => c.id == p.cid);
 
+/// L2: a line press never sets `ops.status`, and deletes it only when it
+/// was marked on another day; then always, for a stay with the moments
+/// that went with it, and nothing else besides the reason. Returns whether
+/// the stored step was one of another day.
+bool _linePressStatusRule(ConfirmedBooking fresh, OpsCommand cmd, OpsPlan p) {
+  expect(p.opsSet.containsKey('status'), isFalse,
+      reason: 'a line press never sets ops.status');
+  final ops = LineOps.of(fresh, cmd.cid);
+  final stamped = OpsDay.tryParse(p.opsSet['day'] as String?);
+  final stale =
+      stamped != null && ops.status.isNotEmpty && !ops.markedOn(stamped);
+  final isStay =
+      fresh.components.firstWhere((c) => c.id == cmd.cid).kind == 'hotel';
+  expect(
+      p.opsDelete.difference({'reason'}),
+      stale
+          ? {
+              'status',
+              if (isStay) ...['checkedInAt', 'checkedOutAt', 'leftOn'],
+            }
+          : isEmpty,
+      reason: 'stored ${fresh.ops[cmd.cid]}, stamped $stamped');
+  return stale;
+}
+
 void main() {
   group('Transport rows (2.2)', () {
     test('T1 Assign driver', () {
@@ -307,10 +332,20 @@ void main() {
           'Write a phone number with at least 7 digits.');
       expect(_refused(b, tripCommand(_tv(b), TripAction.changeDriver)),
           'Write a phone number with at least 7 digits.');
-      const letters = DriverChoice(name: 'Asif Javed', phone: '0300 1234567 ext');
+      const sixDigits = DriverChoice(name: 'Asif Javed', phone: '0300-12');
       expect(
-          _refused(b, tripCommand(_tv(b), TripAction.changeDriver, driver: letters)),
+          _refused(
+              b, tripCommand(_tv(b), TripAction.changeDriver, driver: sixDigits)),
           'Write a phone number with at least 7 digits.');
+      // The phone rule is the one of 2.6 and C9, at least 7 digits, so a
+      // contact already stored on a line can be chosen as it is (A-2).
+      const twoNumbers =
+          DriverChoice(name: 'Asif Javed', phone: '0300-0000000 / 0321-0000000');
+      expect(
+          _planned(b, tripCommand(_tv(b), TripAction.changeDriver,
+                  driver: twoNumbers))
+              .historyEntry!['driverContact'],
+          '0300-0000000 / 0321-0000000');
       const noName = DriverChoice(name: 'A', phone: '+92 321 0000000');
       expect(
           _refused(b, tripCommand(_tv(b), TripAction.changeDriver, driver: noName)),
@@ -801,6 +836,309 @@ void main() {
     });
   });
 
+  group('a line press on a moved line removes the old day\'s step (L2)', () {
+    // The trip was marked on 7 Dec; the booking then moved it to 8 Dec,
+    // so the board ignores that step (C14) until a press stamps 8 Dec.
+    final markedAt = DateTime.utc(2026, 12, 7, 9);
+    Map<String, dynamic> movedTrip(String status) => {
+          'c2': {
+            'status': status,
+            'day': '2026-12-07',
+            'reason': 'Nobody at the gate',
+            'statusAt': markedAt.toIso8601String(),
+            'history': [
+              _entryAt(status == 'noShow' ? 'noShow' : 'advance',
+                  'driverAssigned', status, markedAt),
+            ],
+          },
+        };
+    const naveed = {
+      'driverName': 'Naveed Akhtar',
+      'driverContact': '+92 312 0000000',
+    };
+
+    /// What Firestore holds after [presses], each built from the booking
+    /// as it is by then, through the fake writer.
+    Future<FakeOpsWriter> pressed(ConfirmedBooking b,
+        List<OpsCommand Function(ConfirmedBooking now)> presses) async {
+      final fake = FakeOpsWriter([b], actor: _actor, clock: () => _now);
+      for (final press in presses) {
+        await fake.run(press(fake.current.single));
+      }
+      return fake;
+    }
+
+    Map<String, dynamic> rawOps(FakeOpsWriter fake, String cid) =>
+        Map<String, dynamic>.from(
+            (fake.rawDoc(_number)['ops'] as Map)[cid] as Map);
+
+    TripView tripNow(FakeOpsWriter fake) => _tv(fake.current.single);
+
+    test('T1 Assign driver', () async {
+      final b = _booking(ops: movedTrip('noShow'));
+      final t = _tv(b);
+      expect(t.step, TripStep.requested);
+      expect(t.rescheduledFrom?.step, TripStep.noShow);
+      final p = _planned(
+          b, tripCommand(t, TripAction.assignDriver, driver: _asif));
+      expect(p.opsSet, _stamp());
+      expect(p.opsDelete, {'reason', 'status'});
+      expect(p.historyEntry!['from'], 'requested');
+      expect(p.historyEntry!['to'], 'driverAssigned');
+      _keepsTheRest(b, p);
+
+      final fake = await pressed(b, [
+        (now) => tripCommand(_tv(now), TripAction.assignDriver, driver: _asif),
+      ]);
+      expect(tripNow(fake).step, TripStep.driverAssigned);
+      expect(tripNow(fake).rescheduledFrom, isNull);
+      final ops = rawOps(fake, 'c2');
+      expect(ops.containsKey('status'), isFalse);
+      expect(ops['day'], '2026-12-08');
+      expect([for (final e in ops['history'] as List) (e as Map)['to']],
+          ['noShow', 'driverAssigned'],
+          reason: 'the history keeps the old step');
+    });
+
+    test('T2 Change driver', () async {
+      final b = _booking(trip: naveed, ops: movedTrip('onTheWay'));
+      expect(_tv(b).step, TripStep.driverAssigned);
+      final p = _planned(
+          b, tripCommand(_tv(b), TripAction.changeDriver, driver: _asif));
+      expect(p.opsSet, _stamp());
+      expect(p.opsDelete, {'reason', 'status'});
+      final fake = await pressed(b, [
+        (now) => tripCommand(_tv(now), TripAction.changeDriver, driver: _asif),
+      ]);
+      expect(tripNow(fake).step, TripStep.driverAssigned);
+      expect(tripNow(fake).driverName, 'Asif Javed');
+      expect(rawOps(fake, 'c2').containsKey('status'), isFalse);
+    });
+
+    test('T3 Remove driver', () async {
+      final b = _booking(trip: naveed, ops: movedTrip('completed'));
+      expect(_tv(b).step, TripStep.driverAssigned);
+      final p = _planned(b, tripCommand(_tv(b), TripAction.removeDriver,
+          reason: 'Driver unwell'));
+      expect(p.opsSet, _stamp());
+      expect(p.opsDelete, {'reason', 'status'});
+      final fake = await pressed(b, [
+        (now) => tripCommand(_tv(now), TripAction.removeDriver,
+            reason: 'Driver unwell'),
+      ]);
+      expect(tripNow(fake).step, TripStep.requested);
+      expect(rawOps(fake, 'c2').containsKey('status'), isFalse);
+    });
+
+    test('T14 Cancel trip, then T15 Undo cancel', () async {
+      final b = _booking(trip: naveed, ops: movedTrip('noShow'));
+      expect(_tv(b).step, TripStep.driverAssigned);
+      final cancel = _planned(b, tripCommand(_tv(b), TripAction.cancel,
+          reason: 'Customer moved the trip'));
+      expect(cancel.opsSet, {'reason': 'Customer moved the trip', ..._stamp()});
+      expect(cancel.opsDelete, {'status'});
+      final fake = await pressed(b, [
+        (now) => tripCommand(_tv(now), TripAction.cancel,
+            reason: 'Customer moved the trip'),
+      ]);
+      expect(tripNow(fake).step, TripStep.cancelled);
+      final undo = _planned(fake.current.single,
+          tripCommand(tripNow(fake), TripAction.undoCancel, reason: 'Back on'));
+      expect(undo.opsDelete, {'reason'}, reason: 'nothing old is left');
+      expect(undo.historyEntry!['to'], 'driverAssigned');
+      await fake.run(
+          tripCommand(tripNow(fake), TripAction.undoCancel, reason: 'Back on'));
+      expect(tripNow(fake).step, TripStep.driverAssigned,
+          reason: 'the trip starts again from its derived step (C14)');
+      expect(rawOps(fake, 'c2').containsKey('status'), isFalse);
+    });
+
+    test('T15 Undo cancel removes an old day\'s step it finds', () {
+      final at = DateTime.utc(2026, 12, 8, 7, 40, 12, 500);
+      final b = _booking(
+        trip: naveed,
+        tripStatus: ComponentStatus.cancelled,
+        updatedAt: at,
+        ops: {
+          'c2': {
+            'status': 'noShow',
+            'day': '2026-12-07',
+            'reason': 'Customer moved the trip',
+            'history': [
+              _entryAt('cancel', 'driverAssigned', 'cancelled', at,
+                  {'prevLineStatus': 'confirmed'}),
+            ],
+          },
+        },
+      );
+      final p = _planned(
+          b, tripCommand(_tv(b), TripAction.undoCancel, reason: 'Back on'));
+      expect(p.opsSet, _stamp());
+      expect(p.opsDelete, {'reason', 'status'});
+      expect(p.historyEntry!['to'], 'driverAssigned');
+    });
+
+    test('a step marked on the line\'s own day stays (2.2 as before)', () {
+      final today = _booking(
+          trip: naveed, ops: {'c2': {'status': 'onTheWay', 'day': '2026-12-08'}});
+      expect(
+          _planned(today,
+                  tripCommand(_tv(today), TripAction.changeDriver, driver: _asif))
+              .opsDelete,
+          {'reason'});
+      expect(
+          _planned(today, tripCommand(_tv(today), TripAction.cancel,
+                  reason: 'Customer moved the trip'))
+              .opsDelete,
+          isEmpty);
+      // An ops-only press sets its own status over the old day's one.
+      final moved = _booking(trip: naveed, ops: movedTrip('completed'));
+      final p = _planned(moved, tripCommand(_tv(moved), TripAction.markOnTheWay));
+      expect(p.opsSet, {'status': 'onTheWay', ..._stamp()});
+      expect(p.opsDelete, {'reason'});
+    });
+
+    test('H4 Cancel stay, then H10 Undo cancel', () async {
+      final b = _booking(ops: {
+        'c3': {
+          'status': 'checkedOut',
+          'day': '2026-12-05',
+          'checkedInAt': '2026-12-05T09:00:00.000Z',
+          'checkedOutAt': '2026-12-06T07:00:00.000Z',
+          'history': [
+            _entryAt('checkIn', 'confirmed', 'checkedIn',
+                DateTime.utc(2026, 12, 5, 9)),
+            _entryAt('checkOut', 'checkedIn', 'checkedOut',
+                DateTime.utc(2026, 12, 6, 7)),
+          ],
+        },
+      });
+      expect(_sv(b).step, StayStep.confirmed);
+      expect(_sv(b).rescheduledFrom?.step, StayStep.checkedOut);
+      final cancel = _planned(
+          b, stayCommand(_sv(b), StayAction.cancel, reason: 'Changed hotel'));
+      expect(cancel.opsSet, {'reason': 'Changed hotel', ..._stamp()});
+      expect(cancel.opsDelete,
+          {'status', 'checkedInAt', 'checkedOutAt', 'leftOn'});
+      final fake = await pressed(b, [
+        (now) => stayCommand(_sv(now), StayAction.cancel, reason: 'Changed hotel'),
+      ]);
+      expect(_sv(fake.current.single).step, StayStep.cancelled);
+      await fake.run(stayCommand(_sv(fake.current.single), StayAction.undoCancel,
+          reason: 'Kept after all'));
+      final s = _sv(fake.current.single);
+      expect(s.step, StayStep.confirmed,
+          reason: 'back to the step it had, not Checked out');
+      expect(s.rescheduledFrom, isNull);
+      final ops = rawOps(fake, 'c3');
+      for (final k in ['status', 'checkedInAt', 'checkedOutAt', 'leftOn']) {
+        expect(ops.containsKey(k), isFalse, reason: k);
+      }
+      expect(ops['day'], '2026-12-08');
+      expect(ops['history'], hasLength(4), reason: 'the history keeps all');
+    });
+
+    test('H10 Undo cancel removes an old day\'s step it finds', () {
+      final at = DateTime.utc(2026, 12, 8, 6, 30);
+      final b = _booking(
+        stayStatus: ComponentStatus.cancelled,
+        updatedAt: at,
+        ops: {
+          'c3': {
+            'status': 'leftEarly',
+            'day': '2026-12-05',
+            'leftOn': '2026-12-06',
+            'reason': 'Changed hotel',
+            'history': [
+              _entryAt('cancel', 'confirmed', 'cancelled', at,
+                  {'prevLineStatus': 'confirmed'}),
+            ],
+          },
+        },
+      );
+      final p = _planned(b,
+          stayCommand(_sv(b), StayAction.undoCancel, reason: 'Kept after all'));
+      expect(p.opsSet, _stamp());
+      expect(p.opsDelete,
+          {'reason', 'status', 'checkedInAt', 'checkedOutAt', 'leftOn'});
+      expect(p.historyEntry!['to'], 'confirmed');
+    });
+  });
+
+  group('every driver the Assign dialog offers is one planOps accepts (A-2)',
+      () {
+    ConfirmedBooking withDrivers(List<Map<String, String>> drivers) =>
+        ConfirmedBooking.fromMap('MF-BKG-261207-123450', {
+          'stage': 'confirmed',
+          'customerName': 'Tariq Mahmood',
+          'components': [
+            for (final (i, d) in drivers.indexed)
+              {
+                'id': 'c${i + 1}',
+                'kind': 'transport',
+                'status': 'confirmed',
+                'fields': {
+                  'serviceDate': '2026-12-07',
+                  'pickupTime': '10:${(10 + i).toString().padLeft(2, '0')}',
+                  ...d,
+                },
+              },
+          ],
+        });
+
+    test('recent and saved drivers, odd ones included', () {
+      final others = withDrivers([
+        {'driverName': 'Kamran Ali',
+          'driverContact': '0300-0000000 / 0321-0000000'},
+        {'driverName': 'A', 'driverContact': '+92 300 0000001'},
+        {'driverName': 'x' * 61, 'driverContact': '+92 300 0000002'},
+        {'driverName': 'Bilal Khan', 'driverContact': '0300-12'},
+        {'driverName': 'Zubair Shah', 'driverContact': '(0300) 000-0003'},
+      ]);
+      const saved = [
+        SavedDriver(id: 'd_1', name: 'Asif Javed', phone: '+92 321 0000000'),
+        SavedDriver(id: 'd_2', name: 'B', phone: '+92 321 0000001'),
+        SavedDriver(id: 'd_3', name: 'Hamid Raza', phone: 'N/A'),
+        SavedDriver(
+            id: 'd_4', name: 'Sajid Mir', phone: '+92 321 0000004', active: false),
+      ];
+      final b = _booking();
+      final target = _tv(b);
+      expect(target.step, TripStep.requested);
+      final options = driverOptions(
+          saved: saved,
+          bookings: [others, b],
+          dayTrips: [target],
+          forTrip: target);
+      // Saved first; then recent ones, latest trip first (Imran Yousaf
+      // drives c1 of the same booking on 20 Dec).
+      expect([for (final o in options) o.choice.name],
+          ['Asif Javed', 'Imran Yousaf', 'Zubair Shah', 'Kamran Ali'],
+          reason: 'only drivers planOps accepts');
+      for (final o in options) {
+        final r = planOps(b,
+            tripCommand(target, TripAction.assignDriver, driver: o.choice),
+            actor: _actor, now: _now);
+        expect(r, isA<Planned>(), reason: o.choice.name);
+      }
+    });
+
+    test('name mode keeps a stored phone as it is', () {
+      // A phone-only trip whose stored contact holds two numbers: the
+      // dialog fills the phone in, staff write the name, and it saves.
+      final b = _booking(trip: {'driverContact': '0300-0000000 / 0321-0000000'});
+      final t = _tv(b);
+      expect(t.driverPhoneOnly, isTrue);
+      final p = _planned(
+          b,
+          tripCommand(t, TripAction.changeDriver,
+              driver: const DriverChoice(
+                  name: 'Kamran Ali', phone: '0300-0000000 / 0321-0000000')));
+      expect(p.successText, 'Driver name saved · Kamran Ali');
+      expect(_line(p).fields['driverContact'], '0300-0000000 / 0321-0000000');
+    });
+  });
+
   group('refusals (2.6), word for word', () {
     test('the line is gone', () {
       final b = _booking();
@@ -1055,9 +1393,7 @@ void main() {
           // Ops-only: an ops-only plan never returns a booking.
           continue;
         }
-        // A line press never sets or removes ops.status.
-        expect(p.opsSet.containsKey('status'), isFalse);
-        expect(p.opsDelete.contains('status'), isFalse);
+        _linePressStatusRule(fresh, cmd, p);
         // The only supplier statuses ever written.
         final before = fresh.components.firstWhere((c) => c.id == cmd.cid);
         final after = next.components.firstWhere((c) => c.id == cmd.cid);
@@ -1087,6 +1423,96 @@ void main() {
         expect(next.stage, fresh.stage);
       }
       expect(planned, greaterThan(50), reason: 'the invariants were tried');
+    });
+
+    test('a line press removes ops.status only when it was marked on '
+        'another day, and the line then shows the step its history names '
+        '(L2), over every stored step and stamp', () async {
+      const words = [
+        '', 'onTheWay', 'pickedUp', 'dropped', 'completed', 'noShow',
+        'checkedIn', 'checkedOut', 'leftEarly', 'bogus',
+      ];
+      const stamps = <Object?>[
+        null, '2026-12-08', '2026-12-07', 'garbage', '', false, 0,
+        {'day': '2026-12-08'}, ['2026-12-08'], ['2026-12-07'],
+      ];
+      const naveed = {
+        'driverName': 'Naveed Akhtar',
+        'driverContact': '+92 312 0000000',
+      };
+      final cancelAt = DateTime.utc(2026, 12, 8, 7);
+      var planned = 0, stale = 0;
+      for (final word in words) {
+        for (final stamp in stamps) {
+          Map<String, dynamic> stored(String cid, String from) => {
+                cid: {
+                  if (word.isNotEmpty) 'status': word,
+                  if (stamp != null) 'day': stamp,
+                  'checkedInAt': '2026-12-05T09:00:00.000Z',
+                  'history': [
+                    _entryAt('cancel', from, 'cancelled', cancelAt,
+                        {'prevLineStatus': 'confirmed'}),
+                  ],
+                },
+              };
+          final noDriver = _booking(ops: stored('c2', 'requested'));
+          final driver = _booking(trip: naveed, ops: stored('c2', 'driverAssigned'));
+          final tripOff = _booking(
+              trip: naveed,
+              tripStatus: ComponentStatus.cancelled,
+              updatedAt: cancelAt,
+              ops: stored('c2', 'driverAssigned'));
+          final stay = _booking(ops: stored('c3', 'confirmed'));
+          final stayOff = _booking(
+              stayStatus: ComponentStatus.cancelled,
+              updatedAt: cancelAt,
+              ops: stored('c3', 'confirmed'));
+          for (final (b, cmd) in [
+            (noDriver,
+                tripCommand(_tv(noDriver), TripAction.assignDriver, driver: _asif)),
+            (driver,
+                tripCommand(_tv(driver), TripAction.changeDriver, driver: _asif)),
+            (driver,
+                tripCommand(_tv(driver), TripAction.removeDriver,
+                    reason: 'Driver unwell')),
+            (driver,
+                tripCommand(_tv(driver), TripAction.cancel,
+                    reason: 'Customer moved the trip')),
+            (tripOff,
+                tripCommand(_tv(tripOff), TripAction.undoCancel,
+                    reason: 'Back on')),
+            (stay,
+                stayCommand(_sv(stay), StayAction.cancel,
+                    reason: 'Changed hotel')),
+            (stayOff,
+                stayCommand(_sv(stayOff), StayAction.undoCancel,
+                    reason: 'Kept after all')),
+          ]) {
+            final r = planOps(b, cmd, actor: _actor, now: _now);
+            if (r is! Planned) continue;
+            planned++;
+            // Remove driver on a trip shown On the way or later is that
+            // step's Back press, ops-only; the rest are line presses.
+            if (r.plan.nextBooking != null &&
+                _linePressStatusRule(b, cmd, r.plan)) {
+              stale++;
+            }
+            // Written as Firestore would, the line shows the step the
+            // press recorded: never a step from another day (C14).
+            final fake = FakeOpsWriter([b], actor: _actor, clock: () => _now);
+            await fake.run(cmd);
+            final now = fake.current.single;
+            final line = now.components.firstWhere((c) => c.id == cmd.cid);
+            final shown = line.kind == 'hotel'
+                ? deriveStayStep(now, line, LineOps.of(now, line.id)).id
+                : deriveTripStep(now, line, LineOps.of(now, line.id)).id;
+            expect(shown, r.plan.historyEntry!['to'],
+                reason: '$word / $stamp: ${cmd.action}');
+          }
+        }
+      }
+      expect(planned, greaterThan(200));
+      expect(stale, greaterThan(50));
     });
   });
 }

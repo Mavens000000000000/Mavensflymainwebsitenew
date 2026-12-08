@@ -193,8 +193,6 @@ final class DriversRefused extends DriversResult {
   final String message;
 }
 
-final _phoneCharacters = RegExp(r'^[0-9+\-() ]+$');
-
 String _newDriverId() =>
     'd_${DateTime.now().toUtc().microsecondsSinceEpoch.toRadixString(36)}';
 
@@ -207,13 +205,13 @@ DriversResult applyDriversEdit(List<SavedDriver> list, DriversEdit edit,
   final gone = DriversRefused('This driver was changed by someone else. '
       'Close the list and open it again.');
 
+  // The rules planOps applies to a driver choice, so a saved driver can
+  // always be put on a trip and a trip's driver can always be saved.
   DriversRefused? invalid(SavedDriver d) {
-    final name = d.name.trim();
-    if (name.length < 2 || name.length > 60) {
+    if (!isDriverName(d.name)) {
       return DriversRefused("Write the driver's name.");
     }
-    final phone = d.phone.trim();
-    if (!hasDriverPhone(phone) || !_phoneCharacters.hasMatch(phone)) {
+    if (!hasDriverPhone(d.phone.trim())) {
       return DriversRefused('Write a phone number with at least 7 digits.');
     }
     return null;

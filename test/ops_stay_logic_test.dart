@@ -406,18 +406,24 @@ void main() {
         'No confirmation number',
       ]);
       expect([for (final x in f) x.value], ['2', '7', '3', '2']);
+      // The Leaving caption is `<y> still to leave, <x> checked out` with
+      // no rule for zero parts (3.7), so both parts always show.
       expect([for (final x in f) x.caption], [
         '2 still to arrive',
         '3 of them leave tomorrow',
-        '3 still to leave',
+        '3 still to leave, 0 checked out',
         '1 arriving, 1 in house',
       ]);
     });
     test('nothing', () {
       final f = stayFigures(const [], day: _today, todayPk: _today);
       expect([for (final x in f) x.value], ['0', '0', '0', '0']);
-      expect([for (final x in f) x.caption],
-          ['none', 'none leave today', 'none', 'all stays have one']);
+      expect([for (final x in f) x.caption], [
+        'none',
+        'none leave today',
+        '0 still to leave, 0 checked out',
+        'all stays have one',
+      ]);
       expect(f.last.warn, isFalse);
     });
     test('the sample day', () {
@@ -541,7 +547,10 @@ void main() {
       expect(stayActions(s, canEdit: true, todayPk: _today),
           {StayAction.addNote});
       expect(s.bookingPill, 'BOOKING CANCELLED');
-      expect(stayButton(s, StayTab.all, canEdit: true, todayPk: _today), isNull);
+      expect(
+          stayButton(s, StayTab.all,
+              canEdit: true, todayPk: _today, alarmDay: _today),
+          isNull);
     });
   });
 

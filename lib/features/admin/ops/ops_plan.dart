@@ -10,9 +10,11 @@
 ///
 /// The transition tables of sections 2.2 and 2.4 are its specification.
 /// A line press changes the line itself (the driver, Cancelled) and never
-/// `ops.status`; an ops-only press never returns a booking. The only
-/// supplier statuses a plan writes are `cancelled` and, on Undo cancel,
-/// one of the four values the history says the line had before.
+/// sets `ops.status`; it removes one only when that step was marked on
+/// another day, because its own stamp of the day would otherwise bring
+/// the old step back (L2). An ops-only press never returns a booking. The
+/// only supplier statuses a plan writes are `cancelled` and, on Undo
+/// cancel, one of the four values the history says the line had before.
 library;
 
 import 'package:flutter/foundation.dart' show immutable;
@@ -165,8 +167,6 @@ Map<String, dynamic> _withDriver(Map<String, dynamic> fields,
   return {...next, 'driverName': name, 'driverContact': phone};
 }
 
-final _phoneCharacters = RegExp(r'^[0-9+\-() ]+$');
-
 const _reasonRefusal = Refused('Write a short reason first.');
 
 /// Decides one press against the FRESH booking (design 3.9.1). Pure;
@@ -237,6 +237,24 @@ class _Ctx {
         'statusByName': actor.name,
         if (day != null) 'day': day.iso,
       };
+
+  /// What a line press that stamps [day] also removes (L2, C14): a step
+  /// marked on another day, ignored until now, which the new stamp would
+  /// otherwise bring back; for a stay with the moments that went with it.
+  /// A press that sets its own status overwrites the old one instead.
+  Set<String> staleStep(OpsDay? day) {
+    if (day == null || ops.status.isEmpty || ops.markedOn(day)) {
+      return const {};
+    }
+    return {
+      'status',
+      if (line.kind == 'hotel') ...const [
+        'checkedInAt',
+        'checkedOutAt',
+        'leftOn',
+      ],
+    };
+  }
 
   Map<String, Object> history(String action, String from, String to,
       [Map<String, String> extra = const {}]) =>
@@ -327,7 +345,8 @@ PlanResult _note(_Ctx c, OpsCommand cmd, String noun) {
 }
 
 /// Cancel (T14, H4): the line's own status, with the supplier status it
-/// had kept in the history for Undo cancel.
+/// had kept in the history for Undo cancel. `ops.status` stays as it was,
+/// unless it was marked on another day (L2).
 PlanResult _cancel(_Ctx c, OpsCommand cmd, String noun, String fromStep,
     OpsDay? day) {
   final reason = _reason(cmd.reason);
@@ -336,6 +355,7 @@ PlanResult _cancel(_Ctx c, OpsCommand cmd, String noun, String fromStep,
   return Planned(c.plan(
     nextBooking: c.withLine(next),
     opsSet: {'reason': reason, ...c.stamp(day)},
+    opsDelete: c.staleStep(day),
     historyEntry: c.history('cancel', fromStep, 'cancelled', {
       'reason': reason,
       'prevLineStatus': c.line.status.id,
@@ -371,7 +391,7 @@ PlanResult _undoCancel(_Ctx c, OpsCommand cmd, String noun, OpsDay? day,
   return Planned(c.plan(
     nextBooking: c.withLine(next),
     opsSet: c.stamp(day),
-    opsDelete: const {'reason'},
+    opsDelete: {'reason', ...c.staleStep(day)},
     historyEntry: c.history('undoCancel', 'cancelled', stepAfter(next), {
       'reason': reason,
       'restoredLineStatus': restored.id,
@@ -403,17 +423,17 @@ TripStep _fallback(TripView t) =>
         : TripStep.requested;
 
 /// A driver choice that passes the dialogs' own rules, or the refusal.
+/// The same two predicates choose the drivers the Assign dialog offers
+/// (`driverOptions`), so an offered driver is never refused.
 ({DriverChoice? choice, Refused? refused}) _validDriver(DriverChoice? d) {
   const noPhone = Refused('Write a phone number with at least 7 digits.');
   if (d == null) return (choice: null, refused: noPhone);
   final name = d.name.trim();
-  if (name.length < 2 || name.length > 60) {
+  if (!isDriverName(name)) {
     return (choice: null, refused: const Refused("Write the driver's name."));
   }
   final phone = d.phone.trim();
-  if (!hasDriverPhone(phone) || !_phoneCharacters.hasMatch(phone)) {
-    return (choice: null, refused: noPhone);
-  }
+  if (!hasDriverPhone(phone)) return (choice: null, refused: noPhone);
   return (
     choice: DriverChoice(
       name: name,
@@ -456,7 +476,7 @@ PlanResult _planTrip(_Ctx c, OpsCommand cmd) {
       return Planned(c.plan(
         nextBooking: c.withLine(next),
         opsSet: c.stamp(day),
-        opsDelete: const {'reason'},
+        opsDelete: {'reason', ...c.staleStep(day)},
         historyEntry: {
           ...c.history('assignDriver', t.step.id, TripStep.driverAssigned.id, {
             'driverName': d.name,
@@ -488,7 +508,7 @@ PlanResult _planTrip(_Ctx c, OpsCommand cmd) {
       return Planned(c.plan(
         nextBooking: c.withLine(next),
         opsSet: c.stamp(day),
-        opsDelete: const {'reason'},
+        opsDelete: {'reason', ...c.staleStep(day)},
         historyEntry: {
           ...c.history('changeDriver', t.step.id, t.step.id, {
             'driverName': d.name,
@@ -539,7 +559,7 @@ PlanResult _planTrip(_Ctx c, OpsCommand cmd) {
           return Planned(c.plan(
             nextBooking: c.withLine(next),
             opsSet: c.stamp(day),
-            opsDelete: const {'reason'},
+            opsDelete: {'reason', ...c.staleStep(day)},
             historyEntry: {
               ...c.history('unassignDriver', t.step.id,
                   TripStep.requested.id, {'reason': reason}),

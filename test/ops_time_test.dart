@@ -118,14 +118,15 @@ void main() {
       expect(durationWords(365), '6 h 05 min');
       expect(durationWords(1439), '23 h 59 min');
     });
-    test('spoken, for screen readers', () {
+    test('spoken, for screen readers, in the pattern of 3.2', () {
+      // 'less than a minute' | '<m> minutes' | '<h> hour(s) <mm> minutes'
       expect(durationSpoken(0), 'less than a minute');
-      expect(durationSpoken(1), '1 minute');
+      expect(durationSpoken(1), '1 minutes');
       expect(durationSpoken(59), '59 minutes');
-      expect(durationSpoken(60), '1 hour');
-      expect(durationSpoken(61), '1 hour 1 minute');
+      expect(durationSpoken(60), '1 hour 00 minutes');
+      expect(durationSpoken(61), '1 hour 01 minutes');
       expect(durationSpoken(100), '1 hour 40 minutes');
-      expect(durationSpoken(365), '6 hours 5 minutes');
+      expect(durationSpoken(365), '6 hours 05 minutes');
       expect(durationSpoken(1439), '23 hours 59 minutes');
     });
     test('minutes count from the current minute, and go negative', () {
@@ -181,7 +182,8 @@ void main() {
           'Tue 8 Dec 2026, 14:15 Saudi time (16:15 Lahore)');
       expect(fullStamp(at, OpsZone.ae),
           'Tue 8 Dec 2026, 15:15 UAE time (16:15 Lahore)');
-      expect(fullStamp(at, OpsZone.pk), 'Tue 8 Dec 2026, 16:15 Pakistan time');
+      expect(fullStamp(at, OpsZone.pk),
+          'Tue 8 Dec 2026, 16:15 Pakistan time (16:15 Lahore)');
     });
   });
 
@@ -245,6 +247,18 @@ void main() {
       expect(hasDriverPhone('300-000'), isFalse, reason: '6 digits');
       expect(hasDriverPhone('300-0000'), isTrue, reason: '7 digits');
       expect(hasDriverPhone('+92 300 0000000'), isTrue);
+      // Two numbers in one stored contact: still a driver phone (A-2).
+      expect(hasDriverPhone('0300-0000000 / 0321-0000000'), isTrue);
+    });
+    test('isDriverName: 2 to 60 characters once trimmed', () {
+      expect(isDriverName(''), isFalse);
+      expect(isDriverName('   '), isFalse);
+      expect(isDriverName(' A '), isFalse);
+      expect(isDriverName('Al'), isTrue);
+      expect(isDriverName('Naveed Akhtar'), isTrue);
+      expect(isDriverName('x' * 60), isTrue);
+      expect(isDriverName('x' * 61), isFalse);
+      expect(isDriverName('  ${'x' * 60}  '), isTrue);
     });
     test('driverKey compares the name loosely and the phone by digits', () {
       expect(driverKey(' Naveed  Akhtar', '+92 312 0000000'),

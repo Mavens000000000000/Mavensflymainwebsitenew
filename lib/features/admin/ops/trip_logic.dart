@@ -1033,7 +1033,9 @@ class DriverOption {
 /// The Assign dialog's list (4.3.3): saved active drivers first, then up
 /// to 8 recent drivers not already saved (by name or by phone digits),
 /// taken ONLY from lines that hold both a name and a driver phone (S9),
-/// so every option carries a phone. [bookings] and [dayTrips] are the
+/// so every option carries a phone. Every option passes the two rules
+/// `planOps` applies to a choice ([isDriverName], [hasDriverPhone]), so
+/// an offered driver is never refused. [bookings] and [dayTrips] are the
 /// UNSCOPED lists: the busy hint counts every department's trips and
 /// shows only times (S23).
 List<DriverOption> driverOptions({
@@ -1056,7 +1058,10 @@ List<DriverOption> driverOptions({
   final savedNames = <String>{};
   final savedPhones = <String>{};
   for (final s in saved) {
-    if (!s.active) continue;
+    // Inactive, or (in a hand-edited list) one planOps would refuse.
+    if (!s.active || !isDriverName(s.name) || !hasDriverPhone(s.phone)) {
+      continue;
+    }
     savedNames.add(normName(s.name));
     savedPhones.add(phoneDigits(s.phone));
     if (!matches(s.name, s.phone, s.vehicle)) continue;
@@ -1077,7 +1082,7 @@ List<DriverOption> driverOptions({
 
   final candidates = [
     for (final t in _allTrips(bookings))
-      if (t.driverName.isNotEmpty && hasDriverPhone(t.driverPhone)) t,
+      if (isDriverName(t.driverName) && hasDriverPhone(t.driverPhone)) t,
   ]..sort((a, b) {
       final ma = a.pickupAt ?? a.line.startAt;
       final mb = b.pickupAt ?? b.line.startAt;

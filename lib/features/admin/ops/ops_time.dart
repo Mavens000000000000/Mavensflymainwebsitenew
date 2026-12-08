@@ -337,15 +337,14 @@ String durationWords(int minutes) {
   return '${minutes ~/ 60} h ${_two(minutes % 60)} min';
 }
 
-/// The spoken form of [durationWords], for screen readers:
-/// `less than a minute`, `40 minutes`, `1 hour 40 minutes`.
+/// The spoken form of [durationWords], for screen readers, in the
+/// design's own pattern (3.2): `less than a minute`, `<m> minutes`,
+/// `<h> hour(s) <mm> minutes` (`1 hour 40 minutes`, `6 hours 05 minutes`).
 String durationSpoken(int minutes) {
   if (minutes == 0) return 'less than a minute';
-  String mins(int m) => m == 1 ? '1 minute' : '$m minutes';
-  if (minutes < 60) return mins(minutes);
-  final h = minutes ~/ 60, m = minutes % 60;
-  final hours = h == 1 ? '1 hour' : '$h hours';
-  return m == 0 ? hours : '$hours ${mins(m)}';
+  if (minutes < 60) return '$minutes minutes';
+  final h = minutes ~/ 60;
+  return '$h ${h == 1 ? 'hour' : 'hours'} ${_two(minutes % 60)} minutes';
 }
 
 const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -394,13 +393,13 @@ String stampWhen(DateTime at, DateTime nowUtc, OpsZone zone) {
   return '${shortDate(day, weekday: false)}, $clock';
 }
 
-/// A stamp's tooltip: `Tue 8 Dec 2026, 14:15 Saudi time (16:15 Lahore)`.
-/// A Pakistan stamp names its own clock and needs no Lahore aside.
+/// A stamp's tooltip, the full form of 1.9 in every zone:
+/// `Tue 8 Dec 2026, 14:15 Saudi time (16:15 Lahore)`.
 String fullStamp(DateTime at, OpsZone zone) {
   final day = OpsDay.ofInstant(at, zone.offsetHours);
-  final head = '${shortDate(day)} ${day.year}, '
-      '${clockOf(at, zone.offsetHours)} ${zone.word} time';
-  return zone == OpsZone.pk ? head : '$head (${clockOf(at, 5)} Lahore)';
+  return '${shortDate(day)} ${day.year}, '
+      '${clockOf(at, zone.offsetHours)} ${zone.word} time '
+      '(${clockOf(at, 5)} Lahore)';
 }
 
 /// The at sign, as a code unit: no text in the board code holds any
@@ -432,8 +431,19 @@ String phoneDigits(Object? phone) =>
     '${phone ?? ''}'.replaceAll(RegExp(r'[^0-9]'), '');
 
 /// A driver phone holds at least 7 digits; `N/A` and `-` are no driver
-/// (C9).
+/// (C9). It is also the one phone rule of a driver the boards put on a
+/// trip or save (2.6, 3.9.4), so a phone already stored on a line, such
+/// as two numbers with a slash between them, can be chosen again as it
+/// is.
 bool hasDriverPhone(Object? phone) => phoneDigits(phone).length >= 7;
+
+/// A driver name the boards accept: 2-60 characters once trimmed (1.10).
+/// The Assign dialog's list, `planOps` and the saved drivers share it, so
+/// a driver the board offers is never refused.
+bool isDriverName(String name) {
+  final n = name.trim();
+  return n.length >= 2 && n.length <= 60;
+}
 
 /// The driver a screen showed, for the conflict check:
 /// `<normName(name)>|<phone digits>`.

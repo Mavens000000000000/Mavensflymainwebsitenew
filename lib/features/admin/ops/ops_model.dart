@@ -89,6 +89,30 @@ String _str(Object? v) => v is String ? v : '';
 DateTime? _instant(Object? v) =>
     v is String ? DateTime.tryParse(v)?.toUtc() : null;
 
+/// `String(v || "")`, as the server reads a stored value
+/// (functions/board-alerts.js): '' for a value JavaScript counts as
+/// false (absent, false, 0, NaN, ''), otherwise the text JavaScript makes
+/// of it. Only two things about the result matter, whether it is empty
+/// and whether it is the line's date, and on both the two sides agree.
+String _serverText(Object? v) {
+  final falsy = v == null ||
+      v == false ||
+      v == '' ||
+      (v is num && (v == 0 || v.isNaN));
+  return falsy ? '' : _jsText(v);
+}
+
+/// JavaScript's `String(v)` for a value of a Firestore read: a list is
+/// its items joined with `,` (an absent item is ''), a map is
+/// `[object Object]`; any other value is never empty and never a date.
+String _jsText(Object? v) => switch (v) {
+      null => '',
+      String s => s,
+      List l => l.map(_jsText).join(','),
+      Map _ => '[object Object]',
+      _ => '$v',
+    };
+
 /// One change made from a board (`ops.<cid>.history[]`, design 1.4).
 @immutable
 class OpsHistoryEntry {
@@ -185,8 +209,10 @@ class LineOps {
   /// The line's day at the last state-changing press (C14).
   final OpsDay? day;
 
-  /// `day` as stored, '' when absent. A value that is not a date still
-  /// counts as "another day", exactly as the server reads it.
+  /// `day` as the server reads it, `String(day || "")` in JavaScript: ''
+  /// when absent or a value JavaScript counts as false. Any other value
+  /// that is not the line's date, a map or a list included, counts as
+  /// "another day" here exactly as it does on the server.
   final String dayText;
 
   final DateTime? statusAt, checkedInAt, checkedOutAt;
@@ -212,14 +238,7 @@ class LineOps {
             (kTripOpsStatuses.contains(s) || kStayOpsStatuses.contains(s))
         ? s
         : '';
-    final d = raw['day'];
-    // As the server reads it: `String(day || "")`.
-    final dayText = switch (d) {
-      String s => s,
-      num v => v == 0 ? '' : '$v',
-      true => 'true',
-      _ => '',
-    };
+    final dayText = _serverText(raw['day']);
     final h = raw['history'];
     final n = raw['notes'];
     return LineOps(
