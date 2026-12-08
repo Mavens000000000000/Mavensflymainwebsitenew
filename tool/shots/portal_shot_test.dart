@@ -19,6 +19,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/finance_providers.dart';
+import 'package:mavensfly/data/models/booking_crm.dart';
+import 'package:mavensfly/features/admin/booking_providers.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/notifications.dart';
@@ -168,8 +170,66 @@ void _size(WidgetTester t, double w, double h) {
   addTearDown(() => FlutterError.onError = prior);
 }
 
+ConfirmedBooking _sample(String number, String kind, DateTime at,
+    {ComponentStatus status = ComponentStatus.confirmed}) {
+  final now = DateTime.now();
+  return ConfirmedBooking(
+    number: number,
+    stage: BookingStage.confirmed,
+    dept: 'sales',
+    invoiceNumber: 'MF-INV-1',
+    components: [
+      BookingComponent(
+        id: 'c1',
+        kind: kind,
+        status: status,
+        supplierRef: status == ComponentStatus.confirmed ? 'REF1' : '',
+        startAt: at,
+      ),
+    ],
+    createdAt: now,
+  ).rollUp(now: now);
+}
+
 void main() {
   setUpAll(_fonts);
+
+  testWidgets('sales dashboard with sample bookings (tall)', (t) async {
+    _size(t, 1440, 1560);
+    final now = DateTime.now();
+    final sample = [
+      _sample('S1', 'hotel', now),
+      _sample('S2', 'hotel', now),
+      _sample('S3', 'flight', now),
+      _sample('S4', 'flight', now.add(const Duration(days: 1))),
+      _sample('S5', 'transport', now.add(const Duration(days: 4)),
+          status: ComponentStatus.requested),
+    ];
+    await t.pumpWidget(RepaintBoundary(
+      key: _boundary,
+      child: ProviderScope(
+        overrides: [
+          staffSelfProvider.overrideWith((ref) => Stream.value(_salesAgent)),
+          confirmedBookingsProvider
+              .overrideWith((ref) => Stream.value(sample)),
+          leadsProvider
+              .overrideWith((ref) => const AsyncValue.data(<Lead>[])),
+          activityProvider
+              .overrideWith((ref) => Stream.value(<ActivityEntry>[])),
+          notificationsProvider.overrideWith(
+              (ref, me) => Stream.value(<AppNotification>[])),
+        ],
+        child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light,
+            home: Theme(
+                data: AppTheme.console, child: const AdminDashboard())),
+      ),
+    ));
+    await _settle(t);
+    await _logo(t);
+    await _shot(t, '09-sales-dashboard-operations-today-SAMPLE');
+  });
 
   for (final (label, w, h) in [('1440', 1440.0, 900.0), ('390', 390.0, 844.0)]) {
     testWidgets('entrance $label', (t) async {
