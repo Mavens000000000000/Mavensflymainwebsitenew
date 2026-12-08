@@ -5,7 +5,9 @@
 //  - the top bar decides what it shows by its OWN width, so nothing
 //    overflows and the title keeps real room at tablet and half-window
 //    widths, even with a long page title, a long name and a long
-//    department; the search pill is whole or absent, never a stub;
+//    department; the search pill is whole or absent, never a stub,
+//    and never takes the title below 120 px, at touch or desktop size;
+//    the name beside the avatar joins above 760 px, where it always did;
 //  - on a phone the landing title "Finance Dashboard" is not cut;
 //  - a menu group folds and unfolds from its heading, by pointer and
 //    by keyboard; every group starts open; the group of the open
@@ -60,11 +62,20 @@ Future<void> _pumpBar(
   StaffMember me = _longName,
   bool menuButton = true,
   bool search = true,
+  bool desktop = false,
 }) async {
   t.view.physicalSize = Size(width, 600);
   t.view.devicePixelRatio = 1.0;
   addTearDown(t.view.reset);
   await t.pumpWidget(MaterialApp(
+    // A desktop browser draws the bar's buttons smaller than a touch
+    // screen does (the test default): 40 px against 48, the trail
+    // arrows 34 against 40. The room left for the title and the
+    // search pill differs, so both are pumped. The key makes the
+    // change take effect at once: without it MaterialApp fades from
+    // one theme to the next and the first frame is still the old one.
+    key: ValueKey(desktop),
+    theme: desktop ? ThemeData(platform: TargetPlatform.windows) : null,
     home: Scaffold(
       body: Align(
         alignment: Alignment.topLeft,
@@ -96,17 +107,19 @@ Finder get _pill => find
     .ancestor(of: find.text('Ctrl K'), matching: find.byType(InkWell))
     .first;
 
-/// The room the title was given: its own left edge to the next thing
-/// on the bar, less the gaps between them.
+/// The room the title was given, read off the boxes the bar laid out
+/// (so the date chip, when it is there, is not counted as title room).
+/// Beside the pill the title is stretched to its share; alone it sits
+/// in a box that fills the space up to the gap before the next thing.
 double _titleRoom(WidgetTester t, String title) {
-  final left = t.getTopLeft(find.text(title)).dx;
   if (find.text('Ctrl K').evaluate().isNotEmpty) {
-    return t.getTopLeft(_pill).dx - 12 - left;
+    return t.getSize(find.text(title)).width;
   }
-  return t.getTopLeft(find.byTooltip('3 unread notifications')).dx -
-      8 -
-      12 -
-      left;
+  return t
+      .getSize(find
+          .ancestor(of: find.text(title), matching: find.byType(Align))
+          .first)
+      .width;
 }
 
 const _menu = <AdminNavItem>[
@@ -306,8 +319,72 @@ void main() {
             expect(t.getSize(_pill).width, greaterThanOrEqualTo(160),
                 reason: '$width px');
           }
+          expect(_titleRoom(t, _longTitle), greaterThanOrEqualTo(120),
+              reason: '$width px, menu button: $menuButton');
         }
       }
+    });
+
+    testWidgets('the title comes before the search pill: beside a pill '
+        'it has at least 120 px, with desktop and touch buttons, from '
+        '1000 to 1300 px', (t) async {
+      const title = 'Twilio / WhatsApp Setup';
+      for (final desktop in const [true, false]) {
+        for (final menuButton in const [true, false]) {
+          for (var width = 1000.0; width <= 1300; width += 5) {
+            await _pumpBar(t, width,
+                title: title,
+                me: _owner,
+                menuButton: menuButton,
+                desktop: desktop);
+            final at = '$width px, desktop: $desktop, menu button: $menuButton';
+            expect(t.takeException(), isNull, reason: at);
+            if (find.text('Ctrl K').evaluate().isEmpty) continue;
+            expect(_titleRoom(t, title), greaterThanOrEqualTo(120),
+                reason: at);
+            expect(t.getSize(_pill).width, greaterThanOrEqualTo(160),
+                reason: at);
+          }
+          // The rule delays the pill, it does not remove it.
+          expect(find.text('Ctrl K'), findsOneWidget,
+              reason: '1300 px, desktop: $desktop, menu button: $menuButton');
+        }
+      }
+    });
+
+    testWidgets('a 1280 px desktop window with the menu open: "Twilio / '
+        'WhatsApp Setup" is whole, the pill waits', (t) async {
+      // The bar beside the 248 px side menu. A 166 px pill used to
+      // leave this title 111 px and cut it.
+      await _pumpBar(t, 1032,
+          title: 'Twilio / WhatsApp Setup',
+          me: _owner,
+          menuButton: false,
+          desktop: true);
+      expect(t.takeException(), isNull);
+      expect(find.text('Ctrl K'), findsNothing);
+      final title = t
+          .renderObject<RenderParagraph>(find.text('Twilio / WhatsApp Setup'));
+      expect(title.didExceedMaxLines, isFalse,
+          reason: 'the title must not end in an ellipsis');
+    });
+
+    testWidgets('the name beside the avatar joins above 760 px, not '
+        'before: a 744 px tablet keeps the room for the title', (t) async {
+      for (final width in const [720.0, 744.0, 760.0]) {
+        await _pumpBar(t, width, title: 'Twilio / WhatsApp Setup');
+        expect(t.takeException(), isNull, reason: '$width px');
+        expect(find.text(_longName.name), findsNothing, reason: '$width px');
+        final title = t.renderObject<RenderParagraph>(
+            find.text('Twilio / WhatsApp Setup'));
+        expect(title.didExceedMaxLines, isFalse, reason: '$width px');
+      }
+      await _pumpBar(t, 761, title: 'Twilio / WhatsApp Setup');
+      expect(t.takeException(), isNull);
+      expect(find.text(_longName.name), findsOneWidget);
+      // The narrowest bar that carries the name still has a real title.
+      expect(_titleRoom(t, 'Twilio / WhatsApp Setup'),
+          greaterThanOrEqualTo(120));
     });
 
     testWidgets('the search pill shows at 1280 px for a short name, and '

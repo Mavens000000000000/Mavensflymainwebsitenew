@@ -94,6 +94,11 @@ class AdminTopBar extends StatelessWidget {
   /// a word or less and the pill is left out instead.
   static const _minSearchWidth = 160.0;
 
+  /// The least room the title keeps beside the search pill. The title
+  /// comes first: a pill that would squeeze it below this is left out,
+  /// so "Twilio / WhatsApp Setup" is not cut to make room for a hint.
+  static const _minTitleBesideSearch = 120.0;
+
   @override
   Widget build(BuildContext context) {
     // The bar's OWN width decides what it shows, not the window's.
@@ -111,11 +116,12 @@ class AdminTopBar extends StatelessWidget {
     // usable at 390px instead of ellipsising the title to nothing.
     final compact = width < 640;
     // What joins the bar as it widens, the title always first: the
-    // name beside the avatar from 720, the breadcrumb from 900, the
-    // search pill and the date from 1000. At every step the title
-    // keeps at least 120 px, even with touch-sized buttons, the menu
-    // button and the longest name (test/console_shell_test.dart).
-    final showName = width >= 720;
+    // name beside the avatar above 760 (where it always was), the
+    // breadcrumb from 900, the date from 1000, and the search pill
+    // from 1000 once there is room for it. At every step the title
+    // keeps at least 120 px, with touch-sized or desktop buttons, the
+    // menu button and the longest name (test/console_shell_test.dart).
+    final showName = width > 760;
     final showCrumb = width >= 900;
     final showSearchAndDate = width >= 1000;
     final isSuper = me.department == Department.superAdmin;
@@ -190,12 +196,17 @@ class AdminTopBar extends StatelessWidget {
               // is what lets "Finance Dashboard" fit at 390.
               final gap = compact ? 4.0 : 12.0;
               // Title 2 parts, pill 3. A pill that would get less
-              // than [_minSearchWidth] is left out and the title
-              // takes the room: half a pill helps nobody.
+              // than [_minSearchWidth], or leave the title less than
+              // [_minTitleBesideSearch], is left out and the title
+              // takes the room: half a pill helps nobody. At 2 to 3
+              // the title's rule is the stricter one; both are
+              // written down so changing the shares breaks neither.
               final pillWidth = (slot.maxWidth - gap) * 3 / 5;
+              final titleWidth = (slot.maxWidth - gap) * 2 / 5;
               if (!showSearchAndDate ||
                   onSearch == null ||
-                  pillWidth < _minSearchWidth) {
+                  pillWidth < _minSearchWidth ||
+                  titleWidth < _minTitleBesideSearch) {
                 return Padding(
                   padding: EdgeInsets.only(right: gap),
                   child: Align(
