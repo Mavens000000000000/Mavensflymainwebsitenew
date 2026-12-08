@@ -259,6 +259,21 @@ void main() {
       expect(batch, greaterThan(guard));
       expect(stamp.start, inInclusiveRange(guard, batch),
           reason: 'the key is stamped outside the routing-wipe guard');
+      // A place in the text is not yet the branch: an `else` of the
+      // guard, or a second `if` after it, sits in the same stretch and
+      // would stamp the old key on a Save that DOES write the routing,
+      // which is the very disagreement this test exists to stop. So
+      // the whole stretch, from the guard to the batch, must be the one
+      // shape that was read and allowed, and nothing more. Anyone who
+      // changes the guard has to come here and say why it is still safe.
+      expect(
+          src.substring(guard, batch).replaceAll(RegExp(r'\s+'), ' ').trim(),
+          'if (skipRoutingWrite) { '
+          'final existingKey = widget.existing!.serviceKey.trim(); '
+          "if (existingKey.isEmpty) { pageMap.remove('serviceKey'); } "
+          "else { pageMap['serviceKey'] = existingKey; } }",
+          reason: 'the guard is no longer the one shape that was read '
+              'and allowed');
       // …and that branch really does leave the routing document alone,
       // so the pair cannot be half-written with two different keys.
       final commit = src.indexOf('batch.commit()', batch);
