@@ -23,7 +23,11 @@ import '../../data/doc_numbers.dart';
 import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/models/finance_models.dart';
 import '../../data/models/hotel_procurement.dart';
+import 'booking_line_merge.dart';
+import 'ops/ops_model.dart';
+import 'ops/ops_time.dart';
 
 /// What happened, so the caller can say something true.
 class BookingSaveResult {
@@ -40,11 +44,153 @@ class BookingSaveResult {
 /// Written by the same methods that change the booking, in the same
 /// batch, so a change that landed always has a line explaining it and a
 /// line never describes a change that did not.
-Map<String, dynamic> _event(String what, String by, {String detail = ''}) => {
+Map<String, dynamic> bookingTimelineEvent(String what, String by,
+        {String detail = ''}) =>
+    {
       'what': what,
       'detail': detail,
       'by': by,
       'at': DateTime.now().toUtc().toIso8601String(),
+    };
+
+/// The name every write in this file used before [bookingTimelineEvent]
+/// was public; kept so nothing else changes.
+Map<String, dynamic> _event(String what, String by, {String detail = ''}) =>
+    bookingTimelineEvent(what, by, detail: detail);
+
+/// A save refused in plain words; nothing was written. toString() is the
+/// message, so the editor shows `Not saved — nothing was written.`
+/// followed by the message, and not `Bad state: …`.
+class BookingSaveRefused implements Exception {
+  const BookingSaveRefused(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// Everything derived, re-derived: the task due dates from their rules
+/// and the cached travel and deadline dates from the components.
+///
+/// The one derivation every write of a whole booking goes through:
+/// [BookingRepo.save], the service editor's transactional save and the
+/// boards' line presses, so the three can never drift apart.
+ConfirmedBooking rederiveBooking(ConfirmedBooking b, {DateTime? now}) {
+  final at = (now ?? DateTime.now()).toUtc();
+  return b
+      .copyWith(
+        tasks: recomputeDueDates(b.tasks, b.components,
+            createdAt: b.createdAt ?? at),
+      )
+      .rollUp(now: at);
+}
+
+/// What a change made to the FRESH booking inside [BookingRepo.saveFresh]
+/// decided: the booking to write, or a refusal in plain words.
+sealed class FreshChange {}
+
+final class FreshNext extends FreshChange {
+  FreshNext(this.next);
+  final ConfirmedBooking next;
+}
+
+final class FreshRefused extends FreshChange {
+  FreshRefused(this.message);
+  final String message;
+}
+
+/// Cancels [fresh], unless somebody already did: a second cancel used to
+/// overwrite the first one's reason, penalty and refund.
+FreshChange withCancellation(ConfirmedBooking fresh, BookingCancellation c) {
+  if (fresh.stage == BookingStage.cancelled) {
+    final at = fresh.cancellation.at;
+    final on = at == null
+        ? ''
+        : ' on ${shortDate(OpsDay.ofInstant(at, OpsZone.pk.offsetHours), weekday: false)}';
+    // Who, as the boards name people: the part of the address before
+    // `@`, never the whole address.
+    return FreshRefused('This booking was already cancelled by '
+        '${shortName('', fresh.cancellation.by)}$on. Nothing was saved.');
+  }
+  return FreshNext(
+      fresh.copyWith(stage: BookingStage.cancelled, cancellation: c));
+}
+
+/// Ticks, blocks, waives or reopens the task [code] of [fresh], as
+/// [BookingRepo.setTask] always has.
+FreshChange withTaskState(
+  ConfirmedBooking fresh,
+  String code,
+  TaskState state, {
+  required String by,
+  required DateTime now,
+  String waivedReason = '',
+}) {
+  if (!fresh.tasks.any((t) => t.code == code)) {
+    return FreshRefused(
+        'This task is no longer on the booking. Nothing was saved.');
+  }
+  return FreshNext(fresh.copyWith(tasks: [
+    for (final t in fresh.tasks)
+      if (t.code != code)
+        t
+      else
+        t.copyWith(
+          state: state,
+          doneAt: state == TaskState.done ? now : null,
+          doneBy: state == TaskState.done ? by : '',
+          // A waiver without a reason is a tick pretending to be a
+          // decision, and the difference is what a dispute turns on.
+          waivedReason: state == TaskState.waived ? waivedReason : '',
+        ),
+  ]));
+}
+
+/// Moves [fresh] to [stage], unless it was cancelled meanwhile: a stale
+/// status menu would otherwise un-cancel it.
+FreshChange withStage(ConfirmedBooking fresh, BookingStage stage) {
+  if (fresh.stage == BookingStage.cancelled &&
+      stage != BookingStage.cancelled) {
+    return FreshRefused(
+        'This booking was cancelled meanwhile. Nothing was saved.');
+  }
+  return FreshNext(fresh.copyWith(stage: stage));
+}
+
+/// Marks the refund of [fresh] paid, unless nothing is owed any more.
+FreshChange withRefundPaid(ConfirmedBooking fresh, DateTime now) {
+  if (!fresh.cancellation.refundOutstanding) {
+    return FreshRefused(
+        'The refund is already marked paid. Nothing was saved.');
+  }
+  return FreshNext(fresh.copyWith(
+      cancellation: fresh.cancellation.copyWith(refundPaidAt: now)));
+}
+
+/// Appends [line] to the FRESH costs, so a cost typed meanwhile stays.
+FreshChange withCostAdded(ConfirmedBooking fresh, CostLine line) =>
+    FreshNext(fresh.copyWith(otherCosts: [...fresh.otherCosts, line]));
+
+/// Removes the first fresh cost equal to [line] (description, vendor and
+/// amount), unless none is left.
+FreshChange withCostRemoved(ConfirmedBooking fresh, CostLine line) {
+  final i = fresh.otherCosts.indexWhere((c) =>
+      c.description == line.description &&
+      c.vendor == line.vendor &&
+      c.amountPkr == line.amountPkr);
+  if (i < 0) {
+    return FreshRefused('This cost was already removed. Nothing was saved.');
+  }
+  return FreshNext(
+      fresh.copyWith(otherCosts: [...fresh.otherCosts]..removeAt(i)));
+}
+
+/// After a transaction: the value, a plain-word refusal, or the body's
+/// own error with its own stack.
+T _settle<T>(TxOutcome o, T Function() value) => switch (o) {
+      TxWritten() => value(),
+      TxRefused(:final message) => throw BookingSaveRefused(message),
+      TxFailed(:final error, :final stack) =>
+        Error.throwWithStackTrace(error, stack),
     };
 
 class BookingRepo {
@@ -123,12 +269,7 @@ class BookingRepo {
   /// works to and misses.
   Future<ConfirmedBooking> save(ConfirmedBooking b,
       {String what = 'Booking updated', String detail = ''}) async {
-    final next = b
-        .copyWith(
-          tasks: recomputeDueDates(b.tasks, b.components,
-              createdAt: b.createdAt ?? DateTime.now().toUtc()),
-        )
-        .rollUp();
+    final next = rederiveBooking(b);
     final ref = _col.doc(next.number);
     final batch = _db.batch()
       ..set(ref, next.toMap(), SetOptions(merge: true))
@@ -138,11 +279,49 @@ class BookingRepo {
     return next;
   }
 
+  /// Reads the FRESH booking, applies [change] to it and writes it as
+  /// [save] does, in one transaction (design 3.9.5, C12).
+  ///
+  /// The writers below used to save the booking as it was when their
+  /// dialog or menu opened, so a driver assigned, a trip cancelled or an
+  /// undo made meanwhile was reverted. [change] is pure and never throws;
+  /// a [FreshRefused] is raised as [BookingSaveRefused] after the
+  /// transaction, and nothing is written.
+  Future<ConfirmedBooking> saveFresh(
+      String number, FreshChange Function(ConfirmedBooking fresh) change,
+      {required String what, String detail = ''}) async {
+    final ref = _col.doc(number);
+    ConfirmedBooking? result;
+    final outcome = await _db.runTransaction<TxOutcome>((tx) async {
+      try {
+        final snap = await tx.get(ref);
+        if (!snap.exists) {
+          return TxRefused('Booking $number no longer exists. Nothing was saved.');
+        }
+        final fresh = ConfirmedBooking.fromMap(snap.id, snap.data()!);
+        switch (change(fresh)) {
+          case FreshRefused(:final message):
+            return TxRefused(message);
+          case FreshNext(:final next):
+            final written = rederiveBooking(next);
+            tx.set(ref, written.toMap(), SetOptions(merge: true));
+            tx.set(ref.collection('timeline').doc(),
+                bookingTimelineEvent(what, _me, detail: detail));
+            result = written;
+            return const TxWritten();
+        }
+      } catch (e, st) {
+        return TxFailed(e, st);
+      }
+    });
+    return _settle(outcome, () => result!);
+  }
+
   /// Moves the booking's commercial stage.
   Future<void> setStage(ConfirmedBooking b, BookingStage stage,
       {String why = ''}) async {
     if (stage == b.stage) return;
-    await save(b.copyWith(stage: stage),
+    await saveFresh(b.number, (fresh) => withStage(fresh, stage),
         what: 'Status › ${stage.label}', detail: why);
   }
 
@@ -151,13 +330,10 @@ class BookingRepo {
   /// money itself is posted against the invoice, not here.
   Future<void> markRefundPaid(ConfirmedBooking b) async {
     if (!b.cancellation.refundOutstanding) return;
-    await save(
-      b.copyWith(
-          cancellation: b.cancellation
-              .copyWith(refundPaidAt: DateTime.now().toUtc())),
-      what: 'Refund paid',
-      detail: 'PKR ${b.cancellation.refundDuePkr} returned to the customer',
-    );
+    final now = DateTime.now().toUtc();
+    await saveFresh(b.number, (fresh) => withRefundPaid(fresh, now),
+        what: 'Refund paid',
+        detail: 'PKR ${b.cancellation.refundDuePkr} returned to the customer');
   }
 
   /// Cancels, with the refund position recorded.
@@ -173,17 +349,16 @@ class BookingRepo {
     int penaltyPkr = 0,
     int refundDuePkr = 0,
   }) async {
-    await save(
-      b.copyWith(
-        stage: BookingStage.cancelled,
-        cancellation: BookingCancellation(
-          at: DateTime.now().toUtc(),
-          by: _me,
-          reason: reason,
-          penaltyPkr: penaltyPkr,
-          refundDuePkr: refundDuePkr,
-        ),
-      ),
+    final cancellation = BookingCancellation(
+      at: DateTime.now().toUtc(),
+      by: _me,
+      reason: reason,
+      penaltyPkr: penaltyPkr,
+      refundDuePkr: refundDuePkr,
+    );
+    await saveFresh(
+      b.number,
+      (fresh) => withCancellation(fresh, cancellation),
       what: 'Cancelled',
       detail: [
         reason,
@@ -197,56 +372,135 @@ class BookingRepo {
   Future<void> setTask(ConfirmedBooking b, String code, TaskState state,
       {String waivedReason = ''}) async {
     final now = DateTime.now().toUtc();
-    final next = [
-      for (final t in b.tasks)
-        if (t.code != code)
-          t
-        else
-          t.copyWith(
-            state: state,
-            doneAt: state == TaskState.done ? now : null,
-            doneBy: state == TaskState.done ? _me : '',
-            // A waiver without a reason is a tick pretending to be a
-            // decision, and the difference is what a dispute turns on.
-            waivedReason: state == TaskState.waived ? waivedReason : '',
-          ),
-    ];
     final title = b.tasks
         .where((t) => t.code == code)
         .map((t) => t.title)
         .join();
-    await save(b.copyWith(tasks: next),
-        what: '${state.label}: $title', detail: waivedReason);
+    await saveFresh(
+      b.number,
+      (fresh) => withTaskState(fresh, code, state,
+          by: _me, now: now, waivedReason: waivedReason),
+      what: '${state.label}: $title',
+      detail: waivedReason,
+    );
+  }
+
+  /// Adds a cost that belongs to the booking rather than to one line
+  /// (the costing panel), on top of the FRESH list.
+  Future<void> addCost(ConfirmedBooking b, CostLine line) async {
+    await saveFresh(b.number, (fresh) => withCostAdded(fresh, line),
+        what: 'Booking updated');
+  }
+
+  /// Removes one cost from the FRESH list.
+  Future<void> removeCost(ConfirmedBooking b, CostLine line) async {
+    await saveFresh(b.number, (fresh) => withCostRemoved(fresh, line),
+        what: 'Booking updated');
   }
 
   /// Adds a component and the work it implies.
+  ///
+  /// In a transaction on the FRESH booking, with the next free line id:
+  /// two people adding a service at once used to compute the same id,
+  /// and the later save dropped the other line.
   Future<ConfirmedBooking> addComponent(
       ConfirmedBooking b, BookingComponent c) async {
-    final now = DateTime.now().toUtc();
-    return save(
-      b.copyWith(
-        components: [...b.components, c],
-        tasks: [
-          ...b.tasks,
-          ...tasksForComponent(c, createdAt: now, owner: b.assignedTo),
-        ],
-      ),
-      what: 'Added ${bookingSpecFor(c.kind).label}',
-      detail: c.supplierName,
-    );
+    final ref = _col.doc(b.number);
+    ConfirmedBooking? result;
+    final outcome = await _db.runTransaction<TxOutcome>((tx) async {
+      try {
+        final snap = await tx.get(ref);
+        if (!snap.exists) {
+          return TxRefused(
+              'Booking ${b.number} no longer exists. Nothing was saved.');
+        }
+        final fresh = ConfirmedBooking.fromMap(snap.id, snap.data()!);
+        final now = DateTime.now().toUtc();
+        final id = nextComponentId(fresh.components);
+        final line =
+            c.id == id ? c : BookingComponent.fromMap({...c.toMap(), 'id': id});
+        final next = rederiveBooking(fresh.copyWith(
+          components: [...fresh.components, line],
+          tasks: [
+            ...fresh.tasks,
+            ...tasksForComponent(line, createdAt: now, owner: fresh.assignedTo),
+          ],
+        ));
+        tx.set(ref, next.toMap(), SetOptions(merge: true));
+        tx.set(
+            ref.collection('timeline').doc(),
+            bookingTimelineEvent('Added ${bookingSpecFor(line.kind).label}', _me,
+                detail: line.supplierName));
+        result = next;
+        return const TxWritten();
+      } catch (e, st) {
+        return TxFailed(e, st);
+      }
+    });
+    return _settle(outcome, () => result!);
   }
 
-  /// Replaces one component in place.
+  /// Replaces one component, merged three ways with the line as it is in
+  /// the database now (design 3.8, L3): the editor's changes win, and
+  /// everything it did not touch keeps what others wrote meanwhile.
   Future<ConfirmedBooking> updateComponent(
       ConfirmedBooking b, BookingComponent c) async {
-    return save(
-      b.copyWith(components: [
-        for (final x in b.components) if (x.id == c.id) c else x,
-      ]),
-      what: 'Updated ${bookingSpecFor(c.kind).label}',
-      detail: c.supplierRef,
-    );
+    // The line as the editor opened it.
+    final base = b.components.where((x) => x.id == c.id).firstOrNull;
+    final ref = _col.doc(b.number);
+    ConfirmedBooking? result;
+    final outcome = await _db.runTransaction<TxOutcome>((tx) async {
+      try {
+        final snap = await tx.get(ref);
+        if (!snap.exists) {
+          return TxRefused(
+              'Booking ${b.number} no longer exists. Nothing was saved.');
+        }
+        final fresh = ConfirmedBooking.fromMap(snap.id, snap.data()!);
+        final theirs = fresh.components.where((x) => x.id == c.id).firstOrNull;
+        final merge = (base == null || theirs == null)
+            ? null
+            : mergeLine(
+                base: base.toMap(),
+                mine: c.toMap(),
+                theirs: theirs.toMap(),
+                cancelledBy: _boardCancelStamp(fresh, c.id),
+              );
+        // data C8: the line was cancelled while the editor was open.
+        if (merge?.refusal case final String why) return TxRefused(why);
+        final line = merge == null ? c : BookingComponent.fromMap(merge.merged);
+        final next = rederiveBooking(fresh.copyWith(components: [
+          for (final x in fresh.components) if (x.id == line.id) line else x,
+          if (theirs == null) line,
+        ]));
+        tx.set(ref, next.toMap(), SetOptions(merge: true));
+        tx.set(
+            ref.collection('timeline').doc(),
+            bookingTimelineEvent('Updated ${bookingSpecFor(c.kind).label}', _me,
+                detail: [
+                  c.supplierRef,
+                  if (merge != null && merge.conflicts.isNotEmpty)
+                    'kept your change to: ${merge.conflicts.join(', ')}',
+                ].where((s) => s.isNotEmpty).join(' · ')));
+        result = next;
+        return const TxWritten();
+      } catch (e, st) {
+        return TxFailed(e, st);
+      }
+    });
+    return _settle(outcome, () => result!);
   }
+}
+
+/// `Sana K. · 14:12` when the board's latest change to line [cid] was its
+/// Cancel, else ''. The refusal of a stale editor save names who
+/// cancelled only when it really was the board.
+String _boardCancelStamp(ConfirmedBooking fresh, String cid) {
+  final last = LineOps.of(fresh, cid).lastChange;
+  final at = last?.at;
+  if (last == null || at == null || last.action != 'cancel') return '';
+  return '${shortName(last.byName, last.by)} · '
+      '${stampWhen(at, DateTime.now().toUtc(), OpsZone.pk)}';
 }
 
 /// Builds a booking draft from a CRM lead.
