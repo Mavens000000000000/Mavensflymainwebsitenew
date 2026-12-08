@@ -26,6 +26,7 @@ import '../../../core/storage/local_store_stub.dart'
 import '../../../core/widgets/brand_logo.dart';
 import '../../../data/firebase/firebase_bootstrap.dart';
 import '../../../data/models/cms_models.dart';
+import '../admin_providers.dart' show kSuperAdminEmails;
 import '../widgets/console_hero.dart';
 
 /// The doors into the console: the two working departments, and the
@@ -103,16 +104,43 @@ void setPortalWorkspace(Workspace? w) {
 /// owner accounts. An Accounts login keeps the sales records it could
 /// already read (invoices, quotations, leads) inside its own
 /// department's view; it is not offered the Sales & Operations door.
-/// CEO: the Super Admin department and nobody else — the same test the
-/// rules use for the owner (`isSuperAdmin()`), read from the same
-/// staff record.
+/// CEO: the owner accounts and nobody else. The server knows an owner
+/// by ADDRESS, not by a department on a staff record
+/// (`isSuperAdmin()` in firestore.rules lists the same addresses as
+/// [kSuperAdminEmails]), so the door asks the same question. A staff
+/// record that merely says "Super Admin" is not an owner to the server
+/// and is not let through here either; it keeps the two departments it
+/// could already open.
 bool canEnterWorkspace(StaffMember m, Workspace w) {
   final owner = m.department == Department.superAdmin;
   return switch (w) {
     Workspace.finance => owner || m.department == Department.accounts,
     Workspace.salesOps => owner || m.department != Department.accounts,
-    Workspace.ceo => owner,
+    Workspace.ceo => owner && kSuperAdminEmails.contains(m.email),
   };
+}
+
+/// Signs the console out, for whoever uses this browser next.
+///
+/// Three things, in this order. The remembered door is forgotten, so
+/// the next person is never met by the last person's door. The sign-in
+/// session ends. And on the web the page is loaded afresh, so nothing
+/// the last session loaded (leads, ledgers, that person's own staff
+/// record) is left in the tab's memory for the next sign-in to be shown
+/// or judged on. Every console sign-out button calls this.
+Future<void> signOutOfConsole() async {
+  setPortalWorkspace(null);
+  try {
+    if (FirebaseBootstrap.initialized) {
+      await FirebaseAuth.instance.signOut();
+    }
+  } finally {
+    try {
+      reloadPage();
+    } catch (_) {
+      // A browser that refuses the reload still signed out above.
+    }
+  }
 }
 
 /// Every department [m] may enter, in display order.

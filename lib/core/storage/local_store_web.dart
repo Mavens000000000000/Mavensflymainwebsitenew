@@ -14,3 +14,7 @@ String? readLocal(String key) => web.window.localStorage.getItem(key);
 
 void writeLocal(String key, String value) =>
     web.window.localStorage.setItem(key, value);
+
+/// Loads the page afresh. Used at console sign-out, so that nothing one
+/// person's session loaded is left in the tab's memory for the next.
+void reloadPage() => web.window.location.reload();

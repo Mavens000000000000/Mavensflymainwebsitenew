@@ -480,7 +480,15 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
   }
 
   Widget _console(BuildContext context) {
-    final self = ref.watch(staffSelfProvider);
+    // NEVER DECIDE ON A KEPT RECORD. When the signed-in account
+    // changes, Riverpod re-runs staffSelfProvider, and until the new
+    // person's record arrives (or for good, if the server refuses it)
+    // `.value` still holds the PREVIOUS person's record. Read that way,
+    // an owner signs out on the office computer, the next person
+    // presses the CEO door, and it opens on the owner's record with the
+    // owner's name on it. unwrapPrevious() drops the kept record, so
+    // this says "Checking your access…" until the record is theirs.
+    final self = ref.watch(staffSelfProvider).unwrapPrevious();
     final me = self.value;
     // Still looking. Rendering the lockout here is how the Super Admin
     // got told they had no access on every cold load: the role read had
@@ -578,7 +586,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
                     ),
                     const SizedBox(height: AppSpace.lg),
                     OutlinedButton(
-                      onPressed: () => FirebaseAuth.instance.signOut(),
+                      onPressed: signOutOfConsole,
                       child: const Text('Sign out'),
                     ),
                   ],
@@ -602,7 +610,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
       return WrongDepartment(
         me: me,
         asked: asked,
-        onSignOut: () => FirebaseAuth.instance.signOut(),
+        onSignOut: signOutOfConsole,
       );
     }
     final workspace =
@@ -610,7 +618,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     if (workspace == null) {
       return DepartmentChooser(
         me: me,
-        onSignOut: () => FirebaseAuth.instance.signOut(),
+        onSignOut: signOutOfConsole,
       );
     }
     if (_trailWorkspace != workspace) {
@@ -860,7 +868,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
                       onToggleBrightness: () =>
                           setConsoleBrightness(!cc.dark),
                       onViewWebsite: () => context.go('/'),
-                      onSignOut: () => FirebaseAuth.instance.signOut(),
+                      onSignOut: signOutOfConsole,
                     ),
                     const Divider(height: 1),
                     Expanded(child: visible[index].builder()),

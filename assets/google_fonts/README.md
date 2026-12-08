@@ -6,8 +6,9 @@
 > Medium, SemiBold, Bold, ExtraBold; about 100 KB each, subset as
 > below). Montserrat and Nunito STAY: the PDF documents (quotations,
 > vouchers, invoices, statements) load those files directly and their
-> design has not changed, and `pubspec.yaml` still maps the engine's
-> fallback family to `Nunito-Regular.ttf`. The staff host serves only
+> design has not changed. `pubspec.yaml` now maps the engine's
+> fallback family to `Inter-Regular.ttf` (it was `Nunito-Regular.ttf`),
+> so unstyled text matches the rest. The staff host serves only
 > the console (`docker/nginx.conf`), so this is a console change; the
 > public website is a separate project with its own fonts.
 >

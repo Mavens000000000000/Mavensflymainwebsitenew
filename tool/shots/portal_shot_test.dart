@@ -74,8 +74,10 @@ Future<void> _fonts() async {
   }
 }
 
-const _owner = StaffMember(
-  email: 'owner@example.test',
+// One of the listed owner accounts (the CEO door knows an owner by
+// address). Read from the constant; the address is never drawn.
+final _owner = StaffMember(
+  email: kSuperAdminEmails.first,
   name: 'Owner',
   department: Department.superAdmin,
   role: 'systemAdmin',

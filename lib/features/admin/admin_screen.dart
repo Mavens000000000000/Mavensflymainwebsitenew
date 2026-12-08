@@ -44,7 +44,10 @@ class AdminScreen extends ConsumerWidget {
     return auth.when(
       data: (user) {
         if (user == null) return const DepartmentGateway();
-        final me = ref.watch(staffSelfProvider).value;
+        // Not a kept record from the previous login in this tab (see
+        // AdminDashboard._console): the forced password change must be
+        // judged on THIS person's record.
+        final me = ref.watch(staffSelfProvider).unwrapPrevious().value;
         if (me != null && me.mustChangePassword) {
           return _ForcePasswordChange(email: me.email);
         }
@@ -270,7 +273,7 @@ class _ForcePasswordChangeState extends State<_ForcePasswordChange> {
                   ),
                   const SizedBox(height: AppSpace.sm),
                   TextButton(
-                    onPressed: () => FirebaseAuth.instance.signOut(),
+                    onPressed: signOutOfConsole,
                     child: const Text('Sign out'),
                   ),
                 ],
