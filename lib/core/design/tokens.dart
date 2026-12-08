@@ -44,10 +44,14 @@ abstract final class AppColors {
   // Cool light neutrals — matched to mavensflytravel.com's light sections
   // (#F2F6FC family) for brand continuity. Hairlines and fills carry a
   // firmer blue so frames read crisp, never washed-out gray.
-  static const paper = Color(0xFFF2F6FC); // page background — site-exact
+  // 2026-12-08 (owner brief): a neutral canvas, F7F9FC, in place of
+  // the bluer F2F6FC. 80% of every screen is this and white.
+  static const paper = Color(0xFFF7F9FC); // page background
   static const surface = Colors.white; // cards
-  static const mist = Color(0xFFE2EAF6); // subtle fills
-  static const line = Color(0xFFC9D7E9); // hairlines — crisp, visibly blue
+  static const mist = Color(0xFFE9EEF5); // subtle fills (owner neutral)
+  // A hairline, not an outline: DDE3EC reads as an edge without
+  // drawing a blue box around every card (was C9D7E9).
+  static const line = Color(0xFFDDE3EC); // hairlines
   static const lineOnDark = Color(0x2EFFFFFF);
 
   /// The frame colour for DENSE, DATA-BEARING surfaces — the console's
@@ -66,7 +70,8 @@ abstract final class AppColors {
   /// two percent darker, which is invisible to the eye and the
   /// difference between 2.94:1 and 3.05:1 on the console's own paper
   /// ground, where a divider on the page (not inside a card) sits.
-  static const lineStrong = Color(0xFF6991B8); // 3.31 on white, 3.05 on paper
+  // Neutral slate, not blue: 3.42 on white, 3.24 on paper (F7F9FC).
+  static const lineStrong = Color(0xFF7C8CA3);
 
   // Text — tuned darker/brighter for stronger contrast. (Second pass,
   // owner feedback: light sections read "dim" — body and muted text
@@ -80,6 +85,9 @@ abstract final class AppColors {
   // the new floor. Four percent darker on the same hue clears it at
   // 4.53:1 and reads no heavier. tool/build/check_contrast.mjs holds the
   // line from here.
+  // Unchanged on 2026-12-08: the owner's muted 6B778C measures 4.29 on
+  // the new paper and far less on the marketing grade this token is
+  // also checked against, so the muted text keeps its AA-safe value.
   static const textTertiary = Color(0xFF3F5875);
   static const textOnDark = Colors.white;
   static const textOnDarkMuted = Color(0xE8FFFFFF);
@@ -150,6 +158,36 @@ abstract final class AppColors {
     colors: [ink950, ink800, ink500],
     stops: [0.0, 0.5, 1.0],
   );
+
+  /// ── THE CONSOLE'S ONE BRAND SURFACE ─────────────────────────────────
+  ///
+  /// Owner brief, 8 Dec 2026: white and neutral for most of the screen,
+  /// the brand navy for about a sixth of it, never a screen that is navy
+  /// all over. So the staff console spends its navy in ONE place per
+  /// screen: the band at the top of the entrance and of each
+  /// department's dashboard (widgets/console_hero.dart). These are that
+  /// band's colours. Fixed, not `cc`: the band is navy in both
+  /// brightnesses.
+  ///
+  /// It runs from a near-black navy to the logo blue. Type on it is
+  /// measured against the LIGHT end (#004577), the worst case:
+  /// white 9.9:1, textOnDarkMuted 8.5:1, textOnDarkFaint 6.3:1,
+  /// heroAccent 5.0:1.
+  static const heroGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF0A1A33), ink800, ink500],
+    stops: [0.0, 0.52, 1.0],
+  );
+
+  /// The one coloured word on the band (a first name, an eyebrow).
+  static const heroAccent = gold300;
+
+  /// A figure tile on the band: a pane of slightly lighter glass with a
+  /// hairline, so four numbers read as four things without four boxes
+  /// of a different colour.
+  static const heroTile = Color(0x14FFFFFF);
+  static const heroTileLine = Color(0x29FFFFFF);
 
   /// Bright-blue gradient for premium CTAs.
   static const goldGradient = LinearGradient(

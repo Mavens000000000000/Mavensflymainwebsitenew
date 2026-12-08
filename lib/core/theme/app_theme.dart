@@ -240,12 +240,12 @@ abstract final class AppTheme {
       cardTheme: base.cardTheme.copyWith(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          side: const BorderSide(color: AppColors.lineStrong, width: 0.8),
+          side: const BorderSide(color: AppColors.line),
         ),
       ),
       dividerTheme: const DividerThemeData(
-        color: AppColors.lineStrong,
-        thickness: 0.8,
+        color: AppColors.line,
+        thickness: 1,
         space: 1,
       ),
 

@@ -27,6 +27,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../core/widgets/brand_logo.dart';
@@ -88,19 +89,20 @@ class AdminSidebar extends StatelessWidget {
   /// The pinned "+ New quotation" action. Off in Accounts & Finance.
   final bool showNewQuotation;
 
-  static const _railDivider =
-      Divider(height: 1, color: Color(0x1FFFFFFF)); // white 12%
+  /// A hairline in the rail's own palette (not const: `cc` follows
+  /// the console brightness).
+  static Widget get _railDivider => Divider(height: 1, color: cc.line);
 
   /// The rail's ground (redesign B1): vertical ink900 → ink800 →
   /// ink700, composed from the existing ink tokens. Darker at its
   /// lightest stop than the old diagonal `inkGradient` (ink500), so
   /// every measured rail contrast ratio improves.
-  static const _railGradient = LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    colors: [AppColors.ink900, AppColors.ink800, AppColors.ink700],
-    stops: [0.0, 0.55, 1.0],
-  );
+  // 2026-12-08 (owner brief: "avoid an interface that is entirely dark
+  // blue; white and neutral surfaces with controlled blue accents"):
+  // the rail is a white surface with a hairline edge. Navy is kept for
+  // the type, the one primary button and the active row's tint. Every
+  // colour below reads `cc`, so the rail follows dark mode instead of
+  // staying one fixed slab.
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +110,10 @@ class AdminSidebar extends StatelessWidget {
     final width = rail ? 72.0 : 248.0;
     return Container(
       width: width,
-      decoration: const BoxDecoration(gradient: _railGradient),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        border: Border(right: BorderSide(color: cc.line)),
+      ),
       child: Column(
         children: [
           _BrandHeader(collapsed: rail, workspaceLabel: workspaceLabel),
@@ -149,11 +154,9 @@ class AdminSidebar extends StatelessWidget {
       }
       if (inGroup.isEmpty) continue;
       if (!firstGroup) {
-        out.add(const Padding(
-          padding: EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-          child: Divider(
-              height: 1, color: Color(0x14FFFFFF)), // white 8%
-        ));
+        // Space separates the groups; the headings name them. No
+        // rule between: one fewer line on a quiet surface.
+        out.add(const SizedBox(height: 14));
       }
       firstGroup = false;
       if (!rail) {
@@ -163,9 +166,9 @@ class AdminSidebar extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
           child: Text(
             group,
-            style: AppType.eyebrow(color: AppColors.navGroup).copyWith(
+            style: AppType.eyebrow(color: cc.textTertiary).copyWith(
               fontSize: 11,
-              letterSpacing: 1.4,
+              letterSpacing: 0.9,
             ),
           ),
         ));
@@ -205,10 +208,10 @@ class _BrandHeader extends StatelessWidget {
           // onDark: the rail is deep navy — the mark must be
           // white-tinted to read on it (BrandLogo's own dark-surface API).
           // Constrained to the rail width; contain keeps the aspect.
-          ? const SizedBox(
+          ? SizedBox(
               width: 52,
               height: 36,
-              child: BrandLogo(height: 36, onDark: true),
+              child: BrandLogo(height: 36, onDark: cc.dark),
             )
           : Column(
               mainAxisSize: MainAxisSize.min,
@@ -217,20 +220,19 @@ class _BrandHeader extends StatelessWidget {
                 // SizedBox pins the width: Image.asset with only a height
                 // resolves to zero width inside this Column (measured),
                 // and the lockup's aspect is 1200:443.
-                const SizedBox(
-                  width: 168,
-                  height: 62,
-                  child: BrandLogo(height: 62, onDark: true),
+                SizedBox(
+                  width: 150,
+                  height: 55,
+                  child: BrandLogo(height: 55, onDark: cc.dark),
                 ),
                 const SizedBox(height: 6),
                 Text((workspaceLabel ?? 'Staff console').toUpperCase(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppType.eyebrow(color: AppColors.navGroup)
-                        .copyWith(
-                            fontSize: 11,
-                            letterSpacing:
-                                workspaceLabel == null ? 2.2 : 1.2)),
+                    style: AppType.eyebrow(color: cc.ink500).copyWith(
+                        fontSize: 11,
+                        letterSpacing:
+                            workspaceLabel == null ? 1.6 : 0.9)),
               ],
             ),
     );
@@ -249,8 +251,8 @@ class _SwitchDepartment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = Text('Switch department',
-        style: AppType.bodySmall(color: AppColors.textOnDarkMuted)
-            .copyWith(fontSize: 12.5, fontWeight: FontWeight.w600));
+        style: AppType.bodySmall(color: cc.textSecondary)
+            .copyWith(fontSize: 13, fontWeight: FontWeight.w500));
     return Padding(
       padding: EdgeInsets.fromLTRB(collapsed ? 8 : 12, 0, collapsed ? 8 : 12, 8),
       child: Tooltip(
@@ -265,22 +267,21 @@ class _SwitchDepartment extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: collapsed ? 0 : 12),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(AppRadius.xs),
-                color: const Color(0x0FFFFFFF), // white 6%
-                border: Border.all(
-                    color: const Color(0x52FFFFFF)), // white 32%
+                color: cc.paper,
+                border: Border.all(color: cc.line),
               ),
               alignment: Alignment.center,
               child: collapsed
-                  ? const Icon(Icons.swap_horiz,
-                      size: 18, color: AppColors.textOnDarkMuted)
+                  ? Icon(Icons.swap_horiz,
+                      size: 18, color: cc.textTertiary)
                   : Row(
                       children: [
-                        const Icon(Icons.swap_horiz,
-                            size: 18, color: AppColors.textOnDarkMuted),
+                        Icon(Icons.swap_horiz,
+                            size: 18, color: cc.textTertiary),
                         const SizedBox(width: 10),
                         Expanded(child: label),
-                        const Icon(Icons.chevron_right,
-                            size: 16, color: AppColors.textOnDarkMuted),
+                        Icon(Icons.chevron_right,
+                            size: 16, color: cc.textTertiary),
                       ],
                     ),
             ),
@@ -326,27 +327,23 @@ class _NewQuotationButtonState extends State<_NewQuotationButton> {
           curve: Curves.easeOut,
           height: 44,
           margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+          // Navy, the brand's primary, and flat: the rail's one filled
+          // button. `cc.ink800` with `cc.onAccent` type holds in both
+          // brightnesses (navy and white; near-white and ink).
           decoration: BoxDecoration(
-            color: _hover ? AppColors.gold700 : AppColors.gold600,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.gold500.withValues(alpha: 0.35),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
+            color: _hover ? cc.ink700 : cc.ink800,
+            borderRadius: BorderRadius.circular(AppRadius.xs),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.add, size: 18, color: Colors.white),
+              Icon(Icons.add, size: 18, color: cc.onAccent),
               if (!rail) ...[
                 const SizedBox(width: 8),
                 Text(
                   'New quotation',
                   style: AppType.button()
-                      .copyWith(color: Colors.white, fontSize: 14),
+                      .copyWith(color: cc.onAccent, fontSize: 14),
                 ),
               ],
             ],
@@ -400,23 +397,23 @@ class _NavRowState extends State<_NavRow> {
     final rail = widget.collapsed;
     final hasBadge = (widget.item.badge ?? 0) > 0;
     final icon = Icon(widget.item.icon,
-        size: 20,
-        color: widget.active ? Colors.white : AppColors.navIcon);
+        size: 19,
+        color: widget.active ? cc.ink500 : cc.textTertiary);
     final row = AnimatedContainer(
       duration: const Duration(milliseconds: 160),
       curve: Curves.easeOut,
-      height: 44,
+      height: 40,
       margin: const EdgeInsets.only(bottom: 2),
       decoration: BoxDecoration(
-        // B1: ice tint, not the old gradient fill. White type on
-        // gold500-at-22% over the rail's lightest stop (ink700)
-        // measures above 10:1.
+        // Active = a soft blue tint with navy type (ink800 on ink50
+        // measures above 12:1); hover = the neutral fill. No bar and
+        // no gradient: the tint alone says where you are.
         color: widget.active
-            ? AppColors.gold500.withValues(alpha: 0.22)
+            ? cc.ink50
             : _hover
-                ? Colors.white.withValues(alpha: 0.06)
+                ? cc.mist
                 : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
       ),
       child: MouseRegion(
         onEnter: (_) => setState(() => _hover = true),
@@ -427,17 +424,7 @@ class _NavRowState extends State<_NavRow> {
               // The active bar's 3px are reserved on every row (the
               // old leading inset was 12 = 3 + 9), so selection
               // never shifts the icon or the label.
-              Container(
-                width: 3,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: widget.active
-                      ? AppColors.gold400
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
-              const SizedBox(width: 9),
+              const SizedBox(width: 12),
             ],
             if (rail && hasBadge)
               Stack(
@@ -452,11 +439,11 @@ class _NavRowState extends State<_NavRow> {
                       height: 8,
                       decoration: BoxDecoration(
                         color: widget.item.badgeAmber
-                            ? ConsoleDark.warning
-                            : AppColors.gold400,
+                            ? cc.warning
+                            : cc.gold500,
                         shape: BoxShape.circle,
-                        border: Border.all(
-                            color: AppColors.ink800, width: 1.5),
+                        border:
+                            Border.all(color: cc.surface, width: 1.5),
                       ),
                     ),
                   ),
@@ -472,12 +459,12 @@ class _NavRowState extends State<_NavRow> {
                   overflow: TextOverflow.ellipsis,
                   style: AppType.bodySmall(
                     color: widget.active
-                        ? Colors.white
-                        : AppColors.navItem,
+                        ? cc.ink800
+                        : cc.textSecondary,
                   ).copyWith(
                     fontSize: 13.5,
                     fontWeight: widget.active
-                        ? FontWeight.w700
+                        ? FontWeight.w600
                         : FontWeight.w500,
                   ),
                 ),
@@ -494,10 +481,10 @@ class _NavRowState extends State<_NavRow> {
     );
     final tappable = InkWell(
       onTap: widget.onTap,
-      borderRadius: BorderRadius.circular(AppRadius.sm),
+      borderRadius: BorderRadius.circular(AppRadius.xs),
       hoverColor: Colors.transparent,
-      splashColor: Colors.white.withValues(alpha: 0.08),
-      highlightColor: Colors.white.withValues(alpha: 0.05),
+      splashColor: cc.ink500.withValues(alpha: 0.08),
+      highlightColor: cc.ink500.withValues(alpha: 0.05),
       child: rail
           ? Center(child: SizedBox(width: 48, child: row))
           : Padding(
@@ -540,18 +527,18 @@ class _NavBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
       decoration: BoxDecoration(
-        color: amber
-            ? ConsoleDark.warning
-            : Colors.white.withValues(alpha: 0.14),
+        // Amber = needs a person: the warning colour as type on its
+        // own 14% tint. Quiet = the neutral fill with secondary type.
+        color: amber ? cc.warning.withValues(alpha: 0.14) : cc.mist,
         borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Text(
         count > 999 ? '999+' : '$count',
         style: AppType.bodySmall(
-          color: amber ? AppColors.ink950 : Colors.white,
+          color: amber ? cc.warning : cc.textSecondary,
         ).copyWith(
           fontSize: 11,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
@@ -582,28 +569,26 @@ class _UserCard extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.07),
+        color: cc.paper,
         borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(
-            color: Colors.white.withValues(alpha: 0.10)),
+        border: Border.all(color: cc.line),
       ),
       child: Row(
         children: [
           Container(
             width: 34,
             height: 34,
-            decoration: const BoxDecoration(
-              // Gold600, not gold500: the white initial on gold500
-              // measures 4.32:1 at this size (under AA); gold600
-              // clears it at 5.95:1.
-              color: AppColors.gold600,
+            decoration: BoxDecoration(
+              // Navy with the accent-on type: holds in both
+              // brightnesses (white on navy; ink on near-white).
+              color: cc.ink800,
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
             child: Text(
               initial,
-              style: AppType.h3(color: Colors.white)
-                  .copyWith(fontSize: 15),
+              style: AppType.h3(color: cc.onAccent)
+                  .copyWith(fontSize: 14),
             ),
           ),
           const SizedBox(width: 10),
@@ -615,7 +600,7 @@ class _UserCard extends StatelessWidget {
                 Text(name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppType.bodySmall(color: Colors.white)
+                    style: AppType.bodySmall(color: cc.textPrimary)
                         .copyWith(
                             fontSize: 13,
                             fontWeight: FontWeight.w600)),
@@ -623,9 +608,8 @@ class _UserCard extends StatelessWidget {
                 Text(role,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppType.eyebrow(
-                            color: AppColors.navGroup)
-                        .copyWith(fontSize: 9, letterSpacing: 1.2)),
+                    style: AppType.eyebrow(color: cc.textTertiary)
+                        .copyWith(fontSize: 10.5, letterSpacing: 0.6)),
               ],
             ),
           ),
@@ -660,23 +644,21 @@ class _CollapseToggleState extends State<_CollapseToggle> {
           duration: const Duration(milliseconds: 160),
           height: 48,
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          color: _hover
-              ? Colors.white.withValues(alpha: 0.06)
-              : Colors.transparent,
+          color: _hover ? cc.mist : Colors.transparent,
           child: Row(
             children: [
               Icon(
                 widget.collapsed
                     ? Icons.chevron_right
                     : Icons.chevron_left,
-                color: AppColors.navIcon,
+                color: cc.textTertiary,
                 size: 20,
               ),
               if (!widget.collapsed) ...[
                 const SizedBox(width: 10),
                 Text('Collapse',
-                    style: AppType.labelSmall(
-                        color: AppColors.navItem)),
+                    style: AppType.bodySmall(color: cc.textTertiary)
+                        .copyWith(fontSize: 12.5)),
               ],
             ],
           ),

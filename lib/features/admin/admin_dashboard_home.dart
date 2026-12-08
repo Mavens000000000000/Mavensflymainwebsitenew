@@ -22,6 +22,7 @@ import 'dashboard/dashboard_section_header.dart';
 import 'quotation/admin_quotation_builder.dart';
 import 'quotation/quotation_new_flow.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_hero.dart';
 
 final _fmt = DateFormat('d MMM, h:mm a');
 
@@ -224,7 +225,7 @@ class AdminDashboardHome extends ConsumerWidget {
                   (
                     label: 'Awaiting decision',
                     value: '$quotedCount',
-                    caption: 'quoted, awaiting reply',
+                    caption: 'quoted, no reply yet',
                   ),
                   (
                     label: 'New leads',
@@ -747,12 +748,11 @@ double _paneWidth(BuildContext context) {
 /// Sync/Refresh are demoted to outlined on-band actions with their
 /// handlers unchanged.
 ///
-/// The gradient and type use [AppColors] directly, NOT `cc`: the band
-/// is a brand surface that stays dark in both brightnesses (like the
-/// sidebar rail), while `cc`'s ink ramp inverts in dark mode and
-/// would paint the band near-white. The numbers are the same scoped
-/// counts the retired StatCards read — no new providers, no new
-/// reads. Elevation is e2 (raised) over the panels' e1.
+/// The band and its type use fixed brand colours ([AppColors] hero
+/// tokens), NOT `cc`: it is the console's one brand surface and stays
+/// navy in both brightnesses, while `cc`'s ink ramp inverts in dark
+/// mode and would paint it near-white. The numbers are the same scoped
+/// counts the retired StatCards read — no new providers, no new reads.
 class _CommandBand extends StatelessWidget {
   const _CommandBand({
     required this.wide,
@@ -785,137 +785,120 @@ class _CommandBand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppSpace.lg),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.ink900, AppColors.ink800, AppColors.ink500],
-          stops: [0.0, 0.55, 1.0],
+    // 2026-12-08 (owner brief: mostly white and neutral, navy for about
+    // a sixth of the screen): the dashboard's navy is spent here, on
+    // the shared ConsoleHero band, and nowhere else on the page. The
+    // rail, the top bar and every panel below are white.
+    final actions = Wrap(
+      spacing: AppSpace.smd,
+      runSpacing: AppSpace.smd,
+      children: [
+        if (onNewQuotation != null)
+          FilledButton.icon(
+            // The band's one primary: white on navy, the strongest
+            // thing on the screen. Fixed colours (not cc), like the
+            // band, so it reads the same in both brightnesses.
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: AppColors.ink800,
+              minimumSize: const Size(0, 44),
+            ),
+            onPressed: onNewQuotation,
+            icon: const Icon(Icons.add, size: 16),
+            label: const Text('New quotation'),
+          ),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: Colors.white,
+            side: BorderSide(color: Colors.white.withValues(alpha: .45)),
+            minimumSize: const Size(0, 44),
+          ),
+          onPressed: onRefresh,
+          icon: const Icon(Icons.refresh, size: 16),
+          label: const Text('Refresh'),
         ),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        boxShadow: AppShadows.e2,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Flex(
-            direction: wide ? Axis.horizontal : Axis.vertical,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                flex: wide ? 5 : 0,
-                child: _bandGreeting(),
-              ),
-              SizedBox(
-                width: wide ? AppSpace.xl : 0,
-                height: wide ? 0 : AppSpace.lg,
-              ),
-              Expanded(
-                flex: wide ? 6 : 0,
-                child: _BandMetrics(metrics: metrics),
-              ),
-            ],
+        if (onSync != null)
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.white,
+              side:
+                  BorderSide(color: Colors.white.withValues(alpha: .45)),
+              minimumSize: const Size(0, 44),
+            ),
+            onPressed: onSync,
+            icon: const Icon(Icons.cloud_download_outlined, size: 16),
+            label: const Text('Sync website content'),
           ),
-          const SizedBox(height: AppSpace.lg),
-          Wrap(
-            spacing: AppSpace.smd,
-            runSpacing: AppSpace.smd,
-            children: [
-              if (onNewQuotation != null)
-                FilledButton.icon(
-                  // gold600, not gold500: white on gold500 is 4.32:1,
-                  // under AA — the same call B1 made for the sidebar
-                  // CTA. AppColors (not cc) so the primary reads the
-                  // same on the always-dark band in both brightnesses.
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.gold600,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(0, 44),
+      ],
+    );
+    return ConsoleHero(
+      child: wide
+          // Wide: the greeting and its buttons on the left, the four
+          // figures as a block on the right, centred on each other.
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  flex: 5,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _bandGreeting(),
+                      const SizedBox(height: AppSpace.lg),
+                      actions,
+                    ],
                   ),
-                  onPressed: onNewQuotation,
-                  icon: const Icon(Icons.add, size: 16),
-                  label: const Text('New quotation'),
                 ),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: BorderSide(
-                      color: Colors.white.withValues(alpha: .45)),
-                  minimumSize: const Size(0, 44),
-                ),
-                onPressed: onRefresh,
-                icon: const Icon(Icons.refresh, size: 16),
-                label: const Text('Refresh'),
-              ),
-              if (onSync != null)
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: BorderSide(
-                        color: Colors.white.withValues(alpha: .45)),
-                    minimumSize: const Size(0, 44),
-                  ),
-                  onPressed: onSync,
-                  icon: const Icon(Icons.cloud_download_outlined,
-                      size: 16),
-                  label: const Text('Sync website content'),
-                ),
-            ],
-          ),
-        ],
-      ),
+                const SizedBox(width: AppSpace.xl),
+                Expanded(
+                    flex: 6, child: _BandMetrics(metrics: metrics)),
+              ],
+            )
+          // Narrow: greeting, figures, then the buttons under the
+          // thumb.
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _bandGreeting(),
+                const SizedBox(height: AppSpace.lg),
+                _BandMetrics(metrics: metrics),
+                const SizedBox(height: AppSpace.lg),
+                actions,
+              ],
+            ),
     );
   }
 
   Widget _bandGreeting() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          padding:
-              const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: .12),
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            border:
-                Border.all(color: Colors.white.withValues(alpha: .22)),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.workspace_premium_outlined,
-                size: 12, color: AppColors.gold300),
-            const SizedBox(width: 5),
-            Text(
-                isSuper
-                    ? 'CEO · SUPER ADMIN'
-                    : departmentLabel.toUpperCase(),
-                style: AppType.eyebrow(color: AppColors.gold300)
-                    .copyWith(fontSize: 9, letterSpacing: 1.6)),
-          ]),
+        HeroChip(
+          icon: Icons.workspace_premium_outlined,
+          label: isSuper ? 'CEO · SUPER ADMIN' : departmentLabel,
         ),
         const SizedBox(height: AppSpace.md),
         RichText(
           text: TextSpan(
-            style:
-                AppType.h1(color: Colors.white).copyWith(fontSize: 30),
+            style: AppType.h1(color: AppColors.textOnDark)
+                .copyWith(fontSize: 30, letterSpacing: -0.8),
             children: [
               TextSpan(
                   text: firstName.isEmpty ? greeting : '$greeting, '),
+              // The one coloured word on the band.
               if (firstName.isNotEmpty)
                 TextSpan(
                     text: firstName,
-                    style: const TextStyle(
-                        fontStyle: FontStyle.italic,
-                        color: AppColors.gold300)),
+                    style: const TextStyle(color: AppColors.heroAccent)),
             ],
           ),
         ),
         const SizedBox(height: AppSpace.sm),
         Text(roleLine,
-            style: AppType.bodySmall(
-                color: AppColors.textOnDarkMuted)),
+            style: AppType.bodySmall(color: AppColors.textOnDarkMuted)),
         const SizedBox(height: AppSpace.sm),
         // Real context, not decoration: the actual calendar date the
         // figures on screen belong to.
@@ -923,13 +906,12 @@ class _CommandBand extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(Icons.calendar_today_outlined,
-                size: 13, color: AppColors.gold300),
+                size: 13, color: AppColors.heroAccent),
             const SizedBox(width: 6),
             Text(
               dateLabel,
-              style: AppType.labelSmall(
-                      color: AppColors.textOnDarkMuted)
-                  .copyWith(fontWeight: FontWeight.w600),
+              style: AppType.bodySmall(color: AppColors.textOnDarkFaint)
+                  .copyWith(fontSize: 12.5, fontWeight: FontWeight.w500),
             ),
           ],
         ),
@@ -938,10 +920,9 @@ class _CommandBand extends StatelessWidget {
   }
 }
 
-/// The band's four headline numbers: label + large tabular value +
-/// caption, set directly on the gradient. Widths come from the
-/// parent (never a fixed tile width), so the grid is 4-across when
-/// there is room and 2×2 on a phone.
+/// The band's four headline numbers as glass panes ([HeroStat]).
+/// Widths come from the parent (never a fixed tile width), so the grid
+/// is 4-across when there is room and 2×2 otherwise.
 class _BandMetrics extends StatelessWidget {
   const _BandMetrics({required this.metrics});
 
@@ -952,49 +933,22 @@ class _BandMetrics extends StatelessWidget {
     return LayoutBuilder(builder: (context, constraints) {
       final columns = constraints.maxWidth >= 680 ? 4 : 2;
       final width =
-          ((constraints.maxWidth - (columns - 1) * AppSpace.md) /
+          ((constraints.maxWidth - (columns - 1) * AppSpace.smd) /
                   columns)
               .clamp(0.0, double.infinity);
       return Wrap(
-        spacing: AppSpace.md,
-        runSpacing: AppSpace.lg,
+        spacing: AppSpace.smd,
+        runSpacing: AppSpace.smd,
         children: [
           for (final m in metrics)
-            SizedBox(width: width, child: _BandMetric(metric: m)),
+            SizedBox(
+              width: width,
+              child: HeroStat(
+                  label: m.label, value: m.value, caption: m.caption),
+            ),
         ],
       );
     });
-  }
-}
-
-class _BandMetric extends StatelessWidget {
-  const _BandMetric({required this.metric});
-
-  final ({String label, String value, String caption}) metric;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(metric.label.toUpperCase(),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppType.eyebrow(color: AppColors.gold300)
-                .copyWith(fontSize: 10, letterSpacing: 1.4)),
-        const SizedBox(height: AppSpace.xs),
-        Text(metric.value,
-            style: AppType.price(color: Colors.white)
-                .copyWith(fontSize: 34, height: 1)),
-        const SizedBox(height: AppSpace.xs),
-        Text(metric.caption,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppType.bodySmall(
-                    color: AppColors.textOnDarkMuted)
-                .copyWith(fontSize: 11.5)),
-      ],
-    );
   }
 }
 

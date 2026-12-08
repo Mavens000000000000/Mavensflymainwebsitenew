@@ -41,6 +41,8 @@ class DashboardPanel extends StatelessWidget {
         color: cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: cc.line, width: 1),
+        // e1, the resting tier every tile and table on the console
+        // uses: a hairline plus a wide, faint, navy-tinted penumbra.
         boxShadow: AppShadows.e1,
       ),
       padding: EdgeInsets.all(compact ? AppSpace.md + 4 : AppSpace.lg),
@@ -51,12 +53,14 @@ class DashboardPanel extends StatelessWidget {
           Row(
             children: [
               Expanded(
+                // Sentence case at reading weight (2026-12-08): a
+                // panel title is a name, not a shout. Blue capitals on
+                // every panel were the loudest thing on the page.
                 child: Text(
-                  title.toUpperCase(),
-                  style: AppType.eyebrow(color: cc.gold700).copyWith(
-                    fontSize: compact ? 10 : 11,
-                    letterSpacing: 1.3,
-                    fontWeight: FontWeight.w700,
+                  title,
+                  style: AppType.h3(color: cc.textPrimary).copyWith(
+                    fontSize: compact ? 14 : 15,
+                    letterSpacing: -0.1,
                   ),
                 ),
               ),

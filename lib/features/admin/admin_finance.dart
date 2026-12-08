@@ -25,6 +25,7 @@ import 'finance_statement.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
+import 'widgets/console_hero.dart';
 import 'widgets/voucher_pdf_button.dart';
 
 /// Accounts department: full travel-agency accounting — chart of
@@ -309,30 +310,76 @@ class _OverviewTab extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
           // The two figures the owner opens this screen for — cash
-          // in hand and the month's profit — promoted into the navy
-          // command band (slice-09 §2.5). Same folds as the tiles
-          // they replace; display only. The gradient is the fixed
-          // brand inkGradient (not cc.ink800, which inverts in dark
-          // mode), so the band stays navy in both brightnesses,
-          // like the sidebar rail.
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(AppSpace.lg),
-            decoration: BoxDecoration(
-              gradient: AppColors.inkGradient,
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-              boxShadow: AppShadows.e2,
-            ),
-            child: Wrap(
-              spacing: AppSpace.xxl,
-              runSpacing: AppSpace.lg,
-              children: [
-                _bandNumber('CASH & BANK', _rs(cashTotal),
-                    '${cashAccounts.length} cash / bank accounts'),
-                _bandNumber('NET PROFIT', _rs(pnl.netProfit),
-                    'This month'),
-              ],
-            ),
+          // in hand and the month's profit — on the console's one
+          // brand surface, the shared navy band (ConsoleHero), with
+          // the same glass panes the Sales dashboard uses. Same folds
+          // as before; display only. The band's colours are fixed
+          // (not cc), so it stays navy in both brightnesses.
+          ConsoleHero(
+            child: LayoutBuilder(builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 720;
+              final head = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const HeroChip(
+                    icon: Icons.account_balance_outlined,
+                    label: 'Accounts & Finance',
+                  ),
+                  const SizedBox(height: AppSpace.md),
+                  Text('Finance overview',
+                      style: AppType.h1(color: AppColors.textOnDark)
+                          .copyWith(fontSize: 30, letterSpacing: -0.8)),
+                  const SizedBox(height: AppSpace.sm),
+                  // The period the profit figure covers, stated: the
+                  // first of this month to today.
+                  Text(
+                      'Month to date: '
+                      '${DateFormat('d MMM').format(monthStart)} to '
+                      '${DateFormat('d MMM yyyy').format(now)}',
+                      style: AppType.bodySmall(
+                          color: AppColors.textOnDarkMuted)),
+                ],
+              );
+              final figures = Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: HeroStat(
+                        label: 'Cash & bank',
+                        value: _rs(cashTotal),
+                        caption: cashAccounts.length == 1
+                            ? '1 account'
+                            : '${cashAccounts.length} accounts'),
+                  ),
+                  const SizedBox(width: AppSpace.smd),
+                  Expanded(
+                    child: HeroStat(
+                        label: 'Net profit',
+                        value: _rs(pnl.netProfit),
+                        caption: 'This month'),
+                  ),
+                ],
+              );
+              return wide
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(flex: 5, child: head),
+                        const SizedBox(width: AppSpace.xl),
+                        Expanded(flex: 6, child: figures),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        head,
+                        const SizedBox(height: AppSpace.lg),
+                        figures,
+                      ],
+                    );
+            }),
           ),
           const SizedBox(height: AppSpace.xl),
           // The remaining six figures as the shared StatCard strip
@@ -364,23 +411,30 @@ class _OverviewTab extends ConsumerWidget {
                   value: _rs(payable),
                   icon: Icons.call_made,
                   color: cc.error),
+              // Every tile carries a caption, so the six are one
+              // height and no label is cut short on a phone
+              // ("INCOME · TH…").
               StatCard(
-                  label: 'Income · this month',
+                  label: 'Income',
+                  caption: 'this month',
                   value: _rs(pnl.totalIncome),
                   icon: Icons.trending_up,
                   color: cc.success),
               StatCard(
-                  label: 'Expenses · this month',
+                  label: 'Expenses',
+                  caption: 'this month',
                   value: _rs(pnl.totalExpenses),
                   icon: Icons.trending_down,
                   color: cc.error),
               StatCard(
                   label: 'Open files',
+                  caption: 'not closed yet',
                   value: '${openFiles.length}',
                   icon: Icons.folder_open_outlined,
                   color: cc.ink800),
               StatCard(
-                  label: 'Margin on all files',
+                  label: 'File margin',
+                  caption: 'profit on all files',
                   value: _rs(fileProfit),
                   icon: Icons.pie_chart_outline,
                   // Sign-coloured like Receivable/Payable beside
@@ -415,7 +469,7 @@ class _OverviewTab extends ConsumerWidget {
               children: [
                 Expanded(
                   child: _PanelCard(
-                    title: 'CASH & BANK BALANCES',
+                    title: 'Cash & bank balances',
                     child: Column(children: [
                       for (final a in cashAccounts)
                         _row(a.name,
@@ -432,7 +486,7 @@ class _OverviewTab extends ConsumerWidget {
                 ),
                 Expanded(
                   child: _PanelCard(
-                    title: 'SALES BY DEPARTMENT · THIS MONTH',
+                    title: 'Sales by department · this month',
                     child: Column(children: [
                       for (final e in salesEntries)
                         _row(e.key.name, _rs(e.value)),
@@ -453,28 +507,6 @@ class _OverviewTab extends ConsumerWidget {
       ],
     );
   }
-
-  /// One headline figure on the navy band: letterspaced label, a
-  /// large tabular number, and a quiet caption. White on the fixed
-  /// brand gradient in both brightnesses.
-  Widget _bandNumber(String label, String value, String caption) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label,
-              style: AppType.eyebrow(color: Colors.white70)
-                  .copyWith(fontSize: 10.5, letterSpacing: 1.6)),
-          const SizedBox(height: 6),
-          Text(value,
-              style: AppType.price(color: Colors.white)
-                  .copyWith(fontSize: 32)),
-          const SizedBox(height: 4),
-          Text(caption,
-              style: AppType.bodySmall(color: Colors.white70)
-                  .copyWith(fontSize: 12)),
-        ],
-      );
 
   Widget _row(String label, String value) => Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
@@ -517,7 +549,13 @@ class _PanelCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: AppType.eyebrow(color: cc.gold600)),
+          // Sentence case at reading weight, like the dashboard's
+          // panels: a panel title is a name, not a shout.
+          Text(title,
+              style: AppType.h3(color: cc.textPrimary)
+                  .copyWith(fontSize: 15, letterSpacing: -0.1)),
+          const SizedBox(height: AppSpace.smd),
+          Container(height: 1, color: cc.line.withValues(alpha: .6)),
           const SizedBox(height: AppSpace.smd),
           child,
         ],

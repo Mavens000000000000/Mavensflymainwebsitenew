@@ -42,7 +42,7 @@ const _faces = {
 
 Future<void> _fonts() async {
   GoogleFonts.config.allowRuntimeFetching = false;
-  for (final family in ['Montserrat', 'Nunito']) {
+  for (final family in ['Montserrat', 'Nunito', 'Inter']) {
     for (final e in _faces.entries) {
       final file = File('assets/google_fonts/$family-${e.key}.ttf');
       if (!file.existsSync()) continue;
@@ -54,7 +54,7 @@ Future<void> _fonts() async {
       }
     }
   }
-  final nunito = File('assets/google_fonts/Nunito-Regular.ttf');
+  final nunito = File('assets/google_fonts/Inter-Regular.ttf');
   final roboto = FontLoader('Roboto')
     ..addFont(Future.value(ByteData.sublistView(nunito.readAsBytesSync())));
   await roboto.load();
@@ -191,10 +191,25 @@ ConfirmedBooking _sample(String number, String kind, DateTime at,
   ).rollUp(now: now);
 }
 
+/// A picture test. The test binding paints every shadow as a solid
+/// block (so golden files do not depend on blur); staff will see soft,
+/// blurred shadows, so the pictures are taken with real ones. The flag
+/// is put back before the test ends, or the binding reports it.
+void _picture(String description, Future<void> Function(WidgetTester t) body) {
+  testWidgets(description, (t) async {
+    debugDisableShadows = false;
+    try {
+      await body(t);
+    } finally {
+      debugDisableShadows = true;
+    }
+  });
+}
+
 void main() {
   setUpAll(_fonts);
 
-  testWidgets('sales dashboard with sample bookings (tall)', (t) async {
+  _picture('sales dashboard with sample bookings (tall)', (t) async {
     _size(t, 1440, 1560);
     final now = DateTime.now();
     final sample = [
@@ -232,7 +247,7 @@ void main() {
   });
 
   for (final (label, w, h) in [('1440', 1440.0, 900.0), ('390', 390.0, 844.0)]) {
-    testWidgets('entrance $label', (t) async {
+    _picture('entrance $label', (t) async {
       _size(t, w, h);
       await t.pumpWidget(_wrap(const DepartmentGateway()));
       await _settle(t);
@@ -248,7 +263,7 @@ void main() {
       await _shot(t, '03-sign-in-empty-$label');
     });
 
-    testWidgets('owner chooser $label', (t) async {
+    _picture('owner chooser $label', (t) async {
       _size(t, w, h);
       await t.pumpWidget(_wrap(const AdminDashboard(), me: _owner));
       await _settle(t);
@@ -259,7 +274,7 @@ void main() {
       await _shot(t, '05-owner-finance-$label');
     });
 
-    testWidgets('accounts login $label', (t) async {
+    _picture('accounts login $label', (t) async {
       _size(t, w, h);
       await t.pumpWidget(_wrap(const AdminDashboard(), me: _accountant));
       await _settle(t);
@@ -267,7 +282,7 @@ void main() {
       await _shot(t, '06-accounts-login-$label');
     });
 
-    testWidgets('sales login $label', (t) async {
+    _picture('sales login $label', (t) async {
       _size(t, w, h);
       await t.pumpWidget(_wrap(const AdminDashboard(), me: _salesAgent));
       await _settle(t);
@@ -275,12 +290,42 @@ void main() {
       await _shot(t, '07-sales-login-$label');
     });
 
-    testWidgets('wrong department $label', (t) async {
+    _picture('wrong department $label', (t) async {
       _size(t, w, h);
       portalWorkspace.value = Workspace.finance;
       await t.pumpWidget(_wrap(const AdminDashboard(), me: _salesAgent));
       await _settle(t);
       await _shot(t, '08-wrong-department-$label');
+    });
+
+    _picture('owner in the CEO view $label', (t) async {
+      _size(t, w, h);
+      await t.pumpWidget(_wrap(const AdminDashboard(), me: _owner));
+      await _settle(t);
+      await _logo(t);
+      await t.tap(find.text('CEO'));
+      await _settle(t);
+      await _shot(t, '10-owner-ceo-view-$label');
+    });
+
+    _picture('CEO door sign-in $label', (t) async {
+      _size(t, w, h);
+      await t.pumpWidget(_wrap(const DepartmentGateway()));
+      await _settle(t);
+      await _logo(t);
+      await t.ensureVisible(find.text('CEO'));
+      await _settle(t);
+      await t.tap(find.text('CEO'));
+      await _settle(t);
+      await _shot(t, '11-ceo-sign-in-$label');
+    });
+
+    _picture('CEO door refused $label', (t) async {
+      _size(t, w, h);
+      portalWorkspace.value = Workspace.ceo;
+      await t.pumpWidget(_wrap(const AdminDashboard(), me: _salesAgent));
+      await _settle(t);
+      await _shot(t, '12-ceo-door-refused-$label');
     });
   }
 }

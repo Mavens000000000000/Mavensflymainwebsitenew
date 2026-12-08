@@ -1,5 +1,26 @@
 # Bundled brand fonts — and why they are subsets
 
+> **8 December 2026: Inter joins the folder.** The owner's brief for the
+> staff console orders Inter. `typography.dart` now sets every `AppType`
+> role in Inter, read from the five `Inter-*.ttf` files here (Regular,
+> Medium, SemiBold, Bold, ExtraBold; about 100 KB each, subset as
+> below). Montserrat and Nunito STAY: the PDF documents (quotations,
+> vouchers, invoices, statements) load those files directly and their
+> design has not changed, and `pubspec.yaml` still maps the engine's
+> fallback family to `Nunito-Regular.ttf`. The staff host serves only
+> the console (`docker/nginx.conf`), so this is a console change; the
+> public website is a separate project with its own fonts.
+>
+> Inter was subset from the Google Fonts static files with:
+> `U+0020-007E,U+00A0-017F,U+0192,U+02C6-02DC,U+2000-206F,U+2070-209F,`
+> `U+20A0-20BF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2300-23FF,`
+> `U+25A0-25FF,U+2600-26FF,U+2700-27BF,U+FB00-FB04` and the layout
+> features `kern,liga,calt,ccmp,locl,mark,mkmk,tnum,pnum,case,frac,zero,`
+> `cpsp,ss01,cv11` (`tnum` is the one that must never be dropped: every
+> column of figures depends on it). `tool/build/check_glyphs.mjs` checks
+> all fifteen files together, so a character the console prints must be
+> in Inter as well as in the two older faces.
+
 These are the two brand faces (`typography.dart` is brand-locked to
 Montserrat for display and Nunito for body). They are bundled rather than
 fetched at runtime because `google_fonts` prefers a local asset over its
