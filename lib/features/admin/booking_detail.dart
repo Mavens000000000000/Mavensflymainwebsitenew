@@ -389,7 +389,7 @@ class BookingDetailDialog extends ConsumerWidget {
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(label.toUpperCase(),
             style: AppType.eyebrow(color: cc.textTertiary)
-                .copyWith(fontSize: 9)),
+                .copyWith(fontSize: 10)),
         Text(rs(pkr),
             softWrap: false,
             style: AppType.price(color: colour ?? cc.ink800)
