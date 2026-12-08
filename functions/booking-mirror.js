@@ -155,14 +155,23 @@ function isoMonth(v) {
   return d ? d.slice(0, 7) : "";
 }
 
-/** Whole days from `now` to `iso`, negative once it is past. */
+/** Whole days from `now` to `iso`, negative once it is past — counted
+ *  on the PAKISTAN calendar on both sides, the one `isoDay` writes
+ *  Travel Start on in the cell beside it. Both sides used to be cut on
+ *  the UTC calendar: a bare date (local midnight = 19:00Z the evening
+ *  before) read one day short from 05:00 Lahore time until midnight,
+ *  which is the whole working day, and a departure at 05:00 or later
+ *  read one day long before 05:00. */
 function daysBetween(iso, now) {
-  const ms = Date.parse(String(iso || ""));
-  if (!Number.isFinite(ms)) return "";
-  const a = Date.UTC(new Date(ms).getUTCFullYear(),
-    new Date(ms).getUTCMonth(), new Date(ms).getUTCDate());
-  const b = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(),
-    now.getUTCDate());
+  const day = isoDay(iso);
+  // An unreadable `now` would make the formatter throw, and a row must
+  // not fail to build over one derived cell.
+  if (!day || !Number.isFinite(now.getTime())) return "";
+  const a = Date.parse(`${day}T00:00:00Z`);
+  const b = Date.parse(`${PKT_DAY.format(now)}T00:00:00Z`);
+  // A year the day string cannot carry in four digits. No picker
+  // stores one; blank is truer than a number nobody can check.
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return "";
   return String(Math.round((a - b) / 86400000));
 }
 

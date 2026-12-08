@@ -1214,11 +1214,20 @@ final _momentFmt = DateFormat('d MMM, HH:mm');
 /// `21 Aug 2026`. Four-digit year: a voucher dated "21 Aug 26" is one
 /// support call per customer who reads it as 2026-vs-2126 nonsense, and
 /// two characters is not a layout problem.
-String dayOf(DateTime? d) => d == null ? '—' : _dayFmt.format(d);
+///
+/// The day on THIS computer's calendar. The booking model reads every
+/// stored moment as UTC, and a date picked with no hour is stored as
+/// Lahore's midnight, 19:00 the evening before in UTC: printed as it
+/// was handed over, a departure picked as 10 Dec was listed as 9 Dec.
+/// A value that is already local comes through unchanged.
+String dayOf(DateTime? d) =>
+    d == null ? '—' : _dayFmt.format(d.toLocal());
 
 /// `21 Aug, 14:30`. 24-hour, because the console is a work tool and
-/// half of it was already on a 24-hour clock.
-String momentOf(DateTime? d) => d == null ? '—' : _momentFmt.format(d);
+/// half of it was already on a 24-hour clock. On this computer's
+/// clock, for the same reason as [dayOf].
+String momentOf(DateTime? d) =>
+    d == null ? '—' : _momentFmt.format(d.toLocal());
 
 /// The same, from whatever the database happened to store — an ISO
 /// string, a Timestamp already converted, or nothing.

@@ -240,7 +240,23 @@ void main() {
       // say 3 and show 5.
       expect(RegExp(r'applyLens\(').allMatches(src).length,
           greaterThanOrEqualTo(2));
-      expect(src.contains('int n(BookingLens l) => applyLens('), isTrue);
+      // The count of a lens and the rows under it: the same function
+      // over the same invoices. (The unpaid lens reads the invoices
+      // since the A-to-Z programme, which is why the count no longer
+      // fits on one line; the pattern reads across the break.) A count
+      // taken without the invoices would say 3 over a list of 5 on
+      // exactly that lens.
+      expect(
+          RegExp(r'int n\(BookingLens l\) =>\s*'
+                  r'applyLens\(all, l, now, invoices: invoices\)\.length;')
+              .hasMatch(src),
+          isTrue);
+      expect(
+          src.contains(
+              'var rows = applyLens(mine, _lens, now, invoices: invoices);'),
+          isTrue);
+      expect(src.contains('_lensBar(mine, now, invoices)'), isTrue,
+          reason: 'the counts are taken over the list the rows come from');
     });
 
     test('the section is registered and gated on an existing permission',

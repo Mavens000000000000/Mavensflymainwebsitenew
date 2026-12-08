@@ -22,6 +22,7 @@ import 'package:mavensfly/features/admin/quotation/quotation_adapter.dart';
 import 'package:mavensfly/features/admin/quotation/quotation_draft_store.dart';
 import 'package:mavensfly/features/admin/quotation/quotation_new_flow.dart';
 import 'package:mavensfly/features/admin/quotation/quotation_step_validity.dart';
+import 'package:mavensfly/features/admin/widgets/console_components.dart';
 
 // ── Fakes ────────────────────────────────────────────────────────────────
 
@@ -367,7 +368,7 @@ void main() {
 
   // ── Widget: popup flow ───────────────────────────────────────────────
 
-  testWidgets('new-quotation flow: service card → customer → choice',
+  testWidgets('new-quotation flow: service card › customer › choice',
       (tester) async {
     tester.view.physicalSize = const Size(1600, 1100);
     tester.view.devicePixelRatio = 1;
@@ -393,9 +394,14 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(find.text('New quotation — what are you quoting?'), findsOneWidget);
+    // The heading is two lines since 6 December (081abc2e): a small
+    // "NEW QUOTATION" over the question.
+    expect(find.text('NEW QUOTATION'), findsOneWidget);
+    expect(find.text('What are you quoting?'), findsOneWidget);
     expect(find.text('Umrah Full Package'), findsOneWidget);
     expect(find.text('7 steps'), findsWidgets);
+    // Nothing is chosen yet: no customer page, no result.
+    expect(find.text('Who is this quotation for?'), findsNothing);
 
     // Tap the Hotel card → customer page.
     await tester.tap(find.text('Hotel'));
@@ -404,17 +410,31 @@ void main() {
     expect(find.text('4-step builder · number issued on save'), findsOneWidget);
 
     // Create stays disabled until a name is typed (pax defaults to 2).
-    final createBtn = find.widgetWithText(FilledButton, 'Create draft & open builder');
-    expect(tester.widget<FilledButton>(createBtn).onPressed, isNull);
+    // The button is the console's gradient primary since 6 December
+    // (081abc2e), not a FilledButton.
+    final createBtn = find.widgetWithText(
+        GradientPrimaryButton, 'Create draft & open builder');
+    expect(createBtn, findsOneWidget);
+    expect(tester.widget<GradientPrimaryButton>(createBtn).onPressed, isNull);
+    // A press on the disabled button does nothing: the page stays.
+    await tester.ensureVisible(createBtn);
+    await tester.tap(createBtn);
+    await tester.pumpAndSettle();
+    expect(choice, isNull);
+    expect(find.text('Who is this quotation for?'), findsOneWidget);
+
     await tester.enterText(
       find.widgetWithText(TextField, 'Customer name'),
       'Flow Customer',
     );
     await tester.pump();
-    expect(tester.widget<FilledButton>(createBtn).onPressed, isNotNull);
+    expect(
+        tester.widget<GradientPrimaryButton>(createBtn).onPressed, isNotNull);
 
+    await tester.ensureVisible(createBtn);
     await tester.tap(createBtn);
     await tester.pumpAndSettle();
+    expect(find.text('Who is this quotation for?'), findsNothing);
     expect(choice, isNotNull);
     expect(choice!.type, QuotationType.hotel);
     expect(choice!.header.customer, 'Flow Customer');
@@ -524,8 +544,27 @@ void main() {
     expect(find.text('Continue building'), findsOneWidget);
     expect(find.textContaining('Step 2 of 7'), findsOneWidget);
 
-    // Discard drops the card and the slot.
+    // Discard asks first since 5 December (b4968db2): one mis-tap
+    // under "Continue building" must not lose a quotation in
+    // progress. Cancel keeps the card and the slot.
     await tester.tap(find.text('Discard draft'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard autosaved draft?'), findsOneWidget);
+    expect(
+      find.text('Discard the autosaved draft for Sample Customer? '
+          'This cannot be undone.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard autosaved draft?'), findsNothing);
+    expect(find.text('Continue where you left off'), findsOneWidget);
+    expect(store.load('Test User'), isNotNull);
+
+    // Confirmed: the card and the slot are both gone.
+    await tester.tap(find.text('Discard draft'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
     await tester.pumpAndSettle();
     expect(find.text('Continue where you left off'), findsNothing);
     expect(store.load('Test User'), isNull);
@@ -584,13 +623,27 @@ void main() {
         step: 0);
 
     await pumpBuilder(tester, fake: _FakeAdapter(), store: store);
-    expect(find.text('Restore draft'), findsOneWidget);
+    // The banner's button reads "Restore" since 6 December
+    // (081abc2e); the banner names the draft it is offering.
+    final restore = find.widgetWithText(GradientPrimaryButton, 'Restore');
+    expect(restore, findsOneWidget);
+    expect(
+      find.textContaining('You have an autosaved draft for Restored Customer'),
+      findsOneWidget,
+    );
+    // Offered, never applied silently: nothing is filled in yet.
+    bool customerField(Widget w) =>
+        w is TextField && w.controller?.text == 'Restored Customer';
+    expect(find.byWidgetPredicate(customerField), findsNothing);
 
-    await tester.tap(find.text('Restore draft'));
+    // Nothing has been typed in this fresh builder, so Restore
+    // applies at once (it asks first only over typed work, b4968db2).
+    await tester.tap(restore);
     await tester.pump();
-    expect(find.text('Restore draft'), findsNothing);
+    expect(restore, findsNothing);
+    expect(find.textContaining('You have an autosaved draft'), findsNothing);
     // The restored customer is in the step-1 field.
-    expect(find.text('Restored Customer'), findsWidgets);
+    expect(find.byWidgetPredicate(customerField), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

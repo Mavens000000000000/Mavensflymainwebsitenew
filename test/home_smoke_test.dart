@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/design/script_font.dart';
 import 'package:mavensfly/core/routing/app_router.dart';
 import 'package:mavensfly/main.dart';
 
@@ -45,6 +46,24 @@ void main() {
   testWidgets('all storefront routes build and animate without exceptions',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(1440, 900));
+    // Since 7 Dec 2026 the app registers its Arabic-script fallback face
+    // after the first frame (ScriptFont, called from main.dart). The
+    // engine finishes that on the real event loop, which this test's
+    // fake clock never turns, so it landed after the last route: the
+    // "fonts changed" message then queued a relayout nobody pumped, and
+    // the run failed with "an animation is still running" although no
+    // route had thrown anything.
+    //
+    // So the face is registered first, in real time. That is the state
+    // a visitor is in a moment after first paint, and the app's own call
+    // now finds the face loaded and does its one whole-tree rebuild on
+    // the first frames of the sweep below, where an exception from it is
+    // still caught. If the face cannot be loaded at all, say so here
+    // rather than fail later for a reason that reads like something else.
+    final faceLoaded = await tester.runAsync(ScriptFont.ensureLoaded);
+    expect(faceLoaded, isTrue,
+        reason: 'the Arabic-script fallback face did not load from the '
+            'bundle');
     await tester.pumpWidget(const ProviderScope(child: MavensFlyApp()));
 
     final errors = <String>[];

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/design/script_font.dart';
 import 'package:mavensfly/core/routing/app_router.dart';
 import 'package:mavensfly/core/widgets/gold_button.dart';
 import 'package:mavensfly/main.dart';
@@ -79,6 +80,19 @@ void main() {
       tester.view.physicalSize = Size(width, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
+      // The app registers its Arabic-script fallback face after the
+      // first frame (ScriptFont, 7 Dec 2026). The engine finishes that
+      // on the real event loop, so whichever of these three ran FIRST
+      // ended with the "fonts changed" relayout still queued and failed
+      // with "an animation is still running" — at 390px only because 390
+      // is first in the list; 768px run on its own failed the same way.
+      // No control had collapsed. Registering the face first, in real
+      // time, gives all three widths the same starting state: the one a
+      // visitor has a moment after first paint. See home_smoke_test.dart.
+      final faceLoaded = await tester.runAsync(ScriptFont.ensureLoaded);
+      expect(faceLoaded, isTrue,
+          reason: 'the Arabic-script fallback face did not load from '
+              'the bundle');
       await tester.pumpWidget(const ProviderScope(child: MavensFlyApp()));
 
       // A primary CTA narrower than this cannot be showing its label.

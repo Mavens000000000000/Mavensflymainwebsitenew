@@ -288,8 +288,13 @@ console.log('\nC. contracts and wiring cannot drift');
     /Campaign \(optional\)/.test(NRD));
   check('New Request offers the lead destination switch',
     /'Lead destination'/.test(NRD) && /Register only/.test(NRD));
+  // The document is built by deskRequestDocument() since 8 Dec 2026 (so
+  // a test can read exactly what is stored): the builder writes the
+  // key, and the dialog hands it the switch's value. Both halves, or
+  // the switch could be dropped on the way without this noticing.
   check('the request document carries routing.vendors',
-    /'routing': \{'vendors': _destination\}/.test(NRD));
+    /'routing': \{'vendors': vendors\}/.test(NRD) &&
+    /deskRequestDocument\([\s\S]{0,400}?vendors: _destination,/.test(NRD));
 
   check('pktDisplay renders PKT, not the server timezone',
     pktDisplay('2026-08-19T19:30:00Z') === '20 Aug 2026, 12:30 AM',
