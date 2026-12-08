@@ -100,7 +100,7 @@ class BookingCostingPanel extends ConsumerWidget {
               if (b.components.isNotEmpty) ...[
                 Text('PER SERVICE',
                     style: AppType.eyebrow(color: cc.textTertiary)
-                        .copyWith(fontSize: 9)),
+                        .copyWith(fontSize: 10)),
                 for (final c in b.components)
                   _line(
                     bookingSpecFor(c.kind).label,
@@ -114,7 +114,7 @@ class BookingCostingPanel extends ConsumerWidget {
               Row(children: [
                 Text('OTHER COSTS',
                     style: AppType.eyebrow(color: cc.textTertiary)
-                        .copyWith(fontSize: 9)),
+                        .copyWith(fontSize: 10)),
                 const SizedBox(width: 6),
                 const InfoHint(
                     'A courier, a bank charge, an internal expense, or a '
@@ -191,7 +191,7 @@ class BookingCostingPanel extends ConsumerWidget {
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(label.toUpperCase(),
             style: AppType.eyebrow(color: cc.textTertiary)
-                .copyWith(fontSize: 9)),
+                .copyWith(fontSize: 10)),
         Text(rs(pkr),
             softWrap: false,
             style: AppType.price(color: colour ?? cc.ink800)

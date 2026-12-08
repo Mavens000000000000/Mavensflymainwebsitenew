@@ -3276,9 +3276,13 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
         children: [
           Text('$value', style: AppType.price().copyWith(fontSize: 30)),
           const SizedBox(height: AppSpace.xs),
+          // 10 px, not 9: this label names the figure above it. The
+          // tracking comes down with it so "AWAITING VENDORS" still
+          // sits on one line in the two-column band of a 360 px phone
+          // (about 116 of 123 px).
           Text(label.toUpperCase(),
               style: AppType.eyebrow(color: cc.textTertiary)
-                  .copyWith(fontSize: 9, letterSpacing: 1.4)),
+                  .copyWith(fontSize: 10, letterSpacing: 0.8)),
         ],
       );
 }
@@ -4463,11 +4467,14 @@ Widget _statusPill(RequestStatus s) {
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
     decoration: BoxDecoration(
         color: bg, borderRadius: BorderRadius.circular(AppRadius.pill)),
+    // 10 px with tighter tracking, like the shared StatusPill: at the
+    // old 8.5 px the capitals were about 6 px tall. "PAYMENT PENDING"
+    // needs about 107 of the 116 px the Status column leaves it.
     child: Text(s.label.toUpperCase(),
         softWrap: false,
         overflow: TextOverflow.ellipsis,
         style: AppType.eyebrow(color: fg)
-            .copyWith(fontSize: 8.5, letterSpacing: 1.1)),
+            .copyWith(fontSize: 10, letterSpacing: 0.6)),
   );
 }
 
@@ -6197,8 +6204,12 @@ Widget _extractBadge(VendorQuote q) {
       borderRadius: BorderRadius.circular(999),
       border: Border.all(color: color.withValues(alpha: 0.5)),
     ),
+    // 10 px, with the tracking taken down so that no badge is wider
+    // than it was at 8.5 px: it shares a row with the ticket summary
+    // and the "Ticket details" button and cannot shrink.
     child: Text(label,
-        style: AppType.eyebrow(color: color).copyWith(fontSize: 8.5)),
+        style: AppType.eyebrow(color: color)
+            .copyWith(fontSize: 10, letterSpacing: 0.2)),
   );
 }
 
@@ -7063,7 +7074,7 @@ class _VendorDetailDialog extends ConsumerWidget {
                 const SizedBox(height: AppSpace.sm),
                 Text('RECENT QUOTES',
                     style: AppType.eyebrow(color: cc.textTertiary)
-                        .copyWith(fontSize: 9, letterSpacing: 1.4)),
+                        .copyWith(fontSize: 10, letterSpacing: 1.4)),
                 const SizedBox(height: 4),
                 for (final q in quotes.take(8))
                   Padding(
