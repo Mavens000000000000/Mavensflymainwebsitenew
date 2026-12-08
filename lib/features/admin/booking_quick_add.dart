@@ -868,8 +868,13 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         _kind = c.kind;
         _supplier.text = c.supplierName;
         _ref.text = '';  // a reference belongs to ONE booking
-        _start = c.startAt;
-        _end = c.endAt;
+        // The hour as it was picked, the way the service editor opens
+        // it. A transfer saved in Jeddah as 14:30 is 16:30 on a Lahore
+        // clock; opened on the raw moment, the copy saved "16:30" as
+        // its text and the voucher printed it.
+        final at = pickedClockShown(c.kind, c.fields, c.startAt, c.endAt);
+        _start = at.start;
+        _end = at.end;
         _sell.text = c.sellPkr > 0 ? '${c.sellPkr}' : '';
         _sellEpoch++;
         _inputs.switchTo(bookingSpecFor(c.kind));
