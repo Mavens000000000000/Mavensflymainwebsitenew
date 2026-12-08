@@ -571,17 +571,14 @@ void main() {
           ),
         ),
       );
-      // Inside the 200ms grace delay the skeleton is not shown yet.
-      // The labelled line is not behind that delay: it shows at once,
-      // so even a fast load flashes it (true since f6545463).
+      // Inside the 200ms grace delay nothing shows yet: neither the
+      // skeleton nor the labelled line and its spinner, so a fast load
+      // flashes nothing (8 Dec 2026: the line used to show at once).
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.byKey(const ValueKey('console-table-skeleton')),
           findsNothing);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(
-        find.text('Loading quotations — fetching the full list… 0s'),
-        findsOneWidget,
-      );
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.textContaining('Loading quotations'), findsNothing);
       // Past the delay: the row skeleton holds the table's shape.
       await tester.pump(const Duration(milliseconds: 250));
       expect(find.byKey(const ValueKey('console-table-skeleton')),

@@ -603,32 +603,37 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding:
-                      const EdgeInsets.only(bottom: AppSpace.smd),
-                  child: Row(
-                    children: [
-                      const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child:
-                            CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      const SizedBox(width: AppSpace.sm),
-                      Expanded(
-                        child: Text(
-                          _loadElapsed < 8
-                              ? 'Loading quotations — fetching the '
-                                  'full list… ${_loadElapsed}s'
-                              : 'Still loading quotations — the '
-                                  'full list is large and can take '
-                                  'a while on a slow connection… '
-                                  '${_loadElapsed}s',
-                          style: AppType.bodySmall(
-                              color: cc.textSecondary),
+                // Behind the same 200ms grace as the skeleton under
+                // it: shown at once, a fast load flashed this line and
+                // its spinner on every visit to the list.
+                _AfterGrace(
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.only(bottom: AppSpace.smd),
+                    child: Row(
+                      children: [
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child:
+                              CircularProgressIndicator(strokeWidth: 2),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(
+                          child: Text(
+                            _loadElapsed < 8
+                                ? 'Loading quotations — fetching the '
+                                    'full list… ${_loadElapsed}s'
+                                : 'Still loading quotations — the '
+                                    'full list is large and can take '
+                                    'a while on a slow connection… '
+                                    '${_loadElapsed}s',
+                            style: AppType.bodySmall(
+                                color: cc.textSecondary),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const Expanded(child: ConsoleTableSkeleton()),
@@ -1701,4 +1706,39 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
       ),
     );
   }
+}
+
+/// [child] only after the grace the table skeleton keeps (200ms), so a
+/// load that finishes inside it shows nothing at all, and a slower one
+/// shows the line and the skeleton together.
+class _AfterGrace extends StatefulWidget {
+  const _AfterGrace({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_AfterGrace> createState() => _AfterGraceState();
+}
+
+class _AfterGraceState extends State<_AfterGrace> {
+  Timer? _timer;
+  bool _shown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(const Duration(milliseconds: 200), () {
+      if (mounted) setState(() => _shown = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _shown ? widget.child : const SizedBox.shrink();
 }
