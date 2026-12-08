@@ -180,6 +180,18 @@ const EVENTS = [
   ev("booking.voucher", "Voucher issued", {
     group: "Bookings", audience: AUDIENCE.ASSIGNEE, priority: "normal",
   }),
+  ev("transfer.noDriver", "Trip starting soon with no driver", {
+    group: "Bookings", audience: AUDIENCE.DEPARTMENT, priority: "high",
+    channels: ["inApp"],
+    about: "Raised by the server when a pick-up is two hours away or less " +
+      "and the trip still has no driver. In-app only.",
+  }),
+  ev("stay.unmarked", "Stay not marked on its day", {
+    group: "Bookings", audience: AUDIENCE.DEPARTMENT, priority: "normal",
+    channels: ["inApp"],
+    about: "Raised each morning for a hotel stay whose check-in day was " +
+      "yesterday and that nobody marked. In-app only.",
+  }),
 
   // ── Work ──────────────────────────────────────────────────────────
   ev("task.assigned", "Task assigned to you", {
