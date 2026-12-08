@@ -185,3 +185,43 @@ class HeroChip extends StatelessWidget {
     );
   }
 }
+
+/// Button styles for controls that sit ON the band.
+///
+/// The console theme marks keyboard focus with a navy ring, which is
+/// invisible on a navy band, so the band's buttons state their own:
+/// a bright-blue ring on the white primary (it shows against the white
+/// fill and against the navy around it), a solid white outline on the
+/// secondaries.
+abstract final class HeroButtons {
+  /// The band's one primary: white on navy.
+  static ButtonStyle primary() => FilledButton.styleFrom(
+        backgroundColor: Colors.white,
+        foregroundColor: AppColors.ink800,
+        minimumSize: const Size(0, 44),
+      ).copyWith(
+        side: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.focused)
+                ? const BorderSide(color: AppColors.gold400, width: 3)
+                : BorderSide.none),
+      );
+
+  /// Everything else on the band: a white outline.
+  static ButtonStyle secondary() => OutlinedButton.styleFrom(
+        foregroundColor: Colors.white,
+        minimumSize: const Size(0, 44),
+      ).copyWith(
+        side: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.focused)) {
+            return const BorderSide(color: Colors.white, width: 2);
+          }
+          return BorderSide(
+            color: Colors.white.withValues(
+                alpha: states.contains(WidgetState.hovered) ? .85 : .45),
+            width: 1.2,
+          );
+        }),
+        overlayColor:
+            WidgetStatePropertyAll(Colors.white.withValues(alpha: .08)),
+      );
+}

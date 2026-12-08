@@ -90,7 +90,7 @@ abstract final class AppType {
 
   static TextStyle display({Color? color}) =>
       _withScriptFallback(GoogleFonts.inter(
-        fontSize: 56,
+        fontSize: 60,
         fontWeight: FontWeight.w700,
         // The export's 1.3 at this size stacks three separate sentences.
         height: 1.05,
@@ -105,7 +105,7 @@ abstract final class AppType {
 
   static TextStyle h1({Color? color}) =>
       _withScriptFallback(GoogleFonts.inter(
-        fontSize: 40,
+        fontSize: 42,
         fontWeight: FontWeight.w700,
         height: 1.1,
         letterSpacing: -1.1,
@@ -114,7 +114,7 @@ abstract final class AppType {
 
   static TextStyle h2({Color? color}) =>
       _withScriptFallback(GoogleFonts.inter(
-        fontSize: 30,
+        fontSize: 32,
         fontWeight: FontWeight.w700,
         height: 1.18,
         letterSpacing: -0.7,
@@ -123,7 +123,7 @@ abstract final class AppType {
 
   static TextStyle h3({Color? color}) =>
       _withScriptFallback(GoogleFonts.inter(
-        fontSize: 17,
+        fontSize: 18,
         fontWeight: FontWeight.w600,
         height: 1.35,
         letterSpacing: -0.2,
@@ -142,7 +142,7 @@ abstract final class AppType {
   /// table under it, it is a banner. 24 is a page title.
   static TextStyle h2Page({Color? color}) =>
       _withScriptFallback(GoogleFonts.inter(
-        fontSize: 22,
+        fontSize: 24,
         fontWeight: FontWeight.w700,
         height: 1.25,
         letterSpacing: -0.45,
@@ -221,7 +221,7 @@ abstract final class AppType {
   /// "8" beside it. Fixed-width digits hold the layout still.
   static TextStyle price({Color? color}) =>
       _withScriptFallback(GoogleFonts.inter(
-        fontSize: 24,
+        fontSize: 26,
         fontWeight: FontWeight.w700,
         letterSpacing: -0.6,
         color: color ?? cc.textPrimary,

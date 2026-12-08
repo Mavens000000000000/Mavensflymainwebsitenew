@@ -797,34 +797,22 @@ class _CommandBand extends StatelessWidget {
           FilledButton.icon(
             // The band's one primary: white on navy, the strongest
             // thing on the screen. Fixed colours (not cc), like the
-            // band, so it reads the same in both brightnesses.
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: AppColors.ink800,
-              minimumSize: const Size(0, 44),
-            ),
+            // band, so it reads the same in both brightnesses; its
+            // focus ring is the band's own (see HeroButtons).
+            style: HeroButtons.primary(),
             onPressed: onNewQuotation,
             icon: const Icon(Icons.add, size: 16),
             label: const Text('New quotation'),
           ),
         OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: Colors.white,
-            side: BorderSide(color: Colors.white.withValues(alpha: .45)),
-            minimumSize: const Size(0, 44),
-          ),
+          style: HeroButtons.secondary(),
           onPressed: onRefresh,
           icon: const Icon(Icons.refresh, size: 16),
           label: const Text('Refresh'),
         ),
         if (onSync != null)
           OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.white,
-              side:
-                  BorderSide(color: Colors.white.withValues(alpha: .45)),
-              minimumSize: const Size(0, 44),
-            ),
+            style: HeroButtons.secondary(),
             onPressed: onSync,
             icon: const Icon(Icons.cloud_download_outlined, size: 16),
             label: const Text('Sync website content'),
