@@ -345,6 +345,9 @@
       // Returns a promise of false when no reload will happen (inside the
       // two-minute limit, or main.dart.js could not be downloaded, e.g.
       // offline); otherwise the page reloads.
+      // KEEP THIS FUNCTION AND ITS SIGNATURE in every later release, and
+      // when undoing a release keep this file: copies of the app cached in
+      // browsers for up to four hours call it to repair themselves.
       window.mfFreshReload = function (extra, force) {
         try {
           var key = 'mfFreshReloadAt';
@@ -368,25 +371,31 @@
             } catch (e) {}
           });
           urls = urls.filter(function (u, i) { return urls.indexOf(u) === i; });
+          // The answer settles exactly once: true when the page reloads,
+          // false when it will not. It never waits on a hanging download
+          // once main.dart.js has failed.
           var done = false;
           var reloaded = false;
+          var settle;
+          var answer = new Promise(function (r) { settle = r; });
           var go = function () {
             if (!done) { done = true; reloaded = true; window.location.reload(); }
-            return reloaded;
+            settle(reloaded);
           };
-          // A very slow connection: reload anyway after 30 s.
+          var stop = function () { done = true; settle(reloaded); };
+          // A very slow connection: reload anyway after 30 s, unless
+          // main.dart.js has already failed (then nothing reloads).
           setTimeout(go, 30000);
-          return Promise.all(urls.map(function (u) {
+          var jobs = urls.map(function (u) {
             // Read the whole body, so the new copy is fully in the cache
             // before the page reloads.
             return fetch(u, { cache: 'reload', credentials: 'same-origin' })
               .then(function (r) { return r.ok ? r.arrayBuffer().then(function () { return true; }) : false; })
               .catch(function () { return false; });
-          })).then(function (ok) {
-            if (ok[0]) return go();
-            done = true;
-            return reloaded;
           });
+          jobs[0].then(function (ok) { if (!ok) stop(); });
+          Promise.all(jobs).then(function (ok) { if (ok[0]) go(); else stop(); });
+          return answer;
         } catch (e) {
           return Promise.resolve(false);
         }

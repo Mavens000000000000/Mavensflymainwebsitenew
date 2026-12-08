@@ -11,12 +11,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/pwa/fresh_reload.dart';
 import 'package:mavensfly/core/routing/app_router.dart';
+import 'package:mavensfly/core/utils/export/pdf_lazy.dart';
 
 const _owner = "Loading https://admin.mavensflytravel.com/main.dart.js_12.part.js"
     "?dart2jsRetry=3 failed: Success callback invoked but part "
     "main.dart.js_12.part.js not loaded.\nContext:\nevent log:\nnull\n";
-const _offline = 'Loading https://admin.mavensflytravel.com/main.dart.js_3.part.js'
-    ' failed: TypeError: Failed to fetch';
+// What dart2js reports when a part cannot be fetched: a 404 (the new
+// release no longer has it) or no connection.
+const _offline = 'Loading https://admin.mavensflytravel.com/main.dart.js_29.part.js'
+    '?dart2jsRetry=3 failed: [object Event]\nContext: js-failure-wrapper\n';
 const _title = 'The console failed to load';
 
 void main() {
@@ -91,7 +94,12 @@ void main() {
         ),
       ));
       expect(find.text('loading'), findsOneWidget);
-      await t.pump(const Duration(milliseconds: 10));
+      await t.pump(const Duration(milliseconds: 10)); // the load fails here
+      if (isDeferredLoadError(failure())) {
+        expect(find.text(_title), findsNothing,
+            reason: 'no error frame before the repair is decided');
+        expect(find.text('loading'), findsOneWidget);
+      }
       await t.pump();
     }
 
@@ -132,21 +140,36 @@ void main() {
       expect(loads, 1, reason: 'the page reloads; the library is not asked again');
     });
 
-    testWidgets('a forced reload that cannot start asks for the library again',
-        (t) async {
+    testWidgets('a part that could not be fetched (a 404 or offline) is '
+        'repaired too; offline the error and Try again show', (t) async {
       await pump(t, () => DeferredLoadException(_offline));
-      expect(calls, isEmpty, reason: 'no automatic reload for a network failure');
-      expect(find.text(_title), findsOneWidget);
-      await t.tap(find.text('Try again'));
-      await t.pump();
-      expect(calls.single.$2, isTrue);
+      expect(calls, hasLength(1), reason: 'any part-file failure is repaired');
+      expect(calls.single.$2, isFalse);
+      expect(find.text('loading'), findsOneWidget);
+      expect(find.text(_title), findsNothing);
       answer.complete(false); // offline: main.dart.js could not be fetched
       await t.pump();
-      expect(loads, 2);
-      await t.pump(const Duration(milliseconds: 10));
       await t.pump();
       expect(find.text(_title), findsOneWidget);
-      expect(calls, hasLength(1), reason: 'no automatic reload afterwards');
+
+      await t.tap(find.text('Try again'));
+      await t.pump();
+      expect(calls, hasLength(2));
+      expect(calls.last.$2, isTrue, reason: 'a press is always forced');
+      answer.complete(false); // still offline
+      await t.pump();
+      expect(loads, 2, reason: 'no reload possible: ask for the library again');
+      await t.pump();
+      expect(find.text(_title), findsOneWidget,
+          reason: 'the old error stays up while the new load runs');
+      expect(calls, hasLength(2), reason: 'the old error is not acted on twice');
+      await t.pump(const Duration(milliseconds: 10)); // the new load fails
+      await t.pump();
+      expect(calls, hasLength(3), reason: 'a new failure is a new attempt');
+      answer.complete(false); // the page script: inside the two-minute limit
+      await t.pump();
+      await t.pump();
+      expect(find.text(_title), findsOneWidget);
     });
 
     testWidgets('an ordinary error keeps the old Try again (load again)',
@@ -159,7 +182,7 @@ void main() {
       expect(loads, 2);
       await t.pump(const Duration(milliseconds: 10));
       await t.pump();
-      expect(calls, isEmpty);
+      expect(calls, isEmpty, reason: 'never a page reload for other errors');
       expect(find.text(_title), findsOneWidget);
     });
 
@@ -192,8 +215,12 @@ void main() {
       expect(html, contains("if (!force && (!stored || now - last < 120000))"),
           reason: 'no storage: no automatic reload, so never a loop');
       expect(html, contains('abs.origin === window.location.origin'));
-      expect(html, contains('if (ok[0]) return go();'),
-          reason: 'no reload when main.dart.js could not be downloaded');
+      expect(html, contains('jobs[0].then(function (ok) { if (!ok) stop(); });'),
+          reason: 'no reload when main.dart.js could not be downloaded, '
+              'even while another download hangs');
+      expect(html, contains('if (ok[0]) go(); else stop();'));
+      // The behaviour itself (fake network and clock) is checked by
+      // tool/build/check_fresh_reload.mjs, which the server build runs.
     });
 
     test('offers a Reload bar to older builds, never an automatic reload', () {
@@ -204,10 +231,81 @@ void main() {
     });
   });
 
-  test('a PDF button offers the reload instead of reloading by itself', () {
+  group('a PDF button on a public page', () {
+    late List<(List<String>, bool)> calls;
+    late Completer<bool> answer;
+
+    setUp(() {
+      calls = [];
+      LazyPdf.reloadHook = (urls, {force = false}) {
+        calls.add((urls, force));
+        answer = Completer<bool>();
+        return answer.future;
+      };
+    });
+    tearDown(() => LazyPdf.reloadHook = startFreshReload);
+
+    Future<void> press(WidgetTester t, Object failure) async {
+      await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => LazyPdf.runGuarded(
+                  context, () async => throw failure),
+              child: const Text('Download PDF'),
+            ),
+          ),
+        ),
+      ));
+      await t.tap(find.text('Download PDF'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 750)); // SnackBar in
+    }
+
+    testWidgets('a part-file failure offers Reload and never reloads by itself',
+        (t) async {
+      await press(t, DeferredLoadException(_owner));
+      expect(find.textContaining('MavensFly was updated'), findsOneWidget);
+      expect(find.textContaining('console'), findsNothing,
+          reason: 'customers read this');
+      expect(find.text('Reload'), findsOneWidget);
+      expect(calls, isEmpty, reason: 'never a reload without a press');
+      await t.pump(const Duration(seconds: 13));
+      await t.pump(const Duration(seconds: 1));
+      expect(find.textContaining('MavensFly was updated'), findsNothing,
+          reason: 'it goes away by itself');
+      expect(calls, isEmpty);
+    });
+
+    testWidgets('Reload forces the fresh load; offline it says so',
+        (t) async {
+      await press(t, DeferredLoadException(_offline));
+      await t.tap(find.text('Reload'));
+      await t.pump();
+      expect(calls.single.$2, isTrue);
+      expect(calls.single.$1, contains(
+          'https://admin.mavensflytravel.com/main.dart.js_29.part.js'));
+      answer.complete(false);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 750));
+      expect(find.textContaining('Could not reach MavensFly'), findsOneWidget);
+    });
+
+    testWidgets('any other failure keeps the old message, no Reload',
+        (t) async {
+      await press(t, Exception('boom'));
+      expect(find.textContaining('Could not build the PDF'), findsOneWidget);
+      expect(find.text('Reload'), findsNothing);
+      expect(calls, isEmpty);
+    });
+  });
+
+  test('a PDF button (public pages) offers the reload, in words for customers',
+      () {
     final src = File('lib/core/utils/export/pdf_lazy.dart').readAsStringSync();
     expect(src, contains('isDeferredLoadError(e)'));
     expect(src, contains("label: 'Reload'"));
-    expect(src, contains('startFreshReload(partUrlsIn(e), force: true)'));
+    expect(src, contains('reloadHook(partUrlsIn(e), force: true)'));
+    expect(src, contains('persist: false'));
   });
 }
