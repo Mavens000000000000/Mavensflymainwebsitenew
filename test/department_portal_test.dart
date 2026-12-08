@@ -298,6 +298,29 @@ void main() {
       expect(b.dx, c.dx);
     });
 
+    testWidgets('large text on a small phone: the entrance still lays '
+        'out, nothing overflows, every door is reachable', (t) async {
+      t.view.physicalSize = const Size(360, 740);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.reset);
+      t.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      await t.pumpWidget(const ProviderScope(
+          child: MaterialApp(home: DepartmentGateway())));
+      await t.pump();
+
+      expect(t.takeException(), isNull);
+      // The last door is below the fold; it scrolls into reach and
+      // opens.
+      await t.ensureVisible(find.text('CEO'));
+      await t.pump();
+      await t.tap(find.text('CEO'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byType(DepartmentSignInDialog), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
     testWidgets('three cards on a tablet-width window stack instead of '
         'squeezing into three narrow columns', (t) async {
       t.view.physicalSize = const Size(820, 1180);

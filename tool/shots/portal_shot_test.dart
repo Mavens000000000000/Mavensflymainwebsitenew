@@ -17,6 +17,7 @@ import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
@@ -318,6 +319,25 @@ void main() {
       await t.tap(find.text('CEO'));
       await _settle(t);
       await _shot(t, '11-ceo-sign-in-$label');
+    });
+
+    _picture('night mode $label', (t) async {
+      _size(t, w, h);
+      await t.pumpWidget(_wrap(const AdminDashboard(), me: _owner));
+      await _settle(t);
+      await _logo(t);
+      await t.tap(find.text('CEO'));
+      await _settle(t);
+      // After the console has read its saved preference, as a person
+      // pressing the moon button would.
+      consoleBrightness.value = true;
+      await _settle(t);
+      await _shot(t, '13-ceo-view-night-$label');
+      portalWorkspace.value = Workspace.finance;
+      await _settle(t);
+      await _shot(t, '14-finance-night-$label');
+      consoleBrightness.value = false;
+      await _settle(t);
     });
 
     _picture('CEO door refused $label', (t) async {
