@@ -26,6 +26,76 @@ import '../../data/repositories.dart';
 import '../../data/request_number.dart';
 import 'request_intake.dart';
 
+/// The request document the desk writes to `hotelRequests`, built
+/// apart from the dialog so a test can read exactly what is stored.
+Map<String, dynamic> deskRequestDocument({
+  required String service,
+  required String number,
+  required String customerName,
+  required String phone,
+  required String email,
+  required String campaignId,
+  required String campaignName,
+  required String vendors,
+  required String destination,
+  required String serviceType,
+  required String requirements,
+  required Map<String, String> details,
+  required String source,
+  required DateTime now,
+}) =>
+    {
+      'service': service,
+      'number': number,
+      'requestRef': number,
+      // Internal only: the register and the desk see the customer;
+      // the vendor row's allowlist strips these before any sheet.
+      'customerName': customerName.trim(),
+      'phone': phone.trim(),
+      // Lower-cased: ownsEmail() in firestore.rules compares this to
+      // the token's email, which Firebase keeps in lower case. A
+      // mixed-case address here was a request its owner could never
+      // see in their hub.
+      'email': email.trim().toLowerCase(),
+      if (campaignId.isNotEmpty) 'campaignId': campaignId,
+      if (campaignId.isNotEmpty) 'campaign': campaignName,
+      // §3 Lead destination — the fan-out reads routing.vendors:
+      // 'none' records the lead on the Central register and stops.
+      'routing': {'vendors': vendors},
+      'country': destination,
+      'city': destination,
+      // `hotelName` is the SUBTYPE label for the services whose
+      // summary line has no other home for it (a cabin class, a
+      // vehicle, a visa type). For hotels it is the hotel or area,
+      // and overwriting it with the composed label is how a vendor
+      // sheet came to show "Area / Hotel name: BB" — the meal plan.
+      'hotelName': service == 'hotel'
+          ? (details['hotelName'] ?? '').trim()
+          : serviceType,
+      'serviceType': serviceType,
+      'notes': requirements,
+      // The TYPED fields. Without these the request carries the
+      // model's defaults — an epoch date and one room — and the desk
+      // renders them as though they were what the operator typed.
+      // The vendor sheet was right all along because it reads
+      // `details`; the desk was reading fields nobody wrote.
+      ...composeTypedFields(service, details),
+      'details': details,
+      'source': source,
+      'status': RequestStatus.newRequest.id,
+      'timeline': [
+        // UTC text ending in Z, the shape every other writer of these two
+        // fields stores. The local clock's text carries no zone: the desk
+        // orders its queue by this text, and the Central Leads sheet read
+        // it as UTC, five hours late.
+        {
+          'status': RequestStatus.newRequest.id,
+          'at': now.toUtc().toIso8601String(),
+        },
+      ],
+      'createdAt': now.toUtc().toIso8601String(),
+    };
+
 class NewRequestDialog extends StatefulWidget {
   const NewRequestDialog(
       {super.key, this.initialService = 'flight', this.campaigns = const []});
@@ -181,50 +251,22 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
                 .where((c) => c.$1 == _campaignId)
                 .map((c) => c.$2)
                 .firstOrNull ?? _campaignId;
-        await db.collection('hotelRequests').add({
-          'service': _service,
-          'number': number,
-          'requestRef': number,
-          // Internal only: the register and the desk see the customer;
-          // the vendor row's allowlist strips these before any sheet.
-          'customerName': _customerName.text.trim(),
-          'phone': _customerPhone.text.trim(),
-          // Lower-cased: ownsEmail() in firestore.rules compares this to
-          // the token's email, which Firebase keeps in lower case. A
-          // mixed-case address here was a request its owner could never
-          // see in their hub.
-          'email': _customerEmail.text.trim().toLowerCase(),
-          if (_campaignId.isNotEmpty) 'campaignId': _campaignId,
-          if (_campaignId.isNotEmpty) 'campaign': campaignName,
-          // §3 Lead destination — the fan-out reads routing.vendors:
-          // 'none' records the lead on the Central register and stops.
-          'routing': {'vendors': _destination},
-          'country': destination,
-          'city': destination,
-          // `hotelName` is the SUBTYPE label for the services whose
-          // summary line has no other home for it (a cabin class, a
-          // vehicle, a visa type). For hotels it is the hotel or area,
-          // and overwriting it with the composed label is how a vendor
-          // sheet came to show "Area / Hotel name: BB" — the meal plan.
-          'hotelName': _service == 'hotel'
-              ? (details['hotelName'] ?? '').trim()
-              : serviceType,
-          'serviceType': serviceType,
-          'notes': requirements,
-          // The TYPED fields. Without these the request carries the
-          // model's defaults — an epoch date and one room — and the desk
-          // renders them as though they were what the operator typed.
-          // The vendor sheet was right all along because it reads
-          // `details`; the desk was reading fields nobody wrote.
-          ...composeTypedFields(_service, details),
-          'details': details,
-          'source': _source,
-          'status': RequestStatus.newRequest.id,
-          'timeline': [
-            {'status': RequestStatus.newRequest.id, 'at': now.toIso8601String()},
-          ],
-          'createdAt': now.toIso8601String(),
-        });
+        await db.collection('hotelRequests').add(deskRequestDocument(
+          service: _service,
+          number: number,
+          customerName: _customerName.text,
+          phone: _customerPhone.text,
+          email: _customerEmail.text,
+          campaignId: _campaignId,
+          campaignName: campaignName,
+          vendors: _destination,
+          destination: destination,
+          serviceType: serviceType,
+          requirements: requirements,
+          details: details,
+          source: _source,
+          now: now,
+        ));
         await db.collection('hotelRequestStatus').doc(number).set({
           'status': RequestStatus.newRequest.id,
           'hotel': serviceType,

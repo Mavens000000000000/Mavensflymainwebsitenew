@@ -1258,7 +1258,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             h['email'] == 'smtp' || h['email'] == 'gateway',
             h['email'] == 'smtp'
                 ? 'CONNECTED — company mailbox (SMTP), verified '
-                    '${(h['emailVerifiedAt'] ?? '').toString().split('T').first}'
+                    '${verifiedDayText(h['emailVerifiedAt'])}'
                 : h['email'] == 'gateway'
                     ? 'Google Gateway fallback (no SMTP vault yet)'
                     : 'ERROR — ${h['emailError'] ?? h['email']}');
@@ -3990,7 +3990,10 @@ Future<void> showCommsLogDialog(BuildContext context, HotelRequest r) {
                 line(
                     w['ok'] == true || w['queued'] == true,
                     w['queued'] == true
-                        ? 'Queued (quiet hours) until ${w['until']}'
+                        // The server sends UTC text; the desk reads
+                        // the release hour on its own clock.
+                        ? 'Queued (quiet hours) until '
+                            '${momentOfRaw(w['until'])}'
                         : w['ok'] == true
                             ? 'Sent'
                                 '${w['template'] != null ? ' (approved template)' : ''}'
@@ -4141,6 +4144,44 @@ Widget _sendToVendorsButton(String requestId) => Builder(
       ),
     );
 
+/// The day the mailbox was last verified, on this computer's clock.
+/// The server sends UTC text, and cutting the day out of that text named
+/// the day before for a check made between midnight and 05:00 in Lahore.
+/// Text that will not parse is cut as it always was.
+String verifiedDayText(Object? raw) {
+  final text = (raw ?? '').toString();
+  final at = DateTime.tryParse(text);
+  return at == null ? text.split('T').first : dayOf(at.toLocal());
+}
+
+final _isoMoment = RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}');
+
+/// One stored value as the request box prints it.
+///
+/// A stored moment (Submitted, check-in, check-out, dates, updated) is
+/// UTC text, and printed raw it read like `2026-12-09T19:00:00.000Z` for
+/// a check-in picked as 10 Dec. It is printed on this computer's clock:
+/// the day alone when the local time is exactly midnight, which is what
+/// a date picked without an hour is, otherwise the day and the hour.
+/// Anything that is not a full moment prints as it was typed.
+String submittedValueText(dynamic v) {
+  final s = '$v';
+  if (s.startsWith('data:')) return '(attached file)';
+  if (_isoMoment.hasMatch(s)) {
+    final at = DateTime.tryParse(s)?.toLocal();
+    if (at != null) {
+      final midnight = at.hour == 0 &&
+          at.minute == 0 &&
+          at.second == 0 &&
+          at.millisecond == 0 &&
+          at.microsecond == 0;
+      return DateFormat(midnight ? 'd MMM yyyy' : 'd MMM yyyy, HH:mm')
+          .format(at);
+    }
+  }
+  return s.length > 500 ? '${s.substring(0, 500)}…' : s;
+}
+
 /// §5 + §6 of the Central Leads brief: the COMPLETE submission, and the
 /// customer's documents, openable — not a summary.
 ///
@@ -4178,12 +4219,6 @@ Future<void> _showFullSubmission(
     'fanout', 'timeline', 'routing', 'centralLead', 'passports',
     'requestRef', 'number', 'details', 'formAnswers',
   };
-  String show(dynamic v) {
-    final s = '$v';
-    if (s.startsWith('data:')) return '(attached file)';
-    return s.length > 500 ? '${s.substring(0, 500)}…' : s;
-  }
-
   Widget section(String title, List<Widget> children) => children.isEmpty
       ? const SizedBox.shrink()
       : Padding(
@@ -4207,7 +4242,7 @@ Future<void> _showFullSubmission(
             final label = Text(k,
                 style: AppType.bodySmall(color: cc.textTertiary)
                     .copyWith(fontSize: 11.5));
-            final value = SelectableText(show(v),
+            final value = SelectableText(submittedValueText(v),
                 style: AppType.bodySmall().copyWith(
                     fontSize: 12, color: cc.textPrimary));
             // Label over value on a phone: a fixed 150px label left
@@ -4332,7 +4367,8 @@ Widget _documentTile(BuildContext context, Map<String, dynamic> d) {
         [
           if (name.isNotEmpty) name,
           if (kb > 0) '${kb.round()} KB',
-          if (uploadedAt.isNotEmpty) uploadedAt,
+          // Stored as UTC text; shown on this computer's clock.
+          if (uploadedAt.isNotEmpty) momentOfRaw(uploadedAt),
         ].join(' · '),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,

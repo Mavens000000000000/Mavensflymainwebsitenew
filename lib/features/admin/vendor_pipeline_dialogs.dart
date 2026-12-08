@@ -1144,6 +1144,16 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
   );
 }
 
+/// The day a pipeline was last saved, on this computer's clock. The
+/// stamp is UTC text, and its first ten characters named the day before
+/// for a save made between midnight and 05:00 in Lahore. Text that will
+/// not parse is cut as it always was.
+String pipelineUpdatedDay(String stamp) {
+  final at = DateTime.tryParse(stamp);
+  if (at != null) return dayOf(at.toLocal());
+  return stamp.length > 10 ? stamp.substring(0, 10) : stamp;
+}
+
 /// Vendor Notification Pipelines — the CEO's on/off board.
 ///
 /// One row per service; every switch is a field on that service's
@@ -1281,7 +1291,7 @@ Future<void> showNotificationPipelinesDialog(
                 ]),
                 subtitle: Text(
                     '${coverage(e.key)}'
-                    '${(state[e.key]!['updatedAt'] as String).isEmpty ? '' : ' · updated ${(state[e.key]!['updatedAt'] as String).substring(0, 10)}'}',
+                    '${(state[e.key]!['updatedAt'] as String).isEmpty ? '' : ' · updated ${pipelineUpdatedDay(state[e.key]!['updatedAt'] as String)}'}',
                     style: AppType.bodySmall().copyWith(fontSize: 11)),
                 children: [
                   for (final (field, label, help) in const [
