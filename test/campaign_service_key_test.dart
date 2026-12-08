@@ -216,8 +216,82 @@ void main() {
           .toList();
       expect(byHand, isEmpty, reason: byHand.join(' | '));
       // …and not through the map either. campaignDocuments is the one
-      // place that stamps this key onto a page document.
-      expect(src.contains("['serviceKey']"), isFalse);
+      // place that MINTS this key onto a page document.
+      //
+      // One map write is allowed, and only this one: the routing-wipe
+      // guard in the editor's Save (5 Dec 2026). When the routing stream
+      // had not arrived as the editor opened and the panel was never
+      // touched, `_routing` is the empty default, so the pair would
+      // stamp the default's 'flight' onto a hotel campaign's page. The
+      // guard writes no routing document in that case and puts the
+      // page's OWN stored mirror back. That is not a second copy of the
+      // decision: it is the first copy left alone, and it is what keeps
+      // the page and the routing agreeing on a slow connection.
+      final mentions = "['serviceKey']".allMatches(src).length;
+      // None at all is the original shape of this promise and still
+      // passes; one must be the guard's, checked line by line below.
+      if (mentions == 0) return;
+      final stamps = RegExp(r"(\w+)\['serviceKey'\]\s*=\s*([^;]+);")
+          .allMatches(src)
+          .toList();
+      expect(mentions, 1,
+          reason: 'the key is touched through a map in $mentions places; '
+              'only the routing-wipe guard may');
+      expect(stamps.length, 1,
+          reason: 'the one map mention must be the guard\'s write');
+      final stamp = stamps.single;
+      expect(stamp.group(1), 'pageMap');
+      expect(stamp.group(2)!.trim(), 'existingKey',
+          reason: 'the guard may only put back what the page already '
+              'held, never a key from anywhere else');
+      // What it puts back is the stored page's mirror…
+      expect(
+          'final existingKey = widget.existing!.serviceKey.trim();'
+              .allMatches(src)
+              .length,
+          1);
+      expect(RegExp(r'\bexistingKey\s*=[^=]').allMatches(src).length, 1,
+          reason: 'existingKey must have one source: the stored page');
+      // …only inside the branch that skips the routing write…
+      final guard = src.indexOf('if (skipRoutingWrite) {');
+      final batch = src.indexOf('final batch = db.batch()', guard);
+      expect(guard, greaterThan(-1), reason: 'the guard moved');
+      expect(batch, greaterThan(guard));
+      expect(stamp.start, inInclusiveRange(guard, batch),
+          reason: 'the key is stamped outside the routing-wipe guard');
+      // A place in the text is not yet the branch: an `else` of the
+      // guard, or a second `if` after it, sits in the same stretch and
+      // would stamp the old key on a Save that DOES write the routing,
+      // which is the very disagreement this test exists to stop. So
+      // the whole stretch, from the guard to the batch, must be the one
+      // shape that was read and allowed, and nothing more. Anyone who
+      // changes the guard has to come here and say why it is still safe.
+      expect(
+          src.substring(guard, batch).replaceAll(RegExp(r'\s+'), ' ').trim(),
+          'if (skipRoutingWrite) { '
+          'final existingKey = widget.existing!.serviceKey.trim(); '
+          "if (existingKey.isEmpty) { pageMap.remove('serviceKey'); } "
+          "else { pageMap['serviceKey'] = existingKey; } }",
+          reason: 'the guard is no longer the one shape that was read '
+              'and allowed');
+      // …and that branch really does leave the routing document alone,
+      // so the pair cannot be half-written with two different keys.
+      final commit = src.indexOf('batch.commit()', batch);
+      expect(commit, greaterThan(batch));
+      expect(
+          RegExp(r'if \(!skipRoutingWrite\) \{\s*batch\.set\('
+                  r"db\.collection\('campaignRouting'\)")
+              .hasMatch(src.substring(batch, commit)),
+          isTrue,
+          reason: 'the editor writes the routing document even when the '
+              'guard says to skip it');
+      expect(
+          "collection('campaignRouting')"
+              .allMatches(src.substring(batch, commit))
+              .length,
+          1,
+          reason: 'a second routing write in the same Save would not be '
+              'behind the guard');
     });
 
     test('every campaignRouting WRITE uses the pair', () {
