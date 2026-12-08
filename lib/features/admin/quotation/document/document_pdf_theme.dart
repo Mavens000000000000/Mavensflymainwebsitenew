@@ -295,8 +295,7 @@ pw.Widget premiumHeaderBand(DocumentCompany c, String titleLine1,
                       ? l.t(13, DocPdfColors.gold, bold: true)
                       : tI(13, DocPdfColors.gold)),
             pw.SizedBox(height: 6),
-            pw.Text(
-                '${l.contactUmrahManager} ${c.managerPhone} · ${l.contactUmrahSupport} ${c.supportPhone}',
+            pw.Text(l.contactLine(c.managerPhone, c.supportPhone),
                 textAlign: blockAlign(l),
                 style: l.h(7, PdfColors.white)),
             pw.Text(c.email,
@@ -401,20 +400,20 @@ pw.Widget serviceTable(
 
   pw.Widget leadCell(DocumentLine ln) {
     final parts = <pw.Widget>[
-      pw.Text(l.rsAuto(ln.title),
+      l.para(ln.title,
           textAlign: alignLead, style: tx(bodySize, DocPdfColors.ink, b: true)),
     ];
     if (ln.subtitle.isNotEmpty) {
       parts.add(pw.Padding(
         padding: const pw.EdgeInsets.only(top: 1.5),
-        child: pw.Text(l.rsAuto(ln.subtitle),
+        child: l.para(ln.subtitle,
             textAlign: alignLead, style: tx(bodySize - 1, DocPdfColors.muted)),
       ));
     }
     if (ln.detail.isNotEmpty) {
       parts.add(pw.Padding(
         padding: const pw.EdgeInsets.only(top: 1.5),
-        child: pw.Text(l.rsAuto(ln.detail),
+        child: l.para(ln.detail,
             textAlign: alignLead, style: txI(bodySize - 1, DocPdfColors.muted)),
       ));
     }
@@ -490,7 +489,7 @@ pw.Widget serviceTable(
     if (!priceFree) {
       cells.add(dataCell(ln.rateLabel));
       final amountParts = <pw.Widget>[
-        pw.Text(l.moneySar(ln.amountSar ?? 0),
+        l.para(l.moneySarText(ln.amountSar ?? 0),
             textAlign: alignAmt,
             style: tx(bodySize, DocPdfColors.ink, b: true)),
       ];
@@ -529,7 +528,9 @@ pw.Widget serviceTable(
   if (!priceFree && section.subtotalSar != null) {
     final label = section.subtotalLabel.isEmpty
         ? l.subtotal
-        : (l.urdu ? section.subtotalLabel : section.subtotalLabel.toUpperCase());
+        : (l.urdu
+            ? l.rsAuto(section.subtotalLabel)
+            : section.subtotalLabel.toUpperCase());
     if (dense) {
       parts.add(pw.Container(
         width: double.infinity,
@@ -538,7 +539,7 @@ pw.Widget serviceTable(
         child: pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.end,
           children: [
-            pw.Text('$label · ${l.moneySar(section.subtotalSar!)}',
+            pw.Text(l.seq([label, '·', l.moneySar(section.subtotalSar!)]),
                 textAlign: alignAmt,
                 style: l.s(bodySize, DocPdfColors.navy, bold: true)),
           ],
@@ -559,7 +560,8 @@ pw.Widget serviceTable(
               ),
               padding:
                   const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-              child: pw.Text('$label   ${l.moneySar0(section.subtotalSar!)}',
+              child: pw.Text(
+                  l.seq([label, l.moneySar0(section.subtotalSar!)], gap: '   '),
                   style: l.h(7.5, DocPdfColors.navy, bold: true, ls: 0.5)),
             ),
           ],

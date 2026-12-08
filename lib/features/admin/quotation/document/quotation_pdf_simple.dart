@@ -193,9 +193,17 @@ pw.Widget _topMetaRow(QuotationDocument doc, DocStrings l) {
 }
 
 pw.Widget _contactStrip(DocumentCompany c, DocStrings l) => pw.Text(
-      l.pick(
-          '${c.address} / Umrah Manager ${c.managerPhone} · Umrah Support ${c.supportPhone} / ${c.email} · ${c.website}',
-          '${c.address} / ${l.contactUmrahManager} ${c.managerPhone} · ${l.contactUmrahSupport} ${c.supportPhone} / ${c.email} · ${c.website}'),
+      l.urdu
+          ? l.seq([
+              l.rsAuto(c.address),
+              '/',
+              l.contactLine(c.managerPhone, c.supportPhone),
+              '/',
+              c.email,
+              '·',
+              c.website,
+            ])
+          : '${c.address} / Umrah Manager ${c.managerPhone} · Umrah Support ${c.supportPhone} / ${c.email} · ${c.website}',
       textAlign: blockAlign(l),
       style: l.s(6.5, DocPdfColors.muted),
     );
@@ -218,7 +226,7 @@ pw.Widget _customerGrid(QuotationDocument doc, DocStrings l) {
               pw.Text(l.urdu ? label : label.toUpperCase(),
                   textAlign: blockAlign(l),
                   style: l.s(5.8, DocPdfColors.muted, bold: true, ls: 0.6)),
-              pw.Text(value.isEmpty ? '-' : l.rsAuto(value),
+              l.para(value.isEmpty ? '-' : value,
                   textAlign: blockAlign(l),
                   style: l.s(6.8, DocPdfColors.ink)),
             ],
@@ -245,7 +253,7 @@ pw.Widget _customerGrid(QuotationDocument doc, DocStrings l) {
         ]),
         row([
           cell(l.pick('Adults / Children / Infants', 'بڑے / بچے / شیر خوار'),
-              l.paxLine(doc.adults, doc.children, doc.infants)),
+              l.paxLineText(doc.adults, doc.children, doc.infants)),
           cell(l.takeoff, l.dateFmt(doc.takeOff)),
           cell(l.ret, l.dateFmt(doc.returnDate)),
           cell(l.tripDays,
@@ -301,14 +309,20 @@ pw.Widget _priceSummary(QuotationDocument doc, DocStrings l) {
     line(l.sarServicesInPkr, l.moneyPkr(sarInPkr)),
     line(l.pkrPricedItems, l.moneyPkr(pkrPriced)),
     line(l.grossTotalPkr, l.moneyPkr(p.grossTotalPkr), strong: true),
-    line('${l.discount} (${l.discountTypeLabel(p.discountType)})',
-        '- ${l.moneyPkr(p.discountPkr)}'),
+    line(l.discountLine(l.discountTypeLabel(p.discountType)),
+        l.seq(['-', l.moneyPkr(p.discountPkr)])),
     if (p.adultRatePkr != null)
       line(l.adultPackageRate,
-          '${l.moneyPkr(p.adultRatePkr!)}${p.adultRateSar != null ? ' · ${l.moneySar(p.adultRateSar!)}' : ''}'),
+          l.seq([
+            l.moneyPkr(p.adultRatePkr!),
+            if (p.adultRateSar != null) ...['·', l.moneySar(p.adultRateSar!)],
+          ])),
     if (p.childRatePkr != null)
       line(l.childPackageRate,
-          '${l.moneyPkr(p.childRatePkr!)}${p.childRateSar != null ? ' · ${l.moneySar(p.childRateSar!)}' : ''}'),
+          l.seq([
+            l.moneyPkr(p.childRatePkr!),
+            if (p.childRateSar != null) ...['·', l.moneySar(p.childRateSar!)],
+          ])),
   ]);
 
   return pw.Column(
@@ -391,7 +405,7 @@ pw.Widget _payments(QuotationDocument doc, DocStrings l) {
       totalLine(l.remainingBalance, l.moneyPkr(p.remainingPkr),
           strong: true),
       pw.SizedBox(height: 3),
-      pw.Text(l.rsAuto(doc.company.paymentNote),
+      l.para(doc.company.paymentNote,
           textAlign: blockAlign(l),
           style: l.s(6, DocPdfColors.muted, height: 1.3)),
     ],
@@ -465,7 +479,7 @@ pw.Widget _termsBullets(List<String> terms, DocStrings l) {
                   children: rtl([
                     dotBullet(DocPdfColors.navy, size: 3.5),
                     pw.Expanded(
-                        child: pw.Text(l.rsAuto(term),
+                        child: l.para(term,
                             textAlign: blockAlign(l),
                             style: l.s(6.5, DocPdfColors.ink,
                                 height: 1.3))),
@@ -505,9 +519,19 @@ pw.Widget _footer(QuotationDocument doc, DocStrings l) {
             style: l.s(6.5, DocPdfColors.muted)),
         pw.SizedBox(height: 2),
         pw.Text(
-            l.pick(
-                'Prepared by ${doc.preparedBy} · Quotation ${_docNo(doc, l)} · ${l.dateFmt(doc.generatedDate)} · ${l.computerGenerated}',
-                '${l.preparedBy} ${doc.preparedBy} · ${l.quotationNo} ${_docNo(doc, l)} · ${l.dateFmt(doc.generatedDate)} · ${l.computerGenerated}'),
+            l.urdu
+                ? l.seq([
+                    l.preparedBy,
+                    l.rsAuto(doc.preparedBy),
+                    '·',
+                    l.quotationNo,
+                    _docNo(doc, l),
+                    '·',
+                    l.dateFmt(doc.generatedDate),
+                    '·',
+                    l.computerGenerated,
+                  ])
+                : 'Prepared by ${doc.preparedBy} · Quotation ${_docNo(doc, l)} · ${l.dateFmt(doc.generatedDate)} · ${l.computerGenerated}',
             textAlign: pw.TextAlign.center,
             style: l.s(6.5, DocPdfColors.muted)),
       ],

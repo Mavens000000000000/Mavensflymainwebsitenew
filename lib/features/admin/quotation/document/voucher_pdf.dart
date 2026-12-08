@@ -70,7 +70,7 @@ pw.Document _premiumVoucher(VoucherDocument doc) {
                 DocMeta(L.voucherNo, doc.voucherNo),
                 DocMeta(L.scope, L.voucherScopeLabel(doc.scope)),
                 DocMeta(L.dateOfIssue, L.dateFmt(doc.generatedDate)),
-                DocMeta(L.preparedFor, doc.customer),
+                DocMeta(L.preparedFor, L.rsAuto(doc.customer)),
               ], L),
               pw.SizedBox(height: 10),
               pw.Text(_paxLine(doc, L),
@@ -157,7 +157,7 @@ String _paxLine(VoucherDocument doc, DocStrings l) {
   final dates = doc.takeOff != null && doc.returnDate != null
       ? l.dateRange(doc.takeOff, doc.returnDate)
       : l.dateFmt(doc.takeOff ?? doc.returnDate);
-  return '${l.paxBadge(doc.adults, doc.children, doc.infants)} · $dates';
+  return l.seq([l.paxBadge(doc.adults, doc.children, doc.infants), '·', dates]);
 }
 
 pw.Widget _voucherFooter(VoucherDocument doc, DocStrings l) {
@@ -177,9 +177,12 @@ pw.Widget _voucherFooter(VoucherDocument doc, DocStrings l) {
             style: l.h(7.5, PdfColors.white, bold: true)),
         pw.SizedBox(height: 2),
         pw.Text(
-            l.pick(
-                '${l.voucherPriceFreeNote} Voucher ${doc.voucherNo}.',
-                '${l.voucherPriceFreeNote} ${l.voucherNo}۔'),
+            l.urdu
+                ? l.seq([
+                    l.voucherPriceFreeNote,
+                    l.seq([l.voucherNo, '۔'], gap: ''),
+                  ])
+                : '${l.voucherPriceFreeNote} Voucher ${doc.voucherNo}.',
             textAlign: blockAlign(l),
             style: l.h(7, DocPdfColors.onNavyMuted)),
       ],
@@ -258,7 +261,7 @@ pw.Document _simpleVoucher(VoucherDocument doc) {
                       child: metaCell(L.date, L.dateFmt(doc.generatedDate))),
                   pw.SizedBox(
                       width: 120,
-                      child: metaCell(L.preparedBy, doc.preparedBy)),
+                      child: metaCell(L.preparedBy, L.rsAuto(doc.preparedBy))),
                 ], L)),
               ],
             ),
