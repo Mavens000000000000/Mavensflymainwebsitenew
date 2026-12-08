@@ -394,9 +394,8 @@ const kUmrahSpec = BookingSpec(
         kind: BookingFieldKind.choice, choices: ['Yes', 'No']),
     BookingField('travellers', 'Travellers',
         kind: BookingFieldKind.longText,
-        hint: 'One per line, as printed in the passport. This is the '
-            'list the visa, the ticket and the hotel must all agree '
-            'with.'),
+        hint: 'Names only, one per line, as printed in the passport. '
+            'This list prints on the voucher.'),
     BookingField('inclusions', 'Inclusions',
         kind: BookingFieldKind.longText),
     BookingField('exclusions', 'Exclusions',
@@ -494,7 +493,8 @@ const kTourSpec = BookingSpec(
         kind: BookingFieldKind.choice, choices: ['Yes', 'No']),
     BookingField('travellers', 'Travellers',
         kind: BookingFieldKind.longText,
-        hint: 'One per line, as printed in the passport.'),
+        hint: 'Names only, one per line, as printed in the passport. '
+            'This list prints on the voucher.'),
     BookingField('inclusions', 'Inclusions',
         kind: BookingFieldKind.longText),
     BookingField('exclusions', 'Exclusions',
