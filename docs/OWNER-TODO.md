@@ -525,7 +525,9 @@ whole invoice total, tax included, to **Sales**. So:
 New invoices already post the two separately. This repairs the older
 ones:
 
-1. **Accounting → Tax & Charges**, scroll to **Tax posting repair**.
+1. Open **Accounts & Finance** (use **Switch department** in the side
+   menu if you are in Sales & Operations), then **Tax & Charges**, and
+   scroll to **Tax posting repair**.
 2. Press **Check what would change**. *Nothing is written yet.* It shows
    how many invoices are affected, how much moves out of Sales, and the
    breakdown per department.

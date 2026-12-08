@@ -20,6 +20,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
+import '../../../core/theme/app_theme.dart' show AppTheme;
 import '../../../core/storage/local_store_stub.dart'
     if (dart.library.js_interop) '../../../core/storage/local_store_web.dart';
 import '../../../core/widgets/brand_logo.dart';
@@ -132,7 +133,9 @@ class DepartmentGateway extends StatelessWidget {
           ),
       ],
       footer: 'Accounts are created by an administrator. There is no '
-          'public sign-up. Management signs in through either department.',
+          'public sign-up. If you need access, ask your department admin '
+          'or the CEO office. The owner accounts can sign in through '
+          'either department.',
     );
   }
 }
@@ -187,7 +190,12 @@ class WrongDepartment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final allowed = workspacesFor(me);
-    return Scaffold(
+    // The console's own light theme, whatever brightness the console
+    // was left in: these screens paint fixed light surfaces, and a
+    // dark console theme would put light-blue button text on white.
+    return Theme(
+      data: AppTheme.console,
+      child: Scaffold(
       backgroundColor: AppColors.paper,
       body: Center(
         child: SingleChildScrollView(
@@ -205,8 +213,8 @@ class WrongDepartment extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(Icons.lock_outline,
-                      size: 34, color: AppColors.ink500),
+                  const Icon(Icons.info_outline,
+                      size: 30, color: AppColors.ink400),
                   const SizedBox(height: AppSpace.md),
                   Text('This account is not in ${asked.label}',
                       textAlign: TextAlign.center,
@@ -245,6 +253,13 @@ class WrongDepartment extends StatelessWidget {
                     height: 48,
                     child: OutlinedButton(
                       onPressed: onSignOut,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.ink800,
+                        side: const BorderSide(color: AppColors.lineStrong),
+                        shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.sm)),
+                      ),
                       child: const Text('Sign out'),
                     ),
                   ),
@@ -253,6 +268,7 @@ class WrongDepartment extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -281,7 +297,11 @@ class _PortalFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final wide = width >= 760;
-    return Scaffold(
+    // Fixed light surfaces, so the console's light theme regardless of
+    // the brightness the console was left in (see WrongDepartment).
+    return Theme(
+      data: AppTheme.console,
+      child: Scaffold(
       backgroundColor: AppColors.paper,
       body: SafeArea(
         child: Column(
@@ -301,7 +321,7 @@ class _PortalFrame extends StatelessWidget {
                   const SizedBox(
                       width: 122, height: 45, child: BrandLogo(height: 45)),
                   const Spacer(),
-                  const _LahoreClock(),
+                  if (width >= 360) const _LahoreClock(),
                   if (trailing != null) ...[
                     const SizedBox(width: AppSpace.sm),
                     trailing!,
@@ -330,7 +350,7 @@ class _PortalFrame extends StatelessWidget {
                                 .copyWith(fontSize: wide ? 34 : 26)),
                         const SizedBox(height: AppSpace.sm),
                         ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 560),
+                          constraints: const BoxConstraints(maxWidth: 620),
                           child: Text(subtitle,
                               style: AppType.body(
                                   color: AppColors.textSecondary)),
@@ -382,6 +402,7 @@ class _PortalFrame extends StatelessWidget {
           ],
         ),
       ),
+      ),
     );
   }
 }
@@ -422,15 +443,26 @@ class _DepartmentCardState extends State<_DepartmentCard> {
   Widget build(BuildContext context) {
     final w = widget.workspace;
     final lit = _hover || _focus;
+    // A phone shows both departments without scrolling: the three
+    // points repeat the line above them, so they go first.
+    final compact = MediaQuery.sizeOf(context).width < 760;
     return Semantics(
       button: true,
-      label: '${widget.action} to ${w.label}',
+      excludeSemantics: true,
+      label: widget.action == 'Open'
+          ? 'Open ${w.label}'
+          : 'Sign in to ${w.label}',
       child: FocusableActionDetector(
         onShowHoverHighlight: (v) => setState(() => _hover = v),
         onShowFocusHighlight: (v) => setState(() => _focus = v),
         mouseCursor: SystemMouseCursors.click,
+        // Both: Space is ActivateIntent everywhere, and on the web
+        // Enter is ButtonActivateIntent. A card that answers to one
+        // and not the other is a button that half works.
         actions: {
           ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) => widget.onTap()),
+          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
               onInvoke: (_) => widget.onTap()),
         },
         child: GestureDetector(
@@ -438,15 +470,17 @@ class _DepartmentCardState extends State<_DepartmentCard> {
           behavior: HitTestBehavior.opaque,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            padding: const EdgeInsets.all(24),
+            padding: EdgeInsets.all(compact ? 18 : 24),
             decoration: BoxDecoration(
               color: AppColors.surface,
               borderRadius: BorderRadius.circular(AppRadius.md),
+              // One width in every state, so focus changes the colour
+              // and never nudges the content.
               border: Border.all(
                 color: _focus
                     ? AppColors.gold500
                     : (lit ? AppColors.ink400 : AppColors.line),
-                width: _focus ? 2 : 1,
+                width: 2,
               ),
               boxShadow: [
                 BoxShadow(
@@ -478,7 +512,8 @@ class _DepartmentCardState extends State<_DepartmentCard> {
                 Text(w.blurb,
                     style: AppType.bodySmall(
                         color: AppColors.textSecondary)),
-                const SizedBox(height: 16),
+                SizedBox(height: compact ? 2 : 16),
+                if (!compact)
                 for (final p in _points[w]!)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 7),
@@ -559,7 +594,8 @@ class _LahoreClockState extends State<_LahoreClock> {
   Widget build(BuildContext context) {
     final hh = _pkt.hour.toString().padLeft(2, '0');
     final mm = _pkt.minute.toString().padLeft(2, '0');
-    return Text('$hh:$mm  Lahore',
+    return Text('$hh:$mm Lahore',
+        semanticsLabel: 'Lahore time $hh:$mm',
         style: AppType.bodySmall(color: AppColors.textTertiary).copyWith(
             fontSize: 13,
             fontFeatures: const [FontFeature.tabularFigures()]));
@@ -584,6 +620,7 @@ class DepartmentSignInDialog extends StatefulWidget {
 class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _passwordFocus = FocusNode();
   bool _busy = false;
   bool _showPassword = false;
   String? _error;
@@ -596,6 +633,7 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
@@ -643,6 +681,12 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
       _notice = null;
     });
     final navigator = Navigator.of(context);
+    // This popup's own route: on success it is the one removed, never
+    // "whatever is on top" (a browser Back mid sign-in can change that).
+    final route = ModalRoute.of(context);
+    // A failed sign-in must leave the department as it was: the popup
+    // can sit above a console that is already open.
+    final prior = portalWorkspace.value;
     try {
       // Only ever set in an emulator build (see FirebaseBootstrap).
       if (FirebaseBootstrap.authEmulator.isNotEmpty && !_emulatorWired) {
@@ -656,10 +700,18 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
       setPortalWorkspace(widget.workspace);
       await FirebaseAuth.instance.signInWithEmailAndPassword(
           email: _email.text.trim(), password: _password.text);
-      if (navigator.mounted) navigator.pop();
+      if (route != null && route.isActive) {
+        if (route.isCurrent) {
+          navigator.pop();
+        } else {
+          navigator.removeRoute(route);
+        }
+      }
     } on FirebaseAuthException catch (e) {
+      setPortalWorkspace(prior);
       if (mounted) setState(() => _error = friendlyAuthError(e));
     } catch (_) {
+      setPortalWorkspace(prior);
       if (mounted) {
         setState(() => _error = 'Could not sign in. Check your connection '
             'and try again.');
@@ -703,6 +755,9 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
     TextInputType? keyboard,
     List<String>? autofill,
     Widget? trailing,
+    FocusNode? focusNode,
+    TextInputAction? action,
+    VoidCallback? onSubmit,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -713,12 +768,14 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
         const SizedBox(height: 6),
         TextField(
           controller: controller,
+          focusNode: focusNode,
+          textInputAction: action,
           obscureText: obscure,
           autofocus: autofocus,
           enabled: !_busy,
           keyboardType: keyboard,
           autofillHints: autofill,
-          onSubmitted: (_) => _signIn(),
+          onSubmitted: (_) => (onSubmit ?? _signIn)(),
           style: AppType.body(color: AppColors.textPrimary)
               .copyWith(fontSize: 15),
           decoration: InputDecoration(
@@ -728,13 +785,15 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
             fillColor: AppColors.paper,
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+            // lineStrong, not line: an input's edge must be seen
+            // (3:1), which the hairline token is not (tokens.dart).
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.sm),
-              borderSide: const BorderSide(color: AppColors.line),
+              borderSide: const BorderSide(color: AppColors.lineStrong),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.sm),
-              borderSide: const BorderSide(color: AppColors.line),
+              borderSide: const BorderSide(color: AppColors.lineStrong),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -841,7 +900,14 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
                     icon: Icons.alternate_email,
                     autofocus: true,
                     keyboard: TextInputType.emailAddress,
-                    autofill: const [AutofillHints.username],
+                    autofill: const [
+                      AutofillHints.username,
+                      AutofillHints.email,
+                    ],
+                    // A phone's keyboard key moves on to the password
+                    // instead of submitting half a form.
+                    action: TextInputAction.next,
+                    onSubmit: () => _passwordFocus.requestFocus(),
                   ),
                   const SizedBox(height: AppSpace.md),
                   _field(
@@ -850,6 +916,8 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
                     icon: Icons.lock_outline,
                     obscure: !_showPassword,
                     autofill: const [AutofillHints.password],
+                    focusNode: _passwordFocus,
+                    action: TextInputAction.done,
                     trailing: IconButton(
                       onPressed: () =>
                           setState(() => _showPassword = !_showPassword),

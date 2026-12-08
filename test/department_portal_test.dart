@@ -192,6 +192,39 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
+    testWidgets('a card opens from the keyboard with Enter (the web key) '
+        'and with Space', (t) async {
+      _wide(t);
+      await t.pumpWidget(const ProviderScope(
+          child: MaterialApp(home: DepartmentGateway())));
+      await t.pump();
+
+      // Enter on the web is ButtonActivateIntent; Space is ActivateIntent.
+      final card = t.element(find.text('Sales & Operations'));
+      Actions.invoke(card, const ButtonActivateIntent());
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byType(DepartmentSignInDialog), findsOneWidget);
+
+      await t.tap(find.byTooltip('Close'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byType(DepartmentSignInDialog), findsNothing);
+
+      Actions.invoke(card, const ActivateIntent());
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byType(DepartmentSignInDialog), findsOneWidget);
+    });
+
+    test('a saved department that is not one of the two is ignored', () {
+      expect(Workspace.byId(null), isNull);
+      expect(Workspace.byId(''), isNull);
+      expect(Workspace.byId('marketing'), isNull);
+      expect(Workspace.byId('finance'), Workspace.finance);
+      expect(Workspace.byId('salesOps'), Workspace.salesOps);
+    });
+
     testWidgets('fits a phone: the cards stack and nothing overflows',
         (t) async {
       t.view.physicalSize = const Size(390, 844);
@@ -309,6 +342,23 @@ void main() {
       expect(find.text('SALES & OPERATIONS'), findsWidgets);
       expect(find.text('Chart of Accounts'), findsNothing);
       expect(find.text('Leads & CRM'), findsOneWidget);
+    });
+
+    testWidgets('search is offered only where it leads somewhere',
+        (t) async {
+      _wide(t);
+      _ignoreOverflow();
+      // The owner's Accounts & Finance rail has no Quotations, which is
+      // where search lands: no pill, rather than a pill that does
+      // nothing.
+      portalWorkspace.value = Workspace.finance;
+      await t.pumpWidget(_console(_owner));
+      await _settle(t);
+      expect(find.textContaining('Search quotations'), findsNothing);
+
+      portalWorkspace.value = Workspace.salesOps;
+      await _settle(t);
+      expect(find.textContaining('Search quotations'), findsOneWidget);
     });
 
     testWidgets('an HR login still reaches User Management', (t) async {

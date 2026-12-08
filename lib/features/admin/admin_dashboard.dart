@@ -806,12 +806,17 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
       // builder route has its own shortcuts and focus, so this never
       // fires inside it.
       body: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.keyK, control: true):
-              openSearch,
-          const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
-              openSearch,
-        },
+        // Search lands on Quotations, so it is offered only on a rail
+        // that has Quotations: a pill that goes nowhere is a dead
+        // control (the owner's Accounts & Finance view has none).
+        bindings: quotationsIndex >= 0
+            ? {
+                const SingleActivator(LogicalKeyboardKey.keyK,
+                    control: true): openSearch,
+                const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
+                    openSearch,
+              }
+            : const {},
         child: Focus(
           autofocus: true,
           child: Row(
@@ -840,7 +845,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
                             (s) => s.group == visible[index].group);
                         if (i >= 0) _go(i);
                       },
-                      onSearch: openSearch,
+                      onSearch: quotationsIndex >= 0 ? openSearch : null,
                       dueCount: dueCount,
                       onOpenNotifications: () =>
                           _openNotifications(context, me, notifications),

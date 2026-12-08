@@ -17,6 +17,7 @@ import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
@@ -118,7 +119,10 @@ Widget _wrap(Widget home, {StaffMember? me}) => RepaintBoundary(
                 .overrideWith((ref) => Stream.value(<FinAccount>[])),
           ],
         ],
-        child: MaterialApp(debugShowCheckedModeBanner: false, home: home),
+        child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light,
+            home: Theme(data: AppTheme.console, child: home)),
       ),
     );
 

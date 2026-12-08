@@ -228,9 +228,9 @@ class _BrandHeader extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: AppType.eyebrow(color: AppColors.navGroup)
                         .copyWith(
-                            fontSize: 10.5,
+                            fontSize: 11,
                             letterSpacing:
-                                workspaceLabel == null ? 2.3 : 1.5)),
+                                workspaceLabel == null ? 2.2 : 1.2)),
               ],
             ),
     );
@@ -265,7 +265,9 @@ class _SwitchDepartment extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: collapsed ? 0 : 12),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(AppRadius.xs),
-                border: Border.all(color: const Color(0x2EFFFFFF)),
+                color: const Color(0x0FFFFFFF), // white 6%
+                border: Border.all(
+                    color: const Color(0x52FFFFFF)), // white 32%
               ),
               alignment: Alignment.center,
               child: collapsed
@@ -277,6 +279,8 @@ class _SwitchDepartment extends StatelessWidget {
                             size: 18, color: AppColors.textOnDarkMuted),
                         const SizedBox(width: 10),
                         Expanded(child: label),
+                        const Icon(Icons.chevron_right,
+                            size: 16, color: AppColors.textOnDarkMuted),
                       ],
                     ),
             ),
