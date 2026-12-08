@@ -767,12 +767,13 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   label: 'PDF',
                   text: (r) => _hasPdf(r) ? 'PDF stored' : 'No PDF yet',
                   // The chip needs about 86px ("No PDF yet" with its
-                  // dot). At the table's narrowest the flexible columns
-                  // came out at 100px each, 84 inside the cell padding,
-                  // so the chip ran 1.5px over its cell. Asking for
-                  // 144 here widens the table's minimum by 24px, which
-                  // gives every flexible column 104px.
-                  minWidth: 144,
+                  // dot). At the table's narrowest the six flexible
+                  // parts (Customer counts twice) share 648px, 108px
+                  // each, so 92px of room inside the cell padding.
+                  // The label shortens with an ellipsis rather than
+                  // overflowing when columns are hidden or the text
+                  // is set larger.
+                  minWidth: 168,
                   cell: (ctx, r) => Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -785,11 +786,15 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                         ),
                       ),
                       const SizedBox(width: 5),
-                      Text(
-                        _hasPdf(r) ? 'PDF stored' : 'No PDF yet',
-                        style: AppType.bodySmall(
-                          color: _hasPdf(r) ? cc.success : cc.textTertiary,
-                        ).copyWith(fontWeight: FontWeight.w600),
+                      Flexible(
+                        child: Text(
+                          _hasPdf(r) ? 'PDF stored' : 'No PDF yet',
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.bodySmall(
+                            color: _hasPdf(r) ? cc.success : cc.textTertiary,
+                          ).copyWith(fontWeight: FontWeight.w600),
+                        ),
                       ),
                     ],
                   ),
