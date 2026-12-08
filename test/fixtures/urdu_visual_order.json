@@ -1,0 +1,3279 @@
+{
+ "_about": "Written by scratchpad/master/release7/urdu/reference.py with python-bidi 0.6.12 (Unicode bidirectional algorithm, paragraph direction right-to-left): for each typed line, get_display() gives the characters in drawing order; split on spaces that is the order of the words from left to right. Urdu letters are in drawing order too (reversed, not shaped). Brackets are NOT mirrored by this implementation. Lines: every Urdu literal of the document files with sample values filled in, then mixed lines. Do not edit by hand: run the script again.",
+ "lines": [
+  {
+   "logical": "نمونہ — یہ اصل کوٹیشن نہیں ہے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےہ",
+    "ںیہن",
+    "نشیٹوک",
+    "لصا",
+    "ہی",
+    "—",
+    "ہنومن"
+   ]
+  },
+  {
+   "logical": "پیش نظارہ — یہ واؤچر جاری نہیں ہوا",
+   "source": "document_strings.dart",
+   "reference": [
+    "اوہ",
+    "ںیہن",
+    "یراج",
+    "رچؤاو",
+    "ہی",
+    "—",
+    "ہراظن",
+    "شیپ"
+   ]
+  },
+  {
+   "logical": "تیار کردہ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ہدرک",
+    "رایت"
+   ]
+  },
+  {
+   "logical": "جاری ہے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےہ",
+    "یراج"
+   ]
+  },
+  {
+   "logical": "کوٹیشن MFLY-UMR-2026-0312 · جاری ہے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےہ",
+    "یراج",
+    "·",
+    "MFLY-UMR-2026-0312",
+    "نشیٹوک"
+   ]
+  },
+  {
+   "logical": "تصدیق پر نمبر جاری ہوگا",
+   "source": "document_strings.dart",
+   "reference": [
+    "اگوہ",
+    "یراج",
+    "ربمن",
+    "رپ",
+    "قیدصت"
+   ]
+  },
+  {
+   "logical": "ذیلی مجموعہ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ہعومجم",
+    "یلیذ"
+   ]
+  },
+  {
+   "logical": "ریٹ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ٹیر"
+   ]
+  },
+  {
+   "logical": "واٹس ایپ پر بات کے لیے اسکین کریں",
+   "source": "document_strings.dart",
+   "reference": [
+    "ںیرک",
+    "نیکسا",
+    "ےیل",
+    "ےک",
+    "تاب",
+    "رپ",
+    "پیا",
+    "سٹاو"
+   ]
+  },
+  {
+   "logical": "واٹس ایپ کیو آر",
+   "source": "document_strings.dart",
+   "reference": [
+    "رآ",
+    "ویک",
+    "پیا",
+    "سٹاو"
+   ]
+  },
+  {
+   "logical": "لبیک اللھم لبیک",
+   "source": "document_strings.dart",
+   "reference": [
+    "کیبل",
+    "مھللا",
+    "کیبل"
+   ]
+  },
+  {
+   "logical": "اپنے مقدس سفر کے لیے میونز فلائی کو منتخب کرنے کا شکریہ۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔ہیرکش",
+    "اک",
+    "ےنرک",
+    "بختنم",
+    "وک",
+    "یئالف",
+    "زنویم",
+    "ےیل",
+    "ےک",
+    "رفس",
+    "سدقم",
+    "ےنپا"
+   ]
+  },
+  {
+   "logical": "میونز فلائی عمرہ ڈیسک",
+   "source": "document_strings.dart",
+   "reference": [
+    "کسیڈ",
+    "ہرمع",
+    "یئالف",
+    "زنویم"
+   ]
+  },
+  {
+   "logical": "عمرہ • ویزے • ہوائی ٹکٹ • ہوٹل",
+   "source": "document_strings.dart",
+   "reference": [
+    "لٹوہ",
+    "•",
+    "ٹکٹ",
+    "یئاوہ",
+    "•",
+    "ےزیو",
+    "•",
+    "ہرمع"
+   ]
+  },
+  {
+   "logical": "عمرہ مینیجر",
+   "source": "document_strings.dart",
+   "reference": [
+    "رجینیم",
+    "ہرمع"
+   ]
+  },
+  {
+   "logical": "عمرہ سپورٹ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ٹروپس",
+    "ہرمع"
+   ]
+  },
+  {
+   "logical": "عمرہ مینیجر 03115166057 · عمرہ سپورٹ 03700752804",
+   "source": "document_strings.dart",
+   "reference": [
+    "03700752804",
+    "ٹروپس",
+    "ہرمع",
+    "·",
+    "03115166057",
+    "رجینیم",
+    "ہرمع"
+   ]
+  },
+  {
+   "logical": "کوئی سوال ہو؟ کال یا واٹس ایپ کریں:",
+   "source": "document_strings.dart",
+   "reference": [
+    ":ںیرک",
+    "پیا",
+    "سٹاو",
+    "ای",
+    "لاک",
+    "؟وہ",
+    "لاوس",
+    "یئوک"
+   ]
+  },
+  {
+   "logical": "کوٹیشن نمبر",
+   "source": "document_strings.dart",
+   "reference": [
+    "ربمن",
+    "نشیٹوک"
+   ]
+  },
+  {
+   "logical": "جاری ہونے کی تاریخ",
+   "source": "document_strings.dart",
+   "reference": [
+    "خیرات",
+    "یک",
+    "ےنوہ",
+    "یراج"
+   ]
+  },
+  {
+   "logical": "اس تاریخ تک کارآمد",
+   "source": "document_strings.dart",
+   "reference": [
+    "دمآراک",
+    "کت",
+    "خیرات",
+    "سا"
+   ]
+  },
+  {
+   "logical": "کس کے لیے تیار کیا گیا",
+   "source": "document_strings.dart",
+   "reference": [
+    "ایگ",
+    "ایک",
+    "رایت",
+    "ےیل",
+    "ےک",
+    "سک"
+   ]
+  },
+  {
+   "logical": "دائرہ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ہرئاد"
+   ]
+  },
+  {
+   "logical": "واؤچر نمبر",
+   "source": "document_strings.dart",
+   "reference": [
+    "ربمن",
+    "رچؤاو"
+   ]
+  },
+  {
+   "logical": "ٹریول ایجنسی",
+   "source": "document_strings.dart",
+   "reference": [
+    "یسنجیا",
+    "لویرٹ"
+   ]
+  },
+  {
+   "logical": "براہِ راست کلائنٹ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ٹنئالک",
+    "تسار",
+    "ِہارب"
+   ]
+  },
+  {
+   "logical": "آپ کا مقدس سفر",
+   "source": "document_strings.dart",
+   "reference": [
+    "رفس",
+    "سدقم",
+    "اک",
+    "پآ"
+   ]
+  },
+  {
+   "logical": "آپ کی کل لاگت",
+   "source": "document_strings.dart",
+   "reference": [
+    "تگال",
+    "لک",
+    "یک",
+    "پآ"
+   ]
+  },
+  {
+   "logical": "لاگت کی تفصیل",
+   "source": "document_strings.dart",
+   "reference": [
+    "لیصفت",
+    "یک",
+    "تگال"
+   ]
+  },
+  {
+   "logical": "تمام سروسز (ریال میں)",
+   "source": "document_strings.dart",
+   "reference": [
+    ")ںیم",
+    "لایر(",
+    "زسورس",
+    "مامت"
+   ]
+  },
+  {
+   "logical": "ایکسچینج ریٹ: 1 ریال = 280 روپے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےپور",
+    "280",
+    "=",
+    "لایر",
+    "1",
+    ":ٹیر",
+    "جنیچسکیا"
+   ]
+  },
+  {
+   "logical": "ریال والی سروسز (روپوں میں)",
+   "source": "document_strings.dart",
+   "reference": [
+    ")ںیم",
+    "ںوپور(",
+    "زسورس",
+    "یلاو",
+    "لایر"
+   ]
+  },
+  {
+   "logical": "روپے والی اشیاء",
+   "source": "document_strings.dart",
+   "reference": [
+    "ءایشا",
+    "یلاو",
+    "ےپور"
+   ]
+  },
+  {
+   "logical": "مجموعی رقم",
+   "source": "document_strings.dart",
+   "reference": [
+    "مقر",
+    "یعومجم"
+   ]
+  },
+  {
+   "logical": "بکنگ پکی ہونے پر یہی قیمت حتمی ہوگی۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔یگوہ",
+    "یمتح",
+    "تمیق",
+    "یہی",
+    "رپ",
+    "ےنوہ",
+    "یکپ",
+    "گنکب"
+   ]
+  },
+  {
+   "logical": "کل واجب الادا رقم",
+   "source": "document_strings.dart",
+   "reference": [
+    "مقر",
+    "ادالا",
+    "بجاو",
+    "لک"
+   ]
+  },
+  {
+   "logical": "اس قیمت میں کوئی پوشیدہ چارجز نہیں ہیں۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔ںیہ",
+    "ںیہن",
+    "زجراچ",
+    "ہدیشوپ",
+    "یئوک",
+    "ںیم",
+    "تمیق",
+    "سا"
+   ]
+  },
+  {
+   "logical": "فی مسافر",
+   "source": "document_strings.dart",
+   "reference": [
+    "رفاسم",
+    "یف"
+   ]
+  },
+  {
+   "logical": "فی شخص",
+   "source": "document_strings.dart",
+   "reference": [
+    "صخش",
+    "یف"
+   ]
+  },
+  {
+   "logical": "آپ کو کل",
+   "source": "document_strings.dart",
+   "reference": [
+    "لک",
+    "وک",
+    "پآ"
+   ]
+  },
+  {
+   "logical": "دینے ہیں — بکنگ پکی کرنے کے لیے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےیل",
+    "ےک",
+    "ےنرک",
+    "یکپ",
+    "گنکب",
+    "—",
+    "ںیہ",
+    "ےنید"
+   ]
+  },
+  {
+   "logical": "ابھی،",
+   "source": "document_strings.dart",
+   "reference": [
+    "،یھبا"
+   ]
+  },
+  {
+   "logical": "بعد میں۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔ںیم",
+    "دعب"
+   ]
+  },
+  {
+   "logical": "ادائیگی کا شیڈول",
+   "source": "document_strings.dart",
+   "reference": [
+    "لوڈیش",
+    "اک",
+    "یگیئادا"
+   ]
+  },
+  {
+   "logical": "ایڈوانس ادائیگی",
+   "source": "document_strings.dart",
+   "reference": [
+    "یگیئادا",
+    "سناوڈیا"
+   ]
+  },
+  {
+   "logical": "بکنگ پکی کرنے کے لیے ابھی دیں",
+   "source": "document_strings.dart",
+   "reference": [
+    "ںید",
+    "یھبا",
+    "ےیل",
+    "ےک",
+    "ےنرک",
+    "یکپ",
+    "گنکب"
+   ]
+  },
+  {
+   "logical": "باقی واجب الادا رقم",
+   "source": "document_strings.dart",
+   "reference": [
+    "مقر",
+    "ادالا",
+    "بجاو",
+    "یقاب"
+   ]
+  },
+  {
+   "logical": "ٹکٹ اور ویزا سے پہلے ادا کریں",
+   "source": "document_strings.dart",
+   "reference": [
+    "ںیرک",
+    "ادا",
+    "ےلہپ",
+    "ےس",
+    "ازیو",
+    "روا",
+    "ٹکٹ"
+   ]
+  },
+  {
+   "logical": "ادا شدہ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ہدش",
+    "ادا"
+   ]
+  },
+  {
+   "logical": "باقی",
+   "source": "document_strings.dart",
+   "reference": [
+    "یقاب"
+   ]
+  },
+  {
+   "logical": "مکمل",
+   "source": "document_strings.dart",
+   "reference": [
+    "لمکم"
+   ]
+  },
+  {
+   "logical": "واجب الادا",
+   "source": "document_strings.dart",
+   "reference": [
+    "ادالا",
+    "بجاو"
+   ]
+  },
+  {
+   "logical": "ادائیگی کیسے کریں — 3 آسان مراحل",
+   "source": "document_strings.dart",
+   "reference": [
+    "لحارم",
+    "ناسآ",
+    "3",
+    "—",
+    "ںیرک",
+    "ےسیک",
+    "یگیئادا"
+   ]
+  },
+  {
+   "logical": "1۔ ایڈوانس دیں — آپ کی بکنگ پکی ہو جائے گی۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔یگ",
+    "ےئاج",
+    "وہ",
+    "یکپ",
+    "گنکب",
+    "یک",
+    "پآ",
+    "—",
+    "ںید",
+    "سناوڈیا",
+    "۔1"
+   ]
+  },
+  {
+   "logical": "2۔ ٹکٹ اور ویزا سے پہلے باقی رقم ادا کریں۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔ںیرک",
+    "ادا",
+    "مقر",
+    "یقاب",
+    "ےلہپ",
+    "ےس",
+    "ازیو",
+    "روا",
+    "ٹکٹ",
+    "۔2"
+   ]
+  },
+  {
+   "logical": "3۔ اپنا واؤچر حاصل کریں اور سفر کریں۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔ںیرک",
+    "رفس",
+    "روا",
+    "ںیرک",
+    "لصاح",
+    "رچؤاو",
+    "انپا",
+    "۔3"
+   ]
+  },
+  {
+   "logical": "اس پیکج میں شامل ہے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےہ",
+    "لماش",
+    "ںیم",
+    "جکیپ",
+    "سا"
+   ]
+  },
+  {
+   "logical": "اس میں شامل نہیں ہے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےہ",
+    "ںیہن",
+    "لماش",
+    "ںیم",
+    "سا"
+   ]
+  },
+  {
+   "logical": "شرائط و ضوابط",
+   "source": "document_strings.dart",
+   "reference": [
+    "طباوض",
+    "و",
+    "طئارش"
+   ]
+  },
+  {
+   "logical": "کسٹمر اور سفر کی تفصیل",
+   "source": "document_strings.dart",
+   "reference": [
+    "لیصفت",
+    "یک",
+    "رفس",
+    "روا",
+    "رمٹسک"
+   ]
+  },
+  {
+   "logical": "کلائنٹ کی قسم",
+   "source": "document_strings.dart",
+   "reference": [
+    "مسق",
+    "یک",
+    "ٹنئالک"
+   ]
+  },
+  {
+   "logical": "کسٹمر",
+   "source": "document_strings.dart",
+   "reference": [
+    "رمٹسک"
+   ]
+  },
+  {
+   "logical": "قومیت",
+   "source": "document_strings.dart",
+   "reference": [
+    "تیموق"
+   ]
+  },
+  {
+   "logical": "رابطہ نمبر",
+   "source": "document_strings.dart",
+   "reference": [
+    "ربمن",
+    "ہطبار"
+   ]
+  },
+  {
+   "logical": "واٹس ایپ",
+   "source": "document_strings.dart",
+   "reference": [
+    "پیا",
+    "سٹاو"
+   ]
+  },
+  {
+   "logical": "شہر",
+   "source": "document_strings.dart",
+   "reference": [
+    "رہش"
+   ]
+  },
+  {
+   "logical": "بڑے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےڑب"
+   ]
+  },
+  {
+   "logical": "بچے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےچب"
+   ]
+  },
+  {
+   "logical": "شیر خوار",
+   "source": "document_strings.dart",
+   "reference": [
+    "راوخ",
+    "ریش"
+   ]
+  },
+  {
+   "logical": "روانگی کی تاریخ",
+   "source": "document_strings.dart",
+   "reference": [
+    "خیرات",
+    "یک",
+    "یگناور"
+   ]
+  },
+  {
+   "logical": "واپسی کی تاریخ",
+   "source": "document_strings.dart",
+   "reference": [
+    "خیرات",
+    "یک",
+    "یسپاو"
+   ]
+  },
+  {
+   "logical": "سفر کے دن",
+   "source": "document_strings.dart",
+   "reference": [
+    "ند",
+    "ےک",
+    "رفس"
+   ]
+  },
+  {
+   "logical": "قسم",
+   "source": "document_strings.dart",
+   "reference": [
+    "مسق"
+   ]
+  },
+  {
+   "logical": "ای میل",
+   "source": "document_strings.dart",
+   "reference": [
+    "لیم",
+    "یا"
+   ]
+  },
+  {
+   "logical": "نوٹ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ٹون"
+   ]
+  },
+  {
+   "logical": "حیثیت",
+   "source": "document_strings.dart",
+   "reference": [
+    "تیثیح"
+   ]
+  },
+  {
+   "logical": "تاریخ",
+   "source": "document_strings.dart",
+   "reference": [
+    "خیرات"
+   ]
+  },
+  {
+   "logical": "قیمت کی تفصیل",
+   "source": "document_strings.dart",
+   "reference": [
+    "لیصفت",
+    "یک",
+    "تمیق"
+   ]
+  },
+  {
+   "logical": "مجموعی رقم (ریال)",
+   "source": "document_strings.dart",
+   "reference": [
+    ")لایر(",
+    "مقر",
+    "یعومجم"
+   ]
+  },
+  {
+   "logical": "ایکسچینج ریٹ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ٹیر",
+    "جنیچسکیا"
+   ]
+  },
+  {
+   "logical": "مجموعی رقم (روپے)",
+   "source": "document_strings.dart",
+   "reference": [
+    ")ےپور(",
+    "مقر",
+    "یعومجم"
+   ]
+  },
+  {
+   "logical": "رعایت",
+   "source": "document_strings.dart",
+   "reference": [
+    "تیاعر"
+   ]
+  },
+  {
+   "logical": "فی بڑا پیکج ریٹ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ٹیر",
+    "جکیپ",
+    "اڑب",
+    "یف"
+   ]
+  },
+  {
+   "logical": "فی بچہ پیکج ریٹ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ٹیر",
+    "جکیپ",
+    "ہچب",
+    "یف"
+   ]
+  },
+  {
+   "logical": "ادائیگیاں",
+   "source": "document_strings.dart",
+   "reference": [
+    "ںایگیئادا"
+   ]
+  },
+  {
+   "logical": "طریقہ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ہقیرط"
+   ]
+  },
+  {
+   "logical": "حوالہ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ہلاوح"
+   ]
+  },
+  {
+   "logical": "رقم (روپے)",
+   "source": "document_strings.dart",
+   "reference": [
+    ")ےپور(",
+    "مقر"
+   ]
+  },
+  {
+   "logical": "موصول شدہ رقم",
+   "source": "document_strings.dart",
+   "reference": [
+    "مقر",
+    "ہدش",
+    "لوصوم"
+   ]
+  },
+  {
+   "logical": "باقی رقم",
+   "source": "document_strings.dart",
+   "reference": [
+    "مقر",
+    "یقاب"
+   ]
+  },
+  {
+   "logical": "کل واجب الادا رقم (روپے)",
+   "source": "document_strings.dart",
+   "reference": [
+    ")ےپور(",
+    "مقر",
+    "ادالا",
+    "بجاو",
+    "لک"
+   ]
+  },
+  {
+   "logical": "(10,727.14 ریال کے برابر)",
+   "source": "document_strings.dart",
+   "reference": [
+    ")ربارب",
+    "ےک",
+    "لایر",
+    "10,727.14("
+   ]
+  },
+  {
+   "logical": "دینے ہیں —",
+   "source": "document_strings.dart",
+   "reference": [
+    "—",
+    "ںیہ",
+    "ےنید"
+   ]
+  },
+  {
+   "logical": "موصول،",
+   "source": "document_strings.dart",
+   "reference": [
+    "،لوصوم"
+   ]
+  },
+  {
+   "logical": "باقی۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔یقاب"
+   ]
+  },
+  {
+   "logical": "اہم ہدایات اور شرائط",
+   "source": "document_strings.dart",
+   "reference": [
+    "طئارش",
+    "روا",
+    "تایادہ",
+    "مہا"
+   ]
+  },
+  {
+   "logical": "یہ کمپیوٹر سے تیار کردہ کوٹیشن ہے۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔ےہ",
+    "نشیٹوک",
+    "ہدرک",
+    "رایت",
+    "ےس",
+    "رٹویپمک",
+    "ہی"
+   ]
+  },
+  {
+   "logical": "یہ بغیر قیمت کا سروس واؤچر ہے — اس پر کوئی رقم درج نہیں۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔ںیہن",
+    "جرد",
+    "مقر",
+    "یئوک",
+    "رپ",
+    "سا",
+    "—",
+    "ےہ",
+    "رچؤاو",
+    "سورس",
+    "اک",
+    "تمیق",
+    "ریغب",
+    "ہی"
+   ]
+  },
+  {
+   "logical": "ہوٹل",
+   "source": "document_strings.dart",
+   "reference": [
+    "لٹوہ"
+   ]
+  },
+  {
+   "logical": "ٹرانسپورٹ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ٹروپسنارٹ"
+   ]
+  },
+  {
+   "logical": "زیارات",
+   "source": "document_strings.dart",
+   "reference": [
+    "تارایز"
+   ]
+  },
+  {
+   "logical": "ویزا",
+   "source": "document_strings.dart",
+   "reference": [
+    "ازیو"
+   ]
+  },
+  {
+   "logical": "پرواز",
+   "source": "document_strings.dart",
+   "reference": [
+    "زاورپ"
+   ]
+  },
+  {
+   "logical": "سیر",
+   "source": "document_strings.dart",
+   "reference": [
+    "ریس"
+   ]
+  },
+  {
+   "logical": "مکمل واؤچر",
+   "source": "document_strings.dart",
+   "reference": [
+    "رچؤاو",
+    "لمکم"
+   ]
+  },
+  {
+   "logical": "ہوٹل واؤچر",
+   "source": "document_strings.dart",
+   "reference": [
+    "رچؤاو",
+    "لٹوہ"
+   ]
+  },
+  {
+   "logical": "ٹرانسپورٹ واؤچر",
+   "source": "document_strings.dart",
+   "reference": [
+    "رچؤاو",
+    "ٹروپسنارٹ"
+   ]
+  },
+  {
+   "logical": "زیارات واؤچر",
+   "source": "document_strings.dart",
+   "reference": [
+    "رچؤاو",
+    "تارایز"
+   ]
+  },
+  {
+   "logical": "ویزا واؤچر",
+   "source": "document_strings.dart",
+   "reference": [
+    "رچؤاو",
+    "ازیو"
+   ]
+  },
+  {
+   "logical": "پرواز واؤچر",
+   "source": "document_strings.dart",
+   "reference": [
+    "رچؤاو",
+    "زاورپ"
+   ]
+  },
+  {
+   "logical": "سیر واؤچر",
+   "source": "document_strings.dart",
+   "reference": [
+    "رچؤاو",
+    "ریس"
+   ]
+  },
+  {
+   "logical": "واؤچر",
+   "source": "document_strings.dart",
+   "reference": [
+    "رچؤاو"
+   ]
+  },
+  {
+   "logical": "رہائش",
+   "source": "document_strings.dart",
+   "reference": [
+    "شئاہر"
+   ]
+  },
+  {
+   "logical": "زمینی سفر",
+   "source": "document_strings.dart",
+   "reference": [
+    "رفس",
+    "ینیمز"
+   ]
+  },
+  {
+   "logical": "ہوائی سفر",
+   "source": "document_strings.dart",
+   "reference": [
+    "رفس",
+    "یئاوہ"
+   ]
+  },
+  {
+   "logical": "پروازیں",
+   "source": "document_strings.dart",
+   "reference": [
+    "ںیزاورپ"
+   ]
+  },
+  {
+   "logical": "2 بڑے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےڑب",
+    "2"
+   ]
+  },
+  {
+   "logical": "1 بچہ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ہچب",
+    "1"
+   ]
+  },
+  {
+   "logical": "1 شیر خوار",
+   "source": "document_strings.dart",
+   "reference": [
+    "راوخ",
+    "ریش",
+    "1"
+   ]
+  },
+  {
+   "logical": "2 بڑے / 1 بچے / 1 شیر خوار (4 مسافر)",
+   "source": "document_strings.dart",
+   "reference": [
+    ")رفاسم",
+    "4(",
+    "راوخ",
+    "ریش",
+    "1",
+    "/",
+    "ےچب",
+    "1",
+    "/",
+    "ےڑب",
+    "2"
+   ]
+  },
+  {
+   "logical": "مسودہ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ہدوسم"
+   ]
+  },
+  {
+   "logical": "بھیجا گیا",
+   "source": "document_strings.dart",
+   "reference": [
+    "ایگ",
+    "اجیھب"
+   ]
+  },
+  {
+   "logical": "پیروی جاری",
+   "source": "document_strings.dart",
+   "reference": [
+    "یراج",
+    "یوریپ"
+   ]
+  },
+  {
+   "logical": "پکی",
+   "source": "document_strings.dart",
+   "reference": [
+    "یکپ"
+   ]
+  },
+  {
+   "logical": "جزوی ادا شدہ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ہدش",
+    "ادا",
+    "یوزج"
+   ]
+  },
+  {
+   "logical": "مکمل ادا شدہ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ہدش",
+    "ادا",
+    "لمکم"
+   ]
+  },
+  {
+   "logical": "ادائیگی مکمل",
+   "source": "document_strings.dart",
+   "reference": [
+    "لمکم",
+    "یگیئادا"
+   ]
+  },
+  {
+   "logical": "منسوخ",
+   "source": "document_strings.dart",
+   "reference": [
+    "خوسنم"
+   ]
+  },
+  {
+   "logical": "میعاد ختم",
+   "source": "document_strings.dart",
+   "reference": [
+    "متخ",
+    "داعیم"
+   ]
+  },
+  {
+   "logical": "کوئی نہیں",
+   "source": "document_strings.dart",
+   "reference": [
+    "ںیہن",
+    "یئوک"
+   ]
+  },
+  {
+   "logical": "فیصد",
+   "source": "document_strings.dart",
+   "reference": [
+    "دصیف"
+   ]
+  },
+  {
+   "logical": "ریال میں رقم",
+   "source": "document_strings.dart",
+   "reference": [
+    "مقر",
+    "ںیم",
+    "لایر"
+   ]
+  },
+  {
+   "logical": "روپے میں رقم",
+   "source": "document_strings.dart",
+   "reference": [
+    "مقر",
+    "ںیم",
+    "ےپور"
+   ]
+  },
+  {
+   "logical": "مکمل رقم طے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےط",
+    "مقر",
+    "لمکم"
+   ]
+  },
+  {
+   "logical": "12,087.89 ریال",
+   "source": "document_strings.dart",
+   "reference": [
+    "لایر",
+    "12,087.89"
+   ]
+  },
+  {
+   "logical": "918,000 ریال",
+   "source": "document_strings.dart",
+   "reference": [
+    "لایر",
+    "918,000"
+   ]
+  },
+  {
+   "logical": "918,000 روپے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےپور",
+    "918,000"
+   ]
+  },
+  {
+   "logical": "12,087.89 روپے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےپور",
+    "12,087.89"
+   ]
+  },
+  {
+   "logical": "جنوری",
+   "source": "document_strings.dart",
+   "reference": [
+    "یرونج"
+   ]
+  },
+  {
+   "logical": "فروری",
+   "source": "document_strings.dart",
+   "reference": [
+    "یرورف"
+   ]
+  },
+  {
+   "logical": "مارچ",
+   "source": "document_strings.dart",
+   "reference": [
+    "چرام"
+   ]
+  },
+  {
+   "logical": "اپریل",
+   "source": "document_strings.dart",
+   "reference": [
+    "لیرپا"
+   ]
+  },
+  {
+   "logical": "مئی",
+   "source": "document_strings.dart",
+   "reference": [
+    "یئم"
+   ]
+  },
+  {
+   "logical": "جون",
+   "source": "document_strings.dart",
+   "reference": [
+    "نوج"
+   ]
+  },
+  {
+   "logical": "جولائی",
+   "source": "document_strings.dart",
+   "reference": [
+    "یئالوج"
+   ]
+  },
+  {
+   "logical": "اگست",
+   "source": "document_strings.dart",
+   "reference": [
+    "تسگا"
+   ]
+  },
+  {
+   "logical": "ستمبر",
+   "source": "document_strings.dart",
+   "reference": [
+    "ربمتس"
+   ]
+  },
+  {
+   "logical": "اکتوبر",
+   "source": "document_strings.dart",
+   "reference": [
+    "ربوتکا"
+   ]
+  },
+  {
+   "logical": "نومبر",
+   "source": "document_strings.dart",
+   "reference": [
+    "ربمون"
+   ]
+  },
+  {
+   "logical": "دسمبر",
+   "source": "document_strings.dart",
+   "reference": [
+    "ربمسد"
+   ]
+  },
+  {
+   "logical": "پرنٹ کی زبان",
+   "source": "document_strings.dart",
+   "reference": [
+    "نابز",
+    "یک",
+    "ٹنرپ"
+   ]
+  },
+  {
+   "logical": "اس دستاویز کے لیے زبان منتخب کریں۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔ںیرک",
+    "بختنم",
+    "نابز",
+    "ےیل",
+    "ےک",
+    "زیواتسد",
+    "سا"
+   ]
+  },
+  {
+   "logical": "اردو",
+   "source": "document_strings.dart",
+   "reference": [
+    "ودرا"
+   ]
+  },
+  {
+   "logical": "منسوخ کریں",
+   "source": "document_strings.dart",
+   "reference": [
+    "ںیرک",
+    "خوسنم"
+   ]
+  },
+  {
+   "logical": "اندرونی دستاویز — صرف انگریزی میں۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔ںیم",
+    "یزیرگنا",
+    "فرص",
+    "—",
+    "زیواتسد",
+    "ینوردنا"
+   ]
+  },
+  {
+   "logical": "رپورٹ کا ڈیٹا صرف انگریزی میں ہے۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔ےہ",
+    "ںیم",
+    "یزیرگنا",
+    "فرص",
+    "اٹیڈ",
+    "اک",
+    "ٹروپر"
+   ]
+  },
+  {
+   "logical": "آپریشنل ہدایات — صرف انگریزی میں۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔ںیم",
+    "یزیرگنا",
+    "فرص",
+    "—",
+    "تایادہ",
+    "لنشیرپآ"
+   ]
+  },
+  {
+   "logical": "انوائس",
+   "source": "document_strings.dart",
+   "reference": [
+    "سئاونا"
+   ]
+  },
+  {
+   "logical": "رسمی رسید",
+   "source": "document_strings.dart",
+   "reference": [
+    "دیسر",
+    "یمسر"
+   ]
+  },
+  {
+   "logical": "موصول از",
+   "source": "document_strings.dart",
+   "reference": [
+    "زا",
+    "لوصوم"
+   ]
+  },
+  {
+   "logical": "بل برائے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےئارب",
+    "لب"
+   ]
+  },
+  {
+   "logical": "ایجنٹ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ٹنجیا"
+   ]
+  },
+  {
+   "logical": "بی ٹو بی — ٹریول ٹریڈ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ڈیرٹ",
+    "لویرٹ",
+    "—",
+    "یب",
+    "وٹ",
+    "یب"
+   ]
+  },
+  {
+   "logical": "شعبہ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ہبعش"
+   ]
+  },
+  {
+   "logical": "سروس",
+   "source": "document_strings.dart",
+   "reference": [
+    "سورس"
+   ]
+  },
+  {
+   "logical": "انوائس کے مقابل",
+   "source": "document_strings.dart",
+   "reference": [
+    "لباقم",
+    "ےک",
+    "سئاونا"
+   ]
+  },
+  {
+   "logical": "تفصیل",
+   "source": "document_strings.dart",
+   "reference": [
+    "لیصفت"
+   ]
+  },
+  {
+   "logical": "تعداد",
+   "source": "document_strings.dart",
+   "reference": [
+    "دادعت"
+   ]
+  },
+  {
+   "logical": "قیمت (روپے)",
+   "source": "document_strings.dart",
+   "reference": [
+    ")ےپور(",
+    "تمیق"
+   ]
+  },
+  {
+   "logical": "کل (روپے)",
+   "source": "document_strings.dart",
+   "reference": [
+    ")ےپور(",
+    "لک"
+   ]
+  },
+  {
+   "logical": "سروس چارجز",
+   "source": "document_strings.dart",
+   "reference": [
+    "زجراچ",
+    "سورس"
+   ]
+  },
+  {
+   "logical": "ٹیکس و فیس",
+   "source": "document_strings.dart",
+   "reference": [
+    "سیف",
+    "و",
+    "سکیٹ"
+   ]
+  },
+  {
+   "logical": "کل رقم",
+   "source": "document_strings.dart",
+   "reference": [
+    "مقر",
+    "لک"
+   ]
+  },
+  {
+   "logical": "باقی واجب الادا",
+   "source": "document_strings.dart",
+   "reference": [
+    "ادالا",
+    "بجاو",
+    "یقاب"
+   ]
+  },
+  {
+   "logical": "ادائیگی — بینک ٹرانسفر",
+   "source": "document_strings.dart",
+   "reference": [
+    "رفسنارٹ",
+    "کنیب",
+    "—",
+    "یگیئادا"
+   ]
+  },
+  {
+   "logical": "بینک",
+   "source": "document_strings.dart",
+   "reference": [
+    "کنیب"
+   ]
+  },
+  {
+   "logical": "اکاؤنٹ ٹائٹل",
+   "source": "document_strings.dart",
+   "reference": [
+    "لٹئاٹ",
+    "ٹنؤاکا"
+   ]
+  },
+  {
+   "logical": "آئی بان",
+   "source": "document_strings.dart",
+   "reference": [
+    "ناب",
+    "یئآ"
+   ]
+  },
+  {
+   "logical": "مجاز دستخط",
+   "source": "document_strings.dart",
+   "reference": [
+    "طختسد",
+    "زاجم"
+   ]
+  },
+  {
+   "logical": "آپ کی ادائیگی کا شکریہ — جزاک اللہ۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔ہللا",
+    "کازج",
+    "—",
+    "ہیرکش",
+    "اک",
+    "یگیئادا",
+    "یک",
+    "پآ"
+   ]
+  },
+  {
+   "logical": "یہ انوائس 7 دن کے لیے کارآمد ہے۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔ےہ",
+    "دمآراک",
+    "ےیل",
+    "ےک",
+    "ند",
+    "7",
+    "سئاونا",
+    "ہی"
+   ]
+  },
+  {
+   "logical": "ایجنٹ اکاؤنٹ اسٹیٹمنٹ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ٹنمٹیٹسا",
+    "ٹنؤاکا",
+    "ٹنجیا"
+   ]
+  },
+  {
+   "logical": "کسٹمر اکاؤنٹ اسٹیٹمنٹ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ٹنمٹیٹسا",
+    "ٹنؤاکا",
+    "رمٹسک"
+   ]
+  },
+  {
+   "logical": "پرنٹ کی تاریخ: 16 جنوری 2027",
+   "source": "document_strings.dart",
+   "reference": [
+    "2027",
+    "یرونج",
+    "16",
+    ":خیرات",
+    "یک",
+    "ٹنرپ"
+   ]
+  },
+  {
+   "logical": "اسٹیٹمنٹ برائے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےئارب",
+    "ٹنمٹیٹسا"
+   ]
+  },
+  {
+   "logical": "مدت",
+   "source": "document_strings.dart",
+   "reference": [
+    "تدم"
+   ]
+  },
+  {
+   "logical": "ابتدائی بیلنس",
+   "source": "document_strings.dart",
+   "reference": [
+    "سنلیب",
+    "یئادتبا"
+   ]
+  },
+  {
+   "logical": "بل کی گئی رقم",
+   "source": "document_strings.dart",
+   "reference": [
+    "مقر",
+    "یئگ",
+    "یک",
+    "لب"
+   ]
+  },
+  {
+   "logical": "موصول شدہ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ہدش",
+    "لوصوم"
+   ]
+  },
+  {
+   "logical": "اختتامی بیلنس",
+   "source": "document_strings.dart",
+   "reference": [
+    "سنلیب",
+    "یماتتخا"
+   ]
+  },
+  {
+   "logical": "ڈیبٹ (روپے)",
+   "source": "document_strings.dart",
+   "reference": [
+    ")ےپور(",
+    "ٹبیڈ"
+   ]
+  },
+  {
+   "logical": "کریڈٹ (روپے)",
+   "source": "document_strings.dart",
+   "reference": [
+    ")ےپور(",
+    "ٹڈیرک"
+   ]
+  },
+  {
+   "logical": "بیلنس (روپے)",
+   "source": "document_strings.dart",
+   "reference": [
+    ")ےپور(",
+    "سنلیب"
+   ]
+  },
+  {
+   "logical": "ابتدائی",
+   "source": "document_strings.dart",
+   "reference": [
+    "یئادتبا"
+   ]
+  },
+  {
+   "logical": "پچھلا بیلنس آگے لایا گیا",
+   "source": "document_strings.dart",
+   "reference": [
+    "ایگ",
+    "ایال",
+    "ےگآ",
+    "سنلیب",
+    "الھچپ"
+   ]
+  },
+  {
+   "logical": "اس مدت کا مجموعہ (3 واؤچر)",
+   "source": "document_strings.dart",
+   "reference": [
+    ")رچؤاو",
+    "3(",
+    "ہعومجم",
+    "اک",
+    "تدم",
+    "سا"
+   ]
+  },
+  {
+   "logical": "واجب الادا رقم (مدت کے حساب سے)",
+   "source": "document_strings.dart",
+   "reference": [
+    ")ےس",
+    "باسح",
+    "ےک",
+    "تدم(",
+    "مقر",
+    "ادالا",
+    "بجاو"
+   ]
+  },
+  {
+   "logical": "0 تا 30 دن",
+   "source": "document_strings.dart",
+   "reference": [
+    "ند",
+    "30",
+    "ات",
+    "0"
+   ]
+  },
+  {
+   "logical": "31 تا 60 دن",
+   "source": "document_strings.dart",
+   "reference": [
+    "ند",
+    "60",
+    "ات",
+    "31"
+   ]
+  },
+  {
+   "logical": "61 تا 90 دن",
+   "source": "document_strings.dart",
+   "reference": [
+    "ند",
+    "90",
+    "ات",
+    "61"
+   ]
+  },
+  {
+   "logical": "90 سے زائد دن",
+   "source": "document_strings.dart",
+   "reference": [
+    "ند",
+    "دئاز",
+    "ےس",
+    "90"
+   ]
+  },
+  {
+   "logical": "شرائط",
+   "source": "document_strings.dart",
+   "reference": [
+    "طئارش"
+   ]
+  },
+  {
+   "logical": "صفحہ 2 از 3",
+   "source": "document_strings.dart",
+   "reference": [
+    "3",
+    "زا",
+    "2",
+    "ہحفص"
+   ]
+  },
+  {
+   "logical": "بکنگ کی تفصیل",
+   "source": "document_strings.dart",
+   "reference": [
+    "لیصفت",
+    "یک",
+    "گنکب"
+   ]
+  },
+  {
+   "logical": "بکنگ حوالہ نمبر",
+   "source": "document_strings.dart",
+   "reference": [
+    "ربمن",
+    "ہلاوح",
+    "گنکب"
+   ]
+  },
+  {
+   "logical": "پیکج",
+   "source": "document_strings.dart",
+   "reference": [
+    "جکیپ"
+   ]
+  },
+  {
+   "logical": "مسافر",
+   "source": "document_strings.dart",
+   "reference": [
+    "رفاسم"
+   ]
+  },
+  {
+   "logical": "سفر کی مدت",
+   "source": "document_strings.dart",
+   "reference": [
+    "تدم",
+    "یک",
+    "رفس"
+   ]
+  },
+  {
+   "logical": "ادائیگی کا طریقہ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ہقیرط",
+    "اک",
+    "یگیئادا"
+   ]
+  },
+  {
+   "logical": "اندازاً",
+   "source": "document_strings.dart",
+   "reference": [
+    "ًازادنا"
+   ]
+  },
+  {
+   "logical": "شامل نہیں ہے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےہ",
+    "ںیہن",
+    "لماش"
+   ]
+  },
+  {
+   "logical": "سفر کا پروگرام",
+   "source": "document_strings.dart",
+   "reference": [
+    "مارگورپ",
+    "اک",
+    "رفس"
+   ]
+  },
+  {
+   "logical": "درکار دستاویزات",
+   "source": "document_strings.dart",
+   "reference": [
+    "تازیواتسد",
+    "راکرد"
+   ]
+  },
+  {
+   "logical": "اکثر پوچھے گئے سوالات",
+   "source": "document_strings.dart",
+   "reference": [
+    "تالاوس",
+    "ےئگ",
+    "ےھچوپ",
+    "رثکا"
+   ]
+  },
+  {
+   "logical": "مکہ ہوٹل",
+   "source": "document_strings.dart",
+   "reference": [
+    "لٹوہ",
+    "ہکم"
+   ]
+  },
+  {
+   "logical": "مدینہ ہوٹل",
+   "source": "document_strings.dart",
+   "reference": [
+    "لٹوہ",
+    "ہنیدم"
+   ]
+  },
+  {
+   "logical": "منزل",
+   "source": "document_strings.dart",
+   "reference": [
+    "لزنم"
+   ]
+  },
+  {
+   "logical": "فی شخص قیمت",
+   "source": "document_strings.dart",
+   "reference": [
+    "تمیق",
+    "صخش",
+    "یف"
+   ]
+  },
+  {
+   "logical": "ہماری ٹیم آپ کی ادائیگی اور دستاویزات کی تصدیق کر کے واٹس ایپ پر پکی کرے گی۔ تمام رابطے کے لیے یہ حوالہ نمبر سنبھال کر رکھیں۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔ںیھکر",
+    "رک",
+    "لاھبنس",
+    "ربمن",
+    "ہلاوح",
+    "ہی",
+    "ےیل",
+    "ےک",
+    "ےطبار",
+    "مامت",
+    "۔یگ",
+    "ےرک",
+    "یکپ",
+    "رپ",
+    "پیا",
+    "سٹاو",
+    "ےک",
+    "رک",
+    "قیدصت",
+    "یک",
+    "تازیواتسد",
+    "روا",
+    "یگیئادا",
+    "یک",
+    "پآ",
+    "میٹ",
+    "یرامہ"
+   ]
+  },
+  {
+   "logical": "قیمتیں اندازاً ہیں — ہماری ٹیم سفر کی تاریخوں، ہوٹل کی دستیابی اور گروپ کے سائز کے حساب سے حتمی کرے گی۔ ہماری ویب سائٹ یا واٹس ایپ +92 325 7359610 پر بک کریں۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔ںیرک",
+    "کب",
+    "رپ",
+    "7359610",
+    "325",
+    "92+",
+    "پیا",
+    "سٹاو",
+    "ای",
+    "ٹئاس",
+    "بیو",
+    "یرامہ",
+    "۔یگ",
+    "ےرک",
+    "یمتح",
+    "ےس",
+    "باسح",
+    "ےک",
+    "زئاس",
+    "ےک",
+    "پورگ",
+    "روا",
+    "یبایتسد",
+    "یک",
+    "لٹوہ",
+    "،ںوخیرات",
+    "یک",
+    "رفس",
+    "میٹ",
+    "یرامہ",
+    "—",
+    "ںیہ",
+    "ًازادنا",
+    "ںیتمیق"
+   ]
+  },
+  {
+   "logical": "گروپ کرایہ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ہیارک",
+    "پورگ"
+   ]
+  },
+  {
+   "logical": "ایئر لائن",
+   "source": "document_strings.dart",
+   "reference": [
+    "نئال",
+    "رئیا"
+   ]
+  },
+  {
+   "logical": "روانگی",
+   "source": "document_strings.dart",
+   "reference": [
+    "یگناور"
+   ]
+  },
+  {
+   "logical": "آمد",
+   "source": "document_strings.dart",
+   "reference": [
+    "دمآ"
+   ]
+  },
+  {
+   "logical": "روانگی کا وقت",
+   "source": "document_strings.dart",
+   "reference": [
+    "تقو",
+    "اک",
+    "یگناور"
+   ]
+  },
+  {
+   "logical": "آمد کا وقت",
+   "source": "document_strings.dart",
+   "reference": [
+    "تقو",
+    "اک",
+    "دمآ"
+   ]
+  },
+  {
+   "logical": "سامان",
+   "source": "document_strings.dart",
+   "reference": [
+    "ناماس"
+   ]
+  },
+  {
+   "logical": "دستیاب نشستیں",
+   "source": "document_strings.dart",
+   "reference": [
+    "ںیتسشن",
+    "بایتسد"
+   ]
+  },
+  {
+   "logical": "12 از 40",
+   "source": "document_strings.dart",
+   "reference": [
+    "40",
+    "زا",
+    "12"
+   ]
+  },
+  {
+   "logical": "فی سیٹ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ٹیس",
+    "یف"
+   ]
+  },
+  {
+   "logical": "نشستیں دستیابی سے مشروط ہیں۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔ںیہ",
+    "طورشم",
+    "ےس",
+    "یبایتسد",
+    "ںیتسشن"
+   ]
+  },
+  {
+   "logical": "کوٹیشن",
+   "source": "document_strings.dart",
+   "reference": [
+    "نشیٹوک"
+   ]
+  },
+  {
+   "logical": "پرواز کا پروگرام",
+   "source": "document_strings.dart",
+   "reference": [
+    "مارگورپ",
+    "اک",
+    "زاورپ"
+   ]
+  },
+  {
+   "logical": "براہِ راست",
+   "source": "document_strings.dart",
+   "reference": [
+    "تسار",
+    "ِہارب"
+   ]
+  },
+  {
+   "logical": "3 قیام",
+   "source": "document_strings.dart",
+   "reference": [
+    "مایق",
+    "3"
+   ]
+  },
+  {
+   "logical": "وضاحت",
+   "source": "document_strings.dart",
+   "reference": [
+    "تحاضو"
+   ]
+  },
+  {
+   "logical": "کل رقم — ہوٹل بکنگ",
+   "source": "document_strings.dart",
+   "reference": [
+    "گنکب",
+    "لٹوہ",
+    "—",
+    "مقر",
+    "لک"
+   ]
+  },
+  {
+   "logical": "درخواست نمبر",
+   "source": "document_strings.dart",
+   "reference": [
+    "ربمن",
+    "تساوخرد"
+   ]
+  },
+  {
+   "logical": "آمد کی تاریخ",
+   "source": "document_strings.dart",
+   "reference": [
+    "خیرات",
+    "یک",
+    "دمآ"
+   ]
+  },
+  {
+   "logical": "راتیں",
+   "source": "document_strings.dart",
+   "reference": [
+    "ںیتار"
+   ]
+  },
+  {
+   "logical": "کمرے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےرمک"
+   ]
+  },
+  {
+   "logical": "مہمان",
+   "source": "document_strings.dart",
+   "reference": [
+    "نامہم"
+   ]
+  },
+  {
+   "logical": "کمرے کی قسم",
+   "source": "document_strings.dart",
+   "reference": [
+    "مسق",
+    "یک",
+    "ےرمک"
+   ]
+  },
+  {
+   "logical": "کھانے کا انتظام",
+   "source": "document_strings.dart",
+   "reference": [
+    "ماظتنا",
+    "اک",
+    "ےناھک"
+   ]
+  },
+  {
+   "logical": "درجہ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ہجرد"
+   ]
+  },
+  {
+   "logical": "3 اسٹار",
+   "source": "document_strings.dart",
+   "reference": [
+    "راٹسا",
+    "3"
+   ]
+  },
+  {
+   "logical": "فاصلہ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ہلصاف"
+   ]
+  },
+  {
+   "logical": "سفر کی تاریخ",
+   "source": "document_strings.dart",
+   "reference": [
+    "خیرات",
+    "یک",
+    "رفس"
+   ]
+  },
+  {
+   "logical": "3 بڑے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےڑب",
+    "3"
+   ]
+  },
+  {
+   "logical": "3 بچے",
+   "source": "document_strings.dart",
+   "reference": [
+    "ےچب",
+    "3"
+   ]
+  },
+  {
+   "logical": "کارآمد",
+   "source": "document_strings.dart",
+   "reference": [
+    "دمآراک"
+   ]
+  },
+  {
+   "logical": "ہوائی ٹکٹ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ٹکٹ",
+    "یئاوہ"
+   ]
+  },
+  {
+   "logical": "گروپ ٹکٹ",
+   "source": "document_strings.dart",
+   "reference": [
+    "ٹکٹ",
+    "پورگ"
+   ]
+  },
+  {
+   "logical": "ہوٹل بکنگ",
+   "source": "document_strings.dart",
+   "reference": [
+    "گنکب",
+    "لٹوہ"
+   ]
+  },
+  {
+   "logical": "کوٹیشن جاری",
+   "source": "document_strings.dart",
+   "reference": [
+    "یراج",
+    "نشیٹوک"
+   ]
+  },
+  {
+   "logical": "زیر التواء",
+   "source": "document_strings.dart",
+   "reference": [
+    "ءاوتلا",
+    "ریز"
+   ]
+  },
+  {
+   "logical": "یہ کوٹیشن تحریری تصدیق تک اندازاً ہے اور بکنگ کے وقت دستیابی سے مشروط ہے۔ میونز فلائی کی تحریری تصدیق سے پہلے کوئی ادائیگی واجب نہیں۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔ںیہن",
+    "بجاو",
+    "یگیئادا",
+    "یئوک",
+    "ےلہپ",
+    "ےس",
+    "قیدصت",
+    "یریرحت",
+    "یک",
+    "یئالف",
+    "زنویم",
+    "۔ےہ",
+    "طورشم",
+    "ےس",
+    "یبایتسد",
+    "تقو",
+    "ےک",
+    "گنکب",
+    "روا",
+    "ےہ",
+    "ًازادنا",
+    "کت",
+    "قیدصت",
+    "یریرحت",
+    "نشیٹوک",
+    "ہی"
+   ]
+  },
+  {
+   "logical": "تصدیق کے لیے واٹس ایپ پر جواب دیں — آپ کی ہاں کے بغیر کچھ پکا نہیں ہوتا۔",
+   "source": "document_strings.dart",
+   "reference": [
+    "۔اتوہ",
+    "ںیہن",
+    "اکپ",
+    "ھچک",
+    "ریغب",
+    "ےک",
+    "ںاہ",
+    "یک",
+    "پآ",
+    "—",
+    "ںید",
+    "باوج",
+    "رپ",
+    "پیا",
+    "سٹاو",
+    "ےیل",
+    "ےک",
+    "قیدصت"
+   ]
+  },
+  {
+   "logical": "یہ کوٹیشن اوپر درج تاریخ تک کارآمد ہے؛ میعاد ختم ہونے کے بعد قیمتیں تبدیل ہو سکتی ہیں۔",
+   "source": "document_samples.dart",
+   "reference": [
+    "۔ںیہ",
+    "یتکس",
+    "وہ",
+    "لیدبت",
+    "ںیتمیق",
+    "دعب",
+    "ےک",
+    "ےنوہ",
+    "متخ",
+    "داعیم",
+    "؛ےہ",
+    "دمآراک",
+    "کت",
+    "خیرات",
+    "جرد",
+    "رپوا",
+    "نشیٹوک",
+    "ہی"
+   ]
+  },
+  {
+   "logical": "بکنگ صرف ایڈوانس ادائیگی موصول ہونے کے بعد پکی ہوگی۔",
+   "source": "document_samples.dart",
+   "reference": [
+    "۔یگوہ",
+    "یکپ",
+    "دعب",
+    "ےک",
+    "ےنوہ",
+    "لوصوم",
+    "یگیئادا",
+    "سناوڈیا",
+    "فرص",
+    "گنکب"
+   ]
+  },
+  {
+   "logical": "ہوٹل کے کمرے بکنگ کے وقت دستیابی سے مشروط ہیں۔",
+   "source": "document_samples.dart",
+   "reference": [
+    "۔ںیہ",
+    "طورشم",
+    "ےس",
+    "یبایتسد",
+    "تقو",
+    "ےک",
+    "گنکب",
+    "ےرمک",
+    "ےک",
+    "لٹوہ"
+   ]
+  },
+  {
+   "logical": "فضائی کرائے براہِ راست ہیں اور ٹکٹ جاری ہونے تک تبدیل ہو سکتے ہیں۔",
+   "source": "document_samples.dart",
+   "reference": [
+    "۔ںیہ",
+    "ےتکس",
+    "وہ",
+    "لیدبت",
+    "کت",
+    "ےنوہ",
+    "یراج",
+    "ٹکٹ",
+    "روا",
+    "ںیہ",
+    "تسار",
+    "ِہارب",
+    "ےئارک",
+    "یئاضف"
+   ]
+  },
+  {
+   "logical": "ویزا کی منظوری سعودی حکام کی صوابدید پر ہے۔",
+   "source": "document_samples.dart",
+   "reference": [
+    "۔ےہ",
+    "رپ",
+    "دیدباوص",
+    "یک",
+    "ماکح",
+    "یدوعس",
+    "یروظنم",
+    "یک",
+    "ازیو"
+   ]
+  },
+  {
+   "logical": "منسوخی پر ایئرلائن، ہوٹل اور سفارتخانے کی پالیسی لاگو ہوگی۔",
+   "source": "document_samples.dart",
+   "reference": [
+    "۔یگوہ",
+    "وگال",
+    "یسیلاپ",
+    "یک",
+    "ےناخترافس",
+    "روا",
+    "لٹوہ",
+    "،نئالرئیا",
+    "رپ",
+    "یخوسنم"
+   ]
+  },
+  {
+   "logical": "مدینہ میں 4 راتیں + مکہ میں 3 راتیں ہوٹل میں قیام",
+   "source": "document_samples.dart",
+   "reference": [
+    "مایق",
+    "ںیم",
+    "لٹوہ",
+    "ںیتار",
+    "3",
+    "ںیم",
+    "ہکم",
+    "+",
+    "ںیتار",
+    "4",
+    "ںیم",
+    "ہنیدم"
+   ]
+  },
+  {
+   "logical": "نسک اجازت نامے کے ساتھ عمرہ ویزا",
+   "source": "document_samples.dart",
+   "reference": [
+    "ازیو",
+    "ہرمع",
+    "ھتاس",
+    "ےک",
+    "ےمان",
+    "تزاجا",
+    "کسن"
+   ]
+  },
+  {
+   "logical": "ایئرپورٹ اور بین شہر نجی ٹرانسپورٹ",
+   "source": "document_samples.dart",
+   "reference": [
+    "ٹروپسنارٹ",
+    "یجن",
+    "رہش",
+    "نیب",
+    "روا",
+    "ٹروپرئیا"
+   ]
+  },
+  {
+   "logical": "آنے جانے کے ہوائی ٹکٹ (اکانومی)",
+   "source": "document_samples.dart",
+   "reference": [
+    ")یموناکا(",
+    "ٹکٹ",
+    "یئاوہ",
+    "ےک",
+    "ےناج",
+    "ےنآ"
+   ]
+  },
+  {
+   "logical": "مدینہ اور مکہ میں زیارات",
+   "source": "document_samples.dart",
+   "reference": [
+    "تارایز",
+    "ںیم",
+    "ہکم",
+    "روا",
+    "ہنیدم"
+   ]
+  },
+  {
+   "logical": "ذاتی اخراجات اور خریداری",
+   "source": "document_samples.dart",
+   "reference": [
+    "یرادیرخ",
+    "روا",
+    "تاجارخا",
+    "یتاذ"
+   ]
+  },
+  {
+   "logical": "وہ کھانے جو پیکج میں درج نہیں",
+   "source": "document_samples.dart",
+   "reference": [
+    "ںیہن",
+    "جرد",
+    "ںیم",
+    "جکیپ",
+    "وج",
+    "ےناھک",
+    "ہو"
+   ]
+  },
+  {
+   "logical": "سفری بیمہ (درخواست پر دستیاب)",
+   "source": "document_samples.dart",
+   "reference": [
+    ")بایتسد",
+    "رپ",
+    "تساوخرد(",
+    "ہمیب",
+    "یرفس"
+   ]
+  },
+  {
+   "logical": "ہر وہ چیز جو شامل فہرست میں درج نہیں",
+   "source": "document_samples.dart",
+   "reference": [
+    "ںیہن",
+    "جرد",
+    "ںیم",
+    "تسرہف",
+    "لماش",
+    "وج",
+    "زیچ",
+    "ہو",
+    "رہ"
+   ]
+  },
+  {
+   "logical": "عمرہ پیکج کوٹیشن",
+   "source": "document_samples.dart",
+   "reference": [
+    "نشیٹوک",
+    "جکیپ",
+    "ہرمع"
+   ]
+  },
+  {
+   "logical": "عمرہ پیکج - 7 راتیں",
+   "source": "document_samples.dart",
+   "reference": [
+    "ںیتار",
+    "7",
+    "-",
+    "جکیپ",
+    "ہرمع"
+   ]
+  },
+  {
+   "logical": "مدینہ 4 راتیں · مکہ 3 راتیں · 16 جنوری 2027 - 23 جنوری 2027",
+   "source": "document_samples.dart",
+   "reference": [
+    "2027",
+    "یرونج",
+    "23",
+    "-",
+    "2027",
+    "یرونج",
+    "16",
+    "·",
+    "ںیتار",
+    "3",
+    "ہکم",
+    "·",
+    "ںیتار",
+    "4",
+    "ہنیدم"
+   ]
+  },
+  {
+   "logical": " کوٹیشن",
+   "source": "document_pdf_theme.dart",
+   "reference": [
+    "نشیٹوک",
+    ""
+   ]
+  },
+  {
+   "logical": "12,087.89 ریال × 76.00",
+   "source": "quotation_pdf_premium.dart",
+   "reference": [
+    "76.00",
+    "×",
+    "لایر",
+    "12,087.89"
+   ]
+  },
+  {
+   "logical": "رقم (ریال)",
+   "source": "quotation_pdf_simple.dart",
+   "reference": [
+    ")لایر(",
+    "مقر"
+   ]
+  },
+  {
+   "logical": "بڑے / بچے / شیر خوار",
+   "source": "quotation_pdf_simple.dart",
+   "reference": [
+    "راوخ",
+    "ریش",
+    "/",
+    "ےچب",
+    "/",
+    "ےڑب"
+   ]
+  },
+  {
+   "logical": "7 دن",
+   "source": "quotation_pdf_simple.dart",
+   "reference": [
+    "ند",
+    "7"
+   ]
+  },
+  {
+   "logical": "1 ریال = 76.00 روپے",
+   "source": "quotation_pdf_simple.dart",
+   "reference": [
+    "ےپور",
+    "76.00",
+    "=",
+    "لایر",
+    "1"
+   ]
+  },
+  {
+   "logical": "کسٹمر: Sample Client",
+   "source": "voucher_pdf.dart",
+   "reference": [
+    "Sample",
+    "Client",
+    ":رمٹسک"
+   ]
+  },
+  {
+   "logical": "15,400 روپے",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ےپور",
+    "15,400"
+   ]
+  },
+  {
+   "logical": "کل رقم 15,400 روپے",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ےپور",
+    "15,400",
+    "مقر",
+    "لک"
+   ]
+  },
+  {
+   "logical": "5 راتیں",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ںیتار",
+    "5"
+   ]
+  },
+  {
+   "logical": "مکہ میں 5 راتیں اور مدینہ میں 3 راتیں",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ںیتار",
+    "3",
+    "ںیم",
+    "ہنیدم",
+    "روا",
+    "ںیتار",
+    "5",
+    "ںیم",
+    "ہکم"
+   ]
+  },
+  {
+   "logical": "10 دسمبر 2026",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "2026",
+    "ربمسد",
+    "10"
+   ]
+  },
+  {
+   "logical": "10 دسمبر 2026 – 15 دسمبر 2026",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "2026",
+    "ربمسد",
+    "15",
+    "–",
+    "2026",
+    "ربمسد",
+    "10"
+   ]
+  },
+  {
+   "logical": "روانگی 16/01/2027 واپسی 23/01/2027",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "23/01/2027",
+    "یسپاو",
+    "16/01/2027",
+    "یگناور"
+   ]
+  },
+  {
+   "logical": "رابطہ: 0325-7359610",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "7359610-0325",
+    ":ہطبار"
+   ]
+  },
+  {
+   "logical": "واٹس ایپ +92 325 7359610 پر بک کریں۔",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "۔ںیرک",
+    "کب",
+    "رپ",
+    "7359610",
+    "325",
+    "92+",
+    "پیا",
+    "سٹاو"
+   ]
+  },
+  {
+   "logical": "فون 042-35761234 یا 0300 1234567",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "1234567",
+    "0300",
+    "ای",
+    "35761234-042",
+    "نوف"
+   ]
+  },
+  {
+   "logical": "میونز فلائی کا شکریہ",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ہیرکش",
+    "اک",
+    "یئالف",
+    "زنویم"
+   ]
+  },
+  {
+   "logical": "MavensFLY Travel & Tours کا شکریہ",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ہیرکش",
+    "اک",
+    "MavensFLY",
+    "Travel",
+    "&",
+    "Tours"
+   ]
+  },
+  {
+   "logical": "ہوٹل Swissotel Al Maqam میں 5 راتیں",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ںیتار",
+    "5",
+    "ںیم",
+    "Swissotel",
+    "Al",
+    "Maqam",
+    "لٹوہ"
+   ]
+  },
+  {
+   "logical": "ہوٹل Hilton، مکہ",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ہکم",
+    "،Hilton",
+    "لٹوہ"
+   ]
+  },
+  {
+   "logical": "کسٹمر: محمد احمد خان",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ناخ",
+    "دمحا",
+    "دمحم",
+    ":رمٹسک"
+   ]
+  },
+  {
+   "logical": "تیار کردہ Mukhtar Ali",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "Mukhtar",
+    "Ali",
+    "ہدرک",
+    "رایت"
+   ]
+  },
+  {
+   "logical": "کوٹیشن نمبر MFLY-UMR-2026-0312",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "MFLY-UMR-2026-0312",
+    "ربمن",
+    "نشیٹوک"
+   ]
+  },
+  {
+   "logical": "واؤچر نمبر MFLY-VCH-2026-0042 · جاری ہے",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ےہ",
+    "یراج",
+    "·",
+    "MFLY-VCH-2026-0042",
+    "ربمن",
+    "رچؤاو"
+   ]
+  },
+  {
+   "logical": "(15,400 ریال کے برابر)",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    ")ربارب",
+    "ےک",
+    "لایر",
+    "15,400("
+   ]
+  },
+  {
+   "logical": "رعایت (PKR Amount)",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    ")PKR",
+    "Amount(",
+    "تیاعر"
+   ]
+  },
+  {
+   "logical": "رعایت (روپے میں رقم)",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    ")مقر",
+    "ںیم",
+    "ےپور(",
+    "تیاعر"
+   ]
+  },
+  {
+   "logical": "کمرہ (2)",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    ")2(",
+    "ہرمک"
+   ]
+  },
+  {
+   "logical": "ہوٹل \"Swissotel\" مکہ",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ہکم",
+    "\"Swissotel\"",
+    "لٹوہ"
+   ]
+  },
+  {
+   "logical": "مدینہ 4 راتیں · مکہ 3 راتیں",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ںیتار",
+    "3",
+    "ہکم",
+    "·",
+    "ںیتار",
+    "4",
+    "ہنیدم"
+   ]
+  },
+  {
+   "logical": "2 بڑے / 1 بچے / 0 شیر خوار (3 مسافر)",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    ")رفاسم",
+    "3(",
+    "راوخ",
+    "ریش",
+    "0",
+    "/",
+    "ےچب",
+    "1",
+    "/",
+    "ےڑب",
+    "2"
+   ]
+  },
+  {
+   "logical": "ایئرلائن، ہوٹل اور سفارتخانہ",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ہناخترافس",
+    "روا",
+    "لٹوہ",
+    "،نئالرئیا"
+   ]
+  },
+  {
+   "logical": "کیا آپ کو مدد چاہیے؟",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "؟ےیہاچ",
+    "ددم",
+    "وک",
+    "پآ",
+    "ایک"
+   ]
+  },
+  {
+   "logical": "یہ کوٹیشن کارآمد ہے؛ بعد میں قیمت بدل سکتی ہے۔",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "۔ےہ",
+    "یتکس",
+    "لدب",
+    "تمیق",
+    "ںیم",
+    "دعب",
+    "؛ےہ",
+    "دمآراک",
+    "نشیٹوک",
+    "ہی"
+   ]
+  },
+  {
+   "logical": "1۔ ایڈوانس دیں",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ںید",
+    "سناوڈیا",
+    "۔1"
+   ]
+  },
+  {
+   "logical": "رعایت 10%",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "%10",
+    "تیاعر"
+   ]
+  },
+  {
+   "logical": "ایکسچینج ریٹ: 1 ریال = 76 روپے",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ےپور",
+    "76",
+    "=",
+    "لایر",
+    "1",
+    ":ٹیر",
+    "جنیچسکیا"
+   ]
+  },
+  {
+   "logical": "12,078.95 ریال × 76.00",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "76.00",
+    "×",
+    "لایر",
+    "12,078.95"
+   ]
+  },
+  {
+   "logical": "- 680 روپے",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ےپور",
+    "680",
+    "-"
+   ]
+  },
+  {
+   "logical": "چیک اِن 4:00 PM اور چیک آؤٹ 12:00 PM",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "PM",
+    "12:00",
+    "ٹؤآ",
+    "کیچ",
+    "روا",
+    "PM",
+    "4:00",
+    "نِا",
+    "کیچ"
+   ]
+  },
+  {
+   "logical": "پرواز SV 734 · 16 Jan 2027 · 2 مسافر",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "رفاسم",
+    "SV",
+    "734",
+    "·",
+    "16",
+    "Jan",
+    "2027",
+    "·",
+    "2",
+    "زاورپ"
+   ]
+  },
+  {
+   "logical": "5 Star ہوٹل",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "لٹوہ",
+    "Star",
+    "5"
+   ]
+  },
+  {
+   "logical": "5-star ہوٹل",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "لٹوہ",
+    "star-5"
+   ]
+  },
+  {
+   "logical": "حرم سے 350m",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "350m",
+    "ےس",
+    "مرح"
+   ]
+  },
+  {
+   "logical": "حرم سے 350 میٹر · ناشتے کے ساتھ",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ھتاس",
+    "ےک",
+    "ےتشان",
+    "·",
+    "رٹیم",
+    "350",
+    "ےس",
+    "مرح"
+   ]
+  },
+  {
+   "logical": "صفحہ 2 / 5",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "5",
+    "/",
+    "2",
+    "ہحفص"
+   ]
+  },
+  {
+   "logical": "لاہور -> جدہ",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ہدج",
+    ">-",
+    "روہال"
+   ]
+  },
+  {
+   "logical": "LHE -> JED پرواز",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "زاورپ",
+    "LHE",
+    "->",
+    "JED"
+   ]
+  },
+  {
+   "logical": "ای میل info@example.com پر بھیجیں",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ںیجیھب",
+    "رپ",
+    "info@example.com",
+    "لیم",
+    "یا"
+   ]
+  },
+  {
+   "logical": "ویب سائٹ www.mavensflytravel.com دیکھیں",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ںیھکید",
+    "www.mavensflytravel.com",
+    "ٹئاس",
+    "بیو"
+   ]
+  },
+  {
+   "logical": "اور",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "روا"
+   ]
+  },
+  {
+   "logical": "دو  راتیں",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "ںیتار",
+    "",
+    "ود"
+   ]
+  },
+  {
+   "logical": " مکہ ",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "",
+    "ہکم",
+    ""
+   ]
+  },
+  {
+   "logical": "Test Customer",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "Test",
+    "Customer"
+   ]
+  },
+  {
+   "logical": "MFLY-UMR-2026-0312",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "MFLY-UMR-2026-0312"
+   ]
+  },
+  {
+   "logical": "15,400",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "15,400"
+   ]
+  },
+  {
+   "logical": "0300 0000000",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "0000000",
+    "0300"
+   ]
+  },
+  {
+   "logical": "2 / 0 / 0",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "0",
+    "/",
+    "0",
+    "/",
+    "2"
+   ]
+  },
+  {
+   "logical": "16 - 20 Jan 2027",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    "Jan",
+    "2027",
+    "20",
+    "-",
+    "16"
+   ]
+  },
+  {
+   "logical": "",
+   "source": "mixed line (reference.py)",
+   "reference": [
+    ""
+   ]
+  }
+ ]
+}

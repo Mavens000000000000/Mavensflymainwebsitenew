@@ -1,8 +1,9 @@
 /// Quotation document localization: English | Urdu.
 ///
 /// Shaping pipeline (PROVEN 2026-12-07 — see [_shapeUrdu]):
-///   logical Urdu string -> [_shapeUrdu] (presentation forms + visual
-///   order via the pdf package's own Arabic reshaper)
+///   logical Urdu string -> [_shapeUrdu] (the words of each line put in
+///   drawing order by [urduDrawOrder], each Urdu word reshaped to
+///   presentation forms by the pdf package's own Arabic reshaper)
 ///   -> [pw.Text] with Noto Naskh Arabic font, drawn LTR as-is.
 ///
 /// Hard rules for whoever touches this:
@@ -10,6 +11,10 @@
 ///   Normalization pass throws RangeError on presentation-form codepoints.
 /// * NEVER pass letterSpacing to Urdu text — tracking disconnects joining.
 /// * Western digits are kept (standard in Pakistani documents).
+/// * A shaped string is ONE line in drawing order. Never glue two shaped
+///   strings together by hand (use [DocStrings.seq]) and never let the
+///   page wrap one (use [DocStrings.para]): either way the reader, who
+///   starts from the right, gets the words in the wrong order.
 library;
 
 import 'package:pdf/pdf.dart';
@@ -33,7 +38,380 @@ import 'document_pdf_theme.dart' as th;
 /// ordered Urdu. Verified by codepoint inspection against the bundled
 /// Noto Naskh faces (all emitted forms present in cmap). Every Urdu
 /// call site already funnels through here (pick/rs/rsAuto).
-String _shapeUrdu(String s) => arabic.convert(s);
+///
+/// The reshaper joins the letters of each word but leaves the WORDS in
+/// typing order, and the page sets them down from the left — so a
+/// sentence used to read backwards, word by word. [urduDrawOrder] now
+/// puts the words in drawing order first; the reshaper only ever sees
+/// one run of Urdu letters at a time. Lines keep their order.
+String _shapeUrdu(String s) => s
+    .split('\n')
+    .map((line) => urduDrawOrder(line, shape: arabic.convert))
+    .join('\n');
+
+// ---------------------------------------------------------------------------
+// Word order of one Urdu line
+// ---------------------------------------------------------------------------
+//
+// Urdu is read from the right, the pdf package draws from the left. So
+// the pieces of a line are handed to the page in reverse: the first word
+// typed is drawn last and ends up at the right, where the reader starts.
+// Two things do NOT reverse:
+//   * Latin words. "MavensFLY Travel & Tours" inside an Urdu sentence is
+//     one block that keeps its own left-to-right order; the block as a
+//     whole takes its place in the right-to-left sequence. A number
+//     next to Latin words belongs to their block ("SV 734", "5 Star").
+//   * Numbers. "15,400", "0325-7359610", "+92 325 7359610", "10%" stay
+//     as typed. Two numbers with something other than a space between
+//     them ("16 جنوری 2027 - 23 جنوری 2027", "2 / 5") are separate
+//     items and follow the Urdu order, which is how a date range reads.
+// A line that is already shaped (it has Arabic presentation forms in it)
+// is in drawing order already and comes back untouched.
+// Brackets that end up reversed are swapped for their mirror image, so
+// "(ریال میں)" still opens and closes the right way round.
+//
+// This is the Unicode bidirectional algorithm cut down to what a
+// printed Pakistani document needs. test/urdu_document_order_test.dart
+// compares it with a full implementation line by line and lists the few
+// places where the printed form is chosen on purpose (phone numbers and
+// dash-joined numbers stay whole; a number stays with its Latin unit).
+
+/// A plain (not yet shaped) Arabic-script letter. The tatweel (0640)
+/// is left out: it is only a stretch between letters. The one-glyph
+/// words at FDF0-FDFF (ﷲ, ﷺ) are typed as they are, so they count.
+bool _isUrduLetter(int c) =>
+    (c >= 0x0620 && c <= 0x064A && c != 0x0640) ||
+    (c >= 0xFDF0 && c <= 0xFDFF) ||
+    (c >= 0x066E && c <= 0x06D3 && c != 0x0670) ||
+    c == 0x06D5 ||
+    (c >= 0x06EE && c <= 0x06EF) ||
+    (c >= 0x06FA && c <= 0x06FC) ||
+    c == 0x06FF ||
+    (c >= 0x0750 && c <= 0x077F) ||
+    (c >= 0x08A0 && c <= 0x08C9);
+
+/// Vowel signs and the like, which ride on the letter before them; the
+/// two invisible joiners count too when typed inside a word.
+bool _isUrduMark(int c) =>
+    (c >= 0x0610 && c <= 0x061A) ||
+    (c >= 0x064B && c <= 0x065F) ||
+    c == 0x0670 ||
+    (c >= 0x06D6 && c <= 0x06DC) ||
+    (c >= 0x06DF && c <= 0x06E8) ||
+    (c >= 0x06EA && c <= 0x06ED) ||
+    (c >= 0x08CA && c <= 0x08FF) ||
+    c == 0x0640 ||
+    c == 0x200C ||
+    c == 0x200D;
+
+/// A letter the reshaper has already turned into its drawn form. Nobody
+/// types these, so one of them in a line means the line is shaped.
+bool _isShapedLetter(int c) =>
+    (c >= 0xFB50 && c <= 0xFDCF) || (c >= 0xFE70 && c <= 0xFEFC);
+
+bool _isDigit(int c) =>
+    (c >= 0x30 && c <= 0x39) ||
+    (c >= 0x0660 && c <= 0x0669) ||
+    (c >= 0x06F0 && c <= 0x06F9);
+
+bool _isLatinLetter(int c) =>
+    (c >= 0x41 && c <= 0x5A) ||
+    (c >= 0x61 && c <= 0x7A) ||
+    (c >= 0xC0 && c <= 0x24F && c != 0xD7 && c != 0xF7) ||
+    (c >= 0x0300 && c <= 0x052F);
+
+bool _isSpace(int c) => c == 0x20 || c == 0x09 || c == 0xA0;
+
+/// Part of a left-to-right word: a Latin letter or a digit.
+bool _isLtrChar(int c) => _isLatinLetter(c) || _isDigit(c);
+
+/// Punctuation that stays inside a left-to-right word when it has word
+/// characters on both sides: 15,400 · 0325-7359610 · 16/01/2027 · 12:30
+/// · MFLY-UMR-2026-0312 · www.site.com · 5-star.
+const _ltrJoiners = ".,:/-_'@&+=#*~%\$’";
+
+/// A sign or currency mark that leads a number: +92, -5, \$10. (The
+/// rupee sign is written as an escape: the build's glyph check scans
+/// source text for characters the bundled fonts lack.)
+const _numberLeads = '+-−\$#£€\u20A8';
+
+const _openers = '([{';
+const _closers = ')]}';
+
+/// Marks that have a mirror image; one that lands in the reversed part
+/// of a line is drawn as its mirror.
+const _mirror = {
+  '(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{',
+  '<': '>', '>': '<', '«': '»', '»': '«',
+  '‹': '›', '›': '‹',
+};
+
+/// Urdu punctuation that is itself read right to left (full stop,
+/// question mark, semicolon): it never sits inside a Latin block.
+const _urduStops = '۔؟؛';
+
+enum _Kind { urdu, ltr, number, mark, space }
+
+/// One piece of a line: a run of Urdu letters, a left-to-right word, a
+/// number, a single punctuation mark, or a single space.
+class _Piece {
+  _Piece(this.kind, this.text);
+  final _Kind kind;
+  final String text;
+
+  /// A bracket around Latin words only: it belongs to their block.
+  bool joined = false;
+
+  /// A mark that must stay out of a Latin block: an Urdu stop, or a
+  /// bracket with Urdu inside it (or with no partner).
+  bool apart = false;
+}
+
+/// True when [s] is typed Urdu: it has at least one plain Arabic-script
+/// letter and no shaped one, i.e. there is something here to put in
+/// order and to shape. Latin names, numbers, codes and text that has
+/// been shaped already all answer false.
+///
+/// One blind spot, by the nature of the reshaper: a letter that joins
+/// nothing is left as the plain letter, so a shaped line made ONLY of
+/// such letters (the single word "اور") looks typed. [DocStrings]
+/// remembers what it has shaped for that reason.
+bool isTypedUrdu(String s) {
+  var letters = false;
+  for (final c in s.runes) {
+    if (_isShapedLetter(c)) return false;
+    if (_isUrduLetter(c)) letters = true;
+  }
+  return letters;
+}
+
+/// Cuts a line into pieces, in typing order.
+List<_Piece> _pieces(String line) {
+  final cp = line.runes.toList();
+  final out = <_Piece>[];
+  String text(int from, int to) => String.fromCharCodes(cp, from, to);
+  var i = 0;
+  while (i < cp.length) {
+    final c = cp[i];
+    if (_isSpace(c)) {
+      out.add(_Piece(_Kind.space, text(i, i + 1)));
+      i++;
+    } else if (c >= 0xFDF0 && c <= 0xFDFF) {
+      // A whole word in one glyph: it moves on its own.
+      out.add(_Piece(_Kind.urdu, text(i, i + 1)));
+      i++;
+    } else if (_isUrduLetter(c) || _isUrduMark(c)) {
+      var j = i + 1;
+      while (j < cp.length &&
+          (_isUrduLetter(cp[j]) || _isUrduMark(cp[j])) &&
+          cp[j] < 0xFDF0) {
+        j++;
+      }
+      out.add(_Piece(_Kind.urdu, text(i, j)));
+      i = j;
+    } else if (_isLtrChar(c) ||
+        (_numberLeads.contains(String.fromCharCode(c)) &&
+            i + 1 < cp.length &&
+            _isDigit(cp[i + 1]))) {
+      var j = i + 1;
+      while (j < cp.length) {
+        if (_isLtrChar(cp[j])) {
+          j++;
+        } else if (j + 1 < cp.length &&
+            _ltrJoiners.contains(String.fromCharCode(cp[j])) &&
+            _isLtrChar(cp[j + 1])) {
+          j += 2;
+        } else if (cp[j] == 0x25 && _isDigit(cp[j - 1])) {
+          j++; // 10%
+        } else {
+          break;
+        }
+      }
+      var latin = false;
+      for (var k = i; k < j; k++) {
+        if (_isLatinLetter(cp[k])) latin = true;
+      }
+      out.add(_Piece(latin ? _Kind.ltr : _Kind.number, text(i, j)));
+      i = j;
+    } else {
+      final mark = _Piece(_Kind.mark, text(i, i + 1));
+      mark.apart = _urduStops.contains(mark.text);
+      out.add(mark);
+      i++;
+    }
+  }
+  return out;
+}
+
+/// Pairs up brackets. A pair around Latin words only ("(PKR Amount)")
+/// goes with those words; any other bracket stands apart and is
+/// mirrored when the line is reversed.
+void _pairBrackets(List<_Piece> pieces) {
+  final open = <int>[];
+  for (var i = 0; i < pieces.length; i++) {
+    final p = pieces[i];
+    if (p.kind != _Kind.mark) continue;
+    if (_openers.contains(p.text)) {
+      p.apart = true;
+      open.add(i);
+    } else if (_closers.contains(p.text)) {
+      p.apart = true;
+      final want = _openers[_closers.indexOf(p.text)];
+      final at = open.lastIndexWhere((o) => pieces[o].text == want);
+      if (at < 0) continue;
+      final from = open[at];
+      open.removeRange(at, open.length);
+      final inside = pieces.sublist(from + 1, i);
+      final latinOnly = inside.any((q) => q.kind == _Kind.ltr) &&
+          !inside.any((q) => q.kind == _Kind.urdu || q.apart);
+      if (latinOnly) {
+        for (final q in [pieces[from], p]) {
+          q.apart = false;
+          q.joined = true;
+        }
+      }
+    }
+  }
+}
+
+/// Folds the pieces into the items that move as one: Latin blocks (with
+/// the numbers, spaces and marks between their words) and phone-style
+/// numbers ("+92 325 7359610"). Everything else stays a single piece.
+List<_Piece> _items(List<_Piece> pieces) {
+  bool member(_Piece p) =>
+      p.kind == _Kind.ltr || p.kind == _Kind.number || p.joined;
+  bool between(_Piece p) =>
+      p.kind == _Kind.space || (p.kind == _Kind.mark && !p.apart);
+
+  final out = <_Piece>[];
+  var i = 0;
+  while (i < pieces.length) {
+    if (!member(pieces[i])) {
+      out.add(pieces[i]);
+      i++;
+      continue;
+    }
+    // The longest stretch that starts and ends on a word or number.
+    var last = i;
+    var latin = false;
+    for (var k = i; k < pieces.length; k++) {
+      final p = pieces[k];
+      if (member(p)) {
+        last = k;
+        if (p.kind != _Kind.number) latin = true;
+      } else if (!between(p)) {
+        break;
+      }
+    }
+    final stretch = pieces.sublist(i, last + 1);
+    if (latin) {
+      out.add(_Piece(_Kind.ltr, stretch.map((p) => p.text).join()));
+    } else {
+      // Numbers only. Those with just one space between them are one
+      // number to the reader (a phone number); the rest stay separate.
+      for (var k = 0; k < stretch.length; k++) {
+        final p = stretch[k];
+        final gluesOn = p.kind == _Kind.number &&
+            out.length >= 2 &&
+            k >= 2 &&
+            stretch[k - 1].kind == _Kind.space &&
+            stretch[k - 2].kind == _Kind.number;
+        if (gluesOn) {
+          final space = out.removeLast();
+          final number = out.removeLast();
+          out.add(_Piece(_Kind.number, number.text + space.text + p.text));
+        } else {
+          out.add(p);
+        }
+      }
+    }
+    i = last + 1;
+  }
+  return out;
+}
+
+/// The words of one logical line in the order they must be DRAWN, left
+/// to right, so that a reader starting from the right meets them in the
+/// order they were typed. Returns the whole line as one string (split
+/// it on spaces for the word list).
+///
+/// * A line that is not typed Urdu ([isTypedUrdu]) comes back
+///   untouched: "Test Customer", a number, a code — and a line that has
+///   been through here already (it has presentation forms by then), so
+///   shaping twice does not turn the words back.
+/// * [shape] turns one run of Urdu letters into its drawn form. Left
+///   out, the letters are simply reversed, which is what a text editor
+///   shows and what the tests compare with the reference.
+/// * One line only: the caller splits on line breaks.
+String urduDrawOrder(String line, {String Function(String word)? shape}) {
+  if (!isTypedUrdu(line)) return line;
+  final pieces = _pieces(line);
+  _pairBrackets(pieces);
+  final out = StringBuffer();
+  for (final p in _items(pieces).reversed) {
+    switch (p.kind) {
+      case _Kind.urdu:
+        out.write(shape != null
+            ? shape(p.text)
+            : String.fromCharCodes(p.text.runes.toList().reversed));
+      case _Kind.mark:
+        out.write(_mirror[p.text] ?? p.text);
+      case _Kind.ltr:
+      case _Kind.number:
+      case _Kind.space:
+        out.write(p.text);
+    }
+  }
+  return out.toString();
+}
+
+/// Breaks an Urdu paragraph into lines the way the page would — word
+/// by word, in typing order — and returns each line in drawing order.
+///
+/// The page itself breaks a string from its LEFT end. Handed a whole
+/// paragraph in drawing order it would put the LAST words on the first
+/// line. So the lines are decided here, while the words are still in
+/// typing order, and each line is reversed on its own. [fits] says
+/// whether a line, in the form it will be drawn, fits the width.
+List<String> urduLines(
+  String text,
+  bool Function(String drawn) fits, {
+  String Function(String word)? shape,
+}) {
+  bool isNumber(String word) {
+    final pieces = _pieces(word);
+    return pieces.length == 1 && pieces.single.kind == _Kind.number;
+  }
+
+  final out = <String>[];
+  for (final paragraph in text.split('\n')) {
+    // A phone number typed with spaces ("+92 325 7359610") is one word
+    // for line breaking: it must not be cut in two.
+    final words = <String>[];
+    for (final word in paragraph.split(' ')) {
+      if (words.isNotEmpty &&
+          isNumber(word) &&
+          isNumber(words.last.split(' ').last)) {
+        words.last = '${words.last} $word';
+      } else {
+        words.add(word);
+      }
+    }
+    var line = <String>[];
+    for (final word in words) {
+      final longer = [...line, word];
+      if (line.isNotEmpty &&
+          !fits(urduDrawOrder(longer.join(' '), shape: shape))) {
+        out.add(urduDrawOrder(line.join(' '), shape: shape));
+        line = [word];
+      } else {
+        line = longer;
+      }
+    }
+    out.add(urduDrawOrder(line.join(' '), shape: shape));
+  }
+  return out;
+}
 
 /// Naskh renders visually smaller than Latin at the same point size.
 const double _urduSizeBoost = 1.18;
@@ -52,8 +430,8 @@ pw.TextStyle u(double size, PdfColor color,
 /// All user-facing document strings in both languages.
 ///
 /// [pick] returns the render-ready string: English passes through untouched,
-/// Urdu is reshaped to presentation forms (logical order — the pdf package's
-/// bidi does the visual ordering).
+/// Urdu comes back as ONE line in drawing order with its letters reshaped
+/// to presentation forms (see [urduDrawOrder]).
 class DocStrings {
   DocStrings(this.language);
 
@@ -62,13 +440,25 @@ class DocStrings {
   bool get urdu => language == DocumentLanguage.urdu;
   bool get rtl => urdu;
 
+  /// Every string this object has shaped. A string found here is never
+  /// shaped a second time — even one whose letters all stand alone,
+  /// which nothing else can tell from typed text (see [isTypedUrdu]).
+  final Set<String> _shaped = {};
+
+  String _shapeOnce(String s) {
+    if (_shaped.contains(s)) return s;
+    final out = _shapeUrdu(s);
+    _shaped.add(out);
+    return out;
+  }
+
   /// Render-ready string for the active language.
   String pick(String en, String urLogical) =>
-      urdu ?  _shapeUrdu(urLogical) : en;
+      urdu ?  _shapeOnce(urLogical) : en;
 
   /// Reshapes [s] when Urdu, passes through when English.
   String rs(String s) =>
-      urdu ?  _shapeUrdu(s) : s;
+      urdu ?  _shapeOnce(s) : s;
 
   /// Reshapes only when the string actually contains Arabic-script text.
   /// Safe for mixed data: Latin hotel names pass through untouched, Urdu
@@ -77,7 +467,60 @@ class DocStrings {
   String rsAuto(String s) {
     if (!urdu) return s;
     if (!RegExp(r'[\u0600-\u06FF]').hasMatch(s)) return s;
-    return  _shapeUrdu(s);
+    return  _shapeOnce(s);
+  }
+
+  /// Sets render-ready parts side by side in reading order: left to
+  /// right in English, right to left in Urdu. For a label next to a
+  /// value, or values with a dot between them, where each part has been
+  /// through [pick] / [rs] on its own (or is plain data: a number, a
+  /// Latin name). In Urdu the FIRST part ends up at the right.
+  String seq(List<String> parts, {String gap = ' '}) =>
+      (urdu ? parts.reversed : parts).join(gap);
+
+  /// A text that may run over more than one line. English: the same
+  /// [pw.Text] as before. Urdu: [text] must be the TYPED string (not
+  /// yet shaped); the lines are broken here, in typing order, and each
+  /// is then put in drawing order — the page would otherwise fill the
+  /// first line with the last words (see [urduLines]).
+  pw.Widget para(String text,
+      {required pw.TextStyle style, pw.TextAlign? textAlign}) {
+    if (!urdu || !isTypedUrdu(text) || _shaped.contains(text)) {
+      return pw.Text(text, textAlign: textAlign, style: style);
+    }
+    return pw.LayoutBuilder(builder: (context, constraints) {
+      final width = constraints?.maxWidth ?? double.infinity;
+      var drawn = _shapeOnce(text);
+      final font = style.font;
+      final size = style.fontSize;
+      if (width.isFinite && font != null && size != null) {
+        try {
+          // The same sums the pdf package's own line breaker does, so
+          // a line that fits here is never broken again on the page.
+          final pdfFont = font.getFont(context);
+          final space = pdfFont.stringMetrics(' ').advanceWidth * size;
+          bool fits(String line) {
+            var x = 0.0;
+            for (final word in line.split(RegExp(r'\s'))) {
+              if (word.isEmpty) {
+                x += space;
+                continue;
+              }
+              final m = pdfFont.stringMetrics(word) * size;
+              if (x + m.width > width + 0.00001) return false;
+              x += m.advanceWidth + space;
+            }
+            return true;
+          }
+
+          drawn = urduLines(text, fits, shape: arabic.convert).join('\n');
+        } catch (_) {
+          // A font that cannot measure Urdu (the built-in fallback in
+          // unit tests): keep the single shaped string, as before.
+        }
+      }
+      return pw.Text(drawn, textAlign: textAlign, style: style);
+    });
   }
 
   // ------------------------------------------------------------------
@@ -142,6 +585,12 @@ class DocStrings {
   String get contactUmrahSupport =>
       pick('Umrah Support', 'عمرہ سپورٹ');
 
+  /// "Umrah Manager, number · Umrah Support, number" as one line (the
+  /// two labels above, each followed by its phone number).
+  String contactLine(String managerPhone, String supportPhone) => pick(
+      'Umrah Manager $managerPhone · Umrah Support $supportPhone',
+      'عمرہ مینیجر $managerPhone · عمرہ سپورٹ $supportPhone');
+
   /// "Questions? Call or WhatsApp us:" help strip.
   String get helpStrip =>
       pick('Questions? Call or WhatsApp us:', 'کوئی سوال ہو؟ کال یا واٹس ایپ کریں:');
@@ -179,8 +628,10 @@ class DocStrings {
   String get pkrPricedItems =>
       pick('Rupee-priced items', 'روپے والی اشیاء');
   String get grossTotal => pick('Gross total', 'مجموعی رقم');
+  /// [label] is render-ready (from [discountTypeLabel]), so in Urdu it
+  /// is set beside the word, not shaped a second time.
   String discountLine(String label) =>
-      pick('Discount ($label)', 'رعایت ($label)');
+      urdu ? seq([discount, '($label)']) : 'Discount ($label)';
   String get netLockedNote => pick(
       'This price is locked when your booking is confirmed.',
       'بکنگ پکی ہونے پر یہی قیمت حتمی ہوگی۔');
@@ -194,9 +645,20 @@ class DocStrings {
   String get perPerson => pick('/ person', 'فی شخص');
 
   /// Plain-language "what you pay" summary (client-understanding fix).
-  String whatYouPay(String net, String advance, String balance) => pick(
-      'You pay $net in total — $advance now to confirm, $balance later.',
-      'آپ کو کل $net دینے ہیں — بکنگ پکی کرنے کے لیے $advance ابھی، $balance بعد میں۔');
+  /// The three amounts arrive render-ready (from [moneyPkr]), so in Urdu
+  /// the sentence is set around them with [seq]: they are not shaped a
+  /// second time.
+  String whatYouPay(String net, String advance, String balance) => urdu
+      ? seq([
+          rs('آپ کو کل'),
+          net,
+          rs('دینے ہیں — بکنگ پکی کرنے کے لیے'),
+          advance,
+          rs('ابھی،'),
+          balance,
+          rs('بعد میں۔'),
+        ])
+      : 'You pay $net in total — $advance now to confirm, $balance later.';
 
   String get paymentSchedule =>
       pick('PAYMENT SCHEDULE', 'ادائیگی کا شیڈول');
@@ -271,10 +733,19 @@ class DocStrings {
   String sarEquivalent(String sar) =>
       pick('(SAR $sar equivalent)', '($sar ریال کے برابر)');
 
-  /// Plain-language one-liner for the dense simple theme.
-  String simplePaySummary(String net, String received, String balance) => pick(
-      'Total you pay: $net — received $received, balance $balance.',
-      'آپ کو کل $net دینے ہیں — $received موصول، $balance باقی۔');
+  /// Plain-language one-liner for the dense simple theme. Amounts as in
+  /// [whatYouPay]: render-ready, set in place with [seq].
+  String simplePaySummary(String net, String received, String balance) => urdu
+      ? seq([
+          rs('آپ کو کل'),
+          net,
+          rs('دینے ہیں —'),
+          received,
+          rs('موصول،'),
+          balance,
+          rs('باقی۔'),
+        ])
+      : 'Total you pay: $net — received $received, balance $balance.';
 
   String get importantNotes =>
       pick('IMPORTANT NOTES & TERMS', 'اہم ہدایات اور شرائط');
@@ -338,21 +809,37 @@ class DocStrings {
   // ------------------------------------------------------------------
   // Data-driven labels
   // ------------------------------------------------------------------
+  // Each of these is put together as ONE typed line and shaped once:
+  // parts shaped one by one and then glued left to right would read
+  // last part first in Urdu.
   String paxBadge(int adults, int children, int infants) {
-    final parts = <String>[];
-    if (adults > 0) parts.add(pick('$adults ADULTS', '$adults بڑے'));
-    if (children > 0) parts.add(pick('$children CHILD', '$children بچہ'));
-    if (infants > 0) parts.add(pick('$infants INFANT', '$infants شیر خوار'));
-    return parts.join(pick(' · ', ' · '));
+    final en = <String>[];
+    final ur = <String>[];
+    if (adults > 0) {
+      en.add('$adults ADULTS');
+      ur.add('$adults بڑے');
+    }
+    if (children > 0) {
+      en.add('$children CHILD');
+      ur.add('$children بچہ');
+    }
+    if (infants > 0) {
+      en.add('$infants INFANT');
+      ur.add('$infants شیر خوار');
+    }
+    return pick(en.join(' · '), ur.join(' · '));
   }
 
-  String paxLine(int adults, int children, int infants) {
-    final a = pick('$adults A', '$adults بڑے');
-    final c = pick('$children C', '$children بچے');
-    final i = pick('$infants I', '$infants شیر خوار');
+  String paxLine(int adults, int children, int infants) =>
+      rs(paxLineText(adults, children, infants));
+
+  /// [paxLine] as typed (not shaped), for [para]: the line can wrap in
+  /// a narrow cell.
+  String paxLineText(int adults, int children, int infants) {
     final total = adults + children + infants;
-    final t = pick('$total travellers', '$total مسافر');
-    return '$a / $c / $i ($t)';
+    return urdu
+        ? '$adults بڑے / $children بچے / $infants شیر خوار ($total مسافر)'
+        : '$adults A / $children C / $infants I ($total travellers)';
   }
 
   String statusLabel(QuotationStatus s) {
@@ -396,8 +883,12 @@ class DocStrings {
   // ------------------------------------------------------------------
   // Money & dates (bidi-safe single strings — proven by render proof)
   // ------------------------------------------------------------------
-  String moneySar(double v) =>
-      pick('SAR ${th.pdfMoney(v)}', '${th.pdfMoney(v)} ریال');
+  String moneySar(double v) => rs(moneySarText(v));
+
+  /// [moneySar] as typed (not shaped), for [para]: in a narrow amount
+  /// column the unit drops to a second line.
+  String moneySarText(double v) =>
+      urdu ? '${th.pdfMoney(v)} ریال' : 'SAR ${th.pdfMoney(v)}';
   String moneySar0(double v) =>
       pick('SAR ${th.pdfMoney0(v)}', '${th.pdfMoney0(v)} ریال');
   String moneyPkr(double v) =>
@@ -420,15 +911,20 @@ class DocStrings {
     'دسمبر'
   ];
 
+  /// "16 جنوری 2027" as typed (not shaped).
+  String _urduDate(DateTime d) =>
+      '${d.day} ${_urduMonths[d.month - 1]} ${d.year}';
+
   String dateFmt(DateTime? d) {
     if (d == null) return '—';
     if (!urdu) return th.pdfDate(d);
-    return pick('', '${d.day} ${_urduMonths[d.month - 1]} ${d.year}');
+    return pick('', _urduDate(d));
   }
 
   String dateRange(DateTime? a, DateTime? b) {
     if (a == null || b == null) return '—';
-    return '${dateFmt(a)} – ${dateFmt(b)}';
+    if (!urdu) return '${dateFmt(a)} – ${dateFmt(b)}';
+    return rs('${_urduDate(a)} – ${_urduDate(b)}');
   }
 
   // ------------------------------------------------------------------
@@ -506,7 +1002,7 @@ class DocStrings {
       pick('CUSTOMER ACCOUNT STATEMENT', 'کسٹمر اکاؤنٹ اسٹیٹمنٹ');
   String printedLabel(DateTime d) => pick(
       'printed ${th.pdfDate(d)}',
-      'پرنٹ کی تاریخ: ${dateFmt(d)}');
+      'پرنٹ کی تاریخ: ${_urduDate(d)}');
   String get stmtFor => pick('STATEMENT FOR', 'اسٹیٹمنٹ برائے');
   String get stmtPeriod => pick('PERIOD', 'مدت');
   String get stmtOpeningBalance =>

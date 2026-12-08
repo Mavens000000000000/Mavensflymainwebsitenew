@@ -157,7 +157,7 @@ String _paxLine(VoucherDocument doc, DocStrings l) {
   final dates = doc.takeOff != null && doc.returnDate != null
       ? l.dateRange(doc.takeOff, doc.returnDate)
       : l.dateFmt(doc.takeOff ?? doc.returnDate);
-  return '${l.paxBadge(doc.adults, doc.children, doc.infants)} · $dates';
+  return l.seq([l.paxBadge(doc.adults, doc.children, doc.infants), '·', dates]);
 }
 
 pw.Widget _voucherFooter(VoucherDocument doc, DocStrings l) {
@@ -177,9 +177,14 @@ pw.Widget _voucherFooter(VoucherDocument doc, DocStrings l) {
             style: l.h(7.5, PdfColors.white, bold: true)),
         pw.SizedBox(height: 2),
         pw.Text(
-            l.pick(
-                '${l.voucherPriceFreeNote} Voucher ${doc.voucherNo}.',
-                '${l.voucherPriceFreeNote} ${l.voucherNo}۔'),
+            l.urdu
+                ? l.seq([
+                    l.voucherPriceFreeNote,
+                    l.voucherNo,
+                    // The number, then the full stop at its left.
+                    l.seq([doc.voucherNo, '۔'], gap: ''),
+                  ])
+                : '${l.voucherPriceFreeNote} Voucher ${doc.voucherNo}.',
             textAlign: blockAlign(l),
             style: l.h(7, DocPdfColors.onNavyMuted)),
       ],
@@ -205,7 +210,9 @@ pw.Document _simpleVoucher(VoucherDocument doc) {
           pw.Text(L.urdu ? label : label.toUpperCase(),
               textAlign: blockAlign(L),
               style: L.s(6, DocPdfColors.muted, bold: true, ls: 0.8)),
-          pw.Text(value,
+          // The preparer's name may be typed in Urdu and run over two
+          // lines in its 120 pt cell: para keeps the first words first.
+          L.para(value,
               textAlign: blockAlign(L),
               style: L.s(7.5, DocPdfColors.navy, bold: true)),
         ],
