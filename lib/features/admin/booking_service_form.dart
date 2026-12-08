@@ -155,6 +155,195 @@ int? nightsBetween(DateTime? start, DateTime? end) {
   return n < 0 ? null : n;
 }
 
+// ── THE CLOCK THE DESK PICKED, KEPT AS TEXT ───────────────────────────
+//
+// A service's start and end are stored as instants. The voucher is drawn
+// on the server, which cannot know what zone the desk was in, so it
+// reads an instant back as a Pakistan clock. From a desk in Lahore that
+// is the hour that was picked. From a phone on Saudi time a 14:30
+// pick-up printed as 16:30, and a date picked with no time printed an
+// hour nobody chose.
+//
+// So for the services whose voucher prints an hour off these two rows,
+// the date and the hour are ALSO saved the way they read on the form,
+// as plain text, under the keys the voucher already prefers to the
+// instant (functions/booking-voucher.js, DATE_MAP and TIME_MAP). Text
+// has no zone to convert.
+
+typedef _ClockKeys = ({
+  String date,
+  String time,
+  String? endDate,
+  String endTime,
+});
+
+const _clockKeys = <String, _ClockKeys>{
+  // A transfer's voucher has one date row, so a drop-off on another day
+  // carries its day inside the drop-off text.
+  'transport': (
+    date: 'serviceDate',
+    time: 'pickupTime',
+    endDate: null,
+    endTime: 'dropoffTime',
+  ),
+  'groupTicket': (
+    date: 'departDate',
+    time: 'departTime',
+    endDate: 'returnDepartDate',
+    endTime: 'returnDepartTime',
+  ),
+};
+
+String _two(int n) => n.toString().padLeft(2, '0');
+String _day(DateTime l) =>
+    '${l.year.toString().padLeft(4, '0')}-${_two(l.month)}-${_two(l.day)}';
+String _clock(DateTime l) => '${_two(l.hour)}:${_two(l.minute)}';
+
+/// Midnight is what both pickers hand back when only a date was chosen
+/// (the time step dismissed), so it stands for "no hour", the same way
+/// the voucher reads it.
+bool _hasClock(DateTime l) => l.hour != 0 || l.minute != 0;
+
+/// The date and hour the form shows for [start] and [end], as the text
+/// the voucher prints. Empty for a service that keeps no such text (a
+/// hotel's dates are days, and its voucher never prints an hour).
+///
+/// An hour is only written when one was picked. A cleared date writes
+/// nothing, so [withPickedClock] leaves no stale hour behind.
+Map<String, String> pickedClockFields(
+    String kind, DateTime? start, DateTime? end) {
+  final k = _clockKeys[kind];
+  if (k == null) return const {};
+  final s = start?.toLocal();
+  final e = end?.toLocal();
+  final endDate = k.endDate;
+  return {
+    if (s != null) k.date: _day(s),
+    if (s != null && _hasClock(s)) k.time: _clock(s),
+    if (e != null && endDate != null) endDate: _day(e),
+    if (e != null && _hasClock(e))
+      k.endTime: endDate != null || s == null || _day(s) == _day(e)
+          ? _clock(e)
+          // "02:15" alone would read as the same night.
+          : '${_day(e)} ${_clock(e)}',
+  };
+}
+
+/// [fields] with the picked clock of [start] and [end] written in, and
+/// whatever clock text was there before taken out first. Any other
+/// service's fields come back untouched.
+Map<String, dynamic> withPickedClock(String kind,
+    Map<String, dynamic> fields, DateTime? start, DateTime? end) {
+  final k = _clockKeys[kind];
+  if (k == null) return fields;
+  final mine = {k.date, k.time, k.endDate, k.endTime};
+  return {
+    for (final e in fields.entries)
+      if (!mine.contains(e.key)) e.key: e.value,
+    ...pickedClockFields(kind, start, end),
+  };
+}
+
+/// The start and end to SHOW for a stored service.
+///
+/// Where the picked clock was kept as text, that text read on this
+/// device's clock: a pick-up saved as 14:30 from Jeddah shows 14:30 in
+/// Lahore too, which is what the voucher prints, not 16:30. Everything
+/// else (another service, or one saved before the text was kept) shows
+/// its stored instants as before.
+({DateTime? start, DateTime? end}) pickedClockShown(String kind,
+    Map<String, dynamic> fields, DateTime? startAt, DateTime? endAt) {
+  final stored = (start: startAt, end: endAt);
+  final k = _clockKeys[kind];
+  if (k == null || startAt == null) return stored;
+  final d = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$')
+      .firstMatch('${fields[k.date] ?? ''}'.trim());
+  if (d == null) return stored;
+  final t = RegExp(r'^(\d{2}):(\d{2})$')
+      .firstMatch('${fields[k.time] ?? ''}'.trim());
+  final shown = DateTime(
+    int.parse(d[1]!),
+    int.parse(d[2]!),
+    int.parse(d[3]!),
+    t == null ? 0 : int.parse(t[1]!),
+    t == null ? 0 : int.parse(t[2]!),
+  );
+  // How far this device's clock sits from the desk that saved the
+  // service: nothing in the same zone, two hours between Jeddah and
+  // Lahore. The end is moved by the same amount, so it reads as it was
+  // picked too.
+  final shift = shown.difference(startAt);
+  // The text and the instant are one moment read on two clocks, so they
+  // are never more than a day apart. If they are, something else wrote
+  // one of them: believe the instant.
+  if (shift == Duration.zero || shift.abs() > const Duration(hours: 26)) {
+    return stored;
+  }
+  return (start: shown.toUtc(), end: endAt?.add(shift));
+}
+
+/// The clock text among [fields], and nothing else.
+Map<String, dynamic> _clockText(String kind, Map<String, dynamic> fields) {
+  final k = _clockKeys[kind];
+  if (k == null) return const {};
+  final mine = {k.date, k.time, k.endDate, k.endTime};
+  return {
+    for (final e in fields.entries)
+      if (mine.contains(e.key)) e.key: e.value,
+  };
+}
+
+/// What the service editor stores for its two date rows when it saves.
+///
+/// [stored] is the service as it was read (null for a new one),
+/// [opened] what the two rows opened on ([pickedClockShown] of it),
+/// [start] and [end] what they show now, and [typed] the fields the
+/// desk filled in.
+///
+/// Dates left exactly as they opened keep everything already stored:
+/// both instants, and the clock text if there was any. So a transfer
+/// saved in Jeddah and corrected in Lahore (a driver's number, say)
+/// does not move by the two hours between the desks. And one saved
+/// before the text was kept is not handed text read off this device's
+/// clock: opened on Saudi time, a 14:30 Lahore pick-up reads 12:30, and
+/// writing that down would turn a right voucher wrong with no date
+/// changed. It goes on printing the hour it printed yesterday.
+///
+/// Once either date is changed, both are stored as this desk sees them,
+/// instants and text alike.
+({DateTime? startAt, DateTime? endAt, Map<String, dynamic> fields})
+    serviceDatesToStore({
+  required String kind,
+  required Map<String, dynamic> typed,
+  required ({DateTime? start, DateTime? end}) opened,
+  required DateTime? start,
+  required DateTime? end,
+  ({DateTime? startAt, DateTime? endAt, Map<String, dynamic> fields})?
+      stored,
+}) {
+  bool same(DateTime? a, DateTime? b) =>
+      a == null || b == null ? a == b : a.isAtSameMomentAs(b);
+  final untouched =
+      stored != null && same(start, opened.start) && same(end, opened.end);
+  if (!untouched) {
+    return (
+      startAt: start,
+      endAt: end,
+      fields: withPickedClock(kind, typed, start, end),
+    );
+  }
+  return (
+    startAt: stored.startAt,
+    endAt: stored.endAt,
+    // The stored text, letter for letter. [typed] is rebuilt from the
+    // spec's inputs on every save and never carries it.
+    fields: {
+      ...withPickedClock(kind, typed, null, null),
+      ..._clockText(kind, stored.fields),
+    },
+  );
+}
+
 /// A one-line date/time control, shared by both forms.
 class BookingDateField extends StatelessWidget {
   const BookingDateField({
