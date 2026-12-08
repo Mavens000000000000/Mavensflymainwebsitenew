@@ -838,7 +838,9 @@ class _CommandBand extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _bandGreeting(),
+                  // No role sentence here: four lines of it made the
+                  // band two fifths of a phone's first screen.
+                  _bandGreeting(compact: true),
                   const SizedBox(height: AppSpace.md),
                   actions,
                 ],
@@ -901,7 +903,9 @@ class _CommandBand extends StatelessWidget {
     });
   }
 
-  Widget _bandGreeting() {
+  /// [compact] is the phone band: the chip, the greeting and the date,
+  /// without the role sentence.
+  Widget _bandGreeting({bool compact = false}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -929,9 +933,11 @@ class _CommandBand extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: AppSpace.sm),
-        Text(roleLine,
-            style: AppType.bodySmall(color: AppColors.textOnDarkMuted)),
+        if (!compact) ...[
+          const SizedBox(height: AppSpace.sm),
+          Text(roleLine,
+              style: AppType.bodySmall(color: AppColors.textOnDarkMuted)),
+        ],
         const SizedBox(height: AppSpace.sm),
         // Real context, not decoration: the actual calendar date the
         // figures on screen belong to.
@@ -986,16 +992,23 @@ class _BandMetrics extends StatelessWidget {
 }
 
 class _KpiWrap extends StatelessWidget {
-  const _KpiWrap({required this.cards});
+  const _KpiWrap({required this.cards, this.fiveFrom = 1180});
 
+  /// A null icon is a tile of label and figure only, which leaves the
+  /// label the tile's whole width.
   final List<
       ({
         String label,
         String value,
         Color color,
-        IconData icon,
+        IconData? icon,
         String? caption
       })> cards;
+
+  /// The pane width from which the strip is five tiles across. A strip
+  /// of five without icons can ask for it earlier (see
+  /// [_OperationsToday]).
+  final double fiveFrom;
 
   @override
   Widget build(BuildContext context) {
@@ -1009,7 +1022,7 @@ class _KpiWrap extends StatelessWidget {
       // out side by side. The two decisions disagreed because they were
       // measuring different boxes.
       final w = constraints.maxWidth;
-      final columns = w >= 1180 ? 5 : w >= 900 ? 4 : w >= 640 ? 3 : 2;
+      final columns = w >= fiveFrom ? 5 : w >= 900 ? 4 : w >= 640 ? 3 : 2;
       final width =
           ((constraints.maxWidth - (columns - 1) * AppSpace.md) / columns)
               .clamp(0.0, double.infinity);
@@ -1081,26 +1094,29 @@ class _ProcurementPulse extends ConsumerWidget {
         DashboardSectionHeader(
             icon: Icons.hotel_outlined, title: 'Procurement Pulse'),
         const SizedBox(height: AppSpace.md),
-        _KpiWrap(cards: [
+        // Five in one row from a 980 px pane and no icons, like
+        // Operations today above it: with the usual 1180 this strip
+        // was four tiles and one alone right under a row of five.
+        _KpiWrap(fiveFrom: 980, cards: [
           (
             label: 'New requests',
             value: '${m.byStatus[RequestStatus.newRequest] ?? 0}',
             color: cc.gold600,
-            icon: Icons.fiber_new_outlined,
+            icon: null,
             caption: null
           ),
           (
             label: 'Awaiting vendors',
             value: '${m.awaitingVendors}',
             color: cc.ink500,
-            icon: Icons.hourglass_top_outlined,
+            icon: null,
             caption: null
           ),
           (
             label: 'Need booking',
             value: '$needBooking',
             color: cc.gold700,
-            icon: Icons.event_available_outlined,
+            icon: null,
             caption: null
           ),
           (
@@ -1117,7 +1133,7 @@ class _ProcurementPulse extends ConsumerWidget {
             label: 'Awaiting payment',
             value: '${m.byStatus[RequestStatus.paymentPending] ?? 0}',
             color: cc.error,
-            icon: Icons.paid_outlined,
+            icon: null,
             caption: null
           ),
           (
@@ -1126,7 +1142,7 @@ class _ProcurementPulse extends ConsumerWidget {
                 ? '—'
                 : '${(m.responseRate! * 100).round()}%',
             color: cc.success,
-            icon: Icons.percent_outlined,
+            icon: null,
             caption: null
           ),
         ]),
@@ -1192,40 +1208,47 @@ class _OperationsToday extends ConsumerWidget {
       children: [
         header,
         const SizedBox(height: AppSpace.md),
-        _KpiWrap(cards: [
+        // Five tiles in ONE row from a 980 px pane, which is what a
+        // 1280 px laptop window leaves beside the side menu (984). At
+        // the usual 1180 the strip was four tiles and one alone on a
+        // second row on every laptop. No icons here: a 184 px tile
+        // then has room for "DEPARTING TOMORROW" in full.
+        _KpiWrap(fiveFrom: 980, cards: [
           (
             label: 'Departing today',
             value: '${count(BookingLens.departingToday)}',
             color: cc.gold600,
-            icon: Icons.flight_takeoff_outlined,
+            icon: null,
             caption: null
           ),
           (
             label: 'Departing tomorrow',
             value: '${count(BookingLens.departingTomorrow)}',
             color: cc.ink500,
-            icon: Icons.event_outlined,
+            icon: null,
             caption: null
           ),
           (
-            label: 'Hotel check-ins today',
+            // The Booking CRM's own name for this list. ("Hotel
+            // check-ins today" was wider than the tile.)
+            label: 'Check-ins today',
             value: '${count(BookingLens.checkInsToday)}',
             color: cc.gold700,
-            icon: Icons.hotel_outlined,
+            icon: null,
             caption: null
           ),
           (
             label: 'Awaiting supplier',
             value: '${count(BookingLens.unconfirmed)}',
             color: cc.ink800,
-            icon: Icons.hourglass_top_outlined,
+            icon: null,
             caption: null
           ),
           (
             label: 'Overdue tasks',
             value: '${count(BookingLens.overdueTasks)}',
             color: cc.error,
-            icon: Icons.assignment_late_outlined,
+            icon: null,
             caption: null
           ),
         ]),
@@ -1920,10 +1943,17 @@ class _CollectionCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(rate == null ? '—' : '${(rate * 100).round()}%',
-              style: AppType.price().copyWith(
-                  fontSize: 26,
-                  fontFeatures: const [FontFeature.tabularFigures()])),
+          // No rate is said in words. A lone 26 px dash above an
+          // empty bar read as a broken card. (There can be receipts
+          // and still no rate, when customers are in credit overall.)
+          if (rate == null)
+            Text(received > 0 ? 'No rate yet' : 'No receipts yet',
+                style: AppType.body(color: cc.textSecondary))
+          else
+            Text('${(rate * 100).round()}%',
+                style: AppType.price().copyWith(
+                    fontSize: 26,
+                    fontFeatures: const [FontFeature.tabularFigures()])),
           const SizedBox(height: AppSpace.sm),
           DashboardProgressBar(value: rate ?? 0.0),
           const SizedBox(height: AppSpace.md),

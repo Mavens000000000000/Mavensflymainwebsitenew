@@ -23,6 +23,10 @@ class DashboardProgressBar extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadius.pill),
       child: Container(
+        // The whole width, always: without it the track was only as
+        // wide as its own fill, so there was no track behind a part
+        // fill and nothing at all at zero.
+        width: double.infinity,
         height: 6,
         color: cc.ink100,
         child: FractionallySizedBox(

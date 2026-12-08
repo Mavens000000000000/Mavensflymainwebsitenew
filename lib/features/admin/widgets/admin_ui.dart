@@ -132,8 +132,13 @@ class StatCard extends StatelessWidget {
             // rupee figure used to end in an ellipsis, which on a money
             // tile is a wrong number. It shrinks to fit instead, in a
             // box of fixed height so every tile in a row stays level.
+            // The box grows with the reader's text size, up to one and
+            // a half times; at a fixed 24 px a larger text setting was
+            // shrunk straight back.
             SizedBox(
-              height: 24,
+              height: MediaQuery.textScalerOf(context)
+                  .scale(24)
+                  .clamp(0.0, 24 * 1.5),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
@@ -277,8 +282,12 @@ class StatusPill extends StatelessWidget {
             child: Text(text.toUpperCase(),
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
+                // 10 px (was 8.5): in Inter the capitals of an 8.5 px
+                // label stand 6.5 px tall. The tracking comes down from
+                // 1 to 0.6 with it, so a lead's CONTACTED and DUE side
+                // by side still fit the 150 px Status column.
                 style: AppType.eyebrow(color: color)
-                    .copyWith(fontSize: 8.5, letterSpacing: 1)),
+                    .copyWith(fontSize: 10, letterSpacing: 0.6)),
           ),
         ],
       ),

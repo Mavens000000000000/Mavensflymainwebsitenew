@@ -316,7 +316,12 @@ class _OverviewTab extends ConsumerWidget {
           // as before; display only. The band's colours are fixed
           // (not cc), so it stays navy in both brightnesses.
           LayoutBuilder(builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 768;
+            // Side by side only where a pane holds a nine-digit figure
+            // at close to full size. From 768 px the two panes had 149
+            // px each and a real balance printed at 20 px, smaller
+            // than the 24 px tiles under the band; stacked, it prints
+            // at the full 30.
+            final wide = constraints.maxWidth >= 960;
             final head = Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -1037,7 +1042,7 @@ class _VoucherTile extends ConsumerWidget {
           ),
           child: Text(txn.voucher.label.toUpperCase(),
               style: AppType.eyebrow(color: color)
-                  .copyWith(fontSize: 9, letterSpacing: 1)),
+                  .copyWith(fontSize: 10, letterSpacing: 0.6)),
         ),
         title: Text(
           [
@@ -1074,7 +1079,7 @@ class _VoucherTile extends ConsumerWidget {
                 ),
                 child: Text('PENDING',
                     style: AppType.eyebrow(color: cc.error)
-                        .copyWith(fontSize: 8.5, letterSpacing: 1)),
+                        .copyWith(fontSize: 10, letterSpacing: 0.6)),
               ),
             ),
           if (txn.attachmentData != null ||
@@ -3923,7 +3928,7 @@ class _AccountsTab extends ConsumerWidget {
                         top: AppSpace.md, bottom: AppSpace.sm),
                     child: Text(type.label.toUpperCase(),
                         style: AppType.eyebrow(
-                            color: cc.gold600)),
+                            color: cc.textTertiary)),
                   ),
                   for (final a in accounts
                       .where((a) => a.type == type && a.enabled))

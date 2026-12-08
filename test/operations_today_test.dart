@@ -130,7 +130,7 @@ void main() {
     for (final label in [
       'Departing today',
       'Departing tomorrow',
-      'Hotel check-ins today',
+      'Check-ins today',
       'Awaiting supplier',
       'Overdue tasks',
     ]) {
