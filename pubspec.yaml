@@ -72,7 +72,9 @@ flutter:
     - assets/pdf/fonts/
     - assets/pdf/images/
 
-  # ── Why a family called "Roboto" that is actually Nunito ─────────────
+  # ── Why a family called "Roboto" that is actually Inter ──────────────
+  # (It was Nunito until 8 Dec 2026, when the console's type moved to
+  # Inter; the reasoning below is unchanged, only the face is.)
   # CanvasKit needs a default fallback face before it will lay out any
   # text, and if none is bundled it FETCHES ONE FROM fonts.gstatic.com
   # and awaits it before the first frame. See the Flutter engine,
@@ -88,12 +90,12 @@ flutter:
   # engine did not appear for 14 SECONDS, and the last thing to happen
   # before it did was that request failing.
   #
-  # Nunito is already in the bundle and is already the body face, so this
+  # Inter is already in the bundle and is already the body face, so this
   # costs zero extra bytes and makes unstyled text look like the rest of
-  # the site rather than like Android.
+  # the console rather than like Android.
   #
   # ONE face, deliberately. Every face listed here is downloaded and
-  # awaited before the first frame, so declaring the four Nunito weights
+  # awaited before the first frame, so declaring four weights
   # put 348 KB on the blocking path to save a 15 KB Roboto — better than
   # a third-party round trip, but a poor trade. The engine only needs
   # something to fall back to; the real weights are still loaded from the
@@ -101,4 +103,4 @@ flutter:
   fonts:
     - family: Roboto
       fonts:
-        - asset: assets/google_fonts/Nunito-Regular.ttf
+        - asset: assets/google_fonts/Inter-Regular.ttf

@@ -47,6 +47,25 @@ import 'script_font.dart';
 /// tracking; small type wants the opposite. That is optical correction,
 /// not a change of typeface, and it is the difference between the right
 /// font and the right typography.
+///
+/// ── 2026-12-08: ONE FACE, INTER (owner brief) ─────────────────────────
+///
+/// The owner's brief for the staff console names the type: Inter, on a
+/// neutral ground with controlled blue. Two families made every screen
+/// speak in two voices (a wide geometric headline over a rounded body),
+/// which is a brochure's habit; a working application wants one neutral
+/// face set at more than one weight. So every role below is Inter, and
+/// the hierarchy is carried by size, weight and tracking alone.
+///
+/// The sizes moved with the face. Inter runs wider than Nunito and
+/// narrower than Montserrat, so body copy comes down a step (16.5 › 15,
+/// 14.5 › 14) and the smallest label comes UP (9 › 10.5) at about the
+/// same set width: nothing on a console is 9 px any more. Weights step
+/// down one (800 › 700, 700 › 600): Inter holds a line at a weight
+/// where Montserrat needed bold to.
+///
+/// Montserrat and Nunito stay in the bundle: the PDF documents are set
+/// in them and are not changed by this.
 abstract final class AppType {
   /// Appends the Arabic-script fallback face to a brand style.
   ///
@@ -70,16 +89,13 @@ abstract final class AppType {
   }
 
   static TextStyle display({Color? color}) =>
-      _withScriptFallback(GoogleFonts.montserrat(
+      _withScriptFallback(GoogleFonts.inter(
         fontSize: 60,
-        // w800, not the builder's w600. At 60px on a photographic hero,
-        // w600 has no weight to hold against the image behind it.
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
         // The export's 1.3 at this size stacks three separate sentences.
-        height: 1.04,
-        // Montserrat is geometric and wide; at display size it needs the
-        // negative tracking a serif does not.
-        letterSpacing: -1.4,
+        height: 1.05,
+        // Large Inter wants clearly negative tracking.
+        letterSpacing: -1.6,
         color: color ?? cc.textPrimary,
       ));
 
@@ -88,29 +104,29 @@ abstract final class AppType {
           .copyWith(fontSize: 34, height: 1.14, letterSpacing: -0.7);
 
   static TextStyle h1({Color? color}) =>
-      _withScriptFallback(GoogleFonts.montserrat(
+      _withScriptFallback(GoogleFonts.inter(
         fontSize: 42,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
         height: 1.1,
-        letterSpacing: -1.0,
+        letterSpacing: -1.1,
         color: color ?? cc.textPrimary,
       ));
 
   static TextStyle h2({Color? color}) =>
-      _withScriptFallback(GoogleFonts.montserrat(
+      _withScriptFallback(GoogleFonts.inter(
         fontSize: 32,
         fontWeight: FontWeight.w700,
-        height: 1.15,
-        letterSpacing: -0.6,
+        height: 1.18,
+        letterSpacing: -0.7,
         color: color ?? cc.textPrimary,
       ));
 
   static TextStyle h3({Color? color}) =>
-      _withScriptFallback(GoogleFonts.montserrat(
+      _withScriptFallback(GoogleFonts.inter(
         fontSize: 18,
-        fontWeight: FontWeight.w700,
-        height: 1.3,
-        letterSpacing: -0.1,
+        fontWeight: FontWeight.w600,
+        height: 1.35,
+        letterSpacing: -0.2,
         color: color ?? cc.textPrimary,
       ));
 
@@ -125,11 +141,11 @@ abstract final class AppType {
   /// 32 is a marketing headline; on a dense screen with a toolbar and a
   /// table under it, it is a banner. 24 is a page title.
   static TextStyle h2Page({Color? color}) =>
-      _withScriptFallback(GoogleFonts.montserrat(
+      _withScriptFallback(GoogleFonts.inter(
         fontSize: 24,
         fontWeight: FontWeight.w700,
         height: 1.25,
-        letterSpacing: -0.3,
+        letterSpacing: -0.45,
         color: color ?? cc.textPrimary,
       ));
 
@@ -139,14 +155,16 @@ abstract final class AppType {
   // one step up from that, which keeps the extra weight this palette
   // needs on a light ground without the whole page shouting.
   static TextStyle body({Color? color}) =>
-      _withScriptFallback(GoogleFonts.nunito(
-          fontSize: 16.5, height: 1.75, color: color ?? cc.textSecondary,
-          fontWeight: FontWeight.w500));
+      _withScriptFallback(GoogleFonts.inter(
+          fontSize: 15, height: 1.6, letterSpacing: -0.1,
+          color: color ?? cc.textSecondary,
+          fontWeight: FontWeight.w400));
 
   static TextStyle bodySmall({Color? color}) =>
-      _withScriptFallback(GoogleFonts.nunito(
-          fontSize: 14.5, height: 1.65, color: color ?? cc.textSecondary,
-          fontWeight: FontWeight.w500));
+      _withScriptFallback(GoogleFonts.inter(
+          fontSize: 14, height: 1.5, letterSpacing: -0.1,
+          color: color ?? cc.textSecondary,
+          fontWeight: FontWeight.w400));
 
   /// The text size a dense table row is actually set at.
   ///
@@ -155,8 +173,9 @@ abstract final class AppType {
   /// **105 times** rather than use it. This is that size, named, with the
   /// tighter leading a row wants.
   static TextStyle bodyDense({Color? color}) =>
-      _withScriptFallback(GoogleFonts.nunito(
-          fontSize: 11.5, height: 1.4, color: color ?? cc.textSecondary,
+      _withScriptFallback(GoogleFonts.inter(
+          fontSize: 11.5, height: 1.4, letterSpacing: -0.05,
+          color: color ?? cc.textSecondary,
           fontWeight: FontWeight.w500));
 
   /// A column header, a chip, a unit suffix — the smallest type in the
@@ -166,27 +185,31 @@ abstract final class AppType {
   /// Weight and tracking do the work that size cannot: at 9px, w700 with
   /// open letter-spacing stays legible where a regular weight does not.
   static TextStyle labelSmall({Color? color}) =>
-      _withScriptFallback(GoogleFonts.montserrat(
-        fontSize: 9,
-        fontWeight: FontWeight.w700,
+      _withScriptFallback(GoogleFonts.inter(
+        // 10.5, up from 9: Inter is narrower than Montserrat, so the
+        // label is bigger at about the same set width.
+        fontSize: 10.5,
+        fontWeight: FontWeight.w600,
         height: 1.3,
-        letterSpacing: 0.8,
+        letterSpacing: 0.4,
         color: color ?? cc.textTertiary,
       ));
 
   /// Uppercase gold section label, e.g. "OUR SERVICES".
   static TextStyle eyebrow({Color? color}) =>
-      _withScriptFallback(GoogleFonts.montserrat(
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 3.0,
+      _withScriptFallback(GoogleFonts.inter(
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        // 1.2, down from 3.0: wide tracking on every label is the
+        // loudest thing on a quiet page.
+        letterSpacing: 1.2,
         color: color ?? cc.gold600,
       ));
 
-  static TextStyle button() => _withScriptFallback(GoogleFonts.montserrat(
-        fontSize: 14.5,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.3,
+  static TextStyle button() => _withScriptFallback(GoogleFonts.inter(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0,
       ));
 
   /// Prices and any figure that sits in a column or animates.
@@ -197,17 +220,17 @@ abstract final class AppType {
   /// jitters as each digit changes — the "1" is far narrower than the
   /// "8" beside it. Fixed-width digits hold the layout still.
   static TextStyle price({Color? color}) =>
-      _withScriptFallback(GoogleFonts.montserrat(
+      _withScriptFallback(GoogleFonts.inter(
         fontSize: 26,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.5,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.6,
         color: color ?? cc.textPrimary,
         fontFeatures: const [FontFeature.tabularFigures()],
       ));
 
   static TextTheme textTheme() {
-    final nunito = GoogleFonts.nunitoTextTheme();
-    final themed = nunito.copyWith(
+    final inter = GoogleFonts.interTextTheme();
+    final themed = inter.copyWith(
       displayLarge: display(),
       displayMedium: h1(),
       headlineMedium: h2(),

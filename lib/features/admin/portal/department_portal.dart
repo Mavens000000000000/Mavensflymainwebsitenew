@@ -26,9 +26,19 @@ import '../../../core/storage/local_store_stub.dart'
 import '../../../core/widgets/brand_logo.dart';
 import '../../../data/firebase/firebase_bootstrap.dart';
 import '../../../data/models/cms_models.dart';
+import '../widgets/console_hero.dart';
 
-/// The two working departments of the console.
+/// The doors into the console: the two working departments, and the
+/// CEO door for the Super Admin accounts, in the order the owner listed
+/// them (8 Dec 2026): Accounts & Finance, Sales & Operations, CEO.
 enum Workspace {
+  finance(
+    'finance',
+    'Accounts & Finance',
+    'Ledgers, receipts and payments, bank and cash, statements and '
+        'financial reports.',
+    Icons.account_balance_outlined,
+  ),
   salesOps(
     'salesOps',
     'Sales & Operations',
@@ -36,12 +46,15 @@ enum Workspace {
         'and sales invoices.',
     Icons.travel_explore_outlined,
   ),
-  finance(
-    'finance',
-    'Accounts & Finance',
-    'Ledgers, receipts and payments, bank and cash, statements and '
-        'financial reports.',
-    Icons.account_balance_outlined,
+
+  /// Not a third department: the whole console in one menu, as the
+  /// Super Admin accounts have always been able to see it.
+  ceo(
+    'ceo',
+    'CEO',
+    'The whole business in one place: both departments, staff '
+        'accounts and settings.',
+    Icons.workspace_premium_outlined,
   );
 
   const Workspace(this.id, this.label, this.blurb, this.icon);
@@ -90,11 +103,15 @@ void setPortalWorkspace(Workspace? w) {
 /// owner accounts. An Accounts login keeps the sales records it could
 /// already read (invoices, quotations, leads) inside its own
 /// department's view; it is not offered the Sales & Operations door.
+/// CEO: the Super Admin department and nobody else — the same test the
+/// rules use for the owner (`isSuperAdmin()`), read from the same
+/// staff record.
 bool canEnterWorkspace(StaffMember m, Workspace w) {
   final owner = m.department == Department.superAdmin;
   return switch (w) {
     Workspace.finance => owner || m.department == Department.accounts,
     Workspace.salesOps => owner || m.department != Department.accounts,
+    Workspace.ceo => owner,
   };
 }
 
@@ -124,18 +141,13 @@ class DepartmentGateway extends StatelessWidget {
       title: 'Choose your department',
       subtitle: 'Sign in to the department you work in. Your account '
           'opens only the work assigned to it.',
-      cards: [
-        for (final w in Workspace.values)
-          _DepartmentCard(
-            workspace: w,
-            action: 'Sign in',
-            onTap: () => _open(context, w),
-          ),
-      ],
+      workspaces: Workspace.values,
+      action: 'Sign in',
+      onOpen: (w) => _open(context, w),
       footer: 'Accounts are created by an administrator. There is no '
           'public sign-up. If you need access, ask your department admin '
-          'or the CEO office. The owner accounts can sign in through '
-          'either department.',
+          'or the CEO office. The CEO door is for the Super Admin '
+          'accounts, which can also sign in through either department.',
     );
   }
 }
@@ -151,19 +163,20 @@ class DepartmentChooser extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = me.name.isNotEmpty ? me.name : me.email.split('@').first;
+    final open = workspacesFor(me);
     return _PortalFrame(
       eyebrow: 'SIGNED IN',
       title: 'Welcome, $name',
-      subtitle: 'Your account can work in both departments. Choose where '
-          'to start. You can switch at any time from the side menu.',
-      cards: [
-        for (final w in workspacesFor(me))
-          _DepartmentCard(
-            workspace: w,
-            action: 'Open',
-            onTap: () => setPortalWorkspace(w),
-          ),
-      ],
+      subtitle: open.contains(Workspace.ceo)
+          ? 'Your account opens both departments and the CEO view. '
+              'Choose where to start. You can switch at any time from '
+              'the side menu.'
+          : 'Your account can work in more than one department. Choose '
+              'where to start. You can switch at any time from the side '
+              'menu.',
+      workspaces: open,
+      action: 'Open',
+      onOpen: setPortalWorkspace,
       footer: '',
       trailing: onSignOut == null
           ? null
@@ -216,7 +229,10 @@ class WrongDepartment extends StatelessWidget {
                   const Icon(Icons.info_outline,
                       size: 30, color: AppColors.ink400),
                   const SizedBox(height: AppSpace.md),
-                  Text('This account is not in ${asked.label}',
+                  Text(
+                      asked == Workspace.ceo
+                          ? 'This is not a Super Admin account'
+                          : 'This account is not in ${asked.label}',
                       textAlign: TextAlign.center,
                       style: AppType.h3(color: AppColors.textPrimary)),
                   const SizedBox(height: AppSpace.sm),
@@ -224,8 +240,11 @@ class WrongDepartment extends StatelessWidget {
                     allowed.isEmpty
                         ? 'It has not been given a department yet. Ask '
                             'an administrator to assign one.'
-                        : 'It is assigned to ${allowed.first.label}. '
-                            'Nothing was opened in ${asked.label}.',
+                        : asked == Workspace.ceo
+                            ? 'It is assigned to ${allowed.first.label}. '
+                                'The CEO view was not opened.'
+                            : 'It is assigned to ${allowed.first.label}. '
+                                'Nothing was opened in ${asked.label}.',
                     textAlign: TextAlign.center,
                     style: AppType.bodySmall(
                         color: AppColors.textSecondary),
@@ -281,7 +300,9 @@ class _PortalFrame extends StatelessWidget {
     required this.eyebrow,
     required this.title,
     required this.subtitle,
-    required this.cards,
+    required this.workspaces,
+    required this.action,
+    required this.onOpen,
     required this.footer,
     this.trailing,
   });
@@ -289,119 +310,196 @@ class _PortalFrame extends StatelessWidget {
   final String eyebrow;
   final String title;
   final String subtitle;
-  final List<Widget> cards;
+
+  /// The doors to offer, in display order.
+  final List<Workspace> workspaces;
+
+  /// The verb on each card's button: 'Sign in' or 'Open'.
+  final String action;
+  final ValueChanged<Workspace> onOpen;
   final String footer;
   final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
+    final media = MediaQuery.of(context);
+    final width = media.size.width;
     final wide = width >= 760;
-    // Fixed light surfaces, so the console's light theme regardless of
-    // the brightness the console was left in (see WrongDepartment).
+    final three = workspaces.length >= 3;
+    // Side by side only while every card keeps a readable measure:
+    // three cards need more room than two.
+    final sideBySide = width >= (three ? 1000 : 760);
+    final gutter = wide ? 32.0 : 16.0;
+    final maxWidth = three ? 1080.0 : 880.0;
+    // How far the cards rise into the band.
+    final overlap = wide ? 64.0 : 40.0;
+    final cards = [
+      for (final w in workspaces)
+        _DepartmentCard(
+          workspace: w,
+          action: action,
+          compact: !sideBySide,
+          onTap: () => onOpen(w),
+        ),
+    ];
+    // Fixed surfaces (a navy band, white cards), so the console's light
+    // theme regardless of the brightness the console was left in (see
+    // WrongDepartment).
     return Theme(
       data: AppTheme.console,
       child: Scaffold(
-      backgroundColor: AppColors.paper,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // A calm brand bar: the logo and the Lahore clock. The page
-            // below stays white and neutral; navy is kept for the two
-            // things you act on.
-            Container(
-              height: 68,
-              padding: EdgeInsets.symmetric(horizontal: wide ? 32 : 16),
-              decoration: const BoxDecoration(
-                color: AppColors.surface,
-                border: Border(bottom: BorderSide(color: AppColors.line)),
-              ),
-              child: Row(
-                children: [
-                  const SizedBox(
-                      width: 122, height: 45, child: BrandLogo(height: 45)),
-                  const Spacer(),
-                  if (width >= 360) const _LahoreClock(),
-                  if (trailing != null) ...[
-                    const SizedBox(width: AppSpace.sm),
-                    trailing!,
-                  ],
-                ],
-              ),
-            ),
-            Expanded(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(
-                      horizontal: wide ? 32 : 16, vertical: 28),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 880),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(eyebrow,
-                            style: AppType.eyebrow(color: AppColors.ink500)
-                                .copyWith(
-                                    fontSize: 11, letterSpacing: 2.2)),
-                        const SizedBox(height: AppSpace.sm),
-                        Text(title,
-                            style: AppType.h1(color: AppColors.textPrimary)
-                                .copyWith(fontSize: wide ? 34 : 26)),
-                        const SizedBox(height: AppSpace.sm),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 620),
-                          child: Text(subtitle,
-                              style: AppType.body(
-                                  color: AppColors.textSecondary)),
-                        ),
-                        const SizedBox(height: 28),
-                        if (wide)
-                          IntrinsicHeight(
-                            child: Row(
-                              crossAxisAlignment:
-                                  CrossAxisAlignment.stretch,
-                              children: [
-                                for (var i = 0; i < cards.length; i++) ...[
-                                  if (i > 0) const SizedBox(width: 20),
-                                  Expanded(child: cards[i]),
-                                ],
-                              ],
+        backgroundColor: AppColors.paper,
+        body: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // The entrance's one brand surface: the logo, the Lahore
+              // clock and the question. It runs edge to edge; the
+              // cards below rise into it.
+              ConsoleHero(
+                radius: 0,
+                raised: false,
+                padding: EdgeInsets.fromLTRB(gutter, media.padding.top,
+                    gutter, overlap + (wide ? 44 : 28)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      height: 72,
+                      child: Row(
+                        children: [
+                          const SizedBox(
+                              width: 122,
+                              height: 45,
+                              child: BrandLogo(height: 45, onDark: true)),
+                          const Spacer(),
+                          if (width >= 360) const _LahoreClock(),
+                          if (trailing != null) ...[
+                            const SizedBox(width: AppSpace.sm),
+                            // White on the band, whatever the theme's
+                            // text-button colour is.
+                            TextButtonTheme(
+                              data: TextButtonThemeData(
+                                style: TextButton.styleFrom(
+                                    foregroundColor: Colors.white),
+                              ),
+                              child: trailing!,
                             ),
-                          )
-                        else
-                          for (var i = 0; i < cards.length; i++) ...[
-                            if (i > 0) const SizedBox(height: 14),
-                            cards[i],
                           ],
-                        if (footer.isNotEmpty) ...[
-                          const SizedBox(height: 28),
-                          Row(
+                        ],
+                      ),
+                    ),
+                    SizedBox(height: wide ? 28 : 8),
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: maxWidth),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.shield_outlined,
-                                  size: 15,
-                                  color: AppColors.textTertiary),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(footer,
-                                    style: AppType.bodySmall(
-                                            color: AppColors.textTertiary)
-                                        .copyWith(
-                                            fontSize: 12.5, height: 1.5)),
+                              Text(eyebrow,
+                                  style: AppType.eyebrow(
+                                          color: AppColors.heroAccent)
+                                      .copyWith(
+                                          fontSize: 11,
+                                          letterSpacing: 2.2)),
+                              const SizedBox(height: AppSpace.sm),
+                              Text(title,
+                                  style: AppType.h1(
+                                          color: AppColors.textOnDark)
+                                      .copyWith(
+                                          fontSize: wide ? 38 : 27,
+                                          letterSpacing:
+                                              wide ? -1.1 : -0.6)),
+                              const SizedBox(height: AppSpace.sm2),
+                              ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(maxWidth: 620),
+                                child: Text(subtitle,
+                                    style: AppType.body(
+                                        color:
+                                            AppColors.textOnDarkMuted)),
                               ),
                             ],
                           ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // Transform, and DIRECTLY under the Column: a
+              // RenderTransform does not test its own unshifted box, so
+              // the strip of each card that sits over the band still
+              // takes the tap and the hover. Wrapped in anything that
+              // does test its box (a Padding, a Center) that strip
+              // would go dead.
+              Transform.translate(
+                offset: Offset(0, -overlap),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: gutter),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: maxWidth),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (sideBySide)
+                            IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.stretch,
+                                children: [
+                                  for (var i = 0;
+                                      i < cards.length;
+                                      i++) ...[
+                                    if (i > 0) const SizedBox(width: 20),
+                                    Expanded(child: cards[i]),
+                                  ],
+                                ],
+                              ),
+                            )
+                          else
+                            for (var i = 0; i < cards.length; i++) ...[
+                              if (i > 0) const SizedBox(height: 12),
+                              cards[i],
+                            ],
+                          if (footer.isNotEmpty) ...[
+                            const SizedBox(height: 24),
+                            Row(
+                              crossAxisAlignment:
+                                  CrossAxisAlignment.start,
+                              children: [
+                                const Icon(Icons.shield_outlined,
+                                    size: 15,
+                                    color: AppColors.textTertiary),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(footer,
+                                      style: AppType.bodySmall(
+                                              color:
+                                                  AppColors.textTertiary)
+                                          .copyWith(
+                                              fontSize: 12.5,
+                                              height: 1.5)),
+                                ),
+                              ],
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+              SizedBox(height: media.padding.bottom),
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -412,11 +510,16 @@ class _DepartmentCard extends StatefulWidget {
     required this.workspace,
     required this.action,
     required this.onTap,
+    required this.compact,
   });
 
   final Workspace workspace;
   final String action;
   final VoidCallback onTap;
+
+  /// Stacked (a phone, or three cards on a narrow window): the three
+  /// points repeat the line above them, so they go first.
+  final bool compact;
 
   @override
   State<_DepartmentCard> createState() => _DepartmentCardState();
@@ -437,15 +540,18 @@ class _DepartmentCardState extends State<_DepartmentCard> {
       'Receipts, payments, bank and cash',
       'Statements and reports',
     ],
+    Workspace.ceo: [
+      'Sales, operations and accounts together',
+      'Staff accounts and permissions',
+      'Settings and website content',
+    ],
   };
 
   @override
   Widget build(BuildContext context) {
     final w = widget.workspace;
     final lit = _hover || _focus;
-    // A phone shows both departments without scrolling: the three
-    // points repeat the line above them, so they go first.
-    final compact = MediaQuery.sizeOf(context).width < 760;
+    final compact = widget.compact;
     return Semantics(
       button: true,
       excludeSemantics: true,
@@ -470,7 +576,7 @@ class _DepartmentCardState extends State<_DepartmentCard> {
           behavior: HitTestBehavior.opaque,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            padding: EdgeInsets.all(compact ? 18 : 24),
+            padding: EdgeInsets.all(compact ? 18 : 26),
             decoration: BoxDecoration(
               color: AppColors.surface,
               borderRadius: BorderRadius.circular(AppRadius.md),
@@ -495,16 +601,37 @@ class _DepartmentCardState extends State<_DepartmentCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: AppColors.ink50,
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                  ),
-                  child: Icon(w.icon, size: 24, color: AppColors.ink500),
+                Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: AppColors.ink50,
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child:
+                          Icon(w.icon, size: 24, color: AppColors.ink500),
+                    ),
+                    const Spacer(),
+                    // Who the CEO door is for, said on the door.
+                    if (w == Workspace.ceo)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: AppColors.ink50,
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.pill),
+                        ),
+                        child: Text('SUPER ADMIN',
+                            style: AppType.eyebrow(color: AppColors.ink500)
+                                .copyWith(
+                                    fontSize: 10.5, letterSpacing: 0.9)),
+                      ),
+                  ],
                 ),
-                const SizedBox(height: 18),
+                SizedBox(height: compact ? 14 : 18),
                 Text(w.label,
                     style: AppType.h3(color: AppColors.textPrimary)
                         .copyWith(fontSize: 20)),
@@ -596,9 +723,11 @@ class _LahoreClockState extends State<_LahoreClock> {
     final mm = _pkt.minute.toString().padLeft(2, '0');
     return Text('$hh:$mm Lahore',
         semanticsLabel: 'Lahore time $hh:$mm',
-        style: AppType.bodySmall(color: AppColors.textTertiary).copyWith(
-            fontSize: 13,
-            fontFeatures: const [FontFeature.tabularFigures()]));
+        // On the entrance band, so the band's muted white.
+        style: AppType.bodySmall(color: AppColors.textOnDarkMuted)
+            .copyWith(
+                fontSize: 13,
+                fontFeatures: const [FontFeature.tabularFigures()]));
   }
 }
 

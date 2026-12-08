@@ -255,6 +255,18 @@ void setConsoleBrightness(bool dark) {
 ThemeData consoleTheme(ConsolePalette p, ThemeData base) {
   if (!p.dark) return base;
   final dark = ThemeData.dark();
+  // ── Type at night ───────────────────────────────────────────────────
+  // ThemeData.dark() sets everything Material draws by itself (button
+  // labels, dialog text, tabs, list rows) in Material's default family,
+  // which this app maps to a fallback face — so at night those words
+  // were in a different face from everything around them. The console's
+  // own type lives on [base] (AppTheme.console); these carry it across,
+  // in the night colours. Taking the styles from [base] rather than
+  // AppType also keeps this file free of typography.dart, which imports
+  // it. And the same styles at both brightnesses means the switch
+  // animates between like and like.
+  ButtonStyle labels(ButtonStyle? from) =>
+      ButtonStyle(textStyle: from?.textStyle);
   final scheme = dark.colorScheme.copyWith(
     primary: p.accent,
     onPrimary: p.onAccent,
@@ -281,7 +293,26 @@ ThemeData consoleTheme(ConsolePalette p, ThemeData base) {
     canvasColor: p.surface,
     dividerColor: p.line,
     cardColor: p.surface,
+    filledButtonTheme:
+        FilledButtonThemeData(style: labels(base.filledButtonTheme.style)),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+        style: labels(base.outlinedButtonTheme.style)),
+    textButtonTheme:
+        TextButtonThemeData(style: labels(base.textButtonTheme.style)),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+        style: labels(base.elevatedButtonTheme.style)),
+    listTileTheme: base.listTileTheme.copyWith(
+      titleTextStyle:
+          base.listTileTheme.titleTextStyle?.copyWith(color: p.textPrimary),
+      subtitleTextStyle: base.listTileTheme.subtitleTextStyle
+          ?.copyWith(color: p.textSecondary),
+      iconColor: p.textSecondary,
+    ),
     dialogTheme: dark.dialogTheme.copyWith(
+      titleTextStyle:
+          base.dialogTheme.titleTextStyle?.copyWith(color: p.textPrimary),
+      contentTextStyle: base.dialogTheme.contentTextStyle
+          ?.copyWith(color: p.textSecondary),
       backgroundColor: p.surface,
       surfaceTintColor: Colors.transparent,
       // e3 — dialogs sit OVER the page (layout restructure S-1).
@@ -359,7 +390,9 @@ ThemeData consoleTheme(ConsolePalette p, ThemeData base) {
         borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
     ),
-    textTheme: dark.textTheme.apply(
+    // The console's text theme (see "Type at night" above), not
+    // ThemeData.dark()'s.
+    textTheme: base.textTheme.apply(
       bodyColor: p.textPrimary,
       displayColor: p.textPrimary,
     ),

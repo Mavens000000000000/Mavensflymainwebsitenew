@@ -9,6 +9,8 @@
 //
 // These are assertions rather than a comment because a fork is exactly
 // the kind of thing that gets quietly un-forked.
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -103,24 +105,48 @@ void main() {
   });
 
   group('the frame you can actually see', () {
-    test('the console draws its borders with lineStrong, the site with '
-        'line', () {
+    // Owner order of 8 Dec 2026 (a more premium console: mostly white
+    // and neutral, quiet hairlines, #F7F9FC canvas). A panel is now
+    // framed by a hairline plus the e1 shadow, so the frame no longer
+    // needs the strong line to be seen; the strong line is kept for
+    // what a person must be able to FIND: input and control outlines.
+    test('panels and rules are drawn with the hairline, controls with '
+        'the strong line', () {
       expect(
           (site.cardTheme.shape as RoundedRectangleBorder).side.color,
           AppColors.line);
       expect(
           (console.cardTheme.shape as RoundedRectangleBorder).side.color,
-          AppColors.lineStrong);
-      expect(console.dividerTheme.color, AppColors.lineStrong);
+          AppColors.line);
+      expect(console.dividerTheme.color, AppColors.line);
+      final field =
+          console.inputDecorationTheme.enabledBorder! as OutlineInputBorder;
+      expect(field.borderSide.color, AppColors.lineStrong);
     });
 
-    test('and the site keeps the airy hairline it was designed with', () {
-      // The fix is a SECOND token, not a change to the first: a hairline
-      // on a marketing page is decoration that may whisper; on a table
-      // of forty rows the border IS the structure.
-      expect(AppColors.line, const Color(0xFFC9D7E9));
+    test('there are still two line tokens, and the strong one is a '
+        'control boundary a person can see (3:1 on white and on the '
+        'canvas)', () {
+      expect(AppColors.line, const Color(0xFFDDE3EC));
+      expect(AppColors.lineStrong, const Color(0xFF7C8CA3));
       expect(AppColors.lineStrong, isNot(AppColors.line));
       expect(site.dividerTheme.color, AppColors.line);
+      double lum(Color c) {
+        double ch(double v) => v <= 0.03928
+            ? v / 12.92
+            : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+        return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b);
+      }
+
+      double ratio(Color a, Color b) {
+        final la = lum(a), lb = lum(b);
+        return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+      }
+
+      expect(ratio(AppColors.lineStrong, Colors.white),
+          greaterThanOrEqualTo(3.0));
+      expect(ratio(AppColors.lineStrong, AppColors.paper),
+          greaterThanOrEqualTo(3.0));
     });
   });
 
@@ -167,11 +193,12 @@ void main() {
       // 299 explicit fontSize overrides across 25 distinct values, from
       // a scale offering 10. A token-gap problem, not a discipline one.
       expect(AppType.bodyDense().fontSize, 11.5);
-      expect(AppType.labelSmall().fontSize, 9);
-      // …and the small one earns its legibility back with weight and
-      // tracking, which is the only thing that works at 9px.
-      expect(AppType.labelSmall().fontWeight, FontWeight.w700);
-      expect(AppType.labelSmall().letterSpacing, greaterThan(0.5));
+      // 10.5 since 8 Dec 2026 (it was 9): the console's smallest label
+      // is read on phones, and Inter at 10.5 semibold needs less
+      // tracking than Montserrat needed at 9 bold.
+      expect(AppType.labelSmall().fontSize, 10.5);
+      expect(AppType.labelSmall().fontWeight, FontWeight.w600);
+      expect(AppType.labelSmall().letterSpacing, greaterThan(0.3));
     });
   });
 
@@ -180,7 +207,9 @@ void main() {
       expect(AppColors.ink800, const Color(0xFF102748));
       expect(AppColors.ink950, const Color(0xFF05101F));
       expect(AppColors.ink500, const Color(0xFF004577));
-      expect(AppColors.paper, const Color(0xFFF2F6FC));
+      // The canvas the owner's brief names (8 Dec 2026); it was
+      // #F2F6FC.
+      expect(AppColors.paper, const Color(0xFFF7F9FC));
     });
 
     test('the accent scale is untouched', () {

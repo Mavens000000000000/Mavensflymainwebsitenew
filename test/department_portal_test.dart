@@ -3,8 +3,11 @@
 // What these pin:
 //  - which department a staff record may enter (the same split the
 //    finance rules make: Accounts department or an owner account);
-//  - the signed-out entrance shows the two departments and opens the
+//  - the signed-out entrance shows the three doors in the owner's order
+//    (Accounts & Finance, Sales & Operations, CEO) and opens the
 //    sign-in popup for the one tapped;
+//  - the CEO door admits the Super Admin department and nobody else,
+//    and opens the whole menu;
 //  - inside the console, a login sees its own department's rail, a
 //    login in the wrong department is told so and offered the right
 //    one, and an owner account chooses and can switch;
@@ -116,9 +119,26 @@ void main() {
       }
     });
 
-    test('an owner account enters both', () {
+    test('an owner account enters both departments and the CEO view, '
+        'listed in the owner\'s order', () {
       expect(workspacesFor(_owner),
-          [Workspace.salesOps, Workspace.finance]);
+          [Workspace.finance, Workspace.salesOps, Workspace.ceo]);
+    });
+
+    test('the CEO door admits the Super Admin department and nobody '
+        'else, whatever role a login holds', () {
+      for (final d in Department.values) {
+        if (d == Department.superAdmin) continue;
+        for (final role in const ['', 'systemAdmin']) {
+          final m = StaffMember(
+              email: 'x@example.test', name: 'X', department: d, role: role);
+          expect(canEnterWorkspace(m, Workspace.ceo), isFalse,
+              reason: '${d.id} / $role');
+          expect(workspacesFor(m), isNot(contains(Workspace.ceo)),
+              reason: '${d.id} / $role');
+        }
+      }
+      expect(canEnterWorkspace(_owner, Workspace.ceo), isTrue);
     });
 
     test('a System Admin outside Accounts is not offered the books: the '
@@ -142,7 +162,7 @@ void main() {
   });
 
   group('the signed-out entrance', () {
-    testWidgets('shows both departments and opens the sign-in popup for '
+    testWidgets('shows the three doors and opens the sign-in popup for '
         'the one tapped', (t) async {
       _wide(t);
       await t.pumpWidget(const ProviderScope(
@@ -152,7 +172,21 @@ void main() {
       expect(find.text('Choose your department'), findsOneWidget);
       expect(find.text('Sales & Operations'), findsOneWidget);
       expect(find.text('Accounts & Finance'), findsOneWidget);
+      expect(find.text('CEO'), findsOneWidget);
+      // Who the CEO door is for is said on the door.
+      expect(find.text('SUPER ADMIN'), findsOneWidget);
       expect(find.byType(DepartmentSignInDialog), findsNothing);
+      // Side by side on a desktop, in the order the owner listed them.
+      final dx = [
+        for (final label in const [
+          'Accounts & Finance',
+          'Sales & Operations',
+          'CEO'
+        ])
+          t.getTopLeft(find.text(label)).dx,
+      ];
+      expect(dx[0], lessThan(dx[1]));
+      expect(dx[1], lessThan(dx[2]));
 
       await t.tap(find.text('Accounts & Finance'));
       await t.pump();
@@ -217,12 +251,32 @@ void main() {
       expect(find.byType(DepartmentSignInDialog), findsOneWidget);
     });
 
-    test('a saved department that is not one of the two is ignored', () {
+    testWidgets('the CEO card opens the CEO sign-in popup, and the part '
+        'of a card that rises into the band still takes the tap',
+        (t) async {
+      _wide(t);
+      await t.pumpWidget(const ProviderScope(
+          child: MaterialApp(home: DepartmentGateway())));
+      await t.pump();
+
+      // The card's icon tile sits in the strip that overlaps the band
+      // (the cards are shifted up into it). A tap there must land.
+      await t.tap(find.byIcon(Icons.workspace_premium_outlined));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+
+      expect(find.byType(DepartmentSignInDialog), findsOneWidget);
+      expect(find.text('Sign in to CEO'), findsOneWidget);
+      expect(portalWorkspace.value, isNull);
+    });
+
+    test('a saved department that is not one of the doors is ignored', () {
       expect(Workspace.byId(null), isNull);
       expect(Workspace.byId(''), isNull);
       expect(Workspace.byId('marketing'), isNull);
       expect(Workspace.byId('finance'), Workspace.finance);
       expect(Workspace.byId('salesOps'), Workspace.salesOps);
+      expect(Workspace.byId('ceo'), Workspace.ceo);
     });
 
     testWidgets('fits a phone: the cards stack and nothing overflows',
@@ -235,9 +289,52 @@ void main() {
       await t.pump();
 
       expect(t.takeException(), isNull);
-      final a = t.getTopLeft(find.text('Sales & Operations'));
-      final b = t.getTopLeft(find.text('Accounts & Finance'));
+      final a = t.getTopLeft(find.text('Accounts & Finance'));
+      final b = t.getTopLeft(find.text('Sales & Operations'));
+      final c = t.getTopLeft(find.text('CEO'));
       expect(b.dy, greaterThan(a.dy), reason: 'stacked, not side by side');
+      expect(c.dy, greaterThan(b.dy), reason: 'stacked, not side by side');
+      expect(a.dx, b.dx);
+      expect(b.dx, c.dx);
+    });
+
+    testWidgets('large text on a small phone: the entrance still lays '
+        'out, nothing overflows, every door is reachable', (t) async {
+      t.view.physicalSize = const Size(360, 740);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.reset);
+      t.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      await t.pumpWidget(const ProviderScope(
+          child: MaterialApp(home: DepartmentGateway())));
+      await t.pump();
+
+      expect(t.takeException(), isNull);
+      // The last door is below the fold; it scrolls into reach and
+      // opens.
+      await t.ensureVisible(find.text('CEO'));
+      await t.pump();
+      await t.tap(find.text('CEO'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byType(DepartmentSignInDialog), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('three cards on a tablet-width window stack instead of '
+        'squeezing into three narrow columns', (t) async {
+      t.view.physicalSize = const Size(820, 1180);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(const ProviderScope(
+          child: MaterialApp(home: DepartmentGateway())));
+      await t.pump();
+
+      expect(t.takeException(), isNull);
+      final a = t.getTopLeft(find.text('Accounts & Finance'));
+      final c = t.getTopLeft(find.text('CEO'));
+      expect(c.dy, greaterThan(a.dy));
+      expect(a.dx, c.dx);
     });
   });
 
@@ -342,6 +439,74 @@ void main() {
       expect(find.text('SALES & OPERATIONS'), findsWidgets);
       expect(find.text('Chart of Accounts'), findsNothing);
       expect(find.text('Leads & CRM'), findsOneWidget);
+    });
+
+    testWidgets('an owner account opens the CEO view: the whole menu, '
+        'both departments in one rail', (t) async {
+      _wide(t);
+      _ignoreOverflow();
+      await t.pumpWidget(_console(_owner));
+      await _settle(t);
+
+      expect(find.byType(DepartmentChooser), findsOneWidget);
+      await t.tap(find.text('CEO'));
+      await _settle(t);
+
+      expect(find.byType(DepartmentChooser), findsNothing);
+      // The rail names the view (the dashboard band says it too).
+      expect(find.text('CEO · SUPER ADMIN'), findsWidgets);
+      expect(find.text('New quotation'), findsWidgets);
+      expect(find.text('Switch department'), findsOneWidget);
+      // Sales work and the books in the same menu (a lazy list, so it
+      // is scrolled to each, as a person would).
+      final rail = find.descendant(
+          of: find.byType(AdminSidebar),
+          matching: find.byType(Scrollable));
+      await t.scrollUntilVisible(find.text('Leads & CRM'), 200,
+          scrollable: rail.first);
+      expect(find.text('Leads & CRM'), findsOneWidget);
+      await t.scrollUntilVisible(find.text('Chart of Accounts'), 200,
+          scrollable: rail.first);
+      expect(find.text('Chart of Accounts'), findsOneWidget);
+      // Nothing is re-filed in this view.
+      expect(find.text('SALES RECORDS'), findsNothing);
+    });
+
+    testWidgets('a login outside the Super Admin department that asked '
+        'for the CEO door is refused and offered its own department',
+        (t) async {
+      _wide(t);
+      _ignoreOverflow();
+      portalWorkspace.value = Workspace.ceo;
+      await t.pumpWidget(_console(_salesAgent));
+      await _settle(t);
+
+      expect(find.byType(WrongDepartment), findsOneWidget);
+      expect(find.text('This is not a Super Admin account'),
+          findsOneWidget);
+      expect(find.text('Open CEO'), findsNothing);
+      // Nothing of the console is on screen behind the refusal.
+      expect(find.byType(AdminSidebar), findsNothing);
+
+      await t.tap(find.text('Open Sales & Operations'));
+      await _settle(t);
+      expect(find.byType(WrongDepartment), findsNothing);
+      expect(find.text('SALES & OPERATIONS'), findsWidgets);
+      expect(find.text('Finance Dashboard'), findsNothing);
+    });
+
+    testWidgets('an Accounts login that asked for the CEO door is '
+        'offered Accounts & Finance only', (t) async {
+      _wide(t);
+      _ignoreOverflow();
+      portalWorkspace.value = Workspace.ceo;
+      await t.pumpWidget(_console(_accountant));
+      await _settle(t);
+
+      expect(find.byType(WrongDepartment), findsOneWidget);
+      expect(find.text('Open Accounts & Finance'), findsOneWidget);
+      expect(find.text('Open Sales & Operations'), findsNothing);
+      expect(find.text('Open CEO'), findsNothing);
     });
 
     testWidgets('search is offered only where it leads somewhere',

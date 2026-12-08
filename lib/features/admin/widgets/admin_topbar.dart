@@ -80,6 +80,11 @@ class AdminTopBar extends StatelessWidget {
   final VoidCallback onViewWebsite;
   final VoidCallback onSignOut;
 
+  /// A rail heading ("CONTENT & SYSTEM") as a person writes it
+  /// ("Content & system").
+  static String _crumb(String g) =>
+      g.isEmpty ? g : g[0].toUpperCase() + g.substring(1).toLowerCase();
+
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width > 760;
@@ -93,17 +98,14 @@ class AdminTopBar extends StatelessWidget {
     // operator always knows which day the figures on screen belong to.
     final today = DateFormat('EEE, d MMM yyyy').format(DateTime.now());
     return Container(
-      // 52px: ten pixels of chrome on every screen is ten pixels of
-      // rows an operator cannot see.
-      height: 52,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpace.smd),
+      // 56px, flat (2026-12-08): the bar sits on the same white plane
+      // as the rail, parted from the page by one hairline. A shadow
+      // under it made the bar the heaviest thing on a quiet screen.
+      height: 56,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
       decoration: BoxDecoration(
         color: cc.surface,
-        // e2 (layout restructure S-1): the top bar is a sticky bar,
-        // lifted above the page it pins over — one level above the
-        // resting panels (e1) that scroll beneath it.
         border: Border(bottom: BorderSide(color: cc.line)),
-        boxShadow: AppShadows.e2,
       ),
       child: Row(
         children: [
@@ -132,37 +134,42 @@ class AdminTopBar extends StatelessWidget {
             // The console root of the breadcrumb (redesign B1). A
             // label, not a button: the group crumb beside it is the
             // clickable step.
-            Text('CONSOLE',
-                style: AppType.labelSmall(color: cc.textTertiary)),
-            Icon(Icons.chevron_right, size: 14, color: cc.textTertiary),
-            const SizedBox(width: 2),
+            // Where you are, in words a person says: the department,
+            // then the page. The group crumb stays the clickable step
+            // (it jumps to the first screen of its group); it reads in
+            // sentence case at a legible size instead of 9 px capitals.
             if (group.isNotEmpty) ...[
               InkWell(
                 onTap: onGroup,
                 borderRadius: BorderRadius.circular(AppRadius.xs),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 6, vertical: 3),
-                  child: Text(group,
-                      style:
-                          AppType.labelSmall(color: cc.textTertiary)),
+                      horizontal: 6, vertical: 4),
+                  child: Text(_crumb(group),
+                      style: AppType.bodySmall(color: cc.textTertiary)
+                          .copyWith(fontSize: 13)),
                 ),
               ),
-              Icon(Icons.chevron_right, size: 14, color: cc.textTertiary),
-              const SizedBox(width: 2),
+              Icon(Icons.chevron_right, size: 16, color: cc.textTertiary),
+              const SizedBox(width: 4),
             ],
           ],
+          // flex 2 against the search pill's 3 (it was 1 against 2):
+          // "Finance Dashboard" was cut to "Finance Dashbo…" beside a
+          // search box with room to spare.
           Flexible(
+            flex: 2,
             child: Text(title,
                 overflow: TextOverflow.ellipsis,
-                style: AppType.h3().copyWith(fontSize: 15)),
+                style: AppType.h3().copyWith(fontSize: 16)),
           ),
+          const SizedBox(width: 12),
           // Search pill (redesign B1): centred, capped at the
           // mockup's 520px. Hidden on narrow bars, where the title
           // and the controls need the room more.
           if (wide && onSearch != null)
             Flexible(
-              flex: 2,
+              flex: 3,
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 520),
@@ -188,8 +195,9 @@ class AdminTopBar extends StatelessWidget {
                       size: 13, color: cc.ink700),
                   const SizedBox(width: 6),
                   Text(today,
-                      style: AppType.labelSmall(color: cc.ink800)
-                          .copyWith(fontWeight: FontWeight.w600)),
+                      style: AppType.bodySmall(color: cc.textSecondary)
+                          .copyWith(
+                              fontSize: 12, fontWeight: FontWeight.w500)),
                 ],
               ),
             ),
@@ -291,8 +299,7 @@ class _SearchPill extends StatelessWidget {
                 'Search quotations, customers, bookings…',
                 overflow: TextOverflow.ellipsis,
                 style: AppType.bodySmall(color: cc.textTertiary)
-                    .copyWith(
-                        fontSize: 13.5, fontWeight: FontWeight.w600),
+                    .copyWith(fontSize: 13.5),
               ),
             ),
             const SizedBox(width: 8),
@@ -467,23 +474,25 @@ class _AccountMenu extends StatelessWidget {
         ),
       ],
       child: Container(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        // A pill around avatar + name on a wide bar; a ring around
+        // the avatar alone on a phone.
+        padding: wide
+            ? const EdgeInsets.fromLTRB(5, 5, 10, 5)
+            : const EdgeInsets.all(4),
         decoration: BoxDecoration(
-          color: cc.mist,
+          color: cc.paper,
+          border: Border.all(color: cc.line),
           borderRadius: BorderRadius.circular(AppRadius.pill),
         ),
-        child: Row(children: [
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
           Container(
             width: 30,
             height: 30,
             decoration: BoxDecoration(
-                // Solid accent + onAccent, like the sidebar's user
-                // card: white on the old gradient's light stop
-                // (gold400) measured 3.01:1 on the initial — the
-                // same failure tokens.dart already fixed for the
-                // rail. onAccent flips with the fill in dark mode.
-                color: cc.gold600,
+                // The same navy disc as the rail's user card, so the
+                // two places a person sees themselves match. onAccent
+                // flips with the fill in dark mode.
+                color: cc.ink800,
                 shape: BoxShape.circle),
             alignment: Alignment.center,
             child: Text(initialChar,
@@ -493,7 +502,10 @@ class _AccountMenu extends StatelessWidget {
           if (wide) ...[
             const SizedBox(width: 8),
             Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+              // min, not the default max: a Column that takes all the
+              // height it is offered made the chip as tall as the bar,
+              // so its pill touched the bar's top and bottom edges.
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(displayName,
@@ -502,8 +514,8 @@ class _AccountMenu extends StatelessWidget {
                     isSuper
                         ? 'CEO / SUPER ADMIN'
                         : me.department.label.toUpperCase(),
-                    style: AppType.eyebrow(color: cc.gold700)
-                        .copyWith(fontSize: 8, letterSpacing: 1.2)),
+                    style: AppType.eyebrow(color: cc.textTertiary)
+                        .copyWith(fontSize: 9, letterSpacing: 0.7)),
               ],
             ),
             Icon(Icons.expand_more,

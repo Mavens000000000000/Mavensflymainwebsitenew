@@ -98,6 +98,12 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
     GoogleFonts.nunito(fontWeight: FontWeight.w600),
     GoogleFonts.nunito(fontWeight: FontWeight.w700),
     GoogleFonts.nunito(fontWeight: FontWeight.w800),
+    // Inter: the face every AppType role is set in since 2026-12-08.
+    GoogleFonts.inter(fontWeight: FontWeight.w400),
+    GoogleFonts.inter(fontWeight: FontWeight.w500),
+    GoogleFonts.inter(fontWeight: FontWeight.w600),
+    GoogleFonts.inter(fontWeight: FontWeight.w700),
+    GoogleFonts.inter(fontWeight: FontWeight.w800),
   ];
   await GoogleFonts.pendingFonts(faces);
 

@@ -75,6 +75,7 @@ class _Section {
 /// department view can only ever hide a destination — it cannot grant
 /// one. What the server allows is unchanged either way.
 ///
+/// - CEO (Super Admin accounts only): everything, unfiltered.
 /// - Sales & Operations: everything except the Accounting group.
 /// - Accounts & Finance: the Accounting group first, with Invoices &
 ///   Receipts filed beside the Finance Dashboard; then, for an Accounts
@@ -84,6 +85,9 @@ class _Section {
 ///   the Sales & Operations department instead, one switch away.
 List<_Section> _sectionsForWorkspace(
     List<_Section> all, Workspace ws, StaffMember me) {
+  // The CEO door: the whole menu under its own headings, exactly as
+  // the Super Admin accounts saw it before there were departments.
+  if (ws == Workspace.ceo) return all;
   if (ws == Workspace.salesOps) {
     return [
       for (final s in all)
@@ -776,7 +780,9 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
               setState(() => _navCollapsed = !_navCollapsed),
           isDrawer: drawer,
           me: me, // identity card at the foot of the rail (display only)
-          workspaceLabel: workspace.label,
+          workspaceLabel: workspace == Workspace.ceo
+              ? 'CEO · Super Admin'
+              : workspace.label,
           // Offered only to a login that has somewhere else to go.
           onSwitchWorkspace: allowedWorkspaces.length > 1
               ? () {
@@ -784,8 +790,9 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
                   setPortalWorkspace(null);
                 }
               : null,
-          // Raising a quotation is Sales & Operations work.
-          showNewQuotation: workspace == Workspace.salesOps,
+          // Raising a quotation is Sales & Operations work; the CEO
+          // view holds that work too.
+          showNewQuotation: workspace != Workspace.finance,
         );
 
     // The top bar's search pill (redesign B1): lands on Quotations,

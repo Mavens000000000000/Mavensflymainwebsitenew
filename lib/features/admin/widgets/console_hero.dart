@@ -1,0 +1,227 @@
+/// The console's one brand surface: the navy band.
+///
+/// Owner brief (8 Dec 2026): most of every screen white and neutral,
+/// the brand navy for about a sixth of it, never a screen that is navy
+/// all over. The console therefore spends its navy in one place per
+/// screen: this band, at the top of the entrance and of each
+/// department's dashboard, holding the greeting and the headline
+/// figures. Everything under it is white cards on the pale canvas.
+///
+/// Presentation only: no data, no providers, no behaviour.
+library;
+
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../../../core/design/tokens.dart';
+import '../../../core/design/typography.dart';
+
+/// The band itself: the brand gradient, a soft light in the far corner
+/// and three faint rings, clipped to the band's own shape.
+class ConsoleHero extends StatelessWidget {
+  const ConsoleHero({
+    super.key,
+    required this.child,
+    // The band is where a screen greets and summarises, not where
+    // data is worked: it is meant to breathe.
+    this.padding = const EdgeInsets.all(AppSpace.lg), // density: generous
+    this.radius = AppRadius.lg,
+    this.raised = true,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  /// 0 for a band that runs edge to edge (the entrance).
+  final double radius;
+
+  /// The lifted shadow of a card. Off for an edge-to-edge band, which
+  /// is part of the page rather than something on it.
+  final bool raised;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = BorderRadius.circular(radius);
+    return Container(
+      width: double.infinity,
+      clipBehavior: radius > 0 ? Clip.antiAlias : Clip.hardEdge,
+      decoration: BoxDecoration(
+        gradient: AppColors.heroGradient,
+        borderRadius: shape,
+        boxShadow: raised ? AppShadows.e2 : null,
+      ),
+      child: CustomPaint(
+        painter: const _HeroLight(),
+        child: Padding(padding: padding, child: child),
+      ),
+    );
+  }
+}
+
+/// The band's only ornament. Three hairline rings and a soft light,
+/// both centred just outside the top-right corner, so the band has a
+/// source of light instead of being one flat slab of colour. Drawn
+/// once; never animated.
+class _HeroLight extends CustomPainter {
+  const _HeroLight();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = math.min(size.width * 0.46, 380.0);
+    final centre = Offset(size.width - r * 0.10, -r * 0.22);
+    final bounds = Offset.zero & size;
+
+    final light = Paint()
+      ..shader = const RadialGradient(
+        colors: [Color(0x383D99EC), Color(0x003D99EC)],
+      ).createShader(Rect.fromCircle(center: centre, radius: r * 1.15));
+    canvas.drawRect(bounds, light);
+
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = const Color(0x17FFFFFF);
+    for (final k in const [0.42, 0.70, 1.0]) {
+      canvas.drawCircle(centre, r * k, ring);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HeroLight oldDelegate) => false;
+}
+
+/// One headline figure on the band: a small label, a large tabular
+/// number and a quiet caption, on a pane of lighter glass.
+class HeroStat extends StatelessWidget {
+  const HeroStat({
+    super.key,
+    required this.label,
+    required this.value,
+    this.caption,
+  });
+
+  final String label;
+  final String value;
+  final String? caption;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: AppColors.heroTile,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: AppColors.heroTileLine),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // A label is never cut short: on a narrow pane it shrinks a
+          // little instead ("AWAITING DECI…" told nobody anything).
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(label.toUpperCase(),
+                maxLines: 1,
+                style: AppType.eyebrow(color: AppColors.textOnDarkFaint)
+                    .copyWith(fontSize: 10.5, letterSpacing: 0.8)),
+          ),
+          const SizedBox(height: 10),
+          // A long rupee figure shrinks to fit its pane; it is never
+          // cut off and never pushes the pane wider.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value,
+                maxLines: 1,
+                style: AppType.price(color: AppColors.textOnDark)
+                    .copyWith(fontSize: 30, height: 1)),
+          ),
+          if (caption case final String c when c.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(c,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.bodySmall(color: AppColors.textOnDarkFaint)
+                    .copyWith(fontSize: 12)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The small pill above a band's title ("SALES DEPARTMENT").
+class HeroChip extends StatelessWidget {
+  const HeroChip({super.key, required this.label, this.icon});
+
+  final String label;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: AppColors.heroTile,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: AppColors.heroTileLine),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (icon != null) ...[
+          Icon(icon, size: 13, color: AppColors.heroAccent),
+          const SizedBox(width: 6),
+        ],
+        Flexible(
+          child: Text(label.toUpperCase(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.eyebrow(color: AppColors.heroAccent)
+                  .copyWith(fontSize: 10.5, letterSpacing: 0.9)),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Button styles for controls that sit ON the band.
+///
+/// The console theme marks keyboard focus with a navy ring, which is
+/// invisible on a navy band, so the band's buttons state their own:
+/// a bright-blue ring on the white primary (it shows against the white
+/// fill and against the navy around it), a solid white outline on the
+/// secondaries.
+abstract final class HeroButtons {
+  /// The band's one primary: white on navy.
+  static ButtonStyle primary() => FilledButton.styleFrom(
+        backgroundColor: Colors.white,
+        foregroundColor: AppColors.ink800,
+        minimumSize: const Size(0, 44),
+      ).copyWith(
+        side: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.focused)
+                ? const BorderSide(color: AppColors.gold400, width: 3)
+                : BorderSide.none),
+      );
+
+  /// Everything else on the band: a white outline.
+  static ButtonStyle secondary() => OutlinedButton.styleFrom(
+        foregroundColor: Colors.white,
+        minimumSize: const Size(0, 44),
+      ).copyWith(
+        side: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.focused)) {
+            return const BorderSide(color: Colors.white, width: 2);
+          }
+          return BorderSide(
+            color: Colors.white.withValues(
+                alpha: states.contains(WidgetState.hovered) ? .85 : .45),
+            width: 1.2,
+          );
+        }),
+        overlayColor:
+            WidgetStatePropertyAll(Colors.white.withValues(alpha: .08)),
+      );
+}
