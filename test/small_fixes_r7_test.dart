@@ -201,6 +201,44 @@ void main() {
       expect(find.textContaining('no fonts'), findsNothing);
     });
 
+    // A message is leaving when the job starts, so "Preparing" waits
+    // its turn behind it, and the job fails inside that wait. The
+    // failure's own words then queue behind "Preparing", which must
+    // not come up afterwards for 20 seconds with them held back.
+    _bothWays('a job that breaks while "Preparing" waits its turn',
+        (tester) async {
+      showRootSnack('Saved Quotation-1.pdf to your downloads.');
+      await _wait(tester, const Duration(seconds: 1));
+      bool? finished;
+      unawaited(runPdfGuarded(() async => throw StateError('no fonts'))
+          .then((v) => finished = v));
+      await _wait(tester, const Duration(seconds: 3));
+      expect(finished, isFalse);
+      expect(find.text(_preparing), findsNothing,
+          reason: 'the job failed 3 seconds ago');
+      expect(find.text('Could not build the PDF. Please try again.'),
+          findsOneWidget);
+    });
+
+    _bothWays('a download that fails while "Preparing" waits its turn',
+        (tester) async {
+      _downloads(tester, work: false);
+      showRootSnack('Saved Quotation-1.pdf to your downloads.');
+      await _wait(tester, const Duration(seconds: 1));
+      bool? finished;
+      unawaited(runPdfGuarded(
+              () => deliverPdf(_pdf, 'Quotation MFLY-UMR-2026-0007'))
+          .then((v) => finished = v));
+      await _wait(tester, const Duration(seconds: 3));
+      expect(finished, isFalse);
+      expect(find.text(_preparing), findsNothing,
+          reason: 'the download failed 3 seconds ago');
+      expect(
+          find.text('Could not save Quotation-MFLY-UMR-2026-0007.pdf to '
+              'your downloads. Try again.'),
+          findsOneWidget);
+    });
+
     _bothWays('a second press is told to wait, and that stays up',
         (tester) async {
       final job = Completer<void>();
@@ -340,9 +378,10 @@ void main() {
         routing: const CampaignRouting(),
       );
       expect(docs.page['serviceKey'], 'flight');
-      // Left out of a merge write, the stored key is not touched.
-      expect((docs.page..remove('serviceKey')).containsKey('serviceKey'),
-          isFalse);
+      // What the Save does about it cannot be run without Firestore:
+      // the source checks below cover it ("the key is left out", and
+      // "the page write is a merge", which is what leaves the stored
+      // key alone).
     });
 
     test('source: when the routing write is skipped, the key is left out',

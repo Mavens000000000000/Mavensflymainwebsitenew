@@ -170,7 +170,6 @@ Future<bool> runPdfGuarded(Future<void> Function() body,
   final preparing = _Preparing.show('Preparing the $label…');
   try {
     await body();
-    preparing?.takeDown();
     return true;
   } on _DeliverFailed {
     // deliverPdf already showed the accurate "Could not save …"
@@ -182,6 +181,12 @@ Future<bool> runPdfGuarded(Future<void> Function() body,
         error: true);
     return false;
   } finally {
+    // Here, not only after a success: a job that fails while its
+    // "Preparing…" message is still waiting behind an earlier one
+    // must not leave it to come up afterwards for 20 seconds. When a
+    // message of the job's own has already replaced it, this only
+    // repeats a hide that is under way.
+    preparing?.takeDown();
     _pdfInFlight = false;
   }
 }
