@@ -54,6 +54,8 @@ class StatCard extends StatelessWidget {
     this.deltaTone = KpiDeltaTone.flat,
     this.onTap,
     this.width,
+    this.warn = false,
+    this.textLines = 1,
   });
 
   final String label;
@@ -80,9 +82,69 @@ class StatCard extends StatelessWidget {
   /// bounded parent, fall back to 190 in an unbounded one (Wrap/Row).
   final double? width;
 
+  /// An 8 px amber dot: this figure needs a person. Off by default.
+  /// [color] cannot carry it — it paints only the icon, and most tiles
+  /// have none. The dot hangs in the tile's left padding, centred on
+  /// the label's first line, so the label keeps its full width and
+  /// "NO CONFIRMATION NUMBER" still takes two whole lines on a 360 px
+  /// phone. Decoration only, so it is left out of what a screen
+  /// reader says; the label and figure say it.
+  final bool warn;
+
+  /// How many lines the label and the caption may each take. 1, the
+  /// default, is the one ellipsised line every tile has always had. 2
+  /// lets "NO CONFIRMATION NUMBER" wrap once on a phone tile instead
+  /// of ending in "…", each in a box of fixed height, so the tiles in
+  /// a row stay level whatever their words.
+  final int textLines;
+
   @override
   Widget build(BuildContext context) {
     final color = this.color ?? cc.gold600;
+    final multi = textLines > 1;
+    final labelStyle = AppType.eyebrow(color: cc.textTertiary)
+        .copyWith(fontSize: 10.5, letterSpacing: 1.1);
+    // A box of fixed height needs a stated line height; at the default
+    // of one line the label keeps the face's own, as it always has.
+    final multiLabelStyle = labelStyle.copyWith(height: 1.3);
+    final captionStyle =
+        AppType.bodySmall(color: cc.textTertiary).copyWith(fontSize: 10.5);
+    double grown(double h) =>
+        MediaQuery.textScalerOf(context).scale(h).clamp(0.0, h * 1.5);
+    final labelText = Text(label.toUpperCase(),
+        maxLines: textLines,
+        overflow: TextOverflow.ellipsis,
+        style: multi ? multiLabelStyle : labelStyle);
+    // The boxes of fixed height stop growing at one and a half times
+    // the text size; so does the text inside them, or its second line
+    // would paint over the figure below.
+    Widget clamped(Widget text) =>
+        MediaQuery.withClampedTextScaling(maxScaleFactor: 1.5, child: text);
+    final labelRow = Row(
+        // Two lines start at the top, beside the icon; one line stays
+        // centred on it, as always.
+        crossAxisAlignment:
+            multi ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+        children: [
+      if (icon != null) ...[
+        Container(
+          padding: const EdgeInsets.all(7),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: .1),
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
+          child: Icon(icon, size: 17, color: color),
+        ),
+        const SizedBox(width: AppSpace.sm),
+      ],
+      Expanded(
+        child: multi
+            ? SizedBox(
+                height: grown(10.5 * 1.3 * textLines),
+                child: clamped(labelText))
+            : labelText,
+      ),
+    ]);
     return LayoutBuilder(builder: (context, constraints) {
       final tileWidth = width ??
           (constraints.hasBoundedWidth ? constraints.maxWidth : 190.0);
@@ -104,26 +166,39 @@ class StatCard extends StatelessWidget {
           child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [
-              if (icon != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(7),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: .1),
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
+            if (warn)
+              // The dot hangs in the 16 px left padding, centred in it,
+              // outside the label's room: the label keeps its full
+              // width. One line is centred on the row, so the dot is
+              // centred on it too; two lines start at the top, and the
+              // dot sits on the middle of the first.
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  labelRow,
+                  Positioned(
+                    left: -(AppSpace.md + 8) / 2,
+                    top: 0,
+                    bottom: multi ? null : 0,
+                    height: multi ? grown(10.5 * 1.3) : null,
+                    child: Center(
+                      widthFactor: 1,
+                      child: ExcludeSemantics(
+                        key: const ValueKey('warn-dot'),
+                        child: SizedBox.square(
+                          dimension: 8,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                                color: cc.warning, shape: BoxShape.circle),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                  child: Icon(icon, size: 17, color: color),
-                ),
-                const SizedBox(width: AppSpace.sm),
-              ],
-              Expanded(
-                child: Text(label.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppType.eyebrow(color: cc.textTertiary)
-                        .copyWith(fontSize: 10.5, letterSpacing: 1.1)),
-              ),
-            ]),
+                ],
+              )
+            else
+              labelRow,
             const SizedBox(height: AppSpace.sm2),
             // One line, always: a large figure ("Rs 120,813,000")
             // wrapping inside its tile breaks the KPI row's rhythm —
@@ -163,11 +238,21 @@ class StatCard extends StatelessWidget {
             ],
             if (caption != null) ...[
               const SizedBox(height: 3),
-              Text(caption!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppType.bodySmall(color: cc.textTertiary)
-                      .copyWith(fontSize: 10.5)),
+              if (multi)
+                // 10.5 px at a line height of 1.5 is 15.75 px a line;
+                // the box holds every line the caption may take.
+                SizedBox(
+                  height: grown(10.5 * 1.5 * textLines),
+                  child: clamped(Text(caption!,
+                      maxLines: textLines,
+                      overflow: TextOverflow.ellipsis,
+                      style: captionStyle)),
+                )
+              else
+                Text(caption!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: captionStyle),
             ],
             ],
           ),
