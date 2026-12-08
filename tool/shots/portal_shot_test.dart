@@ -353,6 +353,17 @@ void main() {
           await t.tap(find.text(name).first);
           await _settle(t);
           await _shot(t, '$file-$label');
+          // The Booking CRM opens on "Needs attention", which is empty
+          // in this rig: one more picture with rows in the table, so
+          // the Status column and its pills can be looked at.
+          if (name == 'Booking CRM' && !phone) {
+            final week = find.textContaining('Next 7 days');
+            if (week.evaluate().isNotEmpty) {
+              await t.tap(week.first);
+              await _settle(t);
+              await _shot(t, '$file-rows-$label');
+            }
+          }
           // ignore: avoid_print
           print('INNER $label $name: ${errors.isEmpty ? 'ok' : errors.toSet().take(4).join(' | ')}');
         } catch (e) {
