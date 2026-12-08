@@ -82,10 +82,13 @@ class StatCard extends StatelessWidget {
   /// bounded parent, fall back to 190 in an unbounded one (Wrap/Row).
   final double? width;
 
-  /// An 8 px amber dot before the label: this figure needs a person.
-  /// Off by default. [color] cannot carry it — it paints only the
-  /// icon, and most tiles have none. Decoration only, so it is left
-  /// out of what a screen reader says; the label and figure say it.
+  /// An 8 px amber dot: this figure needs a person. Off by default.
+  /// [color] cannot carry it — it paints only the icon, and most tiles
+  /// have none. The dot hangs in the tile's left padding, centred on
+  /// the label's first line, so the label keeps its full width and
+  /// "NO CONFIRMATION NUMBER" still takes two whole lines on a 360 px
+  /// phone. Decoration only, so it is left out of what a screen
+  /// reader says; the label and figure say it.
   final bool warn;
 
   /// How many lines the label and the caption may each take. 1, the
@@ -112,12 +115,36 @@ class StatCard extends StatelessWidget {
         maxLines: textLines,
         overflow: TextOverflow.ellipsis,
         style: multi ? multiLabelStyle : labelStyle);
-    final warnDot = SizedBox.square(
-      dimension: 8,
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: cc.warning, shape: BoxShape.circle),
+    // The boxes of fixed height stop growing at one and a half times
+    // the text size; so does the text inside them, or its second line
+    // would paint over the figure below.
+    Widget clamped(Widget text) =>
+        MediaQuery.withClampedTextScaling(maxScaleFactor: 1.5, child: text);
+    final labelRow = Row(
+        // Two lines start at the top, beside the icon; one line stays
+        // centred on it, as always.
+        crossAxisAlignment:
+            multi ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+        children: [
+      if (icon != null) ...[
+        Container(
+          padding: const EdgeInsets.all(7),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: .1),
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
+          child: Icon(icon, size: 17, color: color),
+        ),
+        const SizedBox(width: AppSpace.sm),
+      ],
+      Expanded(
+        child: multi
+            ? SizedBox(
+                height: grown(10.5 * 1.3 * textLines),
+                child: clamped(labelText))
+            : labelText,
       ),
-    );
+    ]);
     return LayoutBuilder(builder: (context, constraints) {
       final tileWidth = width ??
           (constraints.hasBoundedWidth ? constraints.maxWidth : 190.0);
@@ -139,45 +166,39 @@ class StatCard extends StatelessWidget {
           child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-                // Two lines start at the top, beside the icon and the
-                // dot; one line stays centred on them, as always.
-                crossAxisAlignment: multi
-                    ? CrossAxisAlignment.start
-                    : CrossAxisAlignment.center,
+            if (warn)
+              // The dot hangs in the 16 px left padding, centred in it,
+              // outside the label's room: the label keeps its full
+              // width. One line is centred on the row, so the dot is
+              // centred on it too; two lines start at the top, and the
+              // dot sits on the middle of the first.
+              Stack(
+                clipBehavior: Clip.none,
                 children: [
-              if (icon != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(7),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: .1),
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  labelRow,
+                  Positioned(
+                    left: -(AppSpace.md + 8) / 2,
+                    top: 0,
+                    bottom: multi ? null : 0,
+                    height: multi ? grown(10.5 * 1.3) : null,
+                    child: Center(
+                      widthFactor: 1,
+                      child: ExcludeSemantics(
+                        key: const ValueKey('warn-dot'),
+                        child: SizedBox.square(
+                          dimension: 8,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                                color: cc.warning, shape: BoxShape.circle),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                  child: Icon(icon, size: 17, color: color),
-                ),
-                const SizedBox(width: AppSpace.sm),
-              ],
-              if (warn) ...[
-                ExcludeSemantics(
-                  key: const ValueKey('warn-dot'),
-                  // On two lines the dot sits on the middle of the
-                  // first one.
-                  child: multi
-                      ? SizedBox(
-                          height: grown(10.5 * 1.3),
-                          child: Center(widthFactor: 1, child: warnDot))
-                      : warnDot,
-                ),
-                const SizedBox(width: AppSpace.xs2),
-              ],
-              Expanded(
-                child: multi
-                    ? SizedBox(
-                        height: grown(10.5 * 1.3 * textLines),
-                        child: labelText)
-                    : labelText,
-              ),
-            ]),
+                ],
+              )
+            else
+              labelRow,
             const SizedBox(height: AppSpace.sm2),
             // One line, always: a large figure ("Rs 120,813,000")
             // wrapping inside its tile breaks the KPI row's rhythm —
@@ -222,10 +243,10 @@ class StatCard extends StatelessWidget {
                 // the box holds every line the caption may take.
                 SizedBox(
                   height: grown(10.5 * 1.5 * textLines),
-                  child: Text(caption!,
+                  child: clamped(Text(caption!,
                       maxLines: textLines,
                       overflow: TextOverflow.ellipsis,
-                      style: captionStyle),
+                      style: captionStyle)),
                 )
               else
                 Text(caption!,

@@ -429,6 +429,14 @@ class OpsBand extends StatelessWidget {
 /// The [Focus] here is never a stop of its own: the card's [InkWell]
 /// below it takes the focus, and this only hears about it, so a card
 /// is one press of Tab and opens on Enter or Space.
+///
+/// `focused` is true only while the card ITSELF holds the focus: the
+/// primary focus sits directly under this ring, which is the card's
+/// [InkWell] (`OpsFocusRing › Material › InkWell`). The card's own
+/// button inside it is a separate stop with the theme's ring, so the
+/// card does not draw its edge then as well. `onFocusChange` hears
+/// only focus entering or leaving the ring, not a move from the card
+/// to its button, so the ring also listens to the [FocusManager].
 class OpsFocusRing extends StatefulWidget {
   const OpsFocusRing({super.key, required this.builder});
 
@@ -439,17 +447,35 @@ class OpsFocusRing extends StatefulWidget {
 }
 
 class _OpsFocusRingState extends State<OpsFocusRing> {
+  final FocusNode _node = FocusNode(debugLabel: 'OpsFocusRing');
   bool _focused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_update);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_update);
+    _node.dispose();
+    super.dispose();
+  }
+
+  void _update() {
+    final own = FocusManager.instance.primaryFocus?.parent == _node;
+    if (mounted && own != _focused) setState(() => _focused = own);
+  }
 
   @override
   Widget build(BuildContext context) {
     return Focus(
+      focusNode: _node,
       canRequestFocus: false,
       skipTraversal: true,
       includeSemantics: false,
-      onFocusChange: (focused) {
-        if (focused != _focused) setState(() => _focused = focused);
-      },
+      onFocusChange: (_) => _update(),
       child: widget.builder(_focused),
     );
   }

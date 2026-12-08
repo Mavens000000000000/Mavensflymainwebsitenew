@@ -12,9 +12,15 @@
 //    focus when it is pressed; nothing cut, and no day button's word
 //    wraps at W 358 and 328; the amber dot only on a figure that asks
 //    for it, has loaded and is above 0, on HeroStat and on StatCard;
-//  - the small pieces: the focus edge, a styled detail row, a flag in
-//    sentence case, the status box with and without its steps on its
-//    ink50 ground, the clock's words and what a screen reader hears,
+//    the arrangement follows the layout it is given, whatever the box
+//    or the window;
+//  - a StatCard's dot hung in its left padding, so the label keeps its
+//    full width (lead decision L1), and the two-line boxes whose text
+//    stops growing where the box does, at 1.5 x;
+//  - the small pieces: the focus edge (the card's own, not its
+//    button's), a styled detail row, a flag in sentence case, the
+//    status box with and without its steps on its ink50 ground, the
+//    clock's words and what a screen reader hears,
 //    the reason and note dialogs (empty refused, trimmed returned),
 //    and the rest of the file's widgets in brief;
 //  - the three shared widgets the boards extend: at the defaults of
@@ -149,16 +155,24 @@ bool _cut(WidgetTester t, String text) {
 
 const _warnDot = ValueKey('warn-dot');
 
-/// The one place the design's measurement does not hold (reported to
-/// the lead, design 5.1.1 against 6.1): on a 360 px phone (W 328) the
-/// hotel band's NO CONFIRMATION NUMBER tile, with its amber dot, has
-/// 112 px for its label, and NO CONFIRMATION alone measures 117 px at
-/// 10.5/600 with 1.1 tracking, so the two lines of `textLines: 2` hold
-/// NO / CONFIRMATION and the label ends in "…". It takes two lines
-/// whole at W 358 and, without the dot, at W 328. The design's promise
-/// is kept as a skipped test below until the lead decides.
-bool _reportedCut(double w, _Figure f, String s) =>
-    w < 358 && f.warn && s == 'NO CONFIRMATION NUMBER';
+/// The height the text of [p] takes, laid out at its own width with its
+/// own scaler and line limit, whatever height of box it was given: a
+/// text taller than its box paints outside it.
+double _textHeight(RenderParagraph p) {
+  final painter = TextPainter(
+    text: p.text,
+    textDirection: p.textDirection,
+    textScaler: p.textScaler,
+    maxLines: p.maxLines,
+    locale: p.locale,
+    strutStyle: p.strutStyle,
+    textWidthBasis: p.textWidthBasis,
+    textHeightBehavior: p.textHeightBehavior,
+  )..layout(maxWidth: p.size.width);
+  final height = painter.height;
+  painter.dispose();
+  return height;
+}
 
 /// The button a label sits in.
 Finder _buttonOf(String label) => find.ancestor(
@@ -362,7 +376,6 @@ void main() {
             // Nothing cut: the figures, the heading, the buttons.
             for (final f in figures) {
               for (final s in [f.label.toUpperCase(), f.value, f.caption]) {
-                if (_reportedCut(w, f, s)) continue;
                 expect(_cut(t, s), isFalse, reason: '"$s" at W $w');
               }
             }
@@ -393,32 +406,78 @@ void main() {
     });
   }
 
-  testWidgets('the band is laid out from W, never measured inside it', (t) async {
-    // The same W gives the same arrangement whatever the window.
-    _window(t, 1440);
-    await t.pumpWidget(_app(Center(
-      child: SizedBox(
-        width: 772,
-        child: OpsBand(
-          layout: OpsLayout.of(772),
-          title: _title,
-          subtitle: _subtitle,
-          dateLabel: _date,
-          figures: _tripFigures,
-          selected: OpsDayButton.today,
-          onToday: () {},
-          onTomorrow: () {},
-          onPickDate: () {},
+  testWidgets('the band is laid out from W, never measured inside it (S05)',
+      (t) async {
+    // Each band sits in a box, or a window, of ANOTHER arrangement's
+    // width and must still follow the layout it is given. A band that
+    // measured its own box, or read the window, would follow those.
+    Future<void> pump(double w,
+        {required double box, required double window}) async {
+      _window(t, window);
+      await t.pumpWidget(_app(SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: SingleChildScrollView(
+          child: SizedBox(
+            width: box,
+            child: OpsBand(
+              layout: OpsLayout.of(w),
+              title: _title,
+              subtitle: _subtitle,
+              dateLabel: _date,
+              figures: _tripFigures,
+              selected: OpsDayButton.today,
+              onToday: () {},
+              onTomorrow: () {},
+              onPickDate: () {},
+            ),
+          ),
         ),
-      ),
-    )));
-    // Stacked (560 <= W <= 984): heading, figures, then the buttons.
-    final heading = t.getRect(find.text(_title));
-    final figure = t.getRect(find.byType(HeroStat).first);
-    final today = t.getRect(_buttonOf('Today'));
-    expect(figure.top, greaterThan(heading.bottom));
-    expect(today.top, greaterThan(figure.bottom));
-    expect(t.takeException(), isNull);
+      )));
+      await t.pump();
+      expect(t.takeException(), isNull, reason: 'W $w in a $box box');
+    }
+
+    Rect heading() => t.getRect(find.text(_title));
+    Rect figure() => t.getRect(find.byType(HeroStat).first);
+    Rect today() => t.getRect(_buttonOf('Today'));
+
+    // W 772 in a 1144 box: stacked, as W 772 is (heading, figures,
+    // then the buttons), not side by side as a 1144 box would be.
+    await pump(772, box: 1144, window: 1440);
+    expect(find.byType(HeroStat), findsNWidgets(4));
+    expect(find.byType(StatCard), findsNothing);
+    expect(figure().top, greaterThan(heading().bottom));
+    expect(figure().left, moreOrLessEquals(heading().left));
+    expect(today().top, greaterThan(figure().bottom));
+
+    // W 1144 in a 772 box: side by side, as W 1144 is.
+    await pump(1144, box: 772, window: 1440);
+    expect(find.byType(HeroStat), findsNWidgets(4));
+    expect(find.byType(StatCard), findsNothing);
+    expect(figure().left, greaterThan(heading().right));
+    expect(figure().left, greaterThan(today().right));
+    expect(figure().top, lessThan(today().top));
+
+    // W 358 in a 1144 box of a wide window: the phone band, and its
+    // four figures after it as StatCards, each half the band's own box.
+    await pump(358, box: 1144, window: 1440);
+    expect(find.byType(HeroStat), findsNothing);
+    final band = t.getRect(find.byType(ConsoleHero));
+    final cards = find.byType(StatCard);
+    expect(cards, findsNWidgets(4));
+    for (var i = 0; i < 4; i++) {
+      final r = t.getRect(cards.at(i));
+      expect(r.top, greaterThan(band.bottom));
+      expect(r.width, moreOrLessEquals((1144 - 12) / 2));
+    }
+
+    // W 772 in a phone's window: still the stacked band, the figures
+    // in it.
+    await pump(772, box: 772, window: 390);
+    expect(find.byType(HeroStat), findsNWidgets(4));
+    expect(find.byType(StatCard), findsNothing);
+    expect(figure().top, greaterThan(heading().bottom));
+    expect(today().top, greaterThan(figure().bottom));
   });
 
   testWidgets('side by side from W 985: heading and buttons left, figures right',
@@ -597,13 +656,62 @@ void main() {
       expect(t.getSize(find.byKey(_warnDot)), const Size(8, 8));
       expect(t.widget(find.byKey(_warnDot)), isA<ExcludeSemantics>());
       expect(dotColour(), cc.warning);
-      // Before the label, centred on its line.
+      // Left of the label, centred on its line.
       final dot = t.getRect(find.byKey(_warnDot));
       final label = t.getRect(find.text('NOT ASSIGNED'));
       expect(dot.right, lessThanOrEqualTo(label.left));
       expect(dot.center.dy, moreOrLessEquals(label.center.dy, epsilon: 1));
     }
     semantics.dispose();
+  });
+
+  testWidgets(
+      "a warn StatCard hangs its dot in the left padding, on the label's "
+      'first line, and the label keeps its full width (lead decision L1)',
+      (t) async {
+    for (final lines in [1, 2]) {
+      for (final icon in [null, Icons.flag_outlined]) {
+        Future<(Rect, Rect)> pump({required bool warn}) async {
+          await t.pumpWidget(_app(Center(
+            child: StatCard(
+                width: 158,
+                icon: icon,
+                label: 'No confirmation number',
+                value: '1',
+                caption: '1 arriving',
+                warn: warn,
+                textLines: lines),
+          )));
+          expect(t.takeException(), isNull);
+          return (
+            t.getRect(find.byType(StatCard)),
+            t.getRect(find.text('NO CONFIRMATION NUMBER')),
+          );
+        }
+
+        final why = '$lines line(s), ${icon == null ? 'no icon' : 'an icon'}';
+        final (plainCard, plainLabel) = await pump(warn: false);
+        expect(find.byKey(_warnDot), findsNothing);
+        final (card, label) = await pump(warn: true);
+        // The tile and its label are where they are without the dot,
+        // and as wide: the dot takes none of the label's room.
+        expect(card, plainCard, reason: why);
+        expect(label, plainLabel, reason: why);
+        // The dot: in the 16 px padding inside the 1 px edge, centred
+        // in it, 4 px clear of the edge and of what follows it.
+        final dot = t.getRect(find.byKey(_warnDot));
+        expect(dot.size, const Size(8, 8));
+        expect(dot.left, moreOrLessEquals(card.left + 1 + 4), reason: why);
+        expect(dot.right, moreOrLessEquals(card.left + 1 + 16 - 4),
+            reason: why);
+        // On the middle of the label's first line: one line is the
+        // label's own box; two start at its top, 10.5 x 1.3 px each.
+        final firstLine = lines == 1 ? label.height : 10.5 * 1.3;
+        expect(dot.center.dy,
+            moreOrLessEquals(label.top + firstLine / 2, epsilon: 0.01),
+            reason: why);
+      }
+    }
   });
 
   testWidgets(
@@ -657,9 +765,7 @@ void main() {
                 label: 'No confirmation number',
                 value: '1',
                 caption: '1 arriving',
-                // The dot's 14 px leave too little at W 328 (reported;
-                // see _reportedCut).
-                warn: w >= 358,
+                warn: true,
                 textLines: 2),
             StatCard(
                 width: tile,
@@ -700,11 +806,96 @@ void main() {
     _window(t, _pane(w));
     await t.pumpWidget(_bandPage(w, figures: _stayFigures));
     await t.pump();
+    expect(t.takeException(), isNull);
     expect(_cut(t, 'NO CONFIRMATION NUMBER'), isFalse);
-  },
-      skip: true // Reported to the lead: see _reportedCut. Un-skip once
-      // the design says how this tile keeps its label whole at W 328.
-      );
+    // The dot is on that tile, and the label has the tile's whole
+    // width inside its 1 px edge and 16 px padding.
+    final tile = find.widgetWithText(StatCard, 'NO CONFIRMATION NUMBER');
+    expect(find.descendant(of: tile, matching: find.byKey(_warnDot)),
+        findsOneWidget);
+    final p = _paragraphs(t, 'NO CONFIRMATION NUMBER').single;
+    expect(p.size.width,
+        moreOrLessEquals(t.getSize(tile).width - 2 * (1 + 16)));
+    // NO CONFIRMATION / NUMBER: two lines, both whole.
+    final lineTops = p
+        .getBoxesForSelection(
+            const TextSelection(baseOffset: 0, extentOffset: 22))
+        .map((b) => b.top.round())
+        .toSet();
+    expect(lineTops, hasLength(2));
+  });
+
+  testWidgets(
+      'the two-line boxes stop growing at 1.5 x text size and so does the '
+      'text in them: no line paints outside its box', (t) async {
+    // The engine lays every line out at a whole number of pixels (a
+    // 10.5 px label at 1.3 line height is 14 px a line, not 13.65), so
+    // two lines may stand up to 1 px taller than their exact sum; that
+    // part of a line holds no ink. Past the cap, unclamped, the text
+    // would stand a whole line taller than its box.
+    const rounding = 1.0;
+    const statCaption = '16 still to arrive, 12 checked in';
+    const heroCaption = '16 still to arrive, 12 checked in, 3 no-show';
+    for (final scale in [1.0, 1.3, 1.5, 2.0, 3.0]) {
+      final capped = math.min(scale, 1.5);
+      await t.pumpWidget(_app(Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(scale)),
+          child: const SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                StatCard(
+                    width: 240,
+                    label: 'No confirmation number',
+                    value: '1',
+                    caption: statCaption,
+                    warn: true,
+                    textLines: 2),
+                SizedBox(height: 24),
+                SizedBox(
+                  width: 240,
+                  child: HeroStat(
+                      label: 'Arriving today',
+                      value: '16',
+                      caption: heroCaption,
+                      captionLines: 2),
+                ),
+              ],
+            ),
+          ),
+        ),
+      )));
+      expect(t.takeException(), isNull, reason: 'x $scale');
+      for (final s in ['NO CONFIRMATION NUMBER', statCaption, heroCaption]) {
+        final p = _paragraphs(t, s).single;
+        // The text grows with the reader's setting up to 1.5 x, then
+        // stops where its box stops.
+        expect(p.textScaler.scale(10), moreOrLessEquals(10 * capped),
+            reason: '"$s" at x $scale');
+        expect(_textHeight(p), lessThanOrEqualTo(p.size.height + rounding),
+            reason: '"$s" at x $scale');
+      }
+      // The label's second line never reaches the figure under it.
+      final label = t.getRect(find.text('NO CONFIRMATION NUMBER'));
+      final labelText =
+          _textHeight(_paragraphs(t, 'NO CONFIRMATION NUMBER').single);
+      expect(label.top + labelText,
+          lessThan(t.getRect(find.text('1')).top),
+          reason: 'x $scale');
+      // The dot stays on the middle of the label's first line.
+      expect(t.getRect(find.byKey(_warnDot)).center.dy,
+          moreOrLessEquals(label.top + 10.5 * 1.3 * capped / 2, epsilon: 0.01),
+          reason: 'x $scale');
+      // The hero caption ends inside the tile, above its 1 px edge.
+      final caption = t.getRect(find.text(heroCaption));
+      final p = _paragraphs(t, heroCaption).single;
+      expect(caption.top + _textHeight(p),
+          lessThan(t.getRect(find.byType(HeroStat)).bottom - 1),
+          reason: 'x $scale');
+    }
+  });
 
   // ── The small pieces ──────────────────────────────────────────────
 
@@ -752,6 +943,83 @@ void main() {
     ink.unfocus();
     await t.pump();
     expect(edge().width, 1);
+  });
+
+  testWidgets(
+      "OpsFocusRing: the card's own button is a separate stop, and the card "
+      'draws no edge while the button holds the focus (5.10)', (t) async {
+    var opened = 0;
+    var pressed = 0;
+    await t.pumpWidget(_app(Center(
+      child: OpsFocusRing(
+        builder: (focused) => Material(
+          key: const ValueKey('card'),
+          color: cc.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            side: focused
+                ? BorderSide(color: cc.ink500, width: 2)
+                : BorderSide(color: cc.line),
+          ),
+          child: InkWell(
+            onTap: () => opened++,
+            child: SizedBox(
+              width: 240,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(key: ValueKey('info'), height: 60),
+                  FilledButton(
+                      onPressed: () => pressed++,
+                      child: const Text('Assign driver')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    )));
+    double edge() => (t.widget<Material>(find.byKey(const ValueKey('card')))
+            .shape! as RoundedRectangleBorder)
+        .side
+        .width;
+    final card = Focus.of(t.element(find.byKey(const ValueKey('info'))));
+    final button = Focus.of(t.element(find.text('Assign driver')));
+    expect(button, isNot(same(card)));
+
+    // Tab: the card, with its edge.
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pump();
+    expect(card.hasPrimaryFocus, isTrue);
+    expect(edge(), 2);
+
+    // Tab again: the button inside it, a stop of its own with the
+    // theme's ring; the card's edge goes.
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pump();
+    expect(button.hasPrimaryFocus, isTrue);
+    expect(edge(), 1);
+    // Enter presses the button, not the card.
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pump();
+    expect([opened, pressed], [0, 1]);
+
+    // Shift+Tab: back on the card, which draws its edge again.
+    await t.sendKeyDownEvent(LogicalKeyboardKey.shift);
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.shift);
+    await t.pump();
+    expect(card.hasPrimaryFocus, isTrue);
+    expect(edge(), 2);
+
+    // The button again, then away from the card altogether.
+    button.requestFocus();
+    await t.pump();
+    expect(edge(), 1);
+    button.unfocus();
+    await t.pump();
+    expect(card.hasFocus, isFalse);
+    expect(edge(), 1);
   });
 
   testWidgets('OpsDetailRow draws a styled value, in DetailRow\'s look (S20)',

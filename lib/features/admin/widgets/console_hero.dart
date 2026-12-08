@@ -234,12 +234,18 @@ class HeroStat extends StatelessWidget {
               // Fixed at the full height of every line it may take
               // (12 px at 1.5 is 18 a line), so one tile whose caption
               // fits a line stays as tall as its neighbour that wraps.
+              // The box stops growing at one and a half times the text
+              // size; so does the caption in it, or it would spill
+              // into the tile's padding.
               SizedBox(
                 height: grown(18.0 * captionLines),
-                child: Text(c,
-                    maxLines: captionLines,
-                    overflow: TextOverflow.ellipsis,
-                    style: captionStyle),
+                child: MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.5,
+                  child: Text(c,
+                      maxLines: captionLines,
+                      overflow: TextOverflow.ellipsis,
+                      style: captionStyle),
+                ),
               )
             else
               Text(c,
