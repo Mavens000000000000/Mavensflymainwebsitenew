@@ -1094,26 +1094,29 @@ class _ProcurementPulse extends ConsumerWidget {
         DashboardSectionHeader(
             icon: Icons.hotel_outlined, title: 'Procurement Pulse'),
         const SizedBox(height: AppSpace.md),
-        _KpiWrap(cards: [
+        // Five in one row from a 980 px pane and no icons, like
+        // Operations today above it: with the usual 1180 this strip
+        // was four tiles and one alone right under a row of five.
+        _KpiWrap(fiveFrom: 980, cards: [
           (
             label: 'New requests',
             value: '${m.byStatus[RequestStatus.newRequest] ?? 0}',
             color: cc.gold600,
-            icon: Icons.fiber_new_outlined,
+            icon: null,
             caption: null
           ),
           (
             label: 'Awaiting vendors',
             value: '${m.awaitingVendors}',
             color: cc.ink500,
-            icon: Icons.hourglass_top_outlined,
+            icon: null,
             caption: null
           ),
           (
             label: 'Need booking',
             value: '$needBooking',
             color: cc.gold700,
-            icon: Icons.event_available_outlined,
+            icon: null,
             caption: null
           ),
           (
@@ -1130,7 +1133,7 @@ class _ProcurementPulse extends ConsumerWidget {
             label: 'Awaiting payment',
             value: '${m.byStatus[RequestStatus.paymentPending] ?? 0}',
             color: cc.error,
-            icon: Icons.paid_outlined,
+            icon: null,
             caption: null
           ),
           (
@@ -1139,7 +1142,7 @@ class _ProcurementPulse extends ConsumerWidget {
                 ? '—'
                 : '${(m.responseRate! * 100).round()}%',
             color: cc.success,
-            icon: Icons.percent_outlined,
+            icon: null,
             caption: null
           ),
         ]),

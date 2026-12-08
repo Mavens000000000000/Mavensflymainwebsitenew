@@ -91,10 +91,7 @@ abstract final class AppColors {
   static const textTertiary = Color(0xFF3F5875);
   static const textOnDark = Colors.white;
   static const textOnDarkMuted = Color(0xE8FFFFFF);
-  // 80% white (was 75%, BF): on a glass tile under the console band's
-  // corner light the 75% measured 4.6:1, a pass by a tenth. See
-  // heroGradient below for the figures.
-  static const textOnDarkFaint = Color(0xCCFFFFFF);
+  static const textOnDarkFaint = Color(0xBFFFFFFF);
 
   // Functional
   static const whatsapp = Color(0xFF1FAD53);
@@ -175,12 +172,12 @@ abstract final class AppColors {
   /// It runs from a near-black navy to the logo blue. Type on it is
   /// measured twice. Against the flat logo blue (#004577), the
   /// gradient's light end: white 9.9:1, textOnDarkMuted 8.5:1,
-  /// textOnDarkFaint 6.9:1, heroAccent 5.0:1. And at the band's real
+  /// textOnDarkFaint 6.3:1, heroAccent 5.0:1. And at the band's real
   /// lightest point, which is NOT the flat blue: the top right corner,
   /// where the corner light (heroLight) lies over the blue, on a
   /// figure tile (heroTile). There, on the finance band at a 1440 px
   /// window: white 6.8:1, textOnDarkMuted 6.0:1, textOnDarkFaint
-  /// 5.0:1, heroAccent 3.5:1.
+  /// 4.6:1, heroAccent 3.5:1.
   static const heroGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,

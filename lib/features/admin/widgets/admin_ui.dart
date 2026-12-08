@@ -284,9 +284,8 @@ class StatusPill extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 // 10 px (was 8.5): in Inter the capitals of an 8.5 px
                 // label stand 6.5 px tall. The tracking comes down from
-                // 1 to 0.6 with it, so the widest pair in a list, a
-                // lead's CONTACTED and DUE side by side, still fits
-                // the 150 px Status column.
+                // 1 to 0.6 with it, so a lead's CONTACTED and DUE side
+                // by side still fit the 150 px Status column.
                 style: AppType.eyebrow(color: color)
                     .copyWith(fontSize: 10, letterSpacing: 0.6)),
           ),

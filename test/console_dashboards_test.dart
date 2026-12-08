@@ -4,9 +4,10 @@
 // pumped either dashboard under 560 px or looked at where a tile
 // landed, so every one of those fixes could be undone without a test
 // failing. These pin what a person sees: a phone shows its figures as
-// white tiles and not on the navy band; Operations today is one row of
-// five on a laptop; the finance band keeps its figures at full size;
-// a figure grows with the reader's text size.
+// white tiles and not on the navy band; Operations today and the
+// Procurement pulse are each one row of five on a laptop; the finance
+// band keeps its figures at full size; a figure grows with the
+// reader's text size.
 //
 // The type is the real Inter (test/flutter_test_config.dart loads the
 // bundled faces before any test runs), so a width measured here is the
@@ -249,6 +250,42 @@ void main() {
     // And every label is there in full, the longest included.
     for (final l in labels) {
       expect(_cut(t, l), isFalse, reason: l);
+    }
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('the Procurement pulse under it is five in one row too',
+      (t) async {
+    // The pane alone, at the 1032 px a 1280 px window leaves beside
+    // the side menu (the strip is then 984 px wide), for a login that
+    // holds the procurement permission.
+    _window(t, 1032);
+    await t.pumpWidget(_home(_ceo));
+    await _settle(t);
+
+    const labels = [
+      'NEW REQUESTS',
+      'AWAITING VENDORS',
+      'NEED BOOKING',
+      'AWAITING PAYMENT',
+      'AVAILABILITY RATE',
+    ];
+    final tiles = [
+      for (final l in labels) t.getRect(find.widgetWithText(StatCard, l)),
+    ];
+    for (final r in tiles) {
+      expect(r.top, tiles.first.top, reason: 'one row');
+      expect(r.width, closeTo(184, 0.01));
+    }
+    // The same five columns as Operations today above it.
+    final above =
+        t.getRect(find.widgetWithText(StatCard, 'DEPARTING TODAY'));
+    expect(tiles.first.left, above.left);
+    expect(tiles.first.top, greaterThan(above.bottom));
+    for (final l in labels) {
+      final label = t.renderObject<RenderParagraph>(find.descendant(
+          of: find.widgetWithText(StatCard, l), matching: find.text(l)));
+      expect(label.didExceedMaxLines, isFalse, reason: l);
     }
     expect(t.takeException(), isNull);
   });
