@@ -110,8 +110,8 @@ enum TravelWindow {
   bool matches(ConfirmedBooking b, DateTime now) {
     if (this == TravelWindow.any) return true;
     if (this == TravelWindow.undated) return b.travelStartAt == null;
-    // Calendar days via daysToTravel, the same measure the lenses and
-    // the "In" column use. The old fractional-hours version disagreed
+    // Local calendar days via daysToTravel, the same measure the lenses
+    // and the "In" column use. The old fractional-hours version disagreed
     // with them at every boundary: a departure 7 days 12 hours away
     // was in "Next 7 days" on the lens but out of it here, and one
     // that left yesterday morning was in neither "Next 7 days" nor
@@ -219,8 +219,12 @@ bool _paymentOutstanding(ConfirmedBooking b, List<InvoiceDoc> invoices) {
   return m.hasInvoice && m.outstandingPkr > 0;
 }
 
+/// The same day on THIS computer's calendar, the measure daysToTravel
+/// uses. Compared in UTC, a check-in picked as a date (stored as
+/// Lahore's midnight, 19:00 the evening before in UTC) counted under
+/// "Check-ins today" a day early.
 bool _sameDay(DateTime a, DateTime b) {
-  final x = a.toUtc(), y = b.toUtc();
+  final x = a.toLocal(), y = b.toLocal();
   return x.year == y.year && x.month == y.month && x.day == y.day;
 }
 
@@ -689,13 +693,16 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
     AppColumn(
       id: 'stage',
       label: 'Status',
-      // 226, not 132: the cell is a row of pills that do not shrink.
-      // READY FOR TRAVEL beside READY is 206 px at the pills' 10 px
-      // type, and in 132 it painted over the Services column.
-      width: 226,
+      // 228, not 132: the cell is a row of two pills. The widest pair,
+      // TRAVEL COMPLETED beside READY, is 211.9 px at the pills' 10 px
+      // type, and the cell keeps 8 px clear on each side, so 228 leaves
+      // exactly the 212 it needs. In 132 the pair painted over the
+      // Services column. At a larger browser text size the stage pill
+      // gives way (its label ends in an ellipsis) and READY stays whole.
+      width: 228,
       text: (b) => b.stage.label,
       cell: (context, b) => Row(mainAxisSize: MainAxisSize.min, children: [
-        stageChip(b.stage),
+        Flexible(child: stageChip(b.stage)),
         if (b.isTravelReady) ...[
           const SizedBox(width: 4),
           const StatusChip.confirmed('READY'),

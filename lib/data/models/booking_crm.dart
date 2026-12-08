@@ -923,13 +923,23 @@ class ConfirmedBooking {
     return worst;
   }
 
+  /// Whole calendar days from [now] to departure, on THIS computer's
+  /// calendar: 0 is today, 1 tomorrow, negative already gone.
+  ///
+  /// Local days, not UTC days. A departure picked as 10 Dec with no
+  /// hour is stored as Lahore's midnight, which is 19:00 on 9 Dec in
+  /// UTC; counted in UTC days it stood under "Departing today" on the
+  /// 9th and read "gone" on the 10th, and so did every night flight
+  /// before 05:00. The two days are compared as dates built with
+  /// DateTime.utc from the local fields, so a clock change can never
+  /// make one of them 23 hours long.
   int? daysToTravel(DateTime now) {
-    final s = travelStartAt;
+    final s = travelStartAt?.toLocal();
     if (s == null) return null;
-    final a = DateTime.utc(s.year, s.month, s.day);
-    final b = DateTime.utc(now.toUtc().year, now.toUtc().month,
-        now.toUtc().day);
-    return a.difference(b).inDays;
+    final n = now.toLocal();
+    return DateTime.utc(s.year, s.month, s.day)
+        .difference(DateTime.utc(n.year, n.month, n.day))
+        .inDays;
   }
 
   Map<String, dynamic> toMap() => {

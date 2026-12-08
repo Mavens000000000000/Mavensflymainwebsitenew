@@ -366,13 +366,40 @@ void main() {
           reason: 'one definition, one call site');
     });
 
+    // The screen builds the calendar in exactly one place, and hands it
+    // `mine`. Since the layout restructure of 5 Dec the call also
+    // carries the Add booking callback, so it no longer sits on one
+    // line: the pattern reads across the line break, and still refuses
+    // any other list in that argument.
+    final drawsMine = RegExp(r'BookingCalendar\(\s*bookings:\s*mine\s*[,)]');
+
     test('the calendar is reachable from the Booking CRM', () {
-      expect(list.contains('BookingCalendar(bookings: mine)'), isTrue);
-      expect(list.contains("label: Text('Calendar')"), isTrue);
+      expect('BookingCalendar('.allMatches(list).length, 1);
+      expect(drawsMine.hasMatch(list), isTrue);
+      // The way in is the List | Calendar switch in the toolbar (it was
+      // a segmented button with `label: Text('Calendar')` before the
+      // console's own SegmentedFilter replaced it). The option has to
+      // exist, pressing it has to set the flag, and the flag has to be
+      // what draws the calendar: any one of the three missing and the
+      // calendar is on the screen's source but not on the screen.
+      expect(list.contains("SegmentedOption('Calendar')"), isTrue);
+      expect(
+          list.contains(
+              'onChanged: (i) => setState(() => _calendar = i == 1)'),
+          isTrue);
+      expect(
+          RegExp(r'if \(_calendar\)\s*Expanded\(\s*child:\s*BookingCalendar\(')
+              .hasMatch(list),
+          isTrue);
     });
 
     test('it draws the department-scoped list, not the raw stream', () {
-      expect(list.contains('BookingCalendar(bookings: mine)'), isTrue);
+      expect('BookingCalendar('.allMatches(list).length, 1);
+      expect(drawsMine.hasMatch(list), isTrue);
+      // And `mine` is the department-scoped list, not a name that could
+      // be pointed at the whole collection.
+      expect(list.contains('final mine = ref.watch(myBookingsProvider);'),
+          isTrue);
       expect(view.contains('confirmedBookingsProvider'), isFalse);
     });
 

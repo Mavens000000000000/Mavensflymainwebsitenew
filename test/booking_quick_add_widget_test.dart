@@ -101,9 +101,16 @@ void main() {
   testWidgets('switching the service swaps the fields under it', (t) async {
     await open(t);
     expect(find.text('Airline *'), findsOneWidget);
-    await t.tap(find.text('What was booked *'));
+    // The service is a row of chips under "What was booked" since the
+    // layout restructure of 5 Dec (it was a dropdown, opened by tapping
+    // its label). There is no menu to open any more: the Hotel chip is
+    // on the form, exactly once, and one tap on it is the whole switch.
+    expect(find.text('What was booked *'), findsOneWidget);
+    final hotel = find.text('Hotel');
+    expect(hotel, findsOneWidget);
+    await t.ensureVisible(hotel);
     await t.pumpAndSettle();
-    await t.tap(find.text('Hotel').last);
+    await t.tap(hotel);
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
     expect(find.text('Airline *'), findsNothing);
