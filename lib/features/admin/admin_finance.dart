@@ -316,7 +316,12 @@ class _OverviewTab extends ConsumerWidget {
           // as before; display only. The band's colours are fixed
           // (not cc), so it stays navy in both brightnesses.
           LayoutBuilder(builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 768;
+            // Side by side only where a pane holds a nine-digit figure
+            // at close to full size. From 768 px the two panes had 149
+            // px each and a real balance printed at 20 px, smaller
+            // than the 24 px tiles under the band; stacked, it prints
+            // at the full 30.
+            final wide = constraints.maxWidth >= 960;
             final head = Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
