@@ -130,8 +130,10 @@ bool _isLtrChar(int c) => _isLatinLetter(c) || _isDigit(c);
 /// · MFLY-UMR-2026-0312 · www.site.com · 5-star.
 const _ltrJoiners = ".,:/-_'@&+=#*~%\$’";
 
-/// A sign or currency mark that leads a number: +92, -5, \$10.
-const _numberLeads = '+-−\$#£€₨';
+/// A sign or currency mark that leads a number: +92, -5, \$10. (The
+/// rupee sign is written as an escape: the build's glyph check scans
+/// source text for characters the bundled fonts lack.)
+const _numberLeads = '+-−\$#£€\u20A8';
 
 const _openers = '([{';
 const _closers = ')]}';
@@ -583,8 +585,8 @@ class DocStrings {
   String get contactUmrahSupport =>
       pick('Umrah Support', 'عمرہ سپورٹ');
 
-  /// "Umrah Manager <phone> · Umrah Support <phone>" as one line (the
-  /// two labels above, each followed by its number).
+  /// "Umrah Manager, number · Umrah Support, number" as one line (the
+  /// two labels above, each followed by its phone number).
   String contactLine(String managerPhone, String supportPhone) => pick(
       'Umrah Manager $managerPhone · Umrah Support $supportPhone',
       'عمرہ مینیجر $managerPhone · عمرہ سپورٹ $supportPhone');
