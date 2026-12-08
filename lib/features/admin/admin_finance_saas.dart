@@ -198,7 +198,7 @@ class PostingCenterScreen extends ConsumerWidget {
               padding: const EdgeInsets.only(
                   top: AppSpace.md, bottom: AppSpace.sm),
               child: Text(title,
-                  style: AppType.eyebrow(color: cc.gold600)),
+                  style: AppType.eyebrow(color: cc.textTertiary)),
             ),
             // Parent-computed widths (the Overview pattern)
             // instead of fixed 300px tiles: 3 across on desktop,
@@ -947,7 +947,7 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
             const SizedBox(height: AppSpace.lg),
             Row(children: [
               Text('CUSTOM CHARGES',
-                  style: AppType.eyebrow(color: cc.gold600)),
+                  style: AppType.eyebrow(color: cc.textTertiary)),
               const Spacer(),
               OutlinedButton.icon(
                 onPressed: () => _editCharge(context, charges, null),
@@ -1302,7 +1302,7 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('INVOICES & RECEIPTS',
-                      style: AppType.eyebrow(color: cc.gold600)),
+                      style: AppType.eyebrow(color: cc.textTertiary)),
                   const SizedBox(height: AppSpace.smd),
             TextField(
                 controller: _terms,
@@ -1337,7 +1337,7 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('CUSTOMER QUOTATIONS',
-                      style: AppType.eyebrow(color: cc.gold600)),
+                      style: AppType.eyebrow(color: cc.textTertiary)),
                   const SizedBox(height: 4),
                   Text(
                       'The proforma quotation customers receive by '
@@ -1377,7 +1377,7 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('DOCUMENT FOOTER (ALL PDFS)',
-                      style: AppType.eyebrow(color: cc.gold600)),
+                      style: AppType.eyebrow(color: cc.textTertiary)),
                   const SizedBox(height: 4),
                   Text(
                       'The two contact lines at the bottom of every '
@@ -1558,7 +1558,7 @@ class _TaxSplitCardState extends ConsumerState<_TaxSplitCard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('TAX POSTING REPAIR',
-                style: AppType.eyebrow(color: cc.gold600)),
+                style: AppType.eyebrow(color: cc.textTertiary)),
             const SizedBox(height: 4),
             Text('Tax posting repair', style: AppType.h3()),
             const SizedBox(height: 4),
@@ -1901,7 +1901,7 @@ class FinanceUsersScreen extends ConsumerWidget {
                     const Divider(height: AppSpace.lg * 2),
                     Text('PERMISSIONS',
                         style:
-                            AppType.eyebrow(color: cc.gold600)),
+                            AppType.eyebrow(color: cc.textTertiary)),
                     const SizedBox(height: AppSpace.sm),
                     for (final (key, label) in FinanceUser.allPerms)
                       CheckboxListTile(

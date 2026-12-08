@@ -28,8 +28,10 @@ import 'package:mavensfly/features/admin/portal/department_portal.dart';
 import 'package:mavensfly/features/admin/widgets/admin_sidebar.dart';
 import 'package:mavensfly/features/procurement/desk_metrics.dart';
 
-const _owner = StaffMember(
-  email: 'owner@example.test',
+// One of the listed owner accounts: the CEO door, like the server,
+// knows an owner by address. Read from the constant, never typed here.
+final _owner = StaffMember(
+  email: kSuperAdminEmails.first,
   name: 'Owner',
   department: Department.superAdmin,
   role: 'systemAdmin',
@@ -49,6 +51,17 @@ const _hr = StaffMember(
   name: 'Hira',
   department: Department.hr,
 );
+
+/// Which login the fake staff record below belongs to: 0 is the first
+/// person in the tab, 1 the next one, whose own record never arrives
+/// (a login that is not staff, or whose read the server refuses).
+class _Who extends Notifier<int> {
+  @override
+  int build() => 0;
+  void nextPerson() => state = 1;
+}
+
+final _whoProvider = NotifierProvider<_Who, int>(_Who.new);
 
 Widget _console(StaffMember me) => ProviderScope(
       overrides: [
@@ -139,6 +152,20 @@ void main() {
         }
       }
       expect(canEnterWorkspace(_owner, Workspace.ceo), isTrue);
+    });
+
+    test('a staff record that only SAYS Super Admin is not an owner: the '
+        'server knows owners by address, and so does the CEO door', () {
+      const claimed = StaffMember(
+        email: 'someone@example.test',
+        name: 'Someone',
+        department: Department.superAdmin,
+        role: 'systemAdmin',
+      );
+      expect(canEnterWorkspace(claimed, Workspace.ceo), isFalse);
+      // It keeps the two departments it could already open.
+      expect(workspacesFor(claimed),
+          [Workspace.finance, Workspace.salesOps]);
     });
 
     test('a System Admin outside Accounts is not offered the books: the '
@@ -507,6 +534,66 @@ void main() {
       expect(find.text('Open Accounts & Finance'), findsOneWidget);
       expect(find.text('Open Sales & Operations'), findsNothing);
       expect(find.text('Open CEO'), findsNothing);
+    });
+
+    testWidgets('when the login in a tab changes, the console is never '
+        'judged on the previous person\'s staff record', (t) async {
+      // Found by the access review (SEC-1). When the signed-in account
+      // changes, the staff-record provider re-runs, and until the new
+      // record arrives (or for good, if the server refuses it) its
+      // value is still the PREVIOUS person's. An owner signs out on the
+      // office computer, the next person presses the CEO door, and the
+      // door opened on the owner's record with the owner's name on it.
+      _wide(t);
+      _ignoreOverflow();
+      portalWorkspace.value = Workspace.ceo;
+      await t.pumpWidget(ProviderScope(
+        overrides: [
+          staffSelfProvider.overrideWith((ref) => ref.watch(_whoProvider) == 0
+              ? Stream.value(_owner)
+              : const Stream<StaffMember?>.empty()),
+          leadsProvider
+              .overrideWith((ref) => const AsyncValue.data(<Lead>[])),
+          activityProvider
+              .overrideWith((ref) => Stream.value(<ActivityEntry>[])),
+          notificationsProvider.overrideWith(
+              (ref, me) => Stream.value(<AppNotification>[])),
+          deskMetricsProvider.overrideWith((ref) => const DeskMetrics(
+                byStatus: {},
+                total: 0,
+                quotesReceived: 0,
+                awaitingVendors: 0,
+                available: 0,
+                notAvailable: 0,
+                responseRate: null,
+                medianResponse: null,
+                lowestQuotePkr: 0,
+                highestQuotePkr: 0,
+              )),
+          finTxnsProvider.overrideWith((ref) => Stream.value(<FinTxn>[])),
+          partiesProvider.overrideWith((ref) => Stream.value(<Party>[])),
+          finAccountsProvider
+              .overrideWith((ref) => Stream.value(<FinAccount>[])),
+        ],
+        child: const MaterialApp(home: AdminDashboard()),
+      ));
+      await _settle(t);
+      // The owner is in the CEO view.
+      expect(find.byType(AdminSidebar), findsOneWidget);
+      expect(find.text('CEO · SUPER ADMIN'), findsWidgets);
+
+      // The login changes; the next person's record has not arrived.
+      ProviderScope.containerOf(t.element(find.byType(AdminDashboard)))
+          .read(_whoProvider.notifier)
+          .nextPerson();
+      await _settle(t);
+
+      expect(find.text('Checking your access…'), findsOneWidget);
+      expect(find.byType(AdminSidebar), findsNothing,
+          reason: 'the owner\'s menu must not stay up for the next person');
+      expect(find.text('CEO · SUPER ADMIN'), findsNothing);
+      expect(find.text('Owner'), findsNothing,
+          reason: 'nor the owner\'s name');
     });
 
     testWidgets('search is offered only where it leads somewhere',

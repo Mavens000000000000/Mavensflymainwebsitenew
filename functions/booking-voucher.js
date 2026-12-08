@@ -32,17 +32,24 @@
  * be clobbered by the client.
  */
 
+/** An air ticket's spec keys → the engine's. Shared by `flight` and
+ *  `groupTicket`: the console files a group ticket on the flight spec
+ *  (booking_spec.dart: "It IS an air ticket"), so it carries the same
+ *  keys and must be renamed the same way. */
+const AIR_FIELDS = {
+  flightNo: "flightNumber",
+  from: "fromAirport",
+  to: "toAirport",
+  ticketNumbers: "eTicketNumbers",
+  returnFlightNo: "returnFlightNumber",
+  transit: "stopCities",
+  issuedAt: "issuedOn",
+};
+
 /** Booking-spec field key → the key the voucher engine reads. */
 const FIELD_MAP = {
-  flight: {
-    flightNo: "flightNumber",
-    from: "fromAirport",
-    to: "toAirport",
-    ticketNumbers: "eTicketNumbers",
-    returnFlightNo: "returnFlightNumber",
-    transit: "stopCities",
-    issuedAt: "issuedOn",
-  },
+  flight: AIR_FIELDS,
+  groupTicket: AIR_FIELDS,
   // The hotel spec was written against these names already.
   hotel: {},
   visa: {
@@ -62,6 +69,12 @@ const FIELD_MAP = {
     driverContact: "driverPhone",
     pax: "passengerCount",
   },
+  // The tour voucher prints "Destinations" and "Hotels"; the booking
+  // form calls them Destination and Accommodation.
+  tour: {
+    destination: "destinations",
+    accommodation: "hotels",
+  },
   other: {
     description: "serviceDescription",
     detail: "notes",
@@ -78,6 +91,14 @@ const FIELD_MAP = {
  */
 const DATE_MAP = {
   flight: ["departDate", "returnDepartDate"],
+  // These two had no entry and fell through to `other`, so their date
+  // went to `serviceDate` — while the engine asks a group ticket for
+  // `departDate` and a tour for `startDate` (voucher-model.js,
+  // voucherBlockers). Every tour and every group ticket on a booking
+  // was therefore refused with "No service date could be read",
+  // however completely the desk had filled it in.
+  groupTicket: ["departDate", "returnDepartDate"],
+  tour: ["startDate", "endDate"],
   hotel: ["checkIn", "checkOut"],
   visa: [null, null],
   umrah: ["makkahCheckIn", "makkahCheckOut"],
@@ -133,12 +154,27 @@ function localTime(v) {
  *  print one. A flight at 02:30 is not the same flight at midnight. */
 const TIME_MAP = {
   flight: ["departTime", "returnDepartTime"],
+  groupTicket: ["departTime", "returnDepartTime"],
   // A transfer is nothing without its hour. The pick-up and drop-off
   // instants were stored on the component all along (startAt, endAt)
   // and the voucher printed "Pick-up: <place>" with no time at all, so
   // a driver and a family were handed a date and left to guess.
   transport: ["pickupTime", "dropoffTime"],
 };
+
+/** "2 adults, 1 child" from a package booking's three counts, or "". */
+function headCount(fields) {
+  const n = (k) => {
+    const v = parseInt(clip((fields || {})[k], 6), 10);
+    return Number.isFinite(v) && v > 0 ? v : 0;
+  };
+  const out = [];
+  const a = n("adults"), ch = n("children"), inf = n("infants");
+  if (a) out.push(`${a} ${a === 1 ? "adult" : "adults"}`);
+  if (ch) out.push(`${ch} ${ch === 1 ? "child" : "children"}`);
+  if (inf) out.push(`${inf} ${inf === 1 ? "infant" : "infants"}`);
+  return out.join(", ");
+}
 
 /** The voucher record filed against one component, or an empty object. */
 function voucherOf(booking, componentId) {
@@ -249,11 +285,21 @@ function bookingVoucherRequest(booking, componentId) {
   }
   delete extracted.travellers;
 
+  // A tour's head-count is typed as adults / children / infants; its
+  // voucher prints one "Travellers" line. A figure the desk typed
+  // itself is kept.
+  if (kind === "tour" && !extracted.pax) {
+    const heads = headCount(c.fields);
+    if (heads) extracted.pax = heads;
+  }
+
   const ref = clip(c.supplierRef, 60);
   if (ref) {
     extracted.confirmationNumber = extracted.confirmationNumber || ref;
     // An airline reference is a PNR wherever it is printed.
-    if (kind === "flight") extracted.pnr = extracted.pnr || ref;
+    if (kind === "flight" || kind === "groupTicket") {
+      extracted.pnr = extracted.pnr || ref;
+    }
   }
   if (clip(c.supplierName) && kind === "hotel" && !extracted.hotelName) {
     extracted.hotelName = clip(c.supplierName, 120);

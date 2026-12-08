@@ -152,7 +152,7 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
                       children: [
                         Text(
                           'NEW QUOTATION',
-                          style: AppType.eyebrow(color: cc.gold600)
+                          style: AppType.eyebrow(color: cc.textTertiary)
                               .copyWith(fontSize: 11, letterSpacing: 1.6),
                         ),
                         const SizedBox(height: 4),
@@ -339,7 +339,7 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
         ),
         const SizedBox(height: AppSpace.md),
         Text('CLIENT TYPE',
-            style: AppType.eyebrow(color: cc.gold600)),
+            style: AppType.eyebrow(color: cc.textTertiary)),
         const SizedBox(height: AppSpace.xxs),
         Text('Client type',
             style: AppType.bodySmall(color: cc.textPrimary)

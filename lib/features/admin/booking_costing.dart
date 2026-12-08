@@ -79,7 +79,7 @@ class BookingCostingPanel extends ConsumerWidget {
             children: [
               Row(children: [
                 Text('COSTING & PROFIT',
-                    style: AppType.eyebrow(color: cc.gold600)),
+                    style: AppType.eyebrow(color: cc.textTertiary)),
                 const SizedBox(width: 6),
                 const InfoHint(
                     'Only staff with "View & manage costing" see this '
@@ -267,7 +267,7 @@ class _CostLineDialogState extends State<_CostLineDialog> {
             Align(
               alignment: Alignment.centerLeft,
               child: Text('COST DETAILS',
-                  style: AppType.eyebrow(color: cc.gold600)),
+                  style: AppType.eyebrow(color: cc.textTertiary)),
             ),
             const SizedBox(height: AppSpace.sm),
             TextField(

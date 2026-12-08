@@ -143,7 +143,7 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
                     padding: const EdgeInsets.fromLTRB(
                         4, AppSpace.smd, 4, AppSpace.sm),
                     child: Text(g.group.toUpperCase(),
-                        style: AppType.eyebrow(color: cc.gold600)),
+                        style: AppType.eyebrow(color: cc.textTertiary)),
                   ),
                   for (final e in g.events) _row(e, matrix),
                 ],
@@ -399,7 +399,7 @@ class _MyNotifyDialogState extends ConsumerState<_MyNotifyDialog> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(0, AppSpace.sm, 0, 4),
                   child: Text(g.group.toUpperCase(),
-                      style: AppType.eyebrow(color: cc.gold600)),
+                      style: AppType.eyebrow(color: cc.textTertiary)),
                 ),
                 for (final e in g.events) _row(e, matrix),
               ],

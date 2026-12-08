@@ -160,7 +160,7 @@ class _BookingReportsDialogState
         padding: const EdgeInsets.fromLTRB(
             AppSpace.md, AppSpace.smd, AppSpace.md, 4),
         child: Text(s.toUpperCase(),
-            style: AppType.eyebrow(color: cc.gold600)),
+            style: AppType.eyebrow(color: cc.textTertiary)),
       );
 
   Widget _tile(BookingReport r) {

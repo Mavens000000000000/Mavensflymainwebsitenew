@@ -194,6 +194,87 @@ test("a bare date (local midnight) stays on its own day, with no clock",
     assert.equal(f.departTime, undefined);
   });
 
+const tour = {
+  id: "c7",
+  kind: "tour",
+  status: "confirmed",
+  supplierRef: "TUR-2291",
+  supplierName: "Anatolia DMC",
+  // Local midnight on 5 and 12 October, Pakistan time.
+  startAt: "2026-10-04T19:00:00.000Z",
+  endAt: "2026-10-11T19:00:00.000Z",
+  fields: {
+    destination: "Istanbul and Cappadocia", packageName: "Turkey 7 nights",
+    adults: "2", children: "1", infants: "0", nights: "7",
+    accommodation: "4-star hotels", inclusions: "Breakfast, transfers",
+    travellers: "AYESHA KHAN\nBILAL KHAN\nSARA KHAN",
+  },
+};
+
+const groupTicket = {
+  id: "c8",
+  kind: "groupTicket",
+  status: "confirmed",
+  supplierRef: "GRP7QX",
+  supplierName: "Saudia",
+  // 02:30 on 3 November, Pakistan time.
+  startAt: "2026-11-02T21:30:00.000Z",
+  fields: {
+    airline: "Saudia", flightNo: "SV-735", from: "Lahore", to: "Jeddah",
+    ticketNumbers: "065-1112223334",
+  },
+};
+
+test("a TOUR on a booking can be vouched for: its travel dates reach " +
+  "the fields a tour voucher needs", () => {
+  // The dates went to `serviceDate`, the engine asks a tour for
+  // `startDate`, and every tour was refused with "No service date
+  // could be read" however completely the desk had filled it in.
+  const r = bookingVoucherRequest(booking({ components: [tour] }), "c7");
+  assert.equal(r.serviceKey, "tour");
+  assert.deepEqual(voucherBlockers(r), []);
+  const f = r.issuedDocument.extracted;
+  assert.equal(f.startDate, "2026-10-05");
+  assert.equal(f.endDate, "2026-10-12");
+  assert.equal(f.serviceDate, undefined);
+  // The booking form's names, renamed to the ones the voucher prints.
+  assert.equal(f.destinations, "Istanbul and Cappadocia");
+  assert.equal(f.hotels, "4-star hotels");
+  assert.equal(f.pax, "2 adults, 1 child");
+  assert.equal(f.passengerNames, "AYESHA KHAN; BILAL KHAN; SARA KHAN");
+  const m = buildVoucherModel(r);
+  assert.equal(m.title, "TOUR VOUCHER");
+  assert.equal(m.issuable, true);
+});
+
+test("a tour's head-count the desk typed itself is kept", () => {
+  const typed = { ...tour, fields: { ...tour.fields, pax: "3 guests" } };
+  const f = bookingVoucherRequest(booking({ components: [typed] }), "c7")
+    .issuedDocument.extracted;
+  assert.equal(f.pax, "3 guests");
+});
+
+test("a GROUP TICKET on a booking is an air ticket: flight date, hour, " +
+  "PNR and the engine's field names", () => {
+  // Same refusal as the tour: the date went to `serviceDate`, the
+  // engine asks a group ticket for `departDate`.
+  const r = bookingVoucherRequest(
+    booking({ components: [groupTicket] }), "c8");
+  assert.equal(r.serviceKey, "groupTicket");
+  assert.deepEqual(voucherBlockers(r), []);
+  const f = r.issuedDocument.extracted;
+  assert.equal(f.departDate, "2026-11-03");
+  assert.equal(f.departTime, "02:30");
+  assert.equal(f.flightNumber, "SV-735");
+  assert.equal(f.fromAirport, "Lahore");
+  assert.equal(f.toAirport, "Jeddah");
+  assert.equal(f.eTicketNumbers, "065-1112223334");
+  assert.equal(f.pnr, "GRP7QX");
+  const m = buildVoucherModel(r);
+  assert.equal(m.title, "E-TICKET VOUCHER");
+  assert.equal(m.issuable, true);
+});
+
 test("a flight component produces an E-TICKET voucher, not a hotel one",
   () => {
     const m = buildVoucherModel(bookingVoucherRequest(booking(), "c2"));

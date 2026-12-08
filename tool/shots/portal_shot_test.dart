@@ -29,6 +29,7 @@ import 'package:mavensfly/features/admin/admin_dashboard.dart';
 import 'package:mavensfly/features/admin/admin_hotel_desk.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/portal/department_portal.dart';
+import 'package:mavensfly/features/admin/widgets/admin_sidebar.dart';
 import 'package:mavensfly/features/procurement/desk_metrics.dart';
 
 const _out = String.fromEnvironment('PORTAL_OUT', defaultValue: 'build/shots/portal');
@@ -73,8 +74,10 @@ Future<void> _fonts() async {
   }
 }
 
-const _owner = StaffMember(
-  email: 'owner@example.test',
+// One of the listed owner accounts (the CEO door knows an owner by
+// address). Read from the constant; the address is never drawn.
+final _owner = StaffMember(
+  email: kSuperAdminEmails.first,
   name: 'Owner',
   department: Department.superAdmin,
   role: 'systemAdmin',
@@ -207,8 +210,128 @@ void _picture(String description, Future<void> Function(WidgetTester t) body) {
   });
 }
 
+/// Sample leads for the inner-screen pictures. Invented people; the
+/// phone numbers are zeros.
+List<Lead> _sampleLeads() {
+  final now = DateTime.now();
+  Lead lead(int i, String name, String summary, LeadStatus status,
+          {LeadKind kind = LeadKind.inquiry, int? followUpInDays}) =>
+      Lead(
+        id: 'sample-$i',
+        kind: kind,
+        name: name,
+        phone: '+92 300 000000$i',
+        summary: summary,
+        dept: 'sales',
+        status: status,
+        followUpAt: followUpInDays == null
+            ? null
+            : now.add(Duration(days: followUpInDays)),
+        createdAt: now.subtract(Duration(hours: 5 * i + 2)),
+      );
+  return [
+    lead(1, 'Sana Khalid', 'Umrah, 4 travellers, 14 nights, March',
+        LeadStatus.fresh),
+    lead(2, 'Hamza Sheikh', 'Dubai visa, 2 adults', LeadStatus.contacted,
+        followUpInDays: 0),
+    lead(3, 'Ayesha Raza', 'Makkah hotel near Haram, 5 nights',
+        LeadStatus.quoted, followUpInDays: 2),
+    lead(4, 'Usman Farooq', 'Lahore to Jeddah tickets, 3 seats',
+        LeadStatus.won),
+    lead(5, 'Nadia Iqbal', 'Turkey tour, family of five', LeadStatus.lost),
+    lead(6, 'Imran Qureshi', 'Airport transfers in Madinah',
+        LeadStatus.fresh),
+  ];
+}
+
 void main() {
   setUpAll(_fonts);
+
+  // The screens behind the menu, as they look in the new theme. Each is
+  // opened from the side menu, as a person would. A screen that needs
+  // data this offline rig does not fake reports itself and is skipped.
+  _picture('inner screens 1440', (t) async {
+    _size(t, 1440, 900);
+    final errors = <String>[];
+    final prior = FlutterError.onError;
+    FlutterError.onError = (d) {
+      final m = d.exceptionAsString().split('\n').first;
+      if (!m.contains('overflowed')) errors.add(m);
+    };
+    await t.pumpWidget(RepaintBoundary(
+      key: _boundary,
+      child: ProviderScope(
+        overrides: [
+          staffSelfProvider.overrideWith((ref) => Stream.value(_owner)),
+          leadsProvider
+              .overrideWith((ref) => AsyncValue.data(_sampleLeads())),
+          activityProvider
+              .overrideWith((ref) => Stream.value(<ActivityEntry>[])),
+          notificationsProvider.overrideWith(
+              (ref, me) => Stream.value(<AppNotification>[])),
+          deskMetricsProvider.overrideWith((ref) => const DeskMetrics(
+                byStatus: {},
+                total: 0,
+                quotesReceived: 0,
+                awaitingVendors: 0,
+                available: 0,
+                notAvailable: 0,
+                responseRate: null,
+                medianResponse: null,
+                lowestQuotePkr: 0,
+                highestQuotePkr: 0,
+              )),
+          finTxnsProvider.overrideWith((ref) => Stream.value(<FinTxn>[])),
+          partiesProvider.overrideWith((ref) => Stream.value(<Party>[])),
+          finAccountsProvider
+              .overrideWith((ref) => Stream.value(<FinAccount>[])),
+          confirmedBookingsProvider.overrideWith((ref) => Stream.value([
+                _sample('MF-BKG-SAMPLE-1', 'hotel', DateTime.now()),
+                _sample('MF-BKG-SAMPLE-2', 'flight',
+                    DateTime.now().add(const Duration(days: 1))),
+                _sample('MF-BKG-SAMPLE-3', 'transport',
+                    DateTime.now().add(const Duration(days: 3)),
+                    status: ComponentStatus.requested),
+              ])),
+        ],
+        child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light,
+            home: Theme(
+                data: AppTheme.console, child: const AdminDashboard())),
+      ),
+    ));
+    await _settle(t);
+    await _logo(t);
+    await t.tap(find.text('CEO'));
+    await _settle(t);
+    final rail = find.descendant(
+        of: find.byType(AdminSidebar), matching: find.byType(Scrollable));
+    for (final (file, label) in const [
+      ('21-inner-leads', 'Leads & CRM'),
+      ('22-inner-booking-crm', 'Booking CRM'),
+      ('23-inner-crm-insights', 'CRM Insights'),
+      ('24-inner-chart-of-accounts', 'Chart of Accounts'),
+      ('25-inner-customers', 'Customers'),
+      ('26-inner-statements', 'Statements'),
+      ('27-inner-bank-cash', 'Bank & Cash'),
+    ]) {
+      errors.clear();
+      try {
+        await t.scrollUntilVisible(find.text(label), 160,
+            scrollable: rail.first);
+        await t.tap(find.text(label).first);
+        await _settle(t);
+        await _shot(t, '$file-1440');
+        // ignore: avoid_print
+        print('INNER $label: ${errors.isEmpty ? 'ok' : errors.take(2).join(' | ')}');
+      } catch (e) {
+        // ignore: avoid_print
+        print('INNER $label: SKIPPED ${e.toString().split('\n').first}');
+      }
+    }
+    FlutterError.onError = prior;
+  });
 
   _picture('sales dashboard with sample bookings (tall)', (t) async {
     _size(t, 1440, 1560);

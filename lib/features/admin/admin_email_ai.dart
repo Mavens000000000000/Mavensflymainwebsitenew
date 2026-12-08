@@ -279,7 +279,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('COMPANY MAILBOX (SMTP)',
-                      style: AppType.eyebrow(color: cc.gold600)),
+                      style: AppType.eyebrow(color: cc.textTertiary)),
                   const SizedBox(height: AppSpace.sm),
                   Text(
                       'Customer quotations send from this mailbox. The '
@@ -369,7 +369,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                   Row(children: [
                     Text('AI TICKET EXTRACTION',
                         style:
-                            AppType.eyebrow(color: cc.gold600)),
+                            AppType.eyebrow(color: cc.textTertiary)),
                     const Spacer(),
                     aiConfigured
                         ? StatusChip.confirmed(
@@ -418,7 +418,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('HOW DELIVERY CHOOSES A CHANNEL',
-                      style: AppType.eyebrow(color: cc.gold600)),
+                      style: AppType.eyebrow(color: cc.textTertiary)),
                   const SizedBox(height: AppSpace.sm),
                   Text(
                       '1. Company mailbox (SMTP) — used whenever the '

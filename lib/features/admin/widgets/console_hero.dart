@@ -74,14 +74,14 @@ class _HeroLight extends CustomPainter {
 
     final light = Paint()
       ..shader = const RadialGradient(
-        colors: [Color(0x383D99EC), Color(0x003D99EC)],
+        colors: [AppColors.heroLight, AppColors.heroLightEdge],
       ).createShader(Rect.fromCircle(center: centre, radius: r * 1.15));
     canvas.drawRect(bounds, light);
 
     final ring = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1
-      ..color = const Color(0x17FFFFFF);
+      ..color = AppColors.heroRing;
     for (final k in const [0.42, 0.70, 1.0]) {
       canvas.drawCircle(centre, r * k, ring);
     }

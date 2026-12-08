@@ -622,7 +622,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
 
   Widget _heading(String s) => Padding(
         padding: const EdgeInsets.only(top: AppSpace.md, bottom: 2),
-        child: Text(s, style: AppType.eyebrow(color: cc.gold600)),
+        child: Text(s, style: AppType.eyebrow(color: cc.textTertiary)),
       );
 
   /// One form section as a card: icon + title header, then the

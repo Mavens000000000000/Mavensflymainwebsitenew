@@ -189,6 +189,12 @@ abstract final class AppColors {
   static const heroTile = Color(0x14FFFFFF);
   static const heroTileLine = Color(0x29FFFFFF);
 
+  /// The band's only ornament: a soft light in its far corner (this
+  /// blue, fading to nothing) and three hairline rings.
+  static const heroLight = Color(0x383D99EC);
+  static const heroLightEdge = Color(0x003D99EC);
+  static const heroRing = Color(0x17FFFFFF);
+
   /// Bright-blue gradient for premium CTAs.
   static const goldGradient = LinearGradient(
     begin: Alignment.topLeft,
