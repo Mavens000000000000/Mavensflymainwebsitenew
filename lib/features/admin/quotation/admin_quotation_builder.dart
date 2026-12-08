@@ -1732,21 +1732,20 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             ? 'Autosave on'
             : 'Autosaved ${at.hour.toString().padLeft(2, '0')}:'
                 '${at.minute.toString().padLeft(2, '0')}';
-    // The chip rides the navy-gradient AppBar (premium v2), so it
-    // paints on a white-alpha bed with light tones — the light
-    // theme's success green is 2.3:1 on navy, ConsoleDark's is not.
-    final chipTone = _autosaveUnavailable
-        ? ConsoleDark.warning
-        : ConsoleDark.success;
+    // The chip rides the builder's quiet bar (cc.surface), so it is
+    // a mist pill with the palette's own tones: dark green/amber on
+    // the light bar by day, the lightened pair on the dark bar at
+    // night. White lettering here would vanish on the light bed.
+    final chipTone = _autosaveUnavailable ? cc.warning : cc.success;
     return Padding(
       padding: const EdgeInsets.only(right: AppSpace.sm),
       child: Center(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: .14),
+            color: cc.mist,
             borderRadius: BorderRadius.circular(AppRadius.pill),
-            border: Border.all(color: Colors.white.withValues(alpha: .22)),
+            border: Border.all(color: cc.line),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -1760,7 +1759,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               const SizedBox(width: 5),
               Text(
                 label,
-                style: AppType.bodySmall(color: Colors.white)
+                style: AppType.bodySmall(color: cc.textSecondary)
                     .copyWith(fontWeight: FontWeight.w600, fontSize: 11.5),
               ),
             ],
@@ -2174,24 +2173,24 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       child: Scaffold(
       backgroundColor: cc.paper,
       appBar: AppBar(
-        // Premium v2: the builder's bar carries the logo's own
-        // navy→blue gradient (AppColors, both brightnesses) so the
-        // screen reads as part of the console's navy chrome instead
-        // of a white island. White on the lightest stop (ink500)
-        // measures 9.92:1.
-        backgroundColor: AppColors.ink800,
-        foregroundColor: Colors.white,
+        // The console's quiet bar: surface, heading ink and a
+        // hairline, like the top bar of every other console screen.
+        // The colours are set here and not left to the theme because
+        // this screen is pushed on the root navigator, whose
+        // AppBarTheme is a fixed white: at night that would be a
+        // white bar on a dark page. The NET TOTAL receipt keeps the
+        // navy, as this screen's one navy band.
+        backgroundColor: cc.surface,
+        foregroundColor: cc.ink800,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(gradient: AppColors.inkGradient),
-        ),
+        shape: Border(bottom: BorderSide(color: cc.line)),
         title: Text(
           _header.quotationNo.isEmpty
               ? 'New quotation — ${_type.label}'
               : '${_header.quotationNo} — ${_type.label}',
-          style: AppType.h3(color: Colors.white)
-              .copyWith(fontSize: 19, fontWeight: FontWeight.w800),
+          style: AppType.h3(color: cc.ink800),
         ),
         actions: [_autosaveChip(), _actionMenu()],
       ),
@@ -2259,13 +2258,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                                   borderRadius:
                                       BorderRadius.circular(AppRadius.xl),
                                   border: Border.all(color: cc.line),
-                                  // Premium v2: the working surface
-                                  // carries the marketing rest shadow
-                                  // (two layered brand-tinted falls)
-                                  // so it visibly floats on the
-                                  // paper ground — e2 alone read
-                                  // flat against paper.
-                                  boxShadow: AppShadows.rest,
+                                  // e2 is the console's raised-card
+                                  // shadow; the heavier rest shadow
+                                  // belongs to the public pages.
+                                  boxShadow: AppShadows.e2,
                                 ),
                                 // S1-01: while the saved record is
                                 // still loading, fields do not take

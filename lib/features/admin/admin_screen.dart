@@ -219,7 +219,9 @@ class _ForcePasswordChangeState extends State<_ForcePasswordChange> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(gradient: AppColors.inkGradient),
+        // The light canvas of the entrance, not a navy wall: a new
+        // member of staff meets this screen straight after the doors.
+        color: AppColors.paper,
         alignment: Alignment.center,
         padding: const EdgeInsets.all(AppSpace.md),
         child: ConstrainedBox(

@@ -623,7 +623,7 @@ class _ServiceCostingScreenState
                     Row(children: [
                       Text('COST BREAKDOWN',
                           style: AppType.eyebrow(
-                              color: cc.gold600)),
+                              color: cc.textTertiary)),
                       const Spacer(),
                       OutlinedButton.icon(
                         onPressed: () => setDialogState(() => lines.add((

@@ -1458,7 +1458,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
           Align(
               alignment: Alignment.centerLeft,
               child: Text('Page content',
-                  style: AppType.eyebrow(color: cc.ink500))),
+                  style: AppType.eyebrow(color: cc.textTertiary))),
           const SizedBox(height: 6),
           for (final (key, label) in contentKeys)
             Padding(
@@ -1487,7 +1487,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
           Align(
               alignment: Alignment.centerLeft,
               child: Text('Campaign content',
-                  style: AppType.eyebrow(color: cc.ink500))),
+                  style: AppType.eyebrow(color: cc.textTertiary))),
           const SizedBox(height: 2),
           Text(
               'Drives the premium sections of /promo/${_slug.text.isEmpty ? '<slug>' : _slug.text}: '
@@ -1781,7 +1781,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
           Align(
               alignment: Alignment.centerLeft,
               child: Text('SEO',
-                  style: AppType.eyebrow(color: cc.ink500))),
+                  style: AppType.eyebrow(color: cc.textTertiary))),
           TextField(
               controller: _seoTitle,
               decoration: const InputDecoration(

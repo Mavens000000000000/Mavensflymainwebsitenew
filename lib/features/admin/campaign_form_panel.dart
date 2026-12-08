@@ -141,7 +141,7 @@ class _CampaignFormPanelState extends State<CampaignFormPanel> {
       children: [
         Row(children: [
           Text('The questions this page asks',
-              style: AppType.eyebrow(color: cc.ink500)),
+              style: AppType.eyebrow(color: cc.textTertiary)),
           const SizedBox(width: 8),
           if (_isCustom)
             const StatusChip.followUp('Edited for this campaign')
