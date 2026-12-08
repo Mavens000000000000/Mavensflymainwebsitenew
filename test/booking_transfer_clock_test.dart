@@ -11,7 +11,10 @@
 /// The two editors now also save the date and hour as they read on the
 /// form, as plain text, under the keys the voucher mapper prefers to
 /// the instant (functions/booking-voucher.js, DATE_MAP and TIME_MAP).
-/// These tests pin the text.
+/// These tests pin the text, and the rule for when a save may write it:
+/// a service whose dates were not touched keeps what is stored, so one
+/// made before the text existed is not given an hour read off another
+/// zone's clock.
 ///
 /// Every date here is built the way the pickers build one: a local
 /// wall clock turned into UTC. So the expectations hold on a machine in
@@ -216,17 +219,208 @@ void main() {
     });
   });
 
-  test('both editors write the text when they save', () {
-    // The service editor rebuilds the fields map from the spec's inputs
-    // on every save, so an editor that stopped writing the text would
-    // silently strip it from every transfer it touched.
-    for (final f in [
-      'lib/features/admin/booking_detail.dart',
-      'lib/features/admin/booking_quick_add.dart',
-    ]) {
-      expect(File(f).readAsStringSync(), contains('fields: withPickedClock('),
-          reason: f);
+  group('what the service editor stores when it saves', () {
+    const typed = <String, dynamic>{
+      'vehicle': 'GMC',
+      'route': 'Jeddah airport to Makkah',
+      'driverPhone': '0500000000',
+    };
+    const clockKeys = ['serviceDate', 'pickupTime', 'dropoffTime'];
+
+    // A save the way the editor makes one: the stored service is
+    // opened, the desk changes what [change] changes (nothing, when it
+    // is left out), and Save is pressed.
+    ({DateTime? startAt, DateTime? endAt, Map<String, dynamic> fields})
+        saved(
+      String kind, {
+      required DateTime? startAt,
+      required DateTime? endAt,
+      required Map<String, dynamic> fields,
+      ({DateTime? start, DateTime? end}) Function(
+              ({DateTime? start, DateTime? end}) opened)?
+          change,
+    }) {
+      final opened = pickedClockShown(kind, fields, startAt, endAt);
+      final form = change == null ? opened : change(opened);
+      return serviceDatesToStore(
+        kind: kind,
+        typed: typed,
+        stored: (startAt: startAt, endAt: endAt, fields: fields),
+        opened: opened,
+        start: form.start,
+        end: form.end,
+      );
     }
+
+    // Jeddah picked 14:30 and 16:00; this device is two hours ahead.
+    const gap = Duration(hours: 2);
+    final jeddahStart = picked(2026, 8, 12, 14, 30).add(gap);
+    final jeddahEnd = picked(2026, 8, 12, 16, 0).add(gap);
+    const jeddahText = <String, dynamic>{
+      'vehicle': 'GMC',
+      'serviceDate': '2026-08-12',
+      'pickupTime': '14:30',
+      'dropoffTime': '16:00',
+    };
+
+    test('dates left untouched keep the stored instants and text', () {
+      // Lahore opens it to add the driver's number and saves.
+      final out = saved('transport',
+          startAt: jeddahStart, endAt: jeddahEnd, fields: jeddahText);
+      expect(out.startAt, same(jeddahStart),
+          reason: 'the transfer must not move by the two hours');
+      expect(out.endAt, same(jeddahEnd));
+      expect(out.fields, {
+        ...typed,
+        'serviceDate': '2026-08-12',
+        'pickupTime': '14:30',
+        'dropoffTime': '16:00',
+      });
+    });
+
+    test('one changed date stores both as the form shows them', () {
+      // Lahore moves the drop-off to 17:15 and leaves the pick-up.
+      final newEnd = picked(2026, 8, 12, 17, 15);
+      final out = saved('transport',
+          startAt: jeddahStart,
+          endAt: jeddahEnd,
+          fields: jeddahText,
+          change: (o) => (start: o.start, end: newEnd));
+      // The pick-up row read 14:30 here, so 14:30 on this clock is
+      // what is stored now, not the Jeddah instant.
+      expect(out.startAt!.toLocal(), DateTime(2026, 8, 12, 14, 30));
+      expect(out.endAt, same(newEnd));
+      expect(out.fields, {
+        ...typed,
+        'serviceDate': '2026-08-12',
+        'pickupTime': '14:30',
+        'dropoffTime': '17:15',
+      });
+    });
+
+    test('saved before the text was kept, untouched: no text is added', () {
+      // A 14:30 pick-up made in Lahore before this release. On a phone
+      // on Saudi time it reads 12:30; written down, the voucher would
+      // turn from 14:30 to 12:30 with no date changed.
+      final startAt = DateTime.utc(2026, 8, 12, 9, 30);
+      final endAt = DateTime.utc(2026, 8, 12, 11, 0);
+      final out = saved('transport',
+          startAt: startAt,
+          endAt: endAt,
+          fields: const {'vehicle': 'GMC', 'route': 'Jeddah to Makkah'});
+      expect(out.startAt, same(startAt));
+      expect(out.endAt, same(endAt));
+      expect(out.fields, typed);
+      for (final k in clockKeys) {
+        expect(out.fields.containsKey(k), isFalse, reason: k);
+      }
+    });
+
+    test('saved before the text was kept, a date changed: text is written',
+        () {
+      final startAt = picked(2026, 8, 12, 14, 30);
+      final newStart = picked(2026, 8, 14, 9, 0);
+      final out = saved('transport',
+          startAt: startAt,
+          endAt: null,
+          fields: const {'vehicle': 'GMC'},
+          change: (o) => (start: newStart, end: o.end));
+      expect(out.startAt, same(newStart));
+      expect(out.endAt, isNull);
+      expect(out.fields,
+          {...typed, 'serviceDate': '2026-08-14', 'pickupTime': '09:00'});
+    });
+
+    test('a cleared date is a change: its text goes with it', () {
+      final out = saved('transport',
+          startAt: jeddahStart,
+          endAt: jeddahEnd,
+          fields: jeddahText,
+          change: (o) => (start: o.start, end: null));
+      expect(out.endAt, isNull);
+      expect(out.fields.containsKey('dropoffTime'), isFalse);
+      expect(out.fields['pickupTime'], '14:30');
+    });
+
+    test('untouched text is kept letter for letter, readable or not', () {
+      // Something else wrote this date. It is not this save's to
+      // rewrite from the instant.
+      final startAt = picked(2026, 8, 12, 14, 30);
+      final out = saved('transport',
+          startAt: startAt,
+          endAt: null,
+          fields: const {'serviceDate': '12 Aug 2026', 'vehicle': 'GMC'});
+      expect(out.startAt, same(startAt));
+      expect(out.fields, {...typed, 'serviceDate': '12 Aug 2026'});
+    });
+
+    test('a group ticket follows the same rule', () {
+      final startAt = DateTime.utc(2026, 9, 1, 21, 30);
+      final endAt = DateTime.utc(2026, 9, 20, 18, 55);
+      final legacy = saved('groupTicket',
+          startAt: startAt, endAt: endAt, fields: const {'pnr': 'ABC123'});
+      expect(legacy.startAt, same(startAt));
+      expect(legacy.endAt, same(endAt));
+      expect(legacy.fields, typed);
+    });
+
+    test('a new service stores the form and its text', () {
+      final start = picked(2026, 8, 12, 14, 30);
+      final out = serviceDatesToStore(
+        kind: 'transport',
+        typed: typed,
+        opened: (start: null, end: null),
+        start: start,
+        end: null,
+      );
+      expect(out.startAt, same(start));
+      expect(out.endAt, isNull);
+      expect(out.fields,
+          {...typed, 'serviceDate': '2026-08-12', 'pickupTime': '14:30'});
+    });
+
+    test('a hotel stores its dates and no text, changed or not', () {
+      final startAt = picked(2026, 8, 12, 14, 0);
+      final endAt = picked(2026, 8, 16, 12, 0);
+      final kept = saved('hotel',
+          startAt: startAt, endAt: endAt, fields: const {'hotelName': 'X'});
+      expect(kept.startAt, same(startAt));
+      expect(kept.endAt, same(endAt));
+      expect(kept.fields, typed);
+
+      final newEnd = picked(2026, 8, 17, 12, 0);
+      final moved = saved('hotel',
+          startAt: startAt,
+          endAt: endAt,
+          fields: const {'hotelName': 'X'},
+          change: (o) => (start: o.start, end: newEnd));
+      expect(moved.startAt, same(startAt));
+      expect(moved.endAt, same(newEnd));
+      expect(moved.fields, typed);
+    });
+  });
+
+  test('both editors hand their own date rows to the rule', () {
+    // The service editor rebuilds the fields map from the spec's inputs
+    // on every save, so an editor that stopped going through the rule
+    // would silently strip the text from every transfer it touched.
+    final editor =
+        File('lib/features/admin/booking_detail.dart').readAsStringSync();
+    for (final piece in [
+      'serviceDatesToStore(',
+      'opened: _opened,',
+      'start: _start,',
+      'end: _end,',
+      'startAt: dates.startAt,',
+      'endAt: dates.endAt,',
+      'fields: dates.fields,',
+    ]) {
+      expect(editor, contains(piece), reason: piece);
+    }
+    // The quick add only ever makes a new service.
+    expect(
+        File('lib/features/admin/booking_quick_add.dart').readAsStringSync(),
+        contains('fields: withPickedClock('));
   });
 
   test('the text survives the round trip to the stored booking', () {

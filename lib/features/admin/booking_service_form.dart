@@ -282,6 +282,68 @@ Map<String, dynamic> withPickedClock(String kind,
   return (start: shown.toUtc(), end: endAt?.add(shift));
 }
 
+/// The clock text among [fields], and nothing else.
+Map<String, dynamic> _clockText(String kind, Map<String, dynamic> fields) {
+  final k = _clockKeys[kind];
+  if (k == null) return const {};
+  final mine = {k.date, k.time, k.endDate, k.endTime};
+  return {
+    for (final e in fields.entries)
+      if (mine.contains(e.key)) e.key: e.value,
+  };
+}
+
+/// What the service editor stores for its two date rows when it saves.
+///
+/// [stored] is the service as it was read (null for a new one),
+/// [opened] what the two rows opened on ([pickedClockShown] of it),
+/// [start] and [end] what they show now, and [typed] the fields the
+/// desk filled in.
+///
+/// Dates left exactly as they opened keep everything already stored:
+/// both instants, and the clock text if there was any. So a transfer
+/// saved in Jeddah and corrected in Lahore (a driver's number, say)
+/// does not move by the two hours between the desks. And one saved
+/// before the text was kept is not handed text read off this device's
+/// clock: opened on Saudi time, a 14:30 Lahore pick-up reads 12:30, and
+/// writing that down would turn a right voucher wrong with no date
+/// changed. It goes on printing the hour it printed yesterday.
+///
+/// Once either date is changed, both are stored as this desk sees them,
+/// instants and text alike.
+({DateTime? startAt, DateTime? endAt, Map<String, dynamic> fields})
+    serviceDatesToStore({
+  required String kind,
+  required Map<String, dynamic> typed,
+  required ({DateTime? start, DateTime? end}) opened,
+  required DateTime? start,
+  required DateTime? end,
+  ({DateTime? startAt, DateTime? endAt, Map<String, dynamic> fields})?
+      stored,
+}) {
+  bool same(DateTime? a, DateTime? b) =>
+      a == null || b == null ? a == b : a.isAtSameMomentAs(b);
+  final untouched =
+      stored != null && same(start, opened.start) && same(end, opened.end);
+  if (!untouched) {
+    return (
+      startAt: start,
+      endAt: end,
+      fields: withPickedClock(kind, typed, start, end),
+    );
+  }
+  return (
+    startAt: stored.startAt,
+    endAt: stored.endAt,
+    // The stored text, letter for letter. [typed] is rebuilt from the
+    // spec's inputs on every save and never carries it.
+    fields: {
+      ...withPickedClock(kind, typed, null, null),
+      ..._clockText(kind, stored.fields),
+    },
+  );
+}
+
 /// A one-line date/time control, shared by both forms.
 class BookingDateField extends StatelessWidget {
   const BookingDateField({

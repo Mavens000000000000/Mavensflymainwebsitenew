@@ -27,7 +27,8 @@ import 'booking_documents_panel.dart';
 import 'booking_providers.dart';
 import '../../data/admin_api.dart';
 import 'booking_repo.dart';
-import 'booking_service_form.dart' show pickedClockShown, withPickedClock;
+import 'booking_service_form.dart'
+    show pickedClockShown, serviceDatesToStore;
 import 'voucher_action.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
@@ -1417,36 +1418,42 @@ class _ComponentEditorState extends State<_ComponentEditor> {
       _showError('${spec.label} still needs: ${missing.join(', ')}.');
       return;
     }
-    // Dates left exactly as they opened keep the instants already
-    // stored, so a transfer saved in Jeddah and corrected in Lahore (a
-    // driver's number, say) does not move by the two hours between the
-    // desks. Once either date is changed, both are saved as this desk
-    // sees them.
-    bool same(DateTime? a, DateTime? b) =>
-        a == null || b == null ? a == b : a.isAtSameMomentAs(b);
-    final datesUntouched = widget.existing != null &&
-        same(_start, _opened.start) &&
-        same(_end, _opened.end);
+    // Dates left exactly as they opened keep what is already stored,
+    // instants and clock text; once either is changed, both are saved
+    // as this desk sees them. The rule is serviceDatesToStore's, where
+    // a test can reach it.
+    final existing = widget.existing;
+    final dates = serviceDatesToStore(
+      kind: _kind,
+      typed: {
+        for (final e in _fields.entries)
+          if (e.value.text.trim().isNotEmpty) e.key: e.value.text.trim(),
+        ..._choices,
+      },
+      stored: existing == null
+          ? null
+          : (
+              startAt: existing.startAt,
+              endAt: existing.endAt,
+              fields: existing.fields,
+            ),
+      opened: _opened,
+      start: _start,
+      end: _end,
+    );
     final c = BookingComponent(
       id: widget.existing?.id ?? widget.nextId,
       kind: _kind,
       status: _status,
       supplierName: _supplier.text.trim(),
       supplierRef: _ref.text.trim(),
-      startAt: datesUntouched ? widget.existing!.startAt : _start,
-      endAt: datesUntouched ? widget.existing!.endAt : _end,
+      startAt: dates.startAt,
+      endAt: dates.endAt,
       pax: paxP.value ?? 0,
       costPkr: costP.value ?? 0,
       sellPkr: sellP.value ?? 0,
       deadlines: _deadlines,
-      // The clock text is written from what the two date rows show:
-      // this map is rebuilt from the spec's inputs on every save, so
-      // text carried over from the stored record would be dropped.
-      fields: withPickedClock(_kind, {
-        for (final e in _fields.entries)
-          if (e.value.text.trim().isNotEmpty) e.key: e.value.text.trim(),
-        ..._choices,
-      }, _start, _end),
+      fields: dates.fields,
       confirmedAt: _status == ComponentStatus.confirmed
           ? (widget.existing?.confirmedAt ?? DateTime.now().toUtc())
           : null,
