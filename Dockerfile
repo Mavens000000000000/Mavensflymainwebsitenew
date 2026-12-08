@@ -111,6 +111,11 @@ RUN node tool/build/check_package_consistency.mjs
 # vendor-branded screenshot before approval can mirror it to a customer.
 RUN node tool/build/check_toolbars.mjs
 
+# The page's self-repair after a release (8 Dec 2026): window.mfFreshReload
+# in web/index.html, run exactly as written against a fake network and a
+# fake clock. Builds cached in browsers call it by name, so it must stay.
+RUN node tool/build/check_fresh_reload.mjs
+
 RUN node tool/seo/prerender.mjs
 
 # Dead internal links. check_meta.mjs catches a route nothing links TO;

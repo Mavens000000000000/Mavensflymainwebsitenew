@@ -215,8 +215,12 @@ void main() {
       expect(html, contains("if (!force && (!stored || now - last < 120000))"),
           reason: 'no storage: no automatic reload, so never a loop');
       expect(html, contains('abs.origin === window.location.origin'));
-      expect(html, contains('if (ok[0]) return go();'),
-          reason: 'no reload when main.dart.js could not be downloaded');
+      expect(html, contains('jobs[0].then(function (ok) { if (!ok) stop(); });'),
+          reason: 'no reload when main.dart.js could not be downloaded, '
+              'even while another download hangs');
+      expect(html, contains('if (ok[0]) go(); else stop();'));
+      // The behaviour itself (fake network and clock) is checked by
+      // tool/build/check_fresh_reload.mjs, which the server build runs.
     });
 
     test('offers a Reload bar to older builds, never an automatic reload', () {

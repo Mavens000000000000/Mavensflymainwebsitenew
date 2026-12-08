@@ -624,8 +624,9 @@ class _DeferredRouteState extends State<DeferredRoute> {
   /// a part the new release no longer has (a 404). Fetch the newest files
   /// and reload once, without the person having to know about
   /// Ctrl+Shift+R. The page script reloads only when main.dart.js could be
-  /// downloaded, so offline nothing reloads; at most once per two minutes,
-  /// so nothing loops. Any other failure, or a reload that cannot start,
+  /// downloaded (or after 30 s while it is still arriving on a very slow
+  /// link), so offline nothing reloads; at most once per two minutes, so
+  /// nothing loops. Any other failure, or a reload that cannot start,
   /// keeps the readable error and its Try again button.
   Future<void> _onError(Object error) async {
     if (identical(_handled, error)) return;

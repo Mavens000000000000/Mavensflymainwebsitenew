@@ -183,6 +183,30 @@ check /package/foo/bar 404 NOTFOUND-MARKER - - "multi-segment under a prefix"
 check /visas/oman/ 404 NOTFOUND-MARKER - - "trailing slash on a Dart-only route"
 check /services/ 404 NOTFOUND-MARKER - - "trailing slash on the services hub"
 
+# ── The shell from @mf_fallback carries the server's headers ─────────
+# An add_header inside @mf_fallback replaces the server-level set, so
+# the block repeats it. Without that, /admin went out with no
+# Cache-Control and no X-Frame-Options (found 8 Dec 2026).
+check_headers() {
+  url="$1"; label="$2"
+  curl -sS -D- -o /dev/null "http://127.0.0.1:$PORT$url" 2>/dev/null | tr -d '\r' > "$DIR/hdr.txt"
+  ok=1
+  grep -qi '^cache-control: no-cache, must-revalidate$' "$DIR/hdr.txt" || ok=0
+  grep -qi '^x-frame-options: SAMEORIGIN$' "$DIR/hdr.txt" || ok=0
+  grep -qi '^x-content-type-options: nosniff$' "$DIR/hdr.txt" || ok=0
+  grep -qi '^referrer-policy: strict-origin-when-cross-origin$' "$DIR/hdr.txt" || ok=0
+  grep -qi '^strict-transport-security: max-age=31536000$' "$DIR/hdr.txt" || ok=0
+  if [ "$ok" -eq 1 ]; then
+    printf '  ok   %-42s %s\n' "$url" "$label"
+  else
+    printf '  FAIL %-42s shell headers missing; got:\n%s\n' "$url" "$(cat "$DIR/hdr.txt")"
+    fail=1
+  fi
+}
+check_headers /admin "console shell: cache and security headers"
+check_headers /services "tagged shell keeps the headers too"
+check_headers /book/new-package-id "runtime-open shell keeps the headers"
+
 # ── Server 301s ──────────────────────────────────────────────────────
 check /saudi-airline-promo-2026 301 - - "https://mavensflytravel.com/promo/saudi-promo-tickets" "promo redirect"
 check "/saudi-airline-promo-2026?utm_source=test" 301 - - "https://mavensflytravel.com/promo/saudi-promo-tickets?utm_source=test" "promo redirect, query preserved"
@@ -195,4 +219,4 @@ nginx -s stop -c "$DIR/test.conf" -p "$DIR" >/dev/null 2>&1 || true
 rm -rf "$DIR"
 
 [ "$fail" -eq 0 ] || { echo "SPA FALLBACK CHECK FAILED"; exit 1; }
-echo "spa fallback: every real route reaches the app, every bogus slug 404s, every tag lands"
+echo "spa fallback: every real route reaches the app, every bogus slug 404s, every tag and shell header lands"
