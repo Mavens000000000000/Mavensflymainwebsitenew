@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'exporter.dart' deferred as ex;
 import 'package_pdf.dart' deferred as pkg;
 import '../../../data/models/travel_package.dart';
+import '../../pwa/fresh_reload.dart';
 
 /// Lazy entry points for everything that needs `package:pdf` and
 /// `package:printing`.
@@ -92,6 +93,36 @@ abstract final class LazyPdf {
     try {
       await body();
     } catch (e) {
+      // A deferred-load failure after a release means this tab runs an
+      // older copy of the console (see fresh_reload_logic.dart). Say so in
+      // plain words and offer the fresh reload; never reload by itself,
+      // because the page may hold unsaved work.
+      if (isDeferredLoadError(e)) {
+        messenger
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(
+            content: const Text('The PDF maker did not load, usually '
+                'because the console was just updated. Save your work, '
+                'then press Reload.'),
+            duration: const Duration(seconds: 12),
+            action: SnackBarAction(
+              label: 'Reload',
+              onPressed: () async {
+                final started =
+                    await startFreshReload(partUrlsIn(e), force: true);
+                if (started) return;
+                messenger
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(const SnackBar(
+                    content: Text('Could not reach MavensFly. Check the '
+                        'internet connection, then try the PDF again.'),
+                    duration: Duration(seconds: 12),
+                  ));
+              },
+            ),
+          ));
+        return;
+      }
       messenger
         ?..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
