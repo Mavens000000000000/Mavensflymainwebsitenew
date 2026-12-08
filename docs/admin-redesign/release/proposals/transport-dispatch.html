@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transport dispatch · design preview</title>
+<!-- DESIGN PREVIEW. A static picture of a PROPOSED screen with invented sample data. Not connected to any system. -->
+<style>
+@font-face{font-family:'Inter';font-style:normal;font-weight:400;font-display:block;src:url('file:///home/user/mf-portal/assets/google_fonts/Inter-Regular.ttf') format('truetype')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:500;font-display:block;src:url('file:///home/user/mf-portal/assets/google_fonts/Inter-Medium.ttf') format('truetype')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:600;font-display:block;src:url('file:///home/user/mf-portal/assets/google_fonts/Inter-SemiBold.ttf') format('truetype')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:700;font-display:block;src:url('file:///home/user/mf-portal/assets/google_fonts/Inter-Bold.ttf') format('truetype')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:800;font-display:block;src:url('file:///home/user/mf-portal/assets/google_fonts/Inter-ExtraBold.ttf') format('truetype')}
+
+:root{
+  --navy:#102748;--brand:#004577;--canvas:#F7F9FC;--fill:#E9EEF5;--line:#DDE3EC;--line-strong:#7C8CA3;
+  --text:#2E425C;--muted:#3F5875;--pill:#E9F0F9;
+  --blue:#0052A6;--amber:#8A5A00;--green:#1E7A4A;--red:#B3261E;
+  --t-neutral:rgba(63,88,117,.12);--t-blue:rgba(0,82,166,.12);--t-amber:rgba(138,90,0,.12);--t-green:rgba(30,122,74,.12);--t-red:rgba(179,38,30,.12);
+  --shadow:0 2px 10px rgba(0,69,119,.06);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--canvas);color:var(--text);font-family:'Inter',system-ui,sans-serif;font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
+/* Tabular figures where numbers line up. Not on running text: in Inter they also widen every hyphen. */
+.tile-n,.trip-time,.count,.nav-n,.seg-b .n,.col-step,.chip i,.trip-meta .ph,.clock b,.tl-hr,.tl-bar,.tl-out,.tl-nowtag,.num{font-variant-numeric:tabular-nums}
+h1,h2,h3,p,dl,dd,dt{margin:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+svg.ic{display:block;flex:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- shell ---------- */
+.app{display:flex;min-height:100vh}
+.menu{flex:none;width:248px;background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column}
+.brand{padding:22px 20px 16px}
+.brand-name{font-size:24px;line-height:28px;font-weight:800;letter-spacing:-.025em;color:var(--navy)}
+.brand-name b{font-weight:800;color:var(--brand)}
+.brand-dept{margin-top:6px;font-size:10.5px;line-height:14px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--brand)}
+.menu-cta{margin:0 12px 14px;height:44px;border-radius:12px;background:var(--navy);color:#fff;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px}
+.menu-rule{height:1px;background:var(--line)}
+/* Same rhythm as the live console menu: 40px rows on a 44px pitch, regular weight until selected. */
+.nav{padding:0 12px 16px}
+.nav-g{margin:24px 12px 9px;font-size:11px;line-height:16px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.nav-g:first-child{margin-top:19px}
+.nav-i{display:flex;align-items:center;height:40px;margin-top:4px;padding:0 10px 0 12px;border-radius:10px;font-size:14px;font-weight:400;color:var(--text);white-space:nowrap}
+.nav-i .ic{margin-right:12px;color:var(--muted)}
+.nav-i>span:first-of-type{margin-right:6px}
+.nav-i.on{background:var(--pill);color:var(--navy);font-weight:600}
+.nav-i.on .ic{color:var(--navy)}
+.nav-n{margin-left:auto;min-width:22px;height:20px;padding:0 6px;border-radius:999px;background:var(--fill);color:var(--muted);font-size:11.5px;font-weight:600;display:inline-grid;place-items:center}
+.nav-new{margin-left:auto;height:18px;padding:0 5px;border-radius:999px;background:var(--t-blue);color:var(--blue);font-size:10.5px;font-weight:600;display:inline-flex;align-items:center}
+.menu-foot{margin-top:auto}
+.menu-user{margin:0 12px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;display:flex;align-items:center;gap:10px}
+.avatar{flex:none;width:32px;height:32px;border-radius:50%;background:var(--navy);color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center}
+.menu-user-n{font-size:13.5px;line-height:18px;font-weight:600;color:var(--navy)}
+.menu-user-r{margin-top:1px;font-size:10px;line-height:14px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.menu-collapse{height:48px;padding:0 20px;border-top:1px solid var(--line);display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{position:sticky;top:0;z-index:20;height:56px;padding:0 24px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
+.menu-btn{display:none}
+.crumb{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:13.5px;color:var(--muted)}
+.crumb i{font-style:normal;font-size:16px;line-height:1}
+.crumb b{font-size:16px;font-weight:600;color:var(--navy)}
+.search{flex:0 1 340px;min-width:140px;height:36px;margin-left:12px;padding:0 8px 0 12px;border:1px solid var(--line);border-radius:999px;display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--muted)}
+.search span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.search kbd{flex:none;font-family:inherit;font-size:11px;line-height:1;font-weight:600;padding:4px 6px;border:1px solid var(--line);border-radius:6px;color:var(--muted)}
+.top-sp{flex:1}
+.top-date{height:34px;padding:0 12px;border:1px solid var(--line);border-radius:999px;display:flex;align-items:center;gap:7px;font-size:13px;font-weight:500;color:var(--text);white-space:nowrap}
+.top-date .ic{color:var(--muted)}
+.icon-btn{position:relative;flex:none;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:var(--navy)}
+.icon-btn .dot{position:absolute;top:7px;right:8px;width:8px;height:8px;border-radius:50%;background:var(--blue);box-shadow:0 0 0 2px #fff}
+.top-rule{flex:none;width:1px;height:24px;background:var(--line)}
+.user-chip{flex:none;height:40px;padding:0 10px 0 4px;border:1px solid var(--line);border-radius:999px;display:flex;align-items:center;gap:9px;color:var(--navy)}
+.user-chip-t{display:flex;flex-direction:column}
+.user-chip-t b{font-size:13px;line-height:16px;font-weight:600}
+.user-chip-t small{font-size:10px;line-height:13px;font-weight:600;letter-spacing:.08em;color:var(--muted)}
+
+.content{padding:24px 24px 40px;display:flex;flex-direction:column;gap:20px}
+.foot-note{padding:4px 4px 0;font-size:12.5px;line-height:18px;color:var(--muted)}
+
+/* ---------- navy band ---------- */
+.band{position:relative;overflow:hidden;border-radius:24px;padding:24px;color:#fff;background:linear-gradient(135deg,#0A1A33 0%,#102748 52%,#004577 100%);box-shadow:0 10px 28px rgba(10,26,51,.16);display:grid;grid-template-columns:minmax(0,1fr) 560px;gap:32px;align-items:center}
+.band-rings{position:absolute;top:-28px;right:64px;width:0;height:0;pointer-events:none}
+.band-rings i{position:absolute;border-radius:50%;border:1px solid rgba(255,255,255,.08)}
+.band-rings i:nth-child(1){width:260px;height:260px;left:-130px;top:-130px}
+.band-rings i:nth-child(2){width:440px;height:440px;left:-220px;top:-220px}
+.band-rings i:nth-child(3){width:640px;height:640px;left:-320px;top:-320px}
+.band-head{position:relative;min-width:0}
+.eyebrow{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 12px 0 10px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);font-size:11px;line-height:1;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#7FBFF6}
+.band-title{margin-top:15px;display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+.band h1{font-size:28px;line-height:34px;font-weight:700;letter-spacing:-.015em;color:#fff}
+.preview-chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 11px 0 9px;border-radius:999px;background:#FDECC8;color:#6B4500;font-size:12px;line-height:1;font-weight:600;white-space:nowrap}
+.band-sub{margin-top:9px;font-size:14px;line-height:21px;color:rgba(255,255,255,.85)}
+.band-date{margin-top:7px;display:flex;align-items:center;gap:8px;font-size:13.5px;line-height:20px;color:rgba(255,255,255,.85)}
+.band-date .ic{color:#7FBFF6}
+/* The day buttons sit on the band, where the live dashboards keep their band buttons:
+   the chosen day is the white one, the others are outlined. */
+.band-acts{margin-top:20px;display:flex;flex-wrap:wrap;gap:10px}
+.bbtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 18px;border-radius:12px;border:1px solid rgba(255,255,255,.42);font-size:14px;line-height:1;font-weight:600;color:#fff;white-space:nowrap}
+.bbtn.on{background:#fff;border-color:#fff;color:var(--navy)}
+/* Each tile shares its three rows (label, number, caption) with the tile beside it,
+   so numbers line up even when one label or caption runs onto a second line. */
+.tiles{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;row-gap:0}
+.tile{display:grid;grid-template-rows:subgrid;grid-row:span 3;row-gap:0;padding:16px 16px 15px;border-radius:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16)}
+.tile:nth-child(n+3){margin-top:12px}
+.tile-l{display:flex;align-items:flex-start;gap:7px;font-size:10.5px;line-height:14px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.75)}
+.tile-l i{flex:none;width:6px;height:6px;margin-top:4px;border-radius:50%;background:#F5B83D}
+.tile-n{margin-top:6px;font-size:30px;line-height:36px;font-weight:700;letter-spacing:-.01em;color:#fff}
+.tile-c{margin-top:2px;font-size:12px;line-height:16px;color:rgba(255,255,255,.75)}
+.tile-c span,.nw{white-space:nowrap}
+
+/* ---------- shared parts ---------- */
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+.card-title{font-size:15px;line-height:22px;font-weight:600;color:var(--navy)}
+.card-sub{margin-top:2px;font-size:13px;line-height:19px;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;font-size:11.5px;line-height:1;font-weight:600;white-space:nowrap}
+.chip.neutral{color:var(--muted);background:var(--t-neutral)}
+.chip.blue{color:var(--blue);background:var(--t-blue)}
+.chip.amber{color:var(--amber);background:var(--t-amber)}
+.chip.green{color:var(--green);background:var(--t-green)}
+.chip.red{color:var(--red);background:var(--t-red)}
+.chip i{font-style:normal;font-weight:700;margin-right:1px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border-radius:12px;border:1px solid transparent;font-size:13.5px;line-height:1;font-weight:600;white-space:nowrap}
+.btn.primary{background:var(--navy);color:#fff}
+.btn.secondary{background:#fff;color:var(--navy);border-color:var(--line-strong)}
+.seg{display:inline-flex;gap:2px;padding:4px;border-radius:12px;background:var(--fill)}
+.seg-b{height:32px;padding:0 14px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:13.5px;line-height:1;font-weight:500;color:var(--muted);white-space:nowrap}
+.seg-b.on{background:#fff;color:var(--navy);font-weight:600;box-shadow:0 1px 2px rgba(16,39,72,.14)}
+.seg-b .n{min-width:20px;height:18px;padding:0 6px;border-radius:999px;background:rgba(63,88,117,.14);color:var(--muted);font-size:11.5px;font-weight:600;display:inline-grid;place-items:center}
+.seg-b.on .n{background:var(--pill);color:var(--navy)}
+.controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.controls .push{margin-left:auto}
+.controls-hint{font-size:13px;line-height:19px;color:var(--muted)}
+.clock{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:12px;background:#fff;border:1px solid var(--line);font-size:13px;line-height:1;color:var(--muted);white-space:nowrap}
+.clock b{font-weight:600;color:var(--navy)}
+.clock .ic{color:var(--muted)}
+.count{min-width:24px;height:22px;padding:0 7px;border-radius:999px;background:var(--fill);color:var(--muted);font-size:12px;line-height:1;font-weight:600;display:inline-grid;place-items:center}
+
+.info{padding:14px 18px;border:1px solid var(--line);border-radius:16px;background:#F1F5FA;display:flex;align-items:flex-start;gap:12px}
+.info-ic{flex:none;width:28px;height:28px;border-radius:50%;background:#fff;border:1px solid var(--line);color:var(--brand);display:grid;place-items:center}
+.info-body{min-width:0;flex:1}
+.info-t{padding-top:3px;font-size:14px;line-height:21px;font-weight:500;color:var(--navy)}
+.steps{margin-top:10px;display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.steps-main,.steps-also,.step{display:flex;align-items:center;gap:6px}
+.steps-main,.steps-also{flex-wrap:wrap}
+.steps-also{margin-left:10px}
+.steps-l{margin-right:4px;font-size:12px;line-height:16px;font-weight:600;color:var(--muted)}
+.steps .sep{font-size:15px;line-height:1;color:var(--muted)}
+/* On a phone the list of status steps moves to the foot of the page, so the first trip or stay comes sooner. */
+.legend{display:none;padding:16px}
+.legend .steps{margin-top:10px}
+
+/* ---------- transport board ---------- */
+.tier+.tier{margin-top:8px}
+.tier-h{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.tier-h h2{font-size:15px;line-height:22px;font-weight:600;color:var(--navy)}
+.tier-h p{margin-left:auto;font-size:13px;line-height:19px;color:var(--muted);text-align:right}
+.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:start}
+.col{min-width:0}
+.col-h{height:36px;padding:0 2px;display:flex;align-items:center;gap:8px}
+.col-step{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11.5px;line-height:1;font-weight:700}
+.col-step.neutral{color:var(--muted);background:var(--t-neutral)}
+.col-step.blue{color:var(--blue);background:var(--t-blue)}
+.col-step.amber{color:var(--amber);background:var(--t-amber)}
+.col-step.green{color:var(--green);background:var(--t-green)}
+.col-step.red{color:var(--red);background:var(--t-red)}
+.col-t{font-size:14px;line-height:20px;font-weight:600;color:var(--navy)}
+.col-h .count{margin-left:auto}
+.col-cards{margin-top:4px;display:flex;flex-direction:column;gap:12px}
+
+.trip{padding:14px;display:flex;flex-direction:column}
+.trip.urgent{border-color:rgba(138,90,0,.6);box-shadow:0 0 0 3px rgba(138,90,0,.12),var(--shadow)}
+.trip-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.trip-lbl{font-size:12px;line-height:16px;color:var(--muted)}
+.trip-time{font-size:26px;line-height:30px;font-weight:700;letter-spacing:-.02em;color:var(--navy)}
+.trip.cancelled .trip-time{color:var(--muted);text-decoration:line-through;text-decoration-thickness:2px}
+.trip-top .chip{margin-top:1px}
+.trip-route{margin-top:10px;font-size:14px;line-height:20px;font-weight:600;color:var(--navy)}
+.trip-route span{display:block}
+.trip-route i{font-style:normal;font-weight:500;color:var(--muted);margin-left:3px}
+.trip-meta{margin-top:10px;display:flex;flex-direction:column;gap:6px;font-size:12.5px;line-height:18px}
+.trip-meta .row{display:flex;align-items:flex-start;gap:8px;min-width:0}
+.trip-meta .row>span{min-width:0}
+.trip-meta .row .ic{margin-top:1.5px;color:var(--muted)}
+.trip-meta b{font-weight:600;color:var(--navy)}
+.trip-meta .quiet{color:var(--muted)}
+.trip-meta .ph{display:block;color:var(--muted)}
+.nodriver{padding:9px 10px;border-radius:10px;background:var(--t-amber);color:var(--amber);font-size:12.5px;line-height:18px;font-weight:600;display:flex;align-items:center;gap:8px}
+.note{margin-top:10px;padding:9px 11px 10px;border-radius:10px;font-size:12.5px;line-height:18px;color:var(--text)}
+.note b{display:flex;align-items:center;gap:6px;font-weight:600}
+.note small{display:block;margin-top:3px;font-size:12px;line-height:16px;color:var(--muted)}
+.note.amber{background:var(--t-amber)}
+.note.amber b{color:var(--amber)}
+.note.red{background:var(--t-red)}
+.note.red b{color:var(--red)}
+.trip-foot{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:1px;font-size:12px;line-height:17px;color:var(--muted)}
+.trip-ref{font-weight:600;color:var(--text)}
+.trip-act{margin-top:12px;display:flex}
+.trip-act .btn{flex:1;min-width:0}
+
+/* ---------- day timeline ---------- */
+.tl{padding:20px 24px}
+.tl-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px 24px;flex-wrap:wrap}
+.tl-legend{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;padding-top:4px;font-size:12px;line-height:16px;color:var(--muted)}
+.tl-legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.tl-legend i{width:16px;height:10px;border-radius:3px}
+.tl-legend i.plan{background:var(--navy)}
+.tl-legend i.road{background:var(--blue)}
+.tl-legend i.done{background:#E3F0E9;border:1px solid rgba(30,122,74,.45)}
+.tl-legend i.none{background:#F6EFE0;border:1px dashed var(--amber)}
+.tl-legend i.off{background:#fff;border:1px dashed var(--line-strong)}
+.tl-body{margin-top:12px}
+/* 20px of clear space to the right of the hour grid, so the 24:00 label has room to sit centred on its line */
+.tl-row{display:grid;grid-template-columns:176px minmax(0,1fr);align-items:stretch;padding-right:20px;border-top:1px solid var(--line)}
+.tl-row.axis{border-top:0}
+.tl-name{padding:6px 12px 6px 0;display:flex;flex-direction:column;justify-content:center;min-width:0}
+.tl-name b{font-size:13px;line-height:18px;font-weight:600;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-name small{font-size:12px;line-height:16px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-name .ph-only{display:none}
+.tl-row.warn .tl-name b{color:var(--amber);display:flex;align-items:center;gap:6px}
+.tl-track{position:relative;height:48px;background-image:linear-gradient(to right,var(--line) 1px,transparent 1px);background-size:calc(100% / 12) 100%;border-right:1px solid var(--line)}
+.tl-row.axis .tl-track{height:46px;background:none;border-right:0}
+/* Every hour label is centred on its own line, so the labels are evenly spaced from 00:00 to 24:00. */
+.tl-hr{position:absolute;top:26px;transform:translateX(-50%);font-size:11.5px;line-height:16px;color:var(--muted)}
+.tl-nowtag{position:absolute;top:0;transform:translateX(-50%);height:20px;padding:0 8px;border-radius:999px;background:var(--blue);color:#fff;font-size:11.5px;line-height:1;font-weight:600;display:inline-flex;align-items:center;white-space:nowrap;z-index:3}
+.tl-now{position:absolute;top:-1px;bottom:0;width:2px;margin-left:-1px;background:var(--blue);z-index:1}
+.tl-row.axis .tl-now{top:19px}
+.tl-bar{position:absolute;top:10px;height:28px;border-radius:8px;padding:0 8px;display:flex;align-items:center;font-size:11.5px;line-height:1;font-weight:600;white-space:nowrap;overflow:hidden;z-index:2}
+.tl-bar .rt{font-style:normal}
+.tl-bar.plan{background:var(--navy);color:#fff}
+.tl-bar.road{background:var(--blue);color:#fff}
+.tl-bar.done{background:#E3F0E9;color:var(--green);border:1px solid rgba(30,122,74,.45)}
+.tl-bar.none{background:#F6EFE0;color:var(--amber);border:1px dashed var(--amber)}
+.tl-bar.off{background:#fff;color:var(--muted);border:1px dashed var(--line-strong);text-decoration:line-through}
+.tl-out{position:absolute;top:10px;height:28px;display:flex;align-items:center;font-size:11.5px;line-height:1;font-weight:600;color:var(--muted);white-space:nowrap;z-index:2}
+
+/* ---------- hotel list ---------- */
+.tablecard{overflow:hidden}
+.tablecard-h{padding:16px 20px 14px;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 14px}
+.tablecard-h p{font-size:13px;line-height:20px;color:var(--muted)}
+.tablewrap{overflow-x:auto}
+.stays{width:100%;border-collapse:collapse;font-size:13px}
+/* Eight columns, each with room to breathe. Most cells carry two lines: the fact, then its detail. */
+.stays th{padding:10px 10px;text-align:left;vertical-align:bottom;font-size:11.5px;line-height:16px;font-weight:600;color:var(--muted);white-space:nowrap;background:#FBFCFE;border-top:1px solid var(--line)}
+.stays td{padding:14px 10px;vertical-align:top;white-space:nowrap;border-top:1px solid var(--line);color:var(--text)}
+.stays th:first-child,.stays td:first-child{padding-left:20px}
+.stays th:last-child,.stays td:last-child{padding-right:20px}
+.stays .p{line-height:22px;min-height:22px}
+.stays .s{font-size:12px;line-height:18px;color:var(--muted)}
+.stays .name{font-weight:600;color:var(--navy)}
+.stays .to{font-style:normal;color:var(--muted)}
+.stays .late{font-weight:600;color:var(--amber)}
+.stays .over{width:0;height:22px;margin-top:6px;white-space:nowrap}
+.stays .chipline{display:flex;align-items:center;height:22px}
+.stays tr.grp td{padding:7px 20px;background:var(--canvas);font-size:12px;line-height:18px;font-weight:600;color:var(--muted)}
+.stays tr.grp .count{margin-left:8px;min-width:20px;height:18px;font-size:11.5px;background:#fff;border:1px solid var(--line)}
+.stays tr.flagged td:first-child{box-shadow:inset 3px 0 0 var(--amber)}
+.stays th.c-act,.stays td.c-act{text-align:right}
+.stays td.c-act{vertical-align:middle}
+.btn.sm{padding:0 14px;font-size:13px}
+.stamp{font-size:11.5px;line-height:18px;color:var(--muted);white-space:nowrap}
+.table-foot{padding:11px 20px 13px;border-top:1px solid var(--line);font-size:12.5px;line-height:18px;color:var(--muted)}
+
+.stay-cards{display:none}
+.sc-grp{margin:8px 2px 0;display:flex;align-items:center;gap:8px;font-size:14px;line-height:20px;font-weight:600;color:var(--navy)}
+.sc-grp:first-child{margin-top:0}
+.stay-card{padding:16px;display:flex;flex-direction:column;gap:12px}
+.stay-card.flagged{border-color:rgba(138,90,0,.6);box-shadow:0 0 0 3px rgba(138,90,0,.12),var(--shadow)}
+.sc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.sc-name{font-size:16px;line-height:22px;font-weight:600;color:var(--navy)}
+.sc-sub{font-size:13px;line-height:18px;color:var(--muted)}
+.sc-status{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.sc-hotel{display:flex;align-items:center;gap:8px;font-size:14px;line-height:20px;font-weight:500;color:var(--navy)}
+.sc-hotel .ic{color:var(--muted)}
+.sc-grid{padding-top:12px;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.sc-grid>div{min-width:0}
+.sc-grid .w2{grid-column:span 2}
+.sc-grid .w3{grid-column:span 3}
+.sc-grid dt{font-size:12px;line-height:16px;color:var(--muted)}
+.sc-grid dd{margin-top:2px;font-size:13.5px;line-height:22px;font-weight:500;color:var(--navy);white-space:nowrap}
+.sc-grid dd.late{font-weight:600;color:var(--amber)}
+.sc-grid dd.none{font-weight:400;color:var(--muted)}
+.sc-foot{padding:2px 2px 0;font-size:12.5px;line-height:18px;color:var(--muted)}
+
+/* ---------- between laptop and phone ---------- */
+/* The stays table never scrolls sideways: a narrower laptop drops the weekday, then changes to cards two across. */
+@media (max-width:1420px){
+  .stays .wd{display:none}
+  .board{gap:12px}
+  .trip{padding:12px}
+  .trip-meta{font-size:12px}
+}
+/* Four trip columns need about 257px each. Below that the board goes two across. */
+@media (max-width:1360px){
+  .board{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  .trip{padding:14px}
+  .trip-meta{font-size:12.5px}
+  /* the timeline bars get narrower here: show the pick-up time only, centred, so no label is cut */
+  .tl-bar{padding:0 4px;justify-content:center}
+  .tl-bar .rt{display:none}
+}
+@media (max-width:1340px){
+  .tablecard{display:none}
+  .stay-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+  .stay-cards .sc-grp,.stay-cards .sc-foot{grid-column:1 / -1}
+}
+@media (max-width:1280px){
+  .band{grid-template-columns:minmax(0,1fr)}
+}
+/* Below this the day timeline stacks: the driver and the trip times as text, the bars underneath. */
+@media (max-width:1220px){
+  .user-chip-t,.user-chip .ic{display:none}
+  .user-chip{padding:0 4px}
+  .tl{padding-bottom:10px}
+  .tl-row{grid-template-columns:minmax(0,1fr);padding-right:0}
+  .tl-name{padding:10px 0 6px;flex-direction:row;align-items:baseline;justify-content:flex-start;flex-wrap:wrap;gap:0 8px}
+  .tl-name .dk-only{display:none}
+  .tl-name .ph-only{display:inline}
+  .tl-row.axis .tl-name{display:none}
+  .tl-track{height:40px;margin-bottom:10px}
+  .tl-row.axis .tl-track{height:46px;margin-bottom:0}
+  .tl-bar{top:7px;height:26px;padding:0;border-radius:6px}
+  .tl-bar span,.tl-out{display:none}
+  .tl-hr.first{transform:none}
+  .tl-hr.last{transform:translateX(-100%)}
+}
+@media (max-width:1000px){
+  .top-date{display:none}
+}
+
+/* ---------- phone ---------- */
+@media (max-width:860px){
+  .menu{display:none}
+  .topbar{padding:0 8px 0 4px;gap:2px}
+  .menu-btn{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:10px;color:var(--navy)}
+  .crumb{margin-left:2px}
+  .crumb span,.crumb i,.search,.top-date,.top-rule,.user-chip-t,.user-chip .ic{display:none}
+  .icon-btn{width:44px;height:44px}
+  .icon-btn .dot{top:11px;right:12px}
+  .user-chip{width:44px;height:44px;padding:0;border:0;justify-content:center}
+  .content{padding:16px 16px 32px;gap:16px}
+  .band{padding:22px 18px 18px;gap:18px;border-radius:24px}
+  .band-rings{top:-36px;right:24px}
+  .band-acts{margin-top:16px;gap:8px}
+  .bbtn{flex:1 1 auto;padding:0 10px}
+  .tiles{column-gap:10px}
+  .tile{padding:13px 13px 12px}
+  .tile:nth-child(n+3){margin-top:10px}
+  .tile-n{margin-top:4px}
+  .btn,.btn.sm{height:44px}
+  .controls{flex-direction:column;align-items:stretch;gap:10px}
+  .controls .push{margin-left:0}
+  .seg{display:flex}
+  .seg-b{flex:1 1 auto;height:44px;padding:0 6px;gap:5px}
+  .seg-b .n,.seg-b.on .n{display:inline;min-width:0;height:auto;padding:0;background:none;font-size:inherit;font-weight:500;color:var(--muted)}
+  .clock{height:auto;padding:0 2px;border:0;background:none;line-height:20px}
+  .info{padding:14px}
+  .info .steps{display:none}
+  .legend{display:block}
+  .steps-also{flex:1 1 100%;margin-left:0}
+  .tier-h{flex-wrap:wrap;margin-bottom:2px}
+  .tier-h p{flex:1 1 100%;margin-left:0;text-align:left}
+  .board{grid-template-columns:minmax(0,1fr);gap:18px}
+  .trip{padding:16px}
+  .trip-meta{font-size:13px}
+  .nodriver,.note{font-size:13px}
+  .tl{padding:16px 16px 6px}
+  .tl-hr.minor{display:none}
+  .tablecard{display:none}
+  .stay-cards{display:flex;flex-direction:column;align-items:stretch;gap:12px}
+}
+/* the smallest phones: the four list tabs go two by two */
+@media (max-width:350px){
+  .seg{flex-wrap:wrap}
+  .seg-b{flex:1 1 40%}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="menu" aria-label="Main menu">
+    <div class="brand">
+      <div class="brand-name">Mavens<b>FLY</b></div>
+      <div class="brand-dept">Sales &amp; Operations</div>
+    </div>
+    <div class="menu-cta"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>New quotation</div>
+    <div class="menu-rule"></div>
+    <nav class="nav">
+        <div class="nav-g">Overview</div>
+        <div class="nav-i"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>Dashboard</span></div>
+        <div class="nav-i"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg><span>Quotations</span></div>
+        <div class="nav-i"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg><span>Bookings &amp; Vouchers</span></div>
+        <div class="nav-i"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Leads &amp; CRM</span></div>
+        <div class="nav-g">Sales</div>
+        <div class="nav-i"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></svg><span>CRM Insights</span></div>
+        <div class="nav-i"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M14 8H8"/><path d="M16 12H8"/><path d="M13 16H8"/></svg><span>Invoices &amp; Receipts</span></div>
+        <div class="nav-i"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 8 10.58-5.06a1 1 0 0 1 1.342.488L18.5 8"/><path d="M6 10V8"/><path d="M6 14v1"/><path d="M6 19v2"/><rect x="2" y="8" width="20" height="13" rx="2"/></svg><span>Group Tickets</span></div>
+        <div class="nav-g">Operations</div>
+        <div class="nav-i"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg><span>Booking CRM</span><span class="nav-n">5</span></div>
+        <div class="nav-i on"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/></svg><span>Transport dispatch</span><span class="nav-new">New</span></div>
+        <div class="nav-i"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/></svg><span>Hotel check-ins</span><span class="nav-new">New</span></div>
+        <div class="nav-i"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/></svg><span>Packages &amp; Services</span></div>
+    </nav>
+    <div class="menu-foot">
+      <div class="menu-user"><span class="avatar">S</span><div><div class="menu-user-n">Sana Khalid</div><div class="menu-user-r">Sales &amp; Operations</div></div></div>
+      <div class="menu-collapse"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Collapse</div>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <button class="menu-btn" type="button" aria-label="Open menu"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg></button>
+      <div class="crumb"><span>Operations</span><i>›</i><b>Transport dispatch</b></div>
+      <div class="search"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>Search bookings, customers…</span><kbd>Ctrl K</kbd></div>
+      <div class="top-sp"></div>
+      <div class="top-date"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>Tue, 8 Dec 2026</div>
+      <button class="icon-btn" type="button" aria-label="Notifications"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="dot"></span></button>
+      <span class="top-rule"></span>
+      <div class="user-chip"><span class="avatar">S</span><span class="user-chip-t"><b>Sana Khalid</b><small>SALES &amp; OPERATIONS</small></span><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div>
+    </header>
+    <main class="content">
+      <section class="band">
+        <div class="band-rings" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="band-head">
+          <div class="eyebrow"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg>Operations</div>
+          <div class="band-title"><h1>Transport dispatch</h1><span class="preview-chip"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg>Design preview · sample data</span></div>
+          <p class="band-sub">Every transfer of the day in one place, so that no trip is missed.</p>
+          <div class="band-date"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>Tuesday, 8 December 2026</div>
+          <div class="band-acts" role="group" aria-label="Day shown">
+            <button class="bbtn on" type="button" aria-pressed="true">Today</button>
+            <button class="bbtn" type="button" aria-pressed="false">Tomorrow</button>
+            <button class="bbtn" type="button" aria-pressed="false"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>Pick a date</button>
+          </div>
+        </div>
+        <div class="tiles">
+          <div class="tile"><div class="tile-l"><span>Trips today</span></div><div class="tile-n">12</div><div class="tile-c"><span>1 cancelled,</span> <span>1 no-show</span></div></div>
+          <div class="tile"><div class="tile-l"><i></i><span>Not assigned</span></div><div class="tile-n">2</div><div class="tile-c"><span>1 starts</span> <span>within 2 hours</span></div></div>
+          <div class="tile"><div class="tile-l"><span>On the road</span></div><div class="tile-n">3</div><div class="tile-c"><span>2 on the way,</span> <span>1 picked up</span></div></div>
+          <div class="tile"><div class="tile-l"><span>Completed</span></div><div class="tile-n">2</div><div class="tile-c"><span>1 more dropped,</span> <span>still to close</span></div></div>
+        </div>
+      </section>
+      <section class="info" aria-label="How statuses work">
+        <span class="info-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></span>
+        <div class="info-body">
+          <p class="info-t">Every change is made by a staff member and is stamped with who and when.</p>
+          <div class="steps"><span class="steps-l">Status steps</span><span class="steps-main"><span class="step"><span class="chip amber"><i>1</i>Requested</span><span class="sep">›</span></span><span class="step"><span class="chip neutral"><i>2</i>Driver assigned</span><span class="sep">›</span></span><span class="step"><span class="chip blue"><i>3</i>On the way</span><span class="sep">›</span></span><span class="step"><span class="chip blue"><i>4</i>Picked up</span><span class="sep">›</span></span><span class="step"><span class="chip green"><i>5</i>Dropped</span><span class="sep">›</span></span><span class="step"><span class="chip green"><i>6</i>Completed</span></span></span><span class="steps-also"><span class="steps-l">When needed</span><span class="chip red">Cancelled</span><span class="chip red">No-show</span></span></div>
+        </div>
+      </section>
+      <div class="controls">
+        <div class="seg" role="tablist" aria-label="View">
+          <button class="seg-b on" type="button" role="tab" aria-selected="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5v11"/><path d="M12 5v6"/><path d="M18 5v14"/></svg>Board</button>
+          <button class="seg-b" type="button" role="tab" aria-selected="false"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg>List</button>
+          <button class="seg-b" type="button" role="tab" aria-selected="false"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>Calendar</button>
+        </div>
+        <div class="clock push"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>Saudi time now <b>14:20</b> · Lahore <b>16:20</b></span></div>
+      </div>
+      <section class="tier">
+        <div class="tier-h"><h2>Open trips</h2><span class="count">7</span><p>Earliest pick-up first. Press a trip to open it.</p></div>
+        <div class="board">
+          <div class="col">
+            <div class="col-h"><span class="col-step amber">1</span><h3 class="col-t">Requested</h3><span class="count">2</span></div>
+            <div class="col-cards">
+            <article class="card trip urgent">
+              <div class="trip-top">
+                <div><div class="trip-lbl">Pick-up</div><div class="trip-time">16:00</div></div>
+                <span class="chip amber"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Starts in 1 h 40 min</span>
+              </div>
+              <p class="trip-route"><span>Jeddah Airport<i>›</i></span><span>Makkah · Al Safa Heights</span></p>
+              <div class="trip-meta">
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg><span><b>SV 9739</b> · arrives 15:30 · Terminal 1</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span><b>Tariq Mahmood</b> · 6 passengers</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg><span>GMC Yukon XL · 7 seats</span></div>
+                <div class="nodriver"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>No driver assigned</div>
+              </div>
+              <div class="trip-foot"><span class="trip-ref">MF-BKG-SAMPLE-014</span><span>Requested by Omar F. · 6 Dec, 16:05</span></div>
+              <div class="trip-act"><button class="btn primary" type="button">Assign driver</button></div>
+            </article>
+            <article class="card trip">
+              <div class="trip-top">
+                <div><div class="trip-lbl">Pick-up</div><div class="trip-time">20:25</div></div>
+                <span class="chip neutral"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Starts in 6 h 05 min</span>
+              </div>
+              <p class="trip-route"><span>Jeddah Airport<i>›</i></span><span>Makkah · Rawdat Al Khair</span></p>
+              <div class="trip-meta">
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg><span><b>PK 9759</b> · arrives 19:55 · Terminal 1</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span><b>Hira Baig</b> · 2 passengers</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg><span>Toyota Camry · 4 seats</span></div>
+                <div class="nodriver"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>No driver assigned</div>
+              </div>
+              <div class="trip-foot"><span class="trip-ref">MF-BKG-SAMPLE-019</span><span>Requested by Omar F. · 7 Dec, 19:40</span></div>
+              <div class="trip-act"><button class="btn primary" type="button">Assign driver</button></div>
+            </article>
+            </div>
+          </div>
+          <div class="col">
+            <div class="col-h"><span class="col-step neutral">2</span><h3 class="col-t">Driver assigned</h3><span class="count">2</span></div>
+            <div class="col-cards">
+            <article class="card trip">
+              <div class="trip-top">
+                <div><div class="trip-lbl">Pick-up</div><div class="trip-time">16:05</div></div>
+                <span class="chip amber"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Starts in 1 h 45 min</span>
+              </div>
+              <p class="trip-route"><span>Jeddah Airport<i>›</i></span><span>Makkah · Marwa Crown</span></p>
+              <div class="trip-meta">
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg><span><b>PF 9716</b> · arrives 15:35 · Terminal 1</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span><b>Aslam Bhatti</b> · 5 passengers</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg><span>Toyota HiAce · 10 seats</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span><b>Naveed Akhtar</b><span class="ph">+92 312 0000000</span></span></div>
+              </div>
+              <div class="note amber"><b><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>Flight delayed</b>Now arrives 15:35, was 14:05. <span class="nw">Pick-up</span> moved from 14:35 to 16:05.<small>Note by Sana K. · 13:50</small></div>
+              <div class="trip-foot"><span class="trip-ref">MF-BKG-SAMPLE-021</span><span>Assigned by Sana K. · 7 Dec, 18:15</span></div>
+              <div class="trip-act"><button class="btn secondary" type="button">Mark on the way</button></div>
+            </article>
+            <article class="card trip">
+              <div class="trip-top">
+                <div><div class="trip-lbl">Pick-up</div><div class="trip-time">18:30</div></div>
+                <span class="chip neutral"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Starts in 4 h 10 min</span>
+              </div>
+              <p class="trip-route"><span>Makkah · Ajyad Garden<i>›</i></span><span>Madinah · Taiba Garden</span></p>
+              <div class="trip-meta">
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/></svg><span class="quiet">Hotel to hotel · no flight</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span><b>Nadia Hashmi</b> · 9 passengers</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg><span>Toyota HiAce · 10 seats</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span><b>Asif Javed</b><span class="ph">+92 321 0000000</span></span></div>
+              </div>
+              <div class="trip-foot"><span class="trip-ref">MF-BKG-SAMPLE-017</span><span>Assigned by Sana K. · 10:05</span></div>
+              <div class="trip-act"><button class="btn secondary" type="button">Mark on the way</button></div>
+            </article>
+            </div>
+          </div>
+          <div class="col">
+            <div class="col-h"><span class="col-step blue">3</span><h3 class="col-t">On the way</h3><span class="count">2</span></div>
+            <div class="col-cards">
+            <article class="card trip">
+              <div class="trip-top">
+                <div><div class="trip-lbl">Pick-up</div><div class="trip-time">14:50</div></div>
+                <span class="chip blue"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Pick-up in 30 min</span>
+              </div>
+              <p class="trip-route"><span>Makkah · Rawdat Al Khair<i>›</i></span><span>Jeddah Airport</span></p>
+              <div class="trip-meta">
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg><span><b>XY 9638</b> · departs 19:05 · Terminal 1</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span><b>Bushra Tahir</b> · 4 passengers</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg><span>Toyota HiAce · 10 seats</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span><b>Asif Javed</b><span class="ph">+92 321 0000000</span></span></div>
+              </div>
+              <div class="trip-foot"><span class="trip-ref">MF-BKG-SAMPLE-010</span><span>Marked on the way by Sana K. · 14:15</span></div>
+              <div class="trip-act"><button class="btn secondary" type="button">Mark picked up</button></div>
+            </article>
+            <article class="card trip">
+              <div class="trip-top">
+                <div><div class="trip-lbl">Pick-up</div><div class="trip-time">15:15</div></div>
+                <span class="chip blue"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Pick-up in 55 min</span>
+              </div>
+              <p class="trip-route"><span>Makkah · Al Safa Heights<i>›</i></span><span>Jeddah Airport</span></p>
+              <div class="trip-meta">
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg><span><b>SV 9734</b> · departs 19:20 · Terminal 1</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span><b>Sadia Malik</b> · 3 passengers</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg><span>Toyota Camry · 4 seats</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span><b>Usman Saleem</b><span class="ph">+92 345 0000000</span></span></div>
+              </div>
+              <div class="trip-foot"><span class="trip-ref">MF-BKG-SAMPLE-012</span><span>Marked on the way by Sana K. · 14:05</span></div>
+              <div class="trip-act"><button class="btn secondary" type="button">Mark picked up</button></div>
+            </article>
+            </div>
+          </div>
+          <div class="col">
+            <div class="col-h"><span class="col-step blue">4</span><h3 class="col-t">Picked up</h3><span class="count">1</span></div>
+            <div class="col-cards">
+            <article class="card trip">
+              <div class="trip-top">
+                <div><div class="trip-lbl">Pick-up</div><div class="trip-time">09:30</div></div>
+                <span class="chip blue"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Drop-off about 14:30</span>
+              </div>
+              <p class="trip-route"><span>Makkah · Ajyad Garden<i>›</i></span><span>Madinah · Qasr Al Madinah</span></p>
+              <div class="trip-meta">
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/></svg><span class="quiet">Hotel to hotel · no flight</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span><b>Adeel Zafar</b> · 5 passengers</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg><span>GMC Yukon XL · 7 seats</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span><b>Fahad Mehmood</b><span class="ph">+92 333 0000000</span></span></div>
+              </div>
+              <div class="trip-foot"><span class="trip-ref">MF-BKG-SAMPLE-011</span><span>Marked picked up by Sana K. · 09:42</span></div>
+              <div class="trip-act"><button class="btn secondary" type="button">Mark dropped</button></div>
+            </article>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="tier">
+        <div class="tier-h"><h2>Finished or closed</h2><span class="count">5</span><p>A dropped trip waits here until someone marks it completed.</p></div>
+        <div class="board">
+          <div class="col">
+            <div class="col-h"><span class="col-step green">5</span><h3 class="col-t">Dropped</h3><span class="count">1</span></div>
+            <div class="col-cards">
+            <article class="card trip">
+              <div class="trip-top">
+                <div><div class="trip-lbl">Pick-up</div><div class="trip-time">10:30</div></div>
+              </div>
+              <p class="trip-route"><span>Makkah · Dar Al Noor<i>›</i></span><span>Jeddah Airport</span></p>
+              <div class="trip-meta">
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg><span><b>PK 9742</b> · departs 15:10 · Terminal 1</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span><b>Zainab Qureshi</b> · 3 passengers</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg><span>Toyota HiAce · 10 seats</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span><b>Naveed Akhtar</b><span class="ph">+92 312 0000000</span></span></div>
+              </div>
+              <div class="trip-foot"><span class="trip-ref">MF-BKG-SAMPLE-008</span><span>Marked dropped by Sana K. · 12:05</span></div>
+              <div class="trip-act"><button class="btn secondary" type="button">Mark completed</button></div>
+            </article>
+            </div>
+          </div>
+          <div class="col">
+            <div class="col-h"><span class="col-step green">6</span><h3 class="col-t">Completed</h3><span class="count">2</span></div>
+            <div class="col-cards">
+            <article class="card trip">
+              <div class="trip-top">
+                <div><div class="trip-lbl">Pick-up</div><div class="trip-time">02:40</div></div>
+              </div>
+              <p class="trip-route"><span>Jeddah Airport<i>›</i></span><span>Madinah · Taiba Garden</span></p>
+              <div class="trip-meta">
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg><span><b>PK 9715</b> · arrives 02:10 · Terminal 1</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span><b>Kamran Siddiqui</b> · 4 passengers</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg><span>Hyundai Staria · 7 seats</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span><b>Imran Yousaf</b><span class="ph">+92 301 0000000</span></span></div>
+              </div>
+              <div class="trip-foot"><span class="trip-ref">MF-BKG-SAMPLE-003</span><span>Completed by Omar F. · 09:15</span></div>
+            </article>
+            <article class="card trip">
+              <div class="trip-top">
+                <div><div class="trip-lbl">Pick-up</div><div class="trip-time">06:30</div></div>
+              </div>
+              <p class="trip-route"><span>Makkah · Marwa Crown<i>›</i></span><span>Jeddah Airport</span></p>
+              <div class="trip-meta">
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg><span><b>SV 9738</b> · departs 10:45 · Terminal 1</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span><b>Shahid Rafiq</b> · 7 passengers</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg><span>Toyota HiAce · 10 seats</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span><b>Naveed Akhtar</b><span class="ph">+92 312 0000000</span></span></div>
+              </div>
+              <div class="trip-foot"><span class="trip-ref">MF-BKG-SAMPLE-005</span><span>Completed by Omar F. · 09:20</span></div>
+            </article>
+            </div>
+          </div>
+          <div class="col">
+            <div class="col-h"><span class="col-step red"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span><h3 class="col-t">Cancelled</h3><span class="count">1</span></div>
+            <div class="col-cards">
+            <article class="card trip cancelled">
+              <div class="trip-top">
+                <div><div class="trip-lbl">Pick-up</div><div class="trip-time">12:30</div></div>
+              </div>
+              <p class="trip-route"><span>Jeddah Airport<i>›</i></span><span>Makkah · Dar Al Noor</span></p>
+              <div class="trip-meta">
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg><span><b>PA 9470</b> · arrives 12:00 · Terminal 1</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span><b>Farhan Sheikh</b> · 4 passengers</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg><span>Hyundai H1 · 9 seats</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span class="quiet">No driver was assigned</span></div>
+              </div>
+              <div class="note red"><b>Cancelled</b>Customer moved the trip to 10 Dec.</div>
+              <div class="trip-foot"><span class="trip-ref">MF-BKG-SAMPLE-009</span><span>Cancelled by Omar F. · 7 Dec, 18:20</span></div>
+            </article>
+            </div>
+          </div>
+          <div class="col">
+            <div class="col-h"><span class="col-step red"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m17 8 5 5"/><path d="m22 8-5 5"/></svg></span><h3 class="col-t">No-show</h3><span class="count">1</span></div>
+            <div class="col-cards">
+            <article class="card trip">
+              <div class="trip-top">
+                <div><div class="trip-lbl">Pick-up</div><div class="trip-time">10:15</div></div>
+              </div>
+              <p class="trip-route"><span>Jeddah Airport<i>›</i></span><span>Makkah · Al Safa Heights</span></p>
+              <div class="trip-meta">
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg><span><b>ER 9811</b> · arrives 09:45 · Terminal 1</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span><b>Rabia Farooqi</b> · 2 passengers</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg><span>Toyota Camry · 4 seats</span></div>
+                <div class="row"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span><b>Usman Saleem</b><span class="ph">+92 345 0000000</span></span></div>
+              </div>
+              <div class="note red"><b>No-show</b>Passengers did not come to the meeting point. The driver waited 60 minutes.</div>
+              <div class="trip-foot"><span class="trip-ref">MF-BKG-SAMPLE-016</span><span>Marked <span class="nw">no-show</span> by Sana K. · 11:20</span></div>
+            </article>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="card tl">
+        <div class="tl-head">
+          <div><h2 class="card-title">Day timeline</h2><p class="card-sub">A first look at the Calendar view: one row per driver, 00:00 to 24:00, Saudi time.</p></div>
+          <div class="tl-legend"><span><i class="plan"></i>Driver assigned</span><span><i class="road"></i>On the road</span><span><i class="done"></i>Dropped or completed</span><span><i class="none"></i>No driver yet</span><span><i class="off"></i>Cancelled or no-show</span></div>
+        </div>
+        <div class="tl-body">
+          <div class="tl-row axis"><div class="tl-name"></div><div class="tl-track"><span class="tl-nowtag" style="left:59.722%">Now 14:20</span><span class="tl-hr first" style="left:0%">00:00</span><span class="tl-hr minor" style="left:8.333%">02:00</span><span class="tl-hr minor" style="left:16.667%">04:00</span><span class="tl-hr" style="left:25%">06:00</span><span class="tl-hr minor" style="left:33.333%">08:00</span><span class="tl-hr minor" style="left:41.667%">10:00</span><span class="tl-hr" style="left:50%">12:00</span><span class="tl-hr minor" style="left:66.667%">16:00</span><span class="tl-hr" style="left:75%">18:00</span><span class="tl-hr minor" style="left:83.333%">20:00</span><span class="tl-hr minor" style="left:91.667%">22:00</span><span class="tl-hr last" style="left:100%">24:00</span><div class="tl-now" style="left:59.722%"></div></div></div>
+          <div class="tl-row warn">
+            <div class="tl-name"><b><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>No driver</b><small><span class="dk-only">2 trips to assign</span><span class="ph-only">2 to assign · 16:00, 20:25</span></small></div>
+            <div class="tl-track"><div class="tl-bar off" style="left:52.083%;width:6.25%"><span>12:30</span></div><div class="tl-bar none" style="left:66.667%;width:6.25%"><span>16:00</span></div><div class="tl-bar none" style="left:85.069%;width:6.25%"><span>20:25</span></div><div class="tl-now" style="left:59.722%"></div></div>
+          </div>
+          <div class="tl-row">
+            <div class="tl-name"><b>Imran Yousaf</b><small><span class="dk-only">Hyundai Staria · 1 trip</span><span class="ph-only">1 trip · 02:40</span></small></div>
+            <div class="tl-track"><div class="tl-bar done" style="left:11.111%;width:20.139%"><span>02:40<i class="rt"> Jeddah › Madinah</i></span></div><div class="tl-now" style="left:59.722%"></div></div>
+          </div>
+          <div class="tl-row">
+            <div class="tl-name"><b>Naveed Akhtar</b><small><span class="dk-only">Toyota HiAce · 3 trips</span><span class="ph-only">3 trips · 06:30, 10:30, 16:05</span></small></div>
+            <div class="tl-track"><div class="tl-bar done" style="left:27.083%;width:6.944%"><span>06:30</span></div><div class="tl-bar done" style="left:43.75%;width:6.25%"><span>10:30</span></div><div class="tl-bar plan" style="left:67.014%;width:6.25%"><span>16:05</span></div><div class="tl-now" style="left:59.722%"></div></div>
+          </div>
+          <div class="tl-row">
+            <div class="tl-name"><b>Fahad Mehmood</b><small><span class="dk-only">GMC Yukon XL · 1 trip</span><span class="ph-only">1 trip · 09:30</span></small></div>
+            <div class="tl-track"><div class="tl-bar road" style="left:39.583%;width:20.833%"><span>09:30<i class="rt"> Makkah › Madinah</i></span></div><div class="tl-now" style="left:59.722%"></div></div>
+          </div>
+          <div class="tl-row">
+            <div class="tl-name"><b>Usman Saleem</b><small><span class="dk-only">Toyota Camry · 2 trips</span><span class="ph-only">2 trips · 10:15, 15:15</span></small></div>
+            <div class="tl-track"><div class="tl-bar off" style="left:42.708%;width:6.25%"><span>10:15</span></div><div class="tl-bar road" style="left:63.542%;width:6.25%"><span>15:15</span></div><div class="tl-now" style="left:59.722%"></div></div>
+          </div>
+          <div class="tl-row">
+            <div class="tl-name"><b>Asif Javed</b><small><span class="dk-only">Toyota HiAce · 2 trips</span><span class="ph-only">2 trips · 14:50, 18:30</span></small></div>
+            <div class="tl-track"><div class="tl-bar road" style="left:61.806%;width:6.25%"><span>14:50</span></div><div class="tl-bar plan" style="left:77.083%;width:20.833%"><span>18:30<i class="rt"> Makkah › Madinah</i></span></div><div class="tl-now" style="left:59.722%"></div></div>
+          </div>
+        </div>
+      </section>
+      <section class="card legend" aria-label="Status steps">
+        <h2 class="card-title">Status steps</h2>
+        <div class="steps"><span class="steps-main"><span class="step"><span class="chip amber"><i>1</i>Requested</span><span class="sep">›</span></span><span class="step"><span class="chip neutral"><i>2</i>Driver assigned</span><span class="sep">›</span></span><span class="step"><span class="chip blue"><i>3</i>On the way</span><span class="sep">›</span></span><span class="step"><span class="chip blue"><i>4</i>Picked up</span><span class="sep">›</span></span><span class="step"><span class="chip green"><i>5</i>Dropped</span><span class="sep">›</span></span><span class="step"><span class="chip green"><i>6</i>Completed</span></span></span><span class="steps-also"><span class="steps-l">When needed</span><span class="chip red">Cancelled</span><span class="chip red">No-show</span></span></div>
+      </section>
+      <p class="foot-note">Design preview with sample data. Every name, phone number, flight, hotel and reference on this page is invented. Nothing here is connected to the live system.</p>
+    </main>
+  </div>
+</div>
+</body>
+</html>

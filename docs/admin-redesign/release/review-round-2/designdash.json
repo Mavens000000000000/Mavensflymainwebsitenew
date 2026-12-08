@@ -1,0 +1,102 @@
+{
+  "status": "complete",
+  "findings": [
+    {
+      "id": "designdash-01",
+      "title": "Inner screens still wear the old theme: a solid navy table header under the new white menu",
+      "severity": "major",
+      "where": "21-inner-leads-1440.png, the table header band (y 500-585 of the 2000-wide view); lib/features/admin/widgets/app_table.dart:840",
+      "evidence": "The Leads table header is a full-width solid navy bar with white labels and a white checkbox. The code says why: `color: AppColors.ink800,` under the comment 'solid ink800 with white labels, the table's equivalent of the sidebar rail'. The rail is white since this release, so the table header is now the only dark slab on the work screens and the one thing that says 'old theme with a new menu around it'. It also breaks the release's own rule of one navy surface per screen (console_hero.dart:1-8), on every list screen that uses AppTable.",
+      "suggestedFix": "Make the header quiet: background cc.paper (or cc.surface), labels AppType.eyebrow(color: cc.textTertiary), bottom rule cc.line, sort arrow cc.ink800, and the default themed checkbox. One edit in AppTable._header(); every list screen follows."
+    },
+    {
+      "id": "designdash-02",
+      "title": "Sales and CEO dashboards: 'New quotation' three times in one view, and a hole beside the pipeline",
+      "severity": "major",
+      "where": "07-sales-login-1440.png (side menu top, band, 'Quick actions' card; empty area right of 'Sales pipeline', y 815-1100); lib/features/admin/admin_dashboard_home.dart:349 and :1796",
+      "evidence": "One 1440 x 900 view shows the same action as the menu's filled button, the band's white button (line 805) and an outlined button in 'Quick actions' (line 1796: `label: const Text('New quotation'),`). The code comment admits it: 'the command band above already carries the screen's one Filled New quotation primary'. For a sales login the 'Quick actions' card is therefore one duplicate plus 'New booking', and the right column ends about 200 px above the left one, leaving a blank block 448 px wide beside 'Sales pipeline'. Repetition and an unbalanced grid are what read as basic.",
+      "suggestedFix": "Move 'New booking' into the band as a secondary button (HeroButtons.secondary) and remove the 'Quick actions' panel; put 'Sales pipeline' in the right column (or let the left column take the full width when no Collection card is shown) so both columns end level."
+    },
+    {
+      "id": "designdash-03",
+      "title": "Operations today: five tiles in a four-column grid leave one tile alone on a second row",
+      "severity": "major",
+      "where": "09-sales-dashboard-operations-today-SAMPLE.png, the 'Operations today' strip (y 1140-1410 of the 1846-wide view); lib/features/admin/admin_dashboard_home.dart:1012 and :1196-1225",
+      "evidence": "`final columns = w >= 1180 ? 5 : w >= 900 ? 4 : w >= 640 ? 3 : 2;` With the 248 px menu and 24 px gutters the pane is 1144 px at a 1440 window (984 px at 1280), so the five cards lay out 4 + 1 on every laptop narrower than about 1476 px: 'Overdue tasks' sits alone with three empty slots. The tiles also use longer names than the Booking CRM tabs they count ('Hotel check-ins today' / 'Departing tomorrow' against 'Check-ins today' / 'Tomorrow' in 22-inner-booking-crm-1440.png), have no caption, and cannot be clicked: the only way through is the bare text 'Open Booking CRM'.",
+      "suggestedFix": "Give this strip five columns from 900 px (pass a column count to _KpiWrap, or columns = min(cards.length, 5) when w >= 900), drop the tile icons there so the labels fit, use the Booking CRM tab names, and pass StatCard.onTap to open the Booking CRM."
+    },
+    {
+      "id": "designdash-04",
+      "title": "CEO dashboard band is about twice the navy the brief asked for, on desktop and phone",
+      "severity": "major",
+      "where": "10-owner-ceo-view-1440.png and 10-owner-ceo-view-390.png, the navy band; lib/features/admin/admin_dashboard_home.dart:203-207, :818, :933",
+      "evidence": "Measured from the pictures: the CEO band is 335 px tall on a 900 px screen (29.5% of the first view; sales 276 px = 24%; finance 156 px = 14%). On the phone it is 361 px of 844 (37.5% of the first view; sales 27%; finance 15%), so it is not the 'short band' the phone layout promises. The extra height is a four-line sentence ('You have full authority across the entire portal ...', line 203) that the owner reads on every visit, the date (already in the top bar on desktop), and a third button on its own row: `label: const Text('Sync website content'),` (line 818), a maintenance import placed in the hero. The brief was about 15% brand blue.",
+      "suggestedFix": "Under 560 px show chip, greeting, date and the two buttons only (omit roleLine at line 933). Move 'Sync website content' out of the band (account menu or the Content & System group). On wide screens drop the band date, since the top bar pill shows it. The CEO band then matches the sales band or less."
+    },
+    {
+      "id": "designdash-05",
+      "title": "Inner screen headers: action buttons start at the middle of the page and stop short of the right edge",
+      "severity": "major",
+      "where": "21-inner-leads-1440.png (Import Excel / Excel / PDF / New Lead end at x 1818, table edge is 1966) and 22-inner-booking-crm-1440.png ('Add booking' ends at x 1795); lib/features/admin/widgets/admin_ui.dart:425 and :452",
+      "evidence": "`Expanded(child: titleBlock)` and `Flexible(child: actionsWrap)` share the row half and half, and the Wrap has the default start alignment, so the buttons begin exactly at the content midpoint (x 1172 = (378 + 1966) / 2 in the Leads picture) and leave a ragged gap on the right. Under it the Leads filter area stacks three rows of controls at three heights: ToolbarSearch about 48 px (admin_ui.dart:764, no height), FilterDropdown about 26 px (admin_ui.dart:726-729, `isDense: true`, no height, under 44 px on a phone), the Columns button 38 px (app_table.dart:590), and the KPI strip is a card that hugs its content instead of spanning the page.",
+      "suggestedFix": "Add `alignment: WrapAlignment.end` to the Wrap at admin_ui.dart:425. Give ToolbarSearch and FilterDropdown the table's 38 px control height (44 px under 640) so search, filters and Columns sit on one line; make the Leads KPI strip full width."
+    },
+    {
+      "id": "designdash-06",
+      "title": "Finance dashboard looks unfinished next to the sales dashboard",
+      "severity": "major",
+      "where": "05-owner-finance-1440.png and 06-accounts-login-1440.png, the two lower cards and the blank lower quarter; lib/features/admin/admin_finance.dart:508, :524, :389",
+      "evidence": "The two lower cards hold one bare sentence each (`Text('Setting up your chart of accounts…',` and `Text('No sales vouchers this month yet.',`), where the sales dashboard uses an icon, a title and a sentence ('All clear'). 'Setting up your chart of accounts…' is shown whenever no cash or bank account exists; the seed is tried once and a failure is swallowed (lines 62-71), so the card can say 'setting up' for good while the band says '0 accounts'. The band has no action at all (the sales band has two), and the same caption is written two ways: `caption: 'This month'` on the band (line 389) and 'this month' on the cards (lines 368, 449, 455).",
+      "suggestedFix": "Use the shared EmptyState (admin_ui.dart, the one the sales panels use) in both cards; word the empty cash card as a fact with a way forward ('No cash or bank account yet' + 'Open Chart of Accounts'); lower-case the band caption; consider one band action for accounts staff (for example 'New voucher') so the two dashboards share a grammar."
+    },
+    {
+      "id": "designdash-07",
+      "title": "Phone top bar cuts the landing screen's title to 'Finance Dash…'",
+      "severity": "minor",
+      "where": "05-owner-finance-390.png, 06-accounts-login-390.png, 14-finance-night-390.png, top bar; lib/features/admin/widgets/admin_topbar.dart:163-171, :238, :258",
+      "evidence": "At 390 px the fixed controls take 238 px (menu 48, gaps 20, bell 48, two dividers 26, moon 48, gap 4, account 44) inside 358 px, leaving 120 px for a title that needs about 142 px at 16 px semibold. The first thing an accountant or the owner sees at the finance door on a phone is a truncated name.",
+      "suggestedFix": "Under 640 px leave out the two `_BarDivider()` (26 px) and the 12 px gap after the title, or set the title to 15 px; either is enough for 'Finance Dashboard'."
+    },
+    {
+      "id": "designdash-08",
+      "title": "Collection card: the progress bar has no track, so an empty card shows a lone dash and a gap",
+      "severity": "minor",
+      "where": "10-owner-ceo-view-1440.png and 13-ceo-view-night-1440.png, 'Collection' card (y 1040-1130); lib/features/admin/dashboard/dashboard_progress_bar.dart:25-29",
+      "evidence": "The track is `Container(height: 6, color: cc.ink100, child: FractionallySizedBox(widthFactor: v, ...))` with no width, inside a start-aligned Column. A Container sizes to its child, so the track is only as wide as the fill: nothing at 0, and never a full-width track behind a partial fill. The picture shows a thick '—' and blank space where the bar should be, which reads as a broken card.",
+      "suggestedFix": "Add `width: double.infinity` to that Container. When the rate is null, write 'No receipts yet' in body text instead of a 26 px dash."
+    },
+    {
+      "id": "designdash-09",
+      "title": "The same role is printed four times per screen, in two spellings; the date twice",
+      "severity": "minor",
+      "where": "10-owner-ceo-view-1440.png (under the logo, band chip, top bar chip, menu user card) and 07-sales-login-1440.png; lib/features/admin/widgets/admin_topbar.dart:522, lib/features/admin/widgets/admin_sidebar.dart:573, lib/features/admin/admin_dashboard_home.dart:914",
+      "evidence": "Top bar: `? 'CEO / SUPER ADMIN'`; menu card and band chip: 'CEO · SUPER ADMIN'; the line under the logo says it a fourth time. The sales login reads 'SALES & OPERATIONS' under the logo and 'SALES DEPARTMENT' three more times. The date is in the top bar pill ('Tue, 8 Dec 2026') and again in the band ('Tuesday, 8 December 2026'). Saying one thing four times is filler; a premium console says it once, well.",
+      "suggestedFix": "Use the middle dot in admin_topbar.dart:522. Keep the role in the menu user card and under the logo; drop the role line from the top bar chip (name only) and the date from the band on wide screens."
+    },
+    {
+      "id": "designdash-10",
+      "title": "Sales pipeline strip: six coloured zeros with stray dots between them",
+      "severity": "minor",
+      "where": "07-sales-login-1440.png and 13-ceo-view-night-1440.png, 'Sales pipeline' card; lib/features/admin/admin_dashboard_home.dart:310-336 and :1737-1746",
+      "evidence": "Each figure takes its own colour (two blues, navy, green, blue, red), so an empty pipeline shows a red '0' under LOST as if something were wrong. The separators are 4 px dots with `padding: const EdgeInsets.only(top: 9)`, which float beside the top of the numbers rather than between the cells, and read as specks.",
+      "suggestedFix": "Print the figures in cc.textPrimary and carry the stage colour as a small dot before the label (or colour a figure only when it is above zero); replace the dots with a 1 px cc.line divider the height of the cell."
+    }
+  ],
+  "checkedAndFine": [
+    "Inter renders in every picture, both widths and both modes; no fallback glyphs",
+    "Section labels contrast: #3F5875 on white about 7:1; night #8FA6BF on the dark surface passes; band labels (75% white on navy) pass",
+    "White side menu: group labels, 44 px rows, one quiet current-screen pill, consistent outline icons, user card",
+    "Top bar is flat with one hairline; bell, date and account chip sit flush right in every 1440 picture (the earlier 'steady top bar' fix holds)",
+    "Exactly one navy band on each dashboard; finance band is 14% of the first screen",
+    "Band figure tiles are level and equal height; figures use tabular numerals (AppType.price; StatCard admin_ui.dart:145)",
+    "Card grammar is one system on dashboards: 16 px radius, #DDE3EC hairline, the same e1 shadow in DashboardPanel, StatCard and the finance panels",
+    "Phone (all six 390 pictures): no horizontal scroll, band and cards share 24 px gutters, figures sit on white cards under the band, band buttons 44 px, account chip 44 px",
+    "Night mode: three clear surface levels, visible card borders, readable captions, the band holds; no white slabs left behind",
+    "Sales and CEO dashboards share one structure; sales empty states (icon, title, sentence) are well made",
+    "No U+2192 in user-facing strings of the files read (it appears only in code comments); breadcrumbs use a chevron icon",
+    "Search missing for the owner at the finance door is intended (search lands on Quotations, which that door does not hold), not a layout fault",
+    "Booking CRM empty state and tab strip are tidy; its tab counts agree with the dashboard strip's source"
+  ],
+  "dropped": "5 left out, all polish: side menu list is cut hard by the user card with no fade (10-owner-ceo-view-1440, 'Services & Rates' sliced); top bar search placeholder truncated at 1440 ('Search quotations, custo…'); night mode side-menu 'New quotation' turns into a bright white slab; mixed dash weights in the Leads table (Value against Follow-up); Colors.white literals in HeroButtons instead of a token.",
+  "verdict": "What is live is sound: nothing is clipped into uselessness, misleading in a harmful way or unusable on a phone, and the dashboards, menu and top bar do look like one considered product in both modes. It is not yet premium throughout: the work screens (Leads, Booking CRM and every other table) still show the old navy table header and loose toolbars, and the dashboards repeat themselves (three 'New quotation' buttons, role named four times, an orphan tile, an over-tall CEO band), which is what an owner will again read as 'the same'."
+}

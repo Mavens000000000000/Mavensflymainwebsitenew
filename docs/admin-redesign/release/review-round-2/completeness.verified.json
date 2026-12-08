@@ -1,0 +1,67 @@
+{
+  "status": "complete: 7 confirmed (1 major, 6 minor), 1 refuted",
+  "confirmed": [
+    {
+      "id": "completeness-01",
+      "title": "The CEO door still lists all 38 screens in one unfolded menu (about 3.5 screens of scrolling)",
+      "severity": "minor",
+      "where": "lib/features/admin/admin_dashboard.dart:90; lib/features/admin/widgets/admin_sidebar.dart:148-185; picture 10-owner-ceo-view-1440.png",
+      "proof": "`if (ws == Workspace.ceo) return all;` and admin_nav_config.dart holds 4+3+5+16+10 = 38 entries: 38 rows x 44 px plus 5 headings is about 1,890 px in a list area of about 540 px at 1440x900, and _groupedItems has no folding. Downgraded from major: it is an old state kept on purpose and approved, and I found no record that the owner called it confusing.",
+      "fix": "Tap-to-fold group headings in admin_sidebar.dart, remembered per browser, with every group OPEN by default and the group of the open screen never folded. Do not start FINANCE folded as proposed: that hides 16 screens from the owner behind a tap he was not told about. Update test/admin_menu_drawer_test.dart and the scroll step in test/department_portal_test.dart."
+    },
+    {
+      "id": "completeness-02",
+      "title": "The quotation builder still has the old navy app bar; its stated reason (the console's navy chrome) no longer exists",
+      "severity": "major",
+      "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2176-2195 (bar), :1733-1766 (autosave chip), :2268",
+      "proof": "`backgroundColor: AppColors.ink800` and `flexibleSpace: ... gradient: AppColors.inkGradient` sit under the comment 'reads as part of the console's navy chrome instead of a white island', and the chrome is now white. It is the only AppBar in lib/features/admin, the screen opens full-screen behind every New quotation button, and the release changed only two labels in the file.",
+      "fix": "Do NOT simply delete the overrides: the builder is pushed on the root navigator and so runs under AppTheme.light (lib/main.dart:129), whose AppBarTheme is a fixed Colors.white, which would give a white bar in night mode. Set explicitly: backgroundColor cc.surface, foregroundColor cc.ink800, surfaceTintColor Colors.transparent, shape Border(bottom: BorderSide(color: cc.line)), drop flexibleSpace; title AppType.h3(color: cc.ink800). Autosave chip: bed cc.mist, border cc.line, label colour cc.textSecondary (it is Colors.white at :1765 and would vanish on a light bed), tone cc.success / cc.warning instead of ConsoleDark.*. :2268 to AppShadows.e2. Keep the NET TOTAL receipt navy. The builder's golden pictures need re-taking."
+    },
+    {
+      "id": "completeness-03",
+      "title": "No inner screen has been pictured or overflow-checked at phone width after the type change",
+      "severity": "minor",
+      "where": "tool/shots/portal_shot_test.dart:265-270 and :322-330; the shots7 folder",
+      "proof": "The only inner-screen run is `_picture('inner screens 1440'`, it drops overflow reports (`if (!m.contains('overflowed')) errors.add(m)`), and of its 7 listed screens only 21 and 22 produced pictures; the release changed the typeface and sizes on every inner screen. Downgraded from major: it is a gap in evidence, no breakage is shown.",
+      "fix": "Add a 390x844 pass for Leads & CRM, Booking CRM, Quotations, Invoices & Receipts and the quotation builder; in that pass record 'overflowed' errors instead of dropping them, and look at the pictures before the owner is told the inner screens are phone friendly."
+    },
+    {
+      "id": "completeness-04",
+      "title": "\"Operations today\" leaves one card alone on a second row at laptop widths",
+      "severity": "minor",
+      "where": "lib/features/admin/admin_dashboard_home.dart:1012 (_KpiWrap) and :1195-1230; picture 09-sales-dashboard-operations-today-SAMPLE.png",
+      "proof": "`final columns = w >= 1180 ? 5 : w >= 900 ? 4 : ...`; at a 1440 window the pane is 1440 - 248 - 48 = 1,144 px, so the five cards lay out 4 + 1 and the picture shows OVERDUE TASKS alone. The proposed fix is wrong in two ways: at 1280 the pane is 984 px, below the proposed 1080, so nothing changes there; and at 5 columns in a 1,144 px pane a card is 216 px with 143 px for the label, while DEPARTING TOMORROW measures 145 px of ink in the picture and would be cut with an ellipsis.",
+      "fix": "In _KpiWrap: five columns from 1120 (not 1180); `columns = min(columns, cards.length)` so the 4-card Accounts strip never leaves an empty fifth slot; and when exactly one card would sit alone on the last row and columns > 2, use one column fewer (a 1280 laptop then shows 3 + 2). Rename 'Hotel check-ins today' to 'Check-ins today' (the Booking CRM's own name for that view) and 'Departing tomorrow' to 'Departs tomorrow' (about 131 px, fits the 138 px label space at 1120). Update test/operations_today_test.dart:131-133 and re-take picture 09 at 1280 and 1440."
+    },
+    {
+      "id": "completeness-06",
+      "title": "The forced new-password screen is still a wall-to-wall navy page",
+      "severity": "minor",
+      "where": "lib/features/admin/admin_screen.dart:222",
+      "proof": "`decoration: const BoxDecoration(gradient: AppColors.inkGradient),` fills the Scaffold behind a 440 px card, against the brief's 'avoid an interface that is entirely dark blue'. The release removed the same gradient from the old sign-in in this file but left this screen, which every new staff login meets right after the new light entrance (admin_staff.dart:897-898 sets mustChangePassword for new accounts).",
+      "fix": "Replace that line with `color: AppColors.paper,` as the other pre-console screens do (department_portal.dart:246). The Card already has the hairline from the console card theme, so nothing else is needed."
+    },
+    {
+      "id": "completeness-07",
+      "title": "Five section labels are still bright blue after the quiet-label sweep",
+      "severity": "minor",
+      "where": "lib/features/admin/admin_finance.dart:3925-3926; lib/features/admin/admin_finance_saas.dart:625-626; lib/features/procurement/new_request_dialog.dart:306; lib/core/utils/export/import_preview.dart:109 and :312",
+      "proof": "The release moved 55 `AppType.eyebrow(color: cc.gold600)` calls to cc.textTertiary; these five still read `AppType.eyebrow(color: cc.gold600)` (#0063BE), the first two split over two lines, which is why a one-line search missed them. Narrowed: the six cc.ink500 sites in the finding are the dark logo blue #004577, which the sweep never targeted, and the default in typography.dart:206 has no caller in lib that relies on it.",
+      "fix": "Change those five calls to `AppType.eyebrow(color: cc.textTertiary)`. Leave typography.dart alone (the file is shared with the public pages and the change would do nothing today). The six cc.ink500 headings (admin_marketing.dart:1461, :1490, :1784; campaign_form_panel.dart:144; campaign_routing_panel.dart:115; admin_hotel_desk.dart:4191) may be moved too for consistency but are not sweep misses."
+    },
+    {
+      "id": "completeness-08",
+      "title": "Status pills are 8.5 px and look smaller since the type change",
+      "severity": "minor",
+      "where": "lib/features/admin/widgets/admin_ui.dart:280-281 (shared StatusPill, 29 call sites in 12 files); also admin_hotel_desk.dart:3281, :4470, :6201, :7066; admin_finance.dart:1040, :1077; booking_costing.dart:103, :117, :194; booking_detail.dart:391; picture 21-inner-leads-1440.png, Status column",
+      "proof": "`.copyWith(fontSize: 8.5, letterSpacing: 1)` in the shared pill; in picture 21 the capitals of CONTACTED are 6.5 px tall. The release changed this label style from Montserrat w700 to the narrower Inter w600 and raised the sibling labelSmall from 9 to 10.5 for that reason, but left the pill at 8.5. The proposed plain 10 px is unsafe: CONTACTED + DUE would need about 133.8 px of the 134 px inside the 150 px Status column (today 122.5 px, measured).",
+      "fix": "In StatusPill use `fontSize: 10, letterSpacing: 0.6` (CONTACTED + DUE then need about 129 px of 134). Raise the listed 8.5 and 9 px sites to 10 px. Re-take picture 21 and run the table tests, since 29 call sites grow about 9 per cent wider."
+    }
+  ],
+  "refuted": [
+    {
+      "id": "completeness-05",
+      "why": "The navy table header is there (app_table.dart:840, white labels) but it is not wrong, and the finding says so itself ('a choice, not a defect'). In picture 21 it is the single navy band on a list screen, which is the release's own rule, white on #102748 is far above 4.5:1, and it sits within the brief's 15 per cent brand share. It is a deliberate choice documented in the code ('must stay dark in both brightnesses'), untouched by the release; a question for the owner, not a fix."
+    }
+  ]
+}

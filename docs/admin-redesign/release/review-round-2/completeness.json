@@ -1,0 +1,81 @@
+{
+ "findings": [
+  {
+   "id": "completeness-01",
+   "title": "The CEO door opens the same 38-item menu as before; the layout complaint is not addressed for the owner's own view",
+   "severity": "major",
+   "where": "lib/features/admin/admin_dashboard.dart:88-90; lib/features/admin/widgets/admin_nav_config.dart (38 entries, 16 under FINANCE); pictures 22-inner-booking-crm-1440 and 05-owner-finance-1440, side menu",
+   "evidence": "`if (ws == Workspace.ceo) return all;` with the comment 'the whole menu ... exactly as the Super Admin accounts saw it before there were departments'. 38 items at 44 px plus 5 headings is about 1,900 px of menu on a 900 px screen; the Finance door alone lists 17 items under one heading. admin_sidebar.dart has no folding of groups.",
+   "suggestedFix": "One widget change in admin_sidebar.dart: make each group heading tap-to-fold (remember per browser), keep the group of the open screen unfolded, and in the CEO door start with FINANCE and CONTENT & SYSTEM folded. No change to gating."
+  },
+  {
+   "id": "completeness-02",
+   "title": "Quotation builder (behind every 'New quotation' button) still wears the old navy chrome",
+   "severity": "major",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2182-2188 (app bar), :1795 (summary), :7293 (step pill), :5502, :4670, :7729, :2268",
+   "evidence": "`backgroundColor: AppColors.ink800,` and `flexibleSpace: Container(decoration: const BoxDecoration(gradient: AppColors.inkGradient)),` with the comment 'reads as part of the console's navy chrome' although the chrome is now white. 12 inkGradient uses in the file; `boxShadow: AppShadows.rest` at :2268 is the only marketing shadow left in the console.",
+   "suggestedFix": "Delete the three app-bar overrides (:2182, :2183, :2186-2188) so it inherits the white AppBarTheme; title to cc.ink800; autosave chip (:1747-1749) to cc.mist / cc.line; :2268 to AppShadows.e2. Keep the NET TOTAL receipt as the screen's one navy band."
+  },
+  {
+   "id": "completeness-03",
+   "title": "No inner screen has been pictured at phone width",
+   "severity": "major",
+   "where": "tool/shots/portal_shot_test.dart:265 and :323-329; shots7 folder",
+   "evidence": "`_picture('inner screens 1440', ...` is the only inner-screen picture run; shots7 holds 21-inner-leads-1440 and 22-inner-booking-crm-1440 only. The 390 loop at :385 covers entrance, sign-in and dashboards.",
+   "suggestedFix": "Add 390x844 to the inner-screens run for Leads, Booking CRM, Quotations, Invoices and the quotation builder, and look at them before telling the owner the console is phone friendly."
+  },
+  {
+   "id": "completeness-04",
+   "title": "Operations today leaves one card alone on a second row on laptops",
+   "severity": "minor",
+   "where": "lib/features/admin/admin_dashboard_home.dart:1012; picture 09, Operations today",
+   "evidence": "`final columns = w >= 1180 ? 5 : w >= 900 ? 4 : w >= 640 ? 3 : 2;` The content pane at a 1440 window is about 1,143 px, so the 5 cards lay out 4 + 1.",
+   "suggestedFix": "Lower the five-column step to 1080 and shorten the label to 'Check-ins today', or fold Overdue tasks into the header row."
+  },
+  {
+   "id": "completeness-05",
+   "title": "Every list keeps the solid navy table header",
+   "severity": "minor",
+   "where": "lib/features/admin/widgets/app_table.dart:840, :895, :907; picture 21-inner-leads-1440",
+   "evidence": "`color: AppColors.ink800,` with `AppType.labelSmall(color: Colors.white)`; used by 8 screens.",
+   "suggestedFix": "Owner's choice. If quiet: band to cc.mist, label to cc.textSecondary, sort icon to cc.gold600, checkbox colours to defaults."
+  },
+  {
+   "id": "completeness-06",
+   "title": "The forced new-password screen is a wall-to-wall navy page",
+   "severity": "minor",
+   "where": "lib/features/admin/admin_screen.dart:222",
+   "evidence": "`decoration: const BoxDecoration(gradient: AppColors.inkGradient),`; shown to every login created with a temporary password (admin_staff.dart:897-898, every newly created staff login).",
+   "suggestedFix": "Replace the gradient with `color: AppColors.paper` (the card already has a hairline), or reuse ConsoleHero above the card."
+  },
+  {
+   "id": "completeness-07",
+   "title": "Eight section labels were missed by the quiet-label sweep",
+   "severity": "minor",
+   "where": "lib/core/design/typography.dart:206; admin_finance.dart:3925; admin_finance_saas.dart:625; admin_marketing.dart:1461, :1490, :1784; campaign_form_panel.dart:144; campaign_routing_panel.dart:115; admin_hotel_desk.dart:4191",
+   "evidence": "`color: color ?? cc.gold600,` is still the default; `AppType.eyebrow(color: cc.gold600)` and `AppType.eyebrow(color: cc.ink500)` at the listed lines.",
+   "suggestedFix": "Change the default at typography.dart:206 to cc.textTertiary and swap the eight call sites."
+  },
+  {
+   "id": "completeness-08",
+   "title": "Status pills and several labels are still 8.5 to 9 px",
+   "severity": "minor",
+   "where": "lib/features/admin/widgets/admin_ui.dart:281 (shared StatusPill); admin_hotel_desk.dart:3281, :4470, :6201, :7066; admin_finance.dart:1040, :1077; booking_costing.dart:103, :117, :194; booking_detail.dart:391",
+   "evidence": "`.copyWith(fontSize: 8.5, letterSpacing: 1)),` in the shared pill used in every list.",
+   "suggestedFix": "Raise the shared StatusPill to 10 px and check the Status column still fits; then the listed sites to 10 px."
+  }
+ ],
+ "verdict": "What is live is sound and visibly new on the entrance, the shell and both dashboards, and the three doors match the owner's order. It is not yet complete: the owner's own CEO view keeps the long menu he called confusing, the quotation builder still wears the old navy chrome, and no inner screen has been checked at phone width.",
+ "checkedAndFine": [
+  "Entrance: three doors in the owner's order, CEO with SUPER ADMIN chip, same on phone",
+  "No old fonts (Montserrat/Nunito/Poppins) anywhere in lib",
+  "Release added no ad-hoc hex colours",
+  "AppShadows.rest/hover/goldGlow: one use left (builder :2268)",
+  "81 of 112 section labels on the quiet colour",
+  "No U+2192 shown to staff (one in a JS code comment only)",
+  "Shared white AppBarTheme, StatCard, AdminPanel, EmptyState on tokens",
+  "Quotations list, Booking CRM, Leads: no navy slabs besides the table header",
+  "Dashboards at 390: short band, figures on white cards"
+ ],
+ "dropped": "4 left out: navy-gradient icon chips in finance and invoices (4 sites), navy step markers in the new-quotation dialog, Good night as a greeting after 21:00, New quotation shown three times on the sales dashboard (all older than this release)."
+}

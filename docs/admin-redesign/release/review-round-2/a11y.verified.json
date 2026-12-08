@@ -1,0 +1,47 @@
+{
+ "status": "final",
+ "confirmed": [
+  {
+   "id": "a11y-01",
+   "title": "Keyboard focus is nearly invisible on the entrance's new controls: the chooser's Sign out on the band and both WrongDepartment buttons (the popup's two buttons have the same weakness, but unchanged from the old login)",
+   "severity": "minor",
+   "where": "lib/features/admin/portal/department_portal.dart: chooser `TextButton(onPressed: onSignOut, child: const Text('Sign out'))` under `TextButtonTheme(... TextButton.styleFrom(foregroundColor: Colors.white))`; WrongDepartment `side: const BorderSide(color: AppColors.lineStrong)` and `FilledButton.styleFrom(backgroundColor: AppColors.ink800 ...)`; theme lib/core/theme/app_theme.dart:204-207 and 219-231",
+   "proof": "Recomputed with the token values and the band's gradient plus corner light: chooser Sign out focus is a 10% white layer = 1.30:1 (1440) to 1.34:1 (390), no ring; WrongDepartment Sign out = 1.21:1 because the constant `side:` replaces the theme's focus ring; navy filled buttons get the theme's ink800 ring on an ink800 fill (1.00:1) plus a 1.35:1 layer; Forgot password 1.08:1. The house rule asks 3:1. Re-rated minor: keyboard-only, secondary controls, Enter in the password field still signs in; the popup's two buttons are identical to admin_screen.dart at 0277490c (old state), only the chooser and WrongDepartment are new.",
+   "fix": "Chooser: in the TextButtonTheme style add `.copyWith(side: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 2) : BorderSide.none))` (white ring 8.9:1 on the band, nothing changes at rest). WrongDepartment Sign out: delete the `side: const BorderSide(color: AppColors.lineStrong),` line so the console theme's side applies (lineStrong at rest, ink800 2 px on focus). WrongDepartment 'Open <department>' (and, in the same edit, the popup's 'Sign in to ...'): append `.copyWith(side: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? const BorderSide(color: AppColors.gold400, width: 3) : BorderSide.none))` (4.96:1 on the navy fill). No test pins these buttons."
+  },
+  {
+   "id": "a11y-02",
+   "title": "Headline figures no longer grow with the browser's text-size setting; the release took this away from every StatCard figure and built the band figures the same way",
+   "severity": "minor",
+   "where": "lib/features/admin/widgets/admin_ui.dart:135-149 (StatCard, changed in 35104102); lib/features/admin/widgets/console_hero.dart:156-183 (HeroStat)",
+   "proof": "`SizedBox(height: 24, child: FittedBox(fit: BoxFit.scaleDown, ... fontSize: 24, height: 1))`: the line is exactly as tall as its box at 1.0x, so at text scale s the FittedBox scales it by 1/s and the figure stays 24 px (band: 30 px, label 10.5 px) while the caption beside it grows. At 0277490c the figure was a plain Text and grew. No text-scale clamp exists anywhere in lib/. Browser zoom still works, so minor.",
+   "fix": "Let the three boxes follow the setting: `height: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5).scale(24)` in StatCard, and `.scale(14)` / `.scale(30)` in HeroStat. Tiles in one row share the scale, so they stay level; all callers (Wrap, Row with start alignment, Column) have free height."
+  },
+  {
+   "id": "a11y-03",
+   "title": "The current screen in the white side menu is marked mainly by a 1.15:1 tint; the release removed the 3 px marker bar that measured 3.84:1",
+   "severity": "minor",
+   "where": "lib/features/admin/widgets/admin_sidebar.dart:409-430 (`No bar and no gradient: the tint alone says where you are.`, `const SizedBox(width: 12)`); pictures 10-owner-ceo-view-1440.png and 13-ceo-view-night-1440.png",
+   "proof": "ink50 on the menu surface is 1.15:1 by day and 1.13:1 at night; label colour differs by 1.46:1 (w500 to w600), icon by 1.35:1. At 0277490c the active row carried a 3x26 gold400 bar, 3.84:1 against its fill. The top bar's breadcrumb still names the screen, so this is polish, but the release did weaken the marker. There is no Semantics(selected) (already so before).",
+   "fix": "Replace `const SizedBox(width: 12)` in the non-rail branch with a `Container(width: 3, height: 20, decoration: BoxDecoration(color: widget.active ? cc.ink500 : Colors.transparent, borderRadius: BorderRadius.circular(99)))` followed by `const SizedBox(width: 9)` (ink500 is 8.6:1 on the tint by day; at night cc.ink500 is the bright blue). Wrap the returned InkWell in `Semantics(selected: widget.active, child: ...)`."
+  },
+  {
+   "id": "a11y-04",
+   "title": "With a screen reader on, the door cards are not keyboard-focus stops and their description is not read; the sign-in popup opens without a name",
+   "severity": "minor",
+   "where": "lib/features/admin/portal/department_portal.dart: `Semantics(button: true, excludeSemantics: true, onTap: widget.onTap, label: ...)` wrapping the FocusableActionDetector; `Dialog(` in DepartmentSignInDialog",
+   "proof": "From the code and the Flutter 3.50 sources, not from a screen-reader run: `excludeSemantics: true` drops the Focus widget's focusable/focused flags, and the web engine only gives a node a tab stop when it is focusable (semantics/focusable.dart: `if (semanticsObject.isFocusable) ... else _focusManager.stopManaging()`), so Tab onto a door is not announced; the blurb and the three points are excluded too. A bare `Dialog` gets role dialog but no label (scopesRoute/namesRoute exist only in AlertDialog/SimpleDialog). Correction to the report: semantics are NOT forced on (lib/main.dart:32 only under FORCE_SEMANTICS), so only people who switch a screen reader on are affected. The console has no headings anywhere, so the heading part is optional.",
+   "fix": "Move the exclusion below the focus instead of adding flags by hand: `Semantics(button: true, label: ..., hint: w.blurb, onTap: widget.onTap, child: FocusableActionDetector(..., child: ExcludeSemantics(child: GestureDetector(...))))`, so the Focus widget's own focusable/focused/onFocus merge into the one button node. In the popup wrap the header Row in `Semantics(namesRoute: true, header: true, label: 'Sign in to ${w.label}', child: ...)`. Optional: `Semantics(header: true)` on the band title."
+  }
+ ],
+ "refuted": [
+  {
+   "id": "a11y-05",
+   "why": "True as described but not from this release: the old login at 0277490c (lib/features/admin/admin_screen.dart) has the same `enabled: !_busy` on both fields and the same error block with no live region, and the console uses `liveRegion` nowhere. The release moved the form into a popup without making either behaviour worse or more visible. An old state the release left alone, from a lens that is not completeness."
+  },
+  {
+   "id": "a11y-06",
+   "why": "Nothing on screen fails. Recomputed with the gradient, the corner light and the tile: faint text is 5.4 to 5.5:1 where the labels and captions actually sit on the 1440 sales band and 4.62:1 at the worst possible tile corner at any band size; white 7.0+, muted 6.1+; heroAccent is not used on a right-hand tile; the white button's ring is 3.01:1 (passes 3:1). The comment's figures are correct for flat #004577; only its words 'the worst case' are loose, which is a code comment, not something staff see. The proposed fix changes textOnDarkFaint, a token used by 12 public-site files (home, footer, packages, Hajj ...), so it would alter the public site, which this work must leave unchanged."
+  }
+ ]
+}

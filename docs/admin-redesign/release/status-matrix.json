@@ -1,0 +1,202 @@
+{
+  "rows": [
+    {
+      "feature": "Department entrance (choose department, then sign in)",
+      "label": "Partially operational",
+      "reason": "Built, live since 8 December (the live console's files are dated 02:39 UTC) and its 26 automated checks pass in the newest saved run: staff pick one of three doors, Accounts & Finance, Sales & Operations or CEO, sign in from that card, and a login that picks the wrong door is refused and offered its own; the CEO door opens only for the listed owner accounts. It is marked partial not because a fault was found in it, but because the step in its name has never yet been performed in its new place: no automated check signs in (the checks begin after the sign-in, with a made-up staff record), the live build was opened in a real browser only as far as the CEO sign-in pop-up with nothing submitted, and I found no record of a real staff sign-in since the release. The sign-in call itself is the one the old login used. Known limits: the clean sign-out added this week covers the console's own Sign out buttons; when a session ends another way (signing out on the website's My Account page, a second open tab, a suspended account) the entrance comes back, but whatever the last person left open on top of the console, such as a quotation being built or a pop-up, stays on screen, as it did before this week (an independent review raised this after go-live; its re-check found the facts right and kept it as something to harden, not as a fault of this release). Staff of departments such as HR or Digital Marketing belong to the Sales & Operations door, which the entrance does not tell them; the review measured keyboard focus as faint on several of its buttons; and a brand-new login may be refused its data until its email address is proven (row 27).",
+      "evidence": "lines as in commit 35104102 (the live commit): lib/features/admin/portal/department_portal.dart:37-61 (three doors), 116-123 (who may enter), 137-150 (sign-out), 161-187, 225-328 (wrong door), 842-892 (sign-in; the same call as the old login at commit 0277490c lib/features/admin/admin_screen.dart:230); lib/features/admin/admin_screen.dart:46-54; lib/features/admin/admin_dashboard.dart:491, 607-623; test/department_portal_test.dart:121-637 (26 checks; none types a login or calls the sign-out helper, and the eleven inside the console start from a made-up staff record: 68, 372-629); newest saved test run master/logs/theme-tests5.log:574-678 and :2559 (1,382 passed, 26 failed, none in this file); live: master/golive/after.txt (8 Dec 02:50 UTC), master/golive/render-live.js:1-5, master/golive/live-report.json and master/golive/live-ceo-sign-in-1440.png (live build opened in a browser with the database and sign-in blocked); limits: lib/features/account/account_screen.dart:144, 408, master/review2/fixaccess.json and fixaccess.verified.json (fixaccess-01 set aside as an old state, fixaccess-03 confirmed), master/review2/a11y.verified.json (a11y-01), master/review2/designentrance.verified.json (designentrance-03)"
+    },
+    {
+      "feature": "Department-based menus (Sales & Operations view, Accounts & Finance view)",
+      "label": "Fully operational",
+      "reason": "Built, live since 8 December and its automated checks, which run the real menu code, pass in the newest saved run; like the entrance it has not yet been seen with a real login on the live console (row 1). An Accounts login gets the accounting screens first and keeps its invoices and the sales records it could already see; a Sales & Operations login gets no accounting screens; the owner accounts can open either department's view or, through the CEO door, the whole menu in one list (38 screens, the same long unfolded list as before). This only arranges the menu: every screen keeps its own permission check, and it is not a lock on the data (see row 3).",
+      "evidence": "lines as in commit 35104102: lib/features/admin/admin_dashboard.dart:86-119 (the three views), 176-317 and 664-687 (the 38 screens), 690-692 (each screen's own permission still applied), 791-803; test/department_portal_test.dart:368-637 (these checks assert the menu and ignore layout overflow: 111-118); master/logs/theme-tests5.log:625-678 (no failure); live: master/golive/after.txt; master/review2/completeness.verified.json (completeness-01, minor)"
+    },
+    {
+      "feature": "Server-side access rules per department (who can read what)",
+      "label": "Partially operational",
+      "reason": "Only half the wall exists, and only as the project's rules file shows it. In that file the account books (ledgers, customer and supplier accounts, entries, costing) are locked on the server to the Accounts department and the owner. But an Accounts login can still read every lead and the whole quotation list, a Sales login can still read every invoice and payment record, and any login allowed to see leads, website bookings or quotations can pull every department's list straight from the database, because the department filter on those lists is applied by the screen and not by the server (only opening one lead or quotation by its number is restricted to the person's own department or own work). The department chosen at the entrance is not known to the server. I could not compare this file with the rules actually running on the live database, which the file itself says are different; this week's release did not change the file.",
+      "evidence": "firestore.rules:117-118, 191-203, 693-698, 706-710, 720-721, 756-757, 789-803, 884-917, 1006-1007, 1022-1024, 1064-1065, 1130-1137 (unchanged between commits 0277490c and 35104102); lib/features/admin/portal/department_portal.dart:81-99 (the chosen door is kept in the browser only); search: the entrance's door is named nowhere in firestore.rules, server/ or functions/ (the word workspace there is the quotation sheet's); master/AUDIT-security.md section 3 and section 5 (gaps 1, 2, 11)"
+    },
+    {
+      "feature": "Leads and CRM",
+      "label": "Partially operational",
+      "reason": "Stages, assigning to staff, follow-up dates with reminders, notes, turning a lead into a booking and spreadsheet export all work on real data (by reading the code; none of its checks is among the failures). Missing: nowhere to record why a lead was lost, messages and calls are not logged automatically, a lead is not linked to its quotation (Quoted is a stage set by hand), duplicate leads are not detected, and the console neither shows nor sets the mark for who is handling a lead that the server expects from a separate staff app (row 31). The screen loads the newest 250 enquiries and the newest 250 website booking forms until Load older is pressed.",
+      "evidence": "lib/features/admin/admin_providers.dart:205-239, 713-838, 953-990, 992-1000; lib/features/admin/admin_leads.dart:1097-1102, 1374-1391, 2007-2011; server/crons.js:246-267; searches: lostReason 0 hits in lib, functions and server, the word quotation 0 hits in admin_leads.dart, handledBy 0 hits in lib; functions/lead-handling-alerts.js:6-22; master/AUDIT-sales-ops.md section 1"
+    },
+    {
+      "feature": "Customer and passenger profiles",
+      "label": "Not implemented",
+      "reason": "There is no customer or passenger record of its own: the name and phone are typed again on every lead, quotation and booking, travellers are a typed list on a booking, and the only customer list is the accounts one, which only the Accounts department can open. The website's My account page only shows a signed-in customer their own requests and bookings by email address; it keeps no profile that staff can open.",
+      "evidence": "no customers or passengers store in lib, functions, server or firestore.rules (search); lib/data/models/booking_spec.dart:395-399, 495-497; firestore.rules:800-803; lib/features/account/account_screen.dart:17-21, 422-454; master/AUDIT-sales-ops.md section 3"
+    },
+    {
+      "feature": "Quotations (create, edit, send)",
+      "label": "Partially operational",
+      "reason": "The module is built end to end: eight kinds of quotation, saving with a number, editing under the same number, duplicating, and sharing (the PDF is handed to WhatsApp or the mail program on the staff member's own device, or a link is copied; the system itself does not send it). But I could not confirm whether the live server runs it on the built-in system or on the older Google Sheet; 16 of its automated screen checks fail, as they already did before this week's work, at points where the test cannot find or reach a control on the redesigned screens, so saving, re-opening and the list are proven only by the checks of the part that talks to the server and not on the screens themselves (one of the 16 also shows a row of the list spilling over by a pixel and a half in an 800-pixel window); and an edit overwrites the earlier version with no history kept.",
+      "evidence": "lib/features/admin/quotation/admin_quotation_builder.dart:950-973; lib/features/admin/quotation/quotation_adapter.dart:1573-1624; server/app.js:2436-2480; functions/quotation-native.js:125-129, 1196-1244; lib/features/admin/quotation/admin_quotation_list.dart:405-408, 1143-1199; passing: test/quotation_adapter_test.dart:599-728 (named in master/logs/theme-tests5.log, no failure); failing: master/logs/theme-tests5.fail (phase1_wizard_test 6, quotation_console_phase1_test 6, quotation_phase2_test 4), reasons at master/logs/theme-tests5.log:308-336, 520-524, 553-557, 584-587, the same 16 in master/logs/base-tests.fail; commit 32d1545d of 1 Dec says cutover complete; master/AUDIT-sales-ops.md section 4"
+    },
+    {
+      "feature": "Quotation PDF documents",
+      "label": "Fully operational",
+      "reason": "Two designs, each in English or Urdu, are made on demand for preview, print, download and sharing, and the checks that every document renders are in the newest saved run with no failure. Since the owner's decision of 5 December no copy is stored, so a document is always re-made from the quotation as it stands now and there is no record of exactly what was sent. Two cautions: three screen checks of the builder's Preview and Print buttons fail (they cannot type into the redesigned screen), so those buttons are proven by reading only; and this describes quotations saved in the built-in system, which the live server may or may not be using (row 6).",
+      "evidence": "lib/features/admin/quotation/document/quotation_pdf_premium.dart; lib/features/admin/quotation/document/quotation_pdf_simple.dart; lib/features/admin/quotation/document/document_models.dart:20-22, 42-44; lib/features/admin/quotation/quotation_pdf_actions.dart:1-44; functions/quotation-native.js:1246-1268; test/pdf_gallery_test.dart:101; test/d09_local_pdf_test.dart:213-282; test/document_theme_test.dart:35-51 (all three named in master/logs/theme-tests5.log, none among the 26 failures); failing: test/quotation_console_phase1_test.dart items 1+2 (3 checks), master/logs/theme-tests5.log:1383-1384, 1439-1440, 1495-1496"
+    },
+    {
+      "feature": "Converting a quotation into a booking",
+      "label": "Partially operational",
+      "reason": "Marking a quotation Confirmed creates a booking in the quotation module's own Bookings list, in the built-in quotation system (row 6). Nothing creates the matching operations booking in the Booking CRM, where the tasks, deadlines and travel documents are kept, so that one has to be added there by hand, and the two records are not linked.",
+      "evidence": "functions/quotation-native.js:1343-1462 (booking written at 1420); lib/features/admin/quotation/quotation_adapter.dart:1678-1698; test/quotation_adapter_test.dart:788-806 (named in the log, no failure); search: the Booking CRM store is named nowhere in functions/quotation-*.js or lib/features/admin/quotation; lib/features/admin/booking_repo.dart:301 (helper with no caller); master/AUDIT-sales-ops.md sections 4 and 5"
+    },
+    {
+      "feature": "Central bookings register",
+      "label": "Partially operational",
+      "reason": "The Booking CRM is a working register of confirmed bookings (one number, services, suppliers, dates, tasks, documents and history) on real data, but it is not the only one: the quotation module keeps a second, unlinked list of bookings with its own menu entry, and website booking forms arrive as leads, so there is not yet one central register. The Booking CRM screen also loads only the 300 most recently changed bookings until Load older is pressed.",
+      "evidence": "lib/features/admin/booking_providers.dart:29-56; lib/features/admin/booking_repo.dart:86-139; lib/features/admin/admin_dashboard.dart:189-191, 682-687 (two separate menu entries); firestore.rules:750-760, 1048-1093; functions/quotation-native.js:118-123; master/AUDIT-sales-ops.md sections 0 and 5"
+    },
+    {
+      "feature": "Booking CRM (tasks, follow-ups, lenses such as departing today)",
+      "label": "Partially operational",
+      "reason": "Bookings with their services, automatic task lists, deadlines, calendar, reports and alerts every 15 minutes work on real data, but tasks exist only inside a booking (there is no my-tasks list across bookings); the today views run from 5 am to 5 am Lahore time and count a booking saved with a date but no time a day early (found by reading the counting rule, not by running it, and no existing check covers it); and three of its automated checks fail. I traced those three: each looks for an exact line of code that has since been re-worded, and the behaviour they guard is still in place.",
+      "evidence": "lib/features/admin/admin_booking_crm.dart:40-56, 145-225, 296, 344, 378, 452-468; lib/data/models/booking_crm.dart:926-933; lib/features/admin/booking_service_form.dart:211-231; lib/features/admin/booking_detail.dart:483-488, 1219-1238; lib/features/admin/booking_repo.dart:197-220; lib/features/admin/booking_reports.dart:130-139; server/crons.js:216-245; test/booking_lens_test.dart:55-232 (behaviour checks, named in the log, not among the failures) and :238-244 (wording check, fails: master/logs/theme-tests5.log:128-130); test/booking_calendar_test.dart:369-377 (two wording checks, fail: log 256-267); master/AUDIT-sales-ops.md sections 11 and 12"
+    },
+    {
+      "feature": "Operations today strip on the dashboard",
+      "label": "Partially operational",
+      "reason": "Built, live since 8 December and its three automated checks are in the newest saved run with no failure. It shows five counts on the dashboard: bookings departing today and tomorrow, bookings with a hotel check-in today, bookings with a service the supplier has not confirmed, and bookings with an overdue task (each figure counts bookings, not services or tasks). But it uses the Booking CRM's day rule (5 am to 5 am Lahore time, and a date saved without a time is counted a day early, row 10), it shows no pick-ups or check-outs, like the Booking CRM it counts only the 300 most recently changed bookings, and on a laptop-width window its fifth figure sits alone on a second row.",
+      "evidence": "lines as in commit 35104102: lib/features/admin/admin_dashboard_home.dart:380-390, 1012 (four columns below 1,180 pixels), 1138-1235 (counts at 1187-1189); lib/features/admin/admin_booking_crm.dart:160-190, 222-225; lib/data/models/booking_crm.dart:926-933; lib/features/admin/booking_providers.dart:29-56; test/operations_today_test.dart:111-175; master/logs/theme-tests5.log:2224-2225 (named, no failure; not among the 26 failures in master/logs/theme-tests5.fail); live: master/golive/after.txt; master/review2/designdash.verified.json (designdash-03)"
+    },
+    {
+      "feature": "Transport dispatch board (airport, terminal, flight, driver, status workflow)",
+      "label": "Awaiting approval",
+      "reason": "Not built, because it is a new module that needs the owner's approval from pictures first. Today transport exists only as a service line on a booking (pick-up and drop-off place and time, vehicle, route, passengers and driver phone) and as a request to suppliers on the Procurement Desk; there is no airport, terminal, flight number, driver name, vehicle plate, driver or vehicle list, or trip status. A design preview with sample data has been prepared.",
+      "evidence": "lib/data/models/booking_spec.dart:429-458; search: no dispatch screen, driver or vehicle list, or trip-status field in lib; design preview master/proto/transport-dispatch.html, master/proto/transport-dispatch-1440.png and -390.png (sample data only: master/proto/build.js:1-5); master/AUDIT-sales-ops.md section 6"
+    },
+    {
+      "feature": "Hotel check-in / check-out board",
+      "label": "Awaiting approval",
+      "reason": "Not built, because it is a new module that needs the owner's approval from pictures first. What exists today and works on real data: the Booking CRM counts and lists the bookings with a hotel check-in today (on the day rule of row 10) and produces check-in and check-out lists for the next 14 days. Nothing records that a guest has arrived, checked in, checked out or not shown up, and there is no board. A design preview with sample data has been prepared.",
+      "evidence": "lib/features/admin/admin_booking_crm.dart:175-183; lib/features/admin/booking_reports.dart:167-191; lib/data/models/booking_spec.dart:256-299; search: no arrival or check-in status field in lib; design preview master/proto/hotel-checkin.html, master/proto/hotel-checkin-1440.png and -390.png (sample data only: master/proto/build.js:1-5); master/AUDIT-sales-ops.md section 7"
+    },
+    {
+      "feature": "Voucher management (issue, reissue, versions, cancel)",
+      "label": "Partially operational",
+      "reason": "Issuing works and is refused until the supplier has confirmed. Since 8 December a tour or a group ticket on a booking can be given a voucher too, a transfer voucher prints its pick-up and drop-off hours, and a package voucher prints the travellers typed on the booking. But there are three separate voucher systems (Procurement Desk requests, Booking CRM services, quotations). A Booking CRM voucher keeps one number for ever, with no re-issue history and no cancel. A quotation voucher gets a new number on each issue, but in the built-in system the issued voucher has no document to download and cannot be looked up in the console. An independent review after go-live re-ran the voucher code with made-up data: its 26 checks pass, but it found faults the checks do not cover, which I confirmed in the code. Any line longer than 160 characters is cut without a mark, which breaks a long list of ticket numbers or a long Included list (the serious one, because tours and group tickets are where long text is normal). Hours are printed in Lahore time, so a service typed on a computer set to another time zone, for example in Saudi Arabia, prints a shifted hour. The travellers box prints word for word, so anything typed beside a name, such as a passport number, prints on the voucher. A head count typed as 2+1 prints as 2, and the arrival time never prints on a flight or group ticket.",
+      "evidence": "server/app.js:1046-1116 (Procurement Desk voucher), 1132-1215 (booking voucher, one number kept), 1467-1511; functions/booking-voucher.js:39-47 (no arrival field), 92-108 (tours and group tickets), 130-151 and 155-163 (hours, Lahore clock), 166-177 (head count), 203-224 (refusals), 249-294 (travellers taken whole: 279-285); functions/voucher-model.js:135-142, 193-196 (160-character cut); functions/quotation-native.js:1464-1585 (no stored document: 1550-1553); lib/features/admin/quotation/admin_quotation_bookings.dart:841-864; tool/rules/bookingvoucher.test.mjs:124-183, 228-276; commit 45ae1337 (tours and group tickets) is in origin/main 35104102; master/review2/voucher.json and voucher.verified.json (re-run at 35104102: 26 of 26 checks pass; voucher-long-text-cut major, the others minor); master/AUDIT-sales-ops.md sections 10 and 13"
+    },
+    {
+      "feature": "Sales invoices",
+      "label": "Partially operational",
+      "reason": "Creating, editing, printing and cancelling an invoice with a refund all work on real data, and the checks of their sums and rules are in the newest saved run with no failure (the saving itself is proven by reading the code, not by a check). It is marked partial because parts a sales invoice normally has are missing or undecided: there is no draft or approval step and no due date; an issued invoice, even a paid one, can still be changed in place, and the change overwrites who created it; nothing stops the same quotation being invoiced twice; and invoice numbers now come from the server in a new format which the server code itself says the owner must confirm, with the older format still used whenever the server cannot be reached (that fallback can, rarely, give two invoices the same number). An invoice raised outside the Accounts department also does not reach the books (row 16).",
+      "evidence": "lib/features/admin/admin_providers.dart:1326-1356, 1711-1807; lib/features/admin/admin_invoices.dart:43-44, 837-847, 1339-1344, 1942-1957; lib/data/admin_api.dart:181-224; lib/data/doc_numbers.dart:44-49; server/app.js:1414-1421, 1434-1460; lib/features/admin/quotation/quotation_to_invoice.dart:248-250; test/invoice_table_test.dart, test/invoice_advance_test.dart (named in master/logs/theme-tests5.log, no failure), test/invoice_cancel_test.dart (not named in the log, not among the 26 failures); master/AUDIT-accounts.md sections 7, 8 (G2), 10 and 11 (B5, B6, B8)"
+    },
+    {
+      "feature": "Sales invoices reaching the accounts ledger",
+      "label": "Partially operational",
+      "reason": "An invoice saved by an Accounts login is entered in the books at once. An invoice raised by Sales or any other selling department is saved without reaching the books: the person saving is told so on screen, but no screen lists such invoices, and by the project's rules file the waiting mark on the invoice is itself saved only if that login is also allowed to edit invoices, which a Sales login is not by default. Each stays out of the accounts until someone in Accounts opens and saves it again; if Accounts instead records a payment on it, the receipt is entered but the sale still is not, so the customer looks overpaid (found by reading, not by running). Separately, nothing links an invoice to a website booking imported in File Costing or to a sale typed in the Posting Center, so the same sale entered by two routes is counted twice.",
+      "evidence": "lib/features/admin/admin_providers.dart:1309-1356 (the waiting mark is written at 1343 and 1351 and read nowhere: search), 1527 (invoice sale), 1810-1908 and 1951-2033 (a payment enters the receipt only); lib/features/admin/admin_invoices.dart:1990-2001; firestore.rules:118, 693-698, 789-795, 884-896; lib/features/admin/admin_finance.dart:3014-3110 (booking import enters a sale under its own reference, 3081); master/AUDIT-accounts.md section 8 (Route A, G1) and section 11 (B1, B2)"
+    },
+    {
+      "feature": "Receipts and payments",
+      "label": "Fully operational",
+      "reason": "Full and part payments against an invoice are entered in the books with a numbered receipt, and supplier payments are entered from the Posting Center; the checks of the payment rules are in the newest saved run with no failure. Limits: only an Accounts login can complete them; a receipt typed by hand in the Posting Center does not mark its invoice as paid, so the same money can be entered a second time from the invoice; one receipt cannot be split across several invoices; a supplier payment cannot be set against a particular bill; and a payment recorded on an invoice that never reached the books enters the money without the sale (row 16).",
+      "evidence": "lib/features/admin/admin_providers.dart:1810-1929, 1951-2054; lib/features/admin/admin_invoices.dart:858-982; lib/features/admin/admin_finance_saas.dart:124-153; firestore.rules:884-896; test/invoice_ledger_test.dart (named in master/logs/theme-tests5.log, no failure), test/invoice_payment_test.dart (not named in the log, not among the 26 failures); master/AUDIT-accounts.md section 9, section 8 (G3) and section 11 (B3, B4)"
+    },
+    {
+      "feature": "Customer and supplier ledgers",
+      "label": "Fully operational",
+      "reason": "Each customer and supplier has a running account built from the same entries as the books, open to the Accounts department and the owner only; the balance sums have checks with no failure in the newest saved run. A ledger can only be as right as the books: a sale appears on a customer's account only once its invoice has reached the books, and a sale entered by two routes appears twice (row 16).",
+      "evidence": "lib/features/admin/admin_dashboard.dart:247-252; lib/features/admin/admin_finance.dart:89-96, 2129, 2759-2880; lib/data/finance_providers.dart:42-44, 87, 119-130; firestore.rules:800-803; test/finance_math_test.dart:82-127 (not named in the log, not among the 26 failures: note 12); master/AUDIT-accounts.md section 2"
+    },
+    {
+      "feature": "Statements (customer / supplier)",
+      "label": "Fully operational",
+      "reason": "Customer statements with opening balance, running balance, date range, totals and an ageing summary can be opened as a document or a spreadsheet, and the ageing checks show no failure in the newest saved run. Supplier statements come from a simpler pop-up on the supplier's record: the whole history with a running balance, as a document or a spreadsheet, with no date range. A statement prints what is in the books, so a sale whose invoice never reached the books is missing from the customer's statement (row 16).",
+      "evidence": "lib/features/admin/finance_statement.dart:121-185, 212-296, 316-326; lib/features/admin/admin_finance.dart:2759-2880; test/dashboard_and_aging_test.dart:116-160 (not named in the log, not among the 26 failures: note 12); master/AUDIT-accounts.md section 3"
+    },
+    {
+      "feature": "Bank and cash, bank reconciliation",
+      "label": "Partially operational",
+      "reason": "Bank and cash accounts, balances, the cash book, the bank book and transfers work on real data, but reconciliation is by hand only: staff tick each entry against a closing balance they type in; the ticks are saved, the bank's figure and the month are not, and a bank statement file cannot be loaded.",
+      "evidence": "lib/features/admin/admin_finance.dart:121-249; lib/features/admin/admin_reconcile.dart:14-20, 53-55, 73-121, 256-279; lib/data/finance_providers.dart:281-299; test/finance_math_test.dart:193-214 (not named in the log, not among the 26 failures: note 12); master/AUDIT-accounts.md section 5"
+    },
+    {
+      "feature": "Financial reports (profit and loss, trial balance, balance sheet)",
+      "label": "Fully operational",
+      "reason": "Profit and loss for any dates, trial balance, balance sheet, cash book, bank book and sales reports are worked out from the books, and their sums have checks with no failure in the newest saved run. Limits: the balance sheet is always as of today and there is no cash-flow statement. The reports can only be as right as the books: sales invoiced outside the Accounts department are missing until re-saved, and a sale entered by two routes is counted twice (row 16).",
+      "evidence": "lib/features/admin/admin_finance.dart:4231-4327, 4442-4465, 4467-4499, 4546-4549; lib/data/finance_providers.dart:230-239, 253-277, 281-299, 318-340, 343; test/finance_math_test.dart:149-232 (not named in the log, not among the 26 failures: note 12); master/AUDIT-accounts.md section 6"
+    },
+    {
+      "feature": "Credit notes, reversals and period lock",
+      "label": "Not implemented",
+      "reason": "None of the three exists: an invoice can only be cancelled in full, a wrong entry is marked void or changed in place instead of being reversed, and nothing stops entries being dated into a finished month. Each is an accounting rule the owner has to decide before it can be built.",
+      "evidence": "search: no credit-note, reversing-entry or period-lock code in lib, functions or firestore.rules (the words appear only in comments); lib/features/admin/admin_providers.dart:1711-1807; master/AUDIT-accounts.md sections 1, 8, 10 and 12 (P1, P2, P11)"
+    },
+    {
+      "feature": "Sales dashboard",
+      "label": "Partially operational",
+      "reason": "The dashboard shows live counts of enquiries by stage, follow-ups due and staff and campaign performance, all from the leads list, which the screen loads as the newest 250 enquiries and the newest 250 website booking forms, so a total can be short when there are more. It does not read the quotation module (quoted is a stage set by hand on the lead), and it shows no sales in rupees to the sales team: money figures appear only for Accounts, system administrators and the owner.",
+      "evidence": "lines as in commit 35104102: lib/features/admin/admin_dashboard_home.dart:50, 62-166, 219-240, 290-330, 395-398 (money panel gate: 115-119); lib/features/admin/admin_providers.dart:205-239; lib/features/admin/admin_crm_insights.dart:39-96; master/AUDIT-sales-ops.md section 11"
+    },
+    {
+      "feature": "Finance dashboard",
+      "label": "Fully operational",
+      "reason": "Cash and bank total, money owed by customers and to suppliers, this month's profit and loss and sales by department are worked out live from the books for the Accounts department and the owner, and the sums have checks with no failure in the newest saved run. It can only be as right as the books: sales invoiced outside the Accounts department are missing until re-saved, and a sale entered by two routes is counted twice (row 16).",
+      "evidence": "lines as in commit 35104102: lib/features/admin/admin_finance.dart:47-75, 254-296; lib/data/finance_providers.dart:42-44, 87, 107-126, 253-277; firestore.rules:789-803, 884-891; test/finance_math_test.dart:54-232; test/dashboard_and_aging_test.dart:63-114 (neither named in the log, neither among the 26 failures: note 12)"
+    },
+    {
+      "feature": "Global search across the console",
+      "label": "Interface only",
+      "reason": "The search bar at the top is a button, not a search: pressing it (or Ctrl+K) only opens the Quotations screen, and in the owner's Accounts & Finance view, where that screen is not in the menu, the bar is not shown at all. There is no single search across leads, bookings, invoices and customers, although each list has its own search box.",
+      "evidence": "lines as in commit 35104102: lib/features/admin/admin_dashboard.dart:806-810, 823-834, 863; lib/features/admin/widgets/admin_topbar.dart:276-310; test/department_portal_test.dart:610-625"
+    },
+    {
+      "feature": "Alerts and notifications",
+      "label": "Partially operational",
+      "reason": "The bell inside the console works on real data and the server raises booking-deadline, overdue-task and lead follow-up alerts every 15 minutes (by reading the code; nothing was run). Outside the console it is weaker: phone push alerts need a phone app to register itself and nothing in this project does that; email copies, which are off until the owner switches them on for an event, go through the company mailbox, whose login the live server reported as refused at 02:50 UTC on 8 December (row 32); and whether WhatsApp copies reach staff depends on the WhatsApp provider account, which I could not check.",
+      "evidence": "lines as in commit 35104102: lib/features/admin/admin_dashboard.dart:740-748, 888-1102; lib/data/notifications.dart:124-129, 218-265; server/crons.js:194-267; functions/booking-alerts.js:1-52; functions/notify-outbox.js:1-26, 320-334, 357-393; search: nothing in lib writes phone push tokens and pubspec.yaml has no push package; docs/OWNER-TODO.md:496-507; master/golive/after.txt"
+    },
+    {
+      "feature": "Staff accounts, roles and permissions screen",
+      "label": "Partially operational",
+      "reason": "Adding a staff member with a department, role and permissions, suspending, password reset and removal are built, and who may change a staff record is enforced on the server. But a new login is created from the administrator's own browser with no check that the email address is real; must-change-password is enforced by the screen only; suspending or deleting leaves the login itself alive (it sees nothing); and the main automated check of the permission list cannot run at present. By the project's rules a brand-new login is refused all data until its email address has been proven, and the console never sends a proving email (finishing a Forgot password link is the only route), so a new member of staff may sign in and be told there is a connection problem; whether the live system behaves this way needs one test with a new login.",
+      "evidence": "lib/features/admin/admin_staff.dart:33-53, 257-320, 869-898; firestore.rules:26-48, 130-152, 1160-1237; lib/features/admin/admin_dashboard.dart:513-558; search: no proving email is sent anywhere in lib/features/admin (only the customer page sends one, lib/features/account/account_screen.dart:118, 240); master/logs/theme-tests5.log:1182-1193 (test/permissions_test.dart does not load); master/AUDIT-security.md section 4 and section 5 (gaps 3, 4, 9, 10)"
+    },
+    {
+      "feature": "Activity log / audit trail",
+      "label": "Partially operational",
+      "reason": "Actions are recorded, and the dashboard shows up to ten of them (today's, or the latest when there are none today) out of the newest 80 it loads; CRM Insights lists up to thirty of today's. But the record is written by each staff member's own browser, so it can be incomplete or falsified, and any staff login can read all of it; bookings and quotations each keep a firmer history of their own; and there is no single screen to search the whole trail.",
+      "evidence": "lib/features/admin/admin_providers.dart:440-450, 532, 626; firestore.rules:1238-1242, 1086-1093, 744-749; lib/features/admin/admin_dashboard_home.dart:601-690 (ten shown: 676); lib/features/admin/admin_crm_insights.dart:68-100; lib/features/admin/admin_logs.dart:1-16; master/AUDIT-security.md section 4 and section 5 (gap 8)"
+    },
+    {
+      "feature": "Login history",
+      "label": "Not implemented",
+      "reason": "Nothing records who signed in, when or from where, and failed attempts are not recorded either. The owner needs to decide what should be kept and for how long before it can be built.",
+      "evidence": "search: no sign-in record is written anywhere in lib, functions, server or firestore.rules; master/AUDIT-security.md section 4 (Login history) and section 6"
+    },
+    {
+      "feature": "Staff mobile experience (console on a phone)",
+      "label": "Partially operational",
+      "reason": "By reading the code, the entrance, the menu (which becomes a slide-out drawer), the top bar, pop-ups and forms fit a phone, and the phone-width checks of the entrance and the drawer show no failure. But every long list is a wide table that must be scrolled sideways, the quotation builder has no phone layout of its own, and there is no offline working or phone notification. Inner screens were first pictured at phone width at 03:09 UTC on 8 December, with sample data; I looked at four of the seven pictures. Statements fits. On Leads the counters and filters fill the screen and the list is squeezed into what is left, with its rows spilling over. On Booking CRM the empty-list message is cut off at the right edge. The Bank & Cash picture shows the open menu, not the screen. Quotations, Invoices and the quotation builder have not been pictured at phone width, and a review measured that 17 of the 38 screen titles are cut short in the phone top bar.",
+      "evidence": "lines as in commit 35104102: lib/features/admin/admin_dashboard.dart:696, 815-819; lib/features/admin/widgets/app_table.dart:500-537; lib/features/admin/admin_leads.dart:423-428; test/department_portal_test.dart:309-366; test/admin_menu_drawer_test.dart (named in master/logs/theme-tests5.log:1805, no failure); phone-width pictures master/shots8/21-inner-leads-390.png, 22-inner-booking-crm-390.png, 26-inner-statements-390.png, 27-inner-bank-cash-390.png (taken from the working branch, which differs from the live commit in three label colours and the picture tool only); master/review2/completeness.verified.json (completeness-03) and fixlogic.verified.json (fixlogic-01); master/AUDIT-staff-app.md sections 3 and 4"
+    },
+    {
+      "feature": "Separate staff mobile app",
+      "label": "Not implemented",
+      "reason": "Nothing in this project builds a staff phone app: it builds only the website and the console, the Android and iPhone folders are untouched starter files, and staff use the console in a phone browser. One thing is not settled: the server code, since 28 November, is written to work with a separate staff app (it names version 1.3.0) that marks which member of staff is handling a lead in the same database. That app's code is not in this project or on this machine, so I cannot say whether it exists as an app staff can install, what it does or whether anyone uses it; the owner should say. The project's own note that no Android or iOS build exists dates from 22 August.",
+      "evidence": "lib/main.dart (the only entry point); pubspec.yaml:1-4; android/app/src/main/AndroidManifest.xml (no internet permission); android/app/build.gradle.kts:18-32; Dockerfile:59, deploy.sh:28, .github/workflows/deploy.yml:141 (web build only); separate staff app named in server/triggers.js:387-389, functions/lead-handling-alerts.js:6-22, 66-68, 118-119, functions/notify-events.js:88-92, functions/notify-outbox.js:320, test/staff_list_timestamp_test.dart:8-15 (its file lib/models/staff_member.dart is not in this project; added in commits 37baf16d of 16 Nov and 4f67f1a0 of 28 Nov); docs/OWNER-TODO.md:502-507 (commit b034e230, 22 Aug); master/AUDIT-staff-app.md sections 1 and 5"
+    },
+    {
+      "feature": "Email sending from the system",
+      "label": "Partially operational",
+      "reason": "The sending is built (through the company mailbox, with a second route for plain-text mail and a log of every attempt), but the live server's own health answer at 02:50 UTC on 8 December reported the mailbox login as refused, as it did on 4 December, so mail through the mailbox, including anything with an attachment, is not going out. I have no evidence either way that the second route is delivering.",
+      "evidence": "functions/email-channel.js:64-154 (second route 92-118); functions/customer-email.js:261; functions/notify-outbox.js:379; server/app.js:2090, 2289; server/app.js:317-379 (the health check tries the mailbox login); master/golive/after.txt and master/golive/before.txt (live health answers of 8 Dec 02:50 and 02:31 UTC: email error, login refused); docs/OWNER-TODO.md:620-644; commit 08d1fed8 on local branch backend/health-watch (4 Dec)"
+    },
+    {
+      "feature": "Backups of the database and server",
+      "label": "Not implemented",
+      "reason": "I found no automatic backup of the database or the server in the project: no scheduled job backs up the data (one five-minute job copies confirmed bookings into a Google Sheet when one is connected, which is a working copy of one list, not a backup), and a backup tool written on 4 December sits unused in a separate working copy. Whether the hosting company or Google keeps copies of its own could not be seen from the files; the project's task notes record one manual server snapshot that expires on 8 December at 22:15 UTC and no automatic backups, which I did not re-check.",
+      "evidence": "server/crons.js:194-457 (nine scheduled jobs, none a backup; bookings-to-sheet copy at 366-379); scripts/ (no backup script); docs/ROLLBACK-RUNBOOK.md:30-35; commit 23b7cbc0 on local branch backend/backup-design (4 Dec: database backup script, not wired in)"
+    }
+  ]
+}

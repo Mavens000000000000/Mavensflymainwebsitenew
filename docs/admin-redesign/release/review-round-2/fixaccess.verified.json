@@ -1,0 +1,26 @@
+{
+  "confirmed": [
+    {
+      "id": "fixaccess-03",
+      "title": "The sign-out helper and two of the three fixed access paths have no test",
+      "severity": "minor",
+      "where": "test/department_portal_test.dart:548-608; lib/features/admin/portal/department_portal.dart:137; lib/features/admin/admin_screen.dart:50; lib/features/admin/admin_dashboard.dart:530",
+      "proof": "grep -rn \"signOutOfConsole\\|mustChangePassword\\|Could not check your access\" test tool finds no Dart test (only two tool/demo .mjs fixtures); the one SEC-1 test gives the next person `const Stream<StaffMember?>.empty()`, so only the 'still loading' branch is exercised, never the refused/error branch, and nothing checks that the door is forgotten at sign-out although its order was changed one commit later (35104102).",
+      "fix": "Add two tests to test/department_portal_test.dart: (1) set portalWorkspace.value = Workspace.ceo, await signOutOfConsole(), expect portalWorkspace.value == null (Firebase is not started in tests and reloadPage is the no-op stub); (2) repeat the login-change test with the next person's stream as Stream<StaffMember?>.error(...), expecting 'Could not check your access' and no AdminSidebar. The suggested third test (forced password change on a kept record) cannot be written as proposed: AdminScreen returns _Connecting while FirebaseBootstrap.initialized is false and tests have no way to set it, so it needs the gate moved into a small widget or function that the test can pump directly."
+    }
+  ],
+  "refuted": [
+    {
+      "id": "fixaccess-01",
+      "why": "The facts are there, but this is the old state, not this release. On main (0277490c) every console sign-out was a bare FirebaseAuth.instance.signOut() with no reload (admin_dashboard.dart:514/745, admin_screen.dart:734), the account page buttons (account_screen.dart:144/408) and 'View website' (context.go('/')) were the same, and AdminScreen already swapped to the sign-in screen underneath anything pushed above it; git diff 0277490c..35104102 is empty for account_screen.dart and admin_providers.dart. The release made five buttons better and nothing worse, which the finding itself concedes for (a) and (b). The only part the release introduced, the remembered door surviving a non-button sign-out, has no consequence I could prove: the entrance sign-in overwrites it (setPortalWorkspace(widget.workspace), department_portal.dart:870) and any other way in is still checked on every build (canEnterWorkspace, admin_dashboard.dart:609). The access gate holds on all three paths (unwrapPrevious). The suggested global listener would also wipe the door the sign-in popup has just set when one login replaces another, and would reload the public pages of the same app on every customer sign-out. Worth keeping as a hardening item (clear the door and reload from the two account-page buttons), not as a defect of this release."
+    },
+    {
+      "id": "fixaccess-02",
+      "why": "Old code the release did not touch: admin_providers.dart and booking_providers.dart have an empty diff across 0277490c..35104102, and the reminder listener in AdminDashboard.build is unchanged context. The finding itself says the readers inside the console do not matter because _console removes the whole console until the record is this person's own. The two cases said to matter need the no-reload paths of fixaccess-01 plus a timing accident (the next person's leads arriving before their one-document staff record), and the reminder sender does not use the staff record at all: sendFollowUpReminders (admin_providers.dart:953-990) writes a per-day stamp and a notification addressed from the lead (dept: lead.dept, toEmail: lead.assignedTo) under the new person's own sign-in. No wrong attribution or cost exposure could be shown."
+    },
+    {
+      "id": "fixaccess-04",
+      "why": "Rests on signOut() throwing, which could not be shown for any realistic case (on the web it needs no network; only wedged browser storage) and was not run. It is not worse than before: on main the same failure left the person signed in with a button that did nothing and no message. Now the page reloads and the console comes back, so the screen plainly shows the person is still signed in; nothing claims a sign-out happened. The suggested check would not detect the case either: the web SDK sets the in-memory user to null before it removes the stored session, so currentUser reads null after exactly this failure."
+    }
+  ]
+}

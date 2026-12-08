@@ -1,0 +1,78 @@
+{
+  "confirmed": [
+    {
+      "id": "designentrance-01",
+      "title": "The refusal screen does not say which account is signed in (and carries no logo)",
+      "severity": "minor",
+      "where": "lib/features/admin/portal/department_portal.dart:239-285 (WrongDepartment); pictures 08-wrong-department-1440/-390, 12-ceo-door-refused-1440/-390",
+      "proof": "The screen uses `me` only for `workspacesFor(me)` (line 239) and prints a title, one sentence and the buttons; no name or address appears, while the sibling 'Awaiting access' screen (admin_dashboard.dart:577-583) does name the signed-in account. The plain look itself matches the console's other full-screen states (admin_dashboard.dart:517-598, same centred card, no brand), so only the missing identity is a gap; rated minor, not major.",
+      "fix": "In WrongDepartment add one line above the buttons: 'Signed in as ${me.name.isNotEmpty ? me.name : me.email}' in AppType.bodySmall(color: AppColors.textTertiary), and optionally `BrandLogo(height: 36)` above the icon. No logic change; the tests at test/department_portal_test.dart:420 and 523 keep passing because the title strings stay."
+    },
+    {
+      "id": "designentrance-02",
+      "title": "Between 760 and 999 px the three doors are the phone stack stretched to full width",
+      "severity": "minor",
+      "where": "lib/features/admin/portal/department_portal.dart:367, 377, 614, 678, 703-721; picture 01-entrance-820.png",
+      "proof": "`final sideBySide = width >= (three ? 1000 : 760);` (367) with `compact: !sideBySide` (377): at 820 px each card is 756 px wide (820 - 2 x 32) and its navy Sign in bar is 716 px wide (756 - 2 x 2 border - 2 x 18 padding), three of them stacked. Nothing overflows or is cramped and no house rule is broken, so this is polish (minor, not major); a 1920 px laptop window snapped to half width (960 px) lands in this band.",
+      "fix": "Only when `wide && !sideBySide` (760 to 999 px with three doors) lay each card out as one Row: the 48 px tile, an Expanded column with title and blurb, then a fixed 160 px button; keep today's stacked card below 760 px. Re-run the 820 x 1180 test (test/department_portal_test.dart:353) and the large-text check."
+    },
+    {
+      "id": "designentrance-03",
+      "title": "HR and Digital Marketing staff are not told which door is theirs",
+      "severity": "minor",
+      "where": "lib/features/admin/portal/department_portal.dart:48-49, 120, 175-183; lib/data/models/cms_models.dart:20-21",
+      "proof": "The entrance says 'Sign in to the department you work in' and names only Accounts & Finance, Sales & Operations and CEO, while staff records also carry 'Digital Marketing' and 'HR Department' (cms_models.dart:20-21) and line 120 sends every non-Accounts record to Sales & Operations, whose card lists only 'Leads, quotations, bookings, visas, hotels, transport, vouchers and sales invoices.' A wrong guess costs one refusal screen that names the right door and opens it in one press, so minor, not major.",
+      "fix": "Add one sentence to the DepartmentGateway footer (line 180): 'Every team except Accounts, including Marketing and HR, signs in through Sales & Operations.' It is true to line 120 and does not lengthen the band on phones."
+    },
+    {
+      "id": "designentrance-04",
+      "title": "CEO refusal wording is untrue for a staff record marked Super Admin that is not an owner address",
+      "severity": "minor",
+      "where": "lib/features/admin/portal/department_portal.dart:116-122, 267-281",
+      "proof": "Traced: a record with department `superAdmin` and an address outside the owner list is allowed [finance, salesOps] but not ceo (lines 117-121); at the CEO door it reads 'This is not a Super Admin account' (268) and 'It is assigned to ${allowed.first.label}' = Accounts & Finance (278) above two Open buttons, although the rest of the console treats it as Super Admin (admin_staff.dart:79). Edge case only: the staff screen's picker leaves Super Admin out (admin_staff.dart:660), so such a record exists only if written outside the console (firestore.rules:187 and functions/staff-scope.js:79 do honour one).",
+      "fix": "In WrongDepartment, when `asked == Workspace.ceo && allowed.length > 1`: title 'The CEO door is for the owner accounts' and body 'This account can open ${allowed.map((w) => w.label).join(' and ')}. The CEO view was not opened.' Leave the single-door wording as it is, so the test at test/department_portal_test.dart:523 still passes; add one test for the two-door case."
+    },
+    {
+      "id": "designentrance-05",
+      "title": "On a phone each door spends 62 px on an icon row, so the CEO door starts at the fold",
+      "severity": "minor",
+      "where": "lib/features/admin/portal/department_portal.dart:639-669; pictures 01-entrance-390.png, 04-owner-chooser-390.png",
+      "proof": "Measured in the 2x pictures: stacked cards are 236 px tall, the third starts at 725 px (entrance) and 750 px (owner chooser) of 844 px, so its title sits at about 808 px and in the chooser the word 'CEO' is cut by the bottom edge; the first 62 px of every card is the 48 px tile plus `SizedBox(height: compact ? 14 : 18)` on a row of its own. A real browser bar shortens the view further.",
+      "fix": "When `compact`, put a 40 px tile, 12 px gap and the title (wrapped in Expanded) in one Row with the SUPER ADMIN pill at its end, and the blurb full width below; this saves about 50 px per card and brings the CEO title and blurb onto the first 844 px. Re-run the 390 x 844 and 360 x 740 tests (test/department_portal_test.dart:311, 330) and the large-text check."
+    },
+    {
+      "id": "designentrance-06",
+      "title": "Logo and clock sit in the page gutter while the heading and cards sit in the centred column",
+      "severity": "minor",
+      "where": "lib/features/admin/portal/department_portal.dart:404-432 against 434-436; pictures 01-entrance-1440.png, 04-owner-chooser-1440.png",
+      "proof": "Measured at 1440 px: the logo starts at 32 px and the heading at 181 px; the clock ends 33 px from the right edge and the last card 182 px from it. The logo row is a direct child of the band's padding (404-432) while the heading is inside `ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth))` (435-436), so the offset is (width - 1144) / 2 and grows with the window (68 px at 1280, 388 px at 1920).",
+      "fix": "Wrap the 72 px logo row (404-432) in the same `Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: ...))` as the heading. Nothing changes at 1144 px and below."
+    },
+    {
+      "id": "designentrance-09",
+      "title": "Sign-in popup has about 43 px of space under 'Forgot password?' against 28 px on the other three sides",
+      "severity": "minor",
+      "where": "lib/features/admin/portal/department_portal.dart:1021, 1139-1148; picture 02-sign-in-1440.png",
+      "proof": "Measured in the 2x picture: the popup spans y 485 to 1314 and the link text ends at y 1229, which is 42.5 px of space below it, against `EdgeInsets.all(phone ? 20 : 28)` (1021) on the other sides; the cause is the 48 px tall TextButton as the last child. The scrim half of the finding is NOT kept: no `barrierColor` is set anywhere in lib and all 125 showDialog calls in the console use the same default scrim, so tinting this one popup would make it the odd one out.",
+      "fix": "Change line 1021 to `EdgeInsets.fromLTRB(p, p, p, phone ? 10 : 14)` with `final p = phone ? 20.0 : 28.0;`. The link keeps its 48 px touch height. Leave the scrim alone (or change it for every dialog in the theme as a separate decision)."
+    },
+    {
+      "id": "designentrance-10",
+      "title": "A bullet that wraps to two lines has its tick centred between them",
+      "severity": "minor",
+      "where": "lib/features/admin/portal/department_portal.dart:682-693 and 577; picture 01-entrance-1024.png (CEO card, first bullet)",
+      "proof": "`child: Row(children: [const Icon(Icons.check_circle_outline, size: 15, ...` (682-684) has no crossAxisAlignment, so the tick is centred; 'Sales, operations and accounts together' is about 244 px wide at 13 px and the text column is 228 px at 1024 px, so it wraps from 1000 to about 1073 px window width and the picture shows the tick between the two lines.",
+      "fix": "Add `crossAxisAlignment: CrossAxisAlignment.start` to that Row and wrap the Icon in `Padding(padding: EdgeInsets.only(top: 2))` (line height 19.5 px, icon 15 px)."
+    }
+  ],
+  "refuted": [
+    {
+      "id": "designentrance-07",
+      "why": "The facts are there (2 px rim in AppColors.line, shadow 5% of AppColors.ink800 at lines 620-633), but the fix is wrong and no rule is broken. tokens.dart says of AppShadows.rest / hover: 'public-site marketing shadows - console surfaces must not use them'; the console's own tier for a resting card is e1 (6% alpha, blur 10), which is no stronger than what the card has, and no dark shadow can show on the navy band in any case. The shadow colour already comes from a token (AppColors.ink800), and the constant 2 px rim is deliberate (comment 618-619: focus changes the colour and never nudges the content). What is left is a taste call on how lifted the cards should look."
+    },
+    {
+      "id": "designentrance-08",
+      "why": "Not provable as a defect. The owner ordered three doors by name, the CEO one included, and the three are peers to choose between, not a primary and secondary action. The CEO door is already marked twice (the SUPER ADMIN pill at lines 653-666 and the footer sentence at 182-183), and a staff member who tries it gets a refusal that opens the right department in one press. That staff are 'invited' to try it is speculation, and the fix would give one card two looks (outlined at the entrance, solid in the owner's chooser) and make the owner's own door the weakest on the page."
+    }
+  ]
+}

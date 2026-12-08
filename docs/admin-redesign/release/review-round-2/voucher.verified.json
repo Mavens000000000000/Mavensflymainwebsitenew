@@ -1,0 +1,59 @@
+{
+  "status": "final",
+  "confirmed": [
+    {
+      "id": "voucher-long-text-cut",
+      "title": "Long fields are cut at 160 characters with no sign: a group ticket prints a broken e-ticket number, a tour loses the end of its Included / Not included lists",
+      "severity": "major",
+      "where": "/home/user/mf-portal/functions/voucher-model.js:193-196 (row clip 160), rows at :205 and :292-295; fed by /home/user/mf-portal/functions/booking-voucher.js:110-114 and :241-245 (mapper clip 300)",
+      "proof": "Re-run with invented data at 35104102: 25 ticket numbers (349 characters, one per line) print 11 whole numbers and then the fragment \"214240\"; a 290-character Included and a 210-character Not included list both stop mid-word at 160 (\"...Airport tran\", \"...Internat\"). The same booking run through the pre-release mapper (0277490c) is refused for a tour and a group ticket (\"No service date could be read\"), so the release is what made these two documents, where long text is normal, reach customers; voucher-model.js itself is unchanged and the cut already applied to flights.",
+      "fix": "voucher-model.js: let row(label, v, n = 160) take a limit and pass about 1200 for eTicketNumbers, hotels, inclusions and exclusions; if text is still longer, cut at the last separator (newline, comma, semicolon) and append \" (+N more)\" so a number is never split. booking-voucher.js:243: use the same larger limit for the keys ticketNumbers, accommodation, inclusions, exclusions instead of the default 300. kvRows in doc-theme.js already measures and wraps tall rows, so the page design is unchanged. Add a test with 25 ticket numbers."
+    },
+    {
+      "id": "voucher-travellers-verbatim",
+      "title": "The Travellers box now prints word for word on Umrah, Hajj and tour vouchers, including ones already issued; anything typed beside a name prints as part of the name",
+      "severity": "minor",
+      "where": "/home/user/mf-portal/functions/booking-voucher.js:279-285; PDF rebuilt on every open at /home/user/mf-portal/server/app.js:1492-1501; hints at /home/user/mf-portal/lib/data/models/booking_spec.dart:395-399 and :495-497",
+      "proof": "Old against new mapper on the same invented Umrah booking: 0277490c prints no travellers, 35104102 prints \"ALI KHAN - AB1234567\" as Traveller 1, because each line is taken whole (`.split(/\\r?\\n|;/).map((s) => clip(s, 80))`); the code comment \"Names only\" is not enforced and neither hint says the list prints. Rated minor, not major: nothing in the repository shows staff type more than names there, and live data was not readable, so the exposure is unknown until it is counted.",
+      "fix": "First run a read-only count of confirmedBookings components whose fields.travellers contains a digit or '@' (if it is above zero, treat as major and fix the same day). In the mapper, per line: strip a leading list number, drop everything from the first token that contains a digit or '@', then trim trailing punctuation and a trailing label word (PP, PASSPORT, DOB, CNIC, PH, MOB, NO). Do not cut at commas (surname-first names). Change both hints to \"Names only, one per line, as printed in the passport. This list prints on the voucher.\" Add a test with a line carrying a number."
+    },
+    {
+      "id": "voucher-hour-zone",
+      "title": "Transfer hours are converted to Pakistan time on the server and printed with no zone: exact on a Lahore device, wrong on any other, and the console labels the same hour \"PKT\"",
+      "severity": "minor",
+      "where": "/home/user/mf-portal/functions/booking-voucher.js:130-151, :162 and :249-272; stored by /home/user/mf-portal/lib/features/admin/booking_detail.dart:1231-1238 and /home/user/mf-portal/lib/features/admin/booking_service_form.dart:224-230; label at booking_detail.dart:739",
+      "proof": "Re-run: a pick-up picked as 14:30 on a device on Saudi time (stored 11:30Z) prints \"Pick-up ... at 16:30\"; a date-only pick on that device prints an invented \"at 02:00\"; a Lahore device round-trips exactly (14:30). The hour on a transfer voucher is new in this release (old mapper prints \"Pick-up=Jeddah airport\" with no hour); the date conversion and the fixed 'PKT' label (tzLabel default, no control to change it for a service) are older. Lowered from major: the desk is in Lahore, so the wrong hour needs a device on another zone or a desk that converts Saudi hours to PKT because of the label; neither is shown to happen. The reviewer's side note about booking_repo.dart:339 does not apply: bookingFromRequest has no caller in lib, so no request clock reaches a booking.",
+      "fix": "For kind 'transport', have both editors (booking_detail.dart save near :1404, booking_quick_add.dart near :950) also write the picked wall clock as text into fields.serviceDate (YYYY-MM-DD), fields.pickupTime and fields.dropoffTime (HH:mm; nothing when the time picker was dismissed; date plus hour when the drop-off is on another day). The mapper already prefers these (`!extracted[startKey]`, `!extracted[startClock]`), so the voucher prints exactly what the desk saw on any device. Show \"local time at the pick-up place\" instead of 'PKT' beside a transfer. Add a test for a device on another zone."
+    },
+    {
+      "id": "voucher-headcount",
+      "title": "Tour head count reads the leading digits of free text, so it can print a figure the desk did not type",
+      "severity": "minor",
+      "where": "/home/user/mf-portal/functions/booking-voucher.js:166-177 and :291-294; inputs at /home/user/mf-portal/lib/features/admin/booking_detail.dart:1186-1200 and /home/user/mf-portal/lib/features/admin/booking_service_form.dart:123-138 (plain text field, number keyboard only, no digit filter; saved as text)",
+      "proof": "`parseInt(clip((fields || {})[k], 6), 10)`: re-run prints \"2 adults\" for adults '2+1', \"1 infant\" for '1.5' and \"123456 infants\" for '1234567'. headCount is new in this release. The other two parts are old states the release left alone, not defects it caused: the Umrah/Hajj \"Pilgrims\" row and the service's own pax were never fed from a booking before either.",
+      "fix": "In headCount accept a value only when String(v).trim() matches /^\\d{1,3}$/, otherwise count it as empty (checked: '2' and ' 3 ' pass; '2+1', '1.5', '1234567' fail). Optional, as a new feature for the owner to approve because it adds a row to Umrah and Hajj vouchers already issued: use headCount for umrah and hajj too."
+    },
+    {
+      "id": "voucher-arrives-blank",
+      "title": "\"Arrives\" never prints on a group ticket (or a flight): the console stores arriveAt, the voucher reads arriveDate",
+      "severity": "minor",
+      "where": "/home/user/mf-portal/lib/data/models/booking_spec.dart:204-205 against /home/user/mf-portal/functions/booking-voucher.js:39-47 and /home/user/mf-portal/functions/voucher-model.js:211",
+      "proof": "AIR_FIELDS has no entry for arriveAt and the row is `row(\"Arrives\", [f.arriveDate, f.arriveTime]...)`; re-run: a group ticket with arriveAt typed prints no Arrives row. For flights this is old (old and new mapper give identical output); the release made group tickets issuable on the same table, so the gap now shows on a new document.",
+      "fix": "Add `arriveAt: \"arriveDate\"` to AIR_FIELDS. Checked that it works as a one-liner: the 'Arrives (local time)' box is a plain text field in both editors (BookingFieldKind.dateTime falls through to TextField), so the typed text, for example \"20 Sep 18:05\", prints on the existing row. Note it also adds the row to flight vouchers already issued where the box was filled."
+    },
+    {
+      "id": "voucher-test-gaps",
+      "title": "New voucher behaviours with no test, and two tests that feed keys no console screen can store",
+      "severity": "minor",
+      "where": "/home/user/mf-portal/tool/rules/bookingvoucher.test.mjs:124-276",
+      "proof": "Ran the file: 26 of 26 pass. Read lines 124-276: headCount has the single case '2 adults, 1 child'; no test for a group ticket's return leg, long text, a travellers line with more than a name, the ';' split, the 80/60 limits, or a non-Pakistan device; no test builds the PDF for a tour or group ticket. Lines 158-163 and 250-255 feed fields.pickupTime and a tour's fields.pax, which are in neither kTransportSpec nor kTourSpec, and nothing in lib writes voucherFields.",
+      "fix": "Add to the same file, with the fixes above: 25 ticket numbers on a group ticket, a 290-character Included list, a travellers line with a passport number, head count with '2+1' and '1', a group ticket with return date and flight, and a pick-up stored from a UTC+3 device."
+    }
+  ],
+  "refuted": [
+    {
+      "id": "voucher-contact-rows",
+      "why": "Not caused or changed by this release and not shown to be wrong. The two lines that pass the customer's phone and address exist unchanged at 0277490c (old file lines 236-237) and the PDF rows are untouched; hotel, flight, visa and transfer vouchers already carried them. The finding cites no house rule that forbids a customer's own contact details on the customer's own voucher, and the system sends the voucher to nobody. It is a question for the owner, not a defect of this release."
+    }
+  ]
+}

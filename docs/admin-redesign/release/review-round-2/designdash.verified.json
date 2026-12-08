@@ -1,0 +1,67 @@
+{
+  "status": "complete: all ten findings settled (5 confirmed, 5 refuted)",
+  "confirmed": [
+    {
+      "id": "designdash-03",
+      "title": "Operations today: five tiles in a four-column grid leave 'Overdue tasks' alone on a second row at 1280-1440 windows",
+      "severity": "major",
+      "where": "lib/features/admin/admin_dashboard_home.dart:1012 (columns) and :1195-1231 (five cards); 09-sales-dashboard-operations-today-SAMPLE.png",
+      "proof": "`final columns = w >= 1180 ? 5 : w >= 900 ? 4 : w >= 640 ? 3 : 2;` and the pane is 1440 - 248 - 48 = 1144 px (984 at a 1280 window), so the strip this release added lays out 4 + 1; the picture shows the lone tile. The sub-claims about label names and tiles not being clickable are not defects (the longer names are clearer out of context and test/operations_today_test.dart:132-133 pins them).",
+      "fix": "Give _KpiWrap an optional `fiveFrom` (default 1180) and pass 980 from _OperationsToday with the tile icons left out there (make the record's `icon` nullable; StatCard.icon is already optional), so the 184 px tile at a 1280 window has 152 px for 'DEPARTING TOMORROW' (about 147 px); shorten 'Hotel check-ins today' (about 157 px) to 'Check-ins today' and update operations_today_test.dart:133. The Procurement pulse (:1084) has five cards too and can take the same parameter."
+    },
+    {
+      "id": "designdash-01",
+      "title": "Table header is still the solid navy bar designed to mirror the navy side menu, which this release made white",
+      "severity": "minor",
+      "where": "lib/features/admin/widgets/app_table.dart:833-841 (band), :895 (white labels), :906 (sort arrow), :849-851 (white checkbox); 21-inner-leads-1440.png",
+      "proof": "app_table.dart:840 `color: AppColors.ink800,` under the comment 'the table's equivalent of the sidebar rail'; the release changed the rail from the ink900/ink800/ink700 gradient to `color: cc.surface`, so the stated reason is gone and the header is the one old-theme slab on every list screen. Re-rated minor: app_table.dart is untouched by the release and an inner screen has no hero band, so the 'one navy band per screen' rule is not broken.",
+      "fix": "In AppTable._header(): `color: cc.paper` (or cc.mist), labels `AppType.labelSmall(color: cc.textTertiary)` (6.95:1 on paper, 6.29:1 on mist; 7.39:1 and 5.81:1 at night), sort arrow `cc.ink800`, delete the three white overrides on the header Checkbox, keep the cc.lineStrong rule, and rewrite the two comments. No test pins the header colour."
+    },
+    {
+      "id": "designdash-04",
+      "title": "CEO dashboard on a phone: the navy band is 361 px of an 844 px screen, not the short header the phone layout promises",
+      "severity": "minor",
+      "where": "lib/features/admin/admin_dashboard_home.dart:203-207 (role sentence), :830-850 (phone branch), :933 (role line in _bandGreeting); 10-owner-ceo-view-390.png",
+      "proof": "Measured on the picture: band y 162-884 of the 2x image = 361 px, 43% of the first screen's height (37.5% of its area), because the phone branch added by this release ('the band is the screen's header and nothing more') still prints the four-line 'You have full authority across the entire portal ...' sentence and a third button on its own row. Re-rated minor and limited to the phone: on desktop the band is 29.6% of the first view of a long page and its content predates the release.",
+      "fix": "Give _bandGreeting a `compact` flag and, in the `constraints.maxWidth < 560` branch, leave out the role sentence and its 8 px gap (about 92 px less; chip, greeting, date and buttons stay). Keep 'Sync website content' where it is unless the owner asks to move it. No test pins the sentence."
+    },
+    {
+      "id": "designdash-07",
+      "title": "Phone top bar cuts the finance landing title to 'Finance Dash...'",
+      "severity": "minor",
+      "where": "lib/features/admin/widgets/admin_topbar.dart:105 (padding), :163-172 (title and 12 px gap), :238 and :258 (dividers); 06-accounts-login-390.png",
+      "proof": "At 390 px the title gets 390 - 32 - 48 - 12 - 8 - 48 - 13 - 48 - 13 - 4 - 44 = 120 px and 'Finance Dashboard' at 16 px semibold needs about 142 px; the picture shows 'Finance Dash...'. The release made it tighter: padding 12 to 16, title 15 to 16 px, and a new `const SizedBox(width: 12)` after the title.",
+      "fix": "When `compact` is true, skip both `_BarDivider()` (13 px each) and use a 4 px gap after the title instead of 12: the title then has 154 px."
+    },
+    {
+      "id": "designdash-09",
+      "title": "The role is spelt 'CEO / SUPER ADMIN' in the top bar and 'CEO · SUPER ADMIN' in the three other places on the same screen",
+      "severity": "minor",
+      "where": "lib/features/admin/widgets/admin_topbar.dart:522 against admin_sidebar.dart:573, admin_dashboard_home.dart:914 and admin_dashboard.dart:792; 10-owner-ceo-view-1440.png",
+      "proof": "admin_topbar.dart:522 `? 'CEO / SUPER ADMIN'` while the rail card, the band chip and the new line under the logo (added by this release) use the middle dot; the release also enlarged the top-bar line from 8 to 10.5 px, so both spellings are now readable in one view. Only this part stands: the repeated role and the date in two places predate the release, and the line under the logo names the door in use, which is not filler.",
+      "fix": "Change the string at admin_topbar.dart:522 to 'CEO · SUPER ADMIN'. No test pins the slash form; the tests already expect the dot form."
+    }
+  ],
+  "refuted": [
+    {
+      "id": "designdash-02",
+      "why": "Old state the release left alone: the side-menu button, the band's 'New quotation' and the 'Quick actions' panel all exist at the base commit 0277490c (base admin_dashboard_home.dart lines 827, 1697, 346), and the two-column block (lines 280-365) is identical before and after, including the shorter right column for a login without accounts access."
+    },
+    {
+      "id": "designdash-05",
+      "why": "Old state and the suggested fix does not work. The header Row (admin_ui.dart:444-453) is not touched by the release (its only change in that file is the StatCard figure). The ragged gap is real, but `alignment: WrapAlignment.end` cannot close it: under the loose constraint of `Flexible` the Wrap is only as wide as its buttons and sits right after the `Expanded` title, which is exactly half the row, so there is no spare width inside the Wrap to align in. The filter-row heights also predate the release. Worth listing as a leftover with a different fix (for example the title in a Flexible and the actions in an end-aligned Expanded)."
+    },
+    {
+      "id": "designdash-06",
+      "why": "Every part predates the release: 'Setting up your chart of accounts...' and 'No sales vouchers this month yet.' are at base lines 424 and 440, the band caption 'This month' at base line 333, and the swallowed seed at base line 69. A band without a button is not a defect. That the 'setting up' line could stay for good after a failed seed is not shown; the picture has fake data with no accounts."
+    },
+    {
+      "id": "designdash-08",
+      "why": "True but an old state: dashboard_progress_bar.dart was last changed before the base (commits fe0e1a4d and ba4b502e) and the Collection card is unchanged. The layout claim holds (a FractionallySizedBox under loose width takes its child's size, so the track is only as wide as the fill, nothing at 0) and `width: double.infinity` on the Container at line 25 would fix it at both call sites; it belongs on the leftovers list, not on this release's defects."
+    },
+    {
+      "id": "designdash-10",
+      "why": "Old state the release left alone: _PipelineStrip is identical at the base commit and at HEAD (diff of the class is empty), the stage colours passed at lines 310-336 are unchanged, and the colour tokens they use were not changed by the release."
+    }
+  ]
+}

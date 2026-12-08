@@ -1,0 +1,29 @@
+{
+  "status": "complete",
+  "findings": [
+    {"id": "a11y-01", "severity": "major", "title": "Keyboard focus is nearly invisible on five controls of the entrance flow",
+     "where": "lib/features/admin/portal/department_portal.dart:217 (+422-426), 292-300, 307-316, 1115-1124, 1142",
+     "evidence": "Chooser Sign out: plain TextButton, focus = 10% white layer = 1.28:1 on the band corner. WrongDepartment Sign out: styleFrom(side: lineStrong) replaces the theme's focus-aware side, focus = 1.21:1. Navy filled buttons (Open X, Sign in to X): theme ring is ink800 on an ink800 fill = 1.00:1, state layer 1.35:1. Forgot password?: 6% gold500 layer = 1.08:1. The last two are carried over from the old login.",
+     "suggestedFix": "Chooser: OutlinedButton with HeroButtons.secondary(). Navy fills: focused side gold400 3px. WrongDepartment Sign out: state-aware side (focused ink800 2px). Forgot password: focused side gold700 2px."},
+    {"id": "a11y-02", "severity": "minor", "title": "Headline figures and band labels ignore the user's text-size setting",
+     "where": "lib/features/admin/widgets/console_hero.dart:156-183; lib/features/admin/widgets/admin_ui.dart:135-137",
+     "evidence": "Fixed-height SizedBox + FittedBox(scaleDown): band label capped at 10.8 px, band figure at 30 px, every StatCard figure at 24 px at any text scale above 1.0. At 2x the figure is half what was asked. The StatCard cap is new in this release.",
+     "suggestedFix": "Multiply the three box heights by the clamped text scale (MediaQuery.textScalerOf(context).scale(h), max about 1.5x)."},
+    {"id": "a11y-03", "severity": "minor", "title": "Current screen in the side menu is marked by a 1.15:1 tint only",
+     "where": "lib/features/admin/widgets/admin_sidebar.dart:402-417",
+     "evidence": "ink50 on surface = 1.15:1 day, 1.13:1 night; label colour change 1.46:1; the release removed the 3 px bar. No Semantics(selected).",
+     "suggestedFix": "Restore a 3 px cc.ink500 bar in the reserved 12 px inset (9.9:1 day, 9.6:1 night) and add Semantics(selected: active)."},
+    {"id": "a11y-04", "severity": "minor", "title": "Door cards hide their focus state and description from screen readers; entrance has no heading; popup has no name",
+     "where": "lib/features/admin/portal/department_portal.dart:588-595, 450, 1012",
+     "evidence": "Semantics(button, excludeSemantics: true) drops the Focus node's focusable/focused flags and the blurb. No header: true on the title. Dialog has no namesRoute label.",
+     "suggestedFix": "Add focusable: true, focused: _focus, hint: w.blurb; Semantics(header: true) on the title; Semantics(namesRoute: true, label: 'Sign in to ...') in the popup."},
+    {"id": "a11y-05", "severity": "minor", "title": "Sign-in errors are not announced and focus is dropped after a failed sign-in",
+     "where": "lib/features/admin/portal/department_portal.dart:979-1002, 945",
+     "evidence": "_banner has no liveRegion; enabled: !_busy unfocuses the password field. Both patterns existed in the old login.",
+     "suggestedFix": "Semantics(liveRegion: true, container: true) around the banner; readOnly: _busy instead of enabled, or re-request password focus on failure."},
+    {"id": "a11y-06", "severity": "minor", "title": "Band contrast figures in tokens.dart are overstated; faint text on a tile passes by 0.11",
+     "where": "lib/core/design/tokens.dart:172-175, 94; console_hero.dart:165,189,247",
+     "evidence": "Documented 6.3:1 for textOnDarkFaint; measured 4.61:1 on a tile at the band's lightest point (ink500 + corner light + 8% tile). heroAccent on a tile there would be 3.46:1. Primary focus ring gold400 vs white fill 3.01:1.",
+     "suggestedFix": "textOnDarkFaint 0xCCFFFFFF (5.01:1 worst case); correct the comment; note heroAccent is for the left half only."}
+  ]
+}

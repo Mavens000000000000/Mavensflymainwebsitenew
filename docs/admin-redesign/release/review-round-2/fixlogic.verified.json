@@ -1,0 +1,30 @@
+{
+ "status": "complete",
+ "confirmed": [
+  {
+   "id": "fixlogic-01",
+   "title": "Phone top bar: the release took 14 px from the page title, so 17 of 38 titles are now cut at 390 px (13 before), 'Finance Dashboard' reads 'Finance Dash...'. The 761-960 px squeeze in the same finding is real but older and 33 px better now, so it is not counted against this release.",
+   "severity": "minor",
+   "where": "lib/features/admin/widgets/admin_topbar.dart:104 (padding 12 to 16), 177 (new SizedBox(width: 12) after the title), 485-487 (chip); picture shots7/05-owner-finance-390.png",
+   "proof": "At 390 px the fixed parts are 32+48+12+8+48+13+48+13+4+44 = 270, leaving the title 120 px (the picture agrees: title starts at x 64, bell button at x 204); 'Finance Dashboard' in Inter 16/600 needs 147. Before the release the fixed parts were 24+48+8+48+13+48+13+4+50 = 256 (title 134 px), and four titles that fitted are newly cut: 'Email & AI Setup', 'Marketing Pages', 'Services & Rates', 'Website Content'. Tablet range: the fixed sum is 737 px now against 770 before (bundled fonts), i.e. the pill and title had less room before the release.",
+   "fix": "In the Row, under 640 px (the existing `compact`) leave out the 12 px gap after the title, the 8 px SizedBox before the bell and the first _BarDivider: 33 px back, title room 153 px, 'Finance Dashboard' (147) fits and only 6 titles stay cut. The reporter's suggestion (drop the 12 px gap only) gives 132 px and does NOT fit. Optional, for the older tablet squeeze: show the search pill only when the bar (LayoutBuilder) is at least 1000 px wide with the menu button, 940 px without, and cap the account chip's text column at 150 px with ellipsis."
+  },
+  {
+   "id": "fixlogic-02",
+   "title": "Finance band: at the 768 px switch to side by side the two headline figures drop below the 24 px tiles underneath (8 digits 21 px, 9 digits 20 px); one pixel narrower they print at 30 px",
+   "severity": "minor",
+   "where": "lib/features/admin/admin_finance.dart:319 (`final wide = constraints.maxWidth >= 768;`) and 393-401 (Row flex 5 / 32 / flex 6)",
+   "proof": "Band 772 px (window 820; 804 px at a 1100 window with the side menu): text room per pane = ((772-48-32)*6/11-12)/2-34 = 148.7 px, while 'Rs 12,345,678' is 208.0 px and 'Rs 120,813,000' 226.8 px at 30 px with tabular figures, so HeroStat's FittedBox prints 21.5 and 19.7 px; at band 767 (stacked) each pane has 319 px and prints 30 px. Before the release the figure was a fixed 32 px in a Wrap (0277490c _bandNumber), so the shrink is new.",
+   "fix": "`final wide = constraints.maxWidth >= 960;` At 960 the figures print 28.8 px (8 digits) and 26.5 px (9 digits), a 1280 px laptop with the side menu (band 984) stays side by side, and the 1440 pictures do not change. Cost to accept: between 768 and 959 (windows 816-1007, or 1100-1255 with the side menu) the band is stacked and about 130 px taller. `wide` is used nowhere else."
+  },
+  {
+   "id": "fixlogic-03",
+   "title": "Five of the review fixes have no test that would fail if the fix were undone, and every in-console test ignores overflow errors",
+   "severity": "minor",
+   "where": "test/department_portal_test.dart:111-118 (_ignoreOverflow, used at 372-629 in all eleven in-console tests), 281-298, 444-469; test/console_theme_test.dart (no night theme); lib/features/admin/admin_dashboard.dart:628-637",
+   "proof": "`consoleTheme(` is called in tests only at test/golden_console_test.dart:139, which is tagged golden and excluded in CI (dart_test.yaml); `git show 35104102 -- test/` changes only the name and comment of the CEO-tap test (same assertions as with the old Transform); no test mentions HeroStat, StatCard or maxScrollExtent, the only 390/360 px pumps are of DepartmentGateway, and the owner test switches door without leaving the first section, so `_index = 0; _back.clear(); _forward.clear();` is never needed to pass.",
+   "fix": "Add: (1) unit test that consoleTheme(ConsolePalette.night, AppTheme.console) has the same filled/outlined/text button padding, shape and textStyle as AppTheme.console and the same textTheme.bodyMedium fontFamily; (2) entrance at 1440 x 900: the three 'Sign in' labels share one dy and the scroll extent ends at the last card plus its padding; (3) each dashboard pumped at 390 px: no HeroStat, StatCards present; (4) owner goes to 'Leads & CRM', switches door, lands on the new door's first section with the Back tooltip 'Nothing to go back to'; (5) a top bar test at 390 px (and 768/820 once the pill is hidden there) with the real fonts loaded as tool/shots/portal_shot_test.dart does, without _ignoreOverflow. The 768/820 case fails today because of the older squeeze, so add it together with that optional change, not before."
+  }
+ ],
+ "refuted": []
+}
