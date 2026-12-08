@@ -10,6 +10,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/design/tokens.dart';
 import 'package:mavensfly/features/admin/widgets/app_table.dart';
 
 class _Row {
@@ -329,16 +330,47 @@ void main() {
         rowId: (r) => r.id,
         pageSize: 10,
       )));
-      expect(find.text('1–10 of 25'), findsOneWidget);
-      expect(find.text('1 / 3'), findsOneWidget);
+      // The pager since the 4 December redesign (ac4ba578): the count
+      // reads "Showing X–Y of Z", and "1 / 3" became one numbered
+      // button per page with the open page filled in the heading ink.
+      // The promise is the same: which rows, of how many, on which
+      // page of how many.
+      Color? fill(String page) => t
+          .widget<Material>(find
+              .ancestor(
+                  of: find.widgetWithText(InkWell, page),
+                  matching: find.byType(Material))
+              .first)
+          .color;
+      expect(find.text('Showing 1–10 of 25'), findsOneWidget);
+      for (final page in ['1', '2', '3']) {
+        expect(find.widgetWithText(InkWell, page), findsOneWidget);
+      }
+      expect(find.widgetWithText(InkWell, '4'), findsNothing,
+          reason: '25 rows at 10 a page is three pages, not four');
+      expect(fill('1'), AppColors.ink800);
+      expect(fill('2'), AppColors.surface);
+      expect(fill('3'), AppColors.surface);
       expect(find.text('Person 0'), findsOneWidget);
       expect(find.text('Person 10'), findsNothing);
 
       await t.tap(find.byTooltip('Next page'));
       await t.pumpAndSettle();
-      expect(find.text('11–20 of 25'), findsOneWidget);
+      expect(find.text('Showing 11–20 of 25'), findsOneWidget);
+      expect(fill('1'), AppColors.surface);
+      expect(fill('2'), AppColors.ink800);
       expect(find.text('Person 10'), findsOneWidget);
       expect(find.text('Person 0'), findsNothing);
+
+      // A numbered button goes straight to its page, and the last
+      // page counts the five rows it has, not ten.
+      await t.tap(find.widgetWithText(InkWell, '3'));
+      await t.pumpAndSettle();
+      expect(find.text('Showing 21–25 of 25'), findsOneWidget);
+      expect(fill('3'), AppColors.ink800);
+      expect(find.text('Person 24'), findsOneWidget);
+      expect(find.text('Person 20'), findsOneWidget);
+      expect(find.text('Person 10'), findsNothing);
     });
 
     testWidgets('filtering onto a page that no longer exists does not '
@@ -359,12 +391,42 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byTooltip('Next page'));
       await t.pumpAndSettle();
-      expect(find.text('21–25 of 25'), findsOneWidget);
+      // "Showing" leads the count since the 4 December pager redesign
+      // (ac4ba578); the page reached is the same.
+      expect(find.text('Showing 21–25 of 25'), findsOneWidget);
 
       await t.enterText(find.byType(TextField).first, 'visa');
       await _settleSearch(t);
       expect(find.text('Person 24'), findsOneWidget,
           reason: 'the match is on screen, not stranded on a dead page');
+      expect(find.text('1 of 25'), findsOneWidget);
+      expect(find.text('Nothing here yet'), findsNothing);
+      expect(find.textContaining('Nothing matches'), findsNothing);
+    });
+
+    testWidgets('and the same when the screen\'s own filter shrinks the '
+        'list under the open page', (t) async {
+      // Leads and the Booking CRM filter ABOVE the table and hand it
+      // fewer rows; the table is still on page 3 when they arrive.
+      Widget table(int n) => _host(AppTable<_Row>(
+            rows: [
+              for (var i = 0; i < n; i++)
+                _Row('r$i', 'Person $i', 'Hotel', i * 100),
+            ],
+            columns: _columns(),
+            rowId: (r) => r.id,
+            pageSize: 10,
+          ));
+      await t.pumpWidget(table(25));
+      await t.tap(find.widgetWithText(InkWell, '3'));
+      await t.pumpAndSettle();
+      expect(find.text('Showing 21–25 of 25'), findsOneWidget);
+
+      await t.pumpWidget(table(4));
+      await t.pumpAndSettle();
+      expect(find.text('Person 0'), findsOneWidget);
+      expect(find.text('Person 3'), findsOneWidget);
+      expect(find.text('Nothing here yet'), findsNothing);
     });
   });
 
