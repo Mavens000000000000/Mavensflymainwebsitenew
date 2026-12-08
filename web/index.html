@@ -350,9 +350,14 @@
           var key = 'mfFreshReloadAt';
           var now = Date.now();
           var last = 0;
-          try { last = Number(window.sessionStorage.getItem(key)) || 0; } catch (e) {}
-          if (!force && now - last < 120000) return Promise.resolve(false);
-          try { window.sessionStorage.setItem(key, String(now)); } catch (e) {}
+          var stored = false;
+          try { last = Number(window.sessionStorage.getItem(key)) || 0; stored = true; } catch (e) {}
+          // Without storage the limit cannot be remembered across the
+          // reload, so only a press (force) may reload: never a loop.
+          if (!force && (!stored || now - last < 120000)) return Promise.resolve(false);
+          try { window.sessionStorage.setItem(key, String(now)); } catch (e) {
+            if (!force) return Promise.resolve(false);
+          }
           var base = document.baseURI || window.location.href;
           var main = new URL('main.dart.js', base).href;
           var urls = [main, new URL('flutter_bootstrap.js', base).href];
@@ -364,11 +369,10 @@
           });
           urls = urls.filter(function (u, i) { return urls.indexOf(u) === i; });
           var done = false;
+          var reloaded = false;
           var go = function () {
-            if (done) return false;
-            done = true;
-            window.location.reload();
-            return true;
+            if (!done) { done = true; reloaded = true; window.location.reload(); }
+            return reloaded;
           };
           // A very slow connection: reload anyway after 30 s.
           setTimeout(go, 30000);
@@ -381,7 +385,7 @@
           })).then(function (ok) {
             if (ok[0]) return go();
             done = true;
-            return false;
+            return reloaded;
           });
         } catch (e) {
           return Promise.resolve(false);
@@ -401,9 +405,10 @@
           var staff = /^\/admin/.test(window.location.pathname);
           mfBar = document.createElement('div');
           mfBar.setAttribute('role', 'alert');
-          mfBar.style.cssText = 'position:fixed;left:50%;bottom:16px;'
-            + 'transform:translateX(-50%);z-index:2147483647;'
-            + 'max-width:calc(100% - 32px);box-sizing:border-box;'
+          mfBar.style.cssText = 'position:fixed;left:16px;right:16px;'
+            + 'bottom:calc(16px + env(safe-area-inset-bottom, 0px));'
+            + 'margin:0 auto;max-width:640px;z-index:2147483647;'
+            + 'box-sizing:border-box;'
             + 'display:flex;flex-wrap:wrap;align-items:center;gap:12px;'
             + 'padding:12px 16px;border-radius:10px;background:#0B2545;'
             + 'color:#fff;font:500 14px/1.4 system-ui,-apple-system,'
