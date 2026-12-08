@@ -219,6 +219,16 @@ bool _paymentOutstanding(ConfirmedBooking b, List<InvoiceDoc> invoices) {
   return m.hasInvoice && m.outstandingPkr > 0;
 }
 
+/// When a booking travels, in words, for the peek beside the list.
+/// The bare count used to print "1 days", "0 days" and "-3 days".
+String travelsLabel(int? days) {
+  if (days == null) return '—';
+  if (days == 0) return 'today';
+  if (days == 1) return 'tomorrow';
+  if (days == -1) return 'yesterday';
+  return days < 0 ? '${-days} days ago' : 'in $days days';
+}
+
 /// The same day on THIS computer's calendar, the measure daysToTravel
 /// uses. Compared in UTC, a check-in picked as a date (stored as
 /// Lahore's midnight, 19:00 the evening before in UTC) counted under
@@ -921,8 +931,7 @@ Widget bookingCrmPeek(ConfirmedBooking b, DateTime now,
       const SizedBox(height: AppSpace.sm),
       DetailRow('Phone', b.phone.isEmpty ? '—' : b.phone),
       DetailRow('Assigned', assigneeLabel(b, staff)),
-      DetailRow('Travels in',
-          b.daysToTravel(now) == null ? '—' : '${b.daysToTravel(now)} days'),
+      DetailRow('Travels', travelsLabel(b.daysToTravel(now))),
       DetailRow('Selling',
           rs(m.hasInvoice ? m.invoicedPkr : m.sellPkr)),
       DetailRow('Outstanding',
