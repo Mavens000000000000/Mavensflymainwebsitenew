@@ -196,6 +196,14 @@ final Map<String, _Remembered> _tableMemory = {};
 /// Clears remembered table state. For tests, and for a sign-out.
 void resetTableMemory() => _tableMemory.clear();
 
+/// True on a phone-width window: narrower than 600 px.
+///
+/// One definition, shared by the table and by a screen that prepares
+/// its toolbar for [AppTable.phoneToolbarGrid], so the two cannot
+/// disagree about which layout is on screen.
+bool appTableOnPhone(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 600;
+
 class AppTable<T> extends StatefulWidget {
   const AppTable({
     super.key,
@@ -217,6 +225,7 @@ class AppTable<T> extends StatefulWidget {
     this.emptyTitle = 'Nothing here yet',
     this.emptyHint = '',
     this.toolbarExtras = const [],
+    this.phoneToolbarGrid = false,
     this.dense = true,
     this.stickyHeader = true,
     this.bodyMaxHeight = 560,
@@ -271,6 +280,17 @@ class AppTable<T> extends StatefulWidget {
   final String emptyTitle;
   final String emptyHint;
   final List<Widget> toolbarExtras;
+
+  /// On a phone-width window, lay the toolbar out for a thumb: the
+  /// search across the full width, then the controls two to a row at
+  /// equal widths, each 44 px high, then the row count.
+  ///
+  /// Off by default, because half a phone is narrower than some
+  /// controls can be: a `FilterDropdown` is as wide as its longest
+  /// option and overflows when it is given less. A screen turns this
+  /// on once every one of its [toolbarExtras] can shrink (Leads does).
+  /// From 600 px up it changes nothing.
+  final bool phoneToolbarGrid;
   final bool dense;
 
   /// Pin the header (and pager) and scroll the rows between them, so
@@ -297,6 +317,10 @@ class _AppTableState<T> extends State<AppTable<T>> {
   late _Remembered _m;
   late final TextEditingController _search;
   T? _peeked;
+
+  /// The sideways scroller's own controller, so the scrollbar under a
+  /// table wider than its box has a position to read and to drag.
+  final ScrollController _sideways = ScrollController();
 
   /// ── WHY THE SEARCH IS DEBOUNCED ────────────────────────────────────
   ///
@@ -341,6 +365,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
   void dispose() {
     _debounce?.cancel();
     _search.dispose();
+    _sideways.dispose();
     super.dispose();
   }
 
@@ -456,6 +481,19 @@ class _AppTableState<T> extends State<AppTable<T>> {
     // flat cap, exactly as before.
     return LayoutBuilder(builder: (context, constraints) {
       final bodyHeight = _bodyHeightFor(constraints);
+      // ── AND IT IS MEASURED, NOT ONLY ESTIMATED ──────────────────────
+      //
+      // The estimate above allows for a one-line toolbar. On a phone
+      // the toolbar wraps to five lines, the estimate came out about
+      // 110 px too generous, and the last rows drew across the bottom
+      // of the slot (the overflow stripe on the Leads list at 390 px).
+      // In a slot with a height, the card and the row area are
+      // `Flexible`: the estimate stays as the cap, so nothing moves
+      // where it was right, and the layout takes off whatever the
+      // real toolbar turned out to need.
+      final slotted = constraints.hasBoundedHeight;
+      Widget inSlot(Widget child) =>
+          slotted ? Flexible(child: child) : child;
       final table = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -476,7 +514,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
         // table, and it ends here". Clipped so the header's fill and the
         // last row's border are cut by the same corner instead of
         // squaring off inside a rounded box.
-        DecoratedBox(
+        inSlot(DecoratedBox(
           decoration: BoxDecoration(
             color: cc.surface,
             borderRadius: BorderRadius.circular(AppRadius.md),
@@ -507,12 +545,17 @@ class _AppTableState<T> extends State<AppTable<T>> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (filtered.isEmpty)
-                    _empty()
+                    // In a slot too short for the message it scrolls
+                    // inside the card, as the rows would.
+                    inSlot(slotted
+                        ? SingleChildScrollView(
+                            primary: false, child: _empty())
+                        : _empty())
                   else if (widget.stickyHeader) ...[
                     // Sticky mode: header and pager stay put, rows
                     // scroll between them inside the card.
                     _header(),
-                    ConstrainedBox(
+                    inSlot(ConstrainedBox(
                       constraints: BoxConstraints(maxHeight: bodyHeight),
                       child: SingleChildScrollView(
                         child: Column(
@@ -520,7 +563,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
                           children: [for (final r in _pageRows) _row(r)],
                         ),
                       ),
-                    ),
+                    )),
                     if (_pageCount > 1) _pager(filtered.length),
                   ] else ...[
                     _header(),
@@ -529,14 +572,19 @@ class _AppTableState<T> extends State<AppTable<T>> {
                   ],
                 ],
               );
-              if (!box.hasBoundedWidth || box.maxWidth >= need) return body;
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SizedBox(width: need, child: body),
-              );
+              // With no rows there are no columns to reach, so the
+              // message is laid out in the box the window shows.
+              // Centred in the full table width, a phone showed its
+              // last few letters at the right edge and nothing else.
+              if (!box.hasBoundedWidth ||
+                  box.maxWidth >= need ||
+                  filtered.isEmpty) {
+                return body;
+              }
+              return _scrollsSideways(need, body);
             }),
           ),
-        ),
+        )),
       ],
     );
 
@@ -554,6 +602,62 @@ class _AppTableState<T> extends State<AppTable<T>> {
     });
   }
 
+  /// The sideways thumb: its thickness, the gap on each side of it,
+  /// and the strip those add up to under the table.
+  static const _thumb = 8.0;
+  static const _thumbGap = AppSpace.xxs;
+  static const _thumbRoom = _thumb + 2 * _thumbGap;
+
+  /// The table at the width its columns [need], scrolling sideways in
+  /// the box it was given, with a scrollbar that is always on show.
+  ///
+  /// Material draws no scrollbar on a horizontal scroller, and in a
+  /// browser a mouse cannot drag the content. On a laptop window the
+  /// last columns of the Booking CRM (Selling, Outstanding, the row's
+  /// Open button) were out of reach for anybody who did not know
+  /// shift + wheel. The thumb is there whenever the table is wider
+  /// than its box; this method is not reached when it fits.
+  ///
+  /// The thumb has a strip of its own under the table, so it never
+  /// lies over the last row or the pager. Its colours are the
+  /// console's: the control edge at rest (3.4:1 on the card by day,
+  /// 5:1 at night), secondary text under the pointer.
+  Widget _scrollsSideways(double need, Widget body) {
+    // The rows' own up-and-down scrollbar keeps the look it has in a
+    // table that fits; only the sideways one wears this theme.
+    final rowsScrollbar = ScrollbarTheme.of(context);
+    return ScrollbarTheme(
+      data: ScrollbarThemeData(
+        thickness: const WidgetStatePropertyAll(_thumb),
+        crossAxisMargin: _thumbGap,
+        // Clear of the card's rounded corners at both ends.
+        mainAxisMargin: AppSpace.sm,
+        radius: const Radius.circular(AppRadius.pill),
+        thumbColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.hovered) ||
+                    states.contains(WidgetState.dragged)
+                ? cc.textSecondary
+                : cc.lineStrong),
+      ),
+      child: Scrollbar(
+        controller: _sideways,
+        thumbVisibility: true,
+        // A phone browser's scrollbar is only for looking at unless
+        // told otherwise; this one can be dragged everywhere.
+        interactive: true,
+        child: SingleChildScrollView(
+          controller: _sideways,
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(bottom: _thumbRoom),
+          child: ScrollbarTheme(
+            data: rowsScrollbar,
+            child: SizedBox(width: need, child: body),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// The row-area height for this build: [AppTable.bodyMaxHeight],
   /// shrunk to fit a bounded slot once the table's own chrome
   /// (toolbar, gap, header band, pager, bulk bar, card borders) is
@@ -563,7 +667,9 @@ class _AppTableState<T> extends State<AppTable<T>> {
   /// buttons — plus slack for a toolbar that wraps to a second
   /// line on a narrow window. The estimate errs tall on purpose:
   /// a body a few pixels shorter than it could be is invisible,
-  /// an overflow paints over the screen below.
+  /// an overflow paints over the screen below. It is a cap: where
+  /// the toolbar needs more than this allows (a phone), `build`
+  /// lets the layout shrink the row area further.
   double _bodyHeightFor(BoxConstraints constraints) {
     if (!constraints.hasBoundedHeight) return widget.bodyMaxHeight;
     var chrome = 38.0 + AppSpace.sm + 36 + 48;
@@ -589,16 +695,19 @@ class _AppTableState<T> extends State<AppTable<T>> {
   /// as assembled when they do not. This is the number they agree on.
   static const _control = 38.0;
 
+  /// And on a phone, where a thumb does the pressing, this one.
+  static const _touch = 44.0;
+
   Widget _toolbar(List<T> filtered) {
-    return Wrap(
-      spacing: AppSpace.sm,
-      runSpacing: AppSpace.sm,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
+    final grid = widget.phoneToolbarGrid && appTableOnPhone(context);
+    // In this order: the search (when the table shows one), the row
+    // count, then the controls. `_toolbarGrid` takes them apart by
+    // that order.
+    final items = <Widget>[
         if (widget.showSearch)
         SizedBox(
-          width: 260,
-          height: _control,
+          width: grid ? double.infinity : 260,
+          height: grid ? _touch : _control,
           child: TextField(
             controller: _search,
             style: AppType.bodyDense(color: cc.textPrimary),
@@ -641,7 +750,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
           style: AppType.labelSmall(),
         ),
         ...widget.toolbarExtras,
-        _columnsMenu(),
+        _columnsMenu(cell: grid),
         if (widget.exportName != null)
           OutlinedButton.icon(
             icon: const Icon(Icons.download_outlined, size: 15),
@@ -662,12 +771,62 @@ class _AppTableState<T> extends State<AppTable<T>> {
             ),
             onPressed: filtered.isEmpty ? null : _export,
           ),
+      ];
+    if (grid) return _toolbarGrid(items);
+    return Wrap(
+      spacing: AppSpace.sm,
+      runSpacing: AppSpace.sm,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: items,
+    );
+  }
+
+  /// The toolbar on a phone, for a table that asked for it
+  /// ([AppTable.phoneToolbarGrid]): the search across the full width,
+  /// the controls two to a row at equal widths and 44 px high, and
+  /// the row count last, as the caption of the table under it.
+  ///
+  /// Left to wrap, five filters of five different widths took four
+  /// ragged lines at 390 px, each 26 px high: under the 44 px a thumb
+  /// needs, and no tidier for it.
+  Widget _toolbarGrid(List<Widget> items) {
+    final lead = widget.showSearch ? 2 : 1;
+    final count = items[lead - 1];
+    final controls = items.sublist(lead);
+    Widget cell(int i) => Expanded(
+          child: i < controls.length
+              ? SizedBox(height: _touch, child: controls[i])
+              : const SizedBox(),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.showSearch) ...[
+          items.first,
+          const SizedBox(height: AppSpace.sm),
+        ],
+        for (var i = 0; i < controls.length; i += 2) ...[
+          Row(children: [
+            cell(i),
+            const SizedBox(width: AppSpace.sm),
+            cell(i + 1),
+          ]),
+          const SizedBox(height: AppSpace.sm),
+        ],
+        count,
       ],
     );
   }
 
-  Widget _columnsMenu() {
+  /// [cell] is the phone grid's version: the same menu behind a
+  /// control that fills the cell it is given, framed like the filters
+  /// beside it. Words only: with the icon in front, "Columns · 8
+  /// hidden" did not fit half of a 390 px screen.
+  Widget _columnsMenu({bool cell = false}) {
     final hiddenCount = _m.hidden.length;
+    final label =
+        hiddenCount == 0 ? 'Columns' : 'Columns · $hiddenCount hidden';
     return PopupMenuButton<String>(
       tooltip: 'Choose columns',
       // The menu stays open while ticking: choosing five columns should
@@ -683,11 +842,23 @@ class _AppTableState<T> extends State<AppTable<T>> {
             child: Text(c.label),
           ),
       ],
-      child: Chip(
+      child: cell
+          ? Container(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm2),
+              decoration: BoxDecoration(
+                color: cc.surface,
+                borderRadius: BorderRadius.circular(AppRadius.xs),
+                border: Border.all(color: cc.lineStrong),
+              ),
+              alignment: Alignment.centerLeft,
+              child: Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.bodySmall(color: cc.textPrimary)),
+            )
+          : Chip(
         avatar: const Icon(Icons.view_column_outlined, size: 15),
-        label: Text(hiddenCount == 0
-            ? 'Columns'
-            : 'Columns · $hiddenCount hidden'),
+        label: Text(label),
         labelStyle: AppType.bodySmall(),
         // A Chip defaults to a pill and to whatever height its content
         // implies. Pinned to the same height and the same corner as the
@@ -1113,7 +1284,10 @@ class _AppTableState<T> extends State<AppTable<T>> {
   Widget _empty() {
     final searching = _m.search.trim().isNotEmpty;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpace.xl),
+      // Room at the sides too: on a phone the lines wrap, and they
+      // should not wrap against the card's edge.
+      padding: const EdgeInsets.symmetric(
+          vertical: AppSpace.xl, horizontal: AppSpace.md),
       child: Center(
         child: Column(children: [
           Icon(searching ? Icons.search_off : Icons.inbox_outlined,
@@ -1123,6 +1297,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
               searching
                   ? 'Nothing matches "${_m.search.trim()}"'
                   : widget.emptyTitle,
+              textAlign: TextAlign.center,
               style: AppType.h3()),
           if (searching || widget.emptyHint.isNotEmpty) ...[
             const SizedBox(height: AppSpace.xs),

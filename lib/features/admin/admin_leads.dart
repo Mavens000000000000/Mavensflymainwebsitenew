@@ -239,6 +239,11 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
   // restructure §2.16).
   Timer? _searchDebounce;
 
+  /// Keeps the screen's column, and the text typed in its search box,
+  /// when a window is dragged across the phone width and the column
+  /// moves between the pinned layout and the scrolling one.
+  final _pageKey = GlobalKey();
+
   @override
   void dispose() {
     _searchDebounce?.cancel();
@@ -343,6 +348,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
             if (mounted) ref.read(leadsWindowProvider.notifier).widen();
           });
         }
+        final phone = appTableOnPhone(context);
         // The header (toolbar, KPIs, filters) is item 0 of one
         // virtualized list; each lead tile is built only when scrolled
         // into view. The old SingleChildScrollView built every tile
@@ -401,6 +407,9 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                   // bulk bar — the old second selection row is gone.
                   ToolbarSearch(
                     hint: 'Search name / phone / campaign…',
+                    // The full width on a phone; 230 everywhere else,
+                    // as it was.
+                    width: phone ? double.infinity : 230,
                     // Debounced: every keystroke used to re-filter
                     // the whole list and rebuild every row widget
                     // synchronously, so typing a phone number was
@@ -417,9 +426,19 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
         ];
         final canWiden = all.length >= ref.watch(leadsWindowProvider);
         final overseer = _isOverseer(me);
-        return Padding(
-          padding: const EdgeInsets.all(AppSpace.lg),
-          child: Column(
+        // ── ON A PHONE THE SCREEN SCROLLS, AND NOTHING IS PINNED ────
+        //
+        // The title, four buttons, the number strip and the search
+        // take about 480 px on a phone. Pinned, they left the table
+        // some 310 of an 844 px screen, most of that its own filters: the
+        // rows had a strip under two rows high, and until the table
+        // learned to measure its slot they drew across the bottom of
+        // it (the overflow stripe, 2026-12-08). Below 600 px the whole
+        // screen scrolls and the table lays its rows out in the page.
+        // From 600 px up nothing changes.
+        Widget slot(Widget table) => phone ? table : Expanded(child: table);
+        final page = Column(
+            key: _pageKey,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ...headerChildren,
@@ -427,8 +446,8 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
               // header/KPI/search stay pinned, the table owns its
               // scroll with sticky header + pager, selects in its
               // toolbar, select-all in its header/bulk bar.
-              Expanded(
-                child: AppTable<Lead>(
+              slot(
+                AppTable<Lead>(
                         stateKey: 'leads',
                         rows: leads,
                         rowId: _key,
@@ -440,8 +459,12 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                         searchHint: 'Search name / phone / campaign…',
                         initialSortId: 'created',
                         initialAscending: false,
-                        stickyHeader: true,
-                        toolbarExtras: _filterExtras(all, me),
+                        stickyHeader: !phone,
+                        // Two filters to a row on a phone, each one
+                        // 44 px high (they wrapped to four lines of
+                        // 26 px).
+                        phoneToolbarGrid: true,
+                        toolbarExtras: _filterExtras(all, me, phone),
                         // NO export here, deliberately. The toolbar
                         // already has Excel and PDF, they are gated on
                         // `crm.export`, and they carry nineteen columns
@@ -480,8 +503,11 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                   ),
                 ),
             ],
-          ),
-        );
+          );
+        const around = EdgeInsets.all(AppSpace.lg);
+        return phone
+            ? SingleChildScrollView(padding: around, child: page)
+            : Padding(padding: around, child: page);
       },
     );
   }
@@ -760,7 +786,31 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
   /// The table-toolbar selects (layout restructure §2.16). The
   /// debounced search stays pinned in the header — it pre-filters
   /// the rows before the table ever sees them.
-  List<Widget> _filterExtras(List<Lead> all, StaffMember? me) {
+  ///
+  /// On a [phone] each one is a [_PhoneFilter], which fits the half
+  /// row the table gives it; everywhere else the FilterDropdown it
+  /// always was.
+  List<Widget> _filterExtras(List<Lead> all, StaffMember? me, bool phone) {
+    Widget filter<V>({
+      required String label,
+      required V value,
+      required List<V> items,
+      required String Function(V) display,
+      required void Function(V) onChanged,
+    }) =>
+        phone
+            ? _PhoneFilter<V>(
+                label: label,
+                value: value,
+                items: items,
+                display: display,
+                onChanged: onChanged)
+            : FilterDropdown<V>(
+                label: label,
+                value: value,
+                items: items,
+                display: display,
+                onChanged: onChanged);
     final sources = {for (final l in all) l.source}.toList()..sort();
     final campaigns = {
       for (final l in all)
@@ -768,7 +818,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
     }.toList()
       ..sort();
     return [
-        FilterDropdown<LeadStatus?>(
+        filter<LeadStatus?>(
           label: 'Status',
           value: _status,
           items: [null, ...LeadStatus.values],
@@ -776,7 +826,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
           onChanged: (v) => setState(() => _status = v),
         ),
         if (_isOverseer(me))
-          FilterDropdown<String?>(
+          filter<String?>(
             label: 'Dept',
             value: _dept,
             items: [
@@ -787,7 +837,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
             display: (d) => d == null ? 'All' : Department.byId(d).label,
             onChanged: (v) => setState(() => _dept = v),
           ),
-        FilterDropdown<String?>(
+        filter<String?>(
           label: 'Source',
           value: _source,
           items: [null, ...sources],
@@ -797,21 +847,21 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
           onChanged: (v) => setState(() => _source = v),
         ),
         if (campaigns.isNotEmpty)
-          FilterDropdown<String?>(
+          filter<String?>(
             label: 'Campaign',
             value: _campaign,
             items: [null, ...campaigns],
             display: (s) => s ?? 'All',
             onChanged: (v) => setState(() => _campaign = v),
           ),
-        FilterDropdown<String?>(
+        filter<String?>(
           label: 'Payment',
           value: _payment,
           items: const [null, 'pending', 'received'],
           display: (s) => s ?? 'All',
           onChanged: (v) => setState(() => _payment = v),
         ),
-        FilterDropdown<LeadKind?>(
+        filter<LeadKind?>(
           label: 'Type',
           value: _kind,
           items: const [null, LeadKind.inquiry, LeadKind.booking],
@@ -1136,6 +1186,69 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
           headers,
           rows);
     }
+  }
+}
+
+/// A [FilterDropdown] that fits the cell it is given.
+///
+/// FilterDropdown is as wide as its longest option, and in half a
+/// phone's width that is an overflow. This one fills its cell, frame
+/// and all: the chosen value shortens with an ellipsis when it has to,
+/// and in the open list a long option runs onto a second line, so it
+/// can still be read in full. Same frame, same type, same wording.
+class _PhoneFilter<T> extends StatelessWidget {
+  const _PhoneFilter({
+    required this.label,
+    required this.value,
+    required this.items,
+    required this.display,
+    required this.onChanged,
+  });
+
+  final String label;
+  final T value;
+  final List<T> items;
+  final String Function(T) display;
+  final void Function(T) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = AppType.bodySmall().copyWith(color: cc.textPrimary);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm2),
+      decoration: BoxDecoration(
+        border: Border.all(color: cc.lineStrong),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+        color: cc.surface,
+      ),
+      // No underline at all, rather than an empty one: the button
+      // keeps a place for an underline in a Stack, and a Stack would
+      // let the label sit at the top of a 44 px cell instead of in
+      // the middle of it.
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: value,
+          isDense: true,
+          isExpanded: true,
+          // Null lets a wrapped option be as tall as its two lines.
+          itemHeight: null,
+          borderRadius: BorderRadius.circular(AppRadius.xs),
+          hint: Text(label),
+          selectedItemBuilder: (context) => [
+            for (final item in items)
+              Text('$label: ${display(item)}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+          ],
+          items: [
+            for (final item in items)
+              DropdownMenuItem(
+                  value: item,
+                  child: Text('$label: ${display(item)}', style: style)),
+          ],
+          onChanged: (v) => onChanged(v as T),
+        ),
+      ),
+    );
   }
 }
 
