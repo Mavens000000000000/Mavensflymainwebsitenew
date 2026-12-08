@@ -7,18 +7,22 @@
 /// control the old bar had is here, wired through callbacks the
 /// dashboard supplies:
 ///
-///   back / forward (console's own trail) · CONSOLE › clickable group
-///   breadcrumb + page title · search pill (Ctrl/Cmd+K; lands on
+///   back / forward (console's own trail) · clickable group
+///   breadcrumb › page title · search pill (Ctrl/Cmd+K; lands on
 ///   Quotations, where search lives — the command palette is B2) ·
 ///   date pill · notification bell with amber dot (the count stays
 ///   in its tooltip) · console brightness toggle · view-website ·
 ///   account menu (identity header, view website, sign out).
 ///
+/// What the bar shows follows its own width (see `build`): the title
+/// always, then the name beside the avatar, the breadcrumb, and last
+/// the search pill and the date.
+///
 /// The notification *dialog* stays in the dashboard (it owns
 /// `_NotificationCentre`); this bar only raises `onOpenNotifications`.
-/// The avatar keeps the existing gradient + initial + name + role chip
-/// identity, and gains a real account menu on tap. Colours from `cc`
-/// only; type from `AppType` (brand Montserrat/Nunito).
+/// The avatar is the same navy disc with the initial as on the side
+/// menu's user card, and opens a real account menu on tap. Colours
+/// from `cc` only; type from `AppType`.
 library;
 
 import 'package:flutter/material.dart';
@@ -85,14 +89,41 @@ class AdminTopBar extends StatelessWidget {
   static String _crumb(String g) =>
       g.isEmpty ? g : g[0].toUpperCase() + g.substring(1).toLowerCase();
 
+  /// The narrowest search pill worth showing. Its own icon, padding
+  /// and the Ctrl K chip take 109 px, so under 160 the hint is cut to
+  /// a word or less and the pill is left out instead.
+  static const _minSearchWidth = 160.0;
+
+  /// The least room the title keeps beside the search pill. The title
+  /// comes first: a pill that would squeeze it below this is left out,
+  /// so "Twilio / WhatsApp Setup" is not cut to make room for a hint.
+  static const _minTitleBesideSearch = 120.0;
+
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width > 760;
+    // The bar's OWN width decides what it shows, not the window's.
+    // Beside the open side menu the bar is 248 px narrower than the
+    // window, and a tablet has no side menu at all: one rule written
+    // for the window left the title a few pixels between 761 and
+    // about 960 px and pushed the search pill's contents out of it.
+    return LayoutBuilder(builder: (context, box) => _bar(box.maxWidth));
+  }
+
+  Widget _bar(double width) {
     // Phone width (layout restructure S-6): below 640 the trail
     // buttons and view-website leave the bar for the account menu,
     // so menu + title + bell + brightness + avatar keep the row
     // usable at 390px instead of ellipsising the title to nothing.
-    final compact = MediaQuery.sizeOf(context).width < 640;
+    final compact = width < 640;
+    // What joins the bar as it widens, the title always first: the
+    // name beside the avatar above 760 (where it always was), the
+    // breadcrumb from 900, the date from 1000, and the search pill
+    // from 1000 once there is room for it. At every step the title
+    // keeps at least 120 px, with touch-sized or desktop buttons, the
+    // menu button and the longest name (test/console_shell_test.dart).
+    final showName = width > 760;
+    final showCrumb = width >= 900;
+    final showSearchAndDate = width >= 1000;
     final isSuper = me.department == Department.superAdmin;
     // Real context, not decoration: the actual calendar date, so an
     // operator always knows which day the figures on screen belong to.
@@ -130,10 +161,7 @@ class AdminTopBar extends StatelessWidget {
             ),
             const SizedBox(width: 4),
           ],
-          if (wide) ...[
-            // The console root of the breadcrumb (redesign B1). A
-            // label, not a button: the group crumb beside it is the
-            // clickable step.
+          if (showCrumb) ...[
             // Where you are, in words a person says: the department,
             // then the page. The group crumb stays the clickable step
             // (it jumps to the first screen of its group); it reads in
@@ -154,36 +182,56 @@ class AdminTopBar extends StatelessWidget {
               const SizedBox(width: 4),
             ],
           ],
-          // flex 2 against the search pill's 3 (it was 1 against 2):
-          // "Finance Dashboard" was cut to "Finance Dashbo…" beside a
-          // search box with room to spare.
-          // Expanded, not a loose Flexible: a loose one takes only the
-          // title's own width and leaves the rest of its share at the
-          // END of the row, so the bell, the date and the account chip
-          // stopped short of the edge and slid sideways whenever the
-          // title changed length.
+          // Title and search pill share ONE Expanded, so whatever they
+          // do between themselves the bell, the date and the account
+          // chip stay against the right edge and never slide when the
+          // title changes length.
           Expanded(
-            flex: 2,
-            child: Text(title,
-                overflow: TextOverflow.ellipsis,
-                style: AppType.h3().copyWith(fontSize: 16)),
-          ),
-          const SizedBox(width: 12),
-          // Search pill (redesign B1): centred, capped at the
-          // mockup's 520px. Hidden on narrow bars, where the title
-          // and the controls need the room more.
-          if (wide && onSearch != null)
-            Flexible(
-              flex: 3,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  child: _SearchPill(onTap: onSearch!),
+            child: LayoutBuilder(builder: (context, slot) {
+              final heading = Text(title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.h3().copyWith(fontSize: 16));
+              // On a phone every pixel goes to the title: 4, not 12,
+              // is what lets "Finance Dashboard" fit at 390.
+              final gap = compact ? 4.0 : 12.0;
+              // Title 2 parts, pill 3. A pill that would get less
+              // than [_minSearchWidth], or leave the title less than
+              // [_minTitleBesideSearch], is left out and the title
+              // takes the room: half a pill helps nobody. At 2 to 3
+              // the title's rule is the stricter one; both are
+              // written down so changing the shares breaks neither.
+              final pillWidth = (slot.maxWidth - gap) * 3 / 5;
+              final titleWidth = (slot.maxWidth - gap) * 2 / 5;
+              if (!showSearchAndDate ||
+                  onSearch == null ||
+                  pillWidth < _minSearchWidth ||
+                  titleWidth < _minTitleBesideSearch) {
+                return Padding(
+                  padding: EdgeInsets.only(right: gap),
+                  child: Align(
+                      alignment: Alignment.centerLeft, child: heading),
+                );
+              }
+              return Row(children: [
+                Expanded(flex: 2, child: heading),
+                SizedBox(width: gap),
+                // Search pill (redesign B1): centred in its share,
+                // capped at the mockup's 520px.
+                Expanded(
+                  flex: 3,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: _SearchPill(onTap: onSearch!),
+                    ),
+                  ),
                 ),
-              ),
-            ),
+              ]);
+            }),
+          ),
           // Date/context chip — the real date, muted but AA-passing.
-          if (wide) ...[
+          if (showSearchAndDate) ...[
             const SizedBox(width: 12),
             Container(
               padding: const EdgeInsets.symmetric(
@@ -235,7 +283,10 @@ class AdminTopBar extends StatelessWidget {
                 ),
               ),
           ]),
-          _BarDivider(),
+          // The two hairlines are rhythm for a wide bar. On a phone
+          // their 26 px are the difference between "Finance Dashboard"
+          // and "Finance Dash…", so they stay out.
+          if (!compact) _BarDivider(),
           IconButton(
             tooltip: isDark ? 'Switch to light' : 'Switch to dark',
             onPressed: onToggleBrightness,
@@ -255,12 +306,12 @@ class AdminTopBar extends StatelessWidget {
               onPressed: onViewWebsite,
               icon: Icon(Icons.storefront_outlined, color: cc.ink800),
             ),
-          _BarDivider(),
+          if (!compact) _BarDivider(),
           const SizedBox(width: 4),
           _AccountMenu(
             me: me,
             isSuper: isSuper,
-            wide: wide,
+            showName: showName,
             compact: compact,
             onBack: onBack,
             onForward: onForward,
@@ -373,7 +424,7 @@ class _AccountMenu extends StatelessWidget {
   const _AccountMenu({
     required this.me,
     required this.isSuper,
-    required this.wide,
+    required this.showName,
     required this.compact,
     required this.onBack,
     required this.onForward,
@@ -383,7 +434,10 @@ class _AccountMenu extends StatelessWidget {
 
   final StaffMember me;
   final bool isSuper;
-  final bool wide;
+
+  /// True where the bar has room for the name and role beside the
+  /// avatar; false leaves the avatar alone in its ring.
+  final bool showName;
 
   /// Below 640 (S-6) the trail buttons leave the bar; Back/Forward
   /// appear here instead, enabled exactly when the bar buttons
@@ -483,7 +537,7 @@ class _AccountMenu extends StatelessWidget {
         // the avatar alone on a phone.
         // 6 around the 30 px avatar plus the border is 44 x 44: on a
         // phone this chip is the only way to Sign out.
-        padding: wide
+        padding: showName
             ? const EdgeInsets.fromLTRB(5, 5, 10, 5)
             : const EdgeInsets.all(6),
         decoration: BoxDecoration(
@@ -506,24 +560,38 @@ class _AccountMenu extends StatelessWidget {
                 style: AppType.h3(color: cc.onAccent)
                     .copyWith(fontSize: 14)),
           ),
-          if (wide) ...[
+          if (showName) ...[
             const SizedBox(width: 8),
-            Column(
-              // min, not the default max: a Column that takes all the
-              // height it is offered made the chip as tall as the bar,
-              // so its pill touched the bar's top and bottom edges.
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(displayName,
-                    style: AppType.h3().copyWith(fontSize: 12.5)),
-                Text(
-                    isSuper
-                        ? 'CEO / SUPER ADMIN'
-                        : me.department.label.toUpperCase(),
-                    style: AppType.eyebrow(color: cc.textTertiary)
-                        .copyWith(fontSize: 10.5, letterSpacing: 0.5)),
-              ],
+            // Capped: a long name or department ("Muhammad Abdullah
+            // Rehman", "TRANSPORT DEPARTMENT") used to widen the chip
+            // without limit and push the bar's Row past its edge. The
+            // full name is one tap away, at the top of the menu.
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 150),
+              child: Column(
+                // min, not the default max: a Column that takes all
+                // the height it is offered made the chip as tall as
+                // the bar, so its pill touched the bar's top and
+                // bottom edges.
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.h3().copyWith(fontSize: 12.5)),
+                  Text(
+                      // The middle dot, as on the side menu's user
+                      // card and the dashboard band: one spelling.
+                      isSuper
+                          ? 'CEO · SUPER ADMIN'
+                          : me.department.label.toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.eyebrow(color: cc.textTertiary)
+                          .copyWith(fontSize: 10.5, letterSpacing: 0.5)),
+                ],
+              ),
             ),
             Icon(Icons.expand_more,
                 size: 16, color: cc.textTertiary),
