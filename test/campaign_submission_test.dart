@@ -50,6 +50,22 @@ final hotelAnswers = {
   'email': 'ayesha@example.com',
 };
 
+/// The day the visitor picked, read back the way the desk and the
+/// Central Leads register read it: the stored text parsed, then put on
+/// this computer's clock. A picked day is stored as the instant of local
+/// midnight in UTC text, so on a computer east of Greenwich the text
+/// itself starts with the day before. These checks compared the text,
+/// passed only on a computer set to UTC, and failed on every Lahore one.
+Matcher isPickedDay(String ymd) => predicate<Object?>((v) {
+      final text = '$v';
+      final at = DateTime.tryParse(text)?.toLocal();
+      if (at == null || !text.endsWith('Z')) return false;
+      String two(int n) => n.toString().padLeft(2, '0');
+      return '${at.year}-${two(at.month)}-${two(at.day)}' == ymd &&
+          at.hour == 0 &&
+          at.minute == 0;
+    }, 'local midnight of $ymd, stored as UTC text');
+
 void main() {
   group('the CRM half is not optional any more', () {
     test('a HOTEL submission produces CRM lead fields', () {
@@ -295,8 +311,8 @@ void main() {
     test('a hotel submission types its dates, rooms and pax', () {
       final s = composeMarketingSubmission(
           spec: kHotelForm, answers: hotelAnswers);
-      expect(s.requestFields['checkIn'], startsWith('2026-09-20'));
-      expect(s.requestFields['checkOut'], startsWith('2026-09-27'));
+      expect(s.requestFields['checkIn'], isPickedDay('2026-09-20'));
+      expect(s.requestFields['checkOut'], isPickedDay('2026-09-27'));
       expect(s.requestFields['rooms'], 2);
       expect(s.requestFields['adults'], 4);
     });
@@ -306,7 +322,7 @@ void main() {
         'from': 'Lahore', 'to': 'Jeddah', 'departDate': '2026-09-15',
         'adults': '3', 'name': 'A', 'phone': '1',
       });
-      expect(s.requestFields['checkIn'], startsWith('2026-09-15'));
+      expect(s.requestFields['checkIn'], isPickedDay('2026-09-15'));
       expect(s.requestFields.containsKey('rooms'), isFalse,
           reason: 'the bug on MF-REQ-20260817-9526 — a flight with '
               'rooms on it');
@@ -380,7 +396,7 @@ void main() {
         attribution: const Attribution(),
       );
       expect(c.requestFields['adults'], 6);
-      expect(c.requestFields['checkIn'], startsWith('2026-10-01'));
+      expect(c.requestFields['checkIn'], isPickedDay('2026-10-01'));
       expect(c.requestFields.containsKey('checkOut'), isFalse);
       expect(c.requestFields.containsKey('rooms'), isFalse);
     });
@@ -395,7 +411,7 @@ void main() {
         attribution: const Attribution(),
       );
       expect(c.requestFields['adults'], 40);
-      expect(c.requestFields['checkOut'], startsWith('2026-12-15'));
+      expect(c.requestFields['checkOut'], isPickedDay('2026-12-15'));
     });
   });
 

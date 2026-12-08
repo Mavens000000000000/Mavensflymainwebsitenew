@@ -258,8 +258,9 @@ pw.Document buildPremiumQuotationDocument(QuotationDocument doc) {
                         style: L.h(15, DocPdfColors.navy, bold: true)),
                     pw.SizedBox(height: 4),
                     pw.Text(
-                        L.pick('PREPARED BY ${doc.preparedBy}',
-                            '${L.preparedBy} ${doc.preparedBy}'),
+                        L.urdu
+                            ? L.seq([L.preparedBy, L.rsAuto(doc.preparedBy)])
+                            : 'PREPARED BY ${doc.preparedBy}',
                         textAlign: blockAlign(L),
                         style: L.h(8, DocPdfColors.muted, bold: true, ls: 1.6)),
                   ],
@@ -325,7 +326,7 @@ pw.Widget _pageMiniHeader(QuotationDocument doc, String label, DocStrings l) {
             logoNavy(64),
             pw.Text(
                 l.urdu
-                    ? '${l.quotationNo} ${_docNo(doc, l)} · $label'
+                    ? l.seq([l.quotationNo, _docNo(doc, l), '·', label])
                     : 'QUOTATION ${_docNo(doc, l)} · $label'.toUpperCase(),
                 textAlign: blockAlign(l),
                 style: l.h(7, DocPdfColors.muted, bold: true, ls: 1.4)),
@@ -480,7 +481,7 @@ pw.Widget _investmentCard(QuotationDocument doc, DocStrings l) {
                   line(l.grossTotal, l.moneyPkr(p.grossTotalPkr),
                       strong: true),
                   line(l.discountLine(l.discountTypeLabel(p.discountType)),
-                      '- ${l.moneyPkr(p.discountPkr)}'),
+                      l.seq(['-', l.moneyPkr(p.discountPkr)])),
                   pw.SizedBox(height: 6),
                   pw.Text(l.netLockedNote,
                       textAlign: blockAlign(l),
@@ -515,18 +516,25 @@ pw.Widget _investmentCard(QuotationDocument doc, DocStrings l) {
                       style: l.h(7, DocPdfColors.onNavyMuted)),
                   pw.SizedBox(height: 10),
                   pw.Text(
-                      '${l.perTraveller} · $pax ${l.pick('travellers', 'مسافر')}',
+                      l.seq([
+                        l.perTraveller,
+                        '·',
+                        '$pax',
+                        l.pick('travellers', 'مسافر'),
+                      ]),
                       textAlign: blockAlign(l),
                       style: l.h(7.5, DocPdfColors.gold, bold: true, ls: 1.4)),
                   pw.SizedBox(height: 3),
                   pw.Text(
-                      l.pick('PKR ${pdfMoney0(perPkr)} / person',
-                          '${pdfMoney0(perPkr)} روپے ${l.perPerson}'),
+                      l.urdu
+                          ? l.seq([l.moneyPkr(perPkr), l.perPerson])
+                          : 'PKR ${pdfMoney0(perPkr)} / person',
                       textAlign: blockAlign(l),
                       style: l.h(10.5, PdfColors.white, bold: true)),
                   pw.Text(
-                      l.pick('SAR ${pdfMoney(perSar)} / person',
-                          '${pdfMoney(perSar)} ریال ${l.perPerson}'),
+                      l.urdu
+                          ? l.seq([l.moneySar(perSar), l.perPerson])
+                          : 'SAR ${pdfMoney(perSar)} / person',
                       textAlign: blockAlign(l),
                       style: l.h(8.5, DocPdfColors.onNavyMuted)),
                 ],
@@ -674,7 +682,7 @@ pw.Widget _checkList(
             children: rtl([
               dotBullet(mark),
               pw.Expanded(
-                  child: pw.Text(l.rsAuto(item),
+                  child: l.para(item,
                       textAlign: blockAlign(l),
                       style: l.h(8, DocPdfColors.ink, height: 1.35))),
             ], l),
@@ -699,11 +707,15 @@ pw.Widget _termsTwoCol(List<String> terms, DocStrings l) {
                 child: pw.Row(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: rtl([
-                    pw.Text(l.urdu ? '${start + i + 1}۔' : '${start + i + 1}.',
+                    // Urdu is written in drawing order here: the full
+                    // stop sits LEFT of the number, so a reader coming
+                    // from the right meets "1" first, then "۔" (as in
+                    // the how-to-pay steps).
+                    pw.Text(l.urdu ? '۔${start + i + 1}' : '${start + i + 1}.',
                         style: l.h(8, DocPdfColors.navy, bold: true)),
                     pw.SizedBox(width: 5),
                     pw.Expanded(
-                        child: pw.Text(l.rsAuto(slice[i]),
+                        child: l.para(slice[i],
                             textAlign: blockAlign(l),
                             style: l.h(8, DocPdfColors.ink, height: 1.35))),
                   ], l),
@@ -743,8 +755,7 @@ pw.Widget _helpStrip(QuotationDocument doc, DocStrings l) {
               textAlign: blockAlign(l),
               style: l.h(9, DocPdfColors.navy, bold: true)),
           pw.SizedBox(height: 3),
-          pw.Text(
-              '${l.contactUmrahManager} ${c.managerPhone} · ${l.contactUmrahSupport} ${c.supportPhone}',
+          pw.Text(l.contactLine(c.managerPhone, c.supportPhone),
               textAlign: blockAlign(l),
               style: l.h(9, DocPdfColors.ink, bold: true)),
         ],
@@ -793,8 +804,7 @@ pw.Widget _backCoverBand(QuotationDocument doc, DocStrings l) {
                 pw.Text(c.email,
                     textAlign: blockAlign(l),
                     style: l.h(7.5, PdfColors.white)),
-                pw.Text(
-                    '${l.contactUmrahManager} ${c.managerPhone} · ${l.contactUmrahSupport} ${c.supportPhone}',
+                pw.Text(l.contactLine(c.managerPhone, c.supportPhone),
                     textAlign: blockAlign(l),
                     style: l.h(7.5, PdfColors.white)),
                 pw.Text(c.address,
@@ -808,9 +818,17 @@ pw.Widget _backCoverBand(QuotationDocument doc, DocStrings l) {
         pw.Divider(color: DocPdfColors.gold, thickness: 0.75),
         pw.SizedBox(height: 8),
         pw.Text(
-            l.pick(
-                'Prepared by ${doc.preparedBy} · Generated ${l.dateFmt(doc.generatedDate)} · ${l.quotationNo} ${_docNo(doc, l)}',
-                '${l.preparedBy} ${doc.preparedBy} · ${l.dateFmt(doc.generatedDate)} · ${l.quotationNo} ${_docNo(doc, l)}'),
+            l.urdu
+                ? l.seq([
+                    l.preparedBy,
+                    l.rsAuto(doc.preparedBy),
+                    '·',
+                    l.dateFmt(doc.generatedDate),
+                    '·',
+                    l.quotationNo,
+                    _docNo(doc, l),
+                  ])
+                : 'Prepared by ${doc.preparedBy} · Generated ${l.dateFmt(doc.generatedDate)} · ${l.quotationNo} ${_docNo(doc, l)}',
             textAlign: blockAlign(l),
             style: l.h(7, DocPdfColors.onNavyMuted)),
       ],

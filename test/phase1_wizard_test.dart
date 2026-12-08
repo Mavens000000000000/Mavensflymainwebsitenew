@@ -11,6 +11,7 @@
 /// honest error + Retry on failure.
 library;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
@@ -845,6 +846,49 @@ void main() {
       expect(find.text('MFLY-UMR-2026-0001'), findsOneWidget);
       expect(find.text('Test Customer'), findsOneWidget);
     });
+
+    // On a phone the row keeps one overflow button with its 48px tap
+    // target, plus the table's 32px Open button: they spilled 12px out
+    // of a 76px slot ('A RenderFlex overflowed by 12 pixels') until the
+    // slot became 88px. Both sides of the 640px switch.
+    for (final width in [390.0, 639.0]) {
+      testWidgets('the row buttons fit their slot at ${width.toInt()}px '
+          'on a touch platform', (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        tester.view.physicalSize = Size(width, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+        final fake = FakeQuotationAdapter(
+          listRows: [
+            QuotationRow(
+              number: 'MFLY-UMR-2026-0001',
+              date: DateTime(2026, 11, 10),
+              customer: 'Test Customer',
+              type: QuotationType.umrahFullPackage,
+              clientType: QuotationClientType.b2c,
+              totalPax: 2,
+              netTotalPkr: 92400,
+              status: QuotationStatus.draft,
+              preparedBy: 'Test User',
+            ),
+          ],
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: AdminQuotationList(viewer: _staff, adapter: fake),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('MFLY-UMR-2026-0001'), findsOneWidget);
+        expect(find.byTooltip('Actions'), findsOneWidget);
+        debugDefaultTargetPlatformOverride = null;
+      });
+    }
 
     testWidgets('fetch failure shows an honest error + Retry', (tester) async {
       final fake = FakeQuotationAdapter(

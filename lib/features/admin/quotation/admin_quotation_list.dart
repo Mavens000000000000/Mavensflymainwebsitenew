@@ -603,32 +603,37 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding:
-                      const EdgeInsets.only(bottom: AppSpace.smd),
-                  child: Row(
-                    children: [
-                      const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child:
-                            CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      const SizedBox(width: AppSpace.sm),
-                      Expanded(
-                        child: Text(
-                          _loadElapsed < 8
-                              ? 'Loading quotations — fetching the '
-                                  'full list… ${_loadElapsed}s'
-                              : 'Still loading quotations — the '
-                                  'full list is large and can take '
-                                  'a while on a slow connection… '
-                                  '${_loadElapsed}s',
-                          style: AppType.bodySmall(
-                              color: cc.textSecondary),
+                // Behind the same 200ms grace as the skeleton under
+                // it: shown at once, a fast load flashed this line and
+                // its spinner on every visit to the list.
+                _AfterGrace(
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.only(bottom: AppSpace.smd),
+                    child: Row(
+                      children: [
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child:
+                              CircularProgressIndicator(strokeWidth: 2),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(
+                          child: Text(
+                            _loadElapsed < 8
+                                ? 'Loading quotations — fetching the '
+                                    'full list… ${_loadElapsed}s'
+                                : 'Still loading quotations — the '
+                                    'full list is large and can take '
+                                    'a while on a slow connection… '
+                                    '${_loadElapsed}s',
+                            style: AppType.bodySmall(
+                                color: cc.textSecondary),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const Expanded(child: ConsoleTableSkeleton()),
@@ -659,9 +664,12 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               // moved into the overflow, handlers unchanged), so the
               // slot shrinks from 560 to 360 — and to a single
               // overflow button under 640, where 360px of actions
-              // would force the whole table sideways.
+              // would force the whole table sideways. 88, not 76: on a
+              // phone the overflow button keeps its 48px tap target,
+              // and with the table's 32px Open button beside it the
+              // pair spilled 12px out of a 76px slot.
               actionsWidth:
-                  MediaQuery.sizeOf(context).width < 640 ? 76 : 360,
+                  MediaQuery.sizeOf(context).width < 640 ? 88 : 360,
               // Sticky header + pinned pager (redesign B4, spec §3):
               // a long list never loses its column names or its
               // pager (S1's reachable-pager rule).
@@ -766,6 +774,14 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   id: 'pdf',
                   label: 'PDF',
                   text: (r) => _hasPdf(r) ? 'PDF stored' : 'No PDF yet',
+                  // The chip needs about 86px ("No PDF yet" with its
+                  // dot). At the table's narrowest the six flexible
+                  // parts (Customer counts twice) share 648px, 108px
+                  // each, so 92px of room inside the cell padding.
+                  // The label shortens with an ellipsis rather than
+                  // overflowing when columns are hidden or the text
+                  // is set larger.
+                  minWidth: 168,
                   cell: (ctx, r) => Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -778,11 +794,15 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                         ),
                       ),
                       const SizedBox(width: 5),
-                      Text(
-                        _hasPdf(r) ? 'PDF stored' : 'No PDF yet',
-                        style: AppType.bodySmall(
-                          color: _hasPdf(r) ? cc.success : cc.textTertiary,
-                        ).copyWith(fontWeight: FontWeight.w600),
+                      Flexible(
+                        child: Text(
+                          _hasPdf(r) ? 'PDF stored' : 'No PDF yet',
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.bodySmall(
+                            color: _hasPdf(r) ? cc.success : cc.textTertiary,
+                          ).copyWith(fontWeight: FontWeight.w600),
+                        ),
                       ),
                     ],
                   ),
@@ -1686,4 +1706,39 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
       ),
     );
   }
+}
+
+/// [child] only after the grace the table skeleton keeps (200ms), so a
+/// load that finishes inside it shows nothing at all, and a slower one
+/// shows the line and the skeleton together.
+class _AfterGrace extends StatefulWidget {
+  const _AfterGrace({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_AfterGrace> createState() => _AfterGraceState();
+}
+
+class _AfterGraceState extends State<_AfterGrace> {
+  Timer? _timer;
+  bool _shown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(const Duration(milliseconds: 200), () {
+      if (mounted) setState(() => _shown = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _shown ? widget.child : const SizedBox.shrink();
 }
