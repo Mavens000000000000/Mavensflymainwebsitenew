@@ -1,0 +1,32 @@
+test/app_table_widget_test.dart: pagination a long list pages, and the pager counts honestly
+test/app_table_widget_test.dart: pagination filtering onto a page that no longer exists does not show an empty table over real results
+test/booking_calendar_test.dart: the view uses the derivation and nothing else it draws the department-scoped list, not the raw stream
+test/booking_calendar_test.dart: the view uses the derivation and nothing else the calendar is reachable from the Booking CRM
+test/booking_lens_test.dart: the wiring is real, not a placeholder the tile count and the list are the same function
+test/booking_quick_add_widget_test.dart: switching the service swaps the fields under it
+test/campaign_service_key_test.dart: one decision, two documents, one function no MarketingPage in the admin is given a serviceKey by hand
+test/campaign_submission_test.dart: no service is left to the defaults a group-ticket block carries its seats and both dates
+test/campaign_submission_test.dart: no service is left to the defaults a visa lead carries its applicant count and travel date
+test/campaign_submission_test.dart: typed fields, so the desk summary reads correctly a flight submission types its departure, and never rooms
+test/campaign_submission_test.dart: typed fields, so the desk summary reads correctly a hotel submission types its dates, rooms and pax
+test/home_smoke_test.dart: all storefront routes build and animate without exceptions
+test/permissions_test.dart
+test/phase1_wizard_test.dart: builder — Save Save calls the adapter and shows the real MFLY number
+test/phase1_wizard_test.dart: builder — Save Save failure shows the honest error, no success text
+test/phase1_wizard_test.dart: builder — Save upsert_failed offers a same-number retry that reuses the number
+test/phase1_wizard_test.dart: builder — reopen hydration (Step E follow-up) reopening a saved quotation repopulates fields and totals
+test/phase1_wizard_test.dart: builder — reopen hydration (Step E follow-up) summary-only document (sheet engine) shows the honest banner
+test/phase1_wizard_test.dart: list shows rows from the adapter
+test/quotation_console_phase1_test.dart: item 17 — voucher preview band the band says PREVIEW — NOT ISSUED in both languages
+test/quotation_console_phase1_test.dart: item 3 — staged save progress in the builder save shows Saving → Rendering → Storing, then the number
+test/quotation_console_phase1_test.dart: item 4 — table skeletons, no bare spinner quotation list shows the delayed skeleton while loading
+test/quotation_console_phase1_test.dart: items 1+2 — builder print/preview wiring, one language truth action bar carries Preview/Print for PDF and voucher
+test/quotation_console_phase1_test.dart: items 1+2 — builder print/preview wiring, one language truth item 18 — a failed print speaks plainly, no raw error
+test/quotation_console_phase1_test.dart: items 1+2 — builder print/preview wiring, one language truth preview/print/download render with the picker language — no re-ask dialog
+test/quotation_phase2_test.dart: builder offers restore for a previous autosave
+test/quotation_phase2_test.dart: list: continue card appears with an autosaved draft
+test/quotation_phase2_test.dart: new-quotation flow: service card → customer → choice
+test/quotation_phase2_test.dart: voucher tab: pick fills the number; issue lists in session
+test/responsive_overflow_test.dart: no control is squeezed at 390px
+test/xlsx_test.dart: dates are dates the epoch matches Excel on real dates
+test/xlsx_test.dart: dates are dates the shapes the console actually renders all parse

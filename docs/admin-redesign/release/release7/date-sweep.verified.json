@@ -1,0 +1,82 @@
+{
+  "confirmed": [
+    {
+      "id": "UTC-01",
+      "severity": "major",
+      "where": "lib/core/utils/export/xlsx.dart:160-161 and :177 (fed by lib/features/admin/admin_finance.dart:4582-4600 Daily Sales, Excel button at :4810)",
+      "proof": "Read: the YYYY-MM-DD branch does DateTime.tryParse(first ten characters) = LOCAL midnight, then .difference(DateTime.utc(1899,12,30)).inDays; the two other branches build DateTime.utc. Chain read line by line: finance_models.dart:341 stores date.toUtc(); :370 + _dt :16-26 read it back toLocal; finance_providers.dart:355-358 builds the key from local fields; admin_finance.dart:4590-4600 rows [period, count, amount] under ['Date','Vouchers','Sales PKR']; exporter.dart:56-63 inferTypes; xlsx.dart:269 + :402. My own probe as a Lahore computer (zone=PKT offset=5:00), using the real FinTxn.toMap/fromMap, salesByPeriod, inferTypes and buildXlsx and unzipping the workbook: stored 2026-11-30T19:00:00.000Z / 2026-12-01T19:00:00.000Z; read back 2026-12-01 00:00 local; rows [[2026-12-01,1,250000],[2026-12-02,1,90000],[TOTAL,2,340000]]; types [date,text,number]; cell A2 <v>46356</v> = 30 Nov 2026 beside 250,000; A3 <v>46357</v> = 1 Dec 2026 beside 90,000. excelSerialDate('2026-12-01')=46356 but '01/12/2026' and '1 Dec 2026' = 46357. With one sale day plus the TOTAL row the column stays text (types [text,text,number]) and the sheet is right. So: with two or more sale days, every row of the downloaded Daily Sales sheet is one day early, and a sale on the 1st of a month lands in the previous month for anyone who sums the sheet by month. Screen, PDF, ledger and grand total are untouched. Monthly Sales is not affected (heading 'Month' is not typed as a date); Booking CRM 'Profit by day' is not affected (heading 'Day').",
+      "fix": "xlsx.dart:160-161: build the day from the three numbers as the other branches do: final iso = RegExp(r'^(\\d{4})-(\\d{2})-(\\d{2})').firstMatch(t); d = DateTime.utc(y, m, d). Safer variant that also covers a full UTC moment in a date column (today such text loses TWO days: my probe gave 8 Dec for 2026-12-09T19:00:00.000Z, though no export sends one today): final p = DateTime.tryParse(t) ?? DateTime.tryParse(t.substring(0,10)); final l = p.toLocal(); d = DateTime.utc(l.year, l.month, l.day). Add the equality test from test/xlsx_test.dart:190/:195 under a 'Run with TZ=Asia/Karachi' note.",
+      "ownerDecision": true
+    },
+    {
+      "id": "UTC-03",
+      "severity": "major",
+      "where": "lib/features/admin/admin_hotel_desk.dart:4181-4185 (show), :4276 (Submitted), :4277-4283 (Everything submitted); opened from :4669",
+      "proof": "Read: show(v) returns '$v' unchanged; kv prints it; checkIn, checkOut, dates, updatedAt are in neither the hidden nor the shownKeys list. Writers that store UTC text of a date picked without an hour: lib/features/marketing/campaign_submission.dart putDate (DateTime.tryParse(day text).toUtc().toIso8601String(), day text from marketing_lead_form.dart:500), lib/data/models/hotel_procurement.dart:247-248 and :261 (toMap), lib/features/procurement/service_request.dart ('dates'). (The finder's path lib/data/models/service_request.dart does not exist; the file is lib/features/procurement/service_request.dart. The claim holds.) My own probe as a Lahore computer: dialog Submitted: 2026-12-09T20:14:00.000Z; dialog checkIn: 2026-12-23T19:00:00.000Z; dialog checkOut: 2026-12-27T19:00:00.000Z; the same document through HotelRequest.fromMap: check-in 2026-12-24 00:00, check-out 2026-12-28 00:00, created 2026-12-10 01:14. So the dialog names the day before for every date picked without an hour, at any time of day, while the desk row of the same request is right. A desk-made request stores 2026-12-24T00:00:00.000 (no Z) and already reads as the 24th.",
+      "fix": "In show(): when the text matches ^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2} and parses, print DateFormat('d MMM yyyy, HH:mm').format(parsed.toLocal()). (momentOfRaw in widgets/admin_ui.dart:1225 also works but prints no year: probe gave '24 Dec, 00:00'.) One place covers Submitted, checkIn, checkOut, dates and updatedAt. Display only.",
+      "ownerDecision": false
+    },
+    {
+      "id": "UTC-07",
+      "severity": "major",
+      "where": "lib/features/procurement/new_request_dialog.dart:160, :224, :226 (writer); readers: lib/features/admin/admin_hotel_desk.dart:67-72 (queue order) and functions/central-leads.js:61-71 + :116 (Central Leads register)",
+      "proof": "Read: now = DateTime.now() (local); 'at' and 'createdAt' are now.toIso8601String() with no toUtc, so the text has no zone; line 232 of the same dialog uses now.toUtc(). Queue order: my probe as a Lahore computer gave desk 10:00 stored '2026-12-10T10:00:00.000' and website 13:00 stored '2026-12-10T08:00:00.000Z'; the desk text compares greater, and the provider orders by that text (orderBy createdAt descending, limit 400) with no later re-sort, so the older desk request sits above the newer website one. LARGER EFFECT THE FINDER DID NOT REPORT: the API prints this text on the owner's Central Leads Google Sheet. Run with the real normalise() and centralRow() from functions/ (server clock UTC): a desk request typed on 10 Dec at 21:30 Lahore time, stored '2026-12-10T21:30:00.000', gives 'Date & Time = 11 Dec 2026, 2:30 AM'; typed at 10:00 it gives 3:00 PM. The same moments stored as UTC text give 9:30 PM and 10:00 AM. So every desk-made request is five hours late on that register, and the next day when typed after 19:00. Limits of this proof: it assumes the API container runs on UTC (server/Dockerfile sets no zone, so Node's default applies; I cannot see the Coolify settings). Not affected: quiet hours (they use the server's own clock, request-fanout.js:1398), the backfill test (the text reads as the future, so never stale), and check-in/check-out of desk requests (stored as midnight without zone; the vendor sheet and the register both print the right day: probe gave 2026-12-24 and 2026-12-28).",
+      "fix": "new_request_dialog.dart:224 and :226: now.toUtc().toIso8601String(), as line 232 already does. New requests only; requests already stored keep their text (the register rows already written stay five hours late unless re-sent).",
+      "ownerDecision": true
+    },
+    {
+      "id": "UTC-02",
+      "severity": "minor",
+      "where": "lib/data/doc_numbers.dart:49-57; callers lib/features/admin/booking_quick_add.dart:935-937 and lib/features/admin/booking_repo.dart:267+278 (lead turned into a booking, called from booking_quick_add.dart:84)",
+      "proof": "Read: docNumber prints year, month and day of `on` as given; both live callers pass DateTime.now().toUtc(). The seconds part uses the local clock (:50, :52). My probe as a Lahore computer: a booking taken on 10 Dec 2026 at 01:30 gets MF-BKG-261209-...; the same moment passed as local gives MF-BKG-261210-...; taken on 1 Jan 2027 at 00:20 it gets MF-BKG-261231-... (previous year). Correction to the finder: the third caller, bookingFromRequest (booking_repo.dart:301-317), has no caller anywhere in lib, so two paths are live, not three. Nothing in lib, functions or server reads the date back out of the number. Edge only: bookings made between 00:00 and 04:59.",
+      "fix": "doc_numbers.dart:51: final day = (on ?? now).toLocal(); (journal passes a local date, so it is unchanged; invoices, vouchers and files pass nothing). One Lahore-clock case in test/doc_number_test.dart.",
+      "ownerDecision": true
+    },
+    {
+      "id": "UTC-04",
+      "severity": "minor",
+      "where": "lib/features/admin/admin_hotel_desk.dart:3993",
+      "proof": "Read: functions/request-fanout.js:1938 + :1959-1963 push {queued:true, until: new Date(releaseAt).toISOString()} into waResults, saved as fanout.whatsapp (:2065); admin_hotel_desk.dart:3882 reads requestFanout/hotelRequests_<id>, :3966-3969 builds waRows from 'whatsapp', :3993 prints 'Queued (quiet hours) until ${w['until']}' with no parsing. quietHoursEndMs (functions/notify-policy.js:44-53) returns the Pakistan release hour as a UTC instant, so a release at 08:00 Lahore time prints as 2026-12-10T03:00:00.000Z; my probe showed the same text through momentOfRaw reads '10 Dec, 08:00'. Rated minor because the line only appears when the owner has set quiet hours (off unless both hours are set, notify-policy.js:30-32; live setting not checked) and a request arrives inside them; when it does appear the hour is always five hours early.",
+      "fix": "Line 3993: 'Queued (quiet hours) until ${momentOfRaw(w['until'])}'. Display only.",
+      "ownerDecision": false
+    },
+    {
+      "id": "UTC-05",
+      "severity": "minor",
+      "where": "lib/features/admin/admin_hotel_desk.dart:4314 and :4335",
+      "proof": "Read: lib/features/flights/flight_inquiry_section.dart:492-508 writes hotelRequests/<id>/documents with 'uploadedAt': DateTime.now().toUtc().toIso8601String(); admin_hotel_desk.dart:4161 reads that collection; :4314 takes the text; :4335 prints it in the tile's subtitle unchanged. A passport uploaded on 10 Dec at 01:14 shows 2026-12-09T20:14:..Z (same text shape as the Submitted row in my UTC-03 probe). The hour is five hours behind for every upload; the day is wrong for uploads between 00:00 and 04:59. Rated minor: an information stamp nobody acts on. Only this writer feeds the tile (booking_screen.dart and visa_apply_screen.dart write to other collections).",
+      "fix": "Line 4335: if (uploadedAt.isNotEmpty) momentOfRaw(uploadedAt). Display only.",
+      "ownerDecision": false
+    },
+    {
+      "id": "UTC-06",
+      "severity": "minor",
+      "where": "lib/features/admin/vendor_pipeline_dialogs.dart:1284 (value from :1463, :1476, :1211-1212)",
+      "proof": "Read: stamp = DateTime.now().toUtc().toIso8601String() saved as pipelineUpdatedAt, read back as text, printed as substring(0, 10). My probe as a Lahore computer: a save on 10 Dec at 02:00 prints 'updated 2026-12-09'. Edge only: saves between 00:00 and 04:59.",
+      "fix": "Line 1284: print dayOf(DateTime.tryParse(text)?.toLocal()) in place of substring(0, 10). Display only.",
+      "ownerDecision": false
+    }
+  ],
+  "refuted": [],
+  "missed": [
+    {
+      "where": "functions/booking-mirror.js:159-167 (daysBetween), used at :317 for the 'Days To Travel' column of the owner's booking register in Google Sheets",
+      "what": "The server twin of the known daysToTravel fault. Both sides are cut on the UTC calendar (getUTCFullYear/Month/Date), while the neighbouring columns of the same row use the Pakistan calendar (isoDay, :146-151). A travel date picked without an hour is stored as 19:00 UTC of the day before, so the count is one day short whenever the row is written between 05:00 and 23:59 Lahore time, which is the whole working day.",
+      "proof": "Run with the real bookingRow() from functions/booking-mirror.js for a booking whose travel start is 10 Dec 2026 (stored 2026-12-09T19:00:00.000Z): row written on 8 Dec at 14:00 Lahore time: Travel Start 2026-12-10, Days To Travel \"1\" (true: 2); written on 9 Dec at 13:00: \"0\" (true: 1); written on 10 Dec at 01:30 and 04:30: \"0\" (right). The function reads UTC fields explicitly, so the result does not depend on the server's zone.",
+      "fix": "Count on the Pakistan calendar on both sides: const a = Date.parse(isoDay(iso) + 'T00:00:00Z'); const b = Date.parse(PKT_DAY.format(now) + 'T00:00:00Z'); return String(Math.round((a - b) / 86400000)). It changes a count written to the owner's sheet (not money, not the database), so tell the owner; rows are rewritten only on a booking's next change. It lives in functions/, outside the console agents' files."
+    },
+    {
+      "where": "functions/central-leads.js:61-71 and :116, fed by lib/features/procurement/new_request_dialog.dart:226",
+      "what": "The larger half of UTC-07, which the finder listed only as a queue-order fault: the Central Leads register prints every desk-made request five hours late, and on the next day when it was typed after 19:00 Lahore time.",
+      "proof": "See UTC-07: with the real normalise() and centralRow(), stored '2026-12-10T21:30:00.000' gives 'Date & Time = 11 Dec 2026, 2:30 AM'. Assumes the API container's clock is UTC (no zone is set in server/Dockerfile; Coolify settings not visible to me).",
+      "fix": "The UTC-07 fix (store now.toUtc()) cures it for new requests. Optional belt for old rows: in pktDisplay treat text without a zone as Pakistan time."
+    },
+    {
+      "where": "lib/features/admin/admin_hotel_desk.dart:1261 (value from server/app.js:370 and :411-412)",
+      "what": "Procurement Desk diagnostics, line 'Email channel: CONNECTED ... verified <day>': the day is cut from the server's UTC text (verifiedAt: new Date().toISOString(), printed with split('T').first). The finder listed this as unproved because the server file was not opened; the chain is now read end to end.",
+      "proof": "server/app.js:370 sets verifiedAt to new Date().toISOString(); :411-412 returns it as emailVerifiedAt; the console prints the part before 'T'. A check made on 10 Dec at 01:00 Lahore time is the text 2026-12-09T20:00:..Z and prints 'verified 2026-12-09'. Edge only (00:00 to 04:59), cosmetic. Read, not run.",
+      "fix": "Line 1261: print dayOf(DateTime.tryParse(text)?.toLocal()) in place of split('T').first. Display only."
+    }
+  ],
+  "verdict": "All seven findings survive: I followed each value from its writer to its reader and re-ran the Excel day, the booking number, the request dialog, the queue order and the pipeline stamp as a Lahore computer, with UTC-01 and UTC-03 major as reported and UTC-07 raised to major because the same zone-less text also puts every desk-made request five hours late on the owner's Central Leads sheet. An independent pass over the Node API and every raw date print found three things the finder missed, the main one being the booking register's Days To Travel column, which is one day short all working day."
+}

@@ -1,0 +1,9 @@
+test/app_table_widget_test.dart: pagination a long list pages, and the pager counts honestly
+test/app_table_widget_test.dart: pagination filtering onto a page that no longer exists does not show an empty table over real results
+test/campaign_submission_test.dart: no service is left to the defaults a group-ticket block carries its seats and both dates
+test/campaign_submission_test.dart: no service is left to the defaults a visa lead carries its applicant count and travel date
+test/campaign_submission_test.dart: typed fields, so the desk summary reads correctly a flight submission types its departure, and never rooms
+test/campaign_submission_test.dart: typed fields, so the desk summary reads correctly a hotel submission types its dates, rooms and pax
+test/phase1_wizard_test.dart: list shows rows from the adapter
+test/quotation_console_phase1_test.dart: item 17 — voucher preview band the band says PREVIEW — NOT ISSUED in both languages
+test/quotation_phase2_test.dart: voucher tab: pick fills the number; issue lists in session

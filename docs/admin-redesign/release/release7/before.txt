@@ -1,0 +1,19 @@
+Tue Dec  8 13:29:37 UTC 2026
+== https://admin.mavensflytravel.com/admin
+HTTP/1.1 200 Connection Established
+last-modified: Tue, 08 Dec 2026 09:31:46 GMT
+sha256 9fa90860f7758f29 bytes 26691
+== https://admin.mavensflytravel.com/main.dart.js
+HTTP/1.1 200 Connection Established
+etag: W/"6b17ce8c-f0c1a"
+last-modified: Tue, 08 Dec 2026 09:31:56 GMT
+sha256 a15e4343cd8e0e1d bytes 4567898
+== https://api.mavensflytravel.com/healthz
+HTTP/1.1 200 Connection Established
+etag: W/"f0-QmdI9y8wJoxJpq98gCiTWETJfig"
+sha256 660311c3e1c3a62e bytes 240
+ok True | email error | uptimeSec 14642
+== https://mavensflytravel.com/
+HTTP/1.1 200 Connection Established
+last-modified: Mon, 07 Dec 2026 18:44:08 GMT
+sha256 803152bbca8504ab bytes 35436
