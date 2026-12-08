@@ -4598,16 +4598,31 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(children: [
-                Expanded(
-                  child: Text('${r.number} — ${r.customerName}',
-                      style: AppType.h3().copyWith(fontSize: 17)),
-                ),
-                _statusPill(r.status),
-                IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close)),
-              ]),
+              // The pill is not a flexible child, so on its own it is laid
+              // out at its full width and its ellipsis never applies:
+              // the longest status at 1.3x browser text pushed the close
+              // button off a 360 px phone. It is capped at the row less
+              // the close button (48) and a sliver for the title (40),
+              // which only bites when it would not fit. Not Flexible:
+              // that would hand the pill half the row and leave what a
+              // short status does not use as a gap right of the button.
+              LayoutBuilder(
+                builder: (context, box) => Row(children: [
+                  Expanded(
+                    child: Text('${r.number} — ${r.customerName}',
+                        style: AppType.h3().copyWith(fontSize: 17)),
+                  ),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                        maxWidth:
+                            (box.maxWidth - 88).clamp(0.0, double.infinity)),
+                    child: _statusPill(r.status),
+                  ),
+                  IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close)),
+                ]),
+              ),
               // ── ONE SUMMARY, AND IT SPEAKS THE RIGHT SERVICE ──────
               //
               // This header hand-built a HOTEL-shaped line for every
@@ -7007,7 +7022,7 @@ class _VendorDetailDialog extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(AppRadius.pill)),
             child: Text('INACTIVE',
                 style: AppType.eyebrow(color: cc.textTertiary)
-                    .copyWith(fontSize: 9)),
+                    .copyWith(fontSize: 10)),
           ),
       ]),
       content: SizedBox(
