@@ -21,7 +21,8 @@
 //   - the Travel date column listed it as "9 Dec 2026".
 //
 // Two more things ride in this file because they went out in the same
-// release: the copy of a transfer opens on the hour that was picked,
+// release: the copy of a transfer opens on the hour that was picked (a
+// safeguard: see that group for what staff can and cannot meet today),
 // and the Status cell holds its two pills at the column's width.
 
 import 'dart:io';
@@ -237,9 +238,17 @@ void main() {
     final startAt = DateTime(2026, 12, 10, 16, 30).toUtc();
     final endAt = DateTime(2026, 12, 10, 17, 45).toUtc();
 
-    // WHAT THIS PROVES: opened through pickedClockShown, the copy shows
-    // 14:30 and would save "14:30" again; opened on the stored moments,
-    // it would save "16:30", which is what the voucher then printed.
+    // A SAFEGUARD, NOT A REPAIRED FAULT. Today the form only offers a
+    // copy of a booking saved in the same sitting on the same computer.
+    // There the kept hour and the stored moment agree, pickedClockShown
+    // hands the moments back as they are, and no voucher was ever
+    // printed two hours late through this path. The values below are
+    // the case the form cannot meet yet: a booking saved on another
+    // desk.
+    //
+    // WHAT THIS PROVES: opened through pickedClockShown, such a copy
+    // shows 14:30 and would save "14:30" again; opened on the stored
+    // moments, it would save "16:30", and the voucher prints that text.
     //
     // WHAT IT DOES NOT PROVE: that pressing "Duplicate" on the form
     // goes through it. The form is not pumped here (a copy is only
@@ -262,8 +271,9 @@ void main() {
       expect(again['route'], fields['route']);
     });
 
-    test('saved from the stored moments, it was two hours late', () {
-      // The fault, kept here so the difference is on the page.
+    test('saved from the stored moments, it would be two hours late', () {
+      // What the old line would have written, kept here so the
+      // difference is on the page.
       final wrong = withPickedClock('transport', fields, startAt, endAt);
       expect(wrong['pickupTime'], '16:30');
     });
@@ -295,9 +305,12 @@ void main() {
       stage: BookingStage.travelled,
     );
 
-    Future<void> pump(WidgetTester t, {double textScale = 1}) async {
-      t.view.physicalSize = const Size(1440, 600);
-      t.view.devicePixelRatio = 1.0;
+    Future<void> pump(WidgetTester t,
+        {double textScale = 1,
+        double density = 1,
+        List<ConfirmedBooking> rows = const [done]}) async {
+      t.view.physicalSize = Size(1440 * density, 900 * density);
+      t.view.devicePixelRatio = density;
       addTearDown(t.view.reset);
       await t.pumpWidget(MaterialApp(
         builder: (context, child) => MediaQuery(
@@ -308,7 +321,7 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: AppTable<ConfirmedBooking>(
-              rows: const [done],
+              rows: rows,
               rowId: (b) => b.number,
               columns: bookingCrmColumns(_now, const <InvoiceDoc>[]),
             ),
@@ -333,19 +346,66 @@ void main() {
         .renderObject<RenderParagraph>(find.text(label))
         .getMaxIntrinsicWidth(double.infinity);
 
-    testWidgets('the column is 228 wide and the booking is the widest '
-        'pair', (t) async {
+    testWidgets('the column is 228 wide and the booking shows both pills',
+        (t) async {
       final col = bookingCrmColumns(_now, const <InvoiceDoc>[])
           .firstWhere((c) => c.id == 'stage');
       expect(col.width, 228);
       expect(done.isTravelReady, isTrue);
       expect(done.stage.label.toUpperCase(), 'TRAVEL COMPLETED');
-      // No other stage has a longer name, so no other pair is wider.
-      for (final s in BookingStage.values) {
-        expect(s.label.length, lessThanOrEqualTo(done.stage.label.length),
-            reason: s.label);
-      }
     });
+
+    // Measured, not counted. Inter is a proportional font: READY FOR
+    // TRAVEL and TRAVEL COMPLETED are both sixteen letters and are six
+    // pixels apart. So every stage is drawn beside READY with the real
+    // font and each name must come out whole. A stage added later with
+    // a name too wide for the column fails here, at normal text size,
+    // at three common screen densities.
+    for (final density in const [1.0, 1.25, 1.5]) {
+      testWidgets('every stage is whole beside READY at the column\'s '
+          'width (screen density $density)', (t) async {
+        final rows = [
+          for (final s in BookingStage.values)
+            ConfirmedBooking(
+              number: 'MF-BKG-261210-1${s.index}',
+              customerName: 'Bilal Ahmed',
+              stage: s,
+            ),
+        ];
+        expect(rows.every((b) => b.isTravelReady), isTrue);
+        await pump(t, density: density, rows: rows);
+        expect(t.takeException(), isNull);
+        expect(find.text('READY'), findsNWidgets(rows.length));
+
+        final room = 228 - 2 * AppSpace.sm;
+        final pairs = <BookingStage, double>{};
+        for (final s in BookingStage.values) {
+          final label = find.text(s.label.toUpperCase());
+          expect(label, findsOneWidget, reason: s.label);
+          final drawn = t.renderObject<RenderParagraph>(label);
+          expect(drawn.size.width,
+              moreOrLessEquals(natural(t, s.label.toUpperCase()),
+                  epsilon: 0.01),
+              reason: '${s.label} is cut short');
+          expect(drawn.didExceedMaxLines, isFalse, reason: s.label);
+
+          // The cell's own row: the stage pill, the gap, READY.
+          final pair =
+              find.ancestor(of: label, matching: find.byType(Row)).at(1);
+          expect(t.widget<Row>(pair).children.length, 3, reason: s.label);
+          pairs[s] = t.getSize(pair).width;
+          expect(pairs[s], lessThanOrEqualTo(room), reason: s.label);
+        }
+
+        // The other tests in this group pump the widest pair. This is
+        // what makes that true; if a new stage takes its place, pump
+        // that one there and correct the comment on the column.
+        for (final s in BookingStage.values) {
+          expect(pairs[s], lessThanOrEqualTo(pairs[done.stage]!),
+              reason: '${s.label} beside READY is now the widest pair');
+        }
+      });
+    }
 
     testWidgets('at normal text size both pills are whole and inside the '
         'cell: nothing overflows', (t) async {

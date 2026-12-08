@@ -868,10 +868,13 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         _kind = c.kind;
         _supplier.text = c.supplierName;
         _ref.text = '';  // a reference belongs to ONE booking
-        // The hour as it was picked, the way the service editor opens
-        // it. A transfer saved in Jeddah as 14:30 is 16:30 on a Lahore
-        // clock; opened on the raw moment, the copy saved "16:30" as
-        // its text and the voucher printed it.
+        // Opened the way the service editor opens it, so the two can
+        // never disagree. Today a copy is only offered for a booking
+        // saved in this sitting on this computer, where the kept hour
+        // and the stored moment are the same, so this changes nothing
+        // staff see yet. It matters the day a copy is offered for a
+        // booking saved on another desk: a transfer kept as 14:30 in
+        // Jeddah would otherwise open as 16:30 in Lahore and save that.
         final at = pickedClockShown(c.kind, c.fields, c.startAt, c.endAt);
         _start = at.start;
         _end = at.end;
