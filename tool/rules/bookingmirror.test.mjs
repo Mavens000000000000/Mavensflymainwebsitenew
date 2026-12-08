@@ -128,13 +128,61 @@ console.log('\nB. the row says what the owner needs to sort by');
     'the "17 aug." lesson');
   check('derived month columns are there to pivot on',
     row['Travel Month'] === '2026-10' && row['Booked Month'] === '2026-08');
-  check('days to travel counts down', row['Days To Travel'] === '40');
+  // 22 Aug 14:00 PKT to 2 Oct 03:00 PKT: 41 days on the calendar Travel
+  // Start is written on. The UTC calendar said 40.
+  check('days to travel counts down', row['Days To Travel'] === '41',
+    row['Days To Travel']);
   check('the unconfirmed hotel is counted, and readiness says No',
     row['Awaiting Supplier'] === '1' && row['Travel Ready'] === 'No');
   check('the next deadline is a PKT display string',
     /25 Aug 2026/.test(row['Next Deadline']), row['Next Deadline']);
   check('a live booking has no cancellation columns filled',
     row['Cancelled On'] === '' && row['Refund Due (PKR)'] === '');
+}
+
+console.log('\nB2. days to travel is counted on the Pakistan calendar');
+{
+  // The console stores a date picked without an hour as LOCAL midnight:
+  // "10 Dec" on a Lahore computer is 2026-12-09T19:00Z. Travel Start
+  // already reads that as 10 Dec. The count beside it cut both ends on
+  // the UTC calendar, so the owner read "1 day" for a departure two
+  // days off — from 05:00 Lahore time until midnight, every day.
+  const lahore = (day, clock) => new Date(`${day}T${clock}:00+05:00`);
+  const days = (travelStartAt, now) =>
+    bookingRow(booking({ travelStartAt }), { now })['Days To Travel'];
+  const DEC_10 = '2026-12-09T19:00:00.000Z';
+
+  const afternoon = bookingRow(booking({ travelStartAt: DEC_10 }),
+    { now: lahore('2026-12-08', '14:00') });
+  check('a bare date two days off reads 2 in the afternoon',
+    afternoon['Travel Start'] === '2026-12-10' &&
+    afternoon['Days To Travel'] === '2', afternoon['Days To Travel']);
+  check('and the same at 01:30 and at 23:59 — one Lahore day, one count',
+    days(DEC_10, lahore('2026-12-08', '01:30')) === '2' &&
+    days(DEC_10, lahore('2026-12-08', '23:59')) === '2',
+    `${days(DEC_10, lahore('2026-12-08', '01:30'))} / ` +
+    `${days(DEC_10, lahore('2026-12-08', '23:59'))}`);
+  check('on the day itself it reads 0, not -1',
+    days(DEC_10, lahore('2026-12-10', '09:00')) === '0',
+    days(DEC_10, lahore('2026-12-10', '09:00')));
+  // 02:30 on the 10th in Lahore is 21:30Z on the 9th.
+  check('a 02:30 night flight counts from its Lahore day',
+    days('2026-12-09T21:30:00.000Z', lahore('2026-12-08', '14:00')) === '2',
+    days('2026-12-09T21:30:00.000Z', lahore('2026-12-08', '14:00')));
+  // The other direction: before 05:00 it was "now" that sat a day back.
+  check('a 15:30 flight read at 01:30 is not a day long',
+    days('2026-12-10T10:30:00.000Z', lahore('2026-12-08', '01:30')) === '2',
+    days('2026-12-10T10:30:00.000Z', lahore('2026-12-08', '01:30')));
+  check('the last day of the year is 23 days from 8 December',
+    days('2026-12-30T19:00:00.000Z', lahore('2026-12-08', '14:00')) === '23',
+    days('2026-12-30T19:00:00.000Z', lahore('2026-12-08', '14:00')));
+  check('and 1 January is tomorrow on 31 December',
+    days('2026-12-31T19:00:00.000Z', lahore('2026-12-31', '14:00')) === '1',
+    days('2026-12-31T19:00:00.000Z', lahore('2026-12-31', '14:00')));
+  check('negative once it is past, blank when there is no date',
+    days('2026-12-06T19:00:00.000Z', lahore('2026-12-08', '14:00')) === '-1' &&
+    days('', lahore('2026-12-08', '14:00')) === '',
+    days('2026-12-06T19:00:00.000Z', lahore('2026-12-08', '14:00')));
 }
 
 console.log('\nC. a cancelled booking stops counting down and starts owing');
