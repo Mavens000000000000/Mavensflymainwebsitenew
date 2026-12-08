@@ -137,7 +137,10 @@ List<AppColumn<Lead>> leadColumns(DateTime now) {
       width: 150,
       text: (l) => l.status.label,
       cell: (context, l) => Row(mainAxisSize: MainAxisSize.min, children: [
-        StatusPill(l.status.label, _statusColor(l.status)),
+        // Flexible: at a larger browser text size the status shortens
+        // with an ellipsis and the red `due` pill stays whole, instead
+        // of the pair painting over the next column.
+        Flexible(child: StatusPill(l.status.label, _statusColor(l.status))),
         if (overdue(l)) ...[
           const SizedBox(width: 4),
           StatusPill('due', cc.error),

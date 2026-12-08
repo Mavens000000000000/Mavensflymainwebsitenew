@@ -155,6 +155,24 @@ test("a transfer saved with a date only prints no invented hour", () => {
   assert.equal(f.dropoffTime, undefined);
 });
 
+test("a drop-off picked as a date only prints no invented hour, on a " +
+  "device in any zone", () => {
+  // The console keeps the picked clock as text. A drop-off picked as a
+  // date with no time on a device in Jeddah is stored as Jeddah's
+  // midnight, 21:00Z, which is 02:00 in Lahore: the voucher printed
+  // "2026-09-21 02:00", an hour nobody chose.
+  const b = booking({ components: [transfer({
+    startAt: "2026-09-20T11:30:00.000Z",
+    endAt: "2026-09-20T21:00:00.000Z",
+    fields: { pickupPoint: "Jeddah Airport",
+      dropPoint: "Swissotel Al Maqam",
+      serviceDate: "2026-09-20", pickupTime: "14:30" } })] });
+  const f = bookingVoucherRequest(b, "t1").issuedDocument.extracted;
+  assert.equal(f.serviceDate, "2026-09-20");
+  assert.equal(f.pickupTime, "14:30");
+  assert.equal(f.dropoffTime, undefined);
+});
+
 test("a time the desk typed itself is never overwritten", () => {
   const b = booking({ components: [transfer({
     fields: { pickupPoint: "Jeddah Airport", pickupTime: "15:00" } })] });

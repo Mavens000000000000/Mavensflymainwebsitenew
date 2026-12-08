@@ -21,6 +21,7 @@ library;
 
 import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
+import 'booking_service_form.dart' show pickedClockShown;
 
 /// What kind of thing is happening on this day.
 ///
@@ -106,29 +107,35 @@ List<BookingEvent> bookingEvents(ConfirmedBooking b, DateTime now) {
       if (c.supplierName.isNotEmpty) c.supplierName,
       if (c.supplierRef.isNotEmpty) c.supplierRef,
     ].join(' · ');
-    if (c.startAt != null) {
+    // A transfer or group ticket shows the hour the desk picked, the
+    // same hour its service row and its voucher show, on whatever
+    // device the calendar is read. A transfer's hour is the local time
+    // of the pick-up place, so it is not labelled PKT.
+    final at = pickedClockShown(c.kind, c.fields, c.startAt, c.endAt);
+    final tz = c.kind == 'transport' ? 'local time' : c.tzLabel;
+    if (at.start != null) {
       out.add(BookingEvent(
-        at: c.startAt!,
+        at: at.start!,
         kind: BookingEventKind.serviceStart,
         title: '${spec.startLabel} — ${spec.label}',
         detail: who,
         bookingNumber: b.number,
         customerName: b.customerName,
-        tzLabel: c.tzLabel,
+        tzLabel: tz,
         // A service starting with the supplier not confirmed is the
         // event worth a colour. One that is confirmed is just a date.
         tier: c.isConfirmed ? AlertTier.watch : AlertTier.high,
       ));
     }
-    if (c.endAt != null && spec.wantsEnd) {
+    if (at.end != null && spec.wantsEnd) {
       out.add(BookingEvent(
-        at: c.endAt!,
+        at: at.end!,
         kind: BookingEventKind.serviceEnd,
         title: '${spec.endLabel} — ${spec.label}',
         detail: who,
         bookingNumber: b.number,
         customerName: b.customerName,
-        tzLabel: c.tzLabel,
+        tzLabel: tz,
         tier: AlertTier.watch,
       ));
     }

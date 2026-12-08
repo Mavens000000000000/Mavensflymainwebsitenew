@@ -13,6 +13,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
@@ -129,6 +130,11 @@ class BookingFieldInputs {
           : f.kind == BookingFieldKind.phone
               ? TextInputType.phone
               : TextInputType.text,
+      // A count is digits only: "2+1" typed into Adults was saved as
+      // text and the voucher could only leave the figure off.
+      inputFormatters: f.kind == BookingFieldKind.integer
+          ? [FilteringTextInputFormatter.digitsOnly]
+          : null,
       decoration: InputDecoration(
         labelText: label,
         helperText: f.hint.isEmpty ? null : f.hint,

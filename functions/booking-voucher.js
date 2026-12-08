@@ -352,8 +352,12 @@ function bookingVoucherRequest(booking, componentId) {
   // drop-off point; when the drop-off falls on another day than the
   // pick-up, the day is printed with it, because "02:15" alone would
   // read as the same night.
+  // Where the console kept the picked clock as text (it writes
+  // `serviceDate` with it), a drop-off with no hour in that text had
+  // no hour picked: reading one off the instant would print the
+  // saving device's midnight as "02:00" in Lahore.
   if (!endKey && endClock && c.endAt && !extracted[endClock] &&
-      localTime(c.endAt)) {
+      !clip((c.fields || {}).serviceDate) && localTime(c.endAt)) {
     const sameDay = !c.startAt || isoDate(c.startAt) === isoDate(c.endAt);
     extracted[endClock] = sameDay
       ? localTime(c.endAt)
