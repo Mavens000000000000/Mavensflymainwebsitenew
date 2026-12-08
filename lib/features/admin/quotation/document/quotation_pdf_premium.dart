@@ -707,7 +707,11 @@ pw.Widget _termsTwoCol(List<String> terms, DocStrings l) {
                 child: pw.Row(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: rtl([
-                    pw.Text(l.urdu ? '${start + i + 1}۔' : '${start + i + 1}.',
+                    // Urdu is written in drawing order here: the full
+                    // stop sits LEFT of the number, so a reader coming
+                    // from the right meets "1" first, then "۔" (as in
+                    // the how-to-pay steps).
+                    pw.Text(l.urdu ? '۔${start + i + 1}' : '${start + i + 1}.',
                         style: l.h(8, DocPdfColors.navy, bold: true)),
                     pw.SizedBox(width: 5),
                     pw.Expanded(
