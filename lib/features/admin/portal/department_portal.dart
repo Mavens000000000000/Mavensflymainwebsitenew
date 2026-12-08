@@ -627,10 +627,6 @@ class _DepartmentCardState extends State<_DepartmentCard> {
   bool _hover = false;
   bool _focus = false;
 
-  /// Whether the card holds the keyboard focus. [_focus] is only the
-  /// highlight, which is off while a pointer is in use.
-  bool _focused = false;
-
   static const _points = <Workspace, List<String>>{
     Workspace.salesOps: [
       'Leads and customers',
@@ -695,7 +691,7 @@ class _DepartmentCardState extends State<_DepartmentCard> {
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: AppSpace.smd,
       runSpacing: AppSpace.xs2,
-      children: [title, if (pill != null) pill],
+      children: [title, ?pill],
     );
     final button = Container(
       height: 46,
@@ -726,7 +722,7 @@ class _DepartmentCardState extends State<_DepartmentCard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(children: [tile, const Spacer(), if (pill != null) pill]),
+            Row(children: [tile, const Spacer(), ?pill]),
             const SizedBox(height: 18),
             title,
             const SizedBox(height: 6),
@@ -804,13 +800,12 @@ class _DepartmentCardState extends State<_DepartmentCard> {
           ],
         ),
     };
+    // One button to a screen reader: its name, what it opens, and (from
+    // the focus node below, which is why the card's insides are left
+    // out further down and not here) that it can take the keyboard
+    // focus and whether it has it.
     return Semantics(
       button: true,
-      // Everything inside is left out, the focus node's own flags and
-      // the description included, so both are stated here.
-      excludeSemantics: true,
-      focusable: true,
-      focused: _focused,
       // A screen reader's "activate" reaches the card too.
       onTap: widget.onTap,
       label: widget.action == 'Open'
@@ -820,7 +815,6 @@ class _DepartmentCardState extends State<_DepartmentCard> {
       child: FocusableActionDetector(
         onShowHoverHighlight: (v) => setState(() => _hover = v),
         onShowFocusHighlight: (v) => setState(() => _focus = v),
-        onFocusChange: (v) => setState(() => _focused = v),
         mouseCursor: SystemMouseCursors.click,
         // Both: Space is ActivateIntent everywhere, and on the web
         // Enter is ButtonActivateIntent. A card that answers to one
@@ -831,7 +825,8 @@ class _DepartmentCardState extends State<_DepartmentCard> {
           ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
               onInvoke: (_) => widget.onTap()),
         },
-        child: GestureDetector(
+        child: ExcludeSemantics(
+          child: GestureDetector(
           onTap: widget.onTap,
           behavior: HitTestBehavior.opaque,
           child: AnimatedContainer(
@@ -862,6 +857,7 @@ class _DepartmentCardState extends State<_DepartmentCard> {
               ],
             ),
             child: content,
+          ),
           ),
         ),
       ),
@@ -1028,13 +1024,7 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
             'and try again.');
       }
     } finally {
-      if (mounted) {
-        setState(() => _busy = false);
-        // Back to the password, ready to be typed again. The Sign in
-        // button is switched off while it works and drops the focus,
-        // which left a keyboard user nowhere after a refusal.
-        if (_error != null) _passwordFocus.requestFocus();
-      }
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -1089,9 +1079,7 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
           textInputAction: action,
           obscureText: obscure,
           autofocus: autofocus,
-          // Read-only while signing in, not disabled: a disabled field
-          // gives up the keyboard focus and does not get it back.
-          readOnly: _busy,
+          enabled: !_busy,
           keyboardType: keyboard,
           autofillHints: autofill,
           onSubmitted: (_) => (onSubmit ?? _signIn)(),
@@ -1127,12 +1115,7 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
 
   Widget _banner(String text, {required bool error}) {
     final colour = error ? AppColors.error : AppColors.success;
-    // A live region: a screen reader says the message when it appears,
-    // without the person having to go looking for it.
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      child: Container(
+    return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: colour.withValues(alpha: 0.07),
@@ -1152,7 +1135,6 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
           ),
         ],
       ),
-      ),
     );
   }
 
@@ -1171,14 +1153,7 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
             horizontal: phone ? 12 : 40, vertical: phone ? 12 : 24),
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.md)),
-        // A screen reader announces the popup by name when it opens,
-        // as it does for the console's other dialogs.
-        child: Semantics(
-          scopesRoute: true,
-          explicitChildNodes: true,
-          namesRoute: true,
-          label: 'Sign in to ${w.label}',
-          child: ConstrainedBox(
+        child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
           child: SingleChildScrollView(
             // Less at the bottom: the last thing in the popup is a
@@ -1205,7 +1180,15 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Column(
+                        // The popup's name and heading to a screen
+                        // reader, said once ("Sign in to Accounts &
+                        // Finance"): a bare Dialog opens without one.
+                        child: Semantics(
+                          namesRoute: true,
+                          header: true,
+                          label: 'Sign in to ${w.label}',
+                          excludeSemantics: true,
+                          child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text('Sign in',
@@ -1216,6 +1199,7 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
                                         color: AppColors.textPrimary)
                                     .copyWith(fontSize: 20)),
                           ],
+                          ),
                         ),
                       ),
                       IconButton(
@@ -1319,7 +1303,6 @@ class _DepartmentSignInDialogState extends State<DepartmentSignInDialog> {
                 ],
               ),
             ),
-          ),
           ),
         ),
       ),

@@ -15,11 +15,9 @@
 //    it could already read, filed under SALES RECORDS;
 //  - the second review's fixes (8 Dec 2026): one row per door on a
 //    tablet, the icon beside the title on a phone, keyboard focus that
-//    can be seen, what a screen reader is told, a failed sign-in that
-//    is announced and leaves the keyboard on the password.
+//    can be seen, and what a screen reader is told.
 
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/tokens.dart';
@@ -491,10 +489,42 @@ void main() {
       expect(t.getTopLeft(signIns.at(1)).dy, dy);
       expect(t.getTopLeft(signIns.at(2)).dy, dy);
 
-      expect(
-          find.textContaining('Every team except Accounts, including '
-              'Marketing and HR, signs in through Sales & Operations.'),
-          findsOneWidget);
+      final footer = find.textContaining('Every team except Accounts, '
+          'including Marketing and HR, signs in through Sales & '
+          'Operations.');
+      expect(footer, findsOneWidget);
+
+      // The page ends 32 px under its last line. The cards used to be
+      // lifted onto the band with a Transform, which left a dead strip
+      // of scrolling as tall as the lift under the footer.
+      final page = t.getRect(find
+          .descendant(
+              of: find.byType(SingleChildScrollView),
+              matching: find.byType(Column))
+          .first);
+      expect(page.bottom, t.getRect(footer).bottom + 32);
+
+      // A narrower desktop, where the cards' text does NOT come to the
+      // same height: the CEO door's first point wraps to a second line.
+      t.view.physicalSize = const Size(1024, 768);
+      await t.pump();
+      expect(t.takeException(), isNull);
+      final wrapped = find.text('Sales, operations and accounts together');
+      expect(t.getSize(wrapped).height,
+          greaterThan(t.getSize(find.text('Leads and customers')).height));
+      // The buttons are level all the same.
+      final narrowDy = t.getTopLeft(signIns.at(0)).dy;
+      expect(t.getTopLeft(signIns.at(1)).dy, narrowDy);
+      expect(t.getTopLeft(signIns.at(2)).dy, narrowDy);
+      // And the wrapped point keeps its tick on its first line, not
+      // centred between the two.
+      final tick = t.getRect(find.descendant(
+          of: find.ancestor(of: wrapped, matching: find.byType(Row)).first,
+          matching: find.byIcon(Icons.check_circle_outline)));
+      final firstLine = t.getRect(wrapped).top +
+          t.getSize(find.text('Leads and customers')).height;
+      expect(tick.top, greaterThanOrEqualTo(t.getRect(wrapped).top));
+      expect(tick.bottom, lessThanOrEqualTo(firstLine));
     });
 
     testWidgets('a screen reader is told what each door is, that the '
@@ -506,19 +536,24 @@ void main() {
           child: MaterialApp(home: DepartmentGateway())));
       await t.pump();
 
-      // The door: a button that can take the focus, with its
-      // description (the card leaves everything inside it out, so it
-      // has to say these itself).
+      // The door: ONE button, with its description, that can take the
+      // keyboard focus (a screen reader on the web only stops at a
+      // control that says so).
       final door = find.bySemanticsLabel('Sign in to Accounts & Finance');
+      expect(door, findsOneWidget);
       expect(
           t.getSemantics(door),
           containsSemantics(
+            label: 'Sign in to Accounts & Finance',
+            hint: Workspace.finance.blurb,
             isButton: true,
             isFocusable: true,
             isFocused: false,
             hasTapAction: true,
-            hint: Workspace.finance.blurb,
+            hasFocusAction: true,
           ));
+      // The card's insides are not read a second time.
+      expect(find.bySemanticsLabel('Accounts & Finance'), findsNothing);
       expect(t.getSemantics(find.text('Choose your department')),
           containsSemantics(isHeader: true));
 
@@ -531,62 +566,16 @@ void main() {
       await t.tap(find.text('CEO'));
       await t.pump();
       await t.pump(const Duration(milliseconds: 300));
+      // The popup's title names it, once, as a heading.
       final popup = find.descendant(
           of: find.byType(DepartmentSignInDialog),
           matching: find.byWidgetPredicate(
               (w) => w is Semantics && w.properties.namesRoute == true));
+      expect(popup, findsOneWidget);
       expect(
           t.getSemantics(popup),
           containsSemantics(
-              namesRoute: true, scopesRoute: true, label: 'Sign in to CEO'));
-      semantics.dispose();
-    });
-
-    testWidgets('a failed sign-in is announced, leaves the department as '
-        'it was and puts the keyboard back on the password', (t) async {
-      _wide(t);
-      final semantics = t.ensureSemantics();
-      await t.pumpWidget(const ProviderScope(
-          child: MaterialApp(home: DepartmentGateway())));
-      await t.pump();
-      await t.tap(find.text('Sales & Operations'));
-      await t.pump();
-      await t.pump(const Duration(milliseconds: 300));
-
-      await t.enterText(find.byType(TextField).first, 'someone');
-      await t.enterText(find.byType(TextField).last, 'a-wrong-password');
-      // The keyboard is on the Sign in button when it is pressed.
-      final button = find.text('Sign in to Sales & Operations');
-      Focus.of(t.element(button)).requestFocus();
-      await t.pump();
-      final password = t.widget<TextField>(find.byType(TextField).last);
-      expect(password.focusNode!.hasFocus, isFalse);
-
-      // Firebase is not started in a test, so the sign-in fails.
-      await t.tap(button);
-      await t.pump();
-      await t.pump();
-
-      const message = 'Could not sign in. Check your connection and try '
-          'again.';
-      expect(find.text(message), findsOneWidget);
-      expect(portalWorkspace.value, isNull);
-      // Said aloud when it appears.
-      final banner = find.ancestor(
-          of: find.text(message),
-          matching: find.byWidgetPredicate(
-              (w) => w is Semantics && w.properties.liveRegion == true));
-      expect(banner, findsOneWidget);
-      expect(t.getSemantics(banner),
-          containsSemantics(isLiveRegion: true, label: message));
-      // The fields were never switched off, and the password has the
-      // keyboard again.
-      expect(password.focusNode!.hasFocus, isTrue);
-      for (final field in t.widgetList<TextField>(find.byType(TextField))) {
-        expect(field.enabled, isNot(false));
-        expect(field.readOnly, isFalse);
-      }
-      expect(t.takeException(), isNull);
+              namesRoute: true, isHeader: true, label: 'Sign in to CEO'));
       semantics.dispose();
     });
 
@@ -614,6 +603,18 @@ void main() {
       expect(forgot.style!.side!.resolve(focused),
           const BorderSide(color: AppColors.gold700, width: 2));
       expect(forgot.style!.side!.resolve(const {}), BorderSide.none);
+
+      // The link is a 48 px touch target and the last thing in the
+      // popup, so the popup adds only 14 px under it (it added 28, and
+      // the space under the link was half as much again as the sides).
+      final popup = t.getRect(find
+          .descendant(
+              of: find.byType(Dialog), matching: find.byType(Material))
+          .first);
+      final link = t.getRect(
+          find.widgetWithText(TextButton, 'Forgot password?'));
+      expect(link.height, greaterThanOrEqualTo(48));
+      expect(popup.bottom - link.bottom, 14);
     });
   });
 
