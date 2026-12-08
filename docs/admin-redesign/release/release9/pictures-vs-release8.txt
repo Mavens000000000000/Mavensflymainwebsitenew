@@ -1,0 +1,44 @@
+01-entrance-1024.png differs: x 1822 - 1851 (2x px) in rows [(60, 80)] of (2048, 1536)
+01-entrance-1440.png differs: x 2358 - 2428 (2x px) in rows [(60, 80)] of (2880, 1800)
+01-entrance-390.png differs: x 586 - 656 (2x px) in rows [(60, 80)] of (780, 1688)
+01-entrance-820.png differs: x 1414 - 1443 (2x px) in rows [(60, 80)] of (1640, 2360)
+02-sign-in-1440.png differs: x 2358 - 2428 (2x px) in rows [(60, 80)] of (2880, 1800)
+02-sign-in-390.png differs: x 586 - 656 (2x px) in rows [(60, 80)] of (780, 1688)
+03-sign-in-empty-1440.png differs: x 2358 - 2428 (2x px) in rows [(60, 80)] of (2880, 1800)
+03-sign-in-empty-390.png differs: x 586 - 656 (2x px) in rows [(60, 80)] of (780, 1688)
+04-owner-chooser-1440.png differs: x 2166 - 2236 (2x px) in rows [(60, 80)] of (2880, 1800)
+04-owner-chooser-390.png identical pixels
+05-owner-finance-1440.png identical pixels
+05-owner-finance-390.png identical pixels
+06-accounts-login-1440.png identical pixels
+06-accounts-login-390.png identical pixels
+07-sales-login-1440.png identical pixels
+07-sales-login-390.png identical pixels
+08-wrong-department-1440.png identical pixels
+08-wrong-department-390.png identical pixels
+09-sales-dashboard-operations-today-SAMPLE.png identical pixels
+10-owner-ceo-view-1440.png identical pixels
+10-owner-ceo-view-390.png identical pixels
+11-ceo-sign-in-1440.png differs: x 2358 - 2428 (2x px) in rows [(60, 80)] of (2880, 1800)
+11-ceo-sign-in-390.png identical pixels
+12-ceo-door-refused-1440.png identical pixels
+12-ceo-door-refused-390.png identical pixels
+13-ceo-view-night-1440.png identical pixels
+13-ceo-view-night-390.png identical pixels
+14-finance-night-1440.png identical pixels
+14-finance-night-390.png identical pixels
+21-inner-leads-1440.png differs: x 522 - 2853 (2x px) in rows [(613, 614), (738, 738), (749, 749), (884, 900), (981, 997), (1079, 1095), (1176, 1192), (1273, 1289), (1370, 1478)] of (2880, 1800)
+21-inner-leads-390.png differs: x 26 - 753 (2x px) in rows [(900, 995), (1020, 1211), (1224, 1459), (1496, 1503), (1528, 1569), (1578, 1666)] of (780, 1688)
+22-inner-booking-crm-1440.png differs: x 878 - 2726 (2x px) in rows [(439, 439), (442, 444), (446, 447), (675, 716), (750, 784), (806, 833)] of (2880, 1800)
+22-inner-booking-crm-390.png differs: x 26 - 753 (2x px) in rows [(1221, 1262), (1296, 1330), (1352, 1379), (1394, 1557)] of (780, 1688)
+22-inner-booking-crm-rows-1440.png differs: x 522 - 2853 (2x px) in rows [(441, 442), (444, 447), (453, 468), (480, 480), (858, 951)] of (2880, 1800)
+23-inner-crm-insights-1440.png differs: x 522 - 2141 (2x px) in rows [(894, 894), (932, 1025)] of (2880, 1800)
+23-inner-crm-insights-390.png differs: x 48 - 731 (2x px) in rows [(1127, 1146), (1148, 1153), (1155, 1157), (1159, 1159), (1161, 1161), (1165, 1165), (1169, 1169), (1244, 1325), (1333, 1348), (1357, 1589), (1607, 1639)] of (780, 1688)
+24-inner-chart-of-accounts-1440.png identical pixels
+24-inner-chart-of-accounts-390.png identical pixels
+25-inner-customers-1440.png identical pixels
+25-inner-customers-390.png identical pixels
+26-inner-statements-1440.png identical pixels
+26-inner-statements-390.png identical pixels
+27-inner-bank-cash-1440.png identical pixels
+27-inner-bank-cash-390.png identical pixels
