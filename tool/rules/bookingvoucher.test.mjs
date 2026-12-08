@@ -201,23 +201,70 @@ test("a travellers line prints the NAME on it, never the number beside " +
       "5 - NOOR FATIMA Passport No. EF1122334",
       "0345 5550123",
       "MUHAMMAD ALI JR.",
+      // The label of the number goes with the number, whichever of the
+      // everyday forms the desk used.
+      "HAMZA TARIQ Passport Number GH5566778",
+      "ZAINAB TARIQ D.O.B. 03-04-2015",
+      "IMRAN SHAH Cell 0333 5550144",
+      "FARAH SHAH + 2 children",
+      // A line that starts with its number still has a traveller on it.
+      "JK9988776 OMAR FAROOQ",
+      "Passport No. LM4455667 - HINA FAROOQ",
+      "0312 5550177 mobile",
     ].join("\n") },
   };
   const req = bookingVoucherRequest(booking({ components: [umrah] }), "u1");
   assert.equal(req.issuedDocument.extracted.passengerNames,
     "ALI KHAN; SARA KHAN; AYESHA KHAN; KHAN, UMAR; BILAL KHAN; " +
-    "NOOR FATIMA; MUHAMMAD ALI JR.",
+    "NOOR FATIMA; MUHAMMAD ALI JR.; HAMZA TARIQ; ZAINAB TARIQ; " +
+    "IMRAN SHAH; FARAH SHAH; OMAR FAROOQ; HINA FAROOQ",
     "names only: a comma inside a name stays, a line that is only a " +
     "number is dropped, a line that is only a name prints as typed");
   const model = buildVoucherModel(req);
   assert.deepEqual(model.travellers.map((t) => t.name), [
     "ALI KHAN", "SARA KHAN", "AYESHA KHAN", "KHAN, UMAR", "BILAL KHAN",
-    "NOOR FATIMA", "MUHAMMAD ALI JR."]);
+    "NOOR FATIMA", "MUHAMMAD ALI JR.", "HAMZA TARIQ", "ZAINAB TARIQ",
+    "IMRAN SHAH", "FARAH SHAH", "OMAR FAROOQ", "HINA FAROOQ"]);
   const printed = JSON.stringify(model);
   for (const secret of ["AB1234567", "5550199", "01/02/1990", "CD7654321",
-    "EF1122334", "5550123", "example.com", "DOB", "Passport"]) {
+    "EF1122334", "5550123", "example.com", "DOB", "Passport", "GH5566778",
+    "03-04-2015", "D.O.B", "5550144", "Cell", "children", "JK9988776",
+    "LM4455667", "5550177", "mobile"]) {
     assert.ok(!printed.includes(secret), `${secret} reached the voucher`);
   }
+  // A label is only a label in front of a number: these are surnames.
+  const plain = bookingVoucherRequest(booking({ components: [{ ...umrah,
+    fields: { travellers: "KIM NO\nSARA ID\nJK9988776 KIM NO" } }] }), "u1");
+  assert.equal(plain.issuedDocument.extracted.passengerNames,
+    "KIM NO; SARA ID; KIM NO");
+});
+
+test("one enormous Travellers line cannot hold the server", () => {
+  // Each of these took 16 to 190 seconds before the line was bounded,
+  // and the mapper runs inside the API on every open of the voucher.
+  // The limit here is generous on purpose: a loaded machine must not
+  // fail it, and the unbounded rule missed it by a factor of ten.
+  const lines = [
+    "ALI " + "-".repeat(200000) + "x 1",
+    "A".repeat(200000) + " 1",
+    "ALI" + " ".repeat(200000) + "x 1",
+    " ".repeat(200000) + "ALI KHAN 0300 5550111",
+  ];
+  const started = Date.now();
+  const names = lines.map((line) => bookingVoucherRequest(booking({
+    components: [{ id: "u1", kind: "umrah", status: "confirmed",
+      supplierRef: "UMR-88", startAt: "2026-09-20T12:00:00.000Z",
+      fields: { travellers: line } }] }), "u1")
+    .issuedDocument.extracted.passengerNames);
+  const took = Date.now() - started;
+  assert.ok(took < 2000, `${took} ms for four lines`);
+  // What prints is still a name of at most 80 characters, no number.
+  for (const name of names) {
+    assert.ok(name.length <= 80, `${name.length} characters`);
+    assert.ok(!/\d/.test(name), "a number reached the voucher");
+  }
+  assert.equal(names[2], "ALI");
+  assert.equal(names[3], "ALI KHAN");
 });
 
 test("a bare date (local midnight) stays on its own day, with no clock",
@@ -358,6 +405,50 @@ test("a list too long for the page ends on a whole item and says how " +
   const tail = / \(\+(\d+) more\)$/.exec(cut);
   assert.equal(cut.slice(0, tail.index).split("\n").length +
     Number(tail[1]), 60);
+  // A comma INSIDE a figure is not a place to stop: "SAR 1" is a
+  // price the desk never typed.
+  const priced = "Airport transfers by coach; daily breakfast; "
+    .repeat(30).slice(0, 1150) + " Visa fee up to SAR 1,200 per " +
+    "person, then a city tour, then a farewell dinner by the sea";
+  assert.ok(priced.length > 1200);
+  // The figure's own comma is the last one the row has room for.
+  const inFigure = priced.indexOf("1,200") + 1;
+  assert.ok(inFigure <= 1184 && priced.indexOf(",", inFigure + 1) > 1184);
+  const fee = clipList(priced);
+  assert.ok(!/SAR 1 \(/.test(fee), fee.slice(-40));
+  assert.ok(/breakfast \(\+3 more\)$/.test(fee), fee.slice(-40));
+  // The figure counts as part of ONE item among those left off.
+  const prices = Array.from({ length: 150 },
+    (_, i) => `Visa fee SAR 1,${200 + i} per person`);
+  const some = clipList(prices.join(", "));
+  const more = / \(\+(\d+) more\)$/.exec(some);
+  assert.deepEqual(some.slice(0, more.index).split(", "),
+    prices.slice(0, 150 - Number(more[1])));
+  // Ticket numbers typed with bare commas are still a list.
+  const bare = clipList(Array.from({ length: 120 },
+    (_, i) => String(2142400000000 + i)).join(","));
+  assert.ok(/,2142400000083 \(\+36 more\)$/.test(bare), bare.slice(-40));
+  // So are short figures that run together with nothing else between
+  // them: better whole room numbers than the label alone.
+  const rooms = clipList("Rooms: " + Array.from({ length: 400 },
+    (_, i) => String(101 + i)).join(","));
+  assert.ok(/,\d{3} \(\+\d+ more\)$/.test(rooms), rooms.slice(-40));
+  assert.ok(rooms.length > 1100, `${rooms.length} characters`);
+  // Sentences with one comma near the start printed "Breakfast daily
+  // (+1 more)": 25 characters of 1,522. Ending on a whole word keeps
+  // the page full, and the note says what happened.
+  const prose = "Breakfast daily, then the guide meets the group at " +
+    "the hotel. " + ("The coach leaves at nine and returns before " +
+    "sunset each day of the tour. ").repeat(20);
+  const told = clipList(prose);
+  assert.ok(told.length > 1100 && told.length <= 1200,
+    `${told.length} characters`);
+  assert.ok(/ \S+ \(cut short\)$/.test(told), told.slice(-40));
+  assert.ok(prose.startsWith(told.slice(0, -" (cut short)".length)));
+  assert.equal(clipList(told), told);
+  // A list whose last item is merely long still ends between items.
+  const two = clipList(`${"A ".repeat(400)}, ${"B ".repeat(450)}`);
+  assert.ok(/A \(\+1 more\)$/.test(two), two.slice(-30));
   // And a short text is never touched.
   assert.equal(clipList("  Breakfast, transfers  "), "Breakfast, transfers");
   assert.equal(clipList(""), "");

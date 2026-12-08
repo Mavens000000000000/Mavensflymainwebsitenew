@@ -193,22 +193,32 @@ const LIST_FIELDS = new Set(
  *   - from the first word that holds a digit or an @ the rest of the
  *     line is dropped, together with what was left dangling in front
  *     of it: punctuation, a bracket that never closes, and the label
- *     of the number (PP, PASSPORT, DOB, CNIC, PH or PHONE, MOB or
- *     MOBILE, EMAIL, NO).
+ *     of the number (passport, date of birth, CNIC, phone, email, age,
+ *     "No" or "Number", in the short forms a desk types);
+ *   - a line that STARTS with its number ("AB1234567 ALI KHAN") has no
+ *     name in front of it, and the traveller went missing from the
+ *     voucher without a word. The name is then what follows the last
+ *     number on the line, when anything does.
  *
  * Never cut at a comma: "KHAN, ALI" is a name.
  */
 const LIST_NUMBER = /^\s*\(?\p{Nd}{1,3}\s*(?:[.):\-]+\s*|\s+)/u;
 const HOLDS_NUMBER = /[\p{Nd}@]/u;
-const DANGLING = /[\s\-\u2013\u2014,.:;|/\\#*([{]+$/;
-const NUMBER_LABEL =
-  /(^|[^\p{L}])(?:PP|PASSPORT|DOB|CNIC|PH|PHONE|MOB|MOBILE|EMAIL|NO)$/iu;
-function travellerName(line) {
-  const typed = String(line || "").replace(LIST_NUMBER, "").trim();
-  const hit = typed.search(HOLDS_NUMBER);
-  if (hit < 0) return clip(typed, 80);
-  // Back to the start of the word the digit or the @ sits in.
-  let name = typed.slice(0, hit).replace(/\S+$/, "");
+const DANGLING = /[\s\-\u2013\u2014,.:;|/\\#*+&([{]+$/;
+const LEADING = /^[\s\-\u2013\u2014,.:;|/\\#*+&)\]}]+/;
+const NUMBER_LABEL = new RegExp("(^|[^\\p{L}])(?:PP|PPT|P\\/P|PASSPORT|" +
+  "D\\.?O\\.?B|DATE\\s+OF\\s+BIRTH|CNIC|NIC|ID|PH|PHONE|MOB|MOBILE|" +
+  "CELL|TEL|CONTACT|WHATSAPP|EMAIL|AGE|NO|NUMBER)$", "iu");
+// Longer than any name, and short enough that the patterns above, each
+// anchored at the END of what it reads, cost nothing. Unbounded, one
+// saved line of a hundred thousand dashes held the whole API for most
+// of a minute every time its voucher was opened.
+const LINE_CEILING = 240;
+
+/** What stands in front of a number once the number is gone, without
+ *  the punctuation, open bracket and label that only led up to it. */
+function beforeNumber(text) {
+  let name = text;
   for (let before = null; before !== name;) {
     before = name;
     name = name.replace(DANGLING, "").replace(NUMBER_LABEL, "$1");
@@ -218,7 +228,23 @@ function travellerName(line) {
       name = name.slice(0, open);
     }
   }
-  return clip(name, 80);
+  return name;
+}
+
+function travellerName(line) {
+  const typed = String(line || "").trim().slice(0, LINE_CEILING)
+    .replace(LIST_NUMBER, "").trim();
+  const hit = typed.search(HOLDS_NUMBER);
+  if (hit < 0) return clip(typed, 80);
+  // Back to the start of the word the digit or the @ sits in.
+  const name = beforeNumber(typed.slice(0, hit).replace(/\S+$/, ""));
+  if (name) return clip(name, 80);
+  // The number came first. What follows the LAST word holding a digit
+  // or an @ carries neither, so it can only be words; words that are
+  // nothing but a label ("0300 1234567 mobile") are not a traveller.
+  const after = typed.replace(/^.*[\p{Nd}@]\S*/su, "").replace(LEADING, "")
+    .trim();
+  return beforeNumber(after) ? clip(after, 80) : "";
 }
 
 /** "2 adults, 1 child" from a package booking's three counts, or "". */

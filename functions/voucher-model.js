@@ -81,10 +81,55 @@ const printedLines = (s) => String(s).split(/\r?\n/).reduce(
   (n, line) => n + Math.max(1, Math.ceil(line.length / LONG_ROW_WRAP)), 0);
 
 /**
+ * A comma that sits INSIDE a figure ("SAR 1,200"), not between two
+ * items: one to three digits before it and exactly three after. A
+ * ticket number is longer than that on both sides, so a list of them
+ * typed "2142400000001,2142400000002" still ends between two numbers.
+ */
+const insideFigure = (s, i) => s[i] === "," &&
+  /(^|\D)\d{1,3}$/.test(s.slice(Math.max(0, i - 4), i)) &&
+  /^\d{3}(\D|$)/.test(s.slice(i + 1, i + 5));
+
+/**
+ * How many items a list still holds from `from` on. Counted in lines
+ * when the cut is at the end of a line, so "Hotel X, Makkah" on a line
+ * of its own is one item, not two; a comma inside a figure never
+ * starts a new item, unless such commas are all the list has
+ * (`everyComma`).
+ */
+function itemsFrom(s, from, byLine, everyComma) {
+  let count = 0;
+  let open = false;
+  for (let i = from; i < s.length; i++) {
+    const ch = s[i];
+    const ends = ch === "\n" || (!byLine && (ch === ";" ||
+      (ch === "," && (everyComma || !insideFigure(s, i)))));
+    if (ends) {
+      if (open) count++;
+      open = false;
+    } else if (!open && /\S/.test(ch)) {
+      open = true;
+    }
+  }
+  return open ? count + 1 : count;
+}
+
+/**
  * A list row, whole when it fits. When it does not, it ends at the last
  * separator that does (a new line, a comma, a semicolon) and says how
  * many items were left off, " (+N more)", so no number or word is ever
  * cut in the middle and nobody reads a short list as the full one.
+ *
+ * Two shapes need more care than "the last separator":
+ *
+ *   - "Visa fee up to SAR 1,200 per person". That comma is part of the
+ *     figure. Ending there printed "SAR 1", a price the desk never
+ *     typed, so it is not a place to stop.
+ *   - Sentences, with one comma near the start. Ending at that comma
+ *     printed "Breakfast daily (+1 more)" for fifteen hundred typed
+ *     characters, less than the page showed before lists had this
+ *     room. When ending on a whole word keeps more than twice as much,
+ *     the row ends on the word and says " (cut short)" instead.
  *
  * The result always fits the ceilings itself, the note included, so a
  * text that has been through here once passes through again unchanged.
@@ -98,27 +143,47 @@ function clipList(v, n = LONG_ROW, maxLines = LONG_ROW_LINES) {
   const fits = (head) => printedLines(head) <= maxLines - 1;
   const tidy = (head) => head.replace(/[\s,;]+$/, "");
   const seps = [];
+  const inFigures = [];
   for (let i = 1; i < s.length && i <= room; i++) {
-    if (s[i] === "\n" || s[i] === "," || s[i] === ";") seps.push(i);
+    if (s[i] === "\n" || s[i] === ";") seps.push(i);
+    else if (s[i] === ",") (insideFigure(s, i) ? inFigures : seps).push(i);
   }
-  for (let j = seps.length - 1; j >= 0; j--) {
-    const head = tidy(s.slice(0, seps[j]));
-    if (!head || !fits(head)) continue;
-    // Counted in lines when the cut is at the end of a line, so
-    // "Hotel X, Makkah" on a line of its own is one item, not two.
-    const unit = s[seps[j]] === "\n" ? /\n+/ : /[\n,;]+/;
-    const left = s.slice(seps[j]).split(unit)
-      .filter((part) => part.trim()).length;
-    return left ? `${head} (+${left} more)` : head;
+  // The longest head that ends at one of these places and fits.
+  const endingAt = (places) => {
+    for (let j = places.length - 1; j >= 0; j--) {
+      const head = tidy(s.slice(0, places[j]));
+      if (head && fits(head)) return { head, at: places[j] };
+    }
+    return null;
+  };
+  const counted = (cut, everyComma) => {
+    const left = itemsFrom(s, cut.at, s[cut.at] === "\n", everyComma);
+    return left ? `${cut.head} (+${left} more)` : cut.head;
+  };
+  // The same text ended on a whole word instead.
+  let word = s.slice(0, room);
+  while (word && !fits(word)) word = word.slice(0, -LONG_ROW_WRAP);
+  const space = word.search(/\s\S*$/);
+  const wholeWord = space > 0;
+  if (wholeWord) word = word.slice(0, space);
+  word = tidy(word);
+
+  // Three places the row can end, most trusted first: between two
+  // items, on a whole word, between two figures that run together with
+  // commas ("101,102"). A less trusted one is taken only when it keeps
+  // more than twice as much of what was typed.
+  const item = endingAt(seps);
+  const figure = endingAt(inFigures);
+  let kept = item ? item.head.length : 0;
+  let out = item ? counted(item, false) : "";
+  if (wholeWord && word.length > 2 * kept) {
+    kept = word.length;
+    out = `${word} (cut short)`;
   }
-  // One unbroken run of text with no separator to stop at: end on a
-  // whole word, and say plainly that there was more.
-  let head = s.slice(0, room);
-  while (head && !fits(head)) head = head.slice(0, -LONG_ROW_WRAP);
-  const space = head.search(/\s\S*$/);
-  if (space > 0) head = head.slice(0, space);
-  head = tidy(head);
-  return head ? `${head} (cut short)` : "";
+  if (figure && figure.head.length > 2 * kept) out = counted(figure, true);
+  if (out) return out;
+  // One unbroken run with nowhere to stop: say plainly there was more.
+  return word ? `${word} (cut short)` : "";
 }
 
 /** Human labels for the service keys, when the registry has none. */
