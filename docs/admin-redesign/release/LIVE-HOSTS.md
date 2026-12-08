@@ -7,6 +7,8 @@
 
 Second read-only check, 4 December 14:23 UTC: the staff host runs the head of `main`, `ea65b25`. `GET https://admin.mavensflytravel.com/` answers `301` to the absolute `https://admin.mavensflytravel.com/admin`, which `ea65b25` ("Admin root redirect: absolute https URL", committed 21:50:37 UTC on 2 December) introduced; `version.txt` has Last-Modified 21:53:20 UTC on 2 December, about three minutes after that commit, and its body is `unknown` (the commit stamp is not wired); `main.dart.js` still has Last-Modified 20:32:30 UTC (the Flutter build layer was not rebuilt for that nginx-only commit). A rebuild three minutes after a commit to `main`, while every GitHub deploy run fails before its Coolify step, fits the GitHub App auto-deploy; a manual redeploy at that moment is not ruled out.
 
+Third check, 8 December 02:50 UTC, after release 5: the staff host and the API both run `35104102` (image tags in the hosting panel; Coolify started both builds two seconds after the push to `main`, which settles the open point above: the GitHub App auto-deploy is on for both apps). Details in `RELEASE-5-2026-12-08.md`.
+
 Consequences:
 
 - A push to `main` reaches staff within minutes through Coolify, whether or not the GitHub deploy succeeds. The GitHub deploy (Firebase hosting and the database rules) stops at the density check today and, with the density repair, would stop at the rule-rig step (gatewaycontract.test.mjs fails, B01-11), before anything is published.
