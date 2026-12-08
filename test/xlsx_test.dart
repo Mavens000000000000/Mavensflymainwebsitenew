@@ -203,6 +203,115 @@ void main() {
     });
   });
 
+  // Run with TZ=Asia/Karachi as well as plainly: on a UTC machine the
+  // old code passed every one of these, and on a Lahore computer it put
+  // each day one day early.
+  group('a day is the same day on every computer', () {
+    // Whole days from the Excel epoch, with no clock anywhere in it.
+    double serial(int y, int m, int d) => DateTime.utc(y, m, d)
+        .difference(DateTime.utc(1899, 12, 30))
+        .inDays
+        .toDouble();
+
+    test('year-month-day text is that day, not the day before', () {
+      expect(excelSerialDate('2026-12-01'), 46357);
+      expect(excelSerialDate('2026-12-01'), serial(2026, 12, 1));
+      expect(excelSerialDate('2026-12-01'), excelSerialDate('01/12/2026'));
+      expect(excelSerialDate('2026-12-01'), excelSerialDate('1 Dec 2026'));
+    });
+
+    test('the last day of a month and 1 January stay in their own month',
+        () {
+      // The accountant sums the sheet by month: a first of the month
+      // written one day early lands in the month before.
+      expect(excelSerialDate('2026-11-30'), serial(2026, 11, 30));
+      expect(excelSerialDate('2026-12-31'), serial(2026, 12, 31));
+      expect(excelSerialDate('2027-01-01'), serial(2027, 1, 1));
+      expect(excelSerialDate('2027-01-01')! - excelSerialDate('2026-12-31')!,
+          1);
+      expect(excelSerialDate('2028-02-29'), excelSerialDate('29/02/2028'));
+    });
+
+    test('a full moment gives the day on this computer\'s clock', () {
+      // "1 Dec" picked without an hour on a Lahore computer is stored
+      // as 19:00 UTC on 30 Nov. On a Lahore computer this is 1 Dec; on
+      // a machine whose clock is UTC the same instant is 30 Nov, and
+      // 30 Nov is the right answer there. Never a day cut from the
+      // text, and never two days early.
+      final stored = DateTime.utc(2026, 11, 30, 19).toLocal();
+      final here = serial(stored.year, stored.month, stored.day);
+      expect(excelSerialDate('2026-11-30T19:00:00.000Z'), here);
+      expect(excelSerialDate('2026-11-30 19:00:00Z'), here);
+      expect(excelSerialDate('2026-12-01T00:00:00+05:00'), here);
+      if (DateTime(2026, 12, 1).timeZoneOffset == const Duration(hours: 5)) {
+        expect(here, serial(2026, 12, 1), reason: 'Lahore clock: 1 Dec');
+      }
+      if (DateTime(2026, 12, 1).timeZoneOffset == Duration.zero) {
+        expect(here, serial(2026, 11, 30), reason: 'UTC clock: 30 Nov');
+      }
+      // No zone in the text means this computer's own clock already
+      // (a desk-made request stores its dates this way).
+      expect(excelSerialDate('2026-12-01T00:00:00.000'), serial(2026, 12, 1));
+      expect(excelSerialDate('2026-12-01 14:30'), serial(2026, 12, 1));
+      expect(excelSerialDate('2026-12-01T23:59:59'), serial(2026, 12, 1));
+    });
+
+    test('the two other shapes are untouched', () {
+      expect(excelSerialDate('01/12/2026'), 46357);
+      expect(excelSerialDate('1-12-2026'), 46357);
+      expect(excelSerialDate('1 Dec 2026'), 46357);
+      expect(excelSerialDate('1 December 2026'), 46357);
+      expect(excelSerialDate('31/12/2026'), serial(2026, 12, 31));
+      expect(excelSerialDate('1 Jan 2027'), serial(2027, 1, 1));
+    });
+
+    test('a year-month-day that is not a real date stays text', () {
+      expect(excelSerialDate('2026-13-01'), isNull);
+      expect(excelSerialDate('2026-12-32'), isNull);
+      expect(excelSerialDate('2026-02-30'), isNull);
+      expect(excelSerialDate('2026-00-10'), isNull);
+      expect(excelSerialDate('2026-13-01T10:00:00Z'), isNull);
+    });
+
+    test('a time that is not a real time does not move the day', () {
+      // Dart does not refuse hour 25, it rolls it into the next day.
+      // Such a text is not a moment, so the day is the three numbers.
+      expect(excelSerialDate('2026-12-01T25:61'), serial(2026, 12, 1));
+      expect(excelSerialDate('2026-12-01 24:00:00'), serial(2026, 12, 1));
+      expect(excelSerialDate('2026-12-31T23:59:75'), serial(2026, 12, 31));
+      expect(excelSerialDate('2026-12-01T25:61:00Z'), serial(2026, 12, 1));
+    });
+
+    test('the Daily Sales workbook carries each sale on its own day', () {
+      // Built the way the Excel button of the Daily Sales report does:
+      // period keys as year-month-day text, a TOTAL row, no title, and
+      // the column types worked out from the headings and the values.
+      const headers = ['Date', 'Vouchers', 'Sales PKR'];
+      const rows = [
+        ['2026-12-01', '1', '250,000'],
+        ['2026-12-02', '1', '90,000'],
+        ['TOTAL', '2', '340,000'],
+      ];
+      final types = inferTypes(headers, rows);
+      expect(types.first, XlsxType.date);
+      final sheet = _open(XlsxSheet(
+        name: 'Daily sales',
+        title: '',
+        headers: headers,
+        rows: rows,
+        types: types,
+      ))['xl/worksheets/sheet1.xml']!;
+      String cell(String ref) =>
+          RegExp('<c r="$ref"[^>]*>(.*?)</c>').firstMatch(sheet)!.group(1)!;
+      // Row 1 is the headings. 46357 is 1 Dec 2026 in any spreadsheet.
+      expect(cell('A2'), '<v>46357</v>');
+      expect(cell('C2'), '<v>250000.0</v>');
+      expect(cell('A3'), '<v>46358</v>');
+      expect(cell('C3'), '<v>90000.0</v>');
+      expect(cell('A4'), contains('TOTAL'));
+    });
+  });
+
   group('the sheet opens ready to work', () {
     test('the header row is frozen', () {
       final sheet = _open(_sheet())['xl/worksheets/sheet1.xml']!;
