@@ -25,6 +25,17 @@ import '../../pwa/fresh_reload.dart';
 /// a widget tree — so the whole change is contained in this file plus
 /// four import lines.
 abstract final class LazyPdf {
+  /// Starts the fresh reload after a release; replaced in tests.
+  @visibleForTesting
+  static Future<bool> Function(List<String> extraUrls, {bool force})
+      reloadHook = startFreshReload;
+
+  /// [_run] for tests: the guard around one PDF button press.
+  @visibleForTesting
+  static Future<void> runGuarded(
+          BuildContext context, Future<void> Function() body) =>
+      _run(context, body);
+
   /// Branded PDF table, saved straight to the user's downloads.
   static Future<void> exportPdf(
     BuildContext context,
@@ -94,29 +105,36 @@ abstract final class LazyPdf {
       await body();
     } catch (e) {
       // A deferred-load failure after a release means this tab runs an
-      // older copy of the console (see fresh_reload_logic.dart). Say so in
-      // plain words and offer the fresh reload; never reload by itself,
-      // because the page may hold unsaved work.
+      // older copy of the website (see fresh_reload_logic.dart). These
+      // buttons are on public pages, so the words are for customers. Offer
+      // the fresh reload; never reload by itself, because the page may hold
+      // a form the customer has filled in.
       if (isDeferredLoadError(e)) {
         messenger
           ?..hideCurrentSnackBar()
           ..showSnackBar(SnackBar(
-            content: const Text('The PDF maker did not load, usually '
-                'because the console was just updated. Save your work, '
-                'then press Reload.'),
+            content: const Text('The PDF could not be made: MavensFly was '
+                'updated while this page was open. Try the button again, '
+                'or press Reload (note any reference shown on this page '
+                'first).'),
             duration: const Duration(seconds: 12),
+            // A SnackBar with an action stays until pressed unless told
+            // otherwise (Flutter 3.38+); this one goes after 12 s, and can
+            // be closed.
+            persist: false,
+            showCloseIcon: true,
             action: SnackBarAction(
               label: 'Reload',
               onPressed: () async {
                 final started =
-                    await startFreshReload(partUrlsIn(e), force: true);
+                    await reloadHook(partUrlsIn(e), force: true);
                 if (started) return;
                 messenger
                   ..hideCurrentSnackBar()
                   ..showSnackBar(const SnackBar(
-                    content: Text('Could not reach MavensFly. Check the '
+                    content: Text('Could not reach MavensFly. Check your '
                         'internet connection, then try the PDF again.'),
-                    duration: Duration(seconds: 12),
+                    duration: Duration(seconds: 8),
                   ));
               },
             ),

@@ -345,6 +345,9 @@
       // Returns a promise of false when no reload will happen (inside the
       // two-minute limit, or main.dart.js could not be downloaded, e.g.
       // offline); otherwise the page reloads.
+      // KEEP THIS FUNCTION AND ITS SIGNATURE in every later release, and
+      // when undoing a release keep this file: copies of the app cached in
+      // browsers for up to four hours call it to repair themselves.
       window.mfFreshReload = function (extra, force) {
         try {
           var key = 'mfFreshReloadAt';

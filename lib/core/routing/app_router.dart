@@ -560,10 +560,10 @@ Future<bool> Function(List<String> extraUrls, {bool force}) freshReloadHook =
 /// still appear, and that throw is a separate fix once the console log
 /// names it.
 ///
-/// Since 8 Dec 2026 a failure caused by a stale cached build (an old
-/// main.dart.js meeting new part files after a release) starts a fresh
-/// reload by itself, once per two minutes, and Try again on any part-file
-/// failure forces one; see core/pwa/fresh_reload_logic.dart.
+/// Since 8 Dec 2026 a part-file failure (after a release: an old
+/// main.dart.js meeting new part files, or asking for one that is gone)
+/// starts a fresh reload by itself, at most once per two minutes and never
+/// offline, and Try again forces one; see core/pwa/fresh_reload_logic.dart.
 class DeferredRoute extends StatefulWidget {
   const DeferredRoute({
     super.key,
@@ -618,16 +618,19 @@ class _DeferredRouteState extends State<DeferredRoute> {
     _load = widget.load();
   }
 
-  /// A stale cached build (8 Dec 2026): the browser ran an old
-  /// main.dart.js against new part files and the load failed with
-  /// "... not loaded". Fetch the newest files and reload once, without the
-  /// person having to know about Ctrl+Shift+R. Any other failure, or a
-  /// reload that cannot start, keeps the readable error and its Try again
-  /// button.
+  /// A part file failed to load. After a release that is nearly always
+  /// a stale cached build (8 Dec 2026): the browser ran an old
+  /// main.dart.js against new part files ("... not loaded"), or asked for
+  /// a part the new release no longer has (a 404). Fetch the newest files
+  /// and reload once, without the person having to know about
+  /// Ctrl+Shift+R. The page script reloads only when main.dart.js could be
+  /// downloaded, so offline nothing reloads; at most once per two minutes,
+  /// so nothing loops. Any other failure, or a reload that cannot start,
+  /// keeps the readable error and its Try again button.
   Future<void> _onError(Object error) async {
     if (identical(_handled, error)) return;
     _handled = error;
-    if (!isStaleBuildLoadError(error)) {
+    if (!isDeferredLoadError(error)) {
       if (mounted) setState(() {});
       return;
     }
@@ -646,9 +649,11 @@ class _DeferredRouteState extends State<DeferredRoute> {
       final started = await freshReloadHook(partUrlsIn(error), force: true);
       if (started || !mounted) return;
     }
+    // _handled keeps the old error: FutureBuilder shows it again while the
+    // new load runs, and it must not start a second automatic reload. A new
+    // failure is a new error object and is handled on its own.
     setState(() {
       _reloading = false;
-      _handled = null;
       _load = widget.load();
     });
   }
@@ -662,12 +667,12 @@ class _DeferredRouteState extends State<DeferredRoute> {
           final failure = snap.error!;
           if (!identical(_handled, failure)) {
             // Decide after this frame (it may start a page reload); until
-            // then a stale-build failure shows the loading screen, so the
+            // then a part-file failure shows the loading screen, so the
             // error does not flash before the reload.
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted) _onError(failure);
             });
-            if (isStaleBuildLoadError(failure)) return widget.loading;
+            if (isDeferredLoadError(failure)) return widget.loading;
           }
           if (_reloading) return widget.loading;
           final error = _DeferredLoadError(
