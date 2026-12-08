@@ -819,7 +819,48 @@ class _CommandBand extends StatelessWidget {
           ),
       ],
     );
-    return ConsoleHero(
+    return LayoutBuilder(builder: (context, constraints) {
+      // On a phone the band is the screen's header and nothing more:
+      // the greeting and the buttons. The four figures follow it as
+      // white tiles. With the figures inside it the band filled two
+      // thirds of a phone's first screen with navy, against a brief
+      // that asks for about a sixth.
+      if (constraints.maxWidth < 560) {
+        final tile = ((constraints.maxWidth - AppSpace.smd) / 2)
+            .clamp(0.0, double.infinity);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ConsoleHero(
+              padding: const EdgeInsets.all(AppSpace.md + 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _bandGreeting(),
+                  const SizedBox(height: AppSpace.md),
+                  actions,
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpace.smd),
+            Wrap(
+              spacing: AppSpace.smd,
+              runSpacing: AppSpace.smd,
+              children: [
+                for (final m in metrics)
+                  SizedBox(
+                    width: tile,
+                    child: StatCard(
+                        label: m.label, value: m.value, caption: m.caption),
+                  ),
+              ],
+            ),
+          ],
+        );
+      }
+      return ConsoleHero(
       child: wide
           // Wide: the greeting and its buttons on the left, the four
           // figures as a block on the right, centred on each other.
@@ -856,7 +897,8 @@ class _CommandBand extends StatelessWidget {
                 actions,
               ],
             ),
-    );
+      );
+    });
   }
 
   Widget _bandGreeting() {
@@ -865,7 +907,10 @@ class _CommandBand extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         HeroChip(
-          icon: Icons.workspace_premium_outlined,
+          // The rosette is the CEO's; a department wears a staff badge.
+          icon: isSuper
+              ? Icons.workspace_premium_outlined
+              : Icons.badge_outlined,
           label: isSuper ? 'CEO · SUPER ADMIN' : departmentLabel,
         ),
         const SizedBox(height: AppSpace.md),

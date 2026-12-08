@@ -23,6 +23,8 @@ import '../../../core/design/typography.dart';
 import '../../../core/theme/app_theme.dart' show AppTheme;
 import '../../../core/storage/local_store_stub.dart'
     if (dart.library.js_interop) '../../../core/storage/local_store_web.dart';
+import '../../../core/utils/page_reload_stub.dart'
+    if (dart.library.js_interop) '../../../core/utils/page_reload_web.dart';
 import '../../../core/widgets/brand_logo.dart';
 import '../../../data/firebase/firebase_bootstrap.dart';
 import '../../../data/models/cms_models.dart';
@@ -122,19 +124,23 @@ bool canEnterWorkspace(StaffMember m, Workspace w) {
 
 /// Signs the console out, for whoever uses this browser next.
 ///
-/// Three things, in this order. The remembered door is forgotten, so
-/// the next person is never met by the last person's door. The sign-in
-/// session ends. And on the web the page is loaded afresh, so nothing
-/// the last session loaded (leads, ledgers, that person's own staff
-/// record) is left in the tab's memory for the next sign-in to be shown
-/// or judged on. Every console sign-out button calls this.
+/// Three things, in this order. The sign-in session ends. The
+/// remembered door is forgotten, so the next person is never met by the
+/// last person's door. And on the web the page is loaded afresh, so
+/// nothing the last session loaded (leads, ledgers, that person's own
+/// staff record) is left in the tab's memory for the next sign-in to be
+/// shown or judged on. Every console sign-out button calls this.
+///
+/// The door is forgotten AFTER the session ends, not before: clearing
+/// it first repainted the console for a moment, and an owner pressing
+/// Sign out was shown "SIGNED IN, Welcome" on the way out.
 Future<void> signOutOfConsole() async {
-  setPortalWorkspace(null);
   try {
     if (FirebaseBootstrap.initialized) {
       await FirebaseAuth.instance.signOut();
     }
   } finally {
+    setPortalWorkspace(null);
     try {
       reloadPage();
     } catch (_) {
@@ -350,8 +356,10 @@ class _PortalFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final width = media.size.width;
+    // sizeOf / paddingOf, not MediaQuery.of: the entrance should not
+    // rebuild for every other change to the media (the keyboard, say).
+    final width = MediaQuery.sizeOf(context).width;
+    final safe = MediaQuery.paddingOf(context);
     final wide = width >= 760;
     final three = workspaces.length >= 3;
     // Side by side only while every card keeps a readable measure:
@@ -382,13 +390,13 @@ class _PortalFrame extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // The entrance's one brand surface: the logo, the Lahore
-              // clock and the question. It runs edge to edge; the
-              // cards below rise into it.
+              // clock and the question. It runs edge to edge, and its
+              // colour runs on below its own box (the overhang) so the
+              // cards that follow sit half on it.
               ConsoleHero(
-                radius: 0,
-                raised: false,
-                padding: EdgeInsets.fromLTRB(gutter, media.padding.top,
-                    gutter, overlap + (wide ? 44 : 28)),
+                overhang: overlap,
+                padding: EdgeInsets.fromLTRB(
+                    gutter, safe.top, gutter, wide ? 44 : 28),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
@@ -402,7 +410,11 @@ class _PortalFrame extends StatelessWidget {
                               height: 45,
                               child: BrandLogo(height: 45, onDark: true)),
                           const Spacer(),
-                          if (width >= 360) const _LahoreClock(),
+                          // With a Sign out button beside it the clock
+                          // needs more room, or large text pushes the
+                          // row off a phone.
+                          if (width >= (trailing == null ? 360 : 480))
+                            const _LahoreClock(),
                           if (trailing != null) ...[
                             const SizedBox(width: AppSpace.sm),
                             // White on the band, whatever the theme's
@@ -459,15 +471,9 @@ class _PortalFrame extends StatelessWidget {
                   ],
                 ),
               ),
-              // Transform, and DIRECTLY under the Column: a
-              // RenderTransform does not test its own unshifted box, so
-              // the strip of each card that sits over the band still
-              // takes the tap and the hover. Wrapped in anything that
-              // does test its box (a Padding, a Center) that strip
-              // would go dead.
-              Transform.translate(
-                offset: Offset(0, -overlap),
-                child: Padding(
+              // The cards lay out normally, straight after the band,
+              // and paint over its overhang.
+              Padding(
                   padding: EdgeInsets.symmetric(horizontal: gutter),
                   child: Center(
                     child: ConstrainedBox(
@@ -523,8 +529,7 @@ class _PortalFrame extends StatelessWidget {
                     ),
                   ),
                 ),
-              ),
-              SizedBox(height: media.padding.bottom),
+              SizedBox(height: 32 + safe.bottom),
             ],
           ),
         ),
@@ -583,6 +588,8 @@ class _DepartmentCardState extends State<_DepartmentCard> {
     return Semantics(
       button: true,
       excludeSemantics: true,
+      // A screen reader's "activate" reaches the card too.
+      onTap: widget.onTap,
       label: widget.action == 'Open'
           ? 'Open ${w.label}'
           : 'Sign in to ${w.label}',
@@ -686,6 +693,12 @@ class _DepartmentCardState extends State<_DepartmentCard> {
                       ],
                     ),
                   ),
+                // Side by side the cards are stretched to one height;
+                // the spacer sends each button to the bottom, so the
+                // three stay in one line whatever each card's text
+                // wraps to. Stacked cards are as tall as their content
+                // and must not have it.
+                if (!compact) const Spacer(),
                 const SizedBox(height: 14),
                 Container(
                   height: 46,

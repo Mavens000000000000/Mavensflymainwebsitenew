@@ -157,7 +157,12 @@ class AdminTopBar extends StatelessWidget {
           // flex 2 against the search pill's 3 (it was 1 against 2):
           // "Finance Dashboard" was cut to "Finance Dashbo…" beside a
           // search box with room to spare.
-          Flexible(
+          // Expanded, not a loose Flexible: a loose one takes only the
+          // title's own width and leaves the rest of its share at the
+          // END of the row, so the bell, the date and the account chip
+          // stopped short of the edge and slid sideways whenever the
+          // title changed length.
+          Expanded(
             flex: 2,
             child: Text(title,
                 overflow: TextOverflow.ellipsis,
@@ -476,9 +481,11 @@ class _AccountMenu extends StatelessWidget {
       child: Container(
         // A pill around avatar + name on a wide bar; a ring around
         // the avatar alone on a phone.
+        // 6 around the 30 px avatar plus the border is 44 x 44: on a
+        // phone this chip is the only way to Sign out.
         padding: wide
             ? const EdgeInsets.fromLTRB(5, 5, 10, 5)
-            : const EdgeInsets.all(4),
+            : const EdgeInsets.all(6),
         decoration: BoxDecoration(
           color: cc.paper,
           border: Border.all(color: cc.line),
@@ -515,7 +522,7 @@ class _AccountMenu extends StatelessWidget {
                         ? 'CEO / SUPER ADMIN'
                         : me.department.label.toUpperCase(),
                     style: AppType.eyebrow(color: cc.textTertiary)
-                        .copyWith(fontSize: 9, letterSpacing: 0.7)),
+                        .copyWith(fontSize: 10.5, letterSpacing: 0.5)),
               ],
             ),
             Icon(Icons.expand_more,

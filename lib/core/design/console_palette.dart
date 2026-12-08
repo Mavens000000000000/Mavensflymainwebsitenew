@@ -265,8 +265,15 @@ ThemeData consoleTheme(ConsolePalette p, ThemeData base) {
   // AppType also keeps this file free of typography.dart, which imports
   // it. And the same styles at both brightnesses means the switch
   // animates between like and like.
-  ButtonStyle labels(ButtonStyle? from) =>
-      ButtonStyle(textStyle: from?.textStyle);
+  // Shape and padding come across with the label style: all three are
+  // colour-free in AppTheme.console, so nothing light leaks into the
+  // night, and a button is the same rectangle by day and by night.
+  // `side` stays behind: its focus ring is the day's navy.
+  ButtonStyle labels(ButtonStyle? from) => ButtonStyle(
+        textStyle: from?.textStyle,
+        shape: from?.shape,
+        padding: from?.padding,
+      );
   final scheme = dark.colorScheme.copyWith(
     primary: p.accent,
     onPrimary: p.onAccent,
