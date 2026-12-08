@@ -737,5 +737,44 @@ console.log('\nO. the register\'s columns stay OUT of the vendor sheets');
     vendorHeaders.filter((h) => /booking/i.test(h)).join(', '));
 }
 
+console.log('\nP. the operations boards\' ops map never reaches the register');
+{
+  // The Transport dispatch and Hotel check-ins boards keep their state in
+  // a top-level `ops` map, keyed by line. The register reads named keys
+  // only, so a booking with that map must mirror exactly as one without
+  // it — and an ops-only press, which does not move `updatedAt`, must not
+  // make a mirrored booking look stale.
+  const ops = {
+    f1: { status: 'onTheWay', day: '2026-10-02',
+      statusAt: '2026-10-02T09:15:02.120Z',
+      statusBy: 'sana.khalid@example.test', statusByName: 'Sana Khalid',
+      history: [{ action: 'advance', from: 'driverAssigned', to: 'onTheWay',
+        at: '2026-10-02T09:15:02.120Z', by: 'sana.khalid@example.test',
+        byName: 'Sana Khalid' }],
+      notes: [{ at: '2026-10-02T08:50:11.000Z',
+        by: 'sana.khalid@example.test', byName: 'Sana Khalid',
+        headline: 'Flight delayed', text: 'Now arrives 15:35.' }] },
+    h1: { status: 'checkedIn', day: '2026-10-02',
+      checkedInAt: '2026-10-02T12:10:44.300Z', reason: 'Arrived late' },
+  };
+  const plain = booking();
+  const marked = booking({ ops });
+  check('the booking row is the same with an ops map as without',
+    JSON.stringify(bookingRow(marked, { now: NOW })) ===
+      JSON.stringify(bookingRow(plain, { now: NOW })));
+  check('and so is every service row',
+    JSON.stringify(serviceRows(marked, { now: NOW })) ===
+      JSON.stringify(serviceRows(plain, { now: NOW })));
+  const printed = JSON.stringify([bookingRow(marked, { now: NOW }),
+    serviceRows(marked, { now: NOW })]);
+  check('no board word, note or name reaches a cell',
+    !['Flight delayed', 'Sana Khalid', 'onTheWay', 'checkedIn',
+      'Arrived late'].some((w) => printed.includes(w)));
+  const mirrored = { bookingMirror: { for: plain.updatedAt } };
+  check('an ops-only press does not make a mirrored booking stale',
+    needsMirror({ ...plain, ...mirrored }) === false &&
+    needsMirror({ ...marked, ...mirrored }) === false);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

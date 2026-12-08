@@ -742,3 +742,80 @@ test("both buttons share one not-ready explanation", () => {
       `${caller} handles the 409 itself — that is the second copy`);
   }
 });
+
+// ── What the operations boards add to a booking ─────────────────────────
+//
+// The Transport dispatch board writes a driver's name and phone onto a
+// transfer, the booking form gains airport, terminal, flight number and
+// flight time, and both boards keep their own state in a top-level `ops`
+// map. Only the driver's name and phone are meant to reach a voucher;
+// everything else must leave it exactly as it was.
+const BOARD_NOW = new Date("2026-12-08T09:00:00Z");
+
+test("a transfer's driver prints as Driver and Driver mobile", () => {
+  const b = booking({ components: [transfer({ fields: {
+    ...transfer().fields,
+    driverName: "Naveed Akhtar", driverContact: "+92 312 0000000",
+  } })] });
+  const m = buildVoucherModel(bookingVoucherRequest(b, "t1"),
+    { now: BOARD_NOW });
+  const rows = Object.fromEntries(m.rows);
+  assert.equal(rows.Driver, "Naveed Akhtar");
+  assert.equal(rows["Driver mobile"], "+92 312 0000000");
+});
+
+test("airport, terminal, flight number and flight time print nothing new",
+  () => {
+    const plain = booking({ components: [transfer()] });
+    const flown = booking({ components: [transfer({ fields: {
+      ...transfer().fields,
+      airport: "JED", terminal: "1", flightNo: "SV 9739", flightTime: "15:30",
+    } })] });
+    const a = buildVoucherModel(bookingVoucherRequest(plain, "t1"),
+      { now: BOARD_NOW });
+    const b = buildVoucherModel(bookingVoucherRequest(flown, "t1"),
+      { now: BOARD_NOW });
+    assert.deepEqual(b.rows, a.rows, "the same rows");
+    assert.equal(b.notes, a.notes, "the same notes");
+    assert.deepEqual(b.blockers, a.blockers);
+    assert.deepEqual(b.travellers, a.travellers);
+    const printed = JSON.stringify(b);
+    for (const typed of ["SV 9739", "15:30", "Terminal"]) {
+      assert.ok(!printed.includes(typed), `${typed} reached the voucher`);
+    }
+  });
+
+test("a booking's ops map gives the same voucher as none", () => {
+  const ops = {
+    t1: {
+      status: "onTheWay", day: "2026-09-20",
+      statusAt: "2026-09-20T09:15:02.120Z",
+      statusBy: "sana.khalid@example.test", statusByName: "Sana Khalid",
+      reason: "Flight delayed by two hours",
+      history: [{ action: "advance", from: "driverAssigned", to: "onTheWay",
+        at: "2026-09-20T09:15:02.120Z", by: "sana.khalid@example.test",
+        byName: "Sana Khalid" }],
+      notes: [{ at: "2026-09-20T08:50:11.000Z",
+        by: "sana.khalid@example.test", byName: "Sana Khalid",
+        headline: "Flight delayed", text: "Now arrives 15:35, was 14:05." }],
+    },
+    c1: { status: "checkedIn", day: "2026-09-20",
+      checkedInAt: "2026-09-20T12:10:44.300Z" },
+  };
+  const plain = booking({ components: [transfer(), hotel] });
+  const marked = booking({ components: [transfer(), hotel], ops });
+  for (const id of ["t1", "c1"]) {
+    const a = bookingVoucherRequest(plain, id);
+    const b = bookingVoucherRequest(marked, id);
+    assert.deepEqual(b, a, `${id}: the same request`);
+    assert.deepEqual(buildVoucherModel(b, { now: BOARD_NOW }),
+      buildVoucherModel(a, { now: BOARD_NOW }), `${id}: the same voucher`);
+    assert.deepEqual(bookingVoucherBlockers(marked, id),
+      bookingVoucherBlockers(plain, id));
+  }
+  const printed = JSON.stringify(buildVoucherModel(
+    bookingVoucherRequest(marked, "t1"), { now: BOARD_NOW }));
+  for (const staffOnly of ["Flight delayed", "Sana Khalid", "onTheWay"]) {
+    assert.ok(!printed.includes(staffOnly), `${staffOnly} reached the voucher`);
+  }
+});
