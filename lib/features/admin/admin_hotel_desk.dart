@@ -4467,9 +4467,9 @@ Widget _statusPill(RequestStatus s) {
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
     decoration: BoxDecoration(
         color: bg, borderRadius: BorderRadius.circular(AppRadius.pill)),
-    // 10 px with tighter tracking, like the shared StatusPill: at the
-    // old 8.5 px the capitals were about 6 px tall. "PAYMENT PENDING"
-    // needs about 107 of the 116 px the Status column leaves it.
+    // 10 px with tighter tracking: at the old 8.5 px the capitals
+    // were about 6 px tall. "PAYMENT PENDING" needs about 107 of the
+    // 116 px the Status column leaves it.
     child: Text(s.label.toUpperCase(),
         softWrap: false,
         overflow: TextOverflow.ellipsis,
