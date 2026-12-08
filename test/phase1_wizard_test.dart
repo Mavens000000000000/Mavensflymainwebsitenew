@@ -237,36 +237,40 @@ Future<void> _pumpBuilder(
   await tester.pumpAndSettle();
 }
 
-/// Fill one priced visa line through the UI: Visas step → Add Adult line
-/// → Visa type → Travellers 2 → Rate (SAR) 100 (SAR 200 total). The line
-/// fields carry stable keys (`visa-<n>-type`, `visa-<n>-pax`,
-/// `visa-<n>-rate`); the label sits ABOVE the field, so the fields are
-/// found by key, not by label ancestry. The visa TYPE must be filled:
-/// an unnamed line is excluded from totals (sheet parity, V-19 D6), so
-/// it would not count as priced and Save would stay blocked.
+/// Fill one priced visa line through the UI: Visas step, Add Adult
+/// line, then the line's popup: visa type, Travellers 2, Rate (SAR)
+/// 100 (SAR 200 total), Save line. Since the 6 December redesign
+/// (081abc2e) a line is edited in a popup, not in fields on the step,
+/// and nothing joins the quotation until Save line is pressed. The
+/// visa type is the popup's type-to-search field (it has no key, so
+/// it is found by its hint); Travellers and Rate keep their keys
+/// (`visa-<n>-pax`, `visa-<n>-rate@<pick>`). The visa TYPE must be
+/// filled: an unnamed line is excluded from totals (sheet parity,
+/// V-19 D6), so it would not count as priced and Save would stay
+/// blocked.
 Future<void> _addPricedVisaLine(WidgetTester tester) async {
   await tester.ensureVisible(find.text('Visas'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Visas'));
   await tester.pumpAndSettle();
+  await tester.ensureVisible(find.text('Add Adult line'));
+  await tester.pumpAndSettle();
   await tester.tap(find.text('Add Adult line'));
   await tester.pumpAndSettle();
-  final type = find.byWidgetPredicate(
-    (w) =>
-        w is TextFormField &&
-        (w.key as ValueKey<String>?)?.value.startsWith('visa-') == true &&
-        (w.key as ValueKey<String>?)?.value.endsWith('-type') == true,
-  );
-  final travellers = find.byWidgetPredicate(
-    (w) =>
-        w is TextFormField &&
-        (w.key as ValueKey<String>?)?.value.endsWith('-pax') == true,
-  );
-  final rate = find.byWidgetPredicate(
-    (w) =>
-        w is TextFormField &&
-        (w.key as ValueKey<String>?)?.value.endsWith('-rate') == true,
-  );
+  expect(find.text('Add Adult visa line'), findsOneWidget);
+
+  bool keyed(Widget w, RegExp shape) {
+    final key = w.key;
+    return w is TextFormField &&
+        key is ValueKey<String> &&
+        shape.hasMatch(key.value);
+  }
+
+  final type = find.widgetWithText(TextFormField, 'Type to search…');
+  final travellers =
+      find.byWidgetPredicate((w) => keyed(w, RegExp(r'^visa-\d+-pax$')));
+  final rate = find
+      .byWidgetPredicate((w) => keyed(w, RegExp(r'^visa-\d+-rate@\d+$')));
   expect(type, findsOneWidget);
   expect(travellers, findsOneWidget);
   expect(rate, findsOneWidget);
@@ -274,6 +278,13 @@ Future<void> _addPricedVisaLine(WidgetTester tester) async {
   await tester.enterText(travellers, '2');
   await tester.enterText(rate, '100');
   await tester.pumpAndSettle();
+
+  await tester.tap(find.text('Save line'));
+  await tester.pumpAndSettle();
+  // The popup is gone and the line is on the step, priced.
+  expect(find.text('Add Adult visa line'), findsNothing);
+  expect(find.text('1. Umrah Visa — Adult'), findsOneWidget);
+  expect(find.text('SAR 200'), findsOneWidget);
 }
 
 // ── Pure tests ───────────────────────────────────────────────────────────
@@ -563,10 +574,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(fake.saveCalls, 1);
+      // The real number shows in two places since 5 December
+      // (b4968db2, H-3): the review step's panel and the sticky bar
+      // under the buttons, so a save from any step reports where the
+      // operator is looking.
       expect(
         find.text('Saved. Quotation number: MFLY-UMR-2026-0001'),
-        findsOneWidget,
+        findsNWidgets(2),
       );
+      expect(find.textContaining('Not saved.'), findsNothing);
     });
 
     testWidgets('Save failure shows the honest error, no success text',
@@ -584,8 +600,17 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(fake.saveCalls, 1);
-      expect(find.textContaining('Not saved.'), findsOneWidget);
+      // Panel and sticky bar both carry the adapter's own words
+      // (b4968db2, H-3); neither claims a save.
+      expect(
+        find.text(
+          'Not saved. Could not reach the web app. Nothing was saved.',
+        ),
+        findsNWidgets(2),
+      );
       expect(find.textContaining('Saved. Quotation number:'), findsNothing);
+      // Nothing to retry with: no number was issued.
+      expect(find.textContaining('Retry save'), findsNothing);
     });
 
     testWidgets(
@@ -604,6 +629,11 @@ void main() {
       await tester.tap(find.text('Save quotation'));
       await tester.pumpAndSettle();
 
+      expect(fake.saveCalls, 1);
+      expect(find.textContaining('Saved. Quotation number:'), findsNothing);
+      // The retry is offered on the panel and on the sticky bar
+      // (b4968db2, H-3). Both call the same save with the number.
+      expect(find.text('Retry save (same number)'), findsOneWidget);
       expect(find.text('Retry save with the SAME number'), findsOneWidget);
       await tester.ensureVisible(
         find.text('Retry save with the SAME number'),
@@ -617,8 +647,10 @@ void main() {
       expect(fake.saveRetries[1], 'MFLY-UMR-2026-0007');
       expect(
         find.text('Saved. Quotation number: MFLY-UMR-2026-0001'),
-        findsOneWidget,
+        findsNWidgets(2),
       );
+      expect(find.textContaining('Not saved.'), findsNothing);
+      expect(find.textContaining('Retry save'), findsNothing);
     });
   });
 
@@ -676,19 +708,28 @@ void main() {
       );
 
       expect(fake.getCalls, 1);
-      // Customer field repopulated from the saved record.
+      // Customer field repopulated from the saved record. The
+      // contact number is in the saved record only (the header the
+      // list passes in has none), so it proves the fields came from
+      // the load.
       expect(find.text('Hydrated Customer'), findsWidgets);
+      expect(find.text('0300-1111111'), findsOneWidget);
       // No summary-only / error banner.
-      expect(find.textContaining('Sheets system'), findsNothing);
+      expect(find.textContaining('not migrated'), findsNothing);
       expect(find.textContaining('Could not load'), findsNothing);
 
       // The price summary carries the real total (200 SAR × 77),
-      // not the Rs 0 the blank reopen used to show.
+      // not the Rs 0 the blank reopen used to show. Money is grouped
+      // since 5 December (f6545463): "PKR 15,400", and the NET TOTAL
+      // reads in the console's one money shape, "Rs 15,400".
       await tester.ensureVisible(find.text('Price summary'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Price summary'));
       await tester.pumpAndSettle();
-      expect(find.text('PKR 15400'), findsWidgets);
+      expect(find.text('SAR 200'), findsNWidgets(2));
+      expect(find.text('PKR 15,400'), findsNWidgets(2));
+      expect(find.text('Rs 15,400'), findsWidgets);
+      expect(find.text('Rs 0'), findsNothing);
     });
 
     testWidgets(
@@ -717,8 +758,14 @@ void main() {
       );
 
       expect(fake.getCalls, 1);
+      // Reworded on 5 December (f6545463) when the Sheets wording
+      // left the console: the same warning, in today's words.
       expect(
-        find.textContaining('saved in the Sheets system'),
+        find.textContaining('older record whose lines were not migrated'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('only its summary is here'),
         findsOneWidget,
       );
       expect(
