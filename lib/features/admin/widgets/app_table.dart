@@ -303,10 +303,14 @@ class AppTable<T> extends StatefulWidget {
   /// `stickyHeader: false` only for a table that is deliberately
   /// part of a scrolling page.
   ///
-  /// In a slot too short to pin anything worth reading (a short
-  /// phone, where the toolbar alone can fill the slot) the card
-  /// keeps room for three rows and the table scrolls as a whole
-  /// inside the slot: see `_TableInSlot`.
+  /// On a phone-width window ([appTableOnPhone]) a table in a slot
+  /// with a height pins nothing: its toolbar wraps to fill most of
+  /// the slot, so the rows are laid out in the card at their full
+  /// height and the table scrolls as a whole inside the slot, one
+  /// scroller for every part of it; so it does at any width in a
+  /// slot under 120 px. From 600 px up, in a slot too short for the
+  /// card, the rows give up room down to 68 px and then the card is
+  /// held and the table scrolls as a whole: see `_TableInSlot`.
   final bool stickyHeader;
 
   /// Height cap of the scrolling row area when [stickyHeader] is
@@ -489,17 +493,36 @@ class _AppTableState<T> extends State<AppTable<T>> {
       final bodyHeight = _bodyHeightFor(constraints);
       // ── AND IT IS MEASURED, NOT ONLY ESTIMATED ──────────────────────
       //
-      // The estimate above allows for a one-line toolbar. On a phone
-      // the toolbar wraps to five lines, the estimate came out about
-      // 110 px too generous, and the last rows drew across the bottom
-      // of the slot (the overflow stripe on the Leads list at 390 px).
-      // In a slot with a height, the card gets what the real toolbar
-      // leaves (`_TableInSlot` measures it) and the row area is
-      // `Flexible` inside the card: the estimate stays as the cap, so
-      // nothing moves where it was right.
+      // The estimate above allows for a one-line toolbar and a little
+      // more. A toolbar that wraps further (the Leads filters between
+      // 600 and 1280 px) drew the card 14 to 48 px over the bottom of
+      // its slot, and the sideways thumb's strip needs 12 px the
+      // estimate never had. In a slot with a height, the card gets
+      // what the real toolbar leaves (`_TableInSlot` measures it) and
+      // the row area is `Flexible` inside the card: the estimate
+      // stays as the cap, so nothing moves where it was right.
       final slotted = constraints.hasBoundedHeight;
-      Widget inSlot(Widget child) =>
-          slotted ? Flexible(child: child) : child;
+      Widget inSlot(Widget child) => slotted
+          ? Flexible(child: _ProbedRows(probe: _rowsProbe, child: child))
+          : child;
+      // ── ON A PHONE, ONE SCROLLER ───────────────────────────────────
+      //
+      // Pinned rows in a phone's slot are a scroller inside the
+      // scroller the table moves in as a whole, and a finger on the
+      // rows moves only the rows. Where the slot was shorter than the
+      // row area (the Statement and the quotation list at 390 x 664)
+      // the window showed nothing but rows once the table had moved,
+      // and neither the search nor the pager could be reached again.
+      // So on a phone a table in a slot lays its rows out in the card,
+      // as `stickyHeader: false` does, and the table is the one thing
+      // that scrolls. The header and the pager scroll with the rows.
+      // The same in a slot under `_pinnedSlotMin` at any width (the
+      // Procurement Desk at 1366 x 650 gives its table 82 px): no
+      // table that fits such a slot has rows to pin.
+      final pinned = widget.stickyHeader &&
+          !(slotted &&
+              (appTableOnPhone(context) ||
+                  constraints.maxHeight < _pinnedSlotMin));
       final parts = <Widget>[
         _toolbar(filtered),
         if (_m.selected.isNotEmpty) _bulkBar(filtered),
@@ -549,7 +572,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
                 children: [
                   if (filtered.isEmpty)
                     _empty()
-                  else if (widget.stickyHeader) ...[
+                  else if (pinned) ...[
                     // Sticky mode: header and pager stay put, rows
                     // scroll between them inside the card.
                     _header(),
@@ -586,20 +609,24 @@ class _AppTableState<T> extends State<AppTable<T>> {
       ];
       // ── AND THE ROWS NEVER SHRINK TO NOTHING ────────────────────────
       //
-      // On a short phone the wrapped toolbar can fill the slot by
-      // itself. Shrinking the card into what was left gave the Booking
-      // CRM at 360 x 640 a column header and no row under "1 row", and
-      // a row area with no height cannot be scrolled either. So the
-      // card is never laid out shorter than `_cardFloor`; where that
-      // is more than the slot has, the table scrolls as a whole inside
-      // the slot. Where it fits, this scroller has nowhere to go and
-      // nothing changes.
+      // Shrinking the card into whatever the toolbar left could give
+      // it a column header and no row under it, and a row area with
+      // no height cannot be scrolled either. So where the pinned rows
+      // would come out under `_rowsKept`, the card is held at
+      // `_cardFloor`, which keeps the 80 px of rows the estimate
+      // always kept, and the table scrolls as a whole inside the slot
+      // (that is where the live table drew over the bottom of its
+      // slot). Where it fits, this scroller has nowhere to go and
+      // nothing changes. On a phone nothing is pinned, the card stands
+      // whole, and this scroller is the only one.
       final Widget table = slotted
           ? SingleChildScrollView(
               primary: false,
               child: _TableInSlot(
                 slot: constraints.maxHeight,
-                floor: filtered.isEmpty || !widget.stickyHeader
+                probe: _rowsProbe,
+                rowsKept: _rowsKept,
+                floor: filtered.isEmpty || !pinned
                     // Nothing in the card scrolls by itself here (a
                     // message, or rows that are not pinned), so the
                     // card stands whole.
@@ -684,15 +711,53 @@ class _AppTableState<T> extends State<AppTable<T>> {
     );
   }
 
-  /// The least room the rows are pinned in: three of them.
-  double get _rowsFloor => 3 * (widget.dense ? 44.0 : 52.0);
+  /// The least room the rows are pinned in: the 80 px the estimate
+  /// in [_bodyHeightFor] has always kept.
+  ///
+  /// Not more. Three rows (132 px) here also changed tables that fit
+  /// their slot from 600 px up (the Procurement Desk at 1280 x 720
+  /// went from an 80 px row area that fitted to 132 px that scrolled
+  /// as a whole, the card's bottom cut off). The short phones that
+  /// three rows were for no longer pin their rows at all (`build`).
+  static const _rowsFloor = 80.0;
 
-  /// The least height a pinned card is laid out at: the header band,
+  /// The shortest slot a table pins its rows in, from 600 px up.
+  ///
+  /// The toolbar (at least 36 px), the gap under it (8) and the 80
+  /// px of rows the estimate keeps add up to more than this. So a
+  /// table that fits a shorter slot has rows shorter than 80 px,
+  /// which lie in the card at the same place and size pinned or not,
+  /// and laying them out unpinned there changes nothing on screen.
+  /// A table that does not fit used to hold its 80 px of pinned rows
+  /// in a window hardly taller than they are, where a finger on the
+  /// rows moved only the rows. From this height up, a card held at
+  /// `_cardFloor` leaves at least 40 px of the window that is not
+  /// rows, and a drag there moves the table.
+  static const _pinnedSlotMin = 120.0;
+
+  /// The least height a pinned card is held at: the header band,
   /// [_rowsFloor], the pager when there is one, and the sideways
   /// thumb's strip. A card with fewer rows is shorter by itself; this
   /// only stops the layout taking the rows away.
+  ///
+  /// It errs tall (the header band is 27 px at the console's text
+  /// size), so a slot under it is tried at its own height first, and
+  /// the card is held only where the rows come out under
+  /// [_rowsKept] there: see `_TableInSlot`.
   double get _cardFloor =>
       40 + _rowsFloor + (_pageCount > 1 ? 60 : 0) + _thumbRoom;
+
+  /// The least a pinned row area is let shrink to before the card is
+  /// held: the 80 px floor less the sideways thumb's strip. Where the
+  /// card has no room for the strip, it takes its 12 px out of the
+  /// rows, as it does wherever the slot is tight, rather than making
+  /// the table scroll as a whole with the thumb below the slot (the
+  /// Procurement Desk at 1280 x 720, which the live table fitted with
+  /// half a pixel to spare).
+  static const _rowsKept = _rowsFloor - _thumbRoom;
+
+  /// What the pinned rows were given at their last layout.
+  final _rowsProbe = _RowsProbe();
 
   /// The row-area height for this build: [AppTable.bodyMaxHeight],
   /// shrunk to fit a bounded slot once the table's own chrome
@@ -704,9 +769,9 @@ class _AppTableState<T> extends State<AppTable<T>> {
   /// line on a narrow window. The estimate errs tall on purpose:
   /// a body a few pixels shorter than it could be is invisible,
   /// an overflow paints over the screen below. It is a cap: where
-  /// the toolbar needs more than this allows (a phone), `build`
-  /// lets the layout shrink the row area further, until the card
-  /// is at `_cardFloor`.
+  /// the toolbar needs more than this allows, `build` lets the
+  /// layout shrink the row area further, until the card is at
+  /// `_cardFloor`.
   double _bodyHeightFor(BoxConstraints constraints) {
     if (!constraints.hasBoundedHeight) return widget.bodyMaxHeight;
     var chrome = 38.0 + AppSpace.sm + 36 + 48;
@@ -714,8 +779,6 @@ class _AppTableState<T> extends State<AppTable<T>> {
     if (_m.selected.isNotEmpty) chrome += 62;
     final room = constraints.maxHeight - chrome;
     if (room >= widget.bodyMaxHeight) return widget.bodyMaxHeight;
-    // Not under the floor `build` keeps for the card (it was a flat
-    // 80 px, under two rows): this cap must not undo that one.
     return room < _rowsFloor ? _rowsFloor : room;
   }
 
@@ -1448,13 +1511,15 @@ class _AppTableState<T> extends State<AppTable<T>> {
 ///
 /// A `Column` cannot do this: it can shrink a `Flexible` card to what
 /// is left, but it cannot stop at a floor, and the toolbar's height is
-/// not known until it is laid out (on a phone it wraps to five lines).
+/// not known until it is laid out (it wraps on a narrow window).
 /// This sits inside a scroller, so a card kept at its floor makes the
 /// table taller than the slot and the whole table scrolls there.
 class _TableInSlot extends MultiChildRenderObjectWidget {
   const _TableInSlot({
     required this.slot,
     required this.floor,
+    required this.probe,
+    required this.rowsKept,
     required super.children,
   });
 
@@ -1465,16 +1530,68 @@ class _TableInSlot extends MultiChildRenderObjectWidget {
   /// that must stand at its full height.
   final double floor;
 
+  /// Where the card's pinned rows say what they were given.
+  final _RowsProbe probe;
+
+  /// The least row area that does not make a card under [floor]
+  /// held: tried in the slot first, a card is held only where its
+  /// rows come out shorter than this.
+  final double rowsKept;
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderTableInSlot(slot, floor);
+      _RenderTableInSlot(slot, floor, probe, rowsKept);
 
   @override
   void updateRenderObject(
       BuildContext context, _RenderTableInSlot renderObject) {
     renderObject
       ..slot = slot
-      ..floor = floor;
+      ..floor = floor
+      ..probe = probe
+      ..rowsKept = rowsKept;
+  }
+}
+
+/// What a pinned row area was given at its last layout, written by
+/// `_ProbedRows` while the card is laid out and read by
+/// `_RenderTableInSlot` straight after.
+class _RowsProbe {
+  double height = 0;
+
+  /// True when the rows took all the height they were offered: they
+  /// were shortened by the room, not by their own cap or length.
+  bool squeezed = false;
+}
+
+/// The pinned row area, unchanged, reporting its height to a probe.
+class _ProbedRows extends SingleChildRenderObjectWidget {
+  const _ProbedRows({required this.probe, required super.child});
+
+  final _RowsProbe probe;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderProbedRows(probe);
+
+  @override
+  void updateRenderObject(
+      BuildContext context, _RenderProbedRows renderObject) {
+    renderObject.probe = probe;
+  }
+}
+
+class _RenderProbedRows extends RenderProxyBox {
+  _RenderProbedRows(this.probe);
+
+  _RowsProbe probe;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    probe
+      ..height = size.height
+      ..squeezed = size.height >= constraints.maxHeight;
   }
 }
 
@@ -1484,7 +1601,7 @@ class _RenderTableInSlot extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _InSlotParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _InSlotParentData> {
-  _RenderTableInSlot(this._slot, this._floor);
+  _RenderTableInSlot(this._slot, this._floor, this._probe, this._rowsKept);
 
   double _slot;
   set slot(double value) {
@@ -1497,6 +1614,20 @@ class _RenderTableInSlot extends RenderBox
   set floor(double value) {
     if (value == _floor) return;
     _floor = value;
+    markNeedsLayout();
+  }
+
+  _RowsProbe _probe;
+  set probe(_RowsProbe value) {
+    if (identical(value, _probe)) return;
+    _probe = value;
+    markNeedsLayout();
+  }
+
+  double _rowsKept;
+  set rowsKept(double value) {
+    if (value == _rowsKept) return;
+    _rowsKept = value;
     markNeedsLayout();
   }
 
@@ -1520,6 +1651,13 @@ class _RenderTableInSlot extends RenderBox
       if (child == lastChild) {
         final room = _slot - height;
         held = room < _floor;
+        if (held && _floor.isFinite && room > 0) {
+          // The floor errs tall. Try the card in the room there is,
+          // and hold it only where its rows come out short there. A
+          // card that fits is laid out once, at this same size.
+          child.layout(loose.copyWith(maxHeight: room), parentUsesSize: true);
+          held = _probe.squeezed && _probe.height < _rowsKept;
+        }
         box = loose.copyWith(maxHeight: held ? _floor : room);
       }
       child.layout(box, parentUsesSize: true);

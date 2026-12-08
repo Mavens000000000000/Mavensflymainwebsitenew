@@ -10,12 +10,17 @@
 //    the rows scroll between them;
 //  - with no rows, the message of a wide table is laid out in the box
 //    the phone shows, in full, for both kinds of "empty";
-//  - a table in a slot too short for it (a phone, where the toolbar
-//    wraps) shrinks its row area instead of drawing over the bottom,
-//    but never under three rows: in a slot too short even for that
-//    (a short phone) it keeps them and scrolls as a whole, on the
-//    shared table and on the real Booking CRM at 360 x 640; an empty
-//    message stands whole and is reached the same way;
+//  - on a phone a table in a slot (the toolbar wraps there) lays its
+//    rows out in the card and scrolls as one thing inside the slot:
+//    one vertical scroller, which a drag at any point of the slot
+//    moves both ways, so the search and the pager stay in reach even
+//    in 15 to 47 px (the Statement and the quotation list on short
+//    phones), on the shared table and on the real Booking CRM from
+//    320 x 568 to 390 x 844; an empty message stands whole and is
+//    reached the same way;
+//  - from 600 px up a pinned table that fits its slot keeps the live
+//    row area (never under 80 px, not three rows) and does not
+//    scroll as a whole;
 //  - the Leads list at 360 and 390 px: nothing overflows, the screen
 //    scrolls to every row, the filters sit two to a row at equal
 //    widths and 44 px high, no label is cut, the longest option
@@ -253,6 +258,12 @@ ScrollPosition _wholeTable(WidgetTester t) => t
         .first)
     .position;
 
+/// Every scroller in the table that moves up and down.
+Finder get _downScrollers => find.descendant(
+    of: find.byWidgetPredicate((w) => w is AppTable),
+    matching: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down));
+
 /// The framed control a closed filter label sits in.
 Finder _filterFrame(String closedLabel) => find
     .ancestor(
@@ -486,15 +497,19 @@ void main() {
     });
   });
 
-  group('a table in a slot too short for it', () {
+  group('a table in a slot on a phone', () {
     // A phone: a toolbar that wraps to several lines, in a slot the
     // screen pinned its header above.
-    Widget phoneTable({required List<_Row> rows, required double height}) =>
+    Widget phoneTable(
+            {required List<_Row> rows,
+            required double height,
+            int pageSize = 50}) =>
         _inSlot(
           AppTable<_Row>(
             rows: rows,
             columns: _wideColumns(),
             rowId: (r) => r.id,
+            pageSize: pageSize,
             exportName: 'test',
             emptyHint: 'They appear here as they are confirmed.',
             toolbarExtras: [
@@ -511,80 +526,120 @@ void main() {
           height: height,
         );
 
-    testWidgets('shrinks its rows instead of drawing over the bottom',
-        (t) async {
+    testWidgets('lays its rows out in the card and scrolls as one thing, '
+        'inside the slot', (t) async {
       _window(t, 390, 844);
       await t.pumpWidget(phoneTable(rows: _people(20), height: 460));
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
-      expect(t.getRect(_sideways).bottom, lessThanOrEqualTo(24 + 460));
-      // It fits, so the table has nowhere to scroll as a whole, and
-      // the first rows are there to be pressed.
-      expect(_wholeTable(t).maxScrollExtent, 0);
-      for (final name in ['Person 0', 'Person 1', 'Person 2']) {
-        expect(find.text(name).hitTestable(), findsOneWidget, reason: name);
-      }
 
-      // The rows that do not fit are reached by scrolling them.
-      await t.drag(find.text('Person 0'), const Offset(0, -2000));
+      final table = find.byWidgetPredicate((w) => w is AppTable);
+      expect(t.getRect(table).bottom, lessThan(24 + 460 + 0.01));
+      // One scroller up and down: the table's. The rows have none of
+      // their own to catch a finger.
+      expect(_downScrollers, findsOneWidget);
+      final whole = _wholeTable(t);
+      expect(whole.maxScrollExtent, greaterThan(0));
+
+      await t.drag(find.text('20 rows'), const Offset(0, -3000));
       await t.pumpAndSettle();
+      expect(whole.pixels, whole.maxScrollExtent);
       expect(find.text('Person 19').hitTestable(), findsOneWidget);
-      expect(_wholeTable(t).pixels, 0);
+      expect(t.getRect(_sideways).bottom, lessThan(24 + 460 + 0.01));
+
+      // And a drag on a row brings the toolbar back.
+      await t.drag(find.text('Person 19'), const Offset(0, 3000));
+      await t.pumpAndSettle();
+      expect(whole.pixels, 0);
+      expect(find.text('20 rows').hitTestable(), findsOneWidget);
       expect(t.takeException(), isNull);
     });
 
-    // A short phone: the toolbar alone nearly fills the slot. The
-    // rows used to shrink into what was left, down to nothing.
-    for (final height in [300.0, 240.0, 120.0]) {
-      testWidgets('in $height px it keeps three rows and scrolls as a '
-          'whole, inside the slot', (t) async {
-        _window(t, 360, 640);
-        await t.pumpWidget(phoneTable(rows: _people(20), height: height));
+    // The Statement and the quotation list at 390 x 664 hand their
+    // table 47 and 39 px, the quotation list at 360 x 640 15 px. With
+    // the rows pinned in a scroller of their own, one drag on the
+    // search moved the table until the window showed nothing but rows,
+    // and from there no drag brought the search back or reached the
+    // pager. The Procurement Desk at 1366 x 650 gives its table 82 px:
+    // under 120 px a laptop lays the rows out the same way.
+    for (final (width, height, slot) in [
+      (390.0, 664.0, 47.0),
+      (390.0, 664.0, 39.0),
+      (360.0, 640.0, 15.0),
+      (360.0, 640.0, 120.0),
+      (390.0, 664.0, 300.0),
+      (1366.0, 650.0, 82.0),
+      (1024.0, 600.0, 60.0),
+    ]) {
+      testWidgets('$width x $height, a $slot px slot: a drag anywhere moves '
+          'the table, so the search and the pager stay in reach', (t) async {
+        _window(t, width, height);
+        await t.pumpWidget(
+            phoneTable(rows: _people(30), height: slot, pageSize: 10));
         await t.pumpAndSettle();
         expect(t.takeException(), isNull);
-
-        final table = find.byWidgetPredicate((w) => w is AppTable);
-        // The table is no taller than its slot; what does not fit is
-        // scrolled to, not drawn over the screen below.
-        expect(t.getRect(table).bottom, lessThanOrEqualTo(24 + height));
+        expect(_downScrollers, findsOneWidget);
         final whole = _wholeTable(t);
-        expect(whole.axis, Axis.vertical);
         expect(whole.maxScrollExtent, greaterThan(0));
-        expect(find.text('20 rows').hitTestable(), findsOneWidget);
+        const top = 24.0;
+        final bottom = top + slot;
 
-        // A thumb on the toolbar brings the rows up.
-        await t.drag(find.text('20 rows'), const Offset(0, -900));
-        await t.pumpAndSettle();
-        expect(whole.pixels, whole.maxScrollExtent);
-        // Three rows have their full height in the card, with the
-        // strip of the sideways thumb under them.
-        final third = t.getRect(find.text('Person 2'));
-        final strip = t.getRect(_sideways).bottom - 12;
-        expect(third.bottom, lessThan(strip));
-        expect(strip - t.getRect(find.text('Customer')).bottom,
-            greaterThanOrEqualTo(3 * 38));
-        if (height >= 240) {
-          // And where the slot can show them, they can be pressed.
-          for (final name in ['Customer', 'Person 0', 'Person 1', 'Person 2']) {
-            expect(find.text(name).hitTestable(), findsOneWidget,
-                reason: name);
+        // The first thing a thumb does: a drag up on the search.
+        final search = t.getRect(find.byType(TextField));
+        await t.dragFrom(
+            Offset(search.center.dx,
+                search.center.dy < bottom ? search.center.dy : bottom - 2),
+            const Offset(0, -150));
+        await t.pump();
+        expect(whole.pixels, greaterThan(0));
+
+        // From the middle of the table, every point of the slot moves
+        // it, down and up: every 3 px, at three places across. Only
+        // the sideways thumb's own 12 px strip is left out (a drag
+        // there is the thumb's).
+        final half = whole.maxScrollExtent / 2;
+        for (var y = top + 1; y < bottom; y += 3) {
+          for (final x in [40.0, width / 2, width - 40]) {
+            for (final dy in [40.0, -40.0]) {
+              whole.jumpTo(half);
+              await t.pump();
+              if (_sideways.evaluate().isNotEmpty) {
+                final strip = t.getRect(_sideways);
+                if (y > strip.bottom - 12 && y < strip.bottom) continue;
+              }
+              await t.dragFrom(Offset(x, y), Offset(0, dy));
+              await t.pump();
+              expect(whole.pixels, dy > 0 ? lessThan(half) : greaterThan(half),
+                  reason: 'a drag ${dy > 0 ? 'down' : 'up'} at $x, $y');
+            }
           }
         }
 
-        // The rest are reached by scrolling the rows, as ever.
-        await t.drag(find.text('Person 2'), const Offset(0, -2000));
+        // Down to the pager by drags in the middle, and it pages. (Its
+        // buttons sit at the right end of the 1080 px body.)
+        whole.jumpTo(0);
+        if (_sideways.evaluate().isNotEmpty) {
+          _sidewaysPosition(t).jumpTo(_sidewaysPosition(t).maxScrollExtent);
+        }
+        await t.pump();
+        final middle = Offset(width / 2, top + slot / 2);
+        for (var i = 0;
+            i < 300 && find.byTooltip('Next page').hitTestable().evaluate().isEmpty;
+            i++) {
+          await t.dragFrom(middle, const Offset(0, -30));
+          await t.pump();
+        }
+        await t.tap(find.byTooltip('Next page').hitTestable());
         await t.pumpAndSettle();
-        expect(find.text('Person 19').hitTestable(), findsOneWidget);
-        expect(t.getRect(table).bottom, lessThanOrEqualTo(24 + height));
+        expect(find.text('Showing 11–20 of 30'), findsOneWidget);
 
-        // And the toolbar comes back: by the strip under the rows, at
-        // the end the thumb is not on (the rows scroll themselves).
-        final under = t.getRect(_sideways);
-        await t.dragFrom(
-            Offset(under.right - 40, under.bottom - 6), const Offset(0, 900));
-        await t.pumpAndSettle();
+        // And back up to the search the same way.
+        for (var i = 0; i < 300 && whole.pixels > 0; i++) {
+          await t.dragFrom(middle, const Offset(0, 120));
+          await t.pump();
+        }
         expect(whole.pixels, 0);
-        expect(find.text('20 rows').hitTestable(), findsOneWidget);
+        expect(t.getRect(find.byType(TextField)).top, top);
         expect(t.takeException(), isNull);
       });
     }
@@ -642,27 +697,58 @@ void main() {
     }
   });
 
-  group('the Booking CRM on a short phone', () {
-    for (final (width, height) in [(360.0, 640.0), (390.0, 664.0)]) {
-      testWidgets('$width x $height: the rows are there under the toolbar, '
-          'three at a time', (t) async {
-        await _pumpBookingCrm(t, width, height, bookings: _bookings(12));
+  group('the Booking CRM on a phone', () {
+    for (final (width, height) in [
+      (320.0, 568.0),
+      (360.0, 640.0),
+      (390.0, 664.0),
+      (390.0, 844.0),
+    ]) {
+      testWidgets('$width x $height: one scroller; drags on the rows reach '
+          'the pager and bring the search back', (t) async {
+        await _pumpBookingCrm(t, width, height, bookings: _bookings(64));
         expect(t.takeException(), isNull);
         await _openAllBookings(t);
         expect(t.takeException(), isNull);
-        expect(find.text('12 rows'), findsOneWidget);
+        expect(find.text('64 rows'), findsOneWidget);
 
         final table = find.byWidgetPredicate((w) => w is AppTable);
         expect(t.getRect(table).bottom, lessThanOrEqualTo(height - 24));
+        expect(_downScrollers, findsOneWidget);
         final whole = _wholeTable(t);
         expect(whole.maxScrollExtent, greaterThan(0));
 
-        await t.drag(find.text('12 rows'), const Offset(0, -900));
+        // A drag on the toolbar brings the rows up...
+        await t.drag(find.text('64 rows'), const Offset(0, -200));
         await t.pumpAndSettle();
-        expect(whole.pixels, whole.maxScrollExtent);
         final rows = find.textContaining('Traveller ').hitTestable();
-        expect(rows.evaluate().length, greaterThanOrEqualTo(3));
-        expect(t.getRect(_sideways).bottom, lessThanOrEqualTo(height - 24));
+        expect(rows, findsWidgets);
+
+        // ...and from there drags on the rows alone go on to the end,
+        // where the pager is (its buttons at the right end of the wide
+        // body).
+        for (var i = 0; i < 100 && whole.pixels < whole.maxScrollExtent; i++) {
+          await t.drag(rows.first, const Offset(0, -150));
+          await t.pump();
+        }
+        expect(whole.pixels, whole.maxScrollExtent);
+        _sidewaysPosition(t).jumpTo(_sidewaysPosition(t).maxScrollExtent);
+        await t.pump();
+        await t.tap(find.byTooltip('Next page').hitTestable());
+        await t.pumpAndSettle();
+        expect(find.text('Showing 51–64 of 64'), findsOneWidget);
+
+        // And back to the search, by drags on the rows again.
+        _sidewaysPosition(t).jumpTo(0);
+        await t.pump();
+        for (var i = 0; i < 100 && whole.pixels > 0; i++) {
+          await t.drag(rows.first, const Offset(0, 300));
+          await t.pump();
+        }
+        expect(whole.pixels, 0);
+        expect(find.descendant(of: table, matching: find.byType(TextField))
+            .hitTestable(), findsOneWidget);
+        expect(t.getRect(table).bottom, lessThanOrEqualTo(height - 24));
         expect(t.takeException(), isNull);
       });
     }
@@ -684,18 +770,151 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('390 x 844: there is room, so nothing about it moved',
+  });
+
+  group('from 600 px up, a table that fits its slot is laid out as it was',
+      () {
+    // Live's estimate: a row area of the slot less 190 px of chrome
+    // (toolbar, gap, header band, pager, slack), never under 80 px.
+    // A floor of three rows (132 px) here scrolled these tables as a
+    // whole and cut the bottom of the card off (the Procurement Desk
+    // at 1280 x 720), where the live table fitted.
+    for (final (height, rowArea) in [
+      (288.0, 80.0),
+      (339.0, 101.0),
+      (400.0, 162.0),
+    ]) {
+      testWidgets('1024 x $height: a $rowArea px row area, the pager in the '
+          'slot, nothing scrolling as a whole', (t) async {
+        _window(t, 1024, height);
+        await t.pumpWidget(MaterialApp(
+          theme: AppTheme.console,
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(AppSpace.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: AppTable<_Row>(
+                      rows: _people(20),
+                      columns: [
+                        AppColumn(
+                            id: 'name', label: 'Customer', text: (r) => r.name),
+                        for (var i = 1; i < 3; i++)
+                          AppColumn(
+                              id: 'c$i',
+                              label: 'Column $i',
+                              text: (r) => '${r.id}-$i'),
+                      ],
+                      rowId: (r) => r.id,
+                      pageSize: 10,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ));
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+        expect(_sideways, findsNothing);
+        expect(_wholeTable(t).maxScrollExtent, 0);
+
+        final scrollers = find.descendant(
+            of: find.byWidgetPredicate((w) => w is AppTable),
+            matching: find.byWidgetPredicate((w) =>
+                w is Scrollable && w.axisDirection == AxisDirection.down));
+        expect(scrollers, findsNWidgets(2));
+        // The second is the rows' own, between the header and pager.
+        expect(t.getSize(scrollers.at(1)).height, closeTo(rowArea, 0.01));
+        final next = find.byTooltip('Next page');
+        expect(t.getRect(next).bottom, lessThanOrEqualTo(height - 24));
+        expect(next.hitTestable(), findsOneWidget);
+      });
+    }
+
+    // Wider than its box, in a slot the live table fitted with 7 px to
+    // spare (the Procurement Desk at 1280 x 720 has half a pixel): the
+    // thumb's 12 px strip comes out of the rows, and the table does
+    // not scroll as a whole with the thumb below the slot.
+    testWidgets('1024 px, a wide table with 7 px to spare: the strip '
+        'takes its room from the rows, and all of it is in the slot',
         (t) async {
-      await _pumpBookingCrm(t, 390, 844, bookings: _bookings(12));
-      await _openAllBookings(t);
+      _window(t, 1024, 800);
+      await t.pumpWidget(_inSlot(
+        AppTable<_Row>(
+            rows: _people(20), columns: _wideColumns(), rowId: (r) => r.id),
+        height: 160,
+      ));
+      await t.pumpAndSettle();
       expect(t.takeException(), isNull);
-      // Pinned in its slot: the table does not scroll as a whole, and
-      // rows are on the screen without touching anything.
       expect(_wholeTable(t).maxScrollExtent, 0);
-      expect(find.textContaining('Traveller ').hitTestable().evaluate().length,
-          greaterThanOrEqualTo(3));
-      expect(t.getRect(_sideways).bottom, lessThanOrEqualTo(844 - 24));
+      expect(t.getRect(_sideways).bottom, lessThan(24 + 160 + 0.01));
+      final rows = find
+          .descendant(
+              of: find.byWidgetPredicate((w) => w is AppTable),
+              matching: find.byWidgetPredicate((w) =>
+                  w is Scrollable && w.axisDirection == AxisDirection.down))
+          .at(1);
+      // Live: an 80 px row area and 7 px under the card. Now 75 and the
+      // strip.
+      expect(t.getSize(rows).height, closeTo(80 - (12 - 7), 1));
     });
+
+    // Too short for the card (the live table drew over the bottom of
+    // these slots): the card keeps 80 px of pinned rows and the table
+    // scrolls as a whole, and wherever it has been scrolled to, at
+    // least 40 px of the window is not rows, where a drag moves the
+    // table.
+    for (final slot in [120.0, 150.0, 180.0]) {
+      testWidgets('1024 px, a $slot px slot: a band that is not rows is '
+          'always in view, and a drag there moves the table', (t) async {
+        _window(t, 1024, 800);
+        await t.pumpWidget(_inSlot(
+          AppTable<_Row>(
+              rows: _people(30),
+              columns: _wideColumns().take(3).toList(),
+              rowId: (r) => r.id,
+              pageSize: 10),
+          height: slot,
+        ));
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+        final whole = _wholeTable(t);
+        expect(whole.maxScrollExtent, greaterThan(0));
+        final rowsBox = find
+            .descendant(
+                of: find.byWidgetPredicate((w) => w is AppTable),
+                matching: find.byWidgetPredicate((w) =>
+                    w is Scrollable && w.axisDirection == AxisDirection.down))
+            .at(1);
+        const top = 24.0;
+        final bottom = top + slot;
+        for (var offset = 0.0;; offset += 2) {
+          final at = offset < whole.maxScrollExtent
+              ? offset
+              : whole.maxScrollExtent;
+          whole.jumpTo(at);
+          // Settled: a drag past an end stretches the content for a
+          // few frames, and a stretched rectangle is not the layout.
+          await t.pumpAndSettle();
+          final rows = t.getRect(rowsBox);
+          final shown = (rows.bottom < bottom ? rows.bottom : bottom) -
+              (rows.top > top ? rows.top : top);
+          expect(slot - shown, greaterThanOrEqualTo(40), reason: 'at $at');
+          // A drag on the band moves the table, toward the other end.
+          final above = rows.top - top >= bottom - rows.bottom;
+          final y = above ? top + (rows.top - top) / 2 : (rows.bottom + bottom) / 2;
+          final dy = at > 0 ? 30.0 : -30.0;
+          await t.dragFrom(Offset(300, y), Offset(0, dy));
+          await t.pump();
+          expect(whole.pixels, isNot(at), reason: 'a drag at $y from $at');
+          if (at == whole.maxScrollExtent) break;
+        }
+        expect(t.takeException(), isNull);
+      });
+    }
   });
 
   group('the table\'s phone toolbar', () {
