@@ -11,8 +11,10 @@ import '../../data/models/finance_models.dart';
 import '../../data/models/permissions.dart';
 import '../../data/models/procurement.dart';
 import '../../data/seed_frontend_data.dart';
+import 'admin_booking_crm.dart' show BookingLens, applyLens;
 import 'admin_hotel_desk.dart';
 import 'admin_providers.dart';
+import 'booking_providers.dart';
 import 'booking_quick_add.dart';
 import 'dashboard/dashboard_panel.dart';
 import 'dashboard/dashboard_progress_bar.dart';
@@ -374,6 +376,17 @@ class AdminDashboardHome extends ConsumerWidget {
               // cannot read (procurement/finance rules would reject the
               // reads and the console would log permission errors on
               // every dashboard visit).
+              // Operations today (owner brief 2026-12-08): the day's
+              // departures, hotel check-ins and supplier chasing, on
+              // the first screen instead of two clicks away. Same
+              // gate as the Booking CRM rail entry, and the same lens
+              // function its tiles use, so the two can never disagree.
+              if (me != null && staffCan(me, 'bookings.view')) ...[
+                const SizedBox(height: AppSpace.xl),
+                _OperationsToday(
+                    onOpenSection: onOpenSection,
+                    canOpenSection: canOpenSection),
+              ],
               if (canSeeProcurement) ...[
                 const SizedBox(height: AppSpace.xl),
                 _ProcurementPulse(),
@@ -1127,6 +1140,105 @@ class _ProcurementPulse extends ConsumerWidget {
                 : '${(m.responseRate! * 100).round()}%',
             color: cc.success,
             icon: Icons.percent_outlined,
+            caption: null
+          ),
+        ]),
+      ],
+    );
+  }
+}
+
+/// Today's operations for anyone who works bookings: who departs today
+/// and tomorrow, which hotels expect a check-in today, which services
+/// a supplier has not confirmed, and which booking tasks are overdue.
+///
+/// Every figure is `applyLens` over the same department-scoped list
+/// the Booking CRM shows — the function its own tiles call — so a
+/// number here is exactly the number of rows the Booking CRM opens.
+/// Nothing is stored and nothing is marked: this only reads.
+class _OperationsToday extends ConsumerWidget {
+  const _OperationsToday({this.onOpenSection, this.canOpenSection});
+
+  final void Function(String label)? onOpenSection;
+  final bool Function(String label)? canOpenSection;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(confirmedBookingsProvider);
+    final canOpen = onOpenSection != null &&
+        (canOpenSection == null || canOpenSection!('Booking CRM'));
+    final header = Row(
+      children: [
+        Expanded(
+          child: DashboardSectionHeader(
+              icon: Icons.event_available_outlined,
+              title: 'Operations today'),
+        ),
+        if (canOpen)
+          TextButton(
+            onPressed: () => onOpenSection!('Booking CRM'),
+            child: const Text('Open Booking CRM'),
+          ),
+      ],
+    );
+    // Not a live count yet is said, never printed as 0.
+    if (!async.hasValue) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          header,
+          const SizedBox(height: AppSpace.md),
+          Text(
+              async.hasError
+                  ? 'Could not load the bookings. Open the Booking CRM '
+                      'for details.'
+                  : 'Loading the bookings…',
+              style: AppType.bodySmall()),
+        ],
+      );
+    }
+    final mine = ref.watch(myBookingsProvider);
+    final now = DateTime.now();
+    int count(BookingLens lens) => applyLens(mine, lens, now).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        header,
+        const SizedBox(height: AppSpace.md),
+        _KpiWrap(cards: [
+          (
+            label: 'Departing today',
+            value: '${count(BookingLens.departingToday)}',
+            color: cc.gold600,
+            icon: Icons.flight_takeoff_outlined,
+            caption: null
+          ),
+          (
+            label: 'Departing tomorrow',
+            value: '${count(BookingLens.departingTomorrow)}',
+            color: cc.ink500,
+            icon: Icons.event_outlined,
+            caption: null
+          ),
+          (
+            label: 'Hotel check-ins today',
+            value: '${count(BookingLens.checkInsToday)}',
+            color: cc.gold700,
+            icon: Icons.hotel_outlined,
+            caption: null
+          ),
+          (
+            label: 'Awaiting supplier',
+            value: '${count(BookingLens.unconfirmed)}',
+            color: cc.ink800,
+            icon: Icons.hourglass_top_outlined,
+            caption: null
+          ),
+          (
+            label: 'Overdue tasks',
+            value: '${count(BookingLens.overdueTasks)}',
+            color: cc.error,
+            icon: Icons.assignment_late_outlined,
             caption: null
           ),
         ]),

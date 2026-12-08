@@ -82,6 +82,10 @@ const kAdminNavGroups = <String>[
   'SALES',
   'OPERATIONS',
   'FINANCE',
+  // Accounts & Finance department view only: the sales records an
+  // Accounts login may read, filed under one heading (see
+  // _sectionsForWorkspace in admin_dashboard.dart).
+  'SALES RECORDS',
   'CONTENT & SYSTEM',
 ];
 

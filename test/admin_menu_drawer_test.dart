@@ -26,6 +26,7 @@ import 'package:mavensfly/data/notifications.dart';
 import 'package:mavensfly/features/admin/admin_dashboard.dart';
 import 'package:mavensfly/features/admin/admin_hotel_desk.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
+import 'package:mavensfly/features/admin/portal/department_portal.dart';
 import 'package:mavensfly/features/procurement/desk_metrics.dart';
 
 const _me = StaffMember(
@@ -70,6 +71,11 @@ void main() {
     t.view.physicalSize = const Size(960, 700);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
+    // The owner account may work in both departments, so the console
+    // asks which one unless the entrance already recorded it. This
+    // test is about the hamburger inside the console, not the choice.
+    portalWorkspace.value = Workspace.salesOps;
+    addTearDown(() => portalWorkspace.value = null);
 
     await t.pumpWidget(_host());
     // Let the stream overrides deliver and the shell build.
