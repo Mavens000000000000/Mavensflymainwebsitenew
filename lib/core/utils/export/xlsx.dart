@@ -158,7 +158,27 @@ double? excelSerialDate(String s) {
     d = DateTime.utc(int.parse(dmy.group(3)!), int.parse(dmy.group(2)!),
         int.parse(dmy.group(1)!));
   } else if (RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(t)) {
-    d = DateTime.tryParse(t.substring(0, 10));
+    // The day comes from the three numbers, as in the other two
+    // shapes. Parsing the text gave LOCAL midnight, and counting whole
+    // days from a UTC epoch then came up one short on every computer
+    // east of Greenwich: 1 Dec was written as 30 Nov on a Lahore one.
+    final year = int.parse(t.substring(0, 4));
+    final month = int.parse(t.substring(5, 7));
+    final date = int.parse(t.substring(8, 10));
+    final day = DateTime.utc(year, month, date);
+    // Month 13 or day 32 is not a date; it stays text.
+    if (day.year != year || day.month != month || day.day != date) {
+      return null;
+    }
+    // A full moment (a time after the date) is one instant, and the day
+    // it belongs to is the day on this computer's clock: a date picked
+    // without an hour is stored as 19:00 UTC of the day before.
+    final moment = RegExp(r'^[T ]\d{2}:\d{2}').hasMatch(t.substring(10))
+        ? DateTime.tryParse(t)?.toLocal()
+        : null;
+    d = moment == null
+        ? day
+        : DateTime.utc(moment.year, moment.month, moment.day);
   } else {
     // "3 Sep 2026" — the shape the console renders.
     const mo = [
