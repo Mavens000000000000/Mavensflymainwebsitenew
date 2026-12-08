@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
+
 import '../app_messenger.dart';
 import 'pdf_open_stub.dart' if (dart.library.js_interop) 'pdf_open_web.dart';
 
@@ -153,7 +155,10 @@ bool _pdfInFlight = false;
 /// have no useful `BuildContext` of their own. [deliverPdf] replaces
 /// the "Preparing…" message with "Saved …" on success; on failure its
 /// own message is replaced by the plain one here — either way the
-/// operator is never left guessing. Returns whether the job finished.
+/// operator is never left guessing. A job that ends without a message
+/// of its own (a preview opened, a print dialog closed) takes the
+/// "Preparing…" message down: the document is ready, so the word is
+/// no longer true. Returns whether the job finished.
 Future<bool> runPdfGuarded(Future<void> Function() body,
     {String label = 'PDF'}) async {
   if (_pdfInFlight) {
@@ -162,10 +167,10 @@ Future<bool> runPdfGuarded(Future<void> Function() body,
     return false;
   }
   _pdfInFlight = true;
-  showRootSnack('Preparing the $label…',
-      duration: const Duration(seconds: 20));
+  final preparing = _Preparing.show('Preparing the $label…');
   try {
     await body();
+    preparing?.takeDown();
     return true;
   } on _DeliverFailed {
     // deliverPdf already showed the accurate "Could not save …"
@@ -179,4 +184,96 @@ Future<bool> runPdfGuarded(Future<void> Function() body,
   } finally {
     _pdfInFlight = false;
   }
+}
+
+/// One job's "Preparing…" message, and the one thing that knows
+/// whether it is still the message on screen.
+///
+/// It used to stay up for its full 20 seconds after a preview or a
+/// print had finished. Taking it down is not a plain "hide": the
+/// messenger can only hide whichever message is current, and by the
+/// time a job ends that may be somebody else's — the job's own
+/// "Saved …", an Undo offer from the screen behind, a message still
+/// waiting its turn ahead of this one. So the message watches itself.
+/// It notes the moment it is first drawn (only the current message is
+/// drawn) and the moment the messenger removes it, and [takeDown]
+/// hides the current message only between those two.
+class _Preparing {
+  _Preparing._(this._messenger);
+
+  /// Shows the message exactly as [showRootSnack] would — replacing
+  /// whatever is up, for at most 20 seconds — and returns its handle,
+  /// or null when there is no messenger to show it on.
+  static _Preparing? show(String message) {
+    final messenger = rootMessengerKey.currentState;
+    if (messenger == null) return null;
+    final preparing = _Preparing._(messenger);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: _PreparingText(message, preparing),
+        duration: const Duration(seconds: 20),
+      ));
+    return preparing;
+  }
+
+  final ScaffoldMessengerState _messenger;
+
+  /// The messenger's show-and-hide animation, held from the moment
+  /// this message is on screen.
+  Animation<double>? _bar;
+  bool _removed = false;
+  bool _jobEnded = false;
+
+  void _drawn(BuildContext context) {
+    if (_bar != null) return;
+    final bar = context.findAncestorWidgetOfExactType<SnackBar>()?.animation;
+    if (bar == null) return;
+    _bar = bar..addStatusListener(_watch);
+    // The job was over before this message got its turn (it waited
+    // behind an earlier one, or the job took no time at all). It has
+    // nothing true left to say, so it goes as soon as it has arrived.
+    if (_jobEnded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => takeDown());
+    }
+  }
+
+  void _watch(AnimationStatus status) {
+    // The messenger runs this animation back to nothing and only then
+    // drops the message and starts the next one, all in one step.
+    if (status != AnimationStatus.dismissed) return;
+    _removed = true;
+    _bar?.removeStatusListener(_watch);
+  }
+
+  /// The job is over and said nothing itself: take the message down,
+  /// if it is the one on screen. Never hides any other message.
+  void takeDown() {
+    _jobEnded = true;
+    if (_bar == null || _removed || !_messenger.mounted) return;
+    _messenger.hideCurrentSnackBar();
+  }
+}
+
+/// The words of the "Preparing…" message. Being drawn is how the
+/// message learns that its turn on screen has come.
+class _PreparingText extends StatefulWidget {
+  const _PreparingText(this.message, this.owner);
+
+  final String message;
+  final _Preparing owner;
+
+  @override
+  State<_PreparingText> createState() => _PreparingTextState();
+}
+
+class _PreparingTextState extends State<_PreparingText> {
+  @override
+  void initState() {
+    super.initState();
+    widget.owner._drawn(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => Text(widget.message);
 }
