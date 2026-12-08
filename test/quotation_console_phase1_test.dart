@@ -24,6 +24,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/utils/app_messenger.dart';
 import 'package:mavensfly/core/utils/export/print_language.dart';
 import 'package:mavensfly/data/admin_api.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
@@ -37,6 +38,10 @@ import 'package:mavensfly/features/admin/quotation/document/document_pdf.dart';
 import 'package:mavensfly/features/admin/quotation/document/document_strings.dart';
 import 'package:mavensfly/features/admin/quotation/quotation_adapter.dart';
 import 'package:mavensfly/features/admin/quotation/quotation_pdf_actions.dart';
+// The pdf package's own Arabic shaper: the one the documents use
+// (document_strings.dart), not exported publicly.
+// ignore: implementation_imports
+import 'package:pdf/src/pdf/font/arabic.dart' as arabic;
 
 // ── Fakes ────────────────────────────────────────────────────────────────
 
@@ -239,6 +244,10 @@ final _readyHeader = QuotationHeader(
 Future<void> _pumpBuilder(WidgetTester tester, _Phase1FakeAdapter fake) async {
   await tester.pumpWidget(
     MaterialApp(
+      // The app's one messenger, wired as main.dart wires it: since
+      // 5 December (b4968db2) the builder's document actions report
+      // through it, so without the key their messages reach no one.
+      scaffoldMessengerKey: rootMessengerKey,
       home: Scaffold(
         body: AdminQuotationBuilder(
           viewer: _staff,
@@ -251,35 +260,38 @@ Future<void> _pumpBuilder(WidgetTester tester, _Phase1FakeAdapter fake) async {
   await tester.pumpAndSettle();
 }
 
-/// One priced visa line through the UI (same key-based route as the
-/// Phase 1 wizard suite): Visas step → Add Adult line → type/pax/rate.
+/// One priced visa line through the UI (same route as the Phase 1
+/// wizard suite): Visas step, Add Adult line, then the line's popup
+/// (081abc2e): type, Travellers, Rate, Save line.
 Future<void> _addPricedVisaLine(WidgetTester tester) async {
   await tester.ensureVisible(find.text('Visas'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Visas'));
   await tester.pumpAndSettle();
+  await tester.ensureVisible(find.text('Add Adult line'));
+  await tester.pumpAndSettle();
   await tester.tap(find.text('Add Adult line'));
   await tester.pumpAndSettle();
-  final type = find.byWidgetPredicate(
-    (w) =>
-        w is TextFormField &&
-        (w.key as ValueKey<String>?)?.value.startsWith('visa-') == true &&
-        (w.key as ValueKey<String>?)?.value.endsWith('-type') == true,
-  );
-  final travellers = find.byWidgetPredicate(
-    (w) =>
-        w is TextFormField &&
-        (w.key as ValueKey<String>?)?.value.endsWith('-pax') == true,
-  );
-  final rate = find.byWidgetPredicate(
-    (w) =>
-        w is TextFormField &&
-        (w.key as ValueKey<String>?)?.value.endsWith('-rate') == true,
-  );
+
+  bool keyed(Widget w, RegExp shape) {
+    final key = w.key;
+    return w is TextFormField &&
+        key is ValueKey<String> &&
+        shape.hasMatch(key.value);
+  }
+
+  final type = find.widgetWithText(TextFormField, 'Type to search…');
+  final travellers =
+      find.byWidgetPredicate((w) => keyed(w, RegExp(r'^visa-\d+-pax$')));
+  final rate = find
+      .byWidgetPredicate((w) => keyed(w, RegExp(r'^visa-\d+-rate@\d+$')));
   await tester.enterText(type, 'Umrah Visa');
   await tester.enterText(travellers, '2');
   await tester.enterText(rate, '100');
   await tester.pumpAndSettle();
+  await tester.tap(find.text('Save line'));
+  await tester.pumpAndSettle();
+  expect(find.text('1. Umrah Visa — Adult'), findsOneWidget);
 }
 
 Future<void> _goToLastStep(WidgetTester tester) async {
@@ -289,22 +301,63 @@ Future<void> _goToLastStep(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// Records every printing-platform call instead of opening dialogs.
-/// On the VM the stub route sends Preview/Print to the `printPdf`
-/// channel method and Download to `sharePdf`.
-void _mockPrinting(List<String> calls, {bool fail = false}) {
-  TestWidgetsFlutterBinding.ensureInitialized()
-      .defaultBinaryMessenger
-      .setMockMethodCallHandler(
-    const MethodChannel('net.nfet.printing'),
-    (call) async {
-      calls.add(call.method);
-      if (fail) {
-        throw PlatformException(code: 'no-printer', message: 'RAW-FAIL-MARKER');
-      }
-      return true;
-    },
-  );
+/// Stands in for the printing plugin's native side instead of opening
+/// dialogs. On the VM the stub route sends Preview/Print to the
+/// `printPdf` channel method and Download to `sharePdf`.
+///
+/// A real print dialog asks the app for the document (`onLayout`)
+/// and then reports that it closed (`onCompleted`); the fake does the
+/// same, so the app's call finishes the way it does on a device, and
+/// every document handed over lands in [documents]. (The fake used to
+/// answer `true`, which the plugin cannot read: the call was counted
+/// and then failed, and nothing noticed while the builder swallowed
+/// its own errors.)
+void _mockPrinting(
+  List<String> calls, {
+  bool fail = false,
+  List<Uint8List>? documents,
+}) {
+  final messenger =
+      TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+  const channel = MethodChannel('net.nfet.printing');
+  const codec = StandardMethodCodec();
+
+  // One callback from the native side into the plugin, with its answer.
+  Future<Object?> tellApp(String method, Map<String, Object?> args) async {
+    final reply = await messenger.handlePlatformMessage(
+      channel.name,
+      codec.encodeMethodCall(MethodCall(method, args)),
+      null,
+    );
+    return reply == null ? null : codec.decodeEnvelope(reply);
+  }
+
+  messenger.setMockMethodCallHandler(channel, (call) async {
+    calls.add(call.method);
+    if (fail) {
+      throw PlatformException(code: 'no-printer', message: 'RAW-FAIL-MARKER');
+    }
+    final args = (call.arguments as Map).cast<String, Object?>();
+    if (call.method == 'printPdf') {
+      final document = await tellApp('onLayout', {
+        for (final k in const [
+          'job',
+          'width',
+          'height',
+          'marginLeft',
+          'marginTop',
+          'marginRight',
+          'marginBottom',
+        ])
+          k: args[k],
+      });
+      documents?.add(document! as Uint8List);
+      await tellApp('onCompleted', {'job': args['job'], 'completed': true});
+    } else if (call.method == 'sharePdf') {
+      documents?.add(args['doc']! as Uint8List);
+    }
+    return 1;
+  });
 }
 
 void _clearPrintingMock() {
@@ -376,8 +429,18 @@ void main() {
     test('the band says PREVIEW — NOT ISSUED in both languages', () {
       expect(DocStrings(DocumentLanguage.english).previewBandText,
           'PREVIEW — NOT ISSUED');
-      expect(DocStrings(DocumentLanguage.urdu).previewBandText,
-          contains('پیش نظارہ'));
+      // Since 7 December (d3b8f61f) Urdu reaches the page ready to
+      // draw: each word joined, its letters in drawing order. The
+      // page sets the words down left to right exactly as given, and
+      // Urdu is read from the right, so the first word of the
+      // sentence has to come LAST. Read that way, right to left, the
+      // band must say "Preview — this voucher has not been issued".
+      const said = 'پیش نظارہ — یہ واؤچر جاری نہیں ہوا';
+      final drawn = DocStrings(DocumentLanguage.urdu).previewBandText;
+      expect(
+        drawn.split(' ').reversed.toList(),
+        arabic.convert(said).split(' '),
+      );
     });
 
     test('preview and numbered vouchers both render valid PDFs', () async {
@@ -516,9 +579,34 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
       expect(find.byKey(const ValueKey('console-table-skeleton')),
           findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      // No BARE spinner. Since 5 December (f6545463) a first load
+      // also says what it is doing and for how long, on one line
+      // above the skeleton: a small spinner beside the words. That
+      // labelled one is the only spinner allowed on the screen.
+      final spinner = find.byType(CircularProgressIndicator);
+      expect(spinner, findsOneWidget);
+      expect(tester.getSize(spinner), const Size(16, 16));
+      final line = find.ancestor(of: spinner, matching: find.byType(Row));
+      expect(
+        find.descendant(
+          of: line.first,
+          matching: find.text('Loading quotations — fetching the full list… 0s'),
+        ),
+        findsOneWidget,
+      );
+      // The seconds are counted, not decoration.
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        find.text('Loading quotations — fetching the full list… 1s'),
+        findsOneWidget,
+      );
       fake.listGate!.complete(const <QuotationRow>[]);
       await tester.pumpAndSettle();
+      // Loaded: the skeleton, the line and its spinner are all gone.
+      expect(find.byKey(const ValueKey('console-table-skeleton')),
+          findsNothing);
+      expect(find.textContaining('Loading quotations'), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
     });
 
     testWidgets('bookings tab shows the skeleton while loading',
@@ -552,56 +640,72 @@ void main() {
       await _pumpBuilder(tester, fake);
       await _addPricedVisaLine(tester);
       await _goToLastStep(tester);
-      // Phase 2 (plan item 19): Preview PDF + Save stay visible on
-      // the bar; the other document exits live in the one Document
-      // menu. Same actions, regrouped — assert both places.
-      expect(find.text('Preview PDF'), findsWidgets);
-      expect(find.text('Save quotation'), findsWidgets);
+      // Since 5 December (f6545463) the bar holds one primary, Save
+      // quotation, and one Document menu with every document exit in
+      // it: Preview PDF moved off the bar into the menu, and Save PDF
+      // to Drive left with the Drive store. Same actions, one place.
+      expect(find.text('Save quotation'), findsOneWidget);
+      const exits = [
+        'Preview PDF',
+        'Print PDF',
+        'Download PDF',
+        'Preview voucher',
+        'Print voucher',
+      ];
+      for (final label in exits) {
+        expect(find.text(label), findsNothing, reason: '$label before open');
+      }
       await tester.ensureVisible(find.text('Document').last);
       await tester.tap(find.text('Document').last);
       await tester.pumpAndSettle();
-      for (final label in [
-        'Preview voucher',
-        'Print voucher',
-        'Print PDF',
-        'Download PDF',
-        'Save PDF to Drive',
-      ]) {
-        expect(find.text(label), findsWidgets, reason: label);
+      for (final label in exits) {
+        expect(find.text(label), findsOneWidget, reason: label);
       }
+      // No button for a store that no longer exists.
+      expect(find.textContaining('Drive'), findsNothing);
     });
 
     testWidgets(
         'preview/print/download render with the picker language — '
         'no re-ask dialog', (tester) async {
       final calls = <String>[];
-      _mockPrinting(calls);
+      final documents = <Uint8List>[];
+      _mockPrinting(calls, documents: documents);
       final fake = _Phase1FakeAdapter();
       await _pumpBuilder(tester, fake);
       await _addPricedVisaLine(tester);
       await _goToLastStep(tester);
+
+      Future<void> tapBar(String label) async {
+        // Every document exit is one tap inside the bar's Document
+        // menu (f6545463), Preview PDF included.
+        await tester.ensureVisible(find.text('Document').last);
+        await tester.tap(find.text('Document').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        // The old behaviour re-asked here; it must never appear again.
+        expect(find.text('Print language'), findsNothing, reason: label);
+        // And the action went through: no failure message.
+        expect(find.textContaining('Could not'), findsNothing, reason: label);
+      }
+
+      // The Urdu face is embedded only in a document set in Urdu.
+      bool setInUrdu(Uint8List pdf) =>
+          String.fromCharCodes(pdf).contains('NotoNaskhArabic');
+
+      // English first (the picker's default): an English document.
+      await tapBar('Preview PDF');
+      expect(calls, ['printPdf']);
+      expect(setInUrdu(documents.single), isFalse);
+      calls.clear();
+      documents.clear();
 
       // Pick Urdu on Step 7 — the one language truth.
       await tester.ensureVisible(find.text('Urdu — اردو'));
       await tester.tap(find.text('Urdu — اردو'));
       await tester.pumpAndSettle();
       expect(PrintLanguagePreference.last, DocumentLanguage.urdu);
-
-      Future<void> tapBar(String label) async {
-        // Phase 2 (plan item 19): Preview PDF is on the bar; the
-        // other document exits are one tap inside the Document menu.
-        if (label != 'Preview PDF') {
-          await tester.ensureVisible(
-              find.byType(PopupMenuButton<String>).last);
-          await tester.tap(find.byType(PopupMenuButton<String>).last);
-          await tester.pumpAndSettle();
-        }
-        await tester.ensureVisible(find.text(label).last);
-        await tester.tap(find.text(label).last);
-        await tester.pumpAndSettle();
-        // The old behaviour re-asked here; it must never appear again.
-        expect(find.text('Print language'), findsNothing, reason: label);
-      }
 
       await tapBar('Preview PDF');
       expect(calls, ['printPdf']);
@@ -615,6 +719,13 @@ void main() {
       await tapBar('Print voucher');
       expect(calls.length, 5);
       expect(calls.last, 'printPdf');
+      // Every exit handed over a real document, set in the picker's
+      // language without asking again.
+      expect(documents, hasLength(5));
+      for (final pdf in documents) {
+        expect(String.fromCharCodes(pdf.take(4)), '%PDF');
+        expect(setInUrdu(pdf), isTrue);
+      }
       // The picker choice survived every action (remembered, not reset).
       expect(PrintLanguagePreference.last, DocumentLanguage.urdu);
     });
@@ -634,10 +745,13 @@ void main() {
       await tester.ensureVisible(find.text('Print PDF').last);
       await tester.tap(find.text('Print PDF').last);
       await tester.pumpAndSettle();
+      // One plain sentence from the guarded runner (b4968db2), in
+      // place of the builder's own message.
       expect(
-        find.text('Could not build the PDF on this device. Try again.'),
+        find.text('Could not build the PDF. Please try again.'),
         findsOneWidget,
       );
+      expect(calls, ['printPdf']);
       expect(find.textContaining('RAW-FAIL-MARKER'), findsNothing);
       expect(find.textContaining('PlatformException'), findsNothing);
     });
@@ -646,7 +760,7 @@ void main() {
   // ── Item 3: staged save in the builder UI ────────────────────────────
 
   group('item 3 — staged save progress in the builder', () {
-    testWidgets('save shows Saving → Rendering → Storing, then the number',
+    testWidgets('save shows Saving › Rendering › Preparing, then the number',
         (tester) async {
       final fake = _Phase1FakeAdapter();
       await _pumpBuilder(tester, fake);
@@ -666,12 +780,18 @@ void main() {
       fake.saveGates[1].complete();
       await tester.pump();
       await tester.pump();
-      expect(find.textContaining('Storing in Drive'), findsWidgets);
+      // The third stage reads "Preparing PDF…" since the Drive store
+      // was removed on 5 December (f6545463); no Drive wording is left.
+      expect(find.textContaining('Preparing PDF'), findsWidgets);
+      expect(find.textContaining('Drive'), findsNothing);
+      expect(find.textContaining('Saved. Quotation number'), findsNothing);
 
       fake.saveGates[2].complete();
       await tester.pumpAndSettle();
-      expect(find.textContaining('Saved. Quotation number: MFLY-UMR-2026-0001'),
-          findsOneWidget);
+      // Panel and sticky bar both carry the number (b4968db2, H-3).
+      expect(find.text('Saved. Quotation number: MFLY-UMR-2026-0001'),
+          findsNWidgets(2));
+      expect(find.textContaining('Preparing PDF'), findsNothing);
       expect(fake.stagesSeen, [
         QuotationSaveStage.saving,
         QuotationSaveStage.rendering,
