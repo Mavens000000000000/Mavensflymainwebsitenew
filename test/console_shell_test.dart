@@ -178,6 +178,9 @@ Finder get _activeBar => find.byWidgetPredicate((w) =>
     w is Container &&
     w.constraints == const BoxConstraints.tightFor(width: 3, height: 20));
 
+Color? _barColor(WidgetTester t) =>
+    (t.widget<Container>(_activeBar).decoration! as BoxDecoration).color;
+
 /// The dot a folded heading wears when an amber count is hidden in it.
 Finder get _attentionDot => find.byWidgetPredicate(
     (w) => w is Semantics && w.properties.label == 'needs attention');
@@ -493,7 +496,13 @@ void main() {
       expect(find.text('FINANCE'), findsNothing);
       for (final item in _menu) {
         expect(find.byIcon(item.icon), findsOneWidget);
+        // Each icon sits in the middle of the 72 px rail.
+        expect(t.getCenter(find.byIcon(item.icon)).dx, closeTo(36, 0.5));
       }
+      // The open screen is marked on the rail too.
+      expect(_activeBar, findsOneWidget);
+      expect(t.getCenter(_activeBar).dy,
+          closeTo(t.getCenter(find.byIcon(_menu.first.icon)).dy, 0.5));
       expect(t.takeException(), isNull);
     });
 
@@ -514,15 +523,13 @@ void main() {
           (t.getCenter(_activeBar).dy - t.getCenter(find.text('Quotations')).dy)
               .abs(),
           lessThan(2));
-      expect((t.widget<Container>(_activeBar).decoration! as BoxDecoration).color,
-          AppColors.ink500);
+      expect(_barColor(t), AppColors.ink500);
 
       consoleBrightness.value = true;
       addTearDown(() => consoleBrightness.value = false);
       await t.pumpWidget(_sidebar(selected: 1));
       expect(_activeBar, findsOneWidget);
-      expect((t.widget<Container>(_activeBar).decoration! as BoxDecoration).color,
-          ConsoleDark.ink500);
+      expect(_barColor(t), ConsoleDark.ink500);
     });
   });
 

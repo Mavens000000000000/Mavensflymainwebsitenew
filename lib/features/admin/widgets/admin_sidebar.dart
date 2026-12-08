@@ -561,27 +561,17 @@ class _NavRowState extends State<_NavRow> {
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
         child: Row(
+          // The icon rail centres its one icon in the pill; it sat
+          // against the pill's left edge.
+          mainAxisAlignment:
+              rail ? MainAxisAlignment.center : MainAxisAlignment.start,
           children: [
-            if (!rail)
-              // The bar lives in the 12 px leading inset every row
-              // has, so selection never shifts the icon or the label.
-              // ink500 on the tint: 8.6:1 by day, 8.5:1 at night.
-              SizedBox(
-                width: 12,
-                child: widget.active
-                    ? Align(
-                        alignment: Alignment.centerLeft,
-                        child: Container(
-                          width: 3,
-                          height: 20,
-                          decoration: BoxDecoration(
-                            color: cc.ink500,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      )
-                    : null,
-              ),
+            if (!rail) ...[
+              // The active bar's 3px sit in this inset, which every
+              // row has, so selection never shifts the icon or the
+              // label.
+              const SizedBox(width: 12),
+            ],
             if (rail && hasBadge)
               Stack(
                 clipBehavior: Clip.none,
@@ -635,6 +625,26 @@ class _NavRowState extends State<_NavRow> {
         ),
       ),
     );
+    // The open screen's mark: a 3 px bar at the pill's left edge, in
+    // the full menu and on the icon rail alike. ink500 on the tint:
+    // 8.6:1 by day, 8.5:1 at night. The Stack is there on every row,
+    // marked or not, so the pill's tint still fades when the open
+    // screen changes.
+    final marked = Stack(
+      alignment: Alignment.centerLeft,
+      children: [
+        row,
+        if (widget.active)
+          Container(
+            width: 3,
+            height: 20,
+            decoration: BoxDecoration(
+              color: cc.ink500,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+      ],
+    );
     // selected: a screen reader says which row is the open screen;
     // the tint and the bar say it only to the eye.
     final tappable = Semantics(
@@ -646,10 +656,10 @@ class _NavRowState extends State<_NavRow> {
         splashColor: cc.ink500.withValues(alpha: 0.08),
         highlightColor: cc.ink500.withValues(alpha: 0.05),
         child: rail
-            ? Center(child: SizedBox(width: 48, child: row))
+            ? Center(child: SizedBox(width: 48, child: marked))
             : Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: row),
+                child: marked),
       ),
     );
     if (rail) {

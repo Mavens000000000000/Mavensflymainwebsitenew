@@ -27,6 +27,7 @@ import 'package:mavensfly/features/admin/admin_dashboard.dart';
 import 'package:mavensfly/features/admin/admin_hotel_desk.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/portal/department_portal.dart';
+import 'package:mavensfly/features/admin/widgets/admin_sidebar.dart';
 import 'package:mavensfly/features/procurement/desk_metrics.dart';
 
 const _me = StaffMember(
@@ -99,5 +100,61 @@ void main() {
         reason: 'tapping the hamburger must not throw');
     expect(scaffold.isDrawerOpen, isTrue,
         reason: 'the drawer should be open after the tap');
+  });
+
+  // 2026-12-08 follow-up: menu groups fold from their headings. The
+  // drawer builds a fresh side menu every time it opens, so what was
+  // folded has to live outside it, or the menu would spring open again
+  // on every visit.
+  testWidgets('a group folded in the drawer is still folded when the '
+      'drawer is opened again', (t) async {
+    t.view.physicalSize = const Size(960, 700);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    portalWorkspace.value = Workspace.salesOps;
+    addTearDown(() => portalWorkspace.value = null);
+    addTearDown(() => navFoldedGroups.value = const {});
+
+    await t.pumpWidget(_host());
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 50));
+    await t.pump(const Duration(milliseconds: 50));
+
+    Future<void> openDrawer() async {
+      await t.tap(find.byIcon(Icons.menu));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+    }
+
+    await openDrawer();
+    final menu = find.byType(AdminSidebar);
+    Finder inMenu(String text) =>
+        find.descendant(of: menu, matching: find.text(text));
+    // Everything is open to begin with.
+    expect(inMenu('SALES'), findsOneWidget);
+    expect(inMenu('CRM Insights'), findsOneWidget);
+
+    await t.tap(inMenu('SALES'));
+    await t.pump();
+    expect(inMenu('CRM Insights'), findsNothing);
+    expect(inMenu('SALES'), findsOneWidget);
+
+    // Close the drawer and open it again.
+    final scaffold = t.state<ScaffoldState>(find.byType(Scaffold).first);
+    scaffold.closeDrawer();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(scaffold.isDrawerOpen, isFalse);
+    await openDrawer();
+
+    expect(inMenu('SALES'), findsOneWidget);
+    expect(inMenu('CRM Insights'), findsNothing,
+        reason: 'the fold is remembered, not reset by the new drawer');
+
+    // One tap brings the rows back.
+    await t.tap(inMenu('SALES'));
+    await t.pump();
+    expect(inMenu('CRM Insights'), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 }

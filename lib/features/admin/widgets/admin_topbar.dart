@@ -112,8 +112,9 @@ class AdminTopBar extends StatelessWidget {
     final compact = width < 640;
     // What joins the bar as it widens, the title always first: the
     // name beside the avatar from 720, the breadcrumb from 900, the
-    // search pill and the date from 1000. Each step leaves the title
-    // at least 140 px with touch-sized buttons and the longest name.
+    // search pill and the date from 1000. At every step the title
+    // keeps at least 120 px, even with touch-sized buttons, the menu
+    // button and the longest name (test/console_shell_test.dart).
     final showName = width >= 720;
     final showCrumb = width >= 900;
     final showSearchAndDate = width >= 1000;
