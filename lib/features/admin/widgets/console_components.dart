@@ -99,12 +99,17 @@ class StatusChip extends StatelessWidget {
 
 /// One option in a [SegmentedFilter].
 class SegmentedOption {
-  const SegmentedOption(this.label, {this.count});
+  const SegmentedOption(this.label, {this.count, this.icon});
 
   final String label;
 
   /// Shown after the label in tertiary text when set ("Drafts 202").
   final int? count;
+
+  /// A 16 px icon 6 px before the label, coloured like the label
+  /// (the operations boards' Board / List / Calendar). Null, the
+  /// default, draws the label alone, as every filter always has.
+  final IconData? icon;
 }
 
 /// Pill-group filter: mist track, active = surface pill + shadow.
@@ -114,11 +119,30 @@ class SegmentedFilter extends StatelessWidget {
     required this.options,
     required this.selectedIndex,
     required this.onChanged,
+    this.compact = false,
   });
 
   final List<SegmentedOption> options;
   final int selectedIndex;
   final ValueChanged<int> onChanged;
+
+  /// Every option on screen at once, for a few options that must all
+  /// show on a phone (the hotel board's four lists at 358 px wide).
+  /// The segments fill the track in proportion to their label length
+  /// (label plus count, in characters) with 8 px side padding instead
+  /// of 16, and each label sits in a [FittedBox] that shrinks it a
+  /// little rather than wrapping, cutting or scrolling it away. Needs
+  /// a bounded width. Off by default: every other filter keeps its
+  /// track that scrolls sideways.
+  final bool compact;
+
+  /// A segment's share of a compact track: its label and count, in
+  /// characters, as they are drawn ("Arrivals  12" is 12).
+  static int _share(SegmentedOption o) {
+    final n =
+        o.label.length + (o.count == null ? 0 : 2 + '${o.count}'.length);
+    return n < 1 ? 1 : n;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -130,16 +154,24 @@ class SegmentedFilter extends StatelessWidget {
       ),
       // A filter with six long labels on a 390px phone scrolls
       // sideways inside its own track rather than clipping the last
-      // option off the screen.
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < options.length; i++) _pill(i),
-          ],
-        ),
-      ),
+      // option off the screen. A compact one shares the track out
+      // instead (see [compact]).
+      child: compact
+          ? Row(
+              children: [
+                for (var i = 0; i < options.length; i++)
+                  Expanded(flex: _share(options[i]), child: _pill(i)),
+              ],
+            )
+          : SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < options.length; i++) _pill(i),
+                ],
+              ),
+            ),
     );
   }
 
@@ -152,6 +184,33 @@ class SegmentedFilter extends StatelessWidget {
       fontSize: 13,
       fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
     );
+    final Widget text = Text.rich(
+      TextSpan(children: [
+        TextSpan(text: option.label, style: labelStyle),
+        if (option.count != null)
+          TextSpan(
+            text: '  ${option.count}',
+            style: labelStyle.copyWith(
+                color: cc.textTertiary, fontWeight: FontWeight.w600),
+          ),
+      ]),
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+    );
+    Widget content = option.icon == null
+        ? text
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(option.icon, size: 16, color: labelStyle.color),
+              const SizedBox(width: AppSpace.xs2),
+              text,
+            ],
+          );
+    if (compact) {
+      // Shrinks the label a little in a tight segment; never wraps it.
+      content = FittedBox(fit: BoxFit.scaleDown, child: content);
+    }
     return Semantics(
       button: true,
       selected: selected,
@@ -169,29 +228,15 @@ class SegmentedFilter extends StatelessWidget {
             // §7.1, premium-design-master §10). At 40 the pill was
             // the smallest tappable thing in the console.
             constraints: const BoxConstraints(minHeight: 44),
-            padding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: EdgeInsets.symmetric(
+                horizontal: compact ? AppSpace.sm : AppSpace.md,
+                vertical: 8),
             decoration: BoxDecoration(
               color: selected ? cc.surface : Colors.transparent,
               borderRadius: BorderRadius.circular(AppRadius.pill),
               boxShadow: selected ? AppShadows.e1 : const <BoxShadow>[],
             ),
-            child: Center(
-              child: Text.rich(
-                TextSpan(children: [
-                  TextSpan(text: option.label, style: labelStyle),
-                  if (option.count != null)
-                    TextSpan(
-                      text: '  ${option.count}',
-                      style: labelStyle.copyWith(
-                          color: cc.textTertiary,
-                          fontWeight: FontWeight.w600),
-                    ),
-                ]),
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
+            child: Center(child: content),
           ),
         ),
       ),

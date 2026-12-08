@@ -54,6 +54,8 @@ class StatCard extends StatelessWidget {
     this.deltaTone = KpiDeltaTone.flat,
     this.onTap,
     this.width,
+    this.warn = false,
+    this.textLines = 1,
   });
 
   final String label;
@@ -80,9 +82,42 @@ class StatCard extends StatelessWidget {
   /// bounded parent, fall back to 190 in an unbounded one (Wrap/Row).
   final double? width;
 
+  /// An 8 px amber dot before the label: this figure needs a person.
+  /// Off by default. [color] cannot carry it — it paints only the
+  /// icon, and most tiles have none. Decoration only, so it is left
+  /// out of what a screen reader says; the label and figure say it.
+  final bool warn;
+
+  /// How many lines the label and the caption may each take. 1, the
+  /// default, is the one ellipsised line every tile has always had. 2
+  /// lets "NO CONFIRMATION NUMBER" wrap once on a phone tile instead
+  /// of ending in "…", each in a box of fixed height, so the tiles in
+  /// a row stay level whatever their words.
+  final int textLines;
+
   @override
   Widget build(BuildContext context) {
     final color = this.color ?? cc.gold600;
+    final multi = textLines > 1;
+    final labelStyle = AppType.eyebrow(color: cc.textTertiary)
+        .copyWith(fontSize: 10.5, letterSpacing: 1.1);
+    // A box of fixed height needs a stated line height; at the default
+    // of one line the label keeps the face's own, as it always has.
+    final multiLabelStyle = labelStyle.copyWith(height: 1.3);
+    final captionStyle =
+        AppType.bodySmall(color: cc.textTertiary).copyWith(fontSize: 10.5);
+    double grown(double h) =>
+        MediaQuery.textScalerOf(context).scale(h).clamp(0.0, h * 1.5);
+    final labelText = Text(label.toUpperCase(),
+        maxLines: textLines,
+        overflow: TextOverflow.ellipsis,
+        style: multi ? multiLabelStyle : labelStyle);
+    final warnDot = SizedBox.square(
+      dimension: 8,
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: cc.warning, shape: BoxShape.circle),
+      ),
+    );
     return LayoutBuilder(builder: (context, constraints) {
       final tileWidth = width ??
           (constraints.hasBoundedWidth ? constraints.maxWidth : 190.0);
@@ -104,7 +139,13 @@ class StatCard extends StatelessWidget {
           child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [
+            Row(
+                // Two lines start at the top, beside the icon and the
+                // dot; one line stays centred on them, as always.
+                crossAxisAlignment: multi
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.center,
+                children: [
               if (icon != null) ...[
                 Container(
                   padding: const EdgeInsets.all(7),
@@ -116,12 +157,25 @@ class StatCard extends StatelessWidget {
                 ),
                 const SizedBox(width: AppSpace.sm),
               ],
+              if (warn) ...[
+                ExcludeSemantics(
+                  key: const ValueKey('warn-dot'),
+                  // On two lines the dot sits on the middle of the
+                  // first one.
+                  child: multi
+                      ? SizedBox(
+                          height: grown(10.5 * 1.3),
+                          child: Center(widthFactor: 1, child: warnDot))
+                      : warnDot,
+                ),
+                const SizedBox(width: AppSpace.xs2),
+              ],
               Expanded(
-                child: Text(label.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppType.eyebrow(color: cc.textTertiary)
-                        .copyWith(fontSize: 10.5, letterSpacing: 1.1)),
+                child: multi
+                    ? SizedBox(
+                        height: grown(10.5 * 1.3 * textLines),
+                        child: labelText)
+                    : labelText,
               ),
             ]),
             const SizedBox(height: AppSpace.sm2),
@@ -163,11 +217,21 @@ class StatCard extends StatelessWidget {
             ],
             if (caption != null) ...[
               const SizedBox(height: 3),
-              Text(caption!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppType.bodySmall(color: cc.textTertiary)
-                      .copyWith(fontSize: 10.5)),
+              if (multi)
+                // 10.5 px at a line height of 1.5 is 15.75 px a line;
+                // the box holds every line the caption may take.
+                SizedBox(
+                  height: grown(10.5 * 1.5 * textLines),
+                  child: Text(caption!,
+                      maxLines: textLines,
+                      overflow: TextOverflow.ellipsis,
+                      style: captionStyle),
+                )
+              else
+                Text(caption!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: captionStyle),
             ],
             ],
           ),

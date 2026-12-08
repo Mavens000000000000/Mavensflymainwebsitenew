@@ -129,11 +129,28 @@ class HeroStat extends StatelessWidget {
     required this.label,
     required this.value,
     this.caption,
+    this.warn = false,
+    this.captionLines = 1,
   });
 
   final String label;
   final String value;
   final String? caption;
+
+  /// An 8 px amber dot before the label: this figure needs a person
+  /// (the operations boards' "Not assigned"). Off by default, so every
+  /// band that does not ask for it is unchanged. The dot is
+  /// `ConsoleDark.warning`, not `cc.warning`: the band is navy in both
+  /// brightnesses, and the day amber measures 1.67:1 on its logo blue
+  /// where this one measures 5.24:1. Decoration only, so it is left
+  /// out of what a screen reader says; the label and figure say it.
+  final bool warn;
+
+  /// How many lines the caption may take. 1, the default, is the one
+  /// ellipsised line every band has always had. 2 lets a long caption
+  /// wrap once instead of ending in "…", in a box of fixed two-line
+  /// height, so the tiles in a row stay level whatever their captions.
+  final int captionLines;
 
   @override
   Widget build(BuildContext context) {
@@ -142,6 +159,12 @@ class HeroStat extends StatelessWidget {
     // setting changed nothing: the box shrank the text straight back.
     final scaler = MediaQuery.textScalerOf(context);
     double grown(double h) => math.min(scaler.scale(h), h * 1.5);
+    final labelText = Text(label.toUpperCase(),
+        maxLines: 1,
+        style: AppType.eyebrow(color: AppColors.textOnDarkFaint)
+            .copyWith(fontSize: 10.5, letterSpacing: 0.8, height: 1.3));
+    final captionStyle = AppType.bodySmall(color: AppColors.textOnDarkFaint)
+        .copyWith(fontSize: 12);
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
@@ -164,12 +187,31 @@ class HeroStat extends StatelessWidget {
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
               // A stated line height that fits the 14 px box, so the
-              // box only ever shrinks a label that is too WIDE.
-              child: Text(label.toUpperCase(),
-                  maxLines: 1,
-                  style: AppType.eyebrow(color: AppColors.textOnDarkFaint)
-                      .copyWith(
-                          fontSize: 10.5, letterSpacing: 0.8, height: 1.3)),
+              // box only ever shrinks a label that is too WIDE. The
+              // dot sits inside the same box: a label that has to
+              // shrink takes its dot with it, and the row holds in a
+              // parent of any width.
+              child: warn
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const ExcludeSemantics(
+                          key: ValueKey('warn-dot'),
+                          child: SizedBox.square(
+                            dimension: 8,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: ConsoleDark.warning,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpace.xs2),
+                        labelText,
+                      ],
+                    )
+                  : labelText,
             ),
           ),
           const SizedBox(height: 10),
@@ -188,11 +230,22 @@ class HeroStat extends StatelessWidget {
           ),
           if (caption case final String c when c.isNotEmpty) ...[
             const SizedBox(height: 6),
-            Text(c,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppType.bodySmall(color: AppColors.textOnDarkFaint)
-                    .copyWith(fontSize: 12)),
+            if (captionLines > 1)
+              // Fixed at the full height of every line it may take
+              // (12 px at 1.5 is 18 a line), so one tile whose caption
+              // fits a line stays as tall as its neighbour that wraps.
+              SizedBox(
+                height: grown(18.0 * captionLines),
+                child: Text(c,
+                    maxLines: captionLines,
+                    overflow: TextOverflow.ellipsis,
+                    style: captionStyle),
+              )
+            else
+              Text(c,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: captionStyle),
           ],
         ],
       ),
