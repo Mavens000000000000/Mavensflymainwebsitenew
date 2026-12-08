@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../data/content/city_data.dart';
 import '../theme/app_theme.dart';
+import '../pwa/fresh_reload.dart';
 import '../pixel/meta_pixel.dart';
 import '../../features/marketing/campaign_screen.dart' deferred as campaign;
 import '../../features/cities/city_landing_screen.dart';
@@ -84,7 +85,7 @@ final appRouter = GoRouter(
         path: '/admin',
         pageBuilder: (_, state) => _page(
             state,
-            _DeferredRoute(
+            DeferredRoute(
               // The console wears its OWN theme. Until now it
               // inherited the marketing site's — 57px buttons,
               // 62px fields, 24px card radius, all animation
@@ -119,7 +120,7 @@ final appRouter = GoRouter(
       path: '/promo/:slug',
       pageBuilder: (_, state) => _page(
           state,
-          _DeferredRoute(
+          DeferredRoute(
             load: campaign.loadLibrary,
             loaded: (_) => campaign.CampaignScreen(
               slug: state.pathParameters['slug'] ?? '',
@@ -161,7 +162,7 @@ final appRouter = GoRouter(
             path: '/hajj-packages',
             pageBuilder: (_, state) => _page(
                 state,
-                _DeferredRoute(
+                DeferredRoute(
                   load: hajj.loadLibrary,
                   loaded: (_) => hajj.HajjPackagesScreen(),
                   loading: const _RouteLoading(),
@@ -177,7 +178,7 @@ final appRouter = GoRouter(
           path: '/package/:id',
           pageBuilder: (_, state) => _page(
             state,
-            _DeferredRoute(
+            DeferredRoute(
               load: package_detail.loadLibrary,
               loaded: (_) => package_detail.PackageDetailScreen(
                 packageId: state.pathParameters['id']!),
@@ -190,7 +191,7 @@ final appRouter = GoRouter(
           path: '/plan',
           pageBuilder: (_, state) => _page(
               state,
-              _DeferredRoute(
+              DeferredRoute(
                 load: planner.loadLibrary,
                 loaded: (_) => planner.TripPlannerScreen(),
                 loading: const _RouteLoading(),
@@ -201,7 +202,7 @@ final appRouter = GoRouter(
           path: '/book/:id',
           pageBuilder: (_, state) => _page(
             state,
-            _DeferredRoute(
+            DeferredRoute(
               load: booking.loadLibrary,
               loaded: (_) => booking.BookingScreen(
                 packageId: state.pathParameters['id']!),
@@ -240,7 +241,7 @@ final appRouter = GoRouter(
           path: '/apply-visa/:slug',
           pageBuilder: (_, state) => _page(
             state,
-            _DeferredRoute(
+            DeferredRoute(
               load: visa_apply.loadLibrary,
               loaded: (_) => visa_apply.VisaApplyScreen(
                 slug: state.pathParameters['slug']!),
@@ -255,7 +256,7 @@ final appRouter = GoRouter(
             path: '/hotels',
             pageBuilder: (_, state) => _page(
                 state,
-                _DeferredRoute(
+                DeferredRoute(
                   load: services.loadLibrary,
                   loaded: (_) => services.HotelsScreen(),
                   loading: const _RouteLoading(),
@@ -265,7 +266,7 @@ final appRouter = GoRouter(
             path: '/flights',
             pageBuilder: (_, state) => _page(
                 state,
-                _DeferredRoute(
+                DeferredRoute(
                   load: services.loadLibrary,
                   loaded: (_) => services.FlightsScreen(),
                   loading: const _RouteLoading(),
@@ -281,7 +282,7 @@ final appRouter = GoRouter(
             path: '/transport',
             pageBuilder: (_, state) => _page(
                 state,
-                _DeferredRoute(
+                DeferredRoute(
                   load: services.loadLibrary,
                   loaded: (_) => services.TransportScreen(),
                   loading: const _RouteLoading(),
@@ -306,7 +307,7 @@ final appRouter = GoRouter(
             path: '/news',
             pageBuilder: (_, state) => _page(
                 state,
-                _DeferredRoute(
+                DeferredRoute(
                   load: news.loadLibrary,
                   loaded: (_) => news.NewsListScreen(),
                   loading: const _RouteLoading(),
@@ -316,7 +317,7 @@ final appRouter = GoRouter(
           path: '/news/:id',
           pageBuilder: (_, state) => _page(
               state,
-              _DeferredRoute(
+              DeferredRoute(
                 load: news.loadLibrary,
                 loaded: (_) => news.NewsDetailScreen(
                   postId: state.pathParameters['id']!),
@@ -349,7 +350,7 @@ final appRouter = GoRouter(
             path: '/account',
             pageBuilder: (_, state) => _page(
                 state,
-                _DeferredRoute(
+                DeferredRoute(
                   load: account.loadLibrary,
                   loaded: (_) => account.AccountScreen(),
                   loading: const _RouteLoading(),
@@ -359,7 +360,7 @@ final appRouter = GoRouter(
             path: '/travel-assistant',
             pageBuilder: (_, state) => _page(
                 state,
-                _DeferredRoute(
+                DeferredRoute(
                   load: assistant.loadLibrary,
                   loaded: (_) => assistant.TravelAssistantScreen(),
                   loading: const _RouteLoading(),
@@ -444,7 +445,7 @@ final appRouter = GoRouter(
             name: 'ramadanOffer',
             pageBuilder: (_, state) => _page(
                 state,
-                _DeferredRoute(
+                DeferredRoute(
                   load: ramadan_offer.loadLibrary,
                   loaded: (_) => ramadan_offer.RamadanOfferPage(),
                   loading: const _RouteLoading(),
@@ -536,6 +537,11 @@ class _RouteLoading extends StatelessWidget {
       );
 }
 
+/// Starts the fresh reload after a release; replaced in tests.
+@visibleForTesting
+Future<bool> Function(List<String> extraUrls, {bool force}) freshReloadHook =
+    startFreshReload;
+
 /// Loads one deferred library for a route, with a visible error and a
 /// retry when the load fails.
 ///
@@ -553,8 +559,14 @@ class _RouteLoading extends StatelessWidget {
 /// build throws (e.g. the admin auth provider), the grey placeholder can
 /// still appear, and that throw is a separate fix once the console log
 /// names it.
-class _DeferredRoute extends StatefulWidget {
-  const _DeferredRoute({
+///
+/// Since 8 Dec 2026 a failure caused by a stale cached build (an old
+/// main.dart.js meeting new part files after a release) starts a fresh
+/// reload by itself, once per two minutes, and Try again on any part-file
+/// failure forces one; see core/pwa/fresh_reload_logic.dart.
+class DeferredRoute extends StatefulWidget {
+  const DeferredRoute({
+    super.key,
     required this.load,
     required this.loaded,
     required this.loading,
@@ -583,16 +595,62 @@ class _DeferredRoute extends StatefulWidget {
   final bool outsideShell;
 
   @override
-  State<_DeferredRoute> createState() => _DeferredRouteState();
+  State<DeferredRoute> createState() => _DeferredRouteState();
 }
 
-class _DeferredRouteState extends State<_DeferredRoute> {
+class _DeferredRouteState extends State<DeferredRoute> {
   late Future<void> _load;
+
+  /// The load error this state has already acted on, so a rebuild does
+  /// not start a second fresh reload for the same failure.
+  Object? _handled;
+
+  /// True while a fresh reload is being prepared: the page is about to
+  /// reload, so the loading screen stays up instead of the error.
+  bool _reloading = false;
 
   @override
   void initState() {
     super.initState();
+    // This build repairs a stale cache itself; the page's own "Reload"
+    // bar is only for builds from before 8 Dec 2026.
+    markFreshReloadGuard();
     _load = widget.load();
+  }
+
+  /// A stale cached build (8 Dec 2026): the browser ran an old
+  /// main.dart.js against new part files and the load failed with
+  /// "... not loaded". Fetch the newest files and reload once, without the
+  /// person having to know about Ctrl+Shift+R. Any other failure, or a
+  /// reload that cannot start, keeps the readable error and its Try again
+  /// button.
+  Future<void> _onError(Object error) async {
+    if (identical(_handled, error)) return;
+    _handled = error;
+    if (!isStaleBuildLoadError(error)) {
+      if (mounted) setState(() {});
+      return;
+    }
+    setState(() => _reloading = true);
+    final started = await freshReloadHook(partUrlsIn(error));
+    if (!started && mounted) setState(() => _reloading = false);
+  }
+
+  /// Try again: for a deferred-load failure, fetch the newest files past
+  /// the browser cache and reload the page (forced, so it also runs inside
+  /// the two-minute limit). Otherwise, or when no reload can be started,
+  /// ask for the library again as before.
+  Future<void> _retry(Object error) async {
+    if (isDeferredLoadError(error)) {
+      setState(() => _reloading = true);
+      final started = await freshReloadHook(partUrlsIn(error), force: true);
+      if (started || !mounted) return;
+    }
+    setState(() {
+      _reloading = false;
+      _handled = null;
+      _load = widget.load();
+    });
   }
 
   @override
@@ -601,10 +659,21 @@ class _DeferredRouteState extends State<_DeferredRoute> {
       future: _load,
       builder: (context, snap) {
         if (snap.hasError) {
+          final failure = snap.error!;
+          if (!identical(_handled, failure)) {
+            // Decide after this frame (it may start a page reload); until
+            // then a stale-build failure shows the loading screen, so the
+            // error does not flash before the reload.
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _onError(failure);
+            });
+            if (isStaleBuildLoadError(failure)) return widget.loading;
+          }
+          if (_reloading) return widget.loading;
           final error = _DeferredLoadError(
             title: widget.errorTitle,
-            error: snap.error!,
-            onRetry: () => setState(() => _load = widget.load()),
+            error: failure,
+            onRetry: () => _retry(failure),
           );
           if (widget.outsideShell) {
             return Scaffold(
@@ -628,7 +697,7 @@ class _DeferredRouteState extends State<_DeferredRoute> {
 
 /// The error content for a failed deferred load: an icon, a heading, the
 /// load error itself (so the next report names the cause), and a Try
-/// again button. Content only — [_DeferredRoute] wraps it in a Scaffold
+/// again button. Content only — [DeferredRoute] wraps it in a Scaffold
 /// outside the shell and in a 420-high box inside it (the same height as
 /// [_RouteLoading], so the shell header never collapses onto the footer).
 class _DeferredLoadError extends StatelessWidget {
@@ -670,7 +739,7 @@ class _DeferredLoadError extends StatelessWidget {
 /// Catches build/layout/paint errors in the loaded admin screen and shows
 /// them instead of Flutter's release-mode grey placeholder.
 ///
-/// The load-failure guard in [_DeferredRoute] catches loadLibrary() failures
+/// The load-failure guard in [DeferredRoute] catches loadLibrary() failures
 /// only. If the loaded screen's own build throws — as /admin did on
 /// 18 Nov 2026 (load completed, sign-in form never appeared, plain grey
 /// box) — the FutureBuilder completes successfully and the grey

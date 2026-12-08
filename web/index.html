@@ -331,6 +331,120 @@
           return r.outcome;
         });
       };
+
+      // Fresh load after a release (8 Dec 2026). Cloudflare gives every
+      // .js file a 4-hour browser lifetime, overriding the server's
+      // no-cache, so after a release a browser can run the OLD
+      // main.dart.js against NEW part files. The deferred loader then
+      // fails with "Success callback invoked but part ... not loaded".
+      // This downloads the start-up files (and any part the caller
+      // names) past the browser cache, so the cache holds the new copies,
+      // then reloads the page once. Automatic calls are limited to one per
+      // two minutes, so a failure that is not a stale cache cannot loop; a
+      // press of "Try again" or "Reload" passes force and always runs.
+      // Returns a promise of false when no reload will happen (inside the
+      // two-minute limit, or main.dart.js could not be downloaded, e.g.
+      // offline); otherwise the page reloads.
+      window.mfFreshReload = function (extra, force) {
+        try {
+          var key = 'mfFreshReloadAt';
+          var now = Date.now();
+          var last = 0;
+          try { last = Number(window.sessionStorage.getItem(key)) || 0; } catch (e) {}
+          if (!force && now - last < 120000) return Promise.resolve(false);
+          try { window.sessionStorage.setItem(key, String(now)); } catch (e) {}
+          var base = document.baseURI || window.location.href;
+          var main = new URL('main.dart.js', base).href;
+          var urls = [main, new URL('flutter_bootstrap.js', base).href];
+          (extra || []).forEach(function (u) {
+            try {
+              var abs = new URL(u, base);
+              if (abs.origin === window.location.origin) urls.push(abs.href);
+            } catch (e) {}
+          });
+          urls = urls.filter(function (u, i) { return urls.indexOf(u) === i; });
+          var done = false;
+          var go = function () {
+            if (done) return false;
+            done = true;
+            window.location.reload();
+            return true;
+          };
+          // A very slow connection: reload anyway after 30 s.
+          setTimeout(go, 30000);
+          return Promise.all(urls.map(function (u) {
+            // Read the whole body, so the new copy is fully in the cache
+            // before the page reloads.
+            return fetch(u, { cache: 'reload', credentials: 'same-origin' })
+              .then(function (r) { return r.ok ? r.arrayBuffer().then(function () { return true; }) : false; })
+              .catch(function () { return false; });
+          })).then(function (ok) {
+            if (ok[0]) return go();
+            done = true;
+            return false;
+          });
+        } catch (e) {
+          return Promise.resolve(false);
+        }
+      };
+
+      // Builds from before 8 Dec 2026 cannot repair themselves. When one
+      // of them has failed to load a part file four times (the first try
+      // and dart2js's three retries), offer the fresh load in a bar at the
+      // bottom of the page. A button, not an automatic reload: the failed
+      // part may be the PDF maker, pressed in the middle of unsaved work.
+      // Newer builds set window.mfStaleGuard and handle it themselves.
+      try {
+        var mfBar = null;
+        var mfShowBar = function (part) {
+          if (window.mfStaleGuard || mfBar) return;
+          var staff = /^\/admin/.test(window.location.pathname);
+          mfBar = document.createElement('div');
+          mfBar.setAttribute('role', 'alert');
+          mfBar.style.cssText = 'position:fixed;left:50%;bottom:16px;'
+            + 'transform:translateX(-50%);z-index:2147483647;'
+            + 'max-width:calc(100% - 32px);box-sizing:border-box;'
+            + 'display:flex;flex-wrap:wrap;align-items:center;gap:12px;'
+            + 'padding:12px 16px;border-radius:10px;background:#0B2545;'
+            + 'color:#fff;font:500 14px/1.4 system-ui,-apple-system,'
+            + "'Segoe UI',sans-serif;box-shadow:0 6px 24px rgba(4,13,25,.35)";
+          var text = document.createElement('span');
+          text.textContent = 'MavensFly was updated. Reload the page to finish loading it.'
+            + (staff ? ' Save your work first.' : '');
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = 'Reload';
+          btn.style.cssText = 'border:0;border-radius:8px;padding:8px 16px;'
+            + 'background:#1E78C8;color:#fff;font:700 14px system-ui,'
+            + '-apple-system,sans-serif;cursor:pointer';
+          btn.addEventListener('click', function () {
+            btn.disabled = true;
+            btn.textContent = 'Reloading…';
+            window.mfFreshReload([part], true).then(function (started) {
+              if (!started) {
+                btn.disabled = false;
+                btn.textContent = 'Reload';
+                text.textContent = 'Could not reach MavensFly. Check the internet connection, then press Reload.';
+              }
+            });
+          });
+          mfBar.appendChild(text);
+          mfBar.appendChild(btn);
+          document.body.appendChild(mfBar);
+        };
+        new MutationObserver(function (list) {
+          if (window.mfStaleGuard) return;
+          list.forEach(function (m) {
+            m.addedNodes.forEach(function (n) {
+              if (n.tagName !== 'SCRIPT' || !/\.part\.js\?dart2jsRetry=3$/.test(n.src || '')) return;
+              var part = n.src.split('?')[0];
+              var later = function () { setTimeout(function () { mfShowBar(part); }, 500); };
+              n.addEventListener('load', later);
+              n.addEventListener('error', later);
+            });
+          });
+        }).observe(document.body, { childList: true });
+      } catch (e) {}
     })();
   </script>
   <noscript>
