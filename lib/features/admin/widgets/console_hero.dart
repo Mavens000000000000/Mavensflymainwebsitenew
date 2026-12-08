@@ -137,6 +137,11 @@ class HeroStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The two fixed boxes below grow with the reader's text size, up
+    // to one and a half times. At a fixed 14 and 30 px a larger text
+    // setting changed nothing: the box shrank the text straight back.
+    final scaler = MediaQuery.textScalerOf(context);
+    double grown(double h) => math.min(scaler.scale(h), h * 1.5);
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
@@ -154,7 +159,7 @@ class HeroStat extends StatelessWidget {
           // shrinks its child also shrinks itself, and two panes side
           // by side then ended at different heights.
           SizedBox(
-            height: 14,
+            height: grown(14),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
@@ -171,7 +176,7 @@ class HeroStat extends StatelessWidget {
           // A long rupee figure shrinks to fit its pane; it is never
           // cut off and never pushes the pane wider.
           SizedBox(
-            height: 30,
+            height: grown(30),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,

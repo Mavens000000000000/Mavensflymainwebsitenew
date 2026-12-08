@@ -1,38 +1,77 @@
-/// Premium navy command rail for the MavensFly console.
+/// Side menu for the MavensFly console.
 ///
 /// ── DESIGN CONTRACT ─────────────────────────────────────────────────
 ///
-/// The rail is a BRAND surface: a vertical ink900 → ink800 → ink700
-/// gradient (the logo's own navy family, redesign B1), deliberately
-/// resolved through `AppColors` and NOT through `cc` — exactly like
-/// the dashboard's greeting hero. It is dark navy in both console
-/// brightnesses, so it never inverts against its own white type.
-///
-/// Every text/background pair on the rail is contrast-measured in
-/// `tokens.dart` against the gradient's lightest stop (ink700 since
-/// B1; ink500 before it, a lighter stop, so the measured ratios only
-/// improve): navItem 7.85:1, navIcon 6.14:1, navGroup 5.25:1 — all
-/// PASS AA. The active row's ice tint (gold500 at 22% over the rail)
-/// keeps white type above 10:1; the "+ New quotation" CTA is gold600
-/// so its white label clears AA (gold500 would not).
+/// A white surface with a hairline edge (2026-12-08, owner brief:
+/// "white and neutral surfaces with controlled blue accents"). Navy is
+/// kept for the type, the one primary button and the current row.
+/// Every colour reads `cc`, so the menu follows the console's
+/// brightness.
 ///
 /// * Renders ONLY the items it is given (dashboard pre-filters through
 ///   its permission predicates) — it can never leak a destination.
-/// * Type from `AppType` (brand Montserrat/Nunito).
+/// * Type from `AppType`.
 /// * Expanded 248 / collapsed 72 icon rail / mobile drawer mode.
-/// * Hover: 160ms tint fade, never a layout shift. Active: ice tint
-///   + ice left bar + white type (B1; the bar's space is reserved on
-///   every row so selection never moves the label).
+/// * Group headings fold and unfold their rows. Every group starts
+///   open, the group of the open screen cannot be folded, and the
+///   choice is remembered in the browser ([navFoldedGroups]).
+/// * Hover: 160ms tint fade, never a layout shift. Current screen: a
+///   soft tint, a 3px bar and navy type (the bar's space is reserved
+///   on every row so selection never moves the label).
 library;
+
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
 import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
+import '../../../core/storage/local_store_stub.dart'
+    if (dart.library.js_interop) '../../../core/storage/local_store_web.dart';
 import '../../../core/widgets/brand_logo.dart';
 import '../../../data/models/cms_models.dart';
 import 'admin_nav_config.dart';
+
+const _foldedKey = 'mf.console.navFolded';
+
+/// The menu groups this browser has folded, by heading. Empty until
+/// somebody folds one: every group starts open. A [ValueNotifier],
+/// like the department and the brightness, so the drawer and the rail
+/// always agree; read from the browser the first time it is used.
+final navFoldedGroups = ValueNotifier<Set<String>>(_readFoldedGroups());
+
+/// Best-effort, like the remembered department: a private window or
+/// blocked site data simply means every group starts open. A heading
+/// that no longer exists is dropped rather than kept for ever.
+Set<String> _readFoldedGroups() {
+  try {
+    final raw = readLocal(_foldedKey);
+    if (raw == null || raw.isEmpty) return const {};
+    final saved = jsonDecode(raw);
+    if (saved is! List) return const {};
+    return {
+      for (final g in saved)
+        if (g is String && kAdminNavGroups.contains(g)) g,
+    };
+  } catch (_) {
+    return const {};
+  }
+}
+
+/// Folds or unfolds one group and remembers it for the next visit.
+void setNavGroupFolded(String group, bool folded) {
+  final next = {...navFoldedGroups.value};
+  if (folded) {
+    next.add(group);
+  } else {
+    next.remove(group);
+  }
+  navFoldedGroups.value = next;
+  try {
+    writeLocal(_foldedKey, jsonEncode(next.toList()));
+  } catch (_) {}
+}
 
 /// Console sidebar: brand lockup, grouped destinations, user card,
 /// collapse rail.
@@ -65,7 +104,7 @@ class AdminSidebar extends StatelessWidget {
   /// the Quotations screen's button opens); the rail only raises it.
   final VoidCallback onNewQuotation;
 
-  /// True → icon rail (72px). False → full labels (248px).
+  /// True: icon rail (72px). False: full labels (248px).
   final bool collapsed;
 
   final VoidCallback onToggleCollapse;
@@ -93,10 +132,6 @@ class AdminSidebar extends StatelessWidget {
   /// the console brightness).
   static Widget get _railDivider => Divider(height: 1, color: cc.line);
 
-  /// The rail's ground (redesign B1): vertical ink900 → ink800 →
-  /// ink700, composed from the existing ink tokens. Darker at its
-  /// lightest stop than the old diagonal `inkGradient` (ink500), so
-  /// every measured rail contrast ratio improves.
   // 2026-12-08 (owner brief: "avoid an interface that is entirely dark
   // blue; white and neutral surfaces with controlled blue accents"):
   // the rail is a white surface with a hairline edge. Navy is kept for
@@ -123,12 +158,15 @@ class AdminSidebar extends StatelessWidget {
             _NewQuotationButton(collapsed: rail, onTap: onNewQuotation),
           _railDivider,
           Expanded(
-            child: ListView(
-              padding: EdgeInsets.symmetric(
-                horizontal: rail ? 8 : 12,
-                vertical: 10,
+            child: ValueListenableBuilder<Set<String>>(
+              valueListenable: navFoldedGroups,
+              builder: (context, folded, _) => ListView(
+                // No top inset under the headings: each heading row
+                // brings its own space above its label.
+                padding: EdgeInsets.fromLTRB(
+                    rail ? 8 : 12, rail ? 10 : 0, rail ? 8 : 12, 10),
+                children: _groupedItems(rail, folded),
               ),
-              children: _groupedItems(rail),
             ),
           ),
           if (me != null && !rail) _UserCard(me: me!),
@@ -144,35 +182,41 @@ class AdminSidebar extends StatelessWidget {
     );
   }
 
-  List<Widget> _groupedItems(bool rail) {
+  List<Widget> _groupedItems(bool rail, Set<String> folded) {
     final out = <Widget>[];
     var firstGroup = true;
+    final openGroup = selected >= 0 && selected < items.length
+        ? items[selected].group
+        : null;
     for (final group in kAdminNavGroups) {
       final inGroup = <int>[];
       for (var i = 0; i < items.length; i++) {
         if (items[i].group == group) inGroup.add(i);
       }
       if (inGroup.isEmpty) continue;
-      if (!firstGroup) {
-        // Space separates the groups; the headings name them. No
-        // rule between: one fewer line on a quiet surface.
-        out.add(const SizedBox(height: 14));
-      }
-      firstGroup = false;
-      if (!rail) {
-        out.add(Padding(
-          // Stepped rhythm: 14 above / 6 below separates groups
-          // without the uniform-gap template look.
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-          child: Text(
-            group,
-            style: AppType.eyebrow(color: cc.textTertiary).copyWith(
-              fontSize: 11,
-              letterSpacing: 0.9,
-            ),
-          ),
+      // The icon rail has no headings, so nothing to unfold a group
+      // with: it always shows every icon. The group of the open screen
+      // stays open too, or the menu would hide where you are.
+      final canFold = !rail && group != openGroup;
+      final isFolded = canFold && folded.contains(group);
+      if (rail) {
+        // Space separates the groups on the icon rail.
+        if (!firstGroup) out.add(const SizedBox(height: 14));
+      } else {
+        out.add(_GroupHeading(
+          group: group,
+          folded: isFolded,
+          // A folded group must not hide that something in it is
+          // waiting for a person (the amber counts).
+          needsAttention: isFolded &&
+              inGroup.any((i) =>
+                  items[i].badgeAmber && (items[i].badge ?? 0) > 0),
+          onToggle:
+              canFold ? () => setNavGroupFolded(group, !isFolded) : null,
         ));
       }
+      firstGroup = false;
+      if (isFolded) continue;
       for (final i in inGroup) {
         out.add(_NavRow(
           item: items[i],
@@ -186,7 +230,103 @@ class AdminSidebar extends StatelessWidget {
   }
 }
 
-/// Brand lockup at the top of the rail. Collapsed → mark only.
+/// A group heading ("FINANCE") that folds and unfolds its rows.
+///
+/// The whole row is the target, 44 px tall for a thumb, and it works
+/// from the keyboard (Enter or Space) and for a screen reader, which
+/// hears a button and whether the group is open. The label sits low in
+/// its row: 24 px under the group above, 10 px over its own first row,
+/// so a heading still reads as belonging to what is below it.
+class _GroupHeading extends StatefulWidget {
+  const _GroupHeading({
+    required this.group,
+    required this.folded,
+    required this.needsAttention,
+    required this.onToggle,
+  });
+
+  final String group;
+  final bool folded;
+
+  /// True when the folded rows hide an amber count.
+  final bool needsAttention;
+
+  /// Null for the group that holds the open screen. It cannot be
+  /// folded, so its heading is a plain label with no chevron: a
+  /// control that does nothing is worse than none.
+  final VoidCallback? onToggle;
+
+  @override
+  State<_GroupHeading> createState() => _GroupHeadingState();
+}
+
+class _GroupHeadingState extends State<_GroupHeading> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final canFold = widget.onToggle != null;
+    final ink = _hover && canFold ? cc.textSecondary : cc.textTertiary;
+    final row = Container(
+      height: 44,
+      padding: const EdgeInsets.fromLTRB(12, 0, 10, 8),
+      alignment: Alignment.bottomLeft,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              widget.group,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.eyebrow(color: ink).copyWith(
+                fontSize: 11,
+                letterSpacing: 0.9,
+              ),
+            ),
+          ),
+          if (widget.needsAttention) ...[
+            Semantics(
+              label: 'needs attention',
+              child: Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                    color: cc.warning, shape: BoxShape.circle),
+              ),
+            ),
+            const SizedBox(width: 6),
+          ],
+          if (canFold)
+            Icon(
+                widget.folded ? Icons.chevron_right : Icons.expand_more,
+                size: 16,
+                color: ink),
+        ],
+      ),
+    );
+    if (!canFold) return Semantics(header: true, child: row);
+    return Semantics(
+      button: true,
+      expanded: !widget.folded,
+      // Material: the keyboard focus highlight needs one to paint on
+      // (the menu's own ground is a plain coloured box).
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: widget.onToggle,
+          onHover: (h) => setState(() => _hover = h),
+          borderRadius: BorderRadius.circular(AppRadius.xs),
+          hoverColor: Colors.transparent,
+          splashColor: cc.ink500.withValues(alpha: 0.08),
+          highlightColor: cc.ink500.withValues(alpha: 0.05),
+          child: row,
+        ),
+      ),
+    );
+  }
+}
+
+/// Brand lockup at the top of the rail. Collapsed: mark only.
 /// The lockup renders at the mockup's size (168 wide, redesign B1):
 /// prominent, measured, never a hint.
 class _BrandHeader extends StatelessWidget {
@@ -202,12 +342,12 @@ class _BrandHeader extends StatelessWidget {
       alignment: collapsed ? Alignment.center : Alignment.centerLeft,
       // The bundled logo IS the full lockup ("Mavens FLY / TRAVEL AND
       // TOURS"), so no duplicate wordmark text next to it — the image
-      // (white-tinted for the dark rail) plus the STAFF CONSOLE
-      // eyebrow is the whole brand moment.
+      // plus the eyebrow under it is the whole brand moment.
       child: collapsed
-          // onDark: the rail is deep navy — the mark must be
-          // white-tinted to read on it (BrandLogo's own dark-surface API).
-          // Constrained to the rail width; contain keeps the aspect.
+          // onDark follows the brightness: the mark is white-tinted
+          // only on the night surface (BrandLogo's own dark-surface
+          // API). Constrained to the rail width; contain keeps the
+          // aspect.
           ? SizedBox(
               width: 52,
               height: 36,
@@ -293,10 +433,9 @@ class _SwitchDepartment extends StatelessWidget {
 }
 
 /// The pinned "+ New quotation" action (redesign B1) — the rail's
-/// one primary button, directly under the brand lockup. Gold600,
-/// not gold500: white type on gold500 measures 4.32:1 at this size,
-/// under AA; gold600 clears it at 5.95:1 (see tokens.dart).
-/// Collapsed → icon only, with the rail's styled tooltip.
+/// one primary button, directly under the brand lockup: navy with
+/// `cc.onAccent` type. Collapsed: icon only, with the rail's styled
+/// tooltip.
 class _NewQuotationButton extends StatefulWidget {
   const _NewQuotationButton({required this.collapsed, required this.onTap});
 
@@ -367,11 +506,10 @@ class _NewQuotationButtonState extends State<_NewQuotationButton> {
   }
 }
 
-/// One destination row. Active = ice tint + ice left bar + white
-/// label/icon (redesign B1). Inactive = navItem/navIcon on navy.
-/// Hover fades a white 6% tint over 160ms — never a size or font
-/// change, and the bar's 3px are reserved on every row so selection
-/// never shifts the label.
+/// One destination row. Current screen = a soft blue tint, a 3px bar
+/// at the row's left edge and navy type. Hover fades the neutral fill
+/// in over 160ms — never a size change, and the bar's space is
+/// reserved on every row so selection never shifts the label.
 class _NavRow extends StatefulWidget {
   const _NavRow({
     required this.item,
@@ -408,8 +546,10 @@ class _NavRowState extends State<_NavRow> {
       margin: const EdgeInsets.symmetric(vertical: 2),
       decoration: BoxDecoration(
         // Active = a soft blue tint with navy type (ink800 on ink50
-        // measures above 12:1); hover = the neutral fill. No bar and
-        // no gradient: the tint alone says where you are.
+        // measures above 12:1); hover = the neutral fill. The tint is
+        // only 1.15:1 against the menu, so the bar below, not the
+        // tint, is what marks the row for an eye that cannot tell
+        // the two grounds apart.
         color: widget.active
             ? cc.ink50
             : _hover
@@ -421,11 +561,15 @@ class _NavRowState extends State<_NavRow> {
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
         child: Row(
+          // The icon rail centres its one icon in the pill; it sat
+          // against the pill's left edge.
+          mainAxisAlignment:
+              rail ? MainAxisAlignment.center : MainAxisAlignment.start,
           children: [
             if (!rail) ...[
-              // The active bar's 3px are reserved on every row (the
-              // old leading inset was 12 = 3 + 9), so selection
-              // never shifts the icon or the label.
+              // The active bar's 3px sit in this inset, which every
+              // row has, so selection never shifts the icon or the
+              // label.
               const SizedBox(width: 12),
             ],
             if (rail && hasBadge)
@@ -481,17 +625,42 @@ class _NavRowState extends State<_NavRow> {
         ),
       ),
     );
-    final tappable = InkWell(
-      onTap: widget.onTap,
-      borderRadius: BorderRadius.circular(AppRadius.xs),
-      hoverColor: Colors.transparent,
-      splashColor: cc.ink500.withValues(alpha: 0.08),
-      highlightColor: cc.ink500.withValues(alpha: 0.05),
-      child: rail
-          ? Center(child: SizedBox(width: 48, child: row))
-          : Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: row),
+    // The open screen's mark: a 3 px bar at the pill's left edge, in
+    // the full menu and on the icon rail alike. ink500 on the tint:
+    // 8.6:1 by day, 8.5:1 at night. The Stack is there on every row,
+    // marked or not, so the pill's tint still fades when the open
+    // screen changes.
+    final marked = Stack(
+      alignment: Alignment.centerLeft,
+      children: [
+        row,
+        if (widget.active)
+          Container(
+            width: 3,
+            height: 20,
+            decoration: BoxDecoration(
+              color: cc.ink500,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+      ],
+    );
+    // selected: a screen reader says which row is the open screen;
+    // the tint and the bar say it only to the eye.
+    final tappable = Semantics(
+      selected: widget.active,
+      child: InkWell(
+        onTap: widget.onTap,
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+        hoverColor: Colors.transparent,
+        splashColor: cc.ink500.withValues(alpha: 0.08),
+        highlightColor: cc.ink500.withValues(alpha: 0.05),
+        child: rail
+            ? Center(child: SizedBox(width: 48, child: marked))
+            : Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: marked),
+      ),
     );
     if (rail) {
       // A label you cannot read is a guess — the collapsed rail gets
@@ -514,10 +683,10 @@ class _NavRowState extends State<_NavRow> {
   }
 }
 
-/// A count pill on a nav row (redesign B1). Quiet = white at 14%
-/// with white type; amber = attention (ConsoleDark.warning ground,
-/// ink950 type — the dark-surface warning token, 10:1). Tabular
-/// figures so the pill does not jitter as the count moves.
+/// A count pill on a nav row (redesign B1). Quiet = the neutral fill
+/// with secondary type; amber = attention (the warning colour on its
+/// own tint). Tabular figures so the pill does not jitter as the
+/// count moves.
 class _NavBadge extends StatelessWidget {
   const _NavBadge({required this.count, required this.amber});
 
@@ -626,7 +795,7 @@ class _UserCard extends StatelessWidget {
   }
 }
 
-/// Bottom toggle: expand ↔ collapse the rail. Hidden in drawers.
+/// Bottom toggle: expand or collapse the rail. Hidden in drawers.
 class _CollapseToggle extends StatefulWidget {
   const _CollapseToggle({required this.collapsed, required this.onToggle});
   final bool collapsed;

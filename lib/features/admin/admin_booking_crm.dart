@@ -689,7 +689,10 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
     AppColumn(
       id: 'stage',
       label: 'Status',
-      width: 132,
+      // 226, not 132: the cell is a row of pills that do not shrink.
+      // READY FOR TRAVEL beside READY is 206 px at the pills' 10 px
+      // type, and in 132 it painted over the Services column.
+      width: 226,
       text: (b) => b.stage.label,
       cell: (context, b) => Row(mainAxisSize: MainAxisSize.min, children: [
         stageChip(b.stage),

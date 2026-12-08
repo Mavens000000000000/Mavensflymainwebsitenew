@@ -831,13 +831,12 @@ class _AppTableState<T> extends State<AppTable<T>> {
         filtered.every((r) => _m.selected.contains(widget.rowId(r)));
     return Container(
       decoration: BoxDecoration(
-        // Brand-dark header band (layout restructure S-2): solid
-        // ink800 with white labels, the table's equivalent of the
-        // sidebar rail. Resolved through AppColors, NOT cc — cc.ink800
-        // inverts to near-white in dark mode, and this band must stay
-        // dark in BOTH brightnesses, exactly like the rail. The
-        // lineStrong rule underneath still separates header from row.
-        color: AppColors.ink800,
+        // A quiet header (2026-12-08): the page ground with secondary
+        // type. It was a solid navy band made to match the navy side
+        // menu; the menu is white now, and the band was the one slab
+        // of the old look left on every list. The lineStrong rule
+        // underneath is what separates header from row.
+        color: cc.paper,
         border: Border(bottom: BorderSide(color: cc.lineStrong)),
       ),
       padding: const EdgeInsets.symmetric(vertical: AppSpace.xs2),
@@ -846,13 +845,6 @@ class _AppTableState<T> extends State<AppTable<T>> {
           SizedBox(
             width: 38,
             child: Checkbox(
-              // On the ink800 band the theme's unchecked border (a
-              // dark grey in light mode) would vanish — the box is
-              // stated in rail colours instead: white edge, white
-              // fill when checked, navy tick.
-              side: const BorderSide(color: Colors.white70),
-              activeColor: Colors.white,
-              checkColor: AppColors.ink800,
               value: allShown,
               // Select-all takes the FILTERED set, never the whole
               // dataset — the checkbox at the top of a search result
@@ -889,10 +881,10 @@ class _AppTableState<T> extends State<AppTable<T>> {
             Flexible(
               child: Text(c.label,
                   overflow: TextOverflow.ellipsis,
-                  // Spec §3: 10.5px letterspaced header labels. White
-                  // on the ink800 band (S-2) — AppColors, not cc, so
-                  // the label stays white in both brightnesses.
-                  style: AppType.labelSmall(color: Colors.white)
+                  // Spec §3: 10.5px letterspaced header labels, in
+                  // secondary type on the paper band: 9.7:1 by day,
+                  // 10.6:1 at night.
+                  style: AppType.labelSmall(color: cc.textSecondary)
                       .copyWith(fontSize: 10.5, letterSpacing: 1.0)),
             ),
             if (sorted)
@@ -901,10 +893,10 @@ class _AppTableState<T> extends State<AppTable<T>> {
                       ? Icons.arrow_upward
                       : Icons.arrow_downward,
                   size: 12,
-                  // Ice on navy, both brightnesses (cc.gold700 is a
-                  // dark blue in light mode and would sink into the
-                  // band). gold400 matches the rail's active bar.
-                  color: AppColors.gold400),
+                  // The heading colour: navy by day, near-white at
+                  // night, so the arrow is the strongest mark in the
+                  // header and says which column orders the list.
+                  color: cc.ink800),
           ],
         ),
       ),
