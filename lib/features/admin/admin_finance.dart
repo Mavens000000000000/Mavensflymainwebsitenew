@@ -1042,7 +1042,7 @@ class _VoucherTile extends ConsumerWidget {
           ),
           child: Text(txn.voucher.label.toUpperCase(),
               style: AppType.eyebrow(color: color)
-                  .copyWith(fontSize: 9, letterSpacing: 1)),
+                  .copyWith(fontSize: 10, letterSpacing: 0.6)),
         ),
         title: Text(
           [
@@ -1079,7 +1079,7 @@ class _VoucherTile extends ConsumerWidget {
                 ),
                 child: Text('PENDING',
                     style: AppType.eyebrow(color: cc.error)
-                        .copyWith(fontSize: 8.5, letterSpacing: 1)),
+                        .copyWith(fontSize: 10, letterSpacing: 0.6)),
               ),
             ),
           if (txn.attachmentData != null ||
@@ -3928,7 +3928,7 @@ class _AccountsTab extends ConsumerWidget {
                         top: AppSpace.md, bottom: AppSpace.sm),
                     child: Text(type.label.toUpperCase(),
                         style: AppType.eyebrow(
-                            color: cc.gold600)),
+                            color: cc.textTertiary)),
                   ),
                   for (final a in accounts
                       .where((a) => a.type == type && a.enabled))
