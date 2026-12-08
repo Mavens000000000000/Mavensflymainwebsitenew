@@ -40,6 +40,17 @@ void main() {
         expect(fb.last, ScriptFont.family);
         expect(fb.length, greaterThan(1));
       });
+      // The base face is the only one registered before the first
+      // frame. A style that does not name it sends the engine to
+      // fonts.gstatic.com for the first dash or ellipsis it draws
+      // while its own weight is still loading.
+      test('$name names the base face ahead of the script face', () {
+        final fb = style.fontFamilyFallback ?? const <String>[];
+        expect(fb, contains(ScriptFont.base));
+        expect(fb.indexOf(ScriptFont.base),
+            lessThan(fb.indexOf(ScriptFont.family)));
+        expect(fb.where((f) => f == ScriptFont.base).length, 1);
+      });
     });
   });
 
@@ -66,6 +77,7 @@ void main() {
         test('$name.$slot', () {
           expect(style, isNotNull);
           expect(style!.fontFamilyFallback, contains(ScriptFont.family));
+          expect(style.fontFamilyFallback, contains(ScriptFont.base));
         });
       });
     }

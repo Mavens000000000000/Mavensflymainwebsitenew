@@ -43,8 +43,27 @@ abstract final class ScriptFont {
   /// `fontFamilyFallback` in the theme names. Must match exactly.
   static const family = 'NotoNaskhArabic';
 
-  /// The fallback list carried by every text style in the app.
-  static const fallback = <String>[family];
+  /// The engine's base face, under the name pubspec.yaml registers it
+  /// by: `Roboto` there IS `Inter-Regular.ttf`, and it is the one face
+  /// loaded before the first frame.
+  ///
+  /// Why every style names it (2026-12-08): the real weights are loaded
+  /// on demand by google_fonts, a moment AFTER a style is first used.
+  /// In that moment the engine checks every character from U+00A0 up
+  /// against the faces the style names, finds none of them registered
+  /// yet, and asks Google for a Noto face that has it. The console's
+  /// very first line ("Opening the MavensFly console…") fetched Noto
+  /// Sans Symbols from fonts.gstatic.com for its ellipsis on every
+  /// visit. The engine does not count its own last-resort face in that
+  /// check; naming the same face in the style makes it count, so the
+  /// request is never made. It changes nothing that is drawn: this is
+  /// the face the engine already fell back to while a weight loads.
+  static const base = 'Roboto';
+
+  /// The fallback list carried by every text style in the app: the
+  /// base face, then the script face LAST, so Latin text never
+  /// touches it.
+  static const fallback = <String>[base, family];
 
   static const _asset = 'assets/pdf/fonts/urdu.ttf';
 

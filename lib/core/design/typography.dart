@@ -81,11 +81,20 @@ abstract final class AppType {
   /// first frame; naming an unregistered family here is harmless —
   /// the engine skips it and uses its runtime fallback, exactly as
   /// before M13.
+  ///
+  /// The engine's base face ([ScriptFont.base]) goes in just ahead of
+  /// it: a weight that google_fonts is still loading has no registered
+  /// face of its own for a moment, and without a registered one named
+  /// in the style the engine asks Google for a Noto face for every
+  /// dash, dot and ellipsis it meets in that moment.
   static TextStyle _withScriptFallback(TextStyle style) {
     final existing = style.fontFamilyFallback ?? const <String>[];
     if (existing.contains(ScriptFont.family)) return style;
-    return style.copyWith(
-        fontFamilyFallback: [...existing, ScriptFont.family]);
+    return style.copyWith(fontFamilyFallback: [
+      ...existing,
+      if (!existing.contains(ScriptFont.base)) ScriptFont.base,
+      ScriptFont.family,
+    ]);
   }
 
   static TextStyle display({Color? color}) =>
