@@ -442,10 +442,11 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ...headerChildren,
-              // Layout restructure (§2.16): no outer page scroll —
-              // header/KPI/search stay pinned, the table owns its
-              // scroll with sticky header + pager, selects in its
-              // toolbar, select-all in its header/bulk bar.
+              // From 600 px up, layout restructure (§2.16): no outer
+              // page scroll — header/KPI/search stay pinned, the table
+              // owns its scroll with sticky header + pager. At every
+              // width: selects in its toolbar, select-all in its
+              // header/bulk bar.
               slot(
                 AppTable<Lead>(
                         stateKey: 'leads',
@@ -459,6 +460,15 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                         searchHint: 'Search name / phone / campaign…',
                         initialSortId: 'created',
                         initialAscending: false,
+                        // Not pinned on a phone: the rows are part
+                        // of the page there, so the sideways thumb
+                        // comes after the last row on the page. A
+                        // finger drags the table itself. A mouse in a
+                        // window this narrow scrolls down to the thumb
+                        // or uses shift + wheel: accepted, because a
+                        // body with its own height here would be a
+                        // scroller inside a scroller, and a thumb that
+                        // lands on the rows could not move the page.
                         stickyHeader: !phone,
                         // Two filters to a row on a phone, each one
                         // 44 px high (they wrapped to four lines of

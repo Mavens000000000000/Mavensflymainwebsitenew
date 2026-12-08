@@ -39,6 +39,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
@@ -301,6 +302,11 @@ class AppTable<T> extends StatefulWidget {
   /// scroll must drop that wrapper for the pin to hold — pass
   /// `stickyHeader: false` only for a table that is deliberately
   /// part of a scrolling page.
+  ///
+  /// In a slot too short to pin anything worth reading (a short
+  /// phone, where the toolbar alone can fill the slot) the card
+  /// keeps the height of three rows and the table scrolls as a whole
+  /// inside the slot: see `_TableInSlot`.
   final bool stickyHeader;
 
   /// Height cap of the scrolling row area when [stickyHeader] is
@@ -487,17 +493,14 @@ class _AppTableState<T> extends State<AppTable<T>> {
       // the toolbar wraps to five lines, the estimate came out about
       // 110 px too generous, and the last rows drew across the bottom
       // of the slot (the overflow stripe on the Leads list at 390 px).
-      // In a slot with a height, the card and the row area are
-      // `Flexible`: the estimate stays as the cap, so nothing moves
-      // where it was right, and the layout takes off whatever the
-      // real toolbar turned out to need.
+      // In a slot with a height, the card gets what the real toolbar
+      // leaves (`_TableInSlot` measures it) and the row area is
+      // `Flexible` inside the card: the estimate stays as the cap, so
+      // nothing moves where it was right.
       final slotted = constraints.hasBoundedHeight;
       Widget inSlot(Widget child) =>
           slotted ? Flexible(child: child) : child;
-      final table = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
+      final parts = <Widget>[
         _toolbar(filtered),
         if (_m.selected.isNotEmpty) _bulkBar(filtered),
         const SizedBox(height: AppSpace.sm),
@@ -514,7 +517,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
         // table, and it ends here". Clipped so the header's fill and the
         // last row's border are cut by the same corner instead of
         // squaring off inside a rounded box.
-        inSlot(DecoratedBox(
+        DecoratedBox(
           decoration: BoxDecoration(
             color: cc.surface,
             borderRadius: BorderRadius.circular(AppRadius.md),
@@ -545,12 +548,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (filtered.isEmpty)
-                    // In a slot too short for the message it scrolls
-                    // inside the card, as the rows would.
-                    inSlot(slotted
-                        ? SingleChildScrollView(
-                            primary: false, child: _empty())
-                        : _empty())
+                    _empty()
                   else if (widget.stickyHeader) ...[
                     // Sticky mode: header and pager stay put, rows
                     // scroll between them inside the card.
@@ -584,9 +582,37 @@ class _AppTableState<T> extends State<AppTable<T>> {
               return _scrollsSideways(need, body);
             }),
           ),
-        )),
-      ],
-    );
+        ),
+      ];
+      // ── AND THE ROWS NEVER SHRINK TO NOTHING ────────────────────────
+      //
+      // On a short phone the wrapped toolbar can fill the slot by
+      // itself. Shrinking the card into what was left gave the Booking
+      // CRM at 360 x 640 a column header and no row under "1 row", and
+      // a row area with no height cannot be scrolled either. So the
+      // card is never laid out shorter than `_cardFloor`; where that
+      // is more than the slot has, the table scrolls as a whole inside
+      // the slot. Where it fits, this scroller has nowhere to go and
+      // nothing changes.
+      final Widget table = slotted
+          ? SingleChildScrollView(
+              primary: false,
+              child: _TableInSlot(
+                slot: constraints.maxHeight,
+                floor: filtered.isEmpty || !widget.stickyHeader
+                    // Nothing in the card scrolls by itself here (a
+                    // message, or rows that are not pinned), so the
+                    // card stands whole.
+                    ? double.infinity
+                    : _cardFloor,
+                children: parts,
+              ),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: parts,
+            );
 
       if (!wide || _peeked == null || widget.quickView == null) {
         return table;
@@ -658,6 +684,16 @@ class _AppTableState<T> extends State<AppTable<T>> {
     );
   }
 
+  /// The least room the rows are pinned in: three of them.
+  double get _rowsFloor => 3 * (widget.dense ? 44.0 : 52.0);
+
+  /// The least height a pinned card is laid out at: the header band,
+  /// [_rowsFloor], the pager when there is one, and the sideways
+  /// thumb's strip. A card with fewer rows is shorter by itself; this
+  /// only stops the layout taking the rows away.
+  double get _cardFloor =>
+      40 + _rowsFloor + (_pageCount > 1 ? 60 : 0) + _thumbRoom;
+
   /// The row-area height for this build: [AppTable.bodyMaxHeight],
   /// shrunk to fit a bounded slot once the table's own chrome
   /// (toolbar, gap, header band, pager, bulk bar, card borders) is
@@ -669,7 +705,8 @@ class _AppTableState<T> extends State<AppTable<T>> {
   /// a body a few pixels shorter than it could be is invisible,
   /// an overflow paints over the screen below. It is a cap: where
   /// the toolbar needs more than this allows (a phone), `build`
-  /// lets the layout shrink the row area further.
+  /// lets the layout shrink the row area further, down to
+  /// `_cardFloor`.
   double _bodyHeightFor(BoxConstraints constraints) {
     if (!constraints.hasBoundedHeight) return widget.bodyMaxHeight;
     var chrome = 38.0 + AppSpace.sm + 36 + 48;
@@ -677,7 +714,9 @@ class _AppTableState<T> extends State<AppTable<T>> {
     if (_m.selected.isNotEmpty) chrome += 62;
     final room = constraints.maxHeight - chrome;
     if (room >= widget.bodyMaxHeight) return widget.bodyMaxHeight;
-    return room < 80 ? 80 : room;
+    // Not under the floor `build` keeps for the card (it was a flat
+    // 80 px, under two rows): this cap must not undo that one.
+    return room < _rowsFloor ? _rowsFloor : room;
   }
 
   // ── toolbar ──────────────────────────────────────────────────────────
@@ -1401,4 +1440,105 @@ class _AppTableState<T> extends State<AppTable<T>> {
           ],
         ],
       );
+}
+
+/// A table in a slot with a height: the toolbar (every child but the
+/// last) at the height it turns out to need, then the card (the last
+/// child) in what the slot has left, but never in less than [floor].
+///
+/// A `Column` cannot do this: it can shrink a `Flexible` card to what
+/// is left, but it cannot stop at a floor, and the toolbar's height is
+/// not known until it is laid out (on a phone it wraps to five lines).
+/// This sits inside a scroller, so a card kept at its floor makes the
+/// table taller than the slot and the whole table scrolls there.
+class _TableInSlot extends MultiChildRenderObjectWidget {
+  const _TableInSlot({
+    required this.slot,
+    required this.floor,
+    required super.children,
+  });
+
+  /// The height of the slot the table was given.
+  final double slot;
+
+  /// The least height the card may be held to; infinite for a card
+  /// that must stand at its full height.
+  final double floor;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderTableInSlot(slot, floor);
+
+  @override
+  void updateRenderObject(
+      BuildContext context, _RenderTableInSlot renderObject) {
+    renderObject
+      ..slot = slot
+      ..floor = floor;
+  }
+}
+
+class _InSlotParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderTableInSlot extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _InSlotParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _InSlotParentData> {
+  _RenderTableInSlot(this._slot, this._floor);
+
+  double _slot;
+  set slot(double value) {
+    if (value == _slot) return;
+    _slot = value;
+    markNeedsLayout();
+  }
+
+  double _floor;
+  set floor(double value) {
+    if (value == _floor) return;
+    _floor = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _InSlotParentData) {
+      child.parentData = _InSlotParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    // As the `Column` this stands in for: children from the left
+    // edge, each as wide as it asks to be within the slot's width.
+    final loose = BoxConstraints(maxWidth: constraints.maxWidth);
+    var width = 0.0;
+    var height = 0.0;
+    var held = false;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      var box = loose;
+      if (child == lastChild) {
+        final room = _slot - height;
+        held = room < _floor;
+        box = loose.copyWith(maxHeight: held ? _floor : room);
+      }
+      child.layout(box, parentUsesSize: true);
+      (child.parentData! as _InSlotParentData).offset = Offset(0, height);
+      if (child.size.width > width) width = child.size.width;
+      height += child.size.height;
+    }
+    // A card that fitted cannot have made the table taller than the
+    // slot; the sum can still come out a hair over, and a hair is
+    // enough to make the scroller around this take hold of a drag.
+    if (!held && height > _slot) height = _slot;
+    size = constraints.constrain(Size(width, height));
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
 }

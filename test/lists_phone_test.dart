@@ -11,7 +11,11 @@
 //  - with no rows, the message of a wide table is laid out in the box
 //    the phone shows, in full, for both kinds of "empty";
 //  - a table in a slot too short for it (a phone, where the toolbar
-//    wraps) shrinks its row area instead of drawing over the bottom;
+//    wraps) shrinks its row area instead of drawing over the bottom,
+//    but never under three rows: in a slot too short even for that
+//    (a short phone) it keeps them and scrolls as a whole, on the
+//    shared table and on the real Booking CRM at 360 x 640; an empty
+//    message stands whole and is reached the same way;
 //  - the Leads list at 360 and 390 px: nothing overflows, the screen
 //    scrolls to every row, the filters sit two to a row at equal
 //    widths and 44 px high, no label is cut, the longest option
@@ -32,9 +36,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
+import 'package:mavensfly/features/admin/admin_booking_crm.dart';
 import 'package:mavensfly/features/admin/admin_leads.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
+import 'package:mavensfly/features/admin/booking_providers.dart';
 import 'package:mavensfly/features/admin/widgets/admin_ui.dart';
 import 'package:mavensfly/features/admin/widgets/app_table.dart';
 
@@ -169,6 +176,82 @@ Future<void> _pumpLeads(WidgetTester t, double width, double height,
   await t.pump();
   await t.pump(const Duration(milliseconds: 300));
 }
+
+// ── the Booking CRM ─────────────────────────────────────────────────
+
+/// Invented bookings, all confirmed, travelling in the days ahead.
+List<ConfirmedBooking> _bookings(int count) {
+  final now = DateTime.now();
+  return [
+    for (var i = 1; i <= count; i++)
+      ConfirmedBooking(
+        number: 'MF-BKG-SAMPLE-$i',
+        customerName: 'Traveller $i',
+        stage: BookingStage.confirmed,
+        dept: 'sales',
+        invoiceNumber: 'MF-INV-$i',
+        components: [
+          BookingComponent(
+            id: 'c1',
+            kind: 'hotel',
+            status: ComponentStatus.confirmed,
+            supplierRef: 'REF$i',
+            startAt: now.add(Duration(days: i + 1)),
+          ),
+        ],
+        createdAt: now,
+      ).rollUp(now: now),
+  ];
+}
+
+/// The Booking CRM under the same 56 px strip, with invented bookings
+/// and no database. It opens on "Needs attention".
+Future<void> _pumpBookingCrm(WidgetTester t, double width, double height,
+    {required List<ConfirmedBooking> bookings}) async {
+  _window(t, width, height);
+  await t.pumpWidget(ProviderScope(
+    overrides: [
+      staffSelfProvider.overrideWith((ref) => Stream.value(_owner)),
+      confirmedBookingsProvider.overrideWith((ref) => Stream.value(bookings)),
+      invoicesProvider.overrideWith((ref) => Stream.value(<InvoiceDoc>[])),
+      staffListProvider.overrideWith((ref) => Stream.value(<StaffMember>[])),
+    ],
+    child: MaterialApp(
+      theme: AppTheme.light,
+      home: Theme(
+        data: AppTheme.console,
+        child: const Scaffold(
+          body: Column(children: [
+            SizedBox(height: 56),
+            Expanded(child: AdminBookingCrmSection()),
+          ]),
+        ),
+      ),
+    ),
+  ));
+  await t.pump();
+  await t.pump(const Duration(milliseconds: 300));
+}
+
+/// Off "Needs attention" to the lens that shows every booking. The
+/// lens bar scrolls sideways; its labels are rich text with a count.
+Future<void> _openAllBookings(WidgetTester t) async {
+  final all = find.textContaining('All bookings', findRichText: true);
+  await t.ensureVisible(all);
+  await t.pumpAndSettle();
+  await t.tap(all);
+  await t.pumpAndSettle();
+}
+
+/// The scroller a table in a slot scrolls as a whole in: the first
+/// one inside it. With room for the table it has nowhere to go.
+ScrollPosition _wholeTable(WidgetTester t) => t
+    .state<ScrollableState>(find
+        .descendant(
+            of: find.byWidgetPredicate((w) => w is AppTable),
+            matching: find.byType(Scrollable))
+        .first)
+    .position;
 
 /// The framed control a closed filter label sits in.
 Finder _filterFrame(String closedLabel) => find
@@ -404,7 +487,8 @@ void main() {
   group('a table in a slot too short for it', () {
     // A phone: a toolbar that wraps to several lines, in a slot the
     // screen pinned its header above.
-    Widget phoneTable({required List<_Row> rows}) => _inSlot(
+    Widget phoneTable({required List<_Row> rows, required double height}) =>
+        _inSlot(
           AppTable<_Row>(
             rows: rows,
             columns: _wideColumns(),
@@ -422,30 +506,193 @@ void main() {
                 ),
             ],
           ),
-          height: 380,
+          height: height,
         );
 
     testWidgets('shrinks its rows instead of drawing over the bottom',
         (t) async {
       _window(t, 390, 844);
-      await t.pumpWidget(phoneTable(rows: _people(20)));
+      await t.pumpWidget(phoneTable(rows: _people(20), height: 460));
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
-      expect(t.getRect(_sideways).bottom, lessThanOrEqualTo(24 + 380));
+      expect(t.getRect(_sideways).bottom, lessThanOrEqualTo(24 + 460));
+      // It fits, so the table has nowhere to scroll as a whole, and
+      // the first rows are there to be pressed.
+      expect(_wholeTable(t).maxScrollExtent, 0);
+      for (final name in ['Person 0', 'Person 1', 'Person 2']) {
+        expect(find.text(name).hitTestable(), findsOneWidget, reason: name);
+      }
 
       // The rows that do not fit are reached by scrolling them.
       await t.drag(find.text('Person 0'), const Offset(0, -2000));
       await t.pumpAndSettle();
       expect(find.text('Person 19').hitTestable(), findsOneWidget);
+      expect(_wholeTable(t).pixels, 0);
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('and its empty message scrolls inside the card', (t) async {
-      _window(t, 390, 844);
-      await t.pumpWidget(phoneTable(rows: const []));
+    // A short phone: the toolbar alone nearly fills the slot. The
+    // rows used to shrink into what was left, down to nothing.
+    for (final height in [300.0, 240.0, 120.0]) {
+      testWidgets('in $height px it keeps three rows and scrolls as a '
+          'whole, inside the slot', (t) async {
+        _window(t, 360, 640);
+        await t.pumpWidget(phoneTable(rows: _people(20), height: height));
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+
+        final table = find.byWidgetPredicate((w) => w is AppTable);
+        // The table is no taller than its slot; what does not fit is
+        // scrolled to, not drawn over the screen below.
+        expect(t.getRect(table).bottom, lessThanOrEqualTo(24 + height));
+        final whole = _wholeTable(t);
+        expect(whole.axis, Axis.vertical);
+        expect(whole.maxScrollExtent, greaterThan(0));
+        expect(find.text('20 rows').hitTestable(), findsOneWidget);
+
+        // A thumb on the toolbar brings the rows up.
+        await t.drag(find.text('20 rows'), const Offset(0, -900));
+        await t.pumpAndSettle();
+        expect(whole.pixels, whole.maxScrollExtent);
+        // Three rows have their full height in the card, with the
+        // strip of the sideways thumb under them.
+        final third = t.getRect(find.text('Person 2'));
+        final strip = t.getRect(_sideways).bottom - 12;
+        expect(third.bottom, lessThan(strip));
+        expect(strip - t.getRect(find.text('Customer')).bottom,
+            greaterThanOrEqualTo(3 * 38));
+        if (height >= 240) {
+          // And where the slot can show them, they can be pressed.
+          for (final name in ['Customer', 'Person 0', 'Person 1', 'Person 2']) {
+            expect(find.text(name).hitTestable(), findsOneWidget,
+                reason: name);
+          }
+        }
+
+        // The rest are reached by scrolling the rows, as ever.
+        await t.drag(find.text('Person 2'), const Offset(0, -2000));
+        await t.pumpAndSettle();
+        expect(find.text('Person 19').hitTestable(), findsOneWidget);
+        expect(t.getRect(table).bottom, lessThanOrEqualTo(24 + height));
+
+        // And the toolbar comes back: by the strip under the rows, at
+        // the end the thumb is not on (the rows scroll themselves).
+        final under = t.getRect(_sideways);
+        await t.dragFrom(
+            Offset(under.right - 40, under.bottom - 6), const Offset(0, 900));
+        await t.pumpAndSettle();
+        expect(whole.pixels, 0);
+        expect(find.text('20 rows').hitTestable(), findsOneWidget);
+        expect(t.takeException(), isNull);
+      });
+    }
+
+    testWidgets('a table with few rows is no taller for it', (t) async {
+      _window(t, 360, 640);
+      await t.pumpWidget(phoneTable(rows: _people(1), height: 300));
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
-      expect(find.text('Nothing here yet'), findsOneWidget);
+      // One row: the card ends under it (and the thumb's strip), not
+      // three rows down.
+      final card = t.getRect(_sideways);
+      expect(card.bottom - t.getRect(find.text('Person 0')).bottom,
+          lessThan(30));
+    });
+
+    for (final height in [300.0, 150.0]) {
+      testWidgets('in $height px its empty message stands whole and is '
+          'reached by scrolling the table', (t) async {
+        _window(t, 360, 640);
+        await t.pumpWidget(phoneTable(rows: const [], height: height));
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+
+        final table = find.byWidgetPredicate((w) => w is AppTable);
+        final title = find.text('Nothing here yet');
+        final hint = find.text('They appear here as they are confirmed.');
+        expect(t.getRect(table).bottom, lessThanOrEqualTo(24 + height));
+        // The slot is too short to show it yet: the toolbar comes
+        // first.
+        expect(hint.hitTestable(), findsNothing);
+        final whole = _wholeTable(t);
+        expect(whole.maxScrollExtent, greaterThan(0));
+
+        await t.drag(find.text('0 rows'), const Offset(0, -900));
+        await t.pumpAndSettle();
+        expect(whole.pixels, whole.maxScrollExtent);
+        // The hint is the last line of the message: on the screen,
+        // inside the slot, not cut.
+        expect(hint.hitTestable(), findsOneWidget);
+        expect(t.getRect(hint).bottom, lessThan(24 + height));
+        expect(_cut(t, hint), isFalse);
+        // The message has its whole height, icon to hint, in one
+        // card: nothing of it scrolls separately.
+        expect(
+            find.descendant(
+                of: table,
+                matching: find.byWidgetPredicate((w) =>
+                    w is Scrollable && w.axisDirection == AxisDirection.down)),
+            findsOneWidget);
+        expect(t.getRect(title).bottom, lessThan(t.getRect(hint).top));
+        if (height >= 300) expect(title.hitTestable(), findsOneWidget);
+        expect(t.takeException(), isNull);
+      });
+    }
+  });
+
+  group('the Booking CRM on a short phone', () {
+    for (final (width, height) in [(360.0, 640.0), (390.0, 664.0)]) {
+      testWidgets('$width x $height: the rows are there under the toolbar, '
+          'three at a time', (t) async {
+        await _pumpBookingCrm(t, width, height, bookings: _bookings(12));
+        expect(t.takeException(), isNull);
+        await _openAllBookings(t);
+        expect(t.takeException(), isNull);
+        expect(find.text('12 rows'), findsOneWidget);
+
+        final table = find.byWidgetPredicate((w) => w is AppTable);
+        expect(t.getRect(table).bottom, lessThanOrEqualTo(height - 24));
+        final whole = _wholeTable(t);
+        expect(whole.maxScrollExtent, greaterThan(0));
+
+        await t.drag(find.text('12 rows'), const Offset(0, -900));
+        await t.pumpAndSettle();
+        expect(whole.pixels, whole.maxScrollExtent);
+        final rows = find.textContaining('Traveller ').hitTestable();
+        expect(rows.evaluate().length, greaterThanOrEqualTo(3));
+        expect(t.getRect(_sideways).bottom, lessThanOrEqualTo(height - 24));
+        expect(t.takeException(), isNull);
+      });
+    }
+
+    testWidgets('360 x 640: "Nothing needs attention" reads in full',
+        (t) async {
+      await _pumpBookingCrm(t, 360, 640, bookings: _bookings(3));
+      expect(t.takeException(), isNull);
+      final title = find.text('Nothing needs attention');
+      expect(title, findsOneWidget);
+
+      await t.drag(find.text('0 rows'), const Offset(0, -900));
+      await t.pumpAndSettle();
+      final hint = find.textContaining('No confirmed booking has');
+      expect(title.hitTestable(), findsOneWidget);
+      expect(hint.hitTestable(), findsOneWidget);
+      expect(t.getRect(hint).bottom, lessThan(640 - 24));
+      expect(_cut(t, hint), isFalse);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('390 x 844: there is room, so nothing about it moved',
+        (t) async {
+      await _pumpBookingCrm(t, 390, 844, bookings: _bookings(12));
+      await _openAllBookings(t);
+      expect(t.takeException(), isNull);
+      // Pinned in its slot: the table does not scroll as a whole, and
+      // rows are on the screen without touching anything.
+      expect(_wholeTable(t).maxScrollExtent, 0);
+      expect(find.textContaining('Traveller ').hitTestable().evaluate().length,
+          greaterThanOrEqualTo(3));
+      expect(t.getRect(_sideways).bottom, lessThanOrEqualTo(844 - 24));
     });
   });
 
