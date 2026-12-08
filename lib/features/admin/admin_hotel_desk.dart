@@ -4188,7 +4188,7 @@ Future<void> _showFullSubmission(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title.toUpperCase(),
-                  style: AppType.eyebrow(color: cc.ink500)
+                  style: AppType.eyebrow(color: cc.textTertiary)
                       .copyWith(fontSize: 10.5)),
               const SizedBox(height: 6),
               ...children,

@@ -112,7 +112,7 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
         staffCan(ref.watch(staffSelfProvider).value, 'procurement.view');
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Campaign routing',
-          style: AppType.eyebrow(color: cc.ink500)),
+          style: AppType.eyebrow(color: cc.textTertiary)),
       const SizedBox(height: 6),
       _statusBanner(),
       if (!canSeeVendors) ...[
