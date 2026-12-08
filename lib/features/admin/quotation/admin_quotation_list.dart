@@ -659,9 +659,12 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               // moved into the overflow, handlers unchanged), so the
               // slot shrinks from 560 to 360 — and to a single
               // overflow button under 640, where 360px of actions
-              // would force the whole table sideways.
+              // would force the whole table sideways. 88, not 76: on a
+              // phone the overflow button keeps its 48px tap target,
+              // and with the table's 32px Open button beside it the
+              // pair spilled 12px out of a 76px slot.
               actionsWidth:
-                  MediaQuery.sizeOf(context).width < 640 ? 76 : 360,
+                  MediaQuery.sizeOf(context).width < 640 ? 88 : 360,
               // Sticky header + pinned pager (redesign B4, spec §3):
               // a long list never loses its column names or its
               // pager (S1's reachable-pager rule).
