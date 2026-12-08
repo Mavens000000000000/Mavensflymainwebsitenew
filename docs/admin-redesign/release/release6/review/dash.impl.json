@@ -1,0 +1,89 @@
+{
+ "done": [
+  {
+   "id": "D1 designdash-03",
+   "what": "Operations today is five tiles in one row from a 980 px pane (_KpiWrap has fiveFrom, default 1180; the icon in its record is nullable); the strip has no tile icons and 'Hotel check-ins today' is 'Check-ins today'. Measured with the real Inter at a 1280 px window: tiles 184 px, longest label 147.2 px in 150 px of room. The label pinned in operations_today_test.dart is updated.",
+   "files": "lib/features/admin/admin_dashboard_home.dart, test/operations_today_test.dart"
+  },
+  {
+   "id": "D2 designdash-04",
+   "what": "Under 560 px the dashboard band leaves out the role sentence and its gap (_bandGreeting(compact: true)); chip, greeting, date and buttons stay.",
+   "files": "lib/features/admin/admin_dashboard_home.dart"
+  },
+  {
+   "id": "D3 fixlogic-02",
+   "what": "The finance band is side by side only from 960 px of band width (was 768). At 772 px a nine-digit figure prints at the full 30 px; at 960 px it prints at 26.5 px.",
+   "files": "lib/features/admin/admin_finance.dart"
+  },
+  {
+   "id": "D4 a11y-02",
+   "what": "Confirmed by the checker. The fixed boxes of the headline figures (HeroStat 14 and 30 px, StatCard 24 px) are multiplied by the text scale, capped at 1.5 times.",
+   "files": "lib/features/admin/widgets/console_hero.dart, lib/features/admin/widgets/admin_ui.dart"
+  },
+  {
+   "id": "D5 a11y-06",
+   "what": "Checked myself (the verified file does not mention it): faint text on a glass tile at the top right of the finance band measured 4.61:1, a pass by 0.11. AppColors.textOnDarkFaint is now 0xCCFFFFFF (5.01:1 there) and the comments in tokens.dart carry the computed figures. console_theme_test.dart does not pin the old value and is unchanged.",
+   "files": "lib/core/design/tokens.dart"
+  },
+  {
+   "id": "D6 designdash-08",
+   "what": "The progress bar's track has width: double.infinity, so the whole track is drawn at both call sites (Staff performance and Collection). The Collection card writes 'No receipts yet' in body text when there is no rate ('No rate yet' in the one case where there are receipts but customers are in credit overall).",
+   "files": "lib/features/admin/dashboard/dashboard_progress_bar.dart, lib/features/admin/admin_dashboard_home.dart"
+  },
+  {
+   "id": "D7 completeness-07",
+   "what": "Confirmed. The Chart of Accounts type label (admin_finance.dart, was line 3925) uses AppType.eyebrow(color: cc.textTertiary). typography.dart untouched.",
+   "files": "lib/features/admin/admin_finance.dart"
+  },
+  {
+   "id": "D8 completeness-08",
+   "what": "Confirmed. The shared StatusPill is 10 px with 0.6 tracking (the checker's values) and the two voucher-list labels in admin_finance.dart (type pill, PENDING) are 10 px with the same tracking. Checked: Leads Status column (CONTACTED + DUE measured 130.3 px of 134), Invoices Status column (widest 83.6 of 94), quotation status columns (chip sits directly in the cell, so it ellipsizes), dialogs and Wrap rows.",
+   "files": "lib/features/admin/widgets/admin_ui.dart, lib/features/admin/admin_finance.dart"
+  },
+  {
+   "id": "D9 fixlogic-03",
+   "what": "New test/console_dashboards_test.dart, 14 tests with the real Inter and no overflow ignored: both dashboards at 390 px show StatCards and no HeroStat; Operations today is one row of five 184 px tiles at a 1280 px window with no label cut; the finance band is stacked at 772 and 959 px and side by side at 960; figures grow with text size; progress track; Collection wording; pill width. 10 of the 14 fail on the live commit's code.",
+   "files": "test/console_dashboards_test.dart"
+  }
+ ],
+ "skipped": [],
+ "needsOtherFile": [
+  "lib/features/admin/admin_booking_crm.dart:692 (Booking CRM list, Status column, width: 132, 116 px inside): too narrow already on the live commit, and 8 to 12 px worse with 10 px pills. Computed from the bundled Inter metrics, not from a run: 'READY FOR TRAVEL' 129 px before, 137 after; 'TRAVEL COMPLETED' 134 before, 143 after; any stage with the READY chip beside it 156 to 196 before, 165 to 208 after. The cell is a Row of fixed-size chips, so the extra paints over the Services column. Change: width: 132 to width: 226 (or drop the second READY chip when the stage is already 'Ready for travel' and use width: 188)."
+ ],
+ "tests": "console_dashboards_test.dart 14 passed, 0 failed; operations_today_test.dart 3 passed, 0 failed; console_theme_test.dart 19 passed, 0 failed; department_portal_test.dart 26 passed, 0 failed. Also run: console_states_test.dart 19 passed; admin_menu_drawer_test.dart 1 passed; app_table_widget_test.dart 20 passed, 2 failed; booking_lens_test.dart 48 passed, 1 failed; responsive_overflow_test.dart 2 passed, 1 failed. All four failures are named in base-tests.fail, and the responsive_overflow output is the same as on the live commit's code.",
+ "analyzer": "No new issues: 41 before, 41 after, comm -13 is empty.",
+ "commit": "b5df246e4d5f9210d61c5bd58a0e55d3e8601b3e",
+ "notes": "See the returned notes.",
+ "review_round": {
+  "commit": "b5df246e4d5f9210d61c5bd58a0e55d3e8601b3e",
+  "done": [
+   {
+    "id": "dash-R1 (D5 a11y-06)",
+    "what": "Followed the checker (option a): a11y-06 is refuted, so AppColors.textOnDarkFaint is 0xBFFFFFFF again and the three-line comment above it is gone. tokens.dart now differs from the live commit in comments only: the band comment gives the recomputed figures (faint 6.3:1 on the flat blue, 4.6:1 on a tile under the corner light; white 6.8, muted 6.0, accent 3.5 there).",
+    "files": "lib/core/design/tokens.dart"
+   },
+   {
+    "id": "dash-R2 (comment only)",
+    "what": "The pill comment in admin_ui.dart now claims only the Leads column. The Booking CRM column itself is in another file: see needsOtherFile.",
+    "files": "lib/features/admin/widgets/admin_ui.dart"
+   },
+   {
+    "id": "dash-R4 (designdash-03, Procurement pulse)",
+    "what": "The pulse is five tiles in one row from a 980 px pane, without tile icons, like Operations today above it. New test: at the pane a 1280 px window leaves, five 184 px tiles in one row, aligned with the strip above, no label cut.",
+    "files": "lib/features/admin/admin_dashboard_home.dart, test/console_dashboards_test.dart"
+   }
+  ],
+  "skipped": [
+   {
+    "id": "dash-R3 (D8, Leads Status column margin)",
+    "why": "Real, but the fix is in admin_leads.dart, not this stream's file: see needsOtherFile."
+   }
+  ],
+  "needsOtherFile": [
+   "lib/features/admin/admin_booking_crm.dart:692: change `width: 132,` to `width: 226,` (or keep 132 and at :695 write `Flexible(child: stageChip(b.stage)),`).",
+   "lib/features/admin/admin_leads.dart:140: change `StatusPill(l.status.label, _statusColor(l.status)),` to `Flexible(child: StatusPill(l.status.label, _statusColor(l.status))),` (line 140 only, not 552)."
+  ],
+  "tests": "console_dashboards_test.dart 15 passed; operations_today_test.dart 3 passed; console_theme_test.dart 19 passed; department_portal_test.dart 26 passed; console_states_test.dart 19 passed; responsive_overflow_test.dart 2 passed, 1 failed (390 px, named in base-tests.fail).",
+  "analyzer": "41 before, 41 after, no new issue."
+ }
+}

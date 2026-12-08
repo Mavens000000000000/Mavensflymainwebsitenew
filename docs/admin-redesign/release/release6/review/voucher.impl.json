@@ -1,0 +1,77 @@
+{
+ "status": "finished (round 2: defects from the second review)",
+ "round1": {
+  "done": [
+   {
+    "id": "V1",
+    "what": "The four list rows (e-ticket numbers, a tour's hotels, included, not included) now take up to 1200 characters and 45 printed lines instead of 160; a longer list ends at the last new line, comma or semicolon that fits and appends ' (+N more)', so no number or word is split. The mapper sends those four booking fields through the same rule instead of its 300 cut, and a desk correction of one of them gets the same room. Every other row keeps 160.",
+    "files": "functions/voucher-model.js, functions/booking-voucher.js"
+   },
+   {
+    "id": "V2",
+    "what": "Each line of the Travellers box now prints the name only: a leading list number is removed, and from the first word holding a digit or an @ the rest of the line is dropped together with the dangling punctuation, unclosed bracket and label word before it; commas are kept; an empty line is dropped. Both hints now read 'Names only, one per line, as printed in the passport. This list prints on the voucher.'",
+    "files": "functions/booking-voucher.js, lib/data/models/booking_spec.dart"
+   },
+   {
+    "id": "V4",
+    "what": "A tour's head count accepts a value only when it is one to three digits after trimming; anything else ('2+1', '1.5', '1234567') counts as empty. Umrah and Hajj vouchers were not given a head count.",
+    "files": "functions/booking-voucher.js"
+   },
+   {
+    "id": "V5",
+    "what": "arriveAt is mapped to arriveDate in the shared air fields, so 'Arrives' prints what the desk typed on flights and group tickets.",
+    "files": "functions/booking-voucher.js"
+   },
+   {
+    "id": "V6",
+    "what": "Nine tests added (26 before, 35 now): 25 ticket numbers with three separators, 120 ticket numbers, 290 and 210 character lists, a list too long for the page, a desk correction of a list, a travellers line with passport number, phone, date of birth and address, head counts '2+1' and '1', a group ticket with a return date and flight, 'Arrives'.",
+    "files": "tool/rules/bookingvoucher.test.mjs"
+   }
+  ],
+  "needsOtherFile": [
+   "Optional, lib/features/admin/booking_detail.dart (integer fields near line 1186) and lib/features/admin/booking_service_form.dart (near line 123): add inputFormatters: [FilteringTextInputFormatter.digitsOnly] to BookingFieldKind.integer fields, so the desk cannot type '2+1' into Adults; the voucher now leaves such a value off without telling anyone."
+  ],
+  "commit": "e748fc259363be66f80ce14c31bd7fa6ea34c371"
+ },
+ "done": [
+  {
+   "id": "V2-slow-line",
+   "what": "The Travellers line is trimmed and bounded to 240 characters before the name rule reads it (trim first, so a line with hundreds of leading spaces still gives its name). The reviewer's inputs at 200,000 and 900,000 characters now take under 5 ms each (worst of 48 shapes: 78 ms, for 45,000 lines); new test 'one enormous Travellers line cannot hold the server' fails on the round-1 code and passes now.",
+   "files": "functions/booking-voucher.js, tool/rules/bookingvoucher.test.mjs"
+  },
+  {
+   "id": "V1-comma-inside-number",
+   "what": "A comma inside a figure (one to three digits before, exactly three after: 'SAR 1,200', '12,345,678') is no longer a place to end a list row, and it no longer adds to the '(+N more)' count. Narrower than the checker's 'digit on both sides' on purpose: ticket numbers typed with bare commas ('2142400000001,2142400000002') must still end between two numbers, and that still prints exactly as before. Figures that run together with nothing else to stop at ('Rooms: 101,102,...') still end between two of them.",
+   "files": "functions/voucher-model.js, tool/rules/bookingvoucher.test.mjs"
+  },
+  {
+   "id": "V1-early-separator",
+   "what": "When ending on a whole word keeps more than twice as much as ending at the last separator, the row ends on the word and says ' (cut short)'. The 1,522-character sentences case prints 1,193 characters instead of 25. Lists with separators throughout are unchanged (40,000 invented bookings: every model identical to round 1).",
+   "files": "functions/voucher-model.js, tool/rules/bookingvoucher.test.mjs"
+  },
+  {
+   "id": "V2-leftover-labels",
+   "what": "+ and & added to the dangling characters; the label list widened to the checker's set (PP, PPT, P/P, PASSPORT, D.O.B, CNIC, NIC, ID, PH, PHONE, MOB, MOBILE, CELL, TEL, CONTACT, WHATSAPP, EMAIL, AGE, NO, NUMBER) plus 'date of birth'. Still removed only in front of a number that was cut: 'KIM NO' and 'SARA ID' print whole (tested).",
+   "files": "functions/booking-voucher.js, tool/rules/bookingvoucher.test.mjs"
+  },
+  {
+   "id": "V2-number-first-line",
+   "what": "Took the checker's second option: when nothing is left in front of the first number, the name is what follows the last word holding a digit or an @ (leading punctuation trimmed); words that are only a label ('0300 ... mobile') and lines that are only numbers are still dropped. 'AB1234567 ALI KHAN', 'Passport No. AB1234567 ALI KHAN' and 'PP: AB1234567 - ALI KHAN' now print ALI KHAN.",
+   "files": "functions/booking-voucher.js, tool/rules/bookingvoucher.test.mjs"
+  }
+ ],
+ "skipped": [
+  {
+   "id": "V1-first-row-overlap",
+   "why": "Real, but the fix is in functions/doc-theme.js, which is not this stream's file (see needsOtherFile). Re-measured on this commit: 6.0 pt overlap for a 44-line ticket list as the first row, 0.8 pt for 25 lines, 0.0 pt on 35104102; with the one-line theme change in a scratch copy: 0.0 pt in all four cases and the page counts and rows of all 17 rendered vouchers stay the same. Cannot happen on a booking (the PNR or confirmation number is always the first row)."
+  }
+ ],
+ "needsOtherFile": [
+  "functions/doc-theme.js, function kvRows: select the value font before measuring the row. Insert the line  doc.font(\"Helvetica\").fontSize(9.5);  directly after  const v = safe(value);  and before  const h = Math.max(doc.heightOfString(v, ...  . Proven in a scratch copy (/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/master/release6/voucher-pdf/after2-theme, probe /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/master/release6/voucher-pdf/q6.js): the overlap goes from 6.0 pt to 0.0 pt, single-line rows keep their height, all 17 test vouchers keep their page counts. kvRows is shared by the other PDF documents, so a multi-line FIRST row of a section there becomes about 0.27 pt per line taller.",
+  "Carried over from round 1, optional: lib/features/admin/booking_detail.dart (integer fields near line 1186) and lib/features/admin/booking_service_form.dart (near line 123): add inputFormatters: [FilteringTextInputFormatter.digitsOnly] to BookingFieldKind.integer fields, so the desk cannot type '2+1' into Adults; the voucher leaves such a value off without telling anyone."
+ ],
+ "tests": "node --test tool/rules/bookingvoucher.test.mjs: 36 pass, 0 fail (35 before; one new test, two extended). The three changed tests fail on the round-1 code (e748fc25) and pass now. Scratch copy with the server's production dependencies: tool/rules/voucher.test.mjs 71 passed, 0 failed. PDF renders (pdfkit, buffer) for 17 invented vouchers, no spill: the 12 from round 1 keep their page counts and byte sizes (live / round 1 / now: group ticket 25 numbers per line 1/2/2, 120 per line 1/3/3, 120 comma list 1/2/2, tour 2200-character Included 1/2/2, tour wide capitals 2/4/4, the rest 1/1/1); new cases: tour with sentences 1/1/2, tour with a figure on the cut 1/2/2, 400 room numbers 1/2/2, 120 numbers bare commas 1/1/1, Umrah with number-first travellers 1/1/1. 40,000 invented bookings: models identical to round 1; against live only the differences the first review accepted (hotel, transfer, visa and other identical). 30,000 random lists: result always a prefix of what was typed, never inside an item, within 1200 characters and 45 lines, unchanged on a second pass; figures split: 0 (round 1: 1,652). Guards: check_vouchers, check_glossary, check_deadfields, check_glyphs, check_contrast, check_motion, check_toolbars, check_dialog_actions exit 0; check_density 68 problems, unchanged; smoke_server.sh prints 'smoke: production-pruned require graph loads, 52 functions modules + lazy deps resolved'. tool/rules/voucherroute.test.mjs not run (needs the Firestore emulator, as in round 1).",
+ "analyzer": "new issues: none (19 lines before, 19 after; no Dart file changed in this round)",
+ "commit": "c2b06881810a10c3dc4a61e9c41b03ba9deeaa03",
+ "notes": "1) V1-comma-inside-number deviates from the checker's literal fix on purpose (see done). 2) Number-first lines: a line shaped number, name, number ('AB1234567 ALI KHAN 0300 1234567') is still dropped, because only what follows the LAST number is taken; taking the words between two numbers printed junk such as 'exp' or 'JAN' from date lines. Leftover words after a number print as a name ('CNIC 35202-... issued Lahore' prints 'issued Lahore'); the live code printed the whole line, number included. 3) Labels not in the checker's list still stay when a number follows them: born, Expiry, Room, iqama, Visa, ticket, PNR, seat. No number reaches the page in any of these. 4) A line longer than 240 characters whose first number lies beyond character 240 prints its first 80 characters as typed (round 1 trimmed trailing dashes there; the live code printed the same 80 characters). 5) Probes: /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/master/release6/voucher-fix2/ (q1.js, q1b.js names; q2.js timing; q3.js, q3b.js, q3c.js list rule; q4-live.js, q4-r1.js old against new) and /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/master/release6/voucher-pdf/ (render2.js, before.r2.txt, after.r2.txt, after2.r2.txt, q6.js). Nothing pushed; worktree clean."
+}

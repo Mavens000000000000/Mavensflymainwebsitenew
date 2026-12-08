@@ -1,0 +1,64 @@
+{
+  "stream": "voucher",
+  "branch": "fix6/voucher",
+  "reviewed": "35104102..e748fc25 (1b52af60, e748fc25)",
+  "probes": "/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/master/release6/voucher-review/ (p1.js names, p2.js timing, p3.js list rule, p4.js old against new, p5.js and p6.js PDF, p7.js proposed bound)",
+  "defects": [
+    {
+      "id": "V2-slow-line",
+      "severity": "major",
+      "where": "functions/booking-voucher.js:206-220 (travellerName; patterns at :201-205)",
+      "proof": "The new name rule runs three end-anchored patterns on a Travellers line of any length; the line is never bounded before them. Measured old against new on invented one-line inputs (p2.js): 'ALI ' + 100,000 dashes + 'x 1' takes 0.2 ms on 35104102 and 48.7 s on this branch (200,000: 189 s); 100,000 letters + ' 1' takes 16 s; 'ALI' + 100,000 spaces + 'x 1' takes 34 s; 20,000 characters already cost 0.6 to 1.8 s. The mapper runs in the API process on the readiness check and on every open of the voucher, so one saved line of that shape stalls the whole API for everybody each time the voucher is opened. It needs a signed-in staff member to save such a line (ordinary names and ordinary pasted text are not affected), which is why this is not a blocker; but it is a new way to hang a live server that did not exist before.",
+      "fix": "Bound the line before the patterns run, in travellerName: const typed = String(line || \"\").slice(0, 240).replace(LIST_NUMBER, \"\").trim(); A name prints at most 80 characters, so nothing printed changes. Checked in a scratch copy (p7.js): the same four inputs take under 2 ms and the stream's tests 1 to 32 still pass."
+    },
+    {
+      "id": "V1-comma-inside-number",
+      "severity": "minor",
+      "where": "functions/voucher-model.js:100-103 (separator loop of clipList)",
+      "proof": "The brief says a number is never split. A comma between two digits is taken as a list separator: an Included list longer than 1200 characters whose last comma inside the limit is the one in 'Visa fee up to SAR 1,200 per person' prints '... Visa fee up to SAR 1 (+2 more)' (p3.js, case 'comma inside a number'). The customer reads 1 where the desk typed 1,200. It needs a list over the limit and the cut landing on that comma, so it is rare.",
+      "fix": "In the loop that collects separators, skip a comma that has a digit on both sides: if (s[i] === \",\" && /\\d/.test(s[i - 1]) && /\\d/.test(s[i + 1] || \"\")) continue; and add that case to the 'list too long for the page' test."
+    },
+    {
+      "id": "V1-early-separator",
+      "severity": "minor",
+      "where": "functions/voucher-model.js:104-113 (clipList takes the last separator however early it is)",
+      "proof": "A 1,522-character Included text written as sentences, with its only comma at character 15, prints 'Breakfast daily (+1 more)': 25 characters. The live code printed the first 160 characters of the same text, so for this shape the fix prints less than before, and '(+1 more)' reads as one small item when 1,500 characters were dropped (p3.js, 'prose, one early comma'). Lists with separators throughout are not affected.",
+      "fix": "After finding the separator cut, also build the whole-word cut the fallback already makes; if it fits the line ceiling and is more than twice as long as the separator cut, return it with ' (cut short)' instead. Add the prose case to the test."
+    },
+    {
+      "id": "V2-leftover-labels",
+      "severity": "minor",
+      "where": "functions/booking-voucher.js:203-205 (DANGLING, NUMBER_LABEL)",
+      "proof": "The number is dropped but several everyday labels stay and print as part of the traveller's name (p1.js): 'ALI KHAN Passport Number AB12' prints 'ALI KHAN Passport Number' (NO is a label, NUMBER is not); 'ALI KHAN D.O.B. 1-1-90' prints 'ALI KHAN D.O.B'; 'ALI KHAN Cell 0300 1234567' prints 'ALI KHAN Cell'; the same for Tel, Contact, WhatsApp, PPT, P/P, NIC, ID, age; 'ALI KHAN + 2 children' prints 'ALI KHAN +' and 'ALI KHAN & 3 others' prints 'ALI KHAN &'. No number reaches the page, so this is tidiness of the name, not a leak.",
+      "fix": "Add + and & to DANGLING, and widen NUMBER_LABEL to (?:PP|PPT|P\\/P|PASSPORT|D\\.?O\\.?B|CNIC|NIC|ID|PH|PHONE|MOB|MOBILE|CELL|TEL|CONTACT|WHATSAPP|EMAIL|AGE|NO|NUMBER). Labels are still removed only when a number was cut, so a real surname is safe. Extend the travellers test with two of these lines."
+    },
+    {
+      "id": "V2-number-first-line",
+      "severity": "minor",
+      "where": "functions/booking-voucher.js:207-211",
+      "proof": "A line that starts with the number loses the whole traveller with no sign to the desk: 'AB1234567 ALI KHAN', 'Passport No. AB1234567 ALI KHAN' and 'PP: AB1234567 - ALI KHAN' all give an empty name, so that person is missing from the voucher; if every line is typed that way the voucher has no Travellers block at all and still issues (p1.js). This follows the rule as the brief wrote it and the implementer reported it (note 4); it is listed so the lead decides knowingly.",
+      "fix": "Either accept and tell the owner, or, when the part before the first number is empty, print the words after the last number-bearing word if they hold no digit and no @ (leading punctuation trimmed): 'AB1234567 ALI KHAN' then prints 'ALI KHAN', and a line that is only a number is still dropped."
+    },
+    {
+      "id": "V1-first-row-overlap",
+      "severity": "minor",
+      "where": "functions/doc-theme.js:192-193 (kvRows measures a row before choosing its font; not this stream's file), reached through functions/voucher-model.js:280",
+      "proof": "kvRows measures with whatever font is current; for the first row of a section that is the heading's 9 pt bold, whose lines are 0.27 pt shorter than the 9.5 pt the value prints in. Up to 12 lines (the old 160-character limit) the 6 pt row padding hides it; with the new long lists it does not: a 44-line e-ticket list as the FIRST row is measured 6 pt too short and the next row's value prints over the lower half of the last ticket number (p6.js: overlap 6.0 pt on this branch, 0.0 pt on 35104102; 25 lines: 0.8 pt). On a booking this cannot happen (the PNR or the confirmation number is always the first row). It needs the older request path, a flight with no PNR read, and a desk correction of the ticket list of more than about 30 lines, so it is very rare.",
+      "fix": "Needs another file: in functions/doc-theme.js kvRows, select the value font before measuring (doc.font(\"Helvetica\").fontSize(9.5) ahead of heightOfString). Single-line rows keep their height (both measures are under the 12 pt floor), so the page design does not change."
+    }
+  ],
+  "ok": [
+    "Scope: git status --short is empty; 35104102..HEAD holds only 1b52af60 and e748fc25; the diff touches only functions/booking-voucher.js, functions/voucher-model.js, lib/data/models/booking_spec.dart and tool/rules/bookingvoucher.test.mjs. Nothing pushed.",
+    "V1 does what the finding asked: the four list rows take 1200 characters, cut on a new line, comma or semicolon with ' (+N more)', the mapper uses the same rule for ticketNumbers, accommodation, inclusions and exclusions, a desk correction of a list gets the same room, and every other row keeps 160. 20,000 random lists (p3.js): the result is always a prefix of what was typed, never ends inside an item, never exceeds 1200 characters or 45 printed lines, and passes through the rule a second time unchanged.",
+    "The extra line ceiling (45 printed lines) is needed and safe: 13 worst-case vouchers rendered with the server's pdfkit (p5.js), including 44, 45, 46 and 80 ticket numbers, three full lists on one tour, and lines of 39 and 45 wide capitals: no value text ends below the page limit (highest 760.4 of 771.9 pt) and pdfkit never starts a page by itself. The implementer's page counts before and after match the saved before.txt and after.txt.",
+    "Old against new on 40,000 invented bookings of every kind (p4.js): hotel, transfer, visa and 'other' vouchers are identical in request, blockers and model; flights and group tickets differ only in the Arrives row and in ticket lists over 160 characters; tours only in the list rows, head count and travellers; Umrah and Hajj only in travellers. No head count was added to Umrah or Hajj.",
+    "V2: 77 invented lines (p1.js): a line with no digit and no @ prints exactly as typed; passport numbers, phones, dates, CNIC and addresses never reach the request or the model; commas inside a name stay; empty results are dropped. Both hints read 'Names only, one per line, as printed in the passport. This list prints on the voucher.' (86 characters, fits the three helper lines both editors allow; true for Umrah, Hajj and tour vouchers). No Dart test pins the old hint.",
+    "V4: one to three digits only; '2+1', '1.5', '1234567', 'two' and '0' give no figure; a number typed as a number still counts. V5: arriveAt prints on the Arrives row for flights and group tickets and the form key does not survive; both editors store it as typed text.",
+    "Tests: node --test tool/rules/bookingvoucher.test.mjs gives 35 pass, 0 fail. Run against the old code, the eight tests for V1, V2, V4 and V5 fail and the return-leg test passes, as it should for a test that only fills a gap. tool/rules/voucher.test.mjs in a scratch copy equal to HEAD: 71 passed, 0 failed. The hour-zone preference (fields.pickupTime, dropoffTime, serviceDate) and its tests are untouched.",
+    "Guards from the worktree: check_vouchers, check_glossary, check_deadfields, check_glyphs, check_contrast, check_motion, check_toolbars and check_dialog_actions exit 0; check_density 68 problems, unchanged; smoke_server.sh prints the 'smoke:' line with 52 modules. Analyzer: booking_spec.dart has no issues; the saved before and after lists are equal (19 lines each).",
+    "House rules: no arrow character, no non-ASCII character and no address in any added line; commit messages are plain and carry the session lines; comments explain why.",
+    "Nothing was skipped. The one 'needs another file' note is true: integer boxes are plain text fields with a number keyboard and no digit filter, so a head count such as '2+1' is now left off the voucher without telling the desk.",
+    "For the owner, as the implementer already said: a group with more than 44 ticket numbers typed one per line prints 44 and '(+N more)' (about 79 fit as a comma list), and a long one-per-line list makes the voucher 2 or 3 pages with the first page mostly empty."
+  ],
+  "verdict": "The five items do what the findings asked, old voucher kinds are unchanged outside the findings, and all tests and guards pass; no blocker. Before release, bound the Travellers line length (one line, V2-slow-line), and take the five small points if time allows, one of which needs functions/doc-theme.js."
+}

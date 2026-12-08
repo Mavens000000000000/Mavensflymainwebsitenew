@@ -1,0 +1,85 @@
+{
+ "done": [
+  {
+   "id": "E1",
+   "what": "The refusal screen now has a quiet line above the buttons, 'Signed in as <name>' (the login only when the staff record has no name). Tested for both cases.",
+   "files": "lib/features/admin/portal/department_portal.dart, test/department_portal_test.dart"
+  },
+  {
+   "id": "E2",
+   "what": "With three doors between 760 and 999 px each door is one row: icon tile, title and description, then a 160 px Sign in button. Under 760 px the stacked card stays, from 1000 px the three columns stay. The tablet test keeps its two old checks unchanged and gained checks for the row layout.",
+   "files": "lib/features/admin/portal/department_portal.dart, test/department_portal_test.dart"
+  },
+  {
+   "id": "E3",
+   "what": "The signed-out footer now says 'Every team except Accounts, including Marketing and HR, signs in through Sales & Operations.' (placed before the CEO sentence).",
+   "files": "lib/features/admin/portal/department_portal.dart, test/department_portal_test.dart"
+  },
+  {
+   "id": "E4",
+   "what": "A login that asked for the CEO door and can open two departments reads 'The CEO door is for the owner accounts' and 'This account can open Accounts & Finance and Sales & Operations. The CEO view was not opened.'; the single-door wording is untouched. New test for the two-door case.",
+   "files": "lib/features/admin/portal/department_portal.dart, test/department_portal_test.dart"
+  },
+  {
+   "id": "E5",
+   "what": "Phone card: a 40 px tile, 12 px gap and the title share one line with the SUPER ADMIN pill at its end, the description runs full width below. Measured with the real font at 390 x 844: the CEO title is at 660 px and its description ends at 746 px (all three doors with their buttons now fit). The 390, 360 large-text and phone tests pass.",
+   "files": "lib/features/admin/portal/department_portal.dart, test/department_portal_test.dart"
+  },
+  {
+   "id": "E6",
+   "what": "The logo-and-clock row sits in the same centred column as the heading; at 1440 px both start at 180 px (tested).",
+   "files": "lib/features/admin/portal/department_portal.dart, test/department_portal_test.dart"
+  },
+  {
+   "id": "E7",
+   "what": "Sign-in popup padding is p on three sides and 10 (phone) or 14 px at the bottom; scrim untouched. Tested: 14 px under the 48 px Forgot password link.",
+   "files": "lib/features/admin/portal/department_portal.dart, test/department_portal_test.dart"
+  },
+  {
+   "id": "E8",
+   "what": "A bullet that wraps keeps its tick on the first line (start alignment, 2 px top padding). Tested at 1024 px where the CEO door's first point wraps.",
+   "files": "lib/features/admin/portal/department_portal.dart, test/department_portal_test.dart"
+  },
+  {
+   "id": "E9",
+   "what": "Keyboard focus is visible on all five controls: the chooser's Sign out is the band's outline button (HeroButtons.secondary, white 2 px edge on focus); the navy 'Open ...' and 'Sign in to ...' buttons share one style with a bright-blue 3 px focus ring; the refusal's Sign out no longer overrides the theme's focus edge (navy 2 px); Forgot password draws a 2 px blue edge on focus.",
+   "files": "lib/features/admin/portal/department_portal.dart, test/department_portal_test.dart"
+  },
+  {
+   "id": "E10",
+   "what": "Followed the checker's fix: the card's insides are excluded below the focus node, so the one button a screen reader sees carries the focus flags, the focus action and the description (hint). The entrance title is a heading, and the popup's title names the popup and is its heading.",
+   "files": "lib/features/admin/portal/department_portal.dart, test/department_portal_test.dart"
+  },
+  {
+   "id": "E12",
+   "what": "Two tests added: signOutOfConsole forgets the remembered door; a change of login whose staff record stream errors shows 'Could not check your access', no side menu and nothing of the owner's. The existing login-change test now shares one helper with the new one (same assertions).",
+   "files": "test/department_portal_test.dart"
+  },
+  {
+   "id": "E13",
+   "what": "Two tests added: the three 'Sign in' labels are level at 1440 x 900 (and at 1024 px, where the cards' text is not the same height, so the check can fail), with the page ending 32 px under its last line; an owner who goes to Leads & CRM and switches door lands on Finance Dashboard with 'Nothing to go back to'.",
+   "files": "test/department_portal_test.dart"
+  },
+  {
+   "id": "entrance-R1",
+   "what": "The gap above each tick on a door card now follows the reader's text size ((13 px text x scale x 1.5 line height - 15 px tick) / 2, never below zero) instead of a fixed 2 px, so the tick is centred on its line at every text size and still stays on the first line of a point that wraps. New test 'a tick sits in the middle of its line at every text size' checks 1.0x, 1.3x, 1.6x and 2.0x at 1440 px; with the old fixed 2 px put back it fails at 1.3x (3.0 px off).",
+   "files": "lib/features/admin/portal/department_portal.dart, test/department_portal_test.dart"
+  },
+  {
+   "id": "entrance-R2",
+   "what": "The tablet test now measures the button itself (its Container) and expects exactly 160 px, instead of the FittedBox around the words. Mutation tried in the worktree and reverted: with SizedBox(width: 300) the test fails (expected 160, actual 300). The comment about the logo's old position now says 148 px.",
+   "files": "test/department_portal_test.dart"
+  }
+ ],
+ "skipped": [
+  {
+   "id": "E11",
+   "why": "The checker's final file refutes a11y-05 (the unannounced error and the lost focus are the old login's behaviour, not changed by the release), so per the check-first rule it is left out; it was built in commit 343a63bd and removed again in e6fa5cf7."
+  }
+ ],
+ "needsOtherFile": [],
+ "tests": "test/department_portal_test.dart: 37 of 37 pass (36 before, 1 new). Mutation check: both changed assertions fail when the fix is undone. Analyzer: 19 lines before, 19 after, no new issue. Guards: glyphs, contrast, motion, toolbars, dialog_actions pass; density still 68 problems (none in department_portal.dart).",
+ "analyzer": "none (41 issues before, 41 after, none in my two files)",
+ "commit": "ea7392690540dec6802fab8d460011aba4188bd9",
+ "notes": "Two commits on fix6/entrance: 343a63bd then e6fa5cf7; worktree clean. Guards: glyphs, contrast, motion, toolbars and dialog actions pass; density still 68, none in my file. VISIBLE CHANGE TO DECIDE: the chooser's Sign out now shows a thin white outline at rest (the band's outline button, as the task list asked); the checker's own fix kept it as bare text with a ring on focus only. One deviation from the checker's a11y-04 text: the popup's name is on the title block, not the whole header row, so it is read once and the Close button stays reachable. The baseline grep in the brief misses info-level lines (they start with three spaces), so the before/after files hold 19 lines each; I counted the full analyzer output instead. Tests in this repo render with the real Inter font, so the pixel figures above are real. I also rendered 71 pictures from the branch with a temporary rig kept outside the repo (11 widths from 360 to 1920 for the entrance and both choosers, text sizes 1.3, 1.6 and 2.0, the refusal screen, the popup): no overflow in any; pictures in /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/entrance/shots/. NOT checked: a real browser and a real screen reader; the semantics are asserted in tests only. The mutation check for the door-switch test was by reasoning, not by editing admin_dashboard.dart (not my file). The third test the first reviewer wanted for fixaccess-03 (forced password change on a kept record) was not written: the checker says it needs the gate in lib/features/admin/admin_screen.dart moved into something a test can pump."
+}

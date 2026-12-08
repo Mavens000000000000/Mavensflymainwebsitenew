@@ -9,6 +9,8 @@ Second read-only check, 4 December 14:23 UTC: the staff host runs the head of `m
 
 Third check, 8 December 02:50 UTC, after release 5: the staff host and the API both run `35104102` (image tags in the hosting panel; Coolify started both builds two seconds after the push to `main`, which settles the open point above: the GitHub App auto-deploy is on for both apps). Details in `RELEASE-5-2026-12-08.md`.
 
+Fourth check, 8 December 10:53 UTC, after release 6: the staff host and the API both run `56036470` (image tags in the hosting panel). Details in `RELEASE-6-2026-12-08.md`.
+
 Consequences:
 
 - A push to `main` reaches staff within minutes through Coolify, whether or not the GitHub deploy succeeds. The GitHub deploy (Firebase hosting and the database rules) stops at the density check today and, with the density repair, would stop at the rule-rig step (gatewaycontract.test.mjs fails, B01-11), before anything is published.

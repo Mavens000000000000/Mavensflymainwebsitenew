@@ -1,0 +1,13 @@
+{
+  "status": "finished",
+  "round": "defect fixes after the second review",
+  "done": [
+    {"id": "inner-R1", "what": "Request dialog header: the status pill is capped at the row width less the close button (48) and a 40 px floor for the title, so its ellipsis applies and the close button can no longer be pushed out at 360 px with 1.3x text. Done with LayoutBuilder + ConstrainedBox, not the suggested Flexible: a probe showed Flexible gives the pill half the row and moves the close button off the right edge whenever the status is short.", "files": "lib/features/admin/admin_hotel_desk.dart"},
+    {"id": "inner-R2", "what": "INACTIVE pill in the vendor dialog: 9 px to 10 px.", "files": "lib/features/admin/admin_hotel_desk.dart"}
+  ],
+  "skipped": [],
+  "needsOtherFile": [],
+  "tests": "9 non-golden files re-run one at a time; 5 pass, 4 fail only with the 17 names already in base-tests.fail",
+  "analyzer": "41 issues before and after; new issues: none",
+  "commit": "f5b88e2780af12e20862d2bf521a666f1de0af0c"
+}

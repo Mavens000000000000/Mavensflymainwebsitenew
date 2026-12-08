@@ -1,0 +1,23 @@
+Tue Dec  8 10:53:18 UTC 2026
+== https://admin.mavensflytravel.com/admin
+HTTP/2 200 
+last-modified: Tue, 08 Dec 2026 09:31:46 GMT
+sha256 9fa90860f7758f29 bytes 26691
+== https://admin.mavensflytravel.com/main.dart.js
+HTTP/2 200 
+etag: W/"6b17ce8c-f0c1a"
+last-modified: Tue, 08 Dec 2026 09:31:56 GMT
+sha256 a15e4343cd8e0e1d bytes 4567898
+== https://admin.mavensflytravel.com/
+HTTP/2 301 
+location: https://admin.mavensflytravel.com/admin
+sha256 9e17cb15dd75bbbd bytes 162
+== https://api.mavensflytravel.com/healthz
+HTTP/2 200 
+etag: W/"ef-HyPx1TSgyySregiSqDSowhSfBNI"
+sha256 9893d234c9e70810 bytes 239
+{"ok":true,"uptimeSec":5263,"attachmentBackfill":{"at":"2026-12-08T10:52:19.106Z","asked":0,"answered":0,"backfilled":0,"error":""},"email":"error","aiExtraction":"configured","emailError":"Invalid login: 535 5.7.8 Authentication failed."}
+== https://mavensflytravel.com/
+HTTP/2 200 
+last-modified: Mon, 07 Dec 2026 18:44:08 GMT
+sha256 803152bbca8504ab bytes 35436

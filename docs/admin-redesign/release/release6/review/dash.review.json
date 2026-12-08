@@ -1,0 +1,48 @@
+{
+ "defects": [
+  {
+   "id": "dash-R1 (D5 a11y-06)",
+   "severity": "major",
+   "where": "lib/core/design/tokens.dart:97 (and the comments at :94-96, :176-183, :192-194)",
+   "proof": "a11y.verified.json lists a11y-06 under \"refuted\" (file written 03:08:48 UTC; the commit that carries D5, da1ec4b5, is 03:22:38 UTC). The rule for a (check first) id is: refuted = skip and say so. The implementer's report says \"The verified file does not mention it\", which is not true. The checker's reason for refuting was scope: textOnDarkFaint is a shared token. I counted 19 uses in 12 files outside the console (footer 2, home_screen 2, home_sections 5, premium_sections 1, umrah_estimator 2, assistant, city landing, hajj packages, campaign screen, package detail, trip planner, shortlist: 1 each), so every faint-on-dark text of the public Flutter screens goes from 75% to 80% white in a staff-console release, and nobody looked at those screens (golden-tagged tests not run). The implementer's numbers themselves are right: I recomputed the top right tile corner of the finance band at 1440 (gradient t=0.964, corner light alpha 0.165, tile 8% white): white 6.81:1, 75% white 4.61:1, 80% white 5.01:1. Nothing on screen fails 4.5:1 today.",
+   "fix": "Either (a) follow the checker: put line 97 back to Color(0xBFFFFFFF), drop the three-line comment above it, and in the heroGradient comment state faint as 6.3:1 on the flat blue and 4.6:1 on a tile under the corner light; or (b) keep the gain on the console only: restore 0xBFFFFFFF, add `static const heroFaint = Color(0xCCFFFFFF);` beside heroAccent in tokens.dart and use it at console_hero.dart:170 and :194 (the only faint text that sits on a tile). Both stay inside this stream's files."
+  },
+  {
+   "id": "dash-R2 (D8 completeness-08, Booking CRM Status column)",
+   "severity": "major",
+   "where": "lib/features/admin/widgets/admin_ui.dart:291 (cause); lib/features/admin/admin_booking_crm.dart:691-700 (where it shows; not this stream's file)",
+   "proof": "The task allowed 10 px pills only \"if the rows and the Status columns still fit\". The Booking CRM Status column is width 132 with 8 px cell padding each side (app_table.dart:968-970) = 116 px inside, and its cell is Row(mainAxisSize.min) of non-flexible chips, so excess paints over the Services column. Widths from the bundled Inter-SemiBold metrics (the same script reproduces the implementer's measured 147.2 px label and 130.3 px lead pair exactly): READY FOR TRAVEL 127.9 before, 136.2 after; TRAVEL COMPLETED 132.9 / 142.1; CONFIRMED + READY 156.0 / 164.5; READY FOR TRAVEL + READY 194.7 / 206.0. So the overflow already on the live commit (12 to 79 px) becomes 20 to 90 px with this branch. The implementer disclosed it under needsOtherFile; no other fix6 branch touches admin_booking_crm.dart at the moment, so merging dash alone ships it worse. The new comment at admin_ui.dart:287 (\"the widest pair in a list ... still fits\") is true of Leads only.",
+   "fix": "In the merge, change lib/features/admin/admin_booking_crm.dart:692 `width: 132` to `width: 226` (210 px inside, widest pair 206.0), or keep 132 and wrap `stageChip(b.stage)` at :695 in `Flexible(child: ...)` so the pill ellipsizes instead of painting over Services. In admin_ui.dart:287 reword to \"so a lead's CONTACTED and DUE side by side still fit the 150 px Status column\"."
+  },
+  {
+   "id": "dash-R3 (D8, Leads Status column margin)",
+   "severity": "minor",
+   "where": "lib/features/admin/widgets/admin_ui.dart:291; lib/features/admin/admin_leads.dart:139-145 (not this stream's file)",
+   "proof": "CONTACTED + DUE: 40 px of fixed padding, border and gap plus 90.3 px of text = 130.3 px in 134 px (was 122.7). The spare room fell from 11.3 to 3.7 px, so the pair overflows the column from a browser text size of 104% (94 / 90.3 = 1.04); before it held to 113% (94 / 82.6). The cell is a Row of non-flexible pills, so the excess paints over the next column. At 100% it fits, and the new test pins that.",
+   "fix": "In admin_leads.dart:140 wrap the first pill: `Flexible(child: StatusPill(l.status.label, _statusColor(l.status)))`, so at larger text the status ellipsizes and DUE stays whole. No change needed in this stream's files."
+  },
+  {
+   "id": "dash-R4 (designdash-03, Procurement pulse)",
+   "severity": "minor",
+   "where": "lib/features/admin/admin_dashboard_home.dart:1097",
+   "proof": "Not asked for in the task list, and disclosed by the implementer. The pulse is also five tiles through _KpiWrap with the default fiveFrom 1180, so at 1280 and 1440 px windows (pane 984 and 1144) it is still four tiles and one alone, now directly under an Operations today strip of five in one row. The checker's fix text said the pulse \"can take the same parameter\". It cannot take it with its icons: a 184 px tile leaves 111 px beside the icon and AWAITING VENDORS is 124.7 px.",
+   "fix": "Optional: `_KpiWrap(fiveFrom: 980, cards: [...])` at :1097 with `icon: null` on its five cards (widest label AWAITING VENDORS 124.7 px in 150 px). Or leave as is and record it as a known leftover."
+  }
+ ],
+ "ok": [
+  "Worktree clean; branch fix6/dash has exactly two commits on 35104102 (f5408c01, da1ec4b5); the diff touches 8 files, all on the stream's list (test/console_theme_test.dart unchanged, which is allowed).",
+  "Tests run by me from the worktree: console_dashboards_test 14 passed; operations_today_test 3 passed; console_theme_test 19 passed; department_portal_test 26 passed. Also booking_calendar, notify_events, phase1_wizard, quotation_console_phase1, quotation_phase2, console_states, booking_lens, app_table_widget, responsive_overflow, admin_menu_drawer: every failure is a name in base-tests.fail, no new one.",
+  "Analyzer re-run: 41 issues, comm -13 against the saved baseline is empty. Guards: glyphs, contrast, motion, toolbars, dialog_actions pass; density still fails with 68, not more.",
+  "House rules on added lines: no U+2192, no emoji, no email address; the only Color(0x...) added is in tokens.dart; new colours and type come through cc / AppColors / AppType.",
+  "D1: columns are 5 from a 980 px pane for Operations today only (default 1180 elsewhere); at a 1280 window the pane is 984 px, tiles 184 px, DEPARTING TOMORROW 147.2 px in 150 px (149.2 at a 980 pane). 640-899 and 900-979 panes behave as before. Label 'Check-ins today' matches the Booking CRM lens; operations_today_test updated.",
+  "D2: under 560 px the band drops the role sentence and its gap only; chip, greeting, date and buttons stay; wider layouts unchanged (test checks both).",
+  "D3: band 960 px: pane text room 200 px, a nine-digit figure prints about 26.5 px (above the 24 px tiles); 560-959 stacked at full 30 px; a 1280 window with the side menu (band 984) stays side by side.",
+  "D4: box heights are min(scale x h, 1.5 x h) for 14, 30 and 24 px; at 1.6x and 2.0x the text is shrunk only to the 1.5x box; all callers (Wrap, Row with start alignment, Column) have free height, so tiles in a row stay level.",
+  "D6: width: double.infinity on the track is safe at both call sites (each sits in a width-bounded Column); 'No receipts yet' shows only when received is 0, 'No rate yet' only when receipts exist but the denominator is not positive, so neither line is untrue. Day and night colours come from cc.textSecondary.",
+  "D7: admin_finance.dart Chart of Accounts label uses cc.textTertiary (7.3:1 on white, about 6.5:1 on the night surface); typography.dart untouched.",
+  "D8 elsewhere: StatusPill is console-only (the home page's SupportStatusPill is a different widget). Invoices and quotation Status cells hold the pill directly, so it ellipsizes and cannot overflow. Staff, package, ticket and sheet title rows and the voucher row on a phone were already past their width on the live commit with long labels; 10 px adds 4 to 20 px there and does not change their nature.",
+  "D9: the new tests measure with the real Inter and ignore no overflow; by reading the old code, 10 of the 14 would fail on the live commit (role sentence x2, five tiles, 772 and 959 stacked, text size, track x2, Collection wording, pill size), as reported.",
+  "Golden pictures (golden-tagged, local only, excluded in CI) that show pills or faint band text are now out of date; not a pipeline failure."
+ ],
+ "verdict": "The dashboard fixes D1 to D4, D6, D7 and the new tests are correct and proven; tests, analyzer and guards are clean. Do not release as it stands: D5 changes a shared token that the second checker refuted for touching the public screens (the report wrongly says the checker did not mention it), and the 10 px pills make the Booking CRM Status column overflow 8 to 11 px worse unless admin_booking_crm.dart:692 is fixed in the same merge."
+}

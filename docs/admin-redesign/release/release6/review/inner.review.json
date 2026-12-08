@@ -1,0 +1,34 @@
+{
+ "defects": [
+  {
+   "id": "inner-R1",
+   "severity": "minor",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4606 (caller of _statusPill, changed at :4470-4477)",
+   "proof": "The pill is a plain child of a Row (Expanded title, pill, close button) in the request's quotes dialog, so it is laid out at its full width and its ellipsis never applies there. With Inter SemiBold advance widths, 'WAITING FOR VENDOR RESPONSE' was 172.6 px of text at 8.5 px / 1.1 tracking and is 184.3 px at 10 px / 0.6; with 20 px padding the pill grows from 192.6 to 204.3 px. On a 360 px phone the dialog's row is 360 - 32 (inset) - 32 (padding) = 296 px, the close button takes 48, so the title keeps 43.7 px (55.4 before). At browser text scale 1.3 the pill is 184.3 x 1.3 + 20 = 259.6 px; 259.6 + 48 = 307.6 > 296, a Row overflow of about 12 px that did not exist before (old: 172.6 x 1.3 + 20 + 48 = 292.4 < 296). The app does not clamp text scaling (no textScaler / withClampedTextScaling in lib). The table cell and the peek's Wrap are bounded and are fine.",
+   "fix": "At line 4606 wrap the pill: Flexible(child: _statusPill(r.status)). The pill already has softWrap: false and an ellipsis, so it then shortens instead of pushing the title and the close button."
+  },
+  {
+   "id": "inner-R2",
+   "severity": "minor",
+   "where": "lib/features/admin/admin_hotel_desk.dart:7008-7010",
+   "proof": "The 'INACTIVE' pill in the vendor detail dialog is still AppType.eyebrow(...).copyWith(fontSize: 9), a 9 px status word in the same dialog whose 'RECENT QUOTES' heading (line 7077) was raised to 10 px by this change. It is not one of the line numbers in the task list, so the task as written is done; it is the same class the finding names (8.5 to 9 px type that carries meaning) in a file this stream owns, and the implementer listed it as left alone.",
+   "fix": "Change fontSize: 9 to fontSize: 10 at line 7010. The pill sits after an Expanded vendor name in its Row, so about 6 px more width cannot overflow."
+  }
+ ],
+ "ok": [
+  "Git: worktree clean before and after my runs; branch fix6/inner; five commits on 35104102, all this stream's; the diff touches exactly the eight allowed files (52 insertions, 43 deletions), no test or other file; commit messages carry the two trailer lines; git diff --check is clean.",
+  "I1 bar: backgroundColor cc.surface, foregroundColor cc.ink800, surfaceTintColor transparent, bottom hairline cc.line, no flexibleSpace, title AppType.h3(color: cc.ink800); card shadow is AppShadows.e2; the NET TOTAL receipt is untouched and still navy. My own throwaway probe (outside the repository) pumped the builder under AppTheme.light at 360, 390, 768, 1024, 1440 px in day and night: bar #FFFFFF / #121F30, back arrow, title and menu icon #102748 / #E8EFF7, chip icon #1A7A4C / #5FD39B, chip label #2E425C / #B4C6DA, both icon buttons 48 x 48, nothing white left by day.",
+  "I1 contrast, computed: title and icons 14.9:1 day, 14.3:1 night; chip label on mist 8.8 / 8.3; chip icon green 4.6 / 7.8, amber 5.1 / 7.7.",
+  "I1 layout: the title was already an ellipsis line beside the chip; it is now 18 px instead of 19 px, so it cannot need more room than before. The only overflow errors in the probe at 360 and 390 px are body Rows on lines this change does not touch, under the wide test font.",
+  "I2: the gradient line is replaced by color: AppColors.paper exactly as the checker asked; the Card keeps the hairline from the root card theme (AppColors.line on white); nothing on that screen was white text on the navy. Night mode is off while this screen shows because AdminDashboard resets it in dispose and loads it only in initState.",
+  "I3: all seven labels now use AppType.eyebrow(color: cc.textTertiary); no eyebrow call with gold600 or ink500 remains in the stream's files (the remaining coloured ones are status tones or gold300 on the navy receipt); typography.dart untouched. Quiet label contrast: 7.3 on white, 6.3 on mist by day; 6.6 on surface, 5.8 on mist at night.",
+  "I4 arithmetic re-measured with Inter SemiBold: AWAITING VENDORS 116.1 px at 10 px / 0.8 (115.4 before) in a 123 px column at 360 px (360 - 48 page - 2 border - 48 band padding - 16 gap, halved; the shell adds no gutter); table pill PAYMENT PENDING 107.0 and SENT TO VENDORS 103.9 of 116 px (152 column - 16 cell padding - 20 pill padding), longer statuses end in an ellipsis as before; every extraction badge is equal or narrower than before (for example EXTRACT FAILED 87.8 against 89.0); costing labels stand alone, beside a hint icon, or in a Wrap. No fixed height was added, so 1.6x text only wraps or shortens as it did.",
+  "House rules: no U+2192, no emoji, no new Color(0x...), no new control, no wording shown to staff changed; comments are plain and true (I checked the figures they quote).",
+  "Guards: check_glyphs, check_contrast, check_motion, check_toolbars, check_dialog_actions exit 0; check_density reports 68 problems (not raised).",
+  "Analyzer: I ran it again; 41 issues, and comm -13 against the saved baseline prints nothing.",
+  "Tests: I re-ran phase1_wizard (6 failures), quotation_console_phase1 (6) and quotation_phase2 (4); every failing name is in base-tests.fail and the reasons are test-logic failures plus the quotation list overflow that the base log also shows. The implementer's logs for the other six files show passes and the one known campaign_service_key failure. No test was asked for and none was added.",
+  "Skipped items: none reported, none found.",
+  "Not from this change, for the lead: if a signed-in member of staff in night mode is flagged mustChangePassword, the password screen is built one frame before the dashboard resets night mode, so its heading can be drawn in the night text colour on the white card until the next rebuild. The card and its text are unchanged by this stream."
+ ],
+ "verdict": "No blocker and no major defect: the four items do what the confirmed findings asked, in day and night, with the analyzer, guards and tests unchanged against the live commit. Two minor points remain in admin_hotel_desk.dart (the status pill is unbounded in the quotes dialog header and now overflows at 360 px with 1.3x text; one 9 px INACTIVE pill was outside the list), each a one-line change that can go in before or after the merge."
+}

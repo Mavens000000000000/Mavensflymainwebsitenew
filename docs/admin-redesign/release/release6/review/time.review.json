@@ -1,0 +1,53 @@
+{
+ "stream": "time",
+ "branch": "fix6/time",
+ "head": "0b2198c1",
+ "base": "35104102",
+ "defects": [
+  {
+   "id": "time-legacy-resave-other-zone",
+   "severity": "major",
+   "where": "lib/features/admin/booking_detail.dart:1445-1449 (fields: withPickedClock(...) is unconditional), with :999-1005 and :1427-1429",
+   "proof": "A transfer or group ticket saved BEFORE this release has no clock text. Opened on a device that is not on Pakistan time and saved without touching a date (the driver's number, say), the editor now writes the text from that device's reading of the instant. Dart probe on TZ=Asia/Riyadh (/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/master/release6/time-review/probe_test.dart): a 14:30 PKT pick-up (09:30Z) re-saved untouched writes pickupTime 12:30, dropoffTime 14:00. Real mapper (/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/master/release6/time-review/legacy_resave.js): the voucher printed pickupTime 14:30 / dropoffTime 16:00 before the re-save and prints 12:30 / 14:00 after it. On the live commit the same re-save left the voucher at 14:30. So a right voucher turns wrong by the zone gap with no date changed, in the very case the finding is about (staff in Saudi Arabia editing a transfer the Lahore desk made). A device on Pakistan time is not affected.",
+   "fix": "Write the text only when a date was changed or the stored service already carries it. In booking_service_form.dart add: bool hasPickedClock(String kind, Map<String, dynamic> fields) => fields.containsKey(_clockKeys[kind]?.date); in _save build the typed map first, then: fields: (datesUntouched && !hasPickedClock(_kind, widget.existing!.fields)) ? typed : withPickedClock(_kind, typed, _start, _end). Add one test: a stored transfer with no text, dates untouched, keeps fields without serviceDate / pickupTime."
+  },
+  {
+   "id": "time-dropoff-date-only-open",
+   "severity": "minor",
+   "where": "functions/booking-voucher.js:266-272 (not a file of this stream; the branch cannot close it)",
+   "proof": "Fuzz of the real mapper with a JS port of pickedClockFields (/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/master/release6/time-review/mapper_fuzz.js, 4,000 transfers per zone): from a device on UTC+3 a drop-off picked as a date with no time still prints an invented hour, e.g. pick-up 10 Aug 02:05, drop-off 12 Aug (date only) gives dropoffTime \"2026-08-12 02:00\"; 580 of 4,000 random inputs. Same as the live commit, so not a regression, but the finding's 'a date picked without a time prints an invented hour' is only half closed (pick-up yes, drop-off no). The implementer reported it under needsOtherFile.",
+   "fix": "Apply the implementer's mapper change: add `!clip((c.fields || {}).serviceDate) &&` to the condition at line 266. I ran it on a copy (/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/master/release6/time-review/patched): output on a Pakistan-time device is identical for 4,000 of 4,000 transfers and 4,000 of 4,000 group tickets; from UTC+3 the wrong cases fall from 580 to 82, all of them a drop-off date with no pick-up at all."
+  },
+  {
+   "id": "time-calendar-disagrees-with-row",
+   "severity": "minor",
+   "where": "lib/features/admin/booking_calendar.dart:117 and :131 (not a file of this stream); row at lib/features/admin/booking_detail.dart:745-749",
+   "proof": "After this branch the service row reads a transfer's hour from the text and labels it 'local time' (Jeddah-saved 14:30 shows 14:30 on a Lahore device), while the booking calendar still builds its event from the instant with tzLabel c.tzLabel: the same transfer shows 16:30 PKT there. On the live commit both screens showed the same hour. Only a transfer saved from another zone differs; the 'PKT' label on a transfer in the calendar stays for all of them.",
+   "fix": "In booking_calendar.dart lines 117 and 131: tzLabel: c.kind == 'transport' ? 'local time' : c.tzLabel (the implementer's second needsOtherFile item). Run test/booking_calendar_test.dart after; two of its tests already fail on the live commit."
+  },
+  {
+   "id": "time-untouched-rule-untested",
+   "severity": "minor",
+   "where": "lib/features/admin/booking_detail.dart:1420-1437; test/booking_transfer_clock_test.dart:216-228",
+   "proof": "The rule that decides which instants are stored (datesUntouched) is inline in a private State and no test reaches it. The only wiring test is a source search for the string 'fields: withPickedClock(' in the two editors; it would still pass if the wrong dates were passed to it. The 19 pure tests do prove the three functions (they call them directly and fail if the functions are emptied).",
+   "fix": "Lift the choice into a small top-level function in booking_service_form.dart (stored start/end, opened start/end, form start/end in; start/end to store out) and add two tests: untouched keeps the stored instants; one changed date stores both as the form shows them. Fold the fix of time-legacy-resave-other-zone into the same function so it is tested too."
+  }
+ ],
+ "ok": [
+  "Worktree clean; two commits on top of 35104102 (e923a076, 0b2198c1), both with the two trailers; not on any remote branch; the diff touches only the four files of the stream (420 insertions, 13 deletions).",
+  "The mapper does prefer the keys: serviceDate / pickupTime / dropoffTime for a transfer and departDate / departTime / returnDepartDate / returnDepartTime for a group ticket (booking-voucher.js DATE_MAP, TIME_MAP, lines 248-272). No spec field uses any of these keys, so nothing typed by the desk is overwritten. The group-ticket claim is true.",
+  "No regression on a Pakistan-time device: real mapper, 4,000 random transfers and 4,000 random group tickets, output with the text is identical to output without it in every case (mapper_fuzz.js).",
+  "From UTC+3, UTC+8 and UTC+0 a group ticket prints exactly what was picked in 4,000 of 4,000 cases; a transfer does in all cases except a date-only drop-off (see defect 2).",
+  "Dart probe on TZ=Asia/Karachi and Asia/Riyadh: a Jeddah-saved transfer opens on the picked hour in Lahore, a re-save writes the same text, a date-only pick grows no hour, text more than 26 hours from the instant is ignored, a hotel is never read through the text.",
+  "No other code writes a service's start or end (checked lib, functions, and server by count), so text and instant cannot drift apart through another path today.",
+  "test/booking_transfer_clock_test.dart: 19 of 19 pass on UTC, Asia/Karachi, Asia/Riyadh, America/New_York and Pacific/Kiritimati. booking_crm 55, booking_documents 22, notify_events 27 pass; booking_quick_add_widget +8 -1, booking_lens +48 -1, booking_calendar +26 -2, each failure by name in base-tests.fail.",
+  "Analyzer re-run: 41 issues, comm -13 against the saved baseline is empty, no line names a file of the stream.",
+  "Guards: check_glyphs, check_contrast, check_motion, check_toolbars, check_dialog_actions exit 0; density still 68, none in the stream's files.",
+  "House rules: no U+2192, no emoji, no Color(0x in any added line; the four arrows in the quick-add comment are now U+203A; no colour, control or touch target changed.",
+  "completeness-08: the label is 10 px (booking_detail.dart:392); the figures sit in a Wrap, the widest label OUTSTANDING is about 90 px at 10 px and about 145 px at text scale 1.6, far inside the card at 360 px. No other type under 10 px is left in the three files.",
+  "'local time' beside a transfer's hour is one small change on the row (booking_detail.dart:747); other kinds keep their stored label.",
+  "To know, not a defect: the Google Sheet mirror writes every field of a service into the Details cell (booking-mirror.js:353-362), so that cell now also carries serviceDate, pickupTime, dropoffTime (or the four group-ticket keys) for services saved after this release.",
+  "Implementer's notes 1 to 5 are true as written (midnight means no hour, same as the mapper; nothing backfilled; flights left alone; cross-zone editing keeps instants when no date is changed)."
+ ],
+ "verdict": "The change does what the finding asked and costs nothing on a Pakistan-time device (identical voucher data on 8,000 inputs), with tests, analyzer and guards clean. One thing should be fixed before release: saving an older transfer or group ticket from a device in another zone without touching a date now rewrites its voucher hour (14:30 becomes 12:30); the other three points are small and two of them need files outside this stream."
+}

@@ -1,0 +1,21 @@
+{
+ "commit": "226c6497",
+ "status": "complete",
+ "done": [
+  {
+   "id": "shell-r1",
+   "what": "The search pill is now also left out while the title's share beside it would be under 120 px (new constant _minTitleBesideSearch next to _minSearchWidth), so the title really keeps 120 px at every step and the comment is true. New tests: a sweep from 1000 to 1300 px with desktop and touch buttons, and the reviewer's case (1032 px bar, desktop, owner, 'Twilio / WhatsApp Setup': no pill, title whole).",
+   "files": "lib/features/admin/widgets/admin_topbar.dart, test/console_shell_test.dart"
+  },
+  {
+   "id": "shell-r2",
+   "what": "The name beside the avatar joins above 760 px again (width > 760), as on the live commit; comment corrected. New test: no name at 720, 744, 760 px and the title whole; name present at 761 px with at least 120 px of title.",
+   "files": "lib/features/admin/widgets/admin_topbar.dart, test/console_shell_test.dart"
+  }
+ ],
+ "skipped": [],
+ "needsOtherFile": [],
+ "tests": "test/console_shell_test.dart 24 passed, 0 failed (3 new tests; the four tests that touch these two rules fail on the previous commit 1bcdabeb); test/admin_menu_drawer_test.dart 2 passed; test/department_portal_test.dart 26 passed (file unchanged). Guards: check_glyphs, check_contrast, check_motion, check_toolbars, check_dialog_actions all pass; density still 68.",
+ "analyzer": "new issues: none (41 before and after; comm -13 empty)",
+ "notes": "The test helper that measures the title's room was wrong where the date chip shows without the pill (it counted the chip as title room); it now reads the laid-out boxes. The desktop pump uses ThemeData(platform: TargetPlatform.windows) with a key on MaterialApp, not ThemeData(visualDensity: compact) as the reviewer suggested: without the key MaterialApp fades between themes and the first frame keeps the old button sizes, and the windows platform is what a desktop browser really gets (40 px buttons, 34 px trail arrows)."
+}

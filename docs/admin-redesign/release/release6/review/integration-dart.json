@@ -1,0 +1,53 @@
+{
+ "key": "dart",
+ "head": "56036470",
+ "commit_reviewed": "e140ae72",
+ "defects": [
+  {
+   "id": "DART-1",
+   "severity": "minor",
+   "where": "lib/features/admin/admin_booking_crm.dart:689-703 (Status column, width 226)",
+   "proof": "The comment says the widest pair is READY FOR TRAVEL beside READY = 206 px. Measured with the real Inter-SemiBold.ttf (10 px, 0.6 tracking, kerning, 16 padding + 2 border + 11 dot per chip, 4 gap): READY FOR TRAVEL 136.2 + 4 + READY 65.8 = 206.0 (matches the comment), but TRAVEL COMPLETED 142.1 + 4 + 65.8 = 211.9. The cell's inner width is 226 - 2 x 8 (AppSpace.sm padding in app_table.dart _row) = 210, and isTravelReady is true for most travelled bookings (no blockers, nothing unconfirmed), so that pair is common. Overflow 1.9 px: in the release build it lands inside the cell's own 8 px right padding (nothing painted over Services); in debug or a widget test with such a row it is a RenderFlex overflow error. At a larger browser text size the pills still do not shrink: at 1.1 READY FOR TRAVEL + READY = 220.4 (2.4 px past the 226 cell), at 1.25 = 242 (24 px over Services); the same commit made the Leads pill shrink for exactly this case but not this one.",
+   "fix": "Wrap stageChip(b.stage) in Flexible, as the Leads cell now does (StatusChip renders through StatusPill, whose label already ellipsizes), and correct the comment (widest pair is TRAVEL COMPLETED + READY, 212). Can follow."
+  },
+  {
+   "id": "DART-2",
+   "severity": "minor",
+   "where": "lib/features/admin/admin_booking_crm.dart:695 with lib/features/admin/widgets/app_table.dart:365-376, 504-537",
+   "proof": "Table minimum = fixed columns + 76 actions + 120 per flex column. Default columns: 62+104+226+116+116+70 = 694, + 76 = 770, + 5 x 120 = 1370 (was 676 + 600 = 1276). Table width = window - 248 menu - 48 padding. 1280 window: 984 < 1276 before and < 1370 now, so it scrolled sideways before and still does; flex columns are 150/100/100/150/100 in both cases (600 split 3:2:2:3:2), no flex column gets narrower and nothing overflows; the part off the right edge grows from 292 to 386 px (Selling was 86 of 116 px visible with the figure's end cut, now fully off; Assigned 92 of 100 visible). 1024 window (drawer): 976, same picture, 300 to 394 px off. NEW: windows 1572 to 1665 px wide with the menu open (for example 1600: table 1304) fitted before (1304 >= 1276) and now scroll 66 px sideways; Material draws no scrollbar on a horizontal scroll view, and the row's Open icon (last 32 px) is off screen (the row tap and the peek still open the booking).",
+   "fix": "With DART-1's Flexible the column can come back to about 190 to 200 (need about 1340) or keep 226 and accept; alternatively lower the two wide money columns. Can follow."
+  },
+  {
+   "id": "DART-3",
+   "severity": "minor",
+   "where": "lib/features/admin/booking_calendar.dart:114-118 against lib/data/models/booking_crm.dart:1051 (travelStartAt), admin_booking_crm.dart:666 (Travel date column), booking_reports.dart:176-190",
+   "proof": "The calendar now places a transfer or group ticket on the day that was picked (pickedClockShown), while the Travel date column, the lenses, Operations today and the reports still read the stored instant. Same-zone data: identical (see ok). Cross-zone only: a pick-up saved on a Saudi-time phone for 10 Dec 23:00 is stored as 10 Dec 20:00Z plus the text 2026-12-10 23:00. On a Lahore desk the calendar shows 10 Dec 23:00 local time (before this commit: 11 Dec 01:00 PKT), the Travel date column shows 11 Dec (01:00 PKT), the service row and the voucher show 10 Dec 23:00. So the calendar moved from agreeing with the list to agreeing with the service row and the voucher; the list is the one now out of step, for pick-ups between 22:00 and 23:59 Saudi time only (and 00:00 to 01:59 the other way round).",
+   "fix": "Follow-up: roll travelStartAt up from the shown start for these two kinds, or accept. No change needed before going live."
+  },
+  {
+   "id": "DART-4",
+   "severity": "minor",
+   "where": "lib/features/admin/booking_quick_add.dart:871-872 (_duplicateFrom) with booking_service_form.dart:241-250",
+   "proof": "Seam of the clock stream, not of e140ae72: Duplicate sets _start = c.startAt (the raw instant), not pickedClockShown. Duplicating on a Lahore desk a transfer saved in Jeddah for 14:30 (11:30Z, text 14:30): the source row and now the calendar show 14:30, the duplicate form opens on 16:30 and Save writes pickupTime 16:30, which the voucher prints. Same-zone duplicates are unaffected (shift zero).",
+   "fix": "In _duplicateFrom take the start and end from pickedClockShown(c.kind, c.fields, c.startAt, c.endAt). Can follow."
+  },
+  {
+   "id": "DART-5",
+   "severity": "minor",
+   "where": "lib/data/models/booking_crm.dart:926-933 (daysToTravel) and admin_booking_crm.dart:222-225 (_sameDay), unchanged since 35104102 (already live)",
+   "proof": "Not introduced by this release, found while checking the question: the lenses, Operations today and the In column count UTC calendar days, the calendar places events by local day. BookingDateField stores a date picked with no hour as local midnight, so 10 Dec becomes 9 Dec 19:00Z. On 9 Dec at 10:00 PKT (05:00Z): a = 9 Dec, b = 9 Dec, days = 0, so it is counted under Departing today a day early; on 10 Dec at 10:00 PKT: days = -1, shown as gone and in no departing lens, while the calendar shows it on 10 Dec. The same holds for any departure picked between 00:00 and 04:59 PKT. Check-ins today (_sameDay) has the same UTC reading.",
+   "fix": "Separate follow-up with its own tests: compare local calendar days in daysToTravel and _sameDay. Do not fold into this release."
+  }
+ ],
+ "ok": [
+  "Calendar on a Pakistan-time device: pickedClockShown returns the stored instants untouched for every kind except transport and groupTicket (k == null), and for those two when the text equals the instant read on this device's clock (shift == Duration.zero); the text is only ever written by withPickedClock from the same local reading of the same instant (quick add line 967, serviceDatesToStore), nothing else in lib or functions writes serviceDate, pickupTime, departDate, departTime into a component, and no live document has the text yet (baad24aa is in this release). So day placement, order and hour are identical for everything saved on Pakistan time; the only visible change is the label local time instead of PKT on a transfer, the same wording as the service row (booking_detail.dart:748).",
+  "Nothing in booking_calendar_view.dart counts or filters by event time (it only groups by local day and prints HH:MM plus the label); tiers of service events do not depend on the time; task due dates and deadlines are untouched; the sort uses the shifted instant consistently; events stay UTC (shown.toUtc(), endAt.add(shift)).",
+  "Import of booking_service_form.dart into booking_calendar.dart: no cycle (the form imports only flutter, core/design and booking_spec.dart); the only importers of booking_calendar.dart are booking_calendar_view.dart (already Flutter) and two tests that use flutter_test; no deferred library and no pure-Dart tool imports it. The test that forbids startAt and endAt in the view still holds.",
+  "digitsOnly: every BookingFieldKind.integer field is a count (flight adults, children, infants; hotel rooms, adults, children; umrah and hajj adults, children, makkahNights, madinahNights; transport pax; tour adults, children, infants, nights; other pax); none takes a decimal, a minus, a range or a room number. Formatters run only on a user edit, so a stored value such as 2+1 opens as it is and an untouched save writes it back letter for letter in both editors (values() and the _fields map send the controller text). Note: the first keystroke in such a field filters the whole text (2+1 then 5 becomes 215), and Arabic-Indic digits are refused.",
+  "Leads: Flexible inside Row(mainAxisSize.min) is legal, the cell builder is only called inside Align inside a 150 px SizedBox (loose, bounded 134); StatusPill's label is already Flexible with softWrap false and ellipsis, so it shortens. At default size CONTACTED 85.9 + 4 + DUE 40.4 = 130.3 fits 134 with no ellipsis.",
+  "Other pill cells: only the Booking CRM Status and the Leads Status cells hold two pills in a fixed column; hotel desk (150, 150, 152), invoices (110) and the two quotation lists hold one pill each, which gets a bounded width and ellipsizes instead of overflowing.",
+  "Quiet table header: the header checkbox now uses the theme like every row checkbox. Day: Material 3 scheme from the navy seed, outline onSurfaceVariant on paper F7F9FC and a navy fill with a white tick. Night: ThemeData.dark outline (light grey) on 0A1420, fill 6FB4F2 with a dark tick. Visible in both.",
+  "Table mechanics: fixed columns are SizedBox, flex columns Expanded by flex; below the minimum the whole table takes the minimum width inside a horizontal scroll view, so nothing overflows at 1280 or 1024."
+ ],
+ "verdict": "No blocker and no major defect in the Dart half of e140ae72 or at the seams I checked: on a Pakistan-time device the calendar is unchanged apart from the transfer label, the count boxes keep stored values, and the Leads and Booking CRM cells are legal layouts. Five minor points can follow, the most useful being a Flexible on the Booking CRM stage chip (TRAVEL COMPLETED beside READY is 212 px in a 210 px cell) and the 94 px the wider column adds to the table's minimum width."
+}

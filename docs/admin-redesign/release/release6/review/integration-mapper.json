@@ -1,0 +1,31 @@
+{
+  "key": "mapper",
+  "head": "56036470",
+  "defects": [
+    {
+      "id": "MAP-1",
+      "severity": "minor",
+      "where": "functions/booking-voucher.js:359-365 with lib/features/admin/booking_service_form.dart:219-236 (pickedClockFields)",
+      "proof": "The hand edit keys on fields.serviceDate, which the console writes only when a pick-up date exists. A transfer with a drop-off date only and NO pick-up date, saved on a Jeddah device (endAt 2026-08-12T21:00:00.000Z, no text keys), still maps to dropoffTime '02:00' on the head (rows.js, case 'drop only, no pick-up'). The voucher is refused in that state ('No service date could be read (serviceDate)', issuable false), so it can only print if the desk types the date as a per-voucher correction.",
+      "fix": "Can follow. Either have the console write an explicit empty marker for a date-only drop-off, or have the mapper not read a drop-off hour off the instant when the service has no startAt."
+    },
+    {
+      "id": "MAP-2",
+      "severity": "minor",
+      "where": "lib/features/admin/booking_quick_add.dart:871-872 and 967",
+      "proof": "Read, not run. 'Duplicate the last record' opens on the raw instants (_start = c.startAt; _end = c.endAt), not on pickedClockShown as the service editor does (booking_detail.dart:1000). A transfer saved in Jeddah as 14:30 and duplicated on a Lahore device opens as 16:30, and line 967 stores the text '16:30', so the copy's voucher prints 16:30 where the source prints 14:30. The form shows the hour that will print, so nothing prints unseen.",
+      "fix": "Can follow. Open the duplicate on pickedClockShown(c.kind, c.fields, c.startAt, c.endAt)."
+    }
+  ],
+  "ok": [
+    "Hand edit, 43 invented bookings through live 35104102, pre-edit 6e1876b0 and head (probe.js): every input without fields.serviceDate gives byte-identical output before and after the edit (14 transfers incl. same day, next day, date only, missing drop-off, missing pick-up, no fields, 'null' and blank serviceDate, unreadable endAt; group tickets; hotels; tour; flights; other; umrah; visa).",
+    "With fields.serviceDate: a drop-off hour prints exactly when fields.dropoffTime holds one (9 cases, 0 mismatches). Head and pre-edit differ only where the text has no drop-off hour: Jeddah date-only same day ('02:00' gone), next day ('2026-08-13 02:00' gone), a UTC device ('2026-08-13 05:00' gone).",
+    "Key names and value shapes match: transport serviceDate / pickupTime / dropoffTime and group ticket departDate / departTime / returnDepartDate / returnDepartTime are the DATE_MAP and TIME_MAP names, are not renamed by FIELD_MAP, are allowed by the engine's schema and are the names the rows read. 'YYYY-MM-DD', 'HH:mm' and next-day 'YYYY-MM-DD HH:mm' are the same shapes the mapper itself produces.",
+    "End to end through buildVoucherModel on the head (rows.js): 'Drop-off: Swissotel  at  2026-08-13 02:15' for a next-day text drop-off, 'Drop-off: Swissotel' for a date-only one, a desk correction (voucherFields.dropoffTime) still prints, a group ticket prints 'Departs: 2026-08-12  02:30' and 'Return departs: 2026-08-25  15:00'.",
+    "The live console (35104102) wrote no clock text and the transport spec has no typed serviceDate, so no stored booking has serviceDate without the new console having written it; server/ has no writer of these keys (0 matches).",
+    "Repo tests: node --test tool/rules/bookingvoucher.test.mjs gives 37 of 37. On a copy with the hand edit removed, test 7 ('a drop-off picked as a date only prints no invented hour, on a device in any zone') fails with actual '2026-09-21 02:00'; with the edit it passes.",
+    "Streams meeting: the traveller rule, the list rule and the head count do not touch the clock keys; a group ticket carrying clock text, a numbered Travellers box and 25 ticket numbers prints names only and the dates as typed. No U+2192 in the added lines. The hand edit is one condition; exports, voucher numbering, blockers and field names are unchanged.",
+    "Not a regression, same as live: flights keep no clock text (only transfers and group tickets do), and a service saved before this release keeps printing the hour it printed until one of its dates is changed."
+  ],
+  "verdict": "The hand-made mapper change is right: it changes output only for a transfer that carries the console's text date and no text drop-off hour, which is exactly the case it was written for, and the console's keys and formats are the ones the mapper reads first. Nothing in my part should stop the release; the two minor points can follow."
+}

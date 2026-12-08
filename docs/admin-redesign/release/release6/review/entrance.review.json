@@ -1,0 +1,33 @@
+{
+ "defects": [
+  {
+   "id": "entrance-R1",
+   "severity": "minor",
+   "where": "lib/features/admin/portal/department_portal.dart:739-743",
+   "proof": "E8 fixed the tick with a constant `EdgeInsets.only(top: 2)`, which is right only at normal text size (15 px icon on a 19.5 px line). Measured with the real font at 1440 px (probe3_test.dart): the tick's centre is above the centre of its line by 0.3 px at 1.0x, 3.2 px at 1.3x, 6.1 px at 1.6x and 10.0 px at 2.0x, on EVERY point, not only wrapped ones. On the live commit a one-line point had its tick centred at every text size, so for people with large text this is a small step back (picture: scratchpad/entrance/shots/gateway-1440-x2.0.png).",
+   "fix": "Make the padding follow the text size: replace the const Padding with `Padding(padding: EdgeInsets.only(top: (MediaQuery.textScalerOf(context).scale(13) * 1.5 - 15) / 2), child: const Icon(Icons.check_circle_outline, size: 15, color: AppColors.ink400))`. Tried in a scratch copy: offset 0.0 px at 1.0x, 1.3x, 1.6x and 2.0x, and all 36 tests still pass."
+  },
+  {
+   "id": "entrance-R2",
+   "severity": "minor",
+   "where": "test/department_portal_test.dart:457-460",
+   "proof": "The tablet test says it pins 'a 160 px button', but it measures the FittedBox inside the button, which is only as wide as the words 'Sign in' plus the chevron whatever the button's width. Proved by mutation in a scratch copy: with `SizedBox(width: 300, child: button)` all 36 tests still pass. (The rest of that test does bite: with the row layout removed it fails.)",
+   "fix": "Measure the button itself: `final button = t.getSize(find.ancestor(of: signIns.at(i), matching: find.byType(Container)).first); expect(button.width, 160, reason: w.label);`. Tried in the scratch copy: passes as is, fails with the 300 px mutation. While there, the comment at line 479 says the logo sat 149 px to the left; it was 148 (180 - 32)."
+  }
+ ],
+ "ok": [
+  "Git: worktree clean, branch fix6/entrance, two commits (343a63bd, e6fa5cf7) on 35104102, only lib/features/admin/portal/department_portal.dart and test/department_portal_test.dart touched; commit messages carry the two attribution lines; nothing pushed or stashed.",
+  "Tests: test/department_portal_test.dart 36 passed, 0 failed (26 before, 10 new, none removed, no old assertion changed; the old login-change test only moved its setup into a helper).",
+  "The new tests bite (mutations run in a scratch copy, never in the repo): removing the door-switch reset in admin_dashboard.dart fails the Leads & CRM switch test; removing unwrapPrevious fails both login-change tests; removing the column's Spacer fails the level-buttons test (via the 1024 px step); removing the door's hint fails the screen-reader test; sending tablets back to the stacked card fails the tablet test.",
+  "Analyzer: 41 issues, none in the two files (re-run after the last commit). Guards: glyphs, contrast, motion, toolbars, dialog actions pass; density still 68, none in this file.",
+  "House rules: no U+2192, no emoji, no ad-hoc Color(0x...); all colours from AppColors, type from AppType; wording in sentence case and true to canEnterWorkspace (footer sentence, owner-accounts refusal, 'Signed in as').",
+  "Layout, measured with the real font and no overflow anywhere: gateway, owner chooser (short and long name) and two-door chooser at 760, 768, 800, 820, 900, 999, 1000, 1024, 1100, 1280 px at text 1.0, 1.3, 1.6 and 2.0; chooser header row at 360 to 760 px at the same four sizes (the new outline Sign out is 8 px wider than the old text button and still fits beside the clock at 480 px with 2.0x text); phones 320, 360, 390, 412 px.",
+  "E5: on 390 x 844 the CEO title is at 661 px and its line ends at 746 px on the entrance, 685 / 770 px in the owner's chooser. E6: logo and heading both start at 180 px at 1440. E7: 14 px (10 px on a phone) under the 48 px Forgot password link. E2: 160 x 46 button, card 756 x 117 at 820 px, the whole card still takes the tap.",
+  "Keyboard focus as actually painted after Tab in the popup: Sign in button edge #3D99EC 3 px (4.95:1 on the navy fill, 3.01:1 on white), Forgot password edge #0052A6 2 px (7.6:1 on white). Refusal Sign out falls through to the console theme (navy 2 px on focus). Chooser Sign out is the band's outline button, 48 px tall; Tab order is Sign out, then the three doors.",
+  "Screen reader: each door is one node in all three card shapes (button, label, description as hint, focusable, tap and focus actions, no child nodes, insides not read twice); focus and tap sent through the node work; the title is a header; the popup has one header node that names the route, with Close, both fields and both buttons still present as their own nodes.",
+  "Both day and night: the three screens force the day console theme and the popup sits under the router's day console theme, so night mode cannot change them; no changed line reads the night palette.",
+  "E11 skipped correctly: a11y.verified.json is final and lists a11y-05 under refuted; nothing of the first attempt is left in the diff.",
+  "For the lead to decide, not a defect: the chooser's Sign out now shows a thin white outline at rest (the task list asked for HeroButtons.secondary; the checker's own text kept bare text)."
+ ],
+ "verdict": "Nothing blocks the merge: every item reported done does what its finding asked, the access and door-switch tests fail when their fix is removed, and no width from 320 to 1440 px overflows at any text size up to 2.0x. Two minor points remain, both with a tried fix: the tick drifts above its line for people with large text, and one test line does not measure the 160 px button it names."
+}
