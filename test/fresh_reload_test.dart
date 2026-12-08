@@ -189,6 +189,8 @@ void main() {
       expect(html, contains("cache: 'reload'"));
       expect(html, contains('r.arrayBuffer()'));
       expect(html, contains('now - last < 120000'));
+      expect(html, contains("if (!force && (!stored || now - last < 120000))"),
+          reason: 'no storage: no automatic reload, so never a loop');
       expect(html, contains('abs.origin === window.location.origin'));
       expect(html, contains('if (ok[0]) return go();'),
           reason: 'no reload when main.dart.js could not be downloaded');
