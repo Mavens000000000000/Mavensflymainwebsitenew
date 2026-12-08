@@ -36,6 +36,10 @@ void main() {
       expect(LineOps.fromMap({'status': 3}).status, '');
       expect(LineOps.fromMap({'status': 'onTheWay'}).status, 'onTheWay');
       expect(LineOps.fromMap({'status': 'leftEarly'}).status, 'leftEarly');
+      // The server reads `String(status || "")`: this one is noShow (L2).
+      final listed = LineOps.fromMap({'status': ['noShow']});
+      expect(listed.status, '');
+      expect(listed.statusText, 'noShow');
     });
 
     test('bad dates read as null', () {
@@ -139,6 +143,8 @@ void main() {
         final ops = LineOps.fromMap({'status': 'noShow', 'day': value});
         expect(ops.dayText, text);
         expect(ops.markedOn(lineDay), marked);
+        expect(LineOps.fromMap({'status': value}).statusText, text,
+            reason: 'ops.status is read the same way (L2)');
       });
     }
   });

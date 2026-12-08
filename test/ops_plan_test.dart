@@ -196,15 +196,16 @@ BookingComponent _line(OpsPlan p) =>
 
 /// L2: a line press never sets `ops.status`, and deletes it only when it
 /// was marked on another day; then always, for a stay with the moments
-/// that went with it, and nothing else besides the reason. Returns whether
-/// the stored step was one of another day.
+/// that went with it, and nothing else besides the reason. A stored value
+/// counts as the server reads it, so a value the board ignores counts too.
+/// Returns whether the stored step was one of another day.
 bool _linePressStatusRule(ConfirmedBooking fresh, OpsCommand cmd, OpsPlan p) {
   expect(p.opsSet.containsKey('status'), isFalse,
       reason: 'a line press never sets ops.status');
   final ops = LineOps.of(fresh, cmd.cid);
   final stamped = OpsDay.tryParse(p.opsSet['day'] as String?);
   final stale =
-      stamped != null && ops.status.isNotEmpty && !ops.markedOn(stamped);
+      stamped != null && ops.statusText.isNotEmpty && !ops.markedOn(stamped);
   final isStay =
       fresh.components.firstWhere((c) => c.id == cmd.cid).kind == 'hotel';
   expect(
@@ -1428,9 +1429,10 @@ void main() {
     test('a line press removes ops.status only when it was marked on '
         'another day, and the line then shows the step its history names '
         '(L2), over every stored step and stamp', () async {
-      const words = [
+      // `['noShow']`: the board ignores it, the server reads it as noShow.
+      const words = <Object>[
         '', 'onTheWay', 'pickedUp', 'dropped', 'completed', 'noShow',
-        'checkedIn', 'checkedOut', 'leftEarly', 'bogus',
+        'checkedIn', 'checkedOut', 'leftEarly', 'bogus', ['noShow'],
       ];
       const stamps = <Object?>[
         null, '2026-12-08', '2026-12-07', 'garbage', '', false, 0,
@@ -1446,8 +1448,8 @@ void main() {
         for (final stamp in stamps) {
           Map<String, dynamic> stored(String cid, String from) => {
                 cid: {
-                  if (word.isNotEmpty) 'status': word,
-                  if (stamp != null) 'day': stamp,
+                  if (word != '') 'status': word,
+                  'day': ?stamp,
                   'checkedInAt': '2026-12-05T09:00:00.000Z',
                   'history': [
                     _entryAt('cancel', from, 'cancelled', cancelAt,

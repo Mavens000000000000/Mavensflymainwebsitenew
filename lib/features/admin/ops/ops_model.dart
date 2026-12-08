@@ -189,6 +189,7 @@ class OpsNote {
 class LineOps {
   const LineOps({
     this.status = '',
+    this.statusText = '',
     this.day,
     this.dayText = '',
     this.statusAt,
@@ -205,6 +206,11 @@ class LineOps {
   /// The stored step: '' when absent or not a board word (the trip and
   /// stay words together; each derivation keeps only its own).
   final String status;
+
+  /// `status` as the server reads it, `String(status || "")` in
+  /// JavaScript, whatever is stored: a value the board ignores ('bogus',
+  /// `['noShow']`, a map) is not empty here, as on the server (L2).
+  final String statusText;
 
   /// The line's day at the last state-changing press (C14).
   final OpsDay? day;
@@ -243,6 +249,7 @@ class LineOps {
     final n = raw['notes'];
     return LineOps(
       status: status,
+      statusText: _serverText(s),
       day: OpsDay.tryParse(dayText),
       dayText: dayText,
       statusAt: _instant(raw['statusAt']),
