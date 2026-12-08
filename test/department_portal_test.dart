@@ -454,10 +454,11 @@ void main() {
         expect(signIn.left, greaterThan(blurb.right), reason: w.label);
         expect(signIn.center.dy, inInclusiveRange(title.top, blurb.bottom),
             reason: w.label);
+        // The button itself (its Container), not the words inside it.
         final button = t.getSize(find
-            .ancestor(of: signIns.at(i), matching: find.byType(FittedBox))
+            .ancestor(of: signIns.at(i), matching: find.byType(Container))
             .first);
-        expect(button.width, lessThanOrEqualTo(160), reason: w.label);
+        expect(button.width, 160, reason: w.label);
       }
       // The buttons line up down the right-hand side.
       expect(t.getCenter(signIns.at(0)).dx, t.getCenter(signIns.at(2)).dx);
@@ -476,7 +477,7 @@ void main() {
       expect(t.takeException(), isNull);
 
       // The logo row sits in the same centred column as the heading
-      // (it used to sit in the page gutter, 149 px to the left here).
+      // (it used to sit in the page gutter, 148 px to the left here).
       final heading = t.getTopLeft(find.text('Choose your department'));
       expect(t.getTopLeft(find.byType(BrandLogo)).dx, heading.dx);
       expect(heading.dx, (1440 - 1080) / 2);
@@ -525,6 +526,26 @@ void main() {
           t.getSize(find.text('Leads and customers')).height;
       expect(tick.top, greaterThanOrEqualTo(t.getRect(wrapped).top));
       expect(tick.bottom, lessThanOrEqualTo(firstLine));
+    });
+
+    testWidgets('a tick sits in the middle of its line at every text '
+        'size, not only the normal one', (t) async {
+      _wide(t);
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final scale in [1.0, 1.3, 1.6, 2.0]) {
+        t.platformDispatcher.textScaleFactorTestValue = scale;
+        await t.pumpWidget(const ProviderScope(
+            child: MaterialApp(home: DepartmentGateway())));
+        await t.pump();
+        // A point that stays on one line at 1440 px, so the middle of
+        // its text is the middle of its line.
+        final point = find.text('Leads and customers');
+        final tick = t.getRect(find.descendant(
+            of: find.ancestor(of: point, matching: find.byType(Row)).first,
+            matching: find.byIcon(Icons.check_circle_outline)));
+        expect(tick.center.dy, closeTo(t.getRect(point).center.dy, 0.5),
+            reason: 'text size x$scale');
+      }
     });
 
     testWidgets('a screen reader is told what each door is, that the '

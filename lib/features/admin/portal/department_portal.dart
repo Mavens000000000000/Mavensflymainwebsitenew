@@ -717,6 +717,11 @@ class _DepartmentCardState extends State<_DepartmentCard> {
         ),
       ),
     );
+    // Half of what a point's first line (13 px text, 1.5 line height)
+    // has over its 15 px tick; never below zero with very small text.
+    final tickSlack =
+        MediaQuery.textScalerOf(context).scale(13) * 1.5 - 15;
+    final tickTop = tickSlack > 0 ? tickSlack / 2 : 0.0;
     final Widget content = switch (shape) {
       _CardShape.column => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -733,12 +738,14 @@ class _DepartmentCardState extends State<_DepartmentCard> {
                 padding: const EdgeInsets.only(bottom: 7),
                 child: Row(
                   // The tick stays on the first line of a point that
-                  // wraps (2 px centres it on a 19.5 px line).
+                  // wraps, centred on that line. The line grows with
+                  // the reader's text size and the 15 px tick does not,
+                  // so the gap above it is worked out, not fixed.
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.only(top: 2),
-                      child: Icon(Icons.check_circle_outline,
+                    Padding(
+                      padding: EdgeInsets.only(top: tickTop),
+                      child: const Icon(Icons.check_circle_outline,
                           size: 15, color: AppColors.ink400),
                     ),
                     const SizedBox(width: 8),
