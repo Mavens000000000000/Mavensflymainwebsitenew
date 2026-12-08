@@ -415,6 +415,8 @@ void main() {
       // The table ends inside its slot, strip and all.
       expect(t.getRect(_sideways).bottom, lessThanOrEqualTo(24 + 420));
       expect(pager.bottom, lessThanOrEqualTo(t.getRect(_sideways).bottom - 12));
+      // There is room, so the table itself has nowhere to scroll.
+      expect(_wholeTable(t).maxScrollExtent, 0);
 
       await t.drag(find.text('Person 2'), const Offset(0, -90));
       await t.pumpAndSettle();
@@ -937,6 +939,8 @@ void main() {
             .first);
         expect(expanded.child, isA<AppTable<Lead>>());
         expect(t.getRect(table).bottom, lessThanOrEqualTo(height - 24));
+        // And it is pinned there: only its rows scroll.
+        expect(_wholeTable(t).maxScrollExtent, 0);
 
         // The filters are the FilterDropdowns they were, at their own
         // widths and heights, and the search box is 230 px.

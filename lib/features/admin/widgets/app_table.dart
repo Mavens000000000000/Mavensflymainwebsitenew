@@ -305,7 +305,7 @@ class AppTable<T> extends StatefulWidget {
   ///
   /// In a slot too short to pin anything worth reading (a short
   /// phone, where the toolbar alone can fill the slot) the card
-  /// keeps the height of three rows and the table scrolls as a whole
+  /// keeps room for three rows and the table scrolls as a whole
   /// inside the slot: see `_TableInSlot`.
   final bool stickyHeader;
 
@@ -705,8 +705,8 @@ class _AppTableState<T> extends State<AppTable<T>> {
   /// a body a few pixels shorter than it could be is invisible,
   /// an overflow paints over the screen below. It is a cap: where
   /// the toolbar needs more than this allows (a phone), `build`
-  /// lets the layout shrink the row area further, down to
-  /// `_cardFloor`.
+  /// lets the layout shrink the row area further, until the card
+  /// is at `_cardFloor`.
   double _bodyHeightFor(BoxConstraints constraints) {
     if (!constraints.hasBoundedHeight) return widget.bodyMaxHeight;
     var chrome = 38.0 + AppSpace.sm + 36 + 48;
