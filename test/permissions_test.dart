@@ -161,9 +161,11 @@ void main() {
       // accounts.approve. This is the regression that must never return.
       for (final d in Department.values) {
         if (d == Department.superAdmin) continue;
-        // Phase 2 (model): `unknown` is a data-error sentinel, not a
-        // department — it holds no defaults and no usable set by design.
-        if (d == Department.unknown) continue;
+        // No other department is exempt. An earlier edit skipped a
+        // `Department.unknown` sentinel here; the enum never gained one
+        // (an unrecognised id is still filed as Umrah by
+        // `Department.byId`), so the skip named a constant that does not
+        // exist and this whole file stopped compiling.
         final me = who(d);
         expect(staffCan(me, 'users.delete'), isFalse,
             reason: '${d.id} must not be able to delete users by default');
@@ -176,9 +178,8 @@ void main() {
         () {
       for (final d in Department.values) {
         if (d == Department.superAdmin) continue;
-        // Phase 2 (model): `unknown` is a data-error sentinel, not a
-        // department — it holds no defaults and no usable set by design.
-        if (d == Department.unknown) continue;
+        // Every other department, with no exception — see the note in
+        // the test above.
         final granted = kDepartmentDefaults[d] ?? const <String>[];
         expect(granted, isNotEmpty,
             reason: '${d.id} would open the console to an empty sidebar');
