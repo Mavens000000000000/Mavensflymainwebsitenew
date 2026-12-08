@@ -52,6 +52,75 @@ const clip = (v, n = 160) => {
   return (s === "" || s.toLowerCase() === "null") ? "" : s.slice(0, n);
 };
 
+/**
+ * The four rows that are LISTS by nature: every e-ticket number of a
+ * group, a tour's hotels, what is included and what is not. Every other
+ * row is one fact and keeps the 160 above.
+ *
+ * At 160 a group ticket printed eleven whole ticket numbers and then
+ * "214240", half of the twelfth, with nothing to say more had been
+ * typed; a tour's Included list stopped mid-word ("Airport tran"). A
+ * broken number at an airline counter is worse than a missing one.
+ *
+ * Two ceilings, because the page prints a row as ONE block that cannot
+ * break across pages: characters, and lines. Forty-five lines is what
+ * fits a page with room to spare, counting a long line as the several
+ * it wraps into (45 characters each, which is generous: the column
+ * holds about 65 digits).
+ */
+const LONG_ROW = 1200;
+const LONG_ROW_LINES = 45;
+const LONG_ROW_WRAP = 45;
+/** The engine's keys for those rows (the booking form's own names for
+ *  them are mapped onto these in booking-voucher.js). */
+const LONG_FIELDS = new Set(
+  ["eTicketNumbers", "hotels", "inclusions", "exclusions"]);
+
+/** How many lines a text takes on the page, wrapped ones included. */
+const printedLines = (s) => String(s).split(/\r?\n/).reduce(
+  (n, line) => n + Math.max(1, Math.ceil(line.length / LONG_ROW_WRAP)), 0);
+
+/**
+ * A list row, whole when it fits. When it does not, it ends at the last
+ * separator that does (a new line, a comma, a semicolon) and says how
+ * many items were left off, " (+N more)", so no number or word is ever
+ * cut in the middle and nobody reads a short list as the full one.
+ *
+ * The result always fits the ceilings itself, the note included, so a
+ * text that has been through here once passes through again unchanged.
+ */
+function clipList(v, n = LONG_ROW, maxLines = LONG_ROW_LINES) {
+  const s = clip(v, Infinity);
+  if (s.length <= n && printedLines(s) <= maxLines) return s;
+  // Room for the note itself: 16 characters, and the one line it may
+  // wrap onto.
+  const room = n - 16;
+  const fits = (head) => printedLines(head) <= maxLines - 1;
+  const tidy = (head) => head.replace(/[\s,;]+$/, "");
+  const seps = [];
+  for (let i = 1; i < s.length && i <= room; i++) {
+    if (s[i] === "\n" || s[i] === "," || s[i] === ";") seps.push(i);
+  }
+  for (let j = seps.length - 1; j >= 0; j--) {
+    const head = tidy(s.slice(0, seps[j]));
+    if (!head || !fits(head)) continue;
+    // Counted in lines when the cut is at the end of a line, so
+    // "Hotel X, Makkah" on a line of its own is one item, not two.
+    const unit = s[seps[j]] === "\n" ? /\n+/ : /[\n,;]+/;
+    const left = s.slice(seps[j]).split(unit)
+      .filter((part) => part.trim()).length;
+    return left ? `${head} (+${left} more)` : head;
+  }
+  // One unbroken run of text with no separator to stop at: end on a
+  // whole word, and say plainly that there was more.
+  let head = s.slice(0, room);
+  while (head && !fits(head)) head = head.slice(0, -LONG_ROW_WRAP);
+  const space = head.search(/\s\S*$/);
+  if (space > 0) head = head.slice(0, space);
+  head = tidy(head);
+  return head ? `${head} (cut short)` : "";
+}
+
 /** Human labels for the service keys, when the registry has none. */
 const FALLBACK_SERVICE_LABELS = {
   flight: "Air Ticket", groupTicket: "Group Air Ticket",
@@ -157,7 +226,9 @@ function mergedFields(request) {
   // in an override key is a silent no-op rather than a stray row.
   for (const [k, v] of Object.entries(r.voucherFields || {})) {
     if (!allowed.has(k)) continue;
-    const s = clip(v, 300);
+    // A list the desk corrects gets the same room as the one it
+    // replaces.
+    const s = LONG_FIELDS.has(k) ? clipList(v) : clip(v, 300);
     if (s) out[k] = s;
   }
   return out;
@@ -194,6 +265,10 @@ function voucherRows(key, f) {
     const s = clip(v, 160);
     return s ? [label, s] : null;
   };
+  const list = (label, v) => {
+    const s = clipList(v);
+    return s ? [label, s] : null;
+  };
   const span = (a, b) => (clip(a) && clip(b))
     ? `${clip(a)} to ${clip(b)}` : (clip(a) || clip(b));
   let rows;
@@ -202,7 +277,7 @@ function voucherRows(key, f) {
     case "groupTicket":
       rows = [
         row("Booking reference (PNR)", f.pnr),
-        row("E-ticket number(s)", f.eTicketNumbers),
+        list("E-ticket number(s)", f.eTicketNumbers),
         row("Airline", f.airline),
         row("Flight", f.flightNumber),
         row("Route", clip(f.fromAirport) && clip(f.toAirport)
@@ -290,9 +365,9 @@ function voucherRows(key, f) {
         row("Destinations", f.destinations),
         row("Dates", span(f.startDate, f.endDate)),
         row("Nights", f.nights),
-        row("Hotels", f.hotels),
-        row("Included", f.inclusions),
-        row("Not included", f.exclusions),
+        list("Hotels", f.hotels),
+        list("Included", f.inclusions),
+        list("Not included", f.exclusions),
         row("Travellers", f.pax),
       ];
       break;
@@ -357,6 +432,6 @@ function buildVoucherModel(request, { registry = null, now = new Date(),
 
 module.exports = {
   buildVoucherModel, voucherBlockers, issuedBooking, mergedFields,
-  travellers, voucherRows, serviceLabel, serviceKeyOf,
+  travellers, voucherRows, serviceLabel, serviceKeyOf, clipList,
   VOUCHER_TITLES, FALLBACK_SERVICE_LABELS,
 };
