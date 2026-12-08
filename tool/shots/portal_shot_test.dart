@@ -262,88 +262,107 @@ void main() {
   // The screens behind the menu, as they look in the new theme. Each is
   // opened from the side menu, as a person would. A screen that needs
   // data this offline rig does not fake reports itself and is skipped.
-  _picture('inner screens 1440', (t) async {
-    _size(t, 1440, 900);
-    final errors = <String>[];
-    final prior = FlutterError.onError;
-    FlutterError.onError = (d) {
-      final m = d.exceptionAsString().split('\n').first;
-      if (!m.contains('overflowed')) errors.add(m);
-    };
-    await t.pumpWidget(RepaintBoundary(
-      key: _boundary,
-      child: ProviderScope(
-        overrides: [
-          staffSelfProvider.overrideWith((ref) => Stream.value(_owner)),
-          leadsProvider
-              .overrideWith((ref) => AsyncValue.data(_sampleLeads())),
-          activityProvider
-              .overrideWith((ref) => Stream.value(<ActivityEntry>[])),
-          notificationsProvider.overrideWith(
-              (ref, me) => Stream.value(<AppNotification>[])),
-          deskMetricsProvider.overrideWith((ref) => const DeskMetrics(
-                byStatus: {},
-                total: 0,
-                quotesReceived: 0,
-                awaitingVendors: 0,
-                available: 0,
-                notAvailable: 0,
-                responseRate: null,
-                medianResponse: null,
-                lowestQuotePkr: 0,
-                highestQuotePkr: 0,
-              )),
-          finTxnsProvider.overrideWith((ref) => Stream.value(<FinTxn>[])),
-          partiesProvider.overrideWith((ref) => Stream.value(<Party>[])),
-          finAccountsProvider
-              .overrideWith((ref) => Stream.value(<FinAccount>[])),
-          confirmedBookingsProvider.overrideWith((ref) => Stream.value([
-                _sample('MF-BKG-SAMPLE-1', 'hotel', DateTime.now()),
-                _sample('MF-BKG-SAMPLE-2', 'flight',
-                    DateTime.now().add(const Duration(days: 1))),
-                _sample('MF-BKG-SAMPLE-3', 'transport',
-                    DateTime.now().add(const Duration(days: 3)),
-                    status: ComponentStatus.requested),
-              ])),
-        ],
-        child: MaterialApp(
-            debugShowCheckedModeBanner: false,
-            theme: AppTheme.light,
-            home: Theme(
-                data: AppTheme.console, child: const AdminDashboard())),
-      ),
-    ));
-    await _settle(t);
-    await _logo(t);
-    await t.tap(find.text('CEO'));
-    await _settle(t);
-    final rail = find.descendant(
-        of: find.byType(AdminSidebar), matching: find.byType(Scrollable));
-    for (final (file, label) in const [
-      ('21-inner-leads', 'Leads & CRM'),
-      ('22-inner-booking-crm', 'Booking CRM'),
-      ('23-inner-crm-insights', 'CRM Insights'),
-      ('24-inner-chart-of-accounts', 'Chart of Accounts'),
-      ('25-inner-customers', 'Customers'),
-      ('26-inner-statements', 'Statements'),
-      ('27-inner-bank-cash', 'Bank & Cash'),
-    ]) {
-      errors.clear();
-      try {
-        await t.scrollUntilVisible(find.text(label), 160,
-            scrollable: rail.first);
-        await t.tap(find.text(label).first);
-        await _settle(t);
-        await _shot(t, '$file-1440');
-        // ignore: avoid_print
-        print('INNER $label: ${errors.isEmpty ? 'ok' : errors.take(2).join(' | ')}');
-      } catch (e) {
-        // ignore: avoid_print
-        print('INNER $label: SKIPPED ${e.toString().split('\n').first}');
+  // The phone pass opens the menu drawer first, and it REPORTS every
+  // overflow instead of dropping it: a list that does not fit a phone
+  // is exactly what this pass is for.
+  for (final (label, w, h, phone) in [
+    ('1440', 1440.0, 900.0, false),
+    ('390', 390.0, 844.0, true),
+  ]) {
+    _picture('inner screens $label', (t) async {
+      _size(t, w, h);
+      final errors = <String>[];
+      final prior = FlutterError.onError;
+      FlutterError.onError = (d) {
+        final m = d.exceptionAsString().split('\n').first;
+        if (phone || !m.contains('overflowed')) errors.add(m);
+      };
+      await t.pumpWidget(RepaintBoundary(
+        key: _boundary,
+        child: ProviderScope(
+          overrides: [
+            staffSelfProvider.overrideWith((ref) => Stream.value(_owner)),
+            leadsProvider
+                .overrideWith((ref) => AsyncValue.data(_sampleLeads())),
+            activityProvider
+                .overrideWith((ref) => Stream.value(<ActivityEntry>[])),
+            notificationsProvider.overrideWith(
+                (ref, me) => Stream.value(<AppNotification>[])),
+            deskMetricsProvider.overrideWith((ref) => const DeskMetrics(
+                  byStatus: {},
+                  total: 0,
+                  quotesReceived: 0,
+                  awaitingVendors: 0,
+                  available: 0,
+                  notAvailable: 0,
+                  responseRate: null,
+                  medianResponse: null,
+                  lowestQuotePkr: 0,
+                  highestQuotePkr: 0,
+                )),
+            finTxnsProvider.overrideWith((ref) => Stream.value(<FinTxn>[])),
+            partiesProvider.overrideWith((ref) => Stream.value(<Party>[])),
+            finAccountsProvider
+                .overrideWith((ref) => Stream.value(<FinAccount>[])),
+            confirmedBookingsProvider.overrideWith((ref) => Stream.value([
+                  _sample('MF-BKG-SAMPLE-1', 'hotel', DateTime.now()),
+                  _sample('MF-BKG-SAMPLE-2', 'flight',
+                      DateTime.now().add(const Duration(days: 1))),
+                  _sample('MF-BKG-SAMPLE-3', 'transport',
+                      DateTime.now().add(const Duration(days: 3)),
+                      status: ComponentStatus.requested),
+                ])),
+          ],
+          child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: AppTheme.light,
+              home: Theme(
+                  data: AppTheme.console, child: const AdminDashboard())),
+        ),
+      ));
+      await _settle(t);
+      await _logo(t);
+      await t.ensureVisible(find.text('CEO'));
+      await t.tap(find.text('CEO'));
+      await _settle(t);
+      for (final (file, name) in const [
+        ('21-inner-leads', 'Leads & CRM'),
+        ('22-inner-booking-crm', 'Booking CRM'),
+        ('23-inner-crm-insights', 'CRM Insights'),
+        ('24-inner-chart-of-accounts', 'Chart of Accounts'),
+        ('25-inner-customers', 'Customers'),
+        ('26-inner-statements', 'Statements'),
+        ('27-inner-bank-cash', 'Bank & Cash'),
+      ]) {
+        errors.clear();
+        try {
+          if (phone) {
+            await t.tap(find.byIcon(Icons.menu).first);
+            await _settle(t);
+          }
+          final rail = find.descendant(
+              of: find.byType(AdminSidebar),
+              matching: find.byType(Scrollable));
+          // Back to the top of the menu first: the next screen may sit
+          // above the one just opened, and the search only scrolls down.
+          await t.drag(rail.first, const Offset(0, 4000),
+              warnIfMissed: false);
+          await _settle(t);
+          await t.scrollUntilVisible(find.text(name), 160,
+              scrollable: rail.first);
+          await t.tap(find.text(name).first);
+          await _settle(t);
+          await _shot(t, '$file-$label');
+          // ignore: avoid_print
+          print('INNER $label $name: ${errors.isEmpty ? 'ok' : errors.toSet().take(4).join(' | ')}');
+        } catch (e) {
+          // ignore: avoid_print
+          print('INNER $label $name: SKIPPED ${e.toString().split('\n').first}');
+        }
       }
-    }
-    FlutterError.onError = prior;
-  });
+      FlutterError.onError = prior;
+    });
+  }
 
   _picture('sales dashboard with sample bookings (tall)', (t) async {
     _size(t, 1440, 1560);
