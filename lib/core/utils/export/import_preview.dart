@@ -106,7 +106,7 @@ Future<List<List<String>>?> _pickAndParse(
                 style: AppType.bodySmall()),
             const SizedBox(height: AppSpace.md),
             Text('COLUMNS IN THIS FILE',
-                style: AppType.eyebrow(color: cc.gold600)),
+                style: AppType.eyebrow(color: cc.textTertiary)),
             const SizedBox(height: AppSpace.sm),
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (final c in columns)
@@ -309,7 +309,7 @@ class _ImportPreviewDialogState extends State<_ImportPreviewDialog> {
               if (preview.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.md),
                 Text('PREVIEW',
-                    style: AppType.eyebrow(color: cc.gold600)),
+                    style: AppType.eyebrow(color: cc.textTertiary)),
                 const SizedBox(height: AppSpace.sm),
                 Flexible(
                   child: SingleChildScrollView(

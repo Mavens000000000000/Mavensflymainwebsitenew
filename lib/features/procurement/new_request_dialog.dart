@@ -303,7 +303,7 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: AppType.eyebrow(color: cc.gold600)),
+          Text(title, style: AppType.eyebrow(color: cc.textTertiary)),
           const SizedBox(height: AppSpace.sm),
           ...children,
         ],
