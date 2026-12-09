@@ -1,10 +1,13 @@
 // The rate table's rules (multi-currency step 1): the numbers counted in
 // ten-thousandths, the suggested agency ROE, the 7-day review state, the
-// switch, every refusal of a save, the history entry, the weekly bell
-// item, and the decision half of the owner's save in the transaction.
+// switch, how a table edited by hand is read, every refusal of a save,
+// the history entry (a new cushion alone is a change), the activity
+// lines of a save, the weekly bell item, and the decision half of the
+// owner's save in the transaction.
 //
 // tool/rules/fxrates.fixtures.json holds the cases the Dart and the
-// JavaScript share; tool/rules/fxwrites.test.mjs writes the documents of
+// JavaScript share (its `tableRead` rows are the ones the server's reader
+// must give too); tool/rules/fxwrites.test.mjs writes the documents of
 // its `saves` and `reminder` under the rules. Every date here is a UTC
 // instant, so the results are the same in any time zone (run it with
 // TZ=UTC and TZ=Asia/Karachi).
@@ -89,12 +92,44 @@ void main() {
         'stale',
         'nextWeeklyReview',
         'switch',
+        'tableRead',
         'saves',
         'conversion',
       ]) {
         expect(_section(name), isNotEmpty, reason: name);
       }
       expect(_fixtures['reminder'], isA<Map<String, dynamic>>());
+    });
+
+    test('every tableRead case is a live table with its rows, and each '
+        'reading has a case', () {
+      final readings = <String>{};
+      for (final c in _section('tableRead')) {
+        final name = c['name'];
+        expect(c.keys.toSet(), {'name', 'reading', 'doc', 'rows'},
+            reason: '$name');
+        readings.add(c['reading'] as String);
+        final doc = c['doc'] as Map<String, dynamic>;
+        expect(doc['firstRatesAt'], isA<String>(), reason: '$name');
+        expect(doc['firstRatesAt'], isNotEmpty, reason: '$name');
+        final rows = (c['rows'] as Map).cast<String, dynamic>();
+        // The codes of the table, in its order SAR, USD, AED.
+        expect(rows.keys.toList(),
+            [for (final code in kRateCurrencies) if (rows.containsKey(code)) code],
+            reason: '$name');
+        for (final row in rows.values.cast<Map<String, dynamic>>()) {
+          expect(row.keys.toSet(), {'market', 'agency'}, reason: '$name');
+          for (final v in row.values) {
+            // A number above 0 with at most 4 decimals.
+            expect(v, isA<num>(), reason: '$name');
+            final rate = _d(v);
+            expect(rate > 0 && unitsToRate(rateToUnits(rate)) == rate, isTrue,
+                reason: '$name $v');
+          }
+        }
+      }
+      // Design 10.2: the three readings and a clean table.
+      expect(readings, {'clean', 'text', 'zeroOrBelow', 'moreThan4Decimals'});
     });
 
     test('every conversion case names its inputs and its expected answer',
@@ -245,6 +280,25 @@ void main() {
     });
   });
 
+  group('formatCushion (rupees to 2 decimals)', () {
+    test('the cushions of decision 3 and typed ones', () {
+      expect(formatCushion(1.5), '1.50');
+      expect(formatCushion(5.5), '5.50');
+      expect(formatCushion(2), '2.00');
+      expect(formatCushion(0), '0.00');
+      expect(formatCushion(0.05), '0.05');
+      expect(formatCushion(1234.5), '1234.50');
+    });
+
+    test('a stored cushion with more decimals prints to the nearest paisa',
+        () {
+      expect(formatCushion(1.555), '1.56');
+      expect(formatCushion(1.554), '1.55');
+      expect(formatCushion(1.5049), '1.50');
+      expect(formatCushion(-1.5), '-1.50');
+    });
+  });
+
   group('suggestedRoe (decision 3: market + cushion, up to the next Rs 0.50)',
       () {
     for (final c in _section('suggestedRoe')) {
@@ -389,6 +443,32 @@ void main() {
       expect(t.marketFor('SAR'), 74.9235);
     });
 
+    group('a table edited by hand gives exactly the fixture\'s rows '
+        '(tableRead, design 10.2)', () {
+      for (final c in _section('tableRead')) {
+        test('${c['reading']}: ${c['name']}', () {
+          final t = RateTable.fromMap(c['doc'] as Map<String, dynamic>);
+          final rows = (c['rows'] as Map).cast<String, dynamic>();
+          expect(t.isLive, isTrue);
+          expect(t.rows.keys.toList(), rows.keys.toList());
+          expect({
+            for (final r in t.rows.values)
+              r.code: {'market': r.market, 'agency': r.agency},
+          }, rows);
+          // A currency left out is "no rate yet": no hidden rate.
+          for (final code in kRateCurrencies) {
+            final row = rows[code] as Map<String, dynamic>?;
+            expect(t.marketFor(code),
+                row == null ? isNull : _d(row['market']),
+                reason: code);
+            expect(t.agencyFor(code),
+                row == null ? isNull : _d(row['agency']),
+                reason: code);
+          }
+        });
+      }
+    });
+
     test('a missing or negative cushion reads as the default one', () {
       final t = RateTable.fromMap({
         'market': {'SAR': 74.92, 'USD': 280.95},
@@ -531,13 +611,17 @@ void main() {
       final change = o.entry.changes.single;
       expect([change.marketFrom, change.marketTo], [74.92, 75.1]);
       expect([change.agencyFrom, change.agencyTo], [76.5, 76.5]);
+      expect([change.cushionFrom, change.cushion], [1.5, 1.5]);
+      expect(o.entry.cushionOnlyCodes, isEmpty);
+      expect(o.entry.isCushionOnly, isFalse);
     });
 
-    test('a save that changes no number is a review and replaces only the '
-        'review stamp', () {
+    test('a save that changes no number and no cushion is a review and '
+        'replaces only the review stamp', () {
       final before = _live();
-      final o = _applied(
-          _apply(before, _edit([_line('SAR', '74.92', '76.5')], opened: 1), now));
+      // "1.5" is the stored 1.50 written another way.
+      final o = _applied(_apply(
+          before, _edit([_line('SAR', '74.92', '76.5', '1.5')], opened: 1), now));
       final sar = o.next.rows['SAR']!;
       final old = before.rows['SAR']!;
       expect(o.entry.kind, 'review');
@@ -548,18 +632,89 @@ void main() {
       expect(sar.reviewed.at, now);
       final change = o.entry.changes.single;
       expect([change.marketFrom, change.agencyFrom], [74.92, 76.5]);
+      expect([change.cushionFrom, change.cushion], [1.5, 1.5]);
+      expect(o.entry.cushionOnlyCodes, isEmpty);
       expect(o.next.version, 2);
     });
 
-    test('a new cushion alone keeps both numbers and their stamps', () {
+    test('a new cushion alone is a change, not a review (design 10.2): the '
+        'cushion before and after, both rates and their stamps kept', () {
       final before = _live();
       final o = _applied(_apply(before,
           _edit([_line('SAR', '74.92', '76.50', '2.00')], opened: 1), now));
-      expect(o.entry.kind, 'review');
-      expect(o.next.rows['SAR']!.cushion, 2.0);
-      expect(o.entry.changes.single.cushion, 2.0);
-      expect(o.next.rows['SAR']!.marketSet.toMap(),
-          before.rows['SAR']!.marketSet.toMap());
+      final sar = o.next.rows['SAR']!;
+      final old = before.rows['SAR']!;
+      expect(o.entry.kind, 'change');
+      expect(o.next.version, 2);
+      expect([sar.market, sar.agency, sar.cushion], [74.92, 76.5, 2.0]);
+      expect(sar.marketSet.toMap(), old.marketSet.toMap());
+      expect(sar.agencySet.toMap(), old.agencySet.toMap());
+      expect(sar.reviewed.at, now);
+      expect(o.entry.changes.single.toMap(), {
+        'code': 'SAR',
+        'marketFrom': 74.92,
+        'marketTo': 74.92,
+        'agencyFrom': 76.5,
+        'agencyTo': 76.5,
+        'cushionFrom': 1.5,
+        'cushion': 2.0,
+      });
+      // What the rates screen needs for its snack: only cushions changed,
+      // and whose.
+      expect(o.entry.isCushionOnly, isTrue);
+      expect(o.entry.cushionOnlyCodes, ['SAR']);
+      // The other currencies are untouched.
+      for (final c in ['USD', 'AED']) {
+        expect(o.next.rows[c]!.cushion, before.rows[c]!.cushion);
+        expect(o.next.rows[c]!.reviewed.at, before.rows[c]!.reviewed.at);
+      }
+    });
+
+    test('cushions of two currencies in one save, beside a currency that '
+        'changed nothing: SAR and AED, in the order SAR, USD, AED', () {
+      final o = _applied(_apply(
+          _live(),
+          _edit([
+            _line('AED', '76.50', '78.00', '2.50'),
+            _line('USD', '280.95', '286.50', '5.50'),
+            _line('SAR', '74.92', '76.50', '2.00'),
+          ], opened: 1),
+          now));
+      expect(o.entry.kind, 'change');
+      expect(o.entry.changes.map((c) => c.code), kRateCurrencies);
+      expect(o.entry.changes.map((c) => c.cushionMoved), [true, false, true]);
+      expect(o.entry.cushionOnlyCodes, ['SAR', 'AED']);
+      expect(o.next.toMap()['cushion'], {'SAR': 2.0, 'USD': 5.5, 'AED': 2.5});
+    });
+
+    test('a new cushion beside a new rate is a change, not a cushion-only '
+        'save', () {
+      final sameCurrency = _applied(_apply(_live(),
+          _edit([_line('SAR', '75.10', '76.50', '2.00')], opened: 1), now));
+      expect(sameCurrency.entry.kind, 'change');
+      expect(sameCurrency.entry.changes.single.cushionMoved, isTrue);
+      expect(sameCurrency.entry.cushionOnlyCodes, isEmpty);
+      expect(sameCurrency.entry.isCushionOnly, isFalse);
+
+      final otherCurrency = _applied(_apply(
+          _live(),
+          _edit([
+            _line('SAR', '74.92', '76.50', '2.00'),
+            _line('USD', '280.95', '287.00', '5.50'),
+          ], opened: 1),
+          now));
+      expect(otherCurrency.entry.kind, 'change');
+      expect(otherCurrency.entry.cushionOnlyCodes, isEmpty);
+    });
+
+    test('the first save is never cushion-only: there was no cushion before '
+        'it', () {
+      final first = _section('saves').first;
+      final o = _applied(_apply(RateTable.empty,
+          _editOf(first['edit'] as Map<String, dynamic>), first['now'] as String));
+      expect(o.entry.changes.map((c) => c.cushionFrom), [null, null, null]);
+      expect(o.entry.changes.any((c) => c.cushionMoved), isFalse);
+      expect(o.entry.cushionOnlyCodes, isEmpty);
     });
 
     test('rates are kept as typed, to 4 decimals', () {
@@ -684,10 +839,10 @@ void main() {
             reason: bad);
       }
       expect(
-          _refusal(_apply(
-              _live(), _edit([_line('USD', '0', '286.50')], opened: 1), now)),
+          _refusal(_apply(_live(),
+              _edit([_line('USD', '0', '286.50', '5.50')], opened: 1), now)),
           'Type the USD market rate as a number above 0, with up to 4 '
-          'decimals, for example 74.92.');
+          'decimals, for example 280.95.');
     });
 
     test('5. an agency ROE that is not a number above 0 with up to 4 '
@@ -697,6 +852,74 @@ void main() {
               _edit([_line('SAR', '74.92', '76.50001')], opened: 1), now)),
           'Type the SAR agency ROE as a number above 0, with up to 4 '
           'decimals, for example 76.50.');
+    });
+
+    test('4, 5 and 6 for SAR, USD and AED: each currency gives its own '
+        'figures as the example, the sentences otherwise as for SAR '
+        '(design 10.2)', () {
+      // The rates in force; one of the three is replaced by text.
+      const typed = {
+        'SAR': ['74.92', '76.50', '1.50'],
+        'USD': ['280.95', '286.50', '5.50'],
+        'AED': ['76.50', '78.00', '1.50'],
+      };
+      List<String> refusals(String code) => [
+            for (var bad = 0; bad < 3; bad++)
+              _refusal(_apply(
+                  _live(),
+                  _edit([
+                    _line(
+                      code,
+                      bad == 0 ? 'abc' : typed[code]![0],
+                      bad == 1 ? 'abc' : typed[code]![1],
+                      bad == 2 ? 'abc' : typed[code]![2],
+                    ),
+                  ], opened: 1),
+                  now)),
+          ];
+      expect(refusals('SAR'), [
+        'Type the SAR market rate as a number above 0, with up to 4 '
+            'decimals, for example 74.92.',
+        'Type the SAR agency ROE as a number above 0, with up to 4 '
+            'decimals, for example 76.50.',
+        'Type the SAR cushion in rupees, for example 1.50.',
+      ]);
+      expect(refusals('USD'), [
+        'Type the USD market rate as a number above 0, with up to 4 '
+            'decimals, for example 280.95.',
+        'Type the USD agency ROE as a number above 0, with up to 4 '
+            'decimals, for example 286.50.',
+        'Type the USD cushion in rupees, for example 5.50.',
+      ]);
+      expect(refusals('AED'), [
+        'Type the AED market rate as a number above 0, with up to 4 '
+            'decimals, for example 76.50.',
+        'Type the AED agency ROE as a number above 0, with up to 4 '
+            'decimals, for example 78.00.',
+        'Type the AED cushion in rupees, for example 1.50.',
+      ]);
+      // The same on the first save, where all three are typed.
+      expect(
+          _refusal(_apply(
+              RateTable.empty,
+              _edit([
+                _line('SAR', '74.92', '76.50'),
+                _line('USD', '280.95', '286.50', '5.50'),
+                _line('AED', '76.50', '78.00', '1.505'),
+              ], opened: 0, first: true, reason: 'First rates'),
+              now)),
+          'Type the AED cushion in rupees, for example 1.50.');
+      expect(
+          _refusal(_apply(
+              RateTable.empty,
+              _edit([
+                _line('SAR', '74.92', '76.50'),
+                _line('USD', '280.95', '-286.50', '5.50'),
+                _line('AED', '76.50', '78.00'),
+              ], opened: 0, first: true, reason: 'First rates'),
+              now)),
+          'Type the USD agency ROE as a number above 0, with up to 4 '
+          'decimals, for example 286.50.');
     });
 
     test('6. a cushion that is not 0 or more with at most 2 decimals', () {
@@ -906,6 +1129,44 @@ void main() {
       expect(plan.count, 1);
     });
 
+    test('a save that changes only a cushion, from the table as stored: a '
+        'change carrying the cushion before it (design 10.2)', () {
+      final plan = planRateSave(
+          table: first['table'] as Map<String, dynamic>,
+          log: logWith(1),
+          edit: _edit([_line('USD', '280.95', '286.50', '6.00')], opened: 1),
+          by: _owner,
+          byName: 'CEO',
+          now: DateTime.parse(second['now'] as String));
+      final o = _applied(plan.outcome);
+      expect(o.entry.kind, 'change');
+      expect(o.entry.id, 'r0002');
+      expect(o.entry.changes.single.toMap(), {
+        'code': 'USD',
+        'marketFrom': 280.95,
+        'marketTo': 280.95,
+        'agencyFrom': 286.5,
+        'agencyTo': 286.5,
+        'cushionFrom': 5.5,
+        'cushion': 6.0,
+      });
+      expect(o.entry.cushionOnlyCodes, ['USD']);
+      expect(o.next.toMap()['cushion'], {'SAR': 1.5, 'USD': 6.0, 'AED': 1.5});
+      // Both rates of USD keep the stamps of the first save.
+      final stored = first['table'] as Map<String, dynamic>;
+      expect(o.next.toMap()['marketSet'], stored['marketSet']);
+      expect(o.next.toMap()['agencySet'], stored['agencySet']);
+      expect(plan.count, 2);
+      expect(rateActivityLines(o.entry), [
+        (
+          summary: 'USD cushion 5.50 › 6.00',
+          field: 'settings/fxRates.cushion.USD',
+          from: '5.50',
+          to: '6.00',
+        ),
+      ]);
+    });
+
     test('refused when the history holds 2,500 entries', () {
       PlanOutcome planWith(Map<String, dynamic> log) => planRateSave(
           table: first['table'] as Map<String, dynamic>,
@@ -928,7 +1189,129 @@ void main() {
     });
   });
 
+  group('rateActivityLines (one activity line per changed number)', () {
+    const now = '2026-12-14T05:05:00.000Z';
+    RateLogEntry entryOf(List<RateEditLine> lines) =>
+        _applied(_apply(_live(), _edit(lines, opened: 1), now)).entry;
+
+    test('a save that changes only the cushion writes that one line '
+        '(design 10.2)', () {
+      expect(rateActivityLines(entryOf([_line('SAR', '74.92', '76.50', '2.00')])),
+          [
+            (
+              summary: 'SAR cushion 1.50 › 2.00',
+              field: 'settings/fxRates.cushion.SAR',
+              from: '1.50',
+              to: '2.00',
+            ),
+          ]);
+    });
+
+    test('the fixture\'s change of the SAR market rate: one line', () {
+      final second = _section('saves')[1];
+      final entry =
+          RateLogEntry.fromMap(second['entry'] as Map<String, dynamic>);
+      expect(rateActivityLines(entry), [
+        (
+          summary: 'SAR market rate 74.92 › 75.10',
+          field: 'settings/fxRates.market.SAR',
+          from: '74.92',
+          to: '75.10',
+        ),
+      ]);
+    });
+
+    test('a rate and the cushion of one currency: the rate\'s line, then '
+        'the cushion\'s', () {
+      expect(
+          rateActivityLines(entryOf([_line('SAR', '74.92', '77.00', '2.00')])),
+          [
+            (
+              summary: 'SAR agency ROE 76.50 › 77.00',
+              field: 'settings/fxRates.agency.SAR',
+              from: '76.50',
+              to: '77.00',
+            ),
+            (
+              summary: 'SAR cushion 1.50 › 2.00',
+              field: 'settings/fxRates.cushion.SAR',
+              from: '1.50',
+              to: '2.00',
+            ),
+          ]);
+    });
+
+    test('a review writes none', () {
+      expect(rateActivityLines(entryOf([_line('SAR', '74.92', '76.50')])),
+          isEmpty);
+    });
+
+    test('the first save: both first rates of each currency, no cushion '
+        'line', () {
+      final first = _section('saves').first;
+      final entry =
+          RateLogEntry.fromMap(first['entry'] as Map<String, dynamic>);
+      expect(rateActivityLines(entry).map((l) => l.summary), [
+        'SAR market rate 74.92 (first rate)',
+        'SAR agency ROE 76.50 (first rate)',
+        'USD market rate 280.95 (first rate)',
+        'USD agency ROE 286.50 (first rate)',
+        'AED market rate 76.50 (first rate)',
+        'AED agency ROE 78.00 (first rate)',
+      ]);
+      final sar = rateActivityLines(entry).first;
+      expect([sar.field, sar.from, sar.to],
+          ['settings/fxRates.market.SAR', null, '74.92']);
+    });
+  });
+
   group('RateLogEntry', () {
+    test('cushionFrom is read as stored; a save in which only cushions '
+        'changed names them in the order SAR, USD, AED', () {
+      Map<String, Object?> change(String code, Object? from, Object? to) => {
+            'code': code,
+            'marketFrom': 74.92,
+            'marketTo': 74.92,
+            'agencyFrom': 76.5,
+            'agencyTo': 76.5,
+            'cushionFrom': from,
+            'cushion': to,
+          };
+      final e = RateLogEntry.fromMap({
+        'kind': 'change',
+        'changes': [
+          change('AED', 1.5, 2.5),
+          change('USD', 'x', 6),
+          change('SAR', 1.5, 2),
+        ],
+      });
+      expect(e.changes.map((c) => c.cushionFrom), [1.5, null, 1.5]);
+      expect(e.changes.map((c) => c.cushionMoved), [true, false, true]);
+      expect(e.cushionOnlyCodes, ['SAR', 'AED']);
+      expect(e.isCushionOnly, isTrue);
+
+      // An entry that also moved a rate is not cushion-only.
+      final withRate = RateLogEntry.fromMap({
+        'kind': 'change',
+        'changes': [
+          change('SAR', 1.5, 2),
+          {...change('USD', 5.5, 5.5), 'marketTo': 281},
+        ],
+      });
+      expect(withRate.cushionOnlyCodes, isEmpty);
+      expect(withRate.isCushionOnly, isFalse);
+
+      // An entry stored without cushionFrom reads no cushion change.
+      final noFrom = RateLogEntry.fromMap({
+        'kind': 'review',
+        'changes': [
+          {...change('SAR', null, 2)}..remove('cushionFrom'),
+        ],
+      });
+      expect(noFrom.changes.single.cushionFrom, isNull);
+      expect(noFrom.cushionOnlyCodes, isEmpty);
+    });
+
     test('the fixture entries round-trip', () {
       for (final s in _section('saves')) {
         final map = s['entry'] as Map<String, dynamic>;
@@ -952,6 +1335,7 @@ void main() {
       expect(e.changes.map((c) => c.code), ['USD']);
       expect(e.changes.single.marketFrom, isNull);
       expect(e.changes.single.cushion, 0);
+      expect(e.changes.single.cushionFrom, isNull);
       expect(() => RateLogEntry.fromMap({'changes': 5, 'at': 3}),
           returnsNormally);
     });

@@ -310,6 +310,12 @@ await check('owner: AdminRepo.logChange\'s line (action rates)',
     summary: 'SAR market rate 74.92 › 75.10',
     field: 'settings/fxRates.market.SAR', previousValue: '74.92',
     newValue: '75.10', at: CHANGE_SAVE.now })));
+await check('owner: the cushion\'s line, a save that changes only the cushion (design 10.2)',
+  () => assertSucceeds(setDoc(doc(collection(ctx(OWNER), 'activity')), {
+    byEmail: OWNER, dept: 'super', action: 'rates',
+    summary: 'SAR cushion 1.50 › 2.00',
+    field: 'settings/fxRates.cushion.SAR', previousValue: '1.50',
+    newValue: '2.00', at: CHANGE_SAVE.now })));
 await check('a signed-in customer cannot add one',
   () => assertFails(setDoc(doc(collection(ctx(CUSTOMER), 'activity')), {
     byEmail: CUSTOMER, dept: '', action: 'rates', summary: 'x', at: AT })));

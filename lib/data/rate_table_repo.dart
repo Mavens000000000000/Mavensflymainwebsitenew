@@ -111,8 +111,10 @@ const _historyFull = 'The rate history is full. Ask for it to be moved to '
 
 /// The whole decision of one save, from the two documents as the
 /// transaction read them: refused when the history already holds
-/// [kRateHistoryCap] entries, otherwise whatever [applyRateEdit] says.
-/// [count] is the number of history entries after the save.
+/// [kRateHistoryCap] entries, otherwise whatever [applyRateEdit] says
+/// (the entry's kind: a save that changes only a cushion is a `change`
+/// carrying `cushionFrom`, design 10.2). [count] is the number of history
+/// entries after the save.
 @visibleForTesting
 ({RateEditOutcome outcome, int count}) planRateSave({
   required Map<String, dynamic>? table,
@@ -160,8 +162,13 @@ class _TxFailed extends _Tx {
 /// to show when the edit is refused, when the history is full, or when
 /// the rules refuse the write (only the owner logins can save rates under
 /// today's rules); any other failure is rethrown as it came. After the
-/// commit, one activity line per changed number, best effort: a failed
-/// activity line never un-reports a save that landed.
+/// commit, one activity line per changed number (market rate, agency ROE,
+/// cushion: [rateActivityLines]), best effort: a failed activity line
+/// never un-reports a save that landed.
+///
+/// The entry tells the rates screen what the save was: its `kind`, and
+/// [RateLogEntry.cushionOnlyCodes] for a save in which only cushions
+/// changed.
 Future<RateLogEntry> saveRateEdit(
   RateEdit edit, {
   required StaffMember me,
@@ -224,38 +231,67 @@ Future<RateLogEntry> saveRateEdit(
   }
 }
 
+/// One activity line of a save: what [AdminRepo.logChange] is called with,
+/// under `action: 'rates'`.
+typedef RateActivityLine = ({
+  String summary,
+  String field,
+  String? from,
+  String to,
+});
+
 /// "SAR agency ROE 76.00 › 76.50", or "SAR agency ROE 76.50 (first rate)"
 /// on the first save.
-String _summary(String code, String what, double? from, double to) =>
-    from == null
-        ? '$code $what ${formatRate(to)} (first rate)'
-        : '$code $what ${formatRate(from)} › ${formatRate(to)}';
+RateActivityLine _rateLine(String code, String what, String key,
+        double? from, double to) =>
+    (
+      summary: from == null
+          ? '$code $what ${formatRate(to)} (first rate)'
+          : '$code $what ${formatRate(from)} › ${formatRate(to)}',
+      field: 'settings/fxRates.$key.$code',
+      from: from == null ? null : formatRate(from),
+      to: formatRate(to),
+    );
 
-bool _moved(double? from, double to) =>
-    from == null || rateToUnits(from) != rateToUnits(to);
+/// "SAR cushion 1.50 › 2.00": both figures as rupees to 2 decimals
+/// (design 10.2). Null when the save did not change the cushion; never on
+/// the first save, which had no cushion before it.
+RateActivityLine? _cushionLine(RateChange c) {
+  final from = c.cushionFrom;
+  if (from == null || !c.cushionMoved) return null;
+  return (
+    summary: '${c.code} cushion ${formatCushion(from)} › '
+        '${formatCushion(c.cushion)}',
+    field: 'settings/fxRates.cushion.${c.code}',
+    from: formatCushion(from),
+    to: formatCushion(c.cushion),
+  );
+}
+
+/// The activity lines of a saved entry: one per changed number, in the
+/// order of its changes (SAR, USD, AED) and, within a currency, market
+/// rate, agency ROE, cushion. A save that changes only a cushion writes
+/// that cushion's line alone; a review writes none.
+@visibleForTesting
+List<RateActivityLine> rateActivityLines(RateLogEntry entry) => [
+      for (final c in entry.changes) ...[
+        if (c.marketMoved)
+          _rateLine(c.code, 'market rate', 'market', c.marketFrom, c.marketTo),
+        if (c.agencyMoved)
+          _rateLine(c.code, 'agency ROE', 'agency', c.agencyFrom, c.agencyTo),
+        ?_cushionLine(c),
+      ],
+    ];
 
 Future<void> _logChanges(RateLogEntry entry, AdminRepo audit) async {
-  for (final c in entry.changes) {
-    final marketFrom = c.marketFrom;
-    final agencyFrom = c.agencyFrom;
-    if (_moved(marketFrom, c.marketTo)) {
-      await _bestEffort(() => audit.logChange(
-            action: 'rates',
-            summary: _summary(c.code, 'market rate', marketFrom, c.marketTo),
-            field: 'settings/fxRates.market.${c.code}',
-            from: marketFrom == null ? null : formatRate(marketFrom),
-            to: formatRate(c.marketTo),
-          ));
-    }
-    if (_moved(agencyFrom, c.agencyTo)) {
-      await _bestEffort(() => audit.logChange(
-            action: 'rates',
-            summary: _summary(c.code, 'agency ROE', agencyFrom, c.agencyTo),
-            field: 'settings/fxRates.agency.${c.code}',
-            from: agencyFrom == null ? null : formatRate(agencyFrom),
-            to: formatRate(c.agencyTo),
-          ));
-    }
+  for (final line in rateActivityLines(entry)) {
+    await _bestEffort(() => audit.logChange(
+          action: 'rates',
+          summary: line.summary,
+          field: line.field,
+          from: line.from,
+          to: line.to,
+        ));
   }
 }
 

@@ -153,6 +153,20 @@ String formatRateShort(double rate) {
       : _formatUnits(units, minDecimals: 2);
 }
 
+/// A cushion as rupees to 2 decimals, no grouping: 1.5 › "1.50", 2 ›
+/// "2.00", 5.5 › "5.50" (the activity line "SAR cushion 1.50 › 2.00",
+/// design 10.2).
+///
+/// A typed cushion has at most 2 decimals. A stored one with more (only a
+/// document written outside the console) prints rounded to the nearest
+/// paisa: 1.555 › "1.56". This is the printed text only.
+String formatCushion(double cushion) {
+  final units = rateToUnits(cushion);
+  final paisa = (units.abs() + 50) ~/ 100;
+  final body = '${paisa ~/ 100}.${(paisa % 100).toString().padLeft(2, '0')}';
+  return units < 0 && paisa > 0 ? '-$body' : body;
+}
+
 /// Decision 3: market + cushion, rounded UP to the next Rs 0.50, in units.
 /// 74.92 + 1.50 › 76.50; 75.00 + 1.50 › 76.50 (already on the step).
 double suggestedRoe(double market, double cushion) {
@@ -262,6 +276,12 @@ int? _storedUnits(Object? v) {
   final units = rateToUnits(v.toDouble());
   return units > 0 && units <= _maxUnits ? units : null;
 }
+
+/// A stored cushion, to the nearest ten-thousandth, or null when it is not
+/// a number of 0 or more.
+double? _storedCushion(Object? v) => v is num && v.isFinite && v >= 0
+    ? unitsToRate(rateToUnits(v.toDouble()))
+    : null;
 
 String _code(String raw) => raw.trim().toUpperCase();
 
@@ -387,9 +407,19 @@ class RateTable {
     return c == 'PKR' ? 1 : rows[c]?.agency;
   }
 
-  /// Tolerant: never throws. A missing map, a rate that is not a number
-  /// above 0, or a currency outside [kRateCurrencies] leaves that
-  /// currency out. A missing or bad cushion reads as the default one.
+  /// Tolerant: never throws.
+  ///
+  /// A table edited by hand is read as every reader reads it (design
+  /// 10.2; the `tableRead` cases of tool/rules/fxrates.fixtures.json,
+  /// which the server's reader meets too):
+  ///   - a rate stored as text leaves that currency out;
+  ///   - a pair with either number at 0 or below leaves that currency out;
+  ///   - a rate with more than 4 decimals is read rounded to 4, so one
+  ///     that rounds to 0 is at 0 and leaves its currency out.
+  /// A currency left out is "no rate yet", exactly as one never typed:
+  /// no hidden rate. A missing map, or a currency outside
+  /// [kRateCurrencies], is left out too. A missing or bad cushion reads
+  /// as the default one.
   factory RateTable.fromMap(Map<String, dynamic>? m) {
     if (m == null) return empty;
     final market = _map(m['market']);
@@ -403,16 +433,11 @@ class RateTable {
       final mk = _storedUnits(market[code]);
       final ag = _storedUnits(agency[code]);
       if (mk == null || ag == null) continue;
-      final cu = cushion[code];
-      final cushionUnits =
-          cu is num && cu.isFinite && cu >= 0 ? rateToUnits(cu.toDouble()) : null;
       rows[code] = RateRow(
         code: code,
         market: unitsToRate(mk),
         agency: unitsToRate(ag),
-        cushion: cushionUnits == null
-            ? kDefaultCushion[code] ?? 0
-            : unitsToRate(cushionUnits),
+        cushion: _storedCushion(cushion[code]) ?? kDefaultCushion[code] ?? 0,
         marketSet: RateStamp.fromMap(marketSet[code]),
         agencySet: RateStamp.fromMap(agencySet[code]),
         reviewed: RateStamp.fromMap(reviewed[code]),
@@ -451,8 +476,8 @@ class RateTable {
 
 // ── The history ──────────────────────────────────────────────────────────
 
-/// One currency in one save. The `...From` numbers are null on the first
-/// save.
+/// One currency in one save. The `...From` numbers are what the table
+/// held before the save, null on the first save.
 class RateChange {
   const RateChange({
     required this.code,
@@ -460,6 +485,7 @@ class RateChange {
     required this.marketTo,
     this.agencyFrom,
     required this.agencyTo,
+    this.cushionFrom,
     required this.cushion,
   });
 
@@ -468,11 +494,30 @@ class RateChange {
   final double marketTo;
   final double? agencyFrom;
   final double agencyTo;
+
+  /// The cushion before the save (design 10.2).
+  final double? cushionFrom;
+
+  /// The cushion the save stored.
   final double cushion;
+
+  /// The save set the market rate: a first rate, or a new number.
+  bool get marketMoved => _numberMoved(marketFrom, marketTo);
+
+  /// The save set the agency ROE: a first rate, or a new number.
+  bool get agencyMoved => _numberMoved(agencyFrom, agencyTo);
+
+  /// The save changed the cushion. Never on a first rate: there was no
+  /// cushion before it.
+  bool get cushionMoved {
+    final from = cushionFrom;
+    return from != null && rateToUnits(from) != rateToUnits(cushion);
+  }
 
   /// Null when [m] is not a change (no code, or a rate that is not a
   /// number above 0): a history line that cannot be read is skipped, not
-  /// shown as zero.
+  /// shown as zero. A cushion that is not a number of 0 or more reads as
+  /// 0, and as no cushion before.
   static RateChange? fromMap(Object? m) {
     final map = _map(m);
     final code = _code(_str(map['code']));
@@ -481,16 +526,14 @@ class RateChange {
     if (code.isEmpty || to == null || agencyTo == null) return null;
     final from = _storedUnits(map['marketFrom']);
     final agencyFrom = _storedUnits(map['agencyFrom']);
-    final cu = map['cushion'];
     return RateChange(
       code: code,
       marketFrom: from == null ? null : unitsToRate(from),
       marketTo: unitsToRate(to),
       agencyFrom: agencyFrom == null ? null : unitsToRate(agencyFrom),
       agencyTo: unitsToRate(agencyTo),
-      cushion: cu is num && cu.isFinite && cu >= 0
-          ? unitsToRate(rateToUnits(cu.toDouble()))
-          : 0,
+      cushionFrom: _storedCushion(map['cushionFrom']),
+      cushion: _storedCushion(map['cushion']) ?? 0,
     );
   }
 
@@ -500,9 +543,13 @@ class RateChange {
         'marketTo': marketTo,
         'agencyFrom': agencyFrom,
         'agencyTo': agencyTo,
+        'cushionFrom': cushionFrom,
         'cushion': cushion,
       };
 }
+
+bool _numberMoved(double? from, double to) =>
+    from == null || rateToUnits(from) != rateToUnits(to);
 
 /// One save, as one element of `settings/fxRatesLog.entries`.
 class RateLogEntry {
@@ -531,8 +578,9 @@ class RateLogEntry {
   final String by;
   final String byName;
 
-  /// "first" for the first save; "review" when neither number of any
-  /// currency in the save changed; "change" otherwise.
+  /// "first" for the first save; "review" when the save changed no number
+  /// of any currency in it (market rate, agency ROE or cushion); "change"
+  /// otherwise. A new cushion alone is a change (design 10.2).
   final String kind;
 
   /// 1-80 characters.
@@ -541,6 +589,23 @@ class RateLogEntry {
   /// 0-200 characters.
   final String note;
   final List<RateChange> changes;
+
+  /// For a save in which only cushions changed (no market rate and no
+  /// agency ROE moved): the currencies whose cushion it changed, in the
+  /// order SAR, USD, AED. Empty for any other save: the first save, a
+  /// review, or a save that set a rate. The rates screen's snack for such
+  /// a save says one sentence for each (design 10.2).
+  List<String> get cushionOnlyCodes {
+    if (changes.any((c) => c.marketMoved || c.agencyMoved)) return const [];
+    return [
+      for (final code in kRateCurrencies)
+        if (changes.any((c) => c.code == code && c.cushionMoved)) code,
+    ];
+  }
+
+  /// A save in which only cushions changed: [cushionOnlyCodes] is not
+  /// empty.
+  bool get isCushionOnly => cushionOnlyCodes.isNotEmpty;
 
   /// Tolerant: never throws.
   factory RateLogEntry.fromMap(Map<String, dynamic> m) => RateLogEntry(
@@ -675,6 +740,15 @@ const _firstNeedsAll = 'Type both numbers for SAR, USD and AED. The first '
     'save sets all three.';
 const _noReason = 'Type a reason, for example Weekly review.';
 
+/// The example figures of refusals 4, 5 and 6 for each currency: its
+/// sample market rate, agency ROE and cushion, the figures of the rates
+/// screen (design 4.2, 6.1 and 10.2).
+const _refusalExamples = {
+  'SAR': (market: '74.92', agency: '76.50', cushion: '1.50'),
+  'USD': (market: '280.95', agency: '286.50', cushion: '5.50'),
+  'AED': (market: '76.50', agency: '78.00', cushion: '1.50'),
+};
+
 const _reasonMaxChars = 80;
 const _noteMaxChars = 200;
 
@@ -703,9 +777,18 @@ bool _blank(String raw) => raw.replaceAll(_ignoredInNumbers, '').isEmpty;
 ///   6. a cushion that is not 0 or more with at most 2 decimals;
 ///   7. an agency ROE below the market rate;
 ///   8. no reason.
+/// Refusals 4-6 give the currency's own figures as their example: SAR
+/// 74.92 / 76.50 / 1.50, USD 280.95 / 286.50 / 5.50, AED 76.50 / 78.00 /
+/// 1.50 (design 10.2).
 ///
 /// A line whose code is not SAR, USD or AED is ignored, and only the first
 /// line of each code is read.
+///
+/// The entry is `first` on the first save; `change` when any number of a
+/// currency in the save moved, a new cushion alone included (design 10.2);
+/// `review` when none did. Each change carries the numbers before the
+/// save (`marketFrom`, `agencyFrom`, `cushionFrom`; null on the first
+/// save).
 RateEditOutcome applyRateEdit(
   RateTable current,
   RateEdit edit, {
@@ -741,19 +824,21 @@ RateEditOutcome applyRateEdit(
   for (final c in codes) {
     if (parseRateUnits(lines[c]!.market) == null) {
       return RateEditRefused('Type the $c market rate as a number above 0, '
-          'with up to 4 decimals, for example 74.92.');
+          'with up to 4 decimals, for example '
+          '${_refusalExamples[c]!.market}.');
     }
   }
   for (final c in codes) {
     if (parseRateUnits(lines[c]!.agency) == null) {
       return RateEditRefused('Type the $c agency ROE as a number above 0, '
-          'with up to 4 decimals, for example 76.50.');
+          'with up to 4 decimals, for example '
+          '${_refusalExamples[c]!.agency}.');
     }
   }
   for (final c in codes) {
     if (_parseCushionUnits(lines[c]!.cushion) == null) {
-      return RateEditRefused(
-          'Type the $c cushion in rupees, for example 1.50.');
+      return RateEditRefused('Type the $c cushion in rupees, for example '
+          '${_refusalExamples[c]!.cushion}.');
     }
   }
   for (final c in codes) {
@@ -785,7 +870,10 @@ RateEditOutcome applyRateEdit(
     final prev = edit.first ? null : current.rows[c];
     final marketMoved = prev == null || rateToUnits(prev.market) != market;
     final agencyMoved = prev == null || rateToUnits(prev.agency) != agency;
-    if (marketMoved || agencyMoved) anyNumberMoved = true;
+    // A new cushion alone is a change, not a review (design 10.2). It has
+    // no stamp of its own: the market and agency stamps stay.
+    final cushionMoved = prev != null && rateToUnits(prev.cushion) != cushion;
+    if (marketMoved || agencyMoved || cushionMoved) anyNumberMoved = true;
     rows[c] = RateRow(
       code: c,
       market: unitsToRate(market),
@@ -801,6 +889,7 @@ RateEditOutcome applyRateEdit(
       marketTo: unitsToRate(market),
       agencyFrom: prev?.agency,
       agencyTo: unitsToRate(agency),
+      cushionFrom: prev?.cushion,
       cushion: unitsToRate(cushion),
     ));
   }
