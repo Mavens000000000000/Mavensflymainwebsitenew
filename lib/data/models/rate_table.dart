@@ -129,6 +129,12 @@ String _formatUnits(int units, {required int minDecimals}) {
 
 /// 2 to 4 decimals, no grouping: 76.5 › "76.50", 280 › "280.00",
 /// 74.9235 › "74.9235", 74.925 › "74.925".
+///
+/// Never more than 4 decimals. A stored rate with more (only an old
+/// quotation's ROE can have them: the builder before step 1 took any
+/// number of decimals) prints rounded to 4: 76.123456 › "76.1235". This
+/// is the printed text only; the figures were worked out with the stored
+/// rate and do not change.
 String formatRate(double rate) =>
     _formatUnits(rateToUnits(rate), minDecimals: 2);
 
@@ -136,6 +142,10 @@ String formatRate(double rate) =>
 /// number without decimals, otherwise exactly 2 (`v.toStringAsFixed(v ==
 /// v.roundToDouble() ? 0 : 2)`) — and a rate with 3 or 4 decimals as
 /// typed: 77 › "77"; 76.5 › "76.50"; 74.9235 › "74.9235".
+///
+/// A stored rate with more than 4 decimals prints rounded to 4, as
+/// [formatRate] prints it, so one document never shows one rate two ways:
+/// 76.123456 › "76.1235".
 String formatRateShort(double rate) {
   final units = rateToUnits(rate);
   return units % kRateUnit == 0

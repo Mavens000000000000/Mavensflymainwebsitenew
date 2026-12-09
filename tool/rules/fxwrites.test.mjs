@@ -440,8 +440,8 @@ await check('the private costing with its new keys (cushion, currency, rates)',
   () => assertSucceeds(setDoc(doc(ctx(HOTELS),
     'hotelRequests/r1/private/costing'), {
     costPkr: 112380, marginPkr: 13845, marginSource: 'house default', at: AT,
-    cushionPkr: 2370, currency: 'SAR', amountFx: 1500, fxMarket: 74.92,
-    fxRoe: 76.5 }, { merge: true })));
+    cushionPkr: 2370, currency: 'SAR', amountFx: 1500, fxTable: 'fxRates',
+    fxMarket: 74.92, fxRoe: 76.5 }, { merge: true })));
 await check('a view-only desk login cannot write the costing',
   () => assertFails(setDoc(doc(ctx(VIEWER), 'hotelRequests/r1/private/costing'),
     { cushionPkr: 0 }, { merge: true })));

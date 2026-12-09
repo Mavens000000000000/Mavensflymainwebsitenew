@@ -235,6 +235,14 @@ void main() {
             reason: '$v');
       }
     });
+
+    test('an old ROE stored with more than 4 decimals prints rounded to 4, '
+        'the same in both', () {
+      expect(formatRate(76.123456), '76.1235');
+      expect(formatRateShort(76.123456), '76.1235');
+      expect(formatRate(280.12344), '280.1234');
+      expect(formatRateShort(280.12344), '280.1234');
+    });
   });
 
   group('suggestedRoe (decision 3: market + cushion, up to the next Rs 0.50)',
