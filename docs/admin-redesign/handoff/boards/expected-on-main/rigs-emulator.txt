@@ -1,0 +1,8 @@
+bookingdocs: exit 0 | MetadataLookupWarning: received unexpected error = Request failed with status code 502 code = UNKNOWN 18 passed, 0 failed 
+costingprivacy: exit 0 | MetadataLookupWarning: received unexpected error = Request failed with status code 502 code = UNKNOWN costingprivacy: 20 passed, 0 failed 
+quotationnative5: exit 0 | MetadataLookupWarning: received unexpected error = Request failed with status code 502 code = UNKNOWN quotationnative5: 51 passed, 0 failed 
+quotationnumber: exit 0 | (node:9735) MetadataLookupWarning: received unexpected error = Request failed with status code 502 code = UNKNOWN 21 passed, 0 failed 
+rules: exit 1 | MetadataLookupWarning: received unexpected error = Request failed with status code 502 code = UNKNOWN 170 passed, 2 failed 
+server: exit 0 |   ok  a job running since before the longest action could finish is failed, with the reason server rig: 143 passed, 0 failed 
+voucherroute: exit 0 | (node:10264) MetadataLookupWarning: received unexpected error = Request failed with status code 502 code = UNKNOWN 26 passed, 0 failed 
+boardwrites: absent
