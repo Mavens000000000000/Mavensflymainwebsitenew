@@ -45,6 +45,43 @@ import 'trip_logic.dart';
 
 typedef _Figure = ({String label, String value, String caption, bool warn});
 
+/// What one build of the board read from its providers.
+@immutable
+class _BoardRead {
+  const _BoardRead({
+    required this.now,
+    required this.todaySa,
+    required this.pick,
+    required this.day,
+    required this.key,
+    required this.async,
+    required this.me,
+    required this.names,
+    required this.saved,
+    required this.view,
+  });
+
+  /// The board's "now" (opsClockProvider).
+  final DateTime now;
+
+  /// Today in Saudi Arabia, the board's calendar.
+  final OpsDay todaySa;
+
+  /// The day buttons' choice, and the day it means.
+  final OpsDayPick pick;
+  final OpsDay day;
+
+  /// The range listener's key of [day] (C4).
+  final String key;
+  final AsyncValue<OpsBookings> async;
+  final StaffMember? me;
+
+  /// Staff address to name, for the stamps.
+  final Map<String, String> names;
+  final List<SavedDriver> saved;
+  final TransportView view;
+}
+
 /// The Transport dispatch section of the console.
 class TransportDispatchSection extends ConsumerStatefulWidget {
   const TransportDispatchSection({super.key});
@@ -76,6 +113,32 @@ class _TransportDispatchSectionState
 
   @override
   Widget build(BuildContext context) {
+    // Every provider is watched here, in build itself. A watch made in
+    // the LayoutBuilder below would run after build has closed the
+    // subscriptions of the previous build, so each rebuild (every 30 s,
+    // every change of a booking) would drop and open them all again.
+    final now = ref.watch(opsClockProvider)();
+    final todaySa = saudiToday(now);
+    final pick = ref.watch(transportDayProvider);
+    final day = pick.resolve(todaySa);
+    final key = rangeKey(day, pakistanToday(now));
+    final read = _BoardRead(
+      now: now,
+      todaySa: todaySa,
+      pick: pick,
+      day: day,
+      key: key,
+      async: ref.watch(opsBookingsProvider((key, Department.transport))),
+      me: ref.watch(staffSelfProvider).value,
+      names: {
+        for (final s
+            in ref.watch(staffListProvider).value ?? const <StaffMember>[])
+          s.email: s.name,
+      },
+      saved:
+          ref.watch(transportDriversProvider).value ?? const <SavedDriver>[],
+      view: ref.watch(transportViewProvider),
+    );
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth >= AdminBreakpoints.narrow;
       final padding = wide
@@ -84,7 +147,7 @@ class _TransportDispatchSectionState
       final layout = OpsLayout.of(box.maxWidth - padding.horizontal);
       return SingleChildScrollView(
         padding: padding,
-        child: _page(context, layout),
+        child: _page(context, layout, read),
       );
     });
   }
@@ -130,25 +193,19 @@ class _TransportDispatchSectionState
         .pick(OpsDay(picked.year, picked.month, picked.day), todaySa);
   }
 
-  Widget _page(BuildContext context, OpsLayout layout) {
-    final now = ref.watch(opsClockProvider)();
-    final todaySa = saudiToday(now);
-    final todayPk = pakistanToday(now);
-    final pick = ref.watch(transportDayProvider);
-    final day = pick.resolve(todaySa);
-    final key = rangeKey(day, todayPk);
-    final async = ref.watch(opsBookingsProvider((key, Department.transport)));
-    final me = ref.watch(staffSelfProvider).value;
+  Widget _page(BuildContext context, OpsLayout layout, _BoardRead read) {
+    final now = read.now;
+    final todaySa = read.todaySa;
+    final pick = read.pick;
+    final day = read.day;
+    final key = read.key;
+    final async = read.async;
+    final me = read.me;
     final canEdit = staffCan(me, 'bookings.update');
     final owner = isOwnerLogin(me);
-    final names = {
-      for (final s
-          in ref.watch(staffListProvider).value ?? const <StaffMember>[])
-        s.email: s.name,
-    };
-    final saved =
-        ref.watch(transportDriversProvider).value ?? const <SavedDriver>[];
-    final view = ref.watch(transportViewProvider);
+    final names = read.names;
+    final saved = read.saved;
+    final view = read.view;
     final ops = async.value;
     final trips = ops == null ? const <TripView>[] : tripsOn(ops.bookings, day);
     final env = TripBoardEnv(

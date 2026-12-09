@@ -24,6 +24,7 @@
 // No overflow is ignored.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
@@ -58,20 +59,27 @@ Future<void> _settle(WidgetTester t) async {
   await t.pump(const Duration(milliseconds: 300));
 }
 
-/// Pumps the board at W 1144 (window 1440) and returns the fake writer.
+/// Pumps the board in a pane of [pane] px (1192, W 1144, by default)
+/// and returns the fake writer.
 Future<FakeOpsWriter> _pump(
   WidgetTester t, {
   StaffMember? me,
   List<ConfirmedBooking>? bookings,
   bool extras = false,
   List<SavedDriver> drivers = sampleSavedDrivers,
+  double pane = 1192,
+  bool dark = false,
 }) async {
   final list = bookings ?? sampleTransportDay(kTransportNow, extras: extras);
   final fake = FakeOpsWriter(list,
       clock: () => kTransportNow,
       actor: OpsActor(opsEditor.email, opsEditor.name));
   fake.drivers = [...drivers];
-  _window(t, 1192);
+  _window(t, pane);
+  if (dark) {
+    setConsoleBrightness(true);
+    addTearDown(() => setConsoleBrightness(false));
+  }
   await t.pumpWidget(ProviderScope(
     retry: (_, _) => null,
     overrides: [
@@ -86,13 +94,45 @@ Future<FakeOpsWriter> _pump(
     ],
     child: MaterialApp(
       theme: consoleTheme(cc, AppTheme.console),
-      home: const Scaffold(
-        body: SizedBox(width: 1192, child: TransportDispatchSection()),
+      home: Scaffold(
+        body: SizedBox(width: pane, child: const TransportDispatchSection()),
       ),
     ),
   ));
   await _settle(t);
   return fake;
+}
+
+/// The paragraph a text widget draws: the widget's own render object,
+/// or, under a `semanticsLabel`, the paragraph inside it.
+RenderParagraph? _paragraphOf(Element e) {
+  final ro = e.findRenderObject();
+  if (ro is RenderParagraph) return ro;
+  RenderParagraph? found;
+  void visit(RenderObject r) {
+    if (found != null) return;
+    if (r is RenderParagraph) {
+      found = r;
+      return;
+    }
+    r.visitChildren(visit);
+  }
+
+  ro?.visitChildren(visit);
+  return found;
+}
+
+/// Whether a copy of [text] on screen was cut short: the console's own
+/// check (test/console_dashboards_test.dart, `_cut`).
+bool _cut(String text) {
+  final ps = find
+      .text(text)
+      .evaluate()
+      .map(_paragraphOf)
+      .whereType<RenderParagraph>()
+      .toList();
+  expect(ps, isNotEmpty, reason: '"$text" is on screen');
+  return ps.any((p) => p.didExceedMaxLines);
 }
 
 Finder _card(String key) => find.byKey(ValueKey('card-$key'));
@@ -191,7 +231,61 @@ ConfirmedBooking _booking(
     ).rollUp(now: DateTime.utc(2026, 12, 7, 9));
 
 void main() {
+  testWidgets('the type under test is the real Inter', (t) async {
+    // The test font draws every letter one em wide: ten letters at
+    // 10 px would be exactly 100 px. Inter is far narrower.
+    await t.pumpWidget(MaterialApp(
+      home: Center(
+        child: Text('CONTACTED',
+            style: AppType.eyebrow().copyWith(fontSize: 10, letterSpacing: 0)),
+      ),
+    ));
+    final w = t.getSize(find.text('CONTACTED')).width;
+    expect(w, greaterThan(50));
+    expect(w, lessThan(70));
+  });
+
   // ── The trip dialog ───────────────────────────────────────────────
+
+  for (final dark in [false, true]) {
+    for (final w in [358.0, 328.0]) {
+      testWidgets(
+          'on a phone (W ${w.toInt()}, ${dark ? 'at night' : 'by day'}) the '
+          'trip dialog and the driver dialog fit, nothing cut', (t) async {
+        await _pump(t, pane: w + 32, dark: dark);
+        await _open(t, _onTheWay);
+        expect(t.takeException(), isNull);
+        for (final s in [
+          'Change driver',
+          'Back to Driver assigned',
+          'Mark no-show',
+          'Cancel trip',
+          'Add a note',
+          'Open booking',
+          'Close',
+          'Mark picked up',
+          'Flight delayed',
+          'HISTORY',
+        ]) {
+          expect(_cut(s), isFalse, reason: s);
+        }
+        await t.tap(_inDialog(find.text('Change driver')));
+        await _settle(t);
+        expect(t.takeException(), isNull);
+        expect(find.byType(AssignDriverDialog), findsOneWidget);
+        for (final s in [
+          'Change the driver',
+          'Naveed Akhtar',
+          'Usman Tariq',
+          'Go back',
+        ]) {
+          expect(_cut(s), isFalse, reason: s);
+        }
+        expect(_cut('Change driver'), isFalse,
+            reason: "the dialog's own press");
+      });
+    }
+  }
 
   testWidgets('the trip dialog offers what each step allows', (t) async {
     await _pump(t, extras: true);

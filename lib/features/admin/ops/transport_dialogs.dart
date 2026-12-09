@@ -236,7 +236,11 @@ class TripDialog extends ConsumerStatefulWidget {
 
 class _TripDialogState extends ConsumerState<TripDialog> {
   Timer? _tick;
-  bool _saving = false;
+
+  /// The press being written, if any. Every press button waits for it,
+  /// so one tap cannot send a second command, and the primary button
+  /// reads `Saving…` while the press is its own (5.1.3).
+  TripAction? _running;
 
   @override
   void initState() {
@@ -254,6 +258,18 @@ class _TripDialogState extends ConsumerState<TripDialog> {
 
   OpsWriter get _writer => ref.read(opsWriterProvider);
 
+  /// Writes press [a] through `runBoardPress`, with every press button
+  /// waiting until the write returns.
+  Future<void> _write(TripAction a, Future<void> Function() op,
+      {required String success}) async {
+    setState(() => _running = a);
+    try {
+      await runBoardPress(context, op, success: success);
+    } finally {
+      if (mounted) setState(() => _running = null);
+    }
+  }
+
   Future<void> _run(TripView t, TripAction a) async {
     if (a == TripAction.assignDriver || a == TripAction.changeDriver) {
       await showAssignDriverDialog(context, t);
@@ -262,8 +278,8 @@ class _TripDialogState extends ConsumerState<TripDialog> {
     if (a == TripAction.addNote) {
       final note = await showOpsNoteDialog(context);
       if (note == null || !mounted) return;
-      await runBoardPress(
-        context,
+      await _write(
+        a,
         () => _writer.run(tripCommand(t, TripAction.addNote,
             headline: note.headline, text: note.text)),
         success: 'Note added',
@@ -278,25 +294,14 @@ class _TripDialogState extends ConsumerState<TripDialog> {
           actionLabel: spec.button,
           destructive: spec.red);
       if (reason == null || !mounted) return;
-      await runBoardPress(
-        context,
-        () => _writer.run(tripCommand(t, a, reason: reason)),
-        success: spec.success,
-      );
+      await _write(a, () => _writer.run(tripCommand(t, a, reason: reason)),
+          success: spec.success);
       return;
     }
     // A movement step: no question, a press (5.3.1).
     final pressedAt = ref.read(opsClockProvider)();
-    setState(() => _saving = true);
-    try {
-      await runBoardPress(
-        context,
-        () => _writer.run(tripCommand(t, a)),
-        success: tripMoveSuccess(a, pressedAt) ?? '',
-      );
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
+    await _write(a, () => _writer.run(tripCommand(t, a)),
+        success: tripMoveSuccess(a, pressedAt) ?? '');
   }
 
   @override
@@ -407,15 +412,17 @@ class _TripDialogState extends ConsumerState<TripDialog> {
         ),
         if (primary != null)
           FilledButton(
-            onPressed: _saving ? null : () => _run(t, primary),
-            child: Text(_saving ? 'Saving…' : tripActionText(primary)),
+            onPressed: _running != null ? null : () => _run(t, primary),
+            child: Text(_running == primary
+                ? 'Saving…'
+                : tripActionText(primary)),
           ),
       ],
     );
   }
 
   Widget _secondaryButton(TripView t, TripAction a) {
-    void press() => _run(t, a);
+    final press = _running != null ? null : () => _run(t, a);
     switch (a) {
       case TripAction.changeDriver:
         return OutlinedButton.icon(
@@ -877,7 +884,10 @@ class _AssignDriverDialogState extends ConsumerState<AssignDriverDialog> {
     };
     final when = t.boardDay ?? t.day;
     final eyebrow = AppType.eyebrow();
-    final noOptions = everyOption.isEmpty;
+    // The driver fields take the focus when the dialog opens (5.10): the
+    // search when the list is long enough to have one, else the new
+    // driver's name.
+    final searching = everyOption.length > 8;
     return AlertDialog(
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -910,7 +920,7 @@ class _AssignDriverDialogState extends ConsumerState<AssignDriverDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (everyOption.length > 8) ...[
+              if (searching) ...[
                 TextField(
                   controller: _search,
                   autofocus: true,
@@ -945,7 +955,7 @@ class _AssignDriverDialogState extends ConsumerState<AssignDriverDialog> {
               const SizedBox(height: AppSpace.sm),
               TextField(
                 controller: _name,
-                autofocus: noOptions,
+                autofocus: !searching,
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(labelText: 'Driver name *'),
                 onChanged: _typed,

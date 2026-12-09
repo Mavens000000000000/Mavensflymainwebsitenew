@@ -35,6 +35,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
@@ -103,6 +104,7 @@ Future<FakeOpsWriter> _pump(
   Stream<List<ConfirmedBooking>>? window,
   Stream<OpsRangeResult> Function(String key, FakeOpsWriter fake)? range,
   double height = 3000,
+  OpsDayPickNotifier Function()? day,
 }) async {
   final clock = now ?? kTransportNow;
   final list = bookings ?? sampleTransportDay(clock, extras: extras);
@@ -114,6 +116,7 @@ Future<FakeOpsWriter> _pump(
   await t.pumpWidget(ProviderScope(
     retry: (_, _) => null,
     overrides: [
+      if (day != null) transportDayProvider.overrideWith(day),
       staffSelfProvider.overrideWith((ref) => Stream.value(me ?? opsEditor)),
       staffListProvider.overrideWith((ref) => Stream.value(sampleStaff())),
       confirmedBookingsProvider.overrideWith((ref) => window ?? fake.bookings),
@@ -217,6 +220,30 @@ const _pictureNumbers = [
   'MF-BKG-261207-123456', 'MF-BKG-261208-123457', 'MF-BKG-261209-123458',
   'MF-BKG-261210-123459', 'MF-BKG-261211-123460', 'MF-BKG-261212-123461',
 ];
+
+/// The extra bookings on Today's board (`MF-BKG-261219-123468` picks up
+/// after Saudi midnight, so it is on Tomorrow's).
+const _extraNumbers = [
+  'MF-BKG-261213-123462', 'MF-BKG-261214-123463', 'MF-BKG-261215-123464',
+  'MF-BKG-261216-123465', 'MF-BKG-261217-123466', 'MF-BKG-261218-123467',
+  'MF-BKG-261220-123469', 'MF-BKG-261221-123470', 'MF-BKG-261222-123471',
+];
+
+/// 03:30 Saudi time on Wednesday 9 December 2026.
+final _at0330 = DateTime.utc(2026, 12, 9, 0, 30);
+
+/// The Picked up trip whose drop-off is `9 Dec, 02:15`.
+const _lateDrop = 'MF-BKG-261221-123470#c1';
+
+/// The longest drop-off chip (6.3), on that trip once its drop-off has
+/// passed: on yesterday's board when the clock reads 9 December.
+const _dueChip = 'Drop-off was due 9 Dec, 02:15';
+
+/// The board's day held on 8 December, picked, whatever the clock says.
+class _Yesterday extends OpsDayPickNotifier {
+  @override
+  OpsDayPick build() => const OpsDayPick.picked(OpsDay(2026, 12, 8));
+}
 
 void main() {
   testWidgets('the type under test is the real Inter', (t) async {
@@ -323,25 +350,30 @@ void main() {
           'Drop-off about 14:30',
           'No driver assigned',
           'Hotel to hotel · no flight',
+          'Flight number not entered yet',
+          'COMPANY: ON REQUEST',
+          'Note by Sana K. · 13:50',
           'Assign driver',
           'Mark on the way',
           'Mark picked up',
           'Mark dropped',
           'Mark completed',
           ..._pictureNumbers,
-          if (!layout.phone) ...[
-            '1 REQUESTED',
-            '2 DRIVER ASSIGNED',
-            '3 ON THE WAY',
-            '4 PICKED UP',
-            '5 DROPPED',
-            '6 COMPLETED',
-            'CANCELLED',
-            'NO-SHOW',
-          ],
+          // The step chips: in the status box, or on a phone in the
+          // legend card at the foot of the page.
+          '1 REQUESTED',
+          '2 DRIVER ASSIGNED',
+          '3 ON THE WAY',
+          '4 PICKED UP',
+          '5 DROPPED',
+          '6 COMPLETED',
+          'CANCELLED',
+          'NO-SHOW',
         ]) {
           expect(_cut(s), isFalse, reason: s);
         }
+        expect(find.byType(OpsLegendCard),
+            layout.phone ? findsOneWidget : findsNothing);
         expect(find.text('Tuesday, 8 December 2026 · Saudi date'),
             findsOneWidget);
       });
@@ -353,24 +385,46 @@ void main() {
   for (final dark in [false, true]) {
     for (final w in _widths) {
       testWidgets(
-          'the List and Calendar views at W ${w.toInt()} '
-          '${dark ? 'at night' : 'by day'}: no overflow, nothing cut',
-          (t) async {
-        await _pump(t, w: w, dark: dark, extras: true, height: 6000);
+          'the extra trips on the Board, then the List and Calendar views, '
+          'at W ${w.toInt()} ${dark ? 'at night' : 'by day'}: no overflow, '
+          'nothing cut', (t) async {
+        // An owner login sees every booking, the Transport desk's too,
+        // and may press.
+        await _pump(t,
+            w: w, dark: dark, extras: true, height: 6000, me: opsOwner);
         final layout = OpsLayout.of(w);
+
+        // The Board first: the longest flags, pills and labels of the
+        // trips the picture leaves out.
+        expect(t.takeException(), isNull);
+        for (final s in [
+          ..._pictureNumbers,
+          ..._extraNumbers,
+          'Pick-up was 1 h 05 min ago',
+          'Drop-off about 9 Dec, 02:15',
+          "Add the driver's name",
+          'Driver name removed by a booking edit',
+          'Flight number not entered yet',
+          'COMPANY: ON REQUEST',
+          'BOOKING ON HOLD',
+          'Time not set',
+          'Pick-up · Pakistan time',
+        ]) {
+          expect(_cut(s), isFalse, reason: s);
+        }
 
         await t.tap(find.text('List'));
         await _settle(t);
         expect(t.takeException(), isNull);
         expect(find.byWidgetPredicate((x) => x is AppTable<TripView>),
             layout.listTable ? findsOneWidget : findsNothing);
-        for (final n in _pictureNumbers) {
+        for (final n in [..._pictureNumbers, ..._extraNumbers]) {
           expect(_cut(n), isFalse, reason: n);
         }
         for (final s in [
           'Starts in 1 h 40 min',
           'Pick-up was 1 h 05 min ago',
-          'Drop-off was due 9 Dec, 02:15',
+          'Drop-off about 9 Dec, 02:15',
           'Assign driver',
           'Mark on the way',
           if (layout.listTable) ...['DRIVER ASSIGNED', 'REQUESTED'],
@@ -402,6 +456,33 @@ void main() {
                 lessThanOrEqualTo(p.constraints.maxWidth + .01));
           }
         }
+      });
+    }
+  }
+
+  // ── The longest drop-off chip, on yesterday's board ──────────────
+
+  for (final dark in [false, true]) {
+    for (final w in _widths) {
+      testWidgets(
+          "yesterday's board at 03:30 Saudi time at W ${w.toInt()} "
+          '${dark ? 'at night' : 'by day'}: $_dueChip is whole on the '
+          'card and in the List view', (t) async {
+        await _pump(t,
+            w: w,
+            dark: dark,
+            extras: true,
+            now: _at0330,
+            day: _Yesterday.new);
+        expect(t.takeException(), isNull);
+        expect(_figures(t).first.$1, 'TRIPS YESTERDAY');
+        expect(_inCard(_lateDrop, find.text(_dueChip)), findsOneWidget);
+        expect(_cut(_dueChip), isFalse);
+
+        await t.tap(find.text('List'));
+        await _settle(t);
+        expect(t.takeException(), isNull);
+        expect(_cut(_dueChip), isFalse);
       });
     }
   }
@@ -450,6 +531,38 @@ void main() {
     ]) {
       expect(_inCard(key, find.byType(ButtonStyleButton)), findsNothing);
     }
+  });
+
+  testWidgets('a card is one focus stop: its edge shows and Enter opens it; '
+      'its button is a stop of its own (S12)', (t) async {
+    await _pump(t);
+    final ground = find.byKey(const ValueKey('trip-card-$_urgent'));
+    final inside =
+        find.descendant(of: ground, matching: find.byType(Padding)).first;
+    // The card's own InkWell, the first focus node under its ring. The
+    // focus moves in a microtask, and the ring redraws in the frame
+    // after it.
+    final card = Focus.of(t.element(inside));
+    card.requestFocus();
+    await _settle(t);
+    expect(card.hasPrimaryFocus, isTrue);
+    expect(_edgeOf(t, _urgent), BorderSide(color: cc.ink500, width: 2));
+    // Its button is another stop: the card draws no edge for it.
+    final button = Focus.of(t.element(find.descendant(
+        of: _card(_urgent), matching: find.text('Assign driver'))));
+    expect(button, isNot(same(card)));
+    button.requestFocus();
+    await _settle(t);
+    expect(button.hasPrimaryFocus, isTrue);
+    expect(_edgeOf(t, _urgent).color, cc.warning.withValues(alpha: .6));
+    // Back on the card, Enter opens the trip.
+    card.requestFocus();
+    await _settle(t);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await _settle(t);
+    expect(find.byType(TripDialog), findsOneWidget);
+    expect(find.text('16:00 · Jeddah Airport › Makkah · Al Safa Heights'),
+        findsOneWidget);
   });
 
   testWidgets('a view-only login sees no button and the view-only line',
