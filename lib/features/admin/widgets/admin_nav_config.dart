@@ -27,7 +27,7 @@
 ///   `'module.action'`  → `_perm('module.action')`
 ///
 /// `builderKey` is the key the coordinator maps to the section's
-/// content builder. The 36 keys below match the 36 sections in
+/// content builder. The 38 keys below match the 38 sections in
 /// `admin_dashboard.dart::_sections` one-for-one; `'quotations'` is
 /// the owner-ordered addition (every user gets a quotation button —
 /// permissionKey 'any') and is wired by the coordinator to the
@@ -50,6 +50,7 @@ class AdminNavItem {
     required this.group,
     this.badge,
     this.badgeAmber = false,
+    this.tag,
   });
 
   final IconData icon;
@@ -73,7 +74,24 @@ class AdminNavItem {
   /// True → the badge is an attention badge (amber); false → the
   /// quiet count badge. Only meaningful when [badge] is set.
   final bool badgeAmber;
+
+  /// Optional word in a small pill after the label ('New'), full menu
+  /// only. Null, the default, draws nothing. See [navTagFor].
+  final String? tag;
 }
+
+/// Shown through 22 Dec 2026 in Pakistan; gone from 00:00 PKT on 23 Dec.
+final kOpsNewTagUntil = DateTime.utc(2026, 12, 22, 19);
+
+/// The menu tag of a destination at [nowUtc]: 'New' on the two
+/// operations boards (owner approval 2026-12-08) until
+/// [kOpsNewTagUntil], otherwise none. It reads the device clock, so a
+/// wrong clock shows or hides it wrongly, which is harmless.
+String? navTagFor(String label, DateTime nowUtc) =>
+    (label == 'Transport dispatch' || label == 'Hotel check-ins') &&
+            nowUtc.isBefore(kOpsNewTagUntil)
+        ? 'New'
+        : null;
 
 /// Sidebar group order (redesign Batch B1). Matches the dashboard's
 /// grouping exactly.
@@ -89,7 +107,7 @@ const kAdminNavGroups = <String>[
   'CONTENT & SYSTEM',
 ];
 
-/// All 38 console destinations (the 36 dashboard sections plus the
+/// All 40 console destinations (the 38 dashboard sections plus the
 /// owner-ordered 'Quotations' entry and its B6 sibling 'Bookings &
 /// Vouchers', both wired by the coordinator), listed in sidebar
 /// group order; within a group, dashboard order.
@@ -155,6 +173,20 @@ const kAdminNavItems = <AdminNavItem>[
       icon: Icons.event_available_outlined,
       label: 'Booking CRM',
       builderKey: 'bookingCrm',
+      permissionKey: 'bookings.view',
+      group: 'OPERATIONS'),
+  // The two operations boards (owner approval 2026-12-08), gated like
+  // the Booking CRM they read from.
+  AdminNavItem(
+      icon: Icons.directions_bus_outlined,
+      label: 'Transport dispatch',
+      builderKey: 'transportDispatch',
+      permissionKey: 'bookings.view',
+      group: 'OPERATIONS'),
+  AdminNavItem(
+      icon: Icons.bed_outlined,
+      label: 'Hotel check-ins',
+      builderKey: 'hotelCheckins',
       permissionKey: 'bookings.view',
       group: 'OPERATIONS'),
   AdminNavItem(

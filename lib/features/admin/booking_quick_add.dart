@@ -881,7 +881,13 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         _sell.text = c.sellPkr > 0 ? '${c.sellPkr}' : '';
         _sellEpoch++;
         _inputs.switchTo(bookingSpecFor(c.kind));
-        _inputs.load(c.fields);
+        // A driver belongs to ONE trip (design 1.7, S8): a copied one
+        // would show the next customer's transfer as assigned, keep it
+        // out of the no-driver alert and print on its voucher. The
+        // flight details stay; a group usually shares the flight.
+        _inputs.load({...c.fields}
+          ..remove('driverName')
+          ..remove('driverContact'));
       }
     });
   }
@@ -1011,6 +1017,14 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
             '${at.hour.toString().padLeft(2, '0')}:'
             '${at.minute.toString().padLeft(2, '0')}';
         if (after == _After.fresh) _clearForNext();
+        // Save & Duplicate keeps every answer except the driver, who
+        // belongs to the trip just saved (design 1.7, S8). A key left
+        // out of the map clears its box.
+        if (after == _After.keep) {
+          _inputs.load({..._inputs.values()}
+            ..remove('driverName')
+            ..remove('driverContact'));
+        }
       });
     } catch (e) {
       if (!mounted) return;
