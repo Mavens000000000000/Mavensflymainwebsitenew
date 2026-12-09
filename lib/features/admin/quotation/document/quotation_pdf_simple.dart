@@ -278,6 +278,10 @@ pw.Widget _priceSummary(QuotationDocument doc, DocStrings l) {
   final pkrFaceSar = pkrPricedSar(doc);
   final sarInPkr = (p.grossTotalSar - pkrFaceSar) * p.roe;
   final pkrPriced = pkrFaceSar * p.roe + p.pkrItems;
+  // Multi-currency step 1 (design 2.8): with dollar or dirham lines, one
+  // line per currency in place of the gross riyals, the rate and the
+  // riyal services in rupees (three rows replaced by at most three).
+  final currencies = _currencyLines(doc);
 
   pw.Widget line(String label, String value, {bool strong = false}) =>
       pw.Padding(
@@ -303,10 +307,15 @@ pw.Widget _priceSummary(QuotationDocument doc, DocStrings l) {
     }
   }
   rows.addAll([
-    line(l.grossTotalSar, l.moneySar(p.grossTotalSar), strong: true),
-    line(l.roe, l.pick('1 SAR = PKR ${pdfMoney(p.roe)}',
-        '1 ریال = ${pdfMoney(p.roe)} روپے')),
-    line(l.sarServicesInPkr, l.moneyPkr(sarInPkr)),
+    if (currencies == null) ...[
+      line(l.grossTotalSar, l.moneySar(p.grossTotalSar), strong: true),
+      line(l.roe, l.pick('1 SAR = PKR ${pdfRate(p.roe)}',
+          '1 ریال = ${pdfRate(p.roe)} روپے')),
+      line(l.sarServicesInPkr, l.moneyPkr(sarInPkr)),
+    ] else
+      for (final c in currencies)
+        line(l.currencyLine(c.code, c.subtotal, c.roe),
+            l.moneyPkr(c.subtotal * c.roe)),
     line(l.pkrPricedItems, l.moneyPkr(pkrPriced)),
     line(l.grossTotalPkr, l.moneyPkr(p.grossTotalPkr), strong: true),
     line(l.discountLine(l.discountTypeLabel(p.discountType)),
@@ -329,6 +338,25 @@ pw.Widget _priceSummary(QuotationDocument doc, DocStrings l) {
       crossAxisAlignment:
           l.rtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
       children: rows);
+}
+
+/// The currency lines of a quotation with dollar or dirham lines
+/// (design 2.8), as the premium card prints them: SAR, USD, AED, each
+/// with a subtotal above 0, with its rate. Null for a riyal and rupee
+/// quotation, whose summary is exactly as before.
+List<({String code, double subtotal, double roe})>? _currencyLines(
+    QuotationDocument doc) {
+  final p = doc.pricing;
+  if (p.otherCurrencies.isEmpty) return null;
+  final riyals = p.grossTotalSar - pkrPricedSar(doc);
+  return [
+    // Rounding noise of the split is not a riyal line: the line prints
+    // its subtotal to 2 decimals.
+    if ((riyals * 100).round() > 0)
+      (code: 'SAR', subtotal: riyals, roe: p.roe),
+    for (final c in p.otherCurrencies)
+      if (c.subtotal > 0) (code: c.code, subtotal: c.subtotal, roe: c.roe),
+  ];
 }
 
 /// PAYMENTS column: Date/Method/Reference/Amount rows + totals + note.

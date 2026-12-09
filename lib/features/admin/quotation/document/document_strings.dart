@@ -620,9 +620,48 @@ class DocStrings {
       pick('Cost breakdown', 'لاگت کی تفصیل');
   String get totalServicesSar =>
       pick('All services (in riyals)', 'تمام سروسز (ریال میں)');
+  /// The rate as it is (multi-currency step 1, design 2.8): 76.5 prints
+  /// "76.50", where it printed "77".
   String roeLine(double roe) => pick(
-      'Exchange rate: 1 riyal = PKR ${th.pdfMoney0(roe)}',
-      'ایکسچینج ریٹ: 1 ریال = ${th.pdfMoney0(roe)} روپے');
+      'Exchange rate: 1 riyal = PKR ${th.pdfRate(roe)}',
+      'ایکسچینج ریٹ: 1 ریال = ${th.pdfRate(roe)} روپے');
+
+  /// The Urdu word for a quotation currency, as the documents print it.
+  static String _urduCurrency(String code) => switch (code) {
+        'USD' => 'ڈالر',
+        'AED' => 'درہم',
+        _ => 'ریال',
+      };
+
+  /// "Riyal services" / "Dollar services" / "Dirham services": the label
+  /// of one currency's line on a quotation with dollar or dirham lines
+  /// (design 2.8).
+  String currencyServices(String code) => switch (code) {
+        'USD' => pick('Dollar services', 'ڈالر والی سروسز'),
+        'AED' => pick('Dirham services', 'درہم والی سروسز'),
+        _ => pick('Riyal services', 'ریال والی سروسز'),
+      };
+
+  /// One currency's line, its subtotal and its rate: EN "Riyal services:
+  /// SAR 3,600.00 × 76.50", UR the label beside "3,600.00 ریال × 76.50"
+  /// (each part shaped once, set side by side like [discountLine]).
+  String currencyLine(String code, double subtotal, double roe) => urdu
+      ? seq([
+          currencyServices(code),
+          rs('${th.pdfMoney(subtotal)} ${_urduCurrency(code)} × '
+              '${th.pdfRate(roe)}'),
+        ])
+      : '${currencyServices(code)}: $code ${th.pdfMoney(subtotal)} × '
+          '${th.pdfRate(roe)}';
+
+  /// "Rates used: SAR 76.50 · USD 280.00 · AED 78.00", the rates of the
+  /// currencies [parts] lists, in its order (design 2.8). One typed line,
+  /// shaped once in Urdu.
+  String ratesUsedLine(List<({String code, double roe})> parts) => pick(
+      'Rates used: '
+          '${parts.map((p) => '${p.code} ${th.pdfRate(p.roe)}').join(' · ')}',
+      'استعمال شدہ ریٹ: '
+          '${parts.map((p) => '${_urduCurrency(p.code)} ${th.pdfRate(p.roe)}').join(' · ')}');
   String get sarServicesInPkr =>
       pick('Riyal-priced services (in rupees)', 'ریال والی سروسز (روپوں میں)');
   String get pkrPricedItems =>

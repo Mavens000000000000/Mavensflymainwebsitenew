@@ -22,6 +22,7 @@ library;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../../../data/models/rate_table.dart' show formatRate;
 import 'document_models.dart';
 import 'document_pdf_fonts.dart';
 import 'document_strings.dart';
@@ -168,6 +169,12 @@ String pdfMoney(double value, {int decimals = 2}) {
 
 /// Whole-unit money: 918000 -> "918,000".
 String pdfMoney0(double value) => pdfMoney(value, decimals: 0);
+
+/// An exchange rate as typed (multi-currency step 1, design 2.8): 2 to 4
+/// decimals, no grouping. 76.5 -> "76.50", 77 -> "77.00", 74.9235 ->
+/// "74.9235". The same text as [pdfMoney] for every rate below 1,000
+/// with at most 2 decimals.
+String pdfRate(double r) => formatRate(r);
 
 /// "16 Jan 2027". Never invents: null -> em dash.
 String pdfDate(DateTime? d) {

@@ -24,6 +24,7 @@
 /// documented in [unmappedBuilderFields], not silently dropped.
 library;
 
+import '../../../../data/models/rate_table.dart' show formatRateShort;
 import 'document_models.dart';
 import '../admin_quotation_models.dart';
 
@@ -90,6 +91,156 @@ double serviceLineTotal(ServiceLine l) =>
 
 bool _isPkr(String currency) => currency.trim().toUpperCase() == 'PKR';
 
+/// A line's currency as every step-1 reader reads it (design 2.2): an
+/// old `usd` line is a USD line.
+String _code(String currency) => currency.trim().toUpperCase();
+
+/// The ROE a transport or service line converts at on its own, or null
+/// when it is counted on the riyal side (design 2.3): only USD and AED,
+/// and only with an ROE above 0 for that code. A dollar or dirham line
+/// without one is priced exactly as before, as riyals.
+double? _ownRoe(String currency, Map<String, double> currencyRoe) {
+  final c = _code(currency);
+  if (!kOwnRoeCurrencies.contains(c)) return null;
+  final r = currencyRoe[c];
+  return r != null && r > 0 ? r : null;
+}
+
+/// Whole rupees, grouped: 140000 -> "140,000".
+String _wholeGrouped(double v) {
+  final n = v.round();
+  final digits = n.abs().toString();
+  final buf = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) buf.write(',');
+    buf.write(digits[i]);
+  }
+  return n < 0 ? '-$buf' : '$buf';
+}
+
+/// The riyal side and the foreign part of the transport and service
+/// lines (design 2.3). PKR lines go to riyals at the riyal ROE, as
+/// before; a USD or AED line with an ROE of its own goes to
+/// [others] (USD then AED); any other line is riyals, as before. The
+/// riyal sums add the same lines in the same order as before, so a
+/// riyal and rupee quotation keeps every figure bit for bit.
+({
+  double transportSub,
+  double otherSub,
+  List<CurrencySubtotal> others,
+}) _routeLines({
+  required List<TransportLine> transport,
+  required List<ServiceLine> services,
+  required double roe,
+  required Map<String, double> currencyRoe,
+}) {
+  final foreign = <String, double>{};
+  double transportSub = 0;
+  for (final t in transport) {
+    final total = lineTotal(t);
+    if (_ownRoe(t.currency, currencyRoe) != null) {
+      final c = _code(t.currency);
+      foreign[c] = (foreign[c] ?? 0) + total;
+      continue;
+    }
+    transportSub += _isPkr(t.currency) ? (roe == 0 ? 0 : total / roe) : total;
+  }
+  double otherSub = 0;
+  for (final s in services) {
+    final total = serviceLineTotal(s);
+    if (_ownRoe(s.currency, currencyRoe) != null) {
+      final c = _code(s.currency);
+      foreign[c] = (foreign[c] ?? 0) + total;
+      continue;
+    }
+    otherSub += _isPkr(s.currency) ? (roe == 0 ? 0 : total / roe) : total;
+  }
+  return (
+    transportSub: transportSub,
+    otherSub: otherSub,
+    others: [
+      for (final c in kOwnRoeCurrencies)
+        if ((foreign[c] ?? 0) != 0)
+          CurrencySubtotal(
+              code: c, subtotal: foreign[c]!, roe: currencyRoe[c]!),
+    ],
+  );
+}
+
+/// The codes outside SAR and PKR that the quotation's named transport
+/// and service lines use (design 2.3), codes normalised: USD, AED, then
+/// any other A-Z. A line with a blank name is left out, as it is from
+/// the totals (V-19 D6).
+List<String> foreignCurrenciesInUse({
+  required List<TransportLine> transport,
+  required List<ServiceLine> services,
+}) {
+  final codes = <String>{};
+  void add(String name, String currency) {
+    if (name.trim().isEmpty) return;
+    final c = _code(currency);
+    if (c.isEmpty || c == 'SAR' || c == 'PKR') return;
+    codes.add(c);
+  }
+
+  for (final t in transport) {
+    add(t.service, t.currency);
+  }
+  for (final s in services) {
+    add(s.service, s.currency);
+  }
+  final others = [
+    for (final c in codes)
+      if (!kOwnRoeCurrencies.contains(c)) c,
+  ]..sort();
+  return [
+    for (final c in kOwnRoeCurrencies)
+      if (codes.contains(c)) c,
+    ...others,
+  ];
+}
+
+/// The dollar and dirham codes in use that have no ROE above 0 in
+/// [currencyRoe]: their lines are counted as riyals (design 2.3, 2.7).
+List<String> currenciesWithoutRoe({
+  required List<TransportLine> transport,
+  required List<ServiceLine> services,
+  required Map<String, double> currencyRoe,
+}) =>
+    [
+      for (final c in foreignCurrenciesInUse(
+          transport: transport, services: services))
+        if (kOwnRoeCurrencies.contains(c) && !((currencyRoe[c] ?? 0) > 0)) c,
+    ];
+
+/// The "Riyal services" figure (design 2.3, 2.8): hotels, visas and the
+/// riyal transport and service lines (with an old dollar or dirham line
+/// that has no ROE, counted as riyals), without the rupee lines and
+/// without the lines that convert at an ROE of their own.
+double riyalLinesSubtotal({
+  required List<HotelLine> hotels,
+  required List<VisaLine> visas,
+  required List<TransportLine> transport,
+  required List<ServiceLine> services,
+  Map<String, double> currencyRoe = const {},
+}) {
+  var sub = hotels.fold(0.0, (a, h) => a + hotelLineTotalSar(h)) +
+      visas.fold(0.0, (a, v) => a + visaLineTotalSar(v));
+  for (final t in transport) {
+    if (_isPkr(t.currency) || _ownRoe(t.currency, currencyRoe) != null) {
+      continue;
+    }
+    sub += lineTotal(t);
+  }
+  for (final s in services) {
+    if (_isPkr(s.currency) || _ownRoe(s.currency, currencyRoe) != null) {
+      continue;
+    }
+    sub += serviceLineTotal(s);
+  }
+  return sub;
+}
+
 /// Phase 1 (wizard wiring) — a line counts as PRICED only when its
 /// computed total is above zero. A blank line (rate 0, qty 0, no nights)
 /// totals 0 and must NOT satisfy the "at least one priced line"
@@ -118,6 +269,11 @@ bool hotelLineDatesInvalid(HotelLine h) {
 /// all-zero [QuotationPricing] on screen, so the summary always read
 /// PKR 0 (audit §2 F5). PKR transport/service lines convert to SAR at
 /// ROE, matching [buildQuotationPricing].
+///
+/// Multi-currency step 1 (design 2.3): [currencyRoe] holds the ROE of
+/// each dollar or dirham code; those lines convert at it
+/// ([QuotationPricing.otherCurrencies]). Without it every figure is
+/// exactly as before.
 QuotationPricing liveQuotationPricing({
   required List<HotelLine> hotels,
   required List<VisaLine> visas,
@@ -126,27 +282,25 @@ QuotationPricing liveQuotationPricing({
   required double roe,
   required DiscountType discountType,
   required double? discountValue,
+  Map<String, double> currencyRoe = const {},
 }) {
   final hotelSub = hotels.fold(0.0, (a, h) => a + hotelLineTotalSar(h));
   final visaSub = visas.fold(0.0, (a, v) => a + visaLineTotalSar(v));
-  double transportSub = 0;
-  for (final t in transport) {
-    final total = lineTotal(t);
-    transportSub += _isPkr(t.currency) ? (roe == 0 ? 0 : total / roe) : total;
-  }
-  double otherSub = 0;
-  for (final s in services) {
-    final total = serviceLineTotal(s);
-    otherSub += _isPkr(s.currency) ? (roe == 0 ? 0 : total / roe) : total;
-  }
+  final routed = _routeLines(
+    transport: transport,
+    services: services,
+    roe: roe,
+    currencyRoe: currencyRoe,
+  );
   return QuotationPricing(
     hotelSubtotalSar: hotelSub,
     visaSubtotalSar: visaSub,
-    transportSubtotalSar: transportSub,
-    otherSubtotalSar: otherSub,
+    transportSubtotalSar: routed.transportSub,
+    otherSubtotalSar: routed.otherSub,
     roe: roe,
     discountType: discountType,
     discountValue: discountValue,
+    otherCurrencies: routed.others,
   );
 }
 
@@ -190,12 +344,20 @@ List<({String label, bool ok})> quotationReadinessChecks({
 
 /// Builds the document sections from the builder's line blocks, in the
 /// proforma's 01/02/03/04 order. Empty blocks produce no section.
+///
+/// Multi-currency step 1 (design 2.3): a USD or AED line with an ROE in
+/// [currencyRoe] reads "USD 500 @ 280", its amount is its riyal
+/// equivalent (total × its ROE / the riyal ROE) and its note the
+/// rupees; the rupee label prints the riyal ROE as typed
+/// ([formatRateShort], the same text as before for every rate with at
+/// most 2 decimals).
 List<DocumentSection> buildQuotationSections({
   required List<HotelLine> hotels,
   required List<VisaLine> visas,
   required List<TransportLine> transport,
   required List<ServiceLine> services,
   required double roe,
+  Map<String, double> currencyRoe = const {},
 }) {
   final sections = <DocumentSection>[];
   var n = 0;
@@ -270,9 +432,12 @@ List<DocumentSection> buildQuotationSections({
     for (final t in transport) {
       final total = lineTotal(t);
       final pkr = _isPkr(t.currency);
-      final double sar = pkr
-          ? (roe == 0 ? 0.0 : total / roe)
-          : total.toDouble();
+      final own = _ownRoe(t.currency, currencyRoe);
+      final double sar = own != null
+          ? (roe == 0 ? 0.0 : total * own / roe)
+          : pkr
+              ? (roe == 0 ? 0.0 : total / roe)
+              : total.toDouble();
       sub += sar;
       lines.add(
         DocumentLine(
@@ -280,10 +445,16 @@ List<DocumentSection> buildQuotationSections({
           subtitle: t.route,
           detail: t.vehicle,
           columns: [t.service, t.basis.label, '${t.qty}'],
-          rateLabel: pkr
-              ? 'PKR ${_fmt(total)} @ ${_fmt(roe)}'
-              : 'SAR ${_fmt(total)}',
-          amountNote: pkr ? 'SAR ${_fmt(sar)}' : '',
+          rateLabel: own != null
+              ? '${_code(t.currency)} ${_fmt(total)} @ ${formatRateShort(own)}'
+              : pkr
+                  ? 'PKR ${_fmt(total)} @ ${formatRateShort(roe)}'
+                  : 'SAR ${_fmt(total)}',
+          amountNote: own != null
+              ? 'PKR ${_wholeGrouped(total * own)}'
+              : pkr
+                  ? 'SAR ${_fmt(sar)}'
+                  : '',
           amountSar: sar,
         ),
       );
@@ -307,9 +478,12 @@ List<DocumentSection> buildQuotationSections({
     for (final s in services) {
       final total = serviceLineTotal(s);
       final pkr = _isPkr(s.currency);
-      final double sar = pkr
-          ? (roe == 0 ? 0.0 : total / roe)
-          : total.toDouble();
+      final own = _ownRoe(s.currency, currencyRoe);
+      final double sar = own != null
+          ? (roe == 0 ? 0.0 : total * own / roe)
+          : pkr
+              ? (roe == 0 ? 0.0 : total / roe)
+              : total.toDouble();
       sub += sar;
       final detailBits = [
         if (s.details.isNotEmpty) s.details,
@@ -325,10 +499,16 @@ List<DocumentSection> buildQuotationSections({
             s.basis.label,
             '${s.qty}',
           ],
-          rateLabel: pkr
-              ? 'PKR ${_fmt(total)} @ ${_fmt(roe)}'
-              : '${s.currency} ${_fmt(total)}',
-          amountNote: pkr ? 'SAR ${_fmt(sar)}' : '',
+          rateLabel: own != null
+              ? '${_code(s.currency)} ${_fmt(total)} @ ${formatRateShort(own)}'
+              : pkr
+                  ? 'PKR ${_fmt(total)} @ ${formatRateShort(roe)}'
+                  : '${s.currency} ${_fmt(total)}',
+          amountNote: own != null
+              ? 'PKR ${_wholeGrouped(total * own)}'
+              : pkr
+                  ? 'SAR ${_fmt(sar)}'
+                  : '',
           amountSar: sar,
         ),
       );
@@ -357,6 +537,10 @@ List<DocumentSection> buildQuotationSections({
 /// 0, so every discount rendered as PKR 0 — audit §2 F13). It is
 /// nullable: null = the field is blank = NO discount (the sheet's
 /// `discBlank` guard, V-19 D1). Callers that omit it get blank.
+///
+/// Multi-currency step 1 (design 2.3): [currencyRoe] as in
+/// [liveQuotationPricing], so the stored total always equals the
+/// printed total.
 DocumentPriceSummary buildQuotationPricing({
   required List<HotelLine> hotels,
   required List<VisaLine> visas,
@@ -366,25 +550,22 @@ DocumentPriceSummary buildQuotationPricing({
   required DiscountType discountType,
   double? discountValue,
   required List<QuotationPayment> payments,
+  Map<String, double> currencyRoe = const {},
 }) {
   final hotelSub = hotels.fold(0.0, (a, h) => a + hotelLineTotalSar(h));
   final visaSub = visas.fold(0.0, (a, v) => a + visaLineTotalSar(v));
-  double transportSub = 0;
-  for (final t in transport) {
-    final total = lineTotal(t);
-    transportSub += _isPkr(t.currency) ? (roe == 0 ? 0 : total / roe) : total;
-  }
-  double otherSub = 0;
-  for (final s in services) {
-    final total = serviceLineTotal(s);
-    otherSub += _isPkr(s.currency) ? (roe == 0 ? 0 : total / roe) : total;
-  }
+  final routed = _routeLines(
+    transport: transport,
+    services: services,
+    roe: roe,
+    currencyRoe: currencyRoe,
+  );
   return DocumentPriceSummary(
     sectionSubtotalsSar: {
       'hotels': hotelSub,
       'visa': visaSub,
-      'transport': transportSub,
-      'other': otherSub,
+      'transport': routed.transportSub,
+      'other': routed.otherSub,
     },
     roe: roe,
     discountType: discountType,
@@ -392,6 +573,7 @@ DocumentPriceSummary buildQuotationPricing({
     // through instead of 0.
     discountValue: discountValue,
     payments: payments,
+    otherCurrencies: routed.others,
   );
 }
 

@@ -148,6 +148,11 @@ class QuotationDraftStore {
           language: draft.language,
           preparedBy: draft.preparedBy,
           status: draft.status,
+          // Multi-currency step 1 (design 2.12): the rates ride the
+          // payload; the rebuild keeps them.
+          currencyRoe: draft.currencyRoe,
+          agencyRoe: draft.agencyRoe,
+          belowAgencyOk: draft.belowAgencyOk,
         );
       }
       final savedAt = DateTime.tryParse('${env['savedAt'] ?? ''}');

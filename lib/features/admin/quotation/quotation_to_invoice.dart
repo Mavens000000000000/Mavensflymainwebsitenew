@@ -41,6 +41,7 @@
 library;
 
 import '../../../data/models/cms_models.dart';
+import '../../../data/models/rate_table.dart' show formatRateShort;
 import 'admin_quotation_models.dart';
 import 'document/document_wiring.dart';
 import 'quotation_adapter.dart' show QuotationDraft;
@@ -181,7 +182,23 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
     roe: roe,
     discountType: draft.discountType,
     discountValue: draft.discountValue,
+    currencyRoe: draft.currencyRoe,
   );
+  // Multi-currency step 1 (design 2.13): a dollar or dirham line with an
+  // ROE of its own is invoiced at that ROE; every other line that is not
+  // rupees at the riyal ROE, as before.
+  double? ownRoe(String currency) {
+    final c = currency.trim().toUpperCase();
+    if (!kOwnRoeCurrencies.contains(c)) return null;
+    final r = draft.currencyRoe[c];
+    return r != null && r > 0 ? r : null;
+  }
+
+  int lineRupees(String currency, double total) {
+    if (_isPkr(currency)) return total.round();
+    final own = ownRoe(currency);
+    return (total * (own ?? roe)).round();
+  }
   final netInt = pricing.netTotalPkr.round();
   final discountInt = pricing.discountPkr.round();
 
@@ -198,16 +215,10 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
     addLine(_visaTitle(v), (visaLineTotalSar(v) * roe).round());
   }
   for (final t in draft.transport) {
-    final total = lineTotal(t);
-    addLine(
-        _transportTitle(t),
-        _isPkr(t.currency) ? total.round() : (total * roe).round());
+    addLine(_transportTitle(t), lineRupees(t.currency, lineTotal(t)));
   }
   for (final s in draft.services) {
-    final total = serviceLineTotal(s);
-    addLine(
-        _serviceTitle(s),
-        _isPkr(s.currency) ? total.round() : (total * roe).round());
+    addLine(_serviceTitle(s), lineRupees(s.currency, serviceLineTotal(s)));
   }
 
   // Absorb per-line rounding drift into the largest line so the
@@ -245,9 +256,19 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
   final phone = header.contact.isNotEmpty
       ? header.contact
       : header.whatsapp;
+  // The rates print as typed (design 2.13): the same text as before for
+  // every rate with at most 2 decimals ("80", "76.50"), and a 3- or
+  // 4-decimal rate as typed. Each dollar or dirham code the lines use
+  // with an ROE of its own follows: " 1 USD = PKR 280."
   final notes = StringBuffer(
       'Created from quotation $quotationNo - '
-      'ROE 1 SAR = PKR ${_num(roe)}.');
+      'ROE 1 SAR = PKR ${formatRateShort(roe)}.');
+  final inUse = foreignCurrenciesInUse(
+      transport: draft.transport, services: draft.services);
+  for (final c in kOwnRoeCurrencies) {
+    final r = inUse.contains(c) ? ownRoe(c) : null;
+    if (r != null) notes.write(' 1 $c = PKR ${formatRateShort(r)}.');
+  }
   if (isB2b) {
     notes.write(' Traveller: ${header.customer}');
     if (header.agentCode.isNotEmpty) {

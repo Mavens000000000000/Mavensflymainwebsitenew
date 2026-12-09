@@ -428,6 +428,10 @@ pw.Widget _investmentCard(QuotationDocument doc, DocStrings l) {
   final pkrFaceSar = pkrPricedSar(doc);
   final sarInPkr = (p.grossTotalSar - pkrFaceSar) * p.roe;
   final pkrPriced = pkrFaceSar * p.roe + p.pkrItems;
+  // Multi-currency step 1 (design 2.8): with dollar or dirham lines, one
+  // line per currency in place of the riyal three (at most three, so
+  // this fixed page does not grow).
+  final currencies = _currencyLines(doc);
 
   pw.Widget line(String label, String value, {bool strong = false}) =>
       pw.Padding(
@@ -474,9 +478,14 @@ pw.Widget _investmentCard(QuotationDocument doc, DocStrings l) {
                       textAlign: blockAlign(l),
                       style: l.h(8, DocPdfColors.gold, bold: true, ls: 1.6)),
                   pw.SizedBox(height: 6),
-                  line(l.totalServicesSar, l.moneySar(p.grossTotalSar)),
-                  line(l.roeLine(p.roe), ''),
-                  line(l.sarServicesInPkr, l.moneyPkr(sarInPkr)),
+                  if (currencies == null) ...[
+                    line(l.totalServicesSar, l.moneySar(p.grossTotalSar)),
+                    line(l.roeLine(p.roe), ''),
+                    line(l.sarServicesInPkr, l.moneyPkr(sarInPkr)),
+                  ] else
+                    for (final c in currencies)
+                      line(l.currencyLine(c.code, c.subtotal, c.roe),
+                          l.moneyPkr(c.subtotal * c.roe)),
                   line(l.pkrPricedItems, l.moneyPkr(pkrPriced)),
                   line(l.grossTotal, l.moneyPkr(p.grossTotalPkr),
                       strong: true),
@@ -505,9 +514,14 @@ pw.Widget _investmentCard(QuotationDocument doc, DocStrings l) {
                       style: l.t(27, DocPdfColors.gold, bold: true)),
                   pw.SizedBox(height: 2),
                   pw.Text(
-                      l.pick(
-                          'SAR ${pdfMoney(netSarDisplay(p))} × ${pdfMoney(p.roe)}',
-                          '${pdfMoney(netSarDisplay(p))} ریال × ${pdfMoney(p.roe)}'),
+                      currencies == null
+                          ? l.pick(
+                              'SAR ${pdfMoney(netSarDisplay(p))} × ${pdfRate(p.roe)}',
+                              '${pdfMoney(netSarDisplay(p))} ریال × ${pdfRate(p.roe)}')
+                          : l.ratesUsedLine([
+                              for (final c in currencies)
+                                (code: c.code, roe: c.roe),
+                            ]),
                       textAlign: blockAlign(l),
                       style: l.h(9, PdfColors.white)),
                   pw.SizedBox(height: 4),
@@ -561,6 +575,26 @@ pw.Widget _investmentCard(QuotationDocument doc, DocStrings l) {
       ],
     ),
   );
+}
+
+/// The currency lines of a quotation with dollar or dirham lines
+/// (design 2.8): SAR, USD, AED, each with a subtotal above 0, with its
+/// rate. The riyal subtotal is the card's own split (gross riyals less
+/// the rupee-priced lines). Null for a riyal and rupee quotation, whose
+/// card is exactly as before.
+List<({String code, double subtotal, double roe})>? _currencyLines(
+    QuotationDocument doc) {
+  final p = doc.pricing;
+  if (p.otherCurrencies.isEmpty) return null;
+  final riyals = p.grossTotalSar - pkrPricedSar(doc);
+  return [
+    // Rounding noise of the split is not a riyal line: the line prints
+    // its subtotal to 2 decimals.
+    if ((riyals * 100).round() > 0)
+      (code: 'SAR', subtotal: riyals, roe: p.roe),
+    for (final c in p.otherCurrencies)
+      if (c.subtotal > 0) (code: c.code, subtotal: c.subtotal, roe: c.roe),
+  ];
 }
 
 pw.Widget _pill(String label, bool navyFilled, DocStrings l) => pw.Container(

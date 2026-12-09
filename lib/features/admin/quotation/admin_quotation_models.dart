@@ -520,11 +520,79 @@ class ServiceLine {
   }
 }
 
+/// Multi-currency step 1 (design 2.2): the currencies a transport or
+/// service line can be priced in. Hotel and visa lines stay riyals only
+/// ([HotelLine.rateSar], [VisaLine.rateSar]); the model defaults stay
+/// 'SAR', because old payloads and tests build lines without one.
+const kQuotationLineCurrencies = ['SAR', 'USD', 'AED', 'PKR'];
+
+/// The line currencies with an ROE of their own on a quotation. SAR
+/// keeps the quotation's riyal ROE ([QuotationPricing.roe]); PKR has
+/// none.
+const kOwnRoeCurrencies = ['USD', 'AED'];
+
+/// One foreign currency on a quotation (design 2.3): the total of its
+/// transport and service lines in that currency, and the ROE they
+/// convert at.
+class CurrencySubtotal {
+  const CurrencySubtotal({
+    required this.code,
+    required this.subtotal,
+    required this.roe,
+  });
+
+  /// 'USD' or 'AED'.
+  final String code;
+
+  /// The lines' total in [code], full precision.
+  final double subtotal;
+
+  /// PKR for one unit of [code], as typed on the quotation.
+  final double roe;
+
+  /// The lines in rupees: [subtotal] × [roe], not rounded.
+  double get inPkr => subtotal * roe;
+}
+
+/// The agency ROE in force when an ROE of the quotation was set
+/// (design 2.5): what the "below the agency ROE" check compares with.
+class AgencyRoeSnapshot {
+  const AgencyRoeSnapshot({required this.roe, required this.since});
+
+  final double roe;
+
+  /// When that agency ROE was set in the rate table, ISO 8601 UTC.
+  final String since;
+}
+
+/// The owner's OK for an ROE below the agency ROE (decision 5, design
+/// 2.6): who gave it, when, and the ROEs it was given for.
+class BelowAgencyOk {
+  const BelowAgencyOk({
+    required this.byName,
+    required this.at,
+    required this.roes,
+  });
+
+  final String byName;
+
+  /// ISO 8601 UTC.
+  final String at;
+
+  /// The ROE of each code that was below, as approved.
+  final Map<String, double> roes;
+}
+
 /// Price-summary grammar from the study.
 ///
 /// SAR is the calculation currency. PKR lines convert at the quotation's
 /// own ROE. A saved quotation FREEZES its rates + ROE (snapshot semantics —
 /// later master changes never re-price old quotes).
+///
+/// Multi-currency step 1 (design 2.3): dollar and dirham lines with an
+/// ROE of their own are kept out of the riyal side and convert at that
+/// ROE ([otherCurrencies]). With none, every figure is bit for bit what
+/// it was before.
 class QuotationPricing {
   const QuotationPricing({
     this.hotelSubtotalSar = 0,
@@ -535,6 +603,7 @@ class QuotationPricing {
     this.roe = defaultRoe,
     this.discountType = DiscountType.none,
     this.discountValue,
+    this.otherCurrencies = const <CurrencySubtotal>[],
   });
 
   /// Per-quotation ROE: 1 SAR = PKR. Default 77.
@@ -557,6 +626,13 @@ class QuotationPricing {
   /// 0 is a real value and behaves like the sheet's typed 0.
   final double? discountValue;
 
+  /// Dollar and dirham lines with an ROE of their own, USD then AED.
+  /// Empty for a riyal and rupee quotation.
+  final List<CurrencySubtotal> otherCurrencies;
+
+  /// The riyal side: hotels, visas, riyal lines and rupee lines in
+  /// riyals (and a dollar or dirham line without an ROE, counted as
+  /// riyals as before).
   double get grossTotalSar =>
       hotelSubtotalSar +
       visaSubtotalSar +
@@ -564,7 +640,18 @@ class QuotationPricing {
       otherSubtotalSar;
 
   double get sarInPkr => grossTotalSar * roe;
-  double get grossTotalPkr => sarInPkr + pkrItems;
+  double get grossTotalPkr =>
+      sarInPkr +
+      pkrItems +
+      otherCurrencies.fold(0.0, (a, c) => a + c.inPkr);
+
+  /// The stored `grossTotalSar` (design 2.3): the riyal side when there
+  /// is no foreign part (as before, bit for bit), otherwise the riyal
+  /// equivalent of the whole gross, so that the stored grossTotalSar ×
+  /// ROE is the stored grossTotalPkr on every quotation.
+  double get grossTotalSarEquivalent => otherCurrencies.isEmpty
+      ? grossTotalSar
+      : (roe == 0 ? 0 : grossTotalPkr / roe);
 
   /// The discount exactly as the typed value computes it, BEFORE
   /// the M3 bound below. The formula itself is unchanged.

@@ -64,6 +64,9 @@ import 'package:flutter/services.dart' show rootBundle;
 import '../../../core/utils/app_messenger.dart';
 import '../../../core/utils/export/pdf_branding.dart' show mfDocSettings;
 import '../../../data/admin_api.dart';
+import '../../../data/models/rate_table.dart'
+    show RateTable, RateTableSource, rateToUnits;
+import '../../../data/rate_table_repo.dart' show fetchRateTable;
 import 'admin_quotation_bookings.dart';
 import 'admin_quotation_list.dart';
 import 'admin_quotation_models.dart';
@@ -189,6 +192,9 @@ class QuotationDraft {
     required this.language,
     required this.preparedBy,
     this.status = QuotationStatus.draft,
+    this.currencyRoe = const {},
+    this.agencyRoe = const {},
+    this.belowAgencyOk,
   });
 
   final QuotationType type;
@@ -209,6 +215,18 @@ class QuotationDraft {
   final DocumentLanguage language;
   final String preparedBy;
   final QuotationStatus status;
+
+  /// Multi-currency step 1 (design 2.12): the ROE of each dollar or
+  /// dirham code the lines use. Empty: every line that is not PKR is
+  /// counted as riyals, as before.
+  final Map<String, double> currencyRoe;
+
+  /// The agency ROE in force when each ROE was set (SAR and the codes
+  /// in use): what the "below the agency ROE" check compares with.
+  final Map<String, AgencyRoeSnapshot> agencyRoe;
+
+  /// The owner's OK for an ROE below the agency ROE (decision 5).
+  final BelowAgencyOk? belowAgencyOk;
 
   static String _day(DateTime? d) => d == null
       ? ''
@@ -242,7 +260,9 @@ class QuotationDraft {
       roe: roe,
       discountType: discountType,
       discountValue: discountValue,
+      currencyRoe: currencyRoe,
     );
+    final belowOk = belowAgencyOk;
     return {
       'typeCode': type.code,
       'clientType': clientType.label,
@@ -335,10 +355,32 @@ class QuotationDraft {
         // the four totals the server stores verbatim. V-19 D7: rounded
         // at this boundary to the sheet's stored figures (PKR 0dp,
         // SAR 2dp) so stored == central-DB numbers exactly.
-        'grossTotalSar': _roundTo(totals.grossTotalSar, 2),
+        // Multi-currency step 1 (design 2.3): with dollar or dirham
+        // lines the riyal equivalent of the whole gross, so stored
+        // grossTotalSar × roe == grossTotalPkr on every quotation;
+        // without them the riyal side, exactly as before.
+        'grossTotalSar': _roundTo(totals.grossTotalSarEquivalent, 2),
         'grossTotalPkr': _roundTo(totals.grossTotalPkr, 0),
         'netTotalSar': _roundTo(totals.netTotalSar, 2),
         'netTotalPkr': _roundTo(totals.netTotalPkr, 0),
+        // Multi-currency step 1 (design 2.12): each written only when
+        // it holds something, so a riyal and rupee draft serialises
+        // exactly as before.
+        if (currencyRoe.isNotEmpty)
+          'currencyRoe': {
+            for (final e in currencyRoe.entries) e.key: e.value,
+          },
+        if (agencyRoe.isNotEmpty)
+          'agencyRoe': {
+            for (final e in agencyRoe.entries)
+              e.key: {'roe': e.value.roe, 'since': e.value.since},
+          },
+        if (belowOk != null)
+          'belowAgencyOk': {
+            'byName': belowOk.byName,
+            'at': belowOk.at,
+            'roes': {for (final e in belowOk.roes.entries) e.key: e.value},
+          },
       },
       'payments': [
         for (final p in payments)
@@ -390,6 +432,80 @@ class QuotationDraft {
     final lines = _jsonMap(json['lines']);
     final pricing = _jsonMap(json['pricing']);
     final preparedBy = _jsonString(trip['preparedBy']);
+    final transport = [
+      for (final t in _jsonList(lines['transport']))
+        TransportLine(
+          service: _jsonString(t['service']),
+          route: _jsonString(t['route']),
+          vehicle: _jsonString(t['vehicle']),
+          date: _parseDate(t['date']),
+          basis: RateBasis.values.firstWhere(
+            (b) => b.label == _jsonString(t['basis']),
+            orElse: () => RateBasis.perVehicle,
+          ),
+          qty: _jsonInt(t['qty']),
+          rate: _jsonDouble(t['rate']),
+          currency: _jsonString(t['currency']).isEmpty
+              ? 'SAR'
+              : _jsonString(t['currency']),
+          category: _jsonString(t['category']),
+        ),
+    ];
+    final services = [
+      for (final s in _jsonList(lines['services']))
+        ServiceLine(
+          service: _jsonString(s['service']),
+          route: _jsonString(s['route']),
+          details: _jsonString(s['details']),
+          travelClass: _jsonString(s['travelClass']),
+          type: _jsonString(s['type']),
+          date: _parseDate(s['date']),
+          basis: RateBasis.values.firstWhere(
+            (b) => b.label == _jsonString(s['basis']),
+            orElse: () => RateBasis.perPerson,
+          ),
+          qty: _jsonInt(s['qty']),
+          rate: _jsonDouble(s['rate']),
+          currency: _jsonString(s['currency']).isEmpty
+              ? 'SAR'
+              : _jsonString(s['currency']),
+          category: _jsonString(s['category']),
+        ),
+    ];
+    final roe = pricing['roe'] == null
+        ? QuotationPricing.defaultRoe
+        : _jsonDouble(pricing['roe']);
+    // Multi-currency step 1 (design 2.12): the native engine MERGES a
+    // save into the stored document, so a key a later save leaves out
+    // stays stored (a removed USD line leaves its ROE and snapshot
+    // behind). Only the codes the lines use are kept, and an owner's OK
+    // that no longer matches the ROEs is dropped: a stale entry is never
+    // read back. Anything that is not the expected shape reads as
+    // absent; nothing here throws.
+    final ownInUse = {
+      for (final c
+          in foreignCurrenciesInUse(transport: transport, services: services))
+        if (kOwnRoeCurrencies.contains(c)) c,
+    };
+    final currencyRoe = <String, double>{
+      for (final e in _jsonMapAny(pricing['currencyRoe']).entries)
+        if (ownInUse.contains(_codeOf(e.key)) && _positive(e.value) != null)
+          _codeOf(e.key): _positive(e.value)!,
+    };
+    final agencyRoe = <String, AgencyRoeSnapshot>{};
+    for (final e in _jsonMapAny(pricing['agencyRoe']).entries) {
+      final code = _codeOf(e.key);
+      if (code != 'SAR' && !ownInUse.contains(code)) continue;
+      final snap = _jsonMapAny(e.value);
+      final value = _positive(snap['roe']);
+      final since = snap['since'];
+      if (value == null || since is! String) continue;
+      agencyRoe[code] = AgencyRoeSnapshot(roe: value, since: since);
+    }
+    final belowAgencyOk = _belowOkFrom(
+      pricing['belowAgencyOk'],
+      roeOf: (code) => code == 'SAR' ? roe : currencyRoe[code],
+    );
     return QuotationDraft(
       type: QuotationType.values.firstWhere(
         (t) => t.code == _jsonString(json['typeCode']),
@@ -464,46 +580,8 @@ class QuotationDraft {
             rateSar: _jsonDouble(v['rateSar']),
           ),
       ],
-      transport: [
-        for (final t in _jsonList(lines['transport']))
-          TransportLine(
-            service: _jsonString(t['service']),
-            route: _jsonString(t['route']),
-            vehicle: _jsonString(t['vehicle']),
-            date: _parseDate(t['date']),
-            basis: RateBasis.values.firstWhere(
-              (b) => b.label == _jsonString(t['basis']),
-              orElse: () => RateBasis.perVehicle,
-            ),
-            qty: _jsonInt(t['qty']),
-            rate: _jsonDouble(t['rate']),
-            currency: _jsonString(t['currency']).isEmpty
-                ? 'SAR'
-                : _jsonString(t['currency']),
-            category: _jsonString(t['category']),
-          ),
-      ],
-      services: [
-        for (final s in _jsonList(lines['services']))
-          ServiceLine(
-            service: _jsonString(s['service']),
-            route: _jsonString(s['route']),
-            details: _jsonString(s['details']),
-            travelClass: _jsonString(s['travelClass']),
-            type: _jsonString(s['type']),
-            date: _parseDate(s['date']),
-            basis: RateBasis.values.firstWhere(
-              (b) => b.label == _jsonString(s['basis']),
-              orElse: () => RateBasis.perPerson,
-            ),
-            qty: _jsonInt(s['qty']),
-            rate: _jsonDouble(s['rate']),
-            currency: _jsonString(s['currency']).isEmpty
-                ? 'SAR'
-                : _jsonString(s['currency']),
-            category: _jsonString(s['category']),
-          ),
-      ],
+      transport: transport,
+      services: services,
       payments: [
         for (final p in _jsonList(json['payments']))
           QuotationPayment(
@@ -514,9 +592,7 @@ class QuotationDraft {
             recordedBy: _jsonString(p['recordedBy']),
           ),
       ],
-      roe: pricing['roe'] == null
-          ? QuotationPricing.defaultRoe
-          : _jsonDouble(pricing['roe']),
+      roe: roe,
       discountType: DiscountType.values.firstWhere(
         (d) => d.label == _jsonString(pricing['discountType']),
         orElse: () => DiscountType.none,
@@ -534,8 +610,51 @@ class QuotationDraft {
         (s) => s.label == _jsonString(json['status']),
         orElse: () => QuotationStatus.draft,
       ),
+      currencyRoe: currencyRoe,
+      agencyRoe: agencyRoe,
+      belowAgencyOk: belowAgencyOk,
     );
   }
+}
+
+/// Any map, keys as strings (a stored map may arrive typed loosely).
+/// Anything else reads empty.
+Map<String, Object?> _jsonMapAny(Object? v) => v is Map
+    ? {for (final e in v.entries) '${e.key}': e.value}
+    : const {};
+
+String _codeOf(String raw) => raw.trim().toUpperCase();
+
+/// A stored rate: a finite number above 0, or null. A number written as
+/// text is not a rate here (design 2.12: a non-number entry is skipped).
+double? _positive(Object? v) =>
+    v is num && v.isFinite && v > 0 ? v.toDouble() : null;
+
+/// The stored owner's OK, or null when it is missing, not readable, or
+/// no longer matches the loaded ROEs (design 2.12): every code it
+/// approved must still carry exactly that ROE.
+BelowAgencyOk? _belowOkFrom(
+  Object? raw, {
+  required double? Function(String code) roeOf,
+}) {
+  final m = _jsonMapAny(raw);
+  final byName = m['byName'];
+  final at = m['at'];
+  if (byName is! String || at is! String) return null;
+  final roes = <String, double>{};
+  for (final e in _jsonMapAny(m['roes']).entries) {
+    final v = _positive(e.value);
+    if (v == null) return null;
+    roes[_codeOf(e.key)] = v;
+  }
+  if (roes.isEmpty) return null;
+  for (final e in roes.entries) {
+    final loaded = roeOf(e.key);
+    if (loaded == null || rateToUnits(loaded) != rateToUnits(e.value)) {
+      return null;
+    }
+  }
+  return BelowAgencyOk(byName: byName, at: at, roes: roes);
 }
 
 /// Tolerant JSON readers for [QuotationDraft.fromJson]: a stored
@@ -1182,6 +1301,7 @@ QuotationDocument buildQuotationDocumentFromDraft(
       discountType: draft.discountType,
       discountValue: draft.discountValue,
       payments: draft.payments,
+      currencyRoe: draft.currencyRoe,
     ),
     sections: buildQuotationSections(
       hotels: draft.hotels,
@@ -1189,6 +1309,7 @@ QuotationDocument buildQuotationDocumentFromDraft(
       transport: draft.transport,
       services: draft.services,
       roe: draft.roe,
+      currencyRoe: draft.currencyRoe,
     ),
     terms: terms,
     included: included,
@@ -1310,7 +1431,7 @@ Future<(Uint8List, String)> renderSavedQuotationPdf(
 /// constructor cannot hold mutable per-instance state. In the app each
 /// screen reads its count right after its own call, so sharing is
 /// harmless; tests assert immediately after their call.
-class LiveQuotationAdapter implements QuotationAdapter {
+class LiveQuotationAdapter implements QuotationAdapter, RateTableSource {
   const LiveQuotationAdapter({
     QuotationTransport? transport,
     QuotationListSource? listSource,
@@ -1359,6 +1480,12 @@ class LiveQuotationAdapter implements QuotationAdapter {
 
   static int _lastListSkipped = 0;
   static int _lastBookingsSkipped = 0;
+
+  /// Multi-currency step 1 (design 2.1): one read of `settings/fxRates`
+  /// ([RateTable.empty] when Firebase is off). A failed read throws, so
+  /// the builder says so instead of using a rate nobody typed.
+  @override
+  Future<RateTable> readRateTable() => fetchRateTable();
 
   @override
   bool get mastersIsMock => _mastersSource.isMock;
