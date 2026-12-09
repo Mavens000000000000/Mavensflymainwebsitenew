@@ -25,6 +25,7 @@ import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../../data/models/fx.dart' show quoteCurrency;
 import '../../../data/models/hotel_procurement.dart';
 import '../../../features/procurement/quote_comparison.dart';
 import 'pdf_branding.dart';
@@ -144,19 +145,23 @@ Future<void> printInternalCostingPdf({
                   : (i.isOdd ? _panel : PdfColors.white)),
           children: () {
             final q = ins.quote;
-            final foreign = q.currency.trim().isNotEmpty &&
-                q.currency.trim().toUpperCase() != 'PKR';
-            final priced = q.available && q.rate > 0 && !foreign;
+            // The quote's effective currency (decision 8): a blank one
+            // is not rupees, so it is neither priced nor shown as PKR.
+            final code = quoteCurrency(q);
+            final blank = code.isEmpty;
+            final foreign = !blank && code != 'PKR';
+            final priced = q.available && q.rate > 0 && !foreign && !blank;
             return [
               cell(q.vendorName, bold: true, color: mfNavy),
               cell(!q.available
                   ? 'not available'
                   : q.rate <= 0
                       ? 'no rate'
-                      : foreign
-                          ? '${q.currency.trim().toUpperCase()} '
-                              '${_money.format(q.rate)}'
-                          : _pkr(q.rate)),
+                      : blank
+                          ? '${_money.format(q.rate)} (currency not given)'
+                          : foreign
+                              ? '$code ${_money.format(q.rate)}'
+                              : _pkr(q.rate)),
               cell(priced ? _pkr(ins.quotation.marginPkr) : '—'),
               cell(priced ? _pkr(ins.quotation.sellingPkr) : '—',
                   bold: priced),

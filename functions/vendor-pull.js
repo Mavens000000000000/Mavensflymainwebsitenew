@@ -64,15 +64,29 @@ const { postGateway } = require("./request-fanout.js");
 const { pushVendorStatus, VENDOR_STATUS, STATUS_NOTE } =
   require("./vendor-status.js");
 const { count } = require("./read-meter.js");
+const { readRateTable, effectiveCurrency } = require("./fx-rates.js");
 
 /**
- * PKR conversion rates, admin-stored in settings/currencyRates and
- * defaulted conservatively. A currency the table does not know converts
- * at 0 — a rate of zero is visibly wrong on the desk, where a silently
- * unconverted foreign rate would read as a bargain.
+ * The rates the pull converts with: `{ live, market, roe, table }`.
+ *
+ * Once the owner has saved the first rates — the exact condition is
+ * `settings/fxRates.firstRatesAt` being a non-empty string — `market`
+ * (supplier costs) and `roe` (the agency ROE, prices) come from that
+ * table only, `table: "fxRates"`, and DEFAULT_RATES below and
+ * settings/currencyRates are never consulted for a new figure (design
+ * 1.4). Until then, exactly as before: the old document over the
+ * built-in rates, one number for cost and price, `table: "legacy"`. A
+ * currency the table does not know converts at 0 — a rate of zero is
+ * visibly wrong on the desk, where a silently unconverted foreign rate
+ * would read as a bargain.
  */
 const DEFAULT_RATES = { PKR: 1, SAR: 74, USD: 278, AED: 76 };
 async function currencyRates(db) {
+  const table = await readRateTable(db);
+  if (table.live) {
+    return { live: true, market: table.market, roe: table.roe,
+      table: "fxRates" };
+  }
   const saved = count("pull:currency-rates",
     await db.doc("settings/currencyRates").get()).data() || {};
   const out = { ...DEFAULT_RATES };
@@ -81,10 +95,104 @@ async function currencyRates(db) {
       out[String(k).toUpperCase()] = Number(v);
     }
   }
-  return out;
+  return { live: false, market: out, roe: out, table: "legacy" };
 }
-const toPkr = (amount, currency, rates) =>
-  Math.round(Number(amount || 0) * (rates[String(currency || "PKR").toUpperCase()] || 0));
+/** A blank currency converts to 0 — unknown — never to rupees
+ *  (decision 8). */
+const toPkr = (amount, currency, rates) => {
+  const code = String(currency || "").trim().toUpperCase();
+  if (!code) return 0;
+  return Math.round(Number(amount || 0) * (rates[code] || 0));
+};
+
+/** The stamps a pull writes on a quote, kept as a set for the keep rule. */
+const STAMP_KEYS = ["ratePkr", "priceBasePkr", "fxMarket", "fxRoe",
+  "fxTable", "fxAt", "adultRatePkr", "childRatePkr", "infantRatePkr"];
+
+/**
+ * Whether a re-read row keeps the stamps it already has (design 3.4
+ * item 2): "a new rate never re-prices anything already saved". True
+ * when the stored quote was converted (`ratePkr` above 0) in the same
+ * currency the row is in now, the row's rate and per-passenger fares are
+ * the stored ones (absent = 0), and the stored stamps are from one pass
+ * (an old-table `ratePkr` beside a step-1 `fxMarket`, which an undo
+ * leaves, is converted afresh). A changed row, a stamp taken in another
+ * currency (a desk pick, a new usual currency) and such a pair are not.
+ */
+function keepsStamps(before, quote, code) {
+  if (!before || !code) return false;
+  if (!(Number(before.ratePkr) > 0)) return false;
+  const used = String(before.currencyUsed || before.currency || "")
+    .trim().toUpperCase();
+  if (used !== code) return false;
+  for (const k of ["rate", "adultRate", "childRate", "infantRate"]) {
+    if ((Number(quote[k]) || 0) !== (Number(before[k]) || 0)) return false;
+  }
+  return before.fxTable !== "fxRates" ||
+    Number(before.ratePkr) ===
+      Math.round(Number(before.rate) * Number(before.fxMarket));
+}
+
+/**
+ * The quote's currency and its rupee stamps, in memory, before the
+ * write. Returns `{ code, keepStored }`: `keepStored` names a quote
+ * stored before step 1 whose blank cell is read as its stored currency,
+ * and whose write must then leave out `currency`, `currencyUsed` and
+ * `currencySource` (design 3.3), so every later pass does the same.
+ */
+function stampQuote(quote, before, vendor, rates) {
+  const stored = before && before.currency !== undefined &&
+    before.currency !== null
+    ? String(before.currency).trim().toUpperCase() : "";
+  const keepStored = !quote.currency && !!before && !!stored &&
+    !Object.prototype.hasOwnProperty.call(before, "currencySource");
+  let code;
+  if (keepStored) {
+    code = stored;
+    // In memory only — the WhatsApp line and auto-send read it.
+    quote.currency = stored;
+  } else {
+    const fx = effectiveCurrency(quote.currency,
+      (before || {}).currencyPick, (vendor || {}).usualCurrency);
+    code = fx.code;
+    quote.currencyUsed = fx.code;
+    quote.currencySource = fx.source;
+  }
+  if (keepsStamps(before, quote, code)) {
+    // Nothing is converted: the stored stamps are set in memory, each
+    // only where the stored quote has it, so the merge leaves them as
+    // they are and auto-send reads the figures already given.
+    for (const k of STAMP_KEYS) {
+      if (before[k] !== undefined && before[k] !== null) quote[k] = before[k];
+    }
+    return { code, keepStored };
+  }
+  // `rate` is the Total quoted where the sheet computed one, so the
+  // landed cost and the margin both land on the total — which is what
+  // the desk is supposed to be pricing.
+  quote.ratePkr = toPkr(quote.rate, code, rates.market);
+  quote.fxTable = rates.table;
+  quote.fxAt = new Date().toISOString();
+  if (rates.live) {
+    // After the switch only: the old table's number is not a market
+    // rate, and the desk reads a stamp without `fxMarket` as one taken
+    // before the switch.
+    const foreign = !!code && code !== "PKR";
+    if (foreign && quote.ratePkr > 0) quote.fxMarket = rates.market[code];
+    quote.priceBasePkr = toPkr(quote.rate, code, rates.roe);
+    if (foreign && quote.priceBasePkr > 0) quote.fxRoe = rates.roe[code];
+  }
+  // The same conversion applied to each passenger type, so a quotation
+  // can show the customer a breakdown that adds up to the total they are
+  // being charged — at the market rate, and only for a known currency
+  // and the types the supplier actually quoted: a missing infant fare
+  // stays missing rather than becoming a zero that looks like "free".
+  for (const [k, pk] of [["adultRate", "adultRatePkr"],
+    ["childRate", "childRatePkr"], ["infantRate", "infantRatePkr"]]) {
+    if (quote[k] && code) quote[pk] = toPkr(quote[k], code, rates.market);
+  }
+  return { code, keepStored };
+}
 
 /**
  * Quotes from a Gateway-mode vendor, reshaped to the legacy row keys so
@@ -465,7 +573,10 @@ function rowToQuote(row, vendor, requestRef) {
       ? { infantRate: toAmount(row.infantRate) } : {}),
     ...(toAmount(row.totalQuoted)
       ? { totalQuoted: toAmount(row.totalQuoted) } : {}),
-    currency: (clip(row.currency) || "PKR").toUpperCase().slice(0, 8),
+    // A blank cell stays blank: it is not rupees (decision 8). The pull
+    // fills the currency it converts with from the desk's pick or the
+    // supplier's usual currency, as `currencyUsed`.
+    currency: clip(row.currency).toUpperCase().slice(0, 8),
     roomType: "",
     mealPlan: "",
     notes,
@@ -948,22 +1059,22 @@ async function pullQuotes(db, fetchImpl) {
         if (rb) quote.rateBasis = rb;
         if (inc) quote.inclusions = inc;
         if (exc) quote.exclusions = exc;
-        // `rate` is the Total quoted where the sheet computed one, so
-        // the landed cost and the margin both land on the total — which
-        // is what the desk is supposed to be pricing.
-        quote.ratePkr = toPkr(quote.rate, quote.currency, rates);
-        const priced = applyMargin(quote.ratePkr,
+        // The stored quote is read BEFORE the conversion: the desk's pick
+        // and the stamps of an unchanged row live on it (design 3.3,
+        // 3.4). Still one read per row.
+        const quoteRef = db.collection("hotelQuotes").doc(`${v.id}_${ref}`);
+        const beforeSnap = await quoteRef.get().catch(() => null);
+        const before = beforeSnap && beforeSnap.exists
+          ? (beforeSnap.data() || {}) : null;
+        const { keepStored } = stampQuote(quote, before, v, rates);
+        // The margin goes on the price base — the agency ROE after the
+        // switch, the cost itself before it — and the customer's figure
+        // is never below the cost.
+        const priced = applyMargin(
+          Number(quote.priceBasePkr) || Number(quote.ratePkr) || 0,
           resolveMargin(margins, { vendorId: v.id, serviceKey: svcKey }));
-        quote.customerRatePkr = priced.sellingPkr;
-        // The same conversion applied to each passenger type, so a
-        // quotation can show the customer a breakdown that adds up to
-        // the total they are being charged. Only for the types the
-        // supplier actually quoted — a missing infant fare stays
-        // missing rather than becoming a zero that looks like "free".
-        for (const [k, pk] of [["adultRate", "adultRatePkr"],
-          ["childRate", "childRatePkr"], ["infantRate", "infantRatePkr"]]) {
-          if (quote[k]) quote[pk] = toPkr(quote[k], quote.currency, rates);
-        }
+        quote.customerRatePkr =
+          Math.max(priced.sellingPkr, Number(quote.ratePkr) || 0);
         // Quote expiry (§3a): stale N hours after Valid until passes.
         const validUntil = Date.parse(quote.validity || "");
         quote.stale = Number.isFinite(validUntil) &&
@@ -992,13 +1103,11 @@ async function pullQuotes(db, fetchImpl) {
           if (archived) quote.archivedUrl = archived;
         }
 
-        // Deterministic id: one quote per vendor per request. A re-pull
-        // updates in place. Without this, every quarter-hour would add
-        // another copy of the same offer to the comparison screen.
-        const quoteRef = db.collection("hotelQuotes").doc(`${v.id}_${ref}`);
-        const beforeSnap = await quoteRef.get().catch(() => null);
-        const before = beforeSnap && beforeSnap.exists
-          ? (beforeSnap.data() || {}) : null;
+        // Deterministic id (`quoteRef`, above): one quote per vendor per
+        // request. A re-pull updates in place. Without this, every
+        // quarter-hour would add another copy of the same offer to the
+        // comparison screen.
+        //
         // Dedupe key for "tell us when this vendor quotes": the same
         // filled row re-synced every fifteen minutes must notify ONCE.
         //
@@ -1018,7 +1127,13 @@ async function pullQuotes(db, fetchImpl) {
         const notifyKey = `${ref}|${clip(row.vendorResponseDate)}|` +
           `${quote.rate}|${quote.available}|${quote.validity}`;
         const alreadyNotified = !!before && before.notifiedKey === notifyKey;
-        await quoteRef.set(quote, { merge: true });
+        const toWrite = keepStored ? { ...quote } : quote;
+        if (keepStored) {
+          delete toWrite.currency;
+          delete toWrite.currencyUsed;
+          delete toWrite.currencySource;
+        }
+        await quoteRef.set(toWrite, { merge: true });
         written++;
 
         // The service's "Quotation received" pipeline switch (admin-
@@ -1341,7 +1456,14 @@ async function pullQuotes(db, fetchImpl) {
         request.autoQuoteSkipped) continue;
     const selling = Number(quote.customerRatePkr) || 0;
     const cost = Number(quote.ratePkr) || 0;
-    if (selling <= cost) {
+    // The margin's base: the agency ROE figure after the switch.
+    const base = Number(quote.priceBasePkr) || cost;
+    // No rupee cost — the currency is unknown, or there is no rate for
+    // it: this candidate is skipped and nothing is written on the
+    // request, so a priced quote from a later supplier can still go.
+    // Not a hold: `autoQuoteSkipped` would block the request for good.
+    if (cost <= 0) continue;
+    if (selling <= base) {
       await db.collection("hotelRequests").doc(request.id).set({
         autoQuoteSkipped: "auto-send held — no margin configured " +
           "for this service. Set a margin rule (Procurement Desk → " +
@@ -1358,12 +1480,25 @@ async function pullQuotes(db, fetchImpl) {
       // hotelRequests document, and subcollections do not inherit that.
       // `sellingPkr` stays on the parent — it is what the customer is
       // being asked to pay, and the public mirror already carries it.
+      const code = String(quote.currencyUsed || quote.currency || "")
+        .trim().toUpperCase();
+      const foreign = !!code && code !== "PKR";
       await db.collection("hotelRequests").doc(request.id)
         .collection("private").doc("costing").set({
           costPkr: cost,
           marginPkr: selling - cost,
           marginSource: `auto-send (${marginSource || "margin rule"})`,
           at: new Date().toISOString(),
+          // Decision 7, for the bill and the books later (design 9): the
+          // rate cushion inside the margin, and the supplier's own
+          // figure with the table and rates it was converted at.
+          cushionPkr: base - cost,
+          currency: code,
+          amountFx: Number(quote.rate) || 0,
+          ...(foreign && quote.fxTable ? { fxTable: quote.fxTable } : {}),
+          ...(Number(quote.fxMarket) > 0
+            ? { fxMarket: Number(quote.fxMarket) } : {}),
+          ...(Number(quote.fxRoe) > 0 ? { fxRoe: Number(quote.fxRoe) } : {}),
         }, { merge: true }).catch(() => {});
       await db.collection("hotelRequests").doc(request.id).set({
         selectedQuoteId: quoteId,

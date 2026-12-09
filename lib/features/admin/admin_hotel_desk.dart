@@ -34,7 +34,18 @@ import '../../data/models/hotel_procurement.dart';
 import '../../data/models/fx.dart';
 import '../../data/models/margin.dart';
 import '../../data/models/quote_status.dart';
+import '../../data/models/rate_table.dart'
+    show
+        RateTable,
+        formatRate,
+        formatRateShort,
+        isRateStale,
+        kLegacyDeskRatesPath,
+        kRateCurrencies,
+        kRateTablePath;
 import '../../data/models/vendor.dart';
+import '../../data/rate_table_repo.dart'
+    show legacyDeskRatesProvider, rateTableProvider, remindIfRatesStale;
 import '../../data/vendor_urls.dart';
 import '../procurement/desk_metrics.dart';
 import '../procurement/request_intake.dart';
@@ -124,9 +135,11 @@ bool canReach(WidgetRef ref, String perm) =>
 /// Empty means every quote is sold at the supplier's own rate, which is
 /// what the desk did before this existed. The comparison flags that
 /// rather than letting it pass as a decision.
-/// The procurement conversion table — `settings/currencyRates`, the
-/// same document functions/vendor-pull.js converts with, written by the
-/// Margins & currency dialog below.
+/// The procurement conversion table, as functions/vendor-pull.js reads
+/// it: once the owner has saved the first rates (`settings/fxRates` is
+/// live, design 1.4), the rate table's market rates for costs and agency
+/// ROEs for prices; until then the desk's old table
+/// (`settings/currencyRates`), one number for both, as before.
 ///
 /// Deliberately NOT called `currencyRatesProvider`:
 /// lib/core/currency/app_currency.dart already exports one by that name
@@ -137,11 +150,88 @@ final procurementFxProvider = StreamProvider<FxRates>((ref) {
   if (!FirebaseBootstrap.initialized) {
     return Stream.value(FxRates.empty);
   }
-  return FirebaseFirestore.instance
-      .doc('settings/currencyRates')
-      .snapshots()
-      .map((d) => FxRates.fromSettings(d.data()));
+  return _deskFxStream(FirebaseFirestore.instance);
 });
+
+/// `settings/fxRates` and `settings/currencyRates`, folded into the one
+/// table the desk converts with whenever either changes: the rate table
+/// once it is live, the old table before (design 3.2). Emits once both
+/// have answered — a desk that converted with the old table while the
+/// rate table was still on its way would show a figure for a moment
+/// that the next frame takes back.
+Stream<FxRates> _deskFxStream(FirebaseFirestore db) {
+  final out = StreamController<FxRates>();
+  Map<String, dynamic>? table;
+  Map<String, dynamic>? old;
+  var haveTable = false;
+  var haveOld = false;
+  void emit() {
+    if (haveTable && haveOld && !out.isClosed) {
+      final t = RateTable.fromMap(table);
+      out.add(t.isLive ? FxRates.fromRateTable(t) : FxRates.fromSettings(old));
+    }
+  }
+
+  final subs = <StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>>[
+    db.doc(kRateTablePath).snapshots().listen((d) {
+      table = d.data();
+      haveTable = true;
+      emit();
+    }, onError: out.addError),
+    db.doc(kLegacyDeskRatesPath).snapshots().listen((d) {
+      old = d.data();
+      haveOld = true;
+      emit();
+    }, onError: out.addError),
+  ];
+  out.onCancel = () async {
+    for (final s in subs) {
+      await s.cancel();
+    }
+  };
+  return out.stream;
+}
+
+/// The two writes the desk's currency buttons make (design 1.6): W6, the
+/// desk's pick on one quote whose Currency cell was empty, and W5, the
+/// supplier's usual currency. A provider so a test can see them.
+class DeskCurrencyWrites {
+  const DeskCurrencyWrites();
+
+  /// `update`, never a merge-set: a quote that is gone stays gone.
+  Future<void> pickCurrency(String quoteId, Map<String, Object?> data) =>
+      FirebaseFirestore.instance
+          .collection('hotelQuotes')
+          .doc(quoteId)
+          .update(data);
+
+  /// `update`, so a supplier that exists only in the old `hotelVendors`
+  /// collection gets no stub `vendors` document — the failure is said in
+  /// words instead (design 1.5).
+  Future<void> setUsualCurrency(String vendorId, String code) =>
+      FirebaseFirestore.instance
+          .collection('vendors')
+          .doc(vendorId)
+          .update({'usualCurrency': code});
+}
+
+final deskCurrencyWritesProvider =
+    Provider<DeskCurrencyWrites>((ref) => const DeskCurrencyWrites());
+
+/// A request's quotations dialog, for its widget test (design 6.2).
+@visibleForTesting
+Widget requestDialogForTest(String requestId) =>
+    _RequestDialog(requestId: requestId);
+
+/// The supplier dialog, for its widget test (design 6.2).
+@visibleForTesting
+Widget vendorDialogForTest({Vendor? existing}) =>
+    _VendorDialog(existing: existing);
+
+/// The margins dialog, for its widget test (design 6.2).
+@visibleForTesting
+void showMarginsDialogForTest(BuildContext context, WidgetRef ref) =>
+    _AdminHotelDeskState._editMargins(context, ref);
 
 final marginPolicyProvider = StreamProvider<MarginPolicy>((ref) {
   if (!FirebaseBootstrap.initialized) {
@@ -309,6 +399,230 @@ Widget _inlineBanner({
 TextStyle _tab(TextStyle s) =>
     s.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 
+// ── The rates the desk converts with, in words (design 3.5, 3.6) ────────
+
+/// The built-in rates the server's pull falls back on before the first
+/// rates (functions/vendor-pull.js DEFAULT_RATES). Shown, never used:
+/// the desk converts only with a stored table.
+const _kBuiltInRates = <String, double>{'SAR': 74, 'USD': 278, 'AED': 76};
+
+/// The desk's old table, as the pull reads it before the first rates:
+/// "SAR 74 · USD 278 · AED 76"; a missing value shows the built-in
+/// number followed by "(built-in)".
+String _oldTableLine(FxRates old) => [
+      for (final c in kRateCurrencies)
+        if (old.rateFor(c) case final rate?)
+          '$c ${formatRateShort(rate)}'
+        else
+          '$c ${formatRateShort(_kBuiltInRates[c]!)} (built-in)',
+    ].join(' · ');
+
+/// Whether any currency of a live table is review due (decision 2).
+bool _anyReviewDue(RateTable table, DateTime now) => [
+      for (final c in kRateCurrencies) ?table.rows[c],
+    ].any((row) => isRateStale(row.reviewed.when, now));
+
+/// The margins dialog's read-only "Currency rates" block: the rates in
+/// force after the switch, the old table before it.
+class _DeskRatesBlock extends ConsumerWidget {
+  const _DeskRatesBlock();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final table = ref.watch(rateTableProvider).value;
+    final old = ref.watch(legacyDeskRatesProvider).value;
+    if (table == null || (!table.isLive && old == null)) {
+      return const LinearProgressIndicator(minHeight: 2);
+    }
+    final words = AppType.bodySmall(color: cc.textSecondary);
+    final figures = _tab(AppType.bodySmall(color: cc.textPrimary));
+    if (!table.isLive) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(
+            'The desk still converts with its old table until the owner '
+            'saves the first rates in Settings › Currencies and rates:',
+            style: words),
+        const SizedBox(height: AppSpace.xs),
+        Text(_oldTableLine(old!), style: figures),
+      ]);
+    }
+    final now = DateTime.now();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(
+          'Set in Settings › Currencies and rates by the owner accounts. '
+          'Supplier costs use the market rate; customer prices use the '
+          'agency ROE.',
+          style: words),
+      const SizedBox(height: AppSpace.xs),
+      for (final c in kRateCurrencies)
+        if (table.rows[c] case final row?)
+          Text.rich(
+            TextSpan(children: [
+              TextSpan(
+                  text: '$c ${formatRate(row.market)} cost · '
+                      '${formatRate(row.agency)} price'),
+              if (isRateStale(row.reviewed.when, now))
+                TextSpan(
+                    text: ' · review due',
+                    style: TextStyle(color: cc.warning)),
+            ]),
+            style: figures,
+          ),
+    ]);
+  }
+}
+
+// ── A quote's rupees, in words (design 3.6) ─────────────────────────────
+
+/// " (incl. Rs 2,370 rate cushion)" when a price carries a rate cushion
+/// (decision 7), else nothing.
+String _cushionNote(Quotation q) =>
+    q.cushionPkr > 0 ? ' (incl. ${_rs(q.cushionPkr)} rate cushion)' : '';
+
+/// "SAR 1,500": the supplier's own figure in their own currency.
+String _nativeAmount(QuoteCost c) =>
+    '${c.currency} ${NumberFormat('#,##0').format(c.native)}';
+
+/// A figure worked out from the rate table: a server stamp taken after
+/// the switch (only those say which rate they were taken at), or a live
+/// conversion while the desk's rates are split.
+bool _fromRateTable(CostInPkr c, FxRates rates) => switch (c.basis) {
+      FxBasis.stamped => c.rateUsed != null,
+      FxBasis.converted => rates.isSplit,
+      FxBasis.native => false,
+    };
+
+/// The working under a quote tile's cost line, or null for a rupee quote
+/// or one with no rupee figure: "SAR 1,500 × 74.92 = Rs 112,380 cost · ×
+/// 76.50 = Rs 114,750 price before margin"; for a stamp taken before the
+/// switch, "SAR 1,500 = Rs 111,000 cost (converted when the quote
+/// arrived)". The rates are the desk's at the moment it draws.
+@visibleForTesting
+String? deskWorkingLine(QuoteCost cost, QuoteCost base, FxRates rates) {
+  if (cost is! CostInPkr || cost.basis == FxBasis.native) return null;
+  final rate = cost.rateUsed;
+  if (rate == null) {
+    return '${_nativeAmount(cost)} = ${_rs(cost.pkr)} cost (converted when '
+        'the quote arrived)';
+  }
+  final fmt = _fromRateTable(cost, rates) ? formatRate : formatRateShort;
+  final costPart =
+      '${_nativeAmount(cost)} × ${fmt(rate)} = ${_rs(cost.pkr)} cost';
+  final baseRate = base is CostInPkr ? base.rateUsed : null;
+  if (base is! CostInPkr || baseRate == null) return costPart;
+  return '$costPart · × ${fmt(baseRate)} = ${_rs(base.pkr)} price before '
+      'margin';
+}
+
+/// The customer's price a quote tile shows, prints and sends: for the
+/// quote the request was approved on, the request's own `sellingPkr` —
+/// the figure every customer message sends — else the comparison's
+/// selling price at the rates in force.
+@visibleForTesting
+int deskCustomerPkr(HotelRequest r, VendorQuote q, QuoteInsight? insight) =>
+    q.id == r.selectedQuoteId && r.sellingPkr > 0
+        ? r.sellingPkr
+        : (insight?.quotation.sellingPkr ?? q.rate);
+
+/// Why the desk will not approve this quote now, or null. [fx] is the
+/// conversion table's current value: null while it is still loading, or
+/// after a failed read with no earlier value — approving against an
+/// empty table would refuse every foreign quote with the wrong reason,
+/// or worse, price one with no rate behind it.
+@visibleForTesting
+String? approvalRefusal(VendorQuote q, FxRates? fx) {
+  if (fx == null) {
+    return 'Cannot approve yet — the rates are still loading. Try again.';
+  }
+  final cost = costOf(q, fx);
+  if (cost is CostUnknown) return 'Cannot approve — ${cost.message}';
+  if (priceBaseOf(q, fx) is CostUnknown) {
+    return 'Cannot approve — there is no agency ROE for ${quoteCurrency(q)}. '
+        'Ask the owner to set it in Settings › Currencies and rates.';
+  }
+  return null;
+}
+
+/// What the vendor bill's description says about the conversion: " — SAR
+/// 1,500 × 74.92 market rate" for a figure from the rate table; " — SAR
+/// 1,500 × 74 (old desk table)" for a live conversion with the old table
+/// before the switch; " — SAR 1,500 (converted when the quote arrived)"
+/// for a stamp taken before the switch, whose rate is not ours to claim;
+/// nothing for a rupee quote.
+@visibleForTesting
+String billConversionNote(CostInPkr cost, FxRates rates) {
+  if (cost.basis == FxBasis.native) return '';
+  final rate = cost.rateUsed;
+  if (rate != null && _fromRateTable(cost, rates)) {
+    return ' — ${_nativeAmount(cost)} × ${formatRate(rate)} market rate';
+  }
+  if (rate != null && cost.basis == FxBasis.converted) {
+    return ' — ${_nativeAmount(cost)} × ${formatRateShort(rate)} (old desk '
+        'table)';
+  }
+  return ' — ${_nativeAmount(cost)} (converted when the quote arrived)';
+}
+
+/// The approval's private costing keys after `costPkr`, `marginPkr`,
+/// `marginSource` and `at`: the rate cushion, the supplier's own figure,
+/// and — for a foreign quote — the table it was converted with, and the
+/// market rate and agency ROE when that is the rate table. Steps 2-4
+/// read them (design 9).
+@visibleForTesting
+Map<String, Object> approvalCostingKeys({
+  required CostInPkr cost,
+  required CostInPkr base,
+  required Quotation priced,
+  required FxRates rates,
+}) {
+  final fromTable = _fromRateTable(cost, rates);
+  return {
+    'cushionPkr': priced.cushionPkr,
+    'currency': cost.currency,
+    'amountFx': cost.native,
+    if (cost.currency != 'PKR') 'fxTable': fromTable ? 'fxRates' : 'legacy',
+    if (fromTable && cost.rateUsed != null) 'fxMarket': cost.rateUsed!,
+    if (fromTable && base.rateUsed != null) 'fxRoe': base.rateUsed!,
+  };
+}
+
+/// The comparison's one read-only line at the top: the rates the figures
+/// below were worked out with (design 3.6).
+class _RatesInForceLine extends ConsumerWidget {
+  const _RatesInForceLine();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final table = ref.watch(rateTableProvider).value;
+    final old = ref.watch(legacyDeskRatesProvider).value;
+    if (table == null || (!table.isLive && old == null)) {
+      return const SizedBox.shrink();
+    }
+    final style = _tab(AppType.bodySmall(color: cc.textSecondary)
+        .copyWith(fontSize: 12));
+    if (!table.isLive) {
+      return Text(
+          "Rates in force (PKR for 1, the desk's old table): "
+          '${_oldTableLine(old!)}.',
+          style: style);
+    }
+    final parts = [
+      for (final c in kRateCurrencies)
+        if (table.rows[c] case final row?)
+          '$c ${formatRate(row.market)} cost · '
+              '${formatRate(row.agency)} price',
+    ];
+    return Text.rich(
+      TextSpan(children: [
+        TextSpan(text: 'Rates in force (PKR for 1): ${parts.join('; ')}.'),
+        if (_anyReviewDue(table, DateTime.now()))
+          TextSpan(text: ' Review due.', style: TextStyle(color: cc.warning)),
+      ]),
+      style: style,
+    );
+  }
+}
+
 /// Advances a request's status, appends the timeline event, and keeps
 /// the customer-facing mirror in step. One choke point = no drift.
 ///
@@ -468,14 +782,15 @@ Future<(int updated, String? error)> syncVendorSheet(
         skippedRates.add('$number: "$rateRaw"');
         continue;
       }
+      // A blank cell stays blank: it is not rupees (decision 8).
+      final cellCurrency = cell(row, cCur).toUpperCase();
       final quote = VendorQuote(
         requestNumber: number,
         vendorId: vendor.id,
         vendorName: vendor.name,
         available: !availText.startsWith('n'),
         rate: rate,
-        currency:
-            cell(row, cCur).isEmpty ? 'PKR' : cell(row, cCur).toUpperCase(),
+        currency: cellCurrency,
         roomType: cell(row, cRoom),
         mealPlan: cell(row, cMeal),
         notes: cell(row, cNotes),
@@ -484,10 +799,38 @@ Future<(int updated, String? error)> syncVendorSheet(
       );
       // Deterministic id: one quote per vendor per request; re-syncs
       // update in place, never duplicate.
-      await db
-          .collection('hotelQuotes')
-          .doc('${vendor.id}_$number')
-          .set(quote.toMap(), SetOptions(merge: true));
+      final quoteRef =
+          db.collection('hotelQuotes').doc('${vendor.id}_$number');
+      // The stored quote decides two things the row alone cannot
+      // (design 3.3), the same two the server's pull decides:
+      final stored = (await quoteRef.get()).data();
+      final doc = quote.toMap();
+      var rowCurrency = cellCurrency;
+      // 1. A quote stored before step 1 (no `currencySource`: no step-1
+      //    pull ever wrote one) keeps the currency it has when its cell
+      //    is blank — the old code wrote 'PKR' for a blank cell, and a
+      //    usual currency set on day one must not re-price it.
+      if (cellCurrency.isEmpty &&
+          stored != null &&
+          !stored.containsKey('currencySource')) {
+        doc.remove('currency');
+        rowCurrency = '${stored['currency'] ?? ''}'.trim().toUpperCase();
+      }
+      // 2. An unchanged row keeps its stamp: the server's conversion
+      //    stands while the supplier's rate and currency do ("a new rate
+      //    never re-prices anything already saved"). A changed row is
+      //    written with ratePkr 0 and converts afresh, as before.
+      final storedRatePkr = stored?['ratePkr'];
+      final storedRate = stored?['rate'];
+      if (stored != null &&
+          storedRatePkr is num &&
+          storedRatePkr > 0 &&
+          storedRate is num &&
+          storedRate.toInt() == rate &&
+          '${stored['currency'] ?? ''}'.trim().toUpperCase() == rowCurrency) {
+        doc.remove('ratePkr');
+      }
+      await quoteRef.set(doc, SetOptions(merge: true));
       updated++;
       if (request.status.step <
           RequestStatus.quotationsReceived.step) {
@@ -606,6 +949,19 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
   String _search = '';
   bool _syncing = false;
   Timer? _searchDebounce;
+
+  @override
+  void initState() {
+    super.initState();
+    // Decision 2: while a currency was last reviewed more than 7 days
+    // ago, one in-app bell item a week for the owner. Written by the
+    // console (once per item per session, best effort) whenever the desk
+    // sees a live table that is review due.
+    ref.listenManual<AsyncValue<RateTable>>(rateTableProvider, (_, next) {
+      final table = next.value;
+      if (table != null && table.isLive) remindIfRatesStale(table);
+    }, fireImmediately: true);
+  }
 
   @override
   void dispose() {
@@ -1862,11 +2218,12 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
   /// treats as absent — deliberate, because saveSettings merges and a
   /// deleted key would otherwise survive the write.
   ///
-  /// The same dialog owns the currency table (`settings/currencyRates`)
-  /// the pull converts foreign quotes with: a currency it does not know
-  /// converts at 0, which is loud on the desk but still a stopped
-  /// pipeline — so the fix lives where the symptom shows.
-  void _editMargins(BuildContext context) {
+  /// The currency rates are shown here read only. They live in
+  /// Settings › Currencies and rates, which only the owner accounts can
+  /// change; the desk's old table (`settings/currencyRates`) is kept as
+  /// it is and nothing in the console writes it any more (design 3.5).
+  /// Static, with the desk's [ref], so its test can open it.
+  static void _editMargins(BuildContext context, WidgetRef ref) {
     final current =
         ref.read(marginPolicyProvider).value ?? const MarginPolicy();
     final vendors = ref.read(vendorsProvider).value ?? const <Vendor>[];
@@ -1909,32 +2266,16 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
           ),
     };
     final removedVendors = <String>{};
-    // Currency table (uppercase codes). PKR is the base and not
-    // editable. Prefilled with the engine's own defaults so what the
-    // admin sees is what an unedited pull actually uses.
-    final fxRows = <String, TextEditingController>{
-      'SAR': TextEditingController(),
-      'USD': TextEditingController(),
-      'AED': TextEditingController(),
-    };
-    final fxLoaded = <String>{};
-    // Set when the saved-rates read is refused: the form then shows
-    // engine defaults, and saving would overwrite the stored rates
-    // with them. That must be said out loud, in the dialog.
-    String? fxLoadError;
     // Set when Save is refused for an unreadable number. Shown inside
     // the dialog — a snackbar would render behind the modal barrier
     // and Save would look dead.
     String? marginError;
-    final newCurrency = TextEditingController();
     // N-17: busy state for Save — the write is an idempotent merge,
     // but a button that looks dead during the save invites a second
     // press (vendor/hotel dialogs already guard this way).
     bool marginSaving = false;
     // T-M4: leaving with unsaved edits asks first. The snapshot is
-    // a key→text map so the async FX fill below can re-baseline
-    // just the currency entries it writes — values the dialog
-    // itself loaded must never read as operator edits.
+    // a key→text map of everything Save would write.
     bool marginAllowPop = false;
     Map<String, String> marginSnapshot() => {
           'house': '${kind.id}\u0001${value.text}\u0001${roundTo.text}',
@@ -1944,9 +2285,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
           for (final e in vendorRows.entries)
             'ven:${e.key}':
                 '${e.value.$1.id}\u0001${e.value.$2.text}\u0001${e.value.$3.text}',
-          for (final e in fxRows.entries) 'fx:${e.key}': e.value.text,
           'removed': (removedVendors.toList()..sort()).join(','),
-          'newCurrency': newCurrency.text,
         };
     var marginBaseline = marginSnapshot();
     bool marginDirty() {
@@ -2033,10 +2372,9 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
 
     // Every number in this dialog goes through the shared parsers.
     // The old `tryParse(...) ?? 0` turned a typo'd margin into a live
-    // 0% under a "saved" message, and read a garbage FX rate as
-    // "delete the stored rate". Blank keeps its documented meaning
-    // (margin blank = use the house default; FX blank = remove the
-    // currency); anything typed that cannot be read refuses the save.
+    // 0% under a "saved" message. Blank keeps its documented meaning
+    // (margin blank = use the house default); anything typed that
+    // cannot be read refuses the save.
     Map<String, Object?> ruleMap(
             (MarginKind, TextEditingController, TextEditingController)
                 row) =>
@@ -2060,49 +2398,10 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
 
     showDialog<void>(
       context: context,
-      // T-M4: barrier tap must not discard margin/FX edits.
+      // T-M4: barrier tap must not discard margin edits.
       barrierDismissible: false,
       builder: (context) => StatefulBuilder(
         builder: (context, setLocal) {
-          // One-time async fill of the saved FX values; sentinel keeps
-          // rebuilds from clobbering edits.
-          if (!fxLoaded.contains('_')) {
-            fxLoaded.add('_');
-            FirebaseFirestore.instance
-                .doc('settings/currencyRates')
-                .get()
-                .then((snap) {
-              final data = snap.data() ?? const {};
-              setLocal(() {
-                for (final e in data.entries) {
-                  final code = e.key.toUpperCase();
-                  if (code == 'PKR') continue;
-                  fxRows.putIfAbsent(code, TextEditingController.new);
-                  final n = num.tryParse('${e.value}');
-                  if (n != null && n > 0) fxRows[code]!.text = '$n';
-                }
-                // Engine defaults for anything still blank, so the form
-                // shows the number a pull would actually use.
-                fxRows['SAR']!.text =
-                    fxRows['SAR']!.text.isEmpty ? '74' : fxRows['SAR']!.text;
-                fxRows['USD']!.text = fxRows['USD']!.text.isEmpty
-                    ? '278'
-                    : fxRows['USD']!.text;
-                fxRows['AED']!.text =
-                    fxRows['AED']!.text.isEmpty ? '76' : fxRows['AED']!.text;
-                // T-M4: what the load just wrote is the opened
-                // state, not an edit — re-baseline the FX entries.
-                for (final e in fxRows.entries) {
-                  marginBaseline['fx:${e.key}'] = e.value.text;
-                }
-              });
-            }, onError: (Object e) {
-              setLocal(() => fxLoadError =
-                  'Saved currency rates could not be loaded ($e) — '
-                  'the numbers below are engine defaults, and saving '
-                  'will overwrite the stored rates.');
-            });
-          }
           // T-M4: leaving with unsaved edits asks first. Dirty is
           // judged at pop time against the snapshot, because
           // typing does not rebuild this dialog. A landed save
@@ -2118,9 +2417,8 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               }
               final ok = await confirmDialog(context,
                   title: 'Discard unsaved changes?',
-                  message: 'Margins or currency rates have been '
-                      'changed but not saved. Close without '
-                      'saving them?',
+                  message: 'Margins have been changed but not saved. '
+                      'Close without saving them?',
                   confirmLabel: 'Discard changes');
               if (ok && context.mounted) {
                 setLocal(() => marginAllowPop = true);
@@ -2128,7 +2426,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               }
             },
             child: AlertDialog(
-            title: const Text('Margins & currency'),
+            title: const Text('Margins'),
             content: SizedBox(
               width: dialogWidth(context, 560),
               // The refusal banner is pinned BELOW the scroll, above
@@ -2266,76 +2564,13 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                       ),
                       ],
                     ),
+                    // Read only (design 3.5): the rates live in Settings ›
+                    // Currencies and rates, and the desk's old table has
+                    // no console writer any more.
                     _premiumSection(
                       icon: Icons.currency_exchange_outlined,
-                      title: 'Currency › PKR',
-                      subtitle: 'Foreign supplier quotes convert at '
-                          'these rates. A currency not listed converts '
-                          'at 0 — visibly wrong on the desk on purpose.',
-                      children: [
-                    if (fxLoadError != null) ...[
-                      _inlineBanner(
-                          icon: Icons.error_outline,
-                          text: fxLoadError!,
-                          color: cc.error),
-                      const SizedBox(height: AppSpace.sm),
-                    ],
-                    const SizedBox(height: AppSpace.sm),
-                    for (final code in fxRows.keys.toList())
-                      Padding(
-                        padding:
-                            const EdgeInsets.only(bottom: AppSpace.sm),
-                        child: Row(children: [
-                          SizedBox(
-                              width: 60,
-                              child: Text('1 $code',
-                                  style: AppType.bodySmall())),
-                          const SizedBox(width: AppSpace.sm),
-                          Expanded(
-                            child: TextField(
-                              controller: fxRows[code],
-                              keyboardType: TextInputType.number,
-                              style: _tab(AppType.bodySmall(
-                                      color: cc.textPrimary)
-                                  .copyWith(fontSize: 14)),
-                              decoration: const InputDecoration(
-                                  labelText: 'PKR', isDense: true),
-                            ),
-                          ),
-                        ]),
-                      ),
-                    Row(children: [
-                      SizedBox(
-                        width: 140,
-                        child: TextField(
-                          controller: newCurrency,
-                          maxLength: 3,
-                          decoration: const InputDecoration(
-                              labelText: 'Add currency',
-                              counterText: '',
-                              hintText: 'e.g. GBP',
-                              isDense: true),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpace.sm),
-                      TextButton.icon(
-                        onPressed: () {
-                          final code =
-                              newCurrency.text.trim().toUpperCase();
-                          if (code.length == 3 &&
-                              code != 'PKR' &&
-                              !fxRows.containsKey(code)) {
-                            setLocal(() {
-                              fxRows[code] = TextEditingController();
-                              newCurrency.clear();
-                            });
-                          }
-                        },
-                        icon: const Icon(Icons.add, size: 16),
-                        label: const Text('Add'),
-                      ),
-                    ]),
-                      ],
+                      title: 'Currency rates',
+                      children: const [_DeskRatesBlock()],
                     ),
                       ],
                     ),
@@ -2362,8 +2597,8 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     : () async {
                   // Validate EVERYTHING before writing anything: one
                   // unreadable number refuses the whole save, so a
-                  // typo can never land as a 0% margin or a deleted
-                  // FX rate under a "saved" message.
+                  // typo can never land as a 0% margin under a "saved"
+                  // message.
                   final house = parseDecimalInput(value.text);
                   final houseRound = parseMoneyInput(roundTo.text);
                   String? problem;
@@ -2385,18 +2620,6 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     for (final e in vendorRows.entries) {
                       problem = ruleError(vendorName(e.key), e.value);
                       if (problem != null) break;
-                    }
-                  }
-                  if (problem == null) {
-                    for (final e in fxRows.entries) {
-                      if (e.value.text.trim().isEmpty) continue;
-                      final fx = parseDecimalInput(e.value.text);
-                      if (!fx.isValid || (fx.value ?? 0) <= 0) {
-                        problem = '1 ${e.key} rate: enter a rate above '
-                            'zero, or clear the field to remove the '
-                            'currency. Nothing was saved.';
-                        break;
-                      }
                     }
                   }
                   if (problem != null) {
@@ -2425,19 +2648,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                         id: {'kind': 'percent', 'value': 0, 'roundTo': 0},
                     },
                   });
-                  await repo.saveSettings('currencyRates', {
-                    for (final e in fxRows.entries)
-                      if (e.value.text.trim().isEmpty)
-                        // Blanked = REMOVED. saveSettings merges, so a
-                        // cleared field used to resurrect the old stored
-                        // rate on reopen — the admin had no way to
-                        // delete a currency at all. Only a truly blank
-                        // field deletes; garbage refused the save above.
-                        e.key: FieldValue.delete()
-                      else
-                        e.key: parseDecimalInput(e.value.text).value!,
-                  });
-                  }, success: 'Margins and rates saved.');
+                  }, success: 'Margins saved.');
                   if (ok && context.mounted) {
                     // The save landed: clear dirty so the guard
                     // does not ask about saved work.
@@ -2569,7 +2780,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                   onPressed: () => showProcurementSettings(
                     context,
                     ref,
-                    onMargins: () => _editMargins(context),
+                    onMargins: () => _editMargins(context, ref),
                     onSheetCodes: () => _showSheetCodes(context),
                   ),
                   icon: const Icon(Icons.tune, size: 16),
@@ -4566,6 +4777,13 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
   /// tap mid-send would email the customer twice.
   String _emailBusyQuoteId = '';
 
+  /// Quotes whose currency buttons are open after "Change".
+  final Set<String> _changingCurrency = {};
+
+  /// Quotes on which "Also make this the supplier's usual currency" is
+  /// ticked.
+  final Set<String> _rememberUsual = {};
+
   /// The same key /admin/gateway checks. Build-time only.
   bool _can(String perm) => canReach(ref, perm);
 
@@ -4777,6 +4995,8 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                   label: const Text('Copy for vendors'),
                 ),
               ]),
+              const SizedBox(height: AppSpace.xs),
+              const _RatesInForceLine(),
               const SizedBox(height: AppSpace.sm),
               _bookingCard(r),
               Expanded(
@@ -5282,10 +5502,14 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
 
   /// The last look before a supplier is chosen.
   ///
+  /// [priced] is the figure approval writes, worked out from the rates
+  /// as they stand at the press (design 3.6) — not the comparison's,
+  /// which was worked out when the dialog last drew.
+  ///
   /// Returns false on dismissal, so a stray tap outside the dialog
   /// cancels rather than approves.
-  Future<bool> _confirmApproval(
-      BuildContext context, VendorQuote q, QuoteInsight? insight) async {
+  Future<bool> _confirmApproval(BuildContext context, VendorQuote q,
+      QuoteInsight? insight, Quotation priced) async {
     final delta = insight?.deltaFromCheapestPkr ?? 0;
     final flags = insight?.flags ?? const <String>[];
     return await showDialog<bool>(
@@ -5298,17 +5522,18 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               children: [
                 Text(
                     '${q.vendorName} — '
-                    '${_rs(insight?.quotation.sellingPkr ?? q.rate)} '
+                    '${_rs(priced.sellingPkr)} '
                     'to the customer',
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
                     style: _tab(
                         AppType.h3().copyWith(fontSize: 15))),
-                if (insight != null && insight.quotation.costPkr > 0)
+                if (priced.costPkr > 0)
                   Text(
-                      'Supplier cost ${_rs(insight.quotation.costPkr)} · '
-                      'your margin ${_rs(insight.quotation.marginPkr)}'
-                      '${insight.quotation.rule.source.isEmpty ? '' : ' (${insight.quotation.rule.source})'}',
+                      'Supplier cost ${_rs(priced.costPkr)} · '
+                      'your margin ${_rs(priced.marginPkr)}'
+                      '${_cushionNote(priced)}'
+                      '${priced.rule.source.isEmpty ? '' : ' (${priced.rule.source})'}',
                       style: _tab(
                           AppType.bodySmall(color: cc.textSecondary)
                               .copyWith(fontSize: 12))),
@@ -5344,7 +5569,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                         .copyWith(fontSize: 12)),
                 const SizedBox(height: 6),
                 Text(
-                    '${_rs(insight?.quotation.sellingPkr ?? q.rate)} will '
+                    '${_rs(priced.sellingPkr)} will '
                     'show on the customer\'s tracker. The supplier\'s '
                     'cost and your margin stay internal.',
                     style: _tab(AppType.bodySmall(color: cc.gold700)
@@ -5517,10 +5742,154 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
     }
   }
 
+  /// Decision 8: the four currencies a quote can be priced in, the
+  /// supplier's usual one first and filled. Pressing one asks first.
+  Widget _currencyButtons(BuildContext context, VendorQuote q) {
+    final vendors = ref.watch(vendorsProvider).value ?? const <Vendor>[];
+    final usual = vendors
+            .where((v) => v.id == q.vendorId)
+            .firstOrNull
+            ?.usualCurrency ??
+        '';
+    const codes = ['PKR', 'SAR', 'USD', 'AED'];
+    final order = [
+      if (codes.contains(usual)) usual,
+      for (final c in codes)
+        if (c != usual) c,
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+          for (final c in order)
+            c == usual
+                ? FilledButton(
+                    onPressed: () => _pickCurrency(context, q, c),
+                    style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact),
+                    child: Text('$c (usual)',
+                        style: const TextStyle(fontSize: 12)))
+                : OutlinedButton(
+                    onPressed: () => _pickCurrency(context, q, c),
+                    style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact),
+                    child: Text(c, style: const TextStyle(fontSize: 12))),
+        ]),
+        if (_can('procurement.vendors'))
+          Row(children: [
+            Checkbox(
+              value: _rememberUsual.contains(q.id),
+              visualDensity: VisualDensity.compact,
+              onChanged: (v) => setState(() => v == true
+                  ? _rememberUsual.add(q.id)
+                  : _rememberUsual.remove(q.id)),
+            ),
+            Flexible(
+              child: Text("Also make this the supplier's usual currency",
+                  style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+            ),
+          ]),
+      ]),
+    );
+  }
+
+  /// W6 (and W5 when ticked): the desk names the currency of one quote
+  /// whose cell was empty, or changes the one it named. The desk then
+  /// converts it at the rates in force; a server stamp taken in another
+  /// currency no longer counts (lib/data/models/fx.dart).
+  Future<void> _pickCurrency(
+      BuildContext context, VendorQuote q, String code) async {
+    final ok = await showDialog<bool>(
+          context: context,
+          builder: (dctx) => AlertDialog(
+            title: Text('Price this quote in $code?'),
+            content: Text(
+                '$code ${NumberFormat('#,##0').format(q.rate)} from '
+                '${q.vendorName}. The desk converts it at the rates in '
+                'force.'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(dctx, false),
+                  child: const Text('Cancel')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(dctx, true),
+                  child: Text('Use $code')),
+            ],
+          ),
+        ) ??
+        false;
+    if (!ok || !context.mounted) return;
+    final me = ref.read(staffSelfProvider).value;
+    final writes = ref.read(deskCurrencyWritesProvider);
+    final remember = _rememberUsual.contains(q.id) &&
+        staffCan(me, 'procurement.vendors');
+    final from = quoteCurrency(q);
+    final picked = await runGuarded(
+      context,
+      () => writes.pickCurrency(q.id, {
+        'currencyPick': code,
+        'currencyPickByName': me?.name ?? '',
+        'currencyPickAt': DateTime.now().toUtc().toIso8601String(),
+      }),
+      denied: 'Nothing was saved — your account cannot change this quote.',
+    );
+    if (!picked) return;
+    try {
+      await ref.read(adminRepoProvider).logChange(
+            action: 'procurement',
+            summary: 'Quote currency picked',
+            requestRef: q.requestNumber,
+            field: 'currency',
+            from: from,
+            to: code,
+          );
+    } catch (_) {
+      // The pick landed; only its activity line is missing.
+    }
+    if (remember && context.mounted) {
+      await runGuarded(
+        context,
+        () => writes.setUsualCurrency(q.vendorId, code),
+        denied: 'Nothing was saved — your account cannot change this '
+            'supplier.',
+      );
+    }
+    if (mounted) {
+      setState(() {
+        _changingCurrency.remove(q.id);
+        _rememberUsual.remove(q.id);
+      });
+    }
+  }
+
   Widget _quoteTile(BuildContext context, HotelRequest r, VendorQuote q,
       {QuoteInsight? insight}) {
     final approved = q.status == 'approved';
     final recommended = insight?.isBestValue ?? false;
+    // ── THE QUOTE THE REQUEST WAS APPROVED ON KEEPS ITS PRICE ──────────
+    //
+    // Every figure below is worked out again on each build, at the rates
+    // in force. For the request's selected quote that would move the
+    // customer's price after approval: a desk-picked quote is never read
+    // again and converts live, and the legacy reader and "Sync all" set
+    // an approved quote back to pending. So the price this tile shows,
+    // prints and sends for it is the request's own `sellingPkr` — the
+    // figure the Email and the automatic messages send (design 3.6).
+    final selected = q.id == r.selectedQuoteId;
+    final customerPkr = deskCustomerPkr(r, q, insight);
+    final fx = ref.watch(procurementFxProvider).value ?? FxRates.empty;
+    final cost = costOf(q, fx);
+    final working = deskWorkingLine(cost, priceBaseOf(q, fx), fx);
+    final pending = q.status == ReviewDecision.pending.id;
+    // The currency buttons and "Change" act on a pending quote that is
+    // not the one the request was approved on, for a login that may
+    // change quotes.
+    final canPick = pending && !selected && _can('procurement.manage');
+    final effective = quoteCurrency(q);
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(AppSpace.md),
@@ -5612,6 +5981,32 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 ' · synced ${_dt(q.syncedAt)}',
                 style: AppType.bodySmall().copyWith(fontSize: 11.5),
               ),
+              // Where the currency came from, when it was not the
+              // supplier's own cell (decision 8).
+              if (q.currency.trim().isEmpty && effective.isNotEmpty)
+                Wrap(
+                    spacing: AppSpace.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                  Text(
+                      q.currencyPick.trim().isNotEmpty
+                          ? '$effective (picked by ${q.currencyPickByName})'
+                          : "$effective (the supplier's usual currency)",
+                      style: AppType.bodySmall(color: cc.textSecondary)
+                          .copyWith(fontSize: 11.5)),
+                  if (canPick)
+                    TextButton(
+                      style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          visualDensity: VisualDensity.compact),
+                      onPressed: () => setState(() =>
+                          _changingCurrency.contains(q.id)
+                              ? _changingCurrency.remove(q.id)
+                              : _changingCurrency.add(q.id)),
+                      child: const Text('Change',
+                          style: TextStyle(fontSize: 11.5)),
+                    ),
+                ]),
               // Why this one is marked best value, in words, for whoever
               // has to defend the decision to a customer later.
               if ((insight?.reason ?? '').isNotEmpty)
@@ -5633,6 +6028,24 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                             .copyWith(fontSize: 11)),
                   ),
                 ]),
+              // Decision 8: an empty Currency cell is never rupees. The
+              // desk names the currency before the quote can be priced.
+              if (cost is CostUnknown &&
+                  cost.why == UnknownCost.noCurrency &&
+                  pending)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text('Currency not given by the supplier.',
+                      style: AppType.bodySmall(color: cc.warning)
+                          .copyWith(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600)),
+                ),
+              if (canPick &&
+                  ((cost is CostUnknown &&
+                          cost.why == UnknownCost.noCurrency) ||
+                      _changingCurrency.contains(q.id)))
+                _currencyButtons(context, q),
               // The tariff or contract the supplier linked in their own
               // sheet. It was part of the sheet contract from the start
               // and dropped on the way in, so a supplier who attached
@@ -5791,18 +6204,22 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
             // internal and must never be the figure someone reads out
             // to a customer by accident.
             Text(
-                (insight?.quotation.sellingPkr ?? q.rate) > 0
-                    ? _rs(insight?.quotation.sellingPkr ?? q.rate)
-                    : '—',
+                customerPkr > 0 ? _rs(customerPkr) : '—',
                 softWrap: false,
                 style: AppType.price().copyWith(fontSize: 17)),
+            // The desk's own working at the rates in force — internal.
+            // The approved cost and margin are in the private costing.
             if (insight != null && insight.quotation.costPkr > 0)
-              Text(
-                  'cost ${_rs(insight.quotation.costPkr)}'
-                  ' · margin ${_rs(insight.quotation.marginPkr)}',
-                  softWrap: false,
-                  style: _tab(AppType.bodySmall(color: cc.textTertiary)
-                      .copyWith(fontSize: 10.5))),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 260),
+                child: Text(
+                    'cost ${_rs(insight.quotation.costPkr)}'
+                    ' · margin ${_rs(insight.quotation.marginPkr)}'
+                    '${_cushionNote(insight.quotation)}',
+                    textAlign: TextAlign.end,
+                    style: _tab(AppType.bodySmall(color: cc.textTertiary)
+                        .copyWith(fontSize: 10.5))),
+              ),
             // What choosing this one instead of the cheapest costs, in
             // rupees. A percentage is easier to wave away than a number
             // somebody has to pay.
@@ -5814,6 +6231,16 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
           ],
         ),
           ]),
+          // How the supplier's figure became rupees (decision 7), under
+          // the cost line, full width so it can wrap on a phone.
+          if (working != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Text(working,
+                  textAlign: TextAlign.end,
+                  style: _tab(AppType.bodySmall(color: cc.textTertiary)
+                      .copyWith(fontSize: 10.5))),
+            ),
           const SizedBox(height: AppSpace.sm),
           Wrap(
               alignment: WrapAlignment.end,
@@ -5825,7 +6252,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
         // document, and the same figure straight into the customer's
         // WhatsApp. Both carry the SELLING price only — the PDF module
         // has no code path to the vendor's cost or name.
-        if ((insight?.quotation.sellingPkr ?? q.rate) > 0) ...[
+        if (customerPkr > 0) ...[
           IconButton(
             tooltip: 'Quotation PDF (customer price only)',
             visualDensity: VisualDensity.compact,
@@ -5841,7 +6268,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               await printQuotationPdf(
                 request: r,
                 quote: q,
-                sellingPkr: insight?.quotation.sellingPkr ?? q.rate,
+                sellingPkr: customerPkr,
                 docSettings: ref.read(docSettingsProvider).value,
                 bankDetails: bank,
               );
@@ -5947,8 +6374,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     final text = quotationWhatsAppMessage(
                       request: r,
                       quote: q,
-                      sellingPkr:
-                          insight?.quotation.sellingPkr ?? q.rate,
+                      sellingPkr: customerPkr,
                     );
                     openExternalWithFeedback('https://wa.me/$intl?text='
                         '${Uri.encodeComponent(text)}',
@@ -6014,17 +6440,31 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     // it were PKR 1,500 — the customer was quoted
                     // PKR 1,650 for a PKR 111,000 stay and Accounts
                     // Payable was short PKR 109,500.
-                    final fx = ref.read(procurementFxProvider).value ??
-                        FxRates.empty;
-                    final cost = costOf(q, fx);
-                    if (cost is CostUnknown) {
+                    //
+                    // The rates are read once, here, and everything
+                    // below uses that one snapshot. While they are still
+                    // loading the answer is "not yet", never a price
+                    // worked out against an empty table.
+                    final fx = ref.read(procurementFxProvider).value;
+                    final refusal = approvalRefusal(q, fx);
+                    if (refusal != null) {
                       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                          content: Text('Cannot approve — ${cost.message}'),
+                          content: Text(refusal),
                           duration: const Duration(seconds: 8)));
                       return;
                     }
-                    final costPkr = (cost as CostInPkr).pkr;
-                    final ok = await _confirmApproval(context, q, insight);
+                    final rates = fx!;
+                    final cost = costOf(q, rates) as CostInPkr;
+                    final base = priceBaseOf(q, rates) as CostInPkr;
+                    final costPkr = cost.pkr;
+                    // Decision 7: the cost at the market rate, the margin
+                    // on the price base at the agency ROE.
+                    final priced = priceWithCushion(
+                        costPkr: cost.pkr,
+                        priceBasePkr: base.pkr,
+                        rule: insight?.quotation.rule ?? const MarginRule());
+                    final ok =
+                        await _confirmApproval(context, q, insight, priced);
                     if (!ok || !context.mounted) return;
                     // The most consequential chain on the desk used to
                     // be seven sequential unguarded writes: a failure
@@ -6043,11 +6483,9 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                         duration: Duration(seconds: 30)));
                     // The customer's tracker gets the SELLING price
                     // (cost and margin stay on the staff-only request
-                    // document; only sellingPkr crosses the mirror).
-                    // On the CONVERTED cost, never on whatever number
-                    // the supplier typed.
-                    final priced = insight?.quotation ??
-                        applyMargin(costPkr, const MarginRule());
+                    // document; only sellingPkr crosses the mirror) —
+                    // `priced`, worked out above in rupees, never on
+                    // whatever number the supplier typed.
                     try {
                       final db = FirebaseFirestore.instance;
                       // Winner and every loser flip in ONE batch, with
@@ -6133,6 +6571,11 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                         'marginPkr': priced.marginPkr,
                         'marginSource': priced.rule.source,
                         'at': DateTime.now().toIso8601String(),
+                        ...approvalCostingKeys(
+                            cost: cost,
+                            base: base,
+                            priced: priced,
+                            rates: rates),
                       }, SetOptions(merge: true));
                       await db
                           .collection('hotelRequests')
@@ -6175,12 +6618,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       // books already work this way for foreign money —
                       // see FinTxn's currency/fxRate/amountFx and
                       // fxAgreesPkr in finance_models.dart.
-                      final nativeNote = cost.isConverted
-                          ? ' — ${cost.currency.trim().toUpperCase()} '
-                              '${cost.native}'
-                              '${cost.rateUsed != null
-                                  ? ' @ ${cost.rateUsed}' : ''}'
-                          : '';
+                      final nativeNote = billConversionNote(cost, rates);
                       await ref.read(adminRepoProvider).autoPost(
                             voucher: VoucherType.bill,
                             refNo: q.requestNumber,
@@ -7154,8 +7592,15 @@ class _VendorDetailDialog extends ConsumerWidget {
                       '${q.requestNumber} · '
                       // The supplier's own figure in their own
                       // currency: _rs() on a SAR bid printed
-                      // "Rs 1,500" for a SAR 1,500 quote.
-                      '${q.available ? (q.currency.trim().toUpperCase() == 'PKR' || q.currency.trim().isEmpty ? _rs(q.rate) : '${q.currency.trim().toUpperCase()} ${NumberFormat('#,##0').format(q.rate)}') : 'not available'}'
+                      // "Rs 1,500" for a SAR 1,500 quote. A blank
+                      // currency is not rupees (decision 8).
+                      '${q.available ? switch (quoteCurrency(q)) {
+                          'PKR' => _rs(q.rate),
+                          '' => '${NumberFormat('#,##0').format(q.rate)} '
+                              '(currency not given)',
+                          final code =>
+                            '$code ${NumberFormat('#,##0').format(q.rate)}',
+                        } : 'not available'}'
                       '${q.roomType.isEmpty ? '' : ' · ${q.roomType}'}',
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,
@@ -7339,6 +7784,17 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   bool _otpBusy = false;
   late String _tier = widget.existing?.tier ?? 'standard';
   late bool _includeInFanout = widget.existing?.includeInFanout ?? true;
+
+  /// Decision 8: the currency this supplier quotes in when they leave the
+  /// Currency cell empty — `''` (not set), PKR, SAR, USD or AED.
+  late String _usualCurrency = widget.existing?.usualCurrency ?? '';
+
+  /// Whether a person changed [_usualCurrency] in this dialog. Like
+  /// [_enabledTouched]: an existing supplier's usual currency is written
+  /// only when it was changed here, so a dialog opened before the desk
+  /// set it ("Also make this the supplier's usual currency") cannot wipe
+  /// it on an unrelated save (design 1.5).
+  bool _usualCurrencyTouched = false;
   late final _sheetId =
       TextEditingController(text: widget.existing?.sheetId ?? '');
   bool _gwBusy = false;
@@ -7364,7 +7820,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         _priority, _sheetId,
       ])
         c.text,
-      '$_dept|$_tier|$_vService',
+      '$_dept|$_tier|$_vService|$_usualCurrency',
       '$_notifyOnQuote|$_enabled|$_notify|$_waVerified|'
           '$_includeInFanout',
       (_vServices.toList()..sort()).join(','),
@@ -7547,6 +8003,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       notifyOnQuote: _notifyOnQuote,
       tier: _tier,
       includeInFanout: _includeInFanout,
+      usualCurrency: _usualCurrency,
       sheetId: _sheetIdNow(),
       gid: SheetConnection.parseGid(url),
       enabled: _enabled,
@@ -7561,6 +8018,11 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
     // activated. See _enabledTouched.
     if (widget.existing != null && !_enabledTouched) {
       doc.remove('enabled');
+    }
+    // The same for the usual currency: written when a person changed it
+    // here, or for a new supplier (design 1.5).
+    if (widget.existing != null && !_usualCurrencyTouched) {
+      doc.remove('usualCurrency');
     }
     // Double-press guard + a named failure: two rapid Saves on a NEW
     // vendor called saveDoc twice with a null id — two vendor
@@ -8692,6 +9154,41 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
             child: Text(
                 'Preferred fills first; Backup is only reached when '
                 'the reply-by time passes with no quote.',
+                style: AppType.bodySmall(color: cc.textTertiary)
+                    .copyWith(fontSize: 11.5)),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text('Usual currency',
+                style: AppType.bodySmall(color: cc.textPrimary)
+                    .copyWith(fontSize: 13, fontWeight: FontWeight.w600)),
+          ),
+          const SizedBox(height: 6),
+          SegmentedFilter(
+            options: const [
+              SegmentedOption('Not set'),
+              SegmentedOption('PKR'),
+              SegmentedOption('SAR'),
+              SegmentedOption('USD'),
+              SegmentedOption('AED'),
+            ],
+            selectedIndex: switch (_usualCurrency) {
+              'PKR' => 1,
+              'SAR' => 2,
+              'USD' => 3,
+              'AED' => 4,
+              _ => 0,
+            },
+            onChanged: (i) => setState(() {
+              _usualCurrency = const ['', 'PKR', 'SAR', 'USD', 'AED'][i];
+              _usualCurrencyTouched = true;
+            }),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+                'Used when the supplier leaves the Currency cell empty. '
+                'Not set: the desk asks before pricing.',
                 style: AppType.bodySmall(color: cc.textTertiary)
                     .copyWith(fontSize: 11.5)),
           ),

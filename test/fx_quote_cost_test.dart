@@ -48,9 +48,12 @@ void main() {
       expect(c.isConverted, isFalse);
     });
 
-    test('a blank currency is rupees — the sheets leave it empty', () {
+    test('a blank currency is not rupees — nobody knows it yet', () {
+      // Decision 8: an empty Currency cell is never read as PKR. With no
+      // pick and no usual currency behind it, the cost is unknown.
       final c = costOf(q(rate: 150000, currency: ''), table);
-      expect((c as CostInPkr).pkr, 150000);
+      expect(c, isA<CostUnknown>());
+      expect((c as CostUnknown).why, UnknownCost.noCurrency);
     });
 
     test("the server's stamp wins over the live table", () {
@@ -85,7 +88,7 @@ void main() {
       // The message names the currency and the next action, because "—"
       // in a price column starts a support conversation.
       expect(c.message, contains('EUR'));
-      expect(c.message, contains('Margins'));
+      expect(c.message, contains('Currencies and rates'));
     });
 
     test('no number yet is not a zero either', () {
@@ -111,9 +114,9 @@ void main() {
       expect(r.rateFor('AED'), isNull);
     });
 
-    test('rupees are the base, always', () {
+    test('rupees are the base, always; a blank code has no rate', () {
       expect(FxRates.empty.rateFor('PKR'), 1);
-      expect(FxRates.empty.rateFor(''), 1);
+      expect(FxRates.empty.rateFor(''), isNull);
     });
 
     test('a string rate from a hand-edited document still parses', () {

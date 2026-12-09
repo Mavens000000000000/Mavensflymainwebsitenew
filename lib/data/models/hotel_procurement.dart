@@ -96,6 +96,7 @@ class HotelRequest {
     this.vendorBooking = const {},
     this.issuedDocument = const {},
     this.voucherNumber = '',
+    this.sellingPkr = 0,
     this.createdAt,
   });
 
@@ -226,6 +227,19 @@ class HotelRequest {
   /// console only reads it. Deliberately not `MF-VCH-`, which is the
   /// accounting voucher register.
   final String voucherNumber;
+
+  /// The customer's price on the request: written by approval and by
+  /// "Set final rate" (admin_hotel_desk.dart) and by the server's
+  /// auto-send (functions/vendor-pull.js), and sent by every customer
+  /// message. 0 until one of them has run. Read only here: [toMap] does
+  /// not write it, so no desk save can move it.
+  ///
+  /// The desk's tile shows it for the request's selected quote instead
+  /// of working the figure out again (design 3.6): a quote read again
+  /// after approval (the legacy reader, "Sync all", a desk-picked quote
+  /// converted live) must not show, print or send a price other than
+  /// the one the customer was given.
+  final int sellingPkr;
   final DateTime? createdAt;
 
   int get nights => checkOut.difference(checkIn).inDays.clamp(1, 90);
@@ -317,6 +331,9 @@ class HotelRequest {
         issuedDocument: Map<String, dynamic>.from(
             m['issuedDocument'] as Map? ?? const {}),
         voucherNumber: m['voucherNumber'] as String? ?? '',
+        sellingPkr: (m['sellingPkr'] is num)
+            ? (m['sellingPkr'] as num).toInt()
+            : 0,
         createdAt: _dt(m['createdAt']),
       );
 }
@@ -352,6 +369,16 @@ class VendorQuote {
     this.reviewedAt,
     this.respondedAt,
     this.syncedAt,
+    this.currencyPick = '',
+    this.currencyPickByName = '',
+    this.currencyPickAt = '',
+    this.currencyUsed = '',
+    this.currencySource = '',
+    this.priceBasePkr = 0,
+    this.fxMarket,
+    this.fxRoe,
+    this.fxTable = '',
+    this.fxAt = '',
   });
 
   final String id;
@@ -446,6 +473,40 @@ class VendorQuote {
   final DateTime? respondedAt;
   final DateTime? syncedAt;
 
+  // ── The currency and the rates behind the rupee figures (step 1) ────
+  //
+  // Each is written only when set, so a desk-side save of a fresh quote
+  // (the legacy "Sync all") can never wipe a pick or a stamp.
+
+  /// The currency the desk picked for a quote whose Currency cell was
+  /// empty (decision 8), with who and when (ISO UTC). `''` when none.
+  final String currencyPick;
+  final String currencyPickByName;
+  final String currencyPickAt;
+
+  /// The currency the server converted with, and where it came from:
+  /// 'sheet' (the cell), 'desk' (the pick), 'supplier' (the supplier's
+  /// usual currency) or `''` (nothing named one). `currencyUsed` is the
+  /// currency [ratePkr] was taken in (lib/data/models/fx.dart).
+  final String currencyUsed;
+  final String currencySource;
+
+  /// [rate] in rupees at the agency ROE, stamped by the server after the
+  /// switch beside [ratePkr] (the market rate): the base the margin is
+  /// added to. 0 when it never did.
+  final int priceBasePkr;
+
+  /// The market rate and the agency ROE the server's stamps were taken
+  /// at — only after the switch (design 3.4).
+  final double? fxMarket;
+  final double? fxRoe;
+
+  /// Which table the server's stamps came from: 'fxRates' (the rate
+  /// table) or 'legacy' (the old desk table over the built-in rates),
+  /// and when (ISO UTC). `''` on a stamp from before step 1.
+  final String fxTable;
+  final String fxAt;
+
   Map<String, dynamic> toMap() => {
         'requestNumber': requestNumber,
         'vendorId': vendorId,
@@ -475,6 +536,17 @@ class VendorQuote {
         'reviewedAt': reviewedAt?.toUtc().toIso8601String(),
         'respondedAt': respondedAt?.toUtc().toIso8601String(),
         'syncedAt': (syncedAt ?? DateTime.now()).toUtc().toIso8601String(),
+        if (currencyPick.isNotEmpty) 'currencyPick': currencyPick,
+        if (currencyPickByName.isNotEmpty)
+          'currencyPickByName': currencyPickByName,
+        if (currencyPickAt.isNotEmpty) 'currencyPickAt': currencyPickAt,
+        if (currencyUsed.isNotEmpty) 'currencyUsed': currencyUsed,
+        if (currencySource.isNotEmpty) 'currencySource': currencySource,
+        if (priceBasePkr > 0) 'priceBasePkr': priceBasePkr,
+        if (fxMarket != null) 'fxMarket': fxMarket,
+        if (fxRoe != null) 'fxRoe': fxRoe,
+        if (fxTable.isNotEmpty) 'fxTable': fxTable,
+        if (fxAt.isNotEmpty) 'fxAt': fxAt,
       };
 
   factory VendorQuote.fromMap(String id, Map<String, dynamic> m) =>
@@ -510,8 +582,30 @@ class VendorQuote {
         reviewedAt: _dt(m['reviewedAt']),
         respondedAt: _dt(m['respondedAt']),
         syncedAt: _dt(m['syncedAt']),
+        currencyPick: _text(m['currencyPick']),
+        currencyPickByName: _text(m['currencyPickByName']),
+        currencyPickAt: _iso(m['currencyPickAt']),
+        currencyUsed: _text(m['currencyUsed']),
+        currencySource: _text(m['currencySource']),
+        priceBasePkr: (m['priceBasePkr'] is num)
+            ? (m['priceBasePkr'] as num).toInt()
+            : 0,
+        fxMarket: _rate(m['fxMarket']),
+        fxRoe: _rate(m['fxRoe']),
+        fxTable: _text(m['fxTable']),
+        fxAt: _iso(m['fxAt']),
       );
 }
+
+String _text(Object? v) => v is String ? v : '';
+
+/// A stored moment as ISO UTC text, whichever shape it was stored in.
+String _iso(Object? v) =>
+    v is String ? v : (_dt(v)?.toUtc().toIso8601String() ?? '');
+
+/// A stored rate, or null when it is not a number above 0.
+double? _rate(Object? v) =>
+    v is num && v.isFinite && v > 0 ? v.toDouble() : null;
 
 /// A hotel in the public directory — fully admin-managed content: any
 /// country, any city, imagery, facilities, room types. Nothing

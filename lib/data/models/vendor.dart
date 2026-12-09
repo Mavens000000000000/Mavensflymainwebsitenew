@@ -57,6 +57,7 @@ class Vendor {
     this.notifyOnQuote,
     this.tier = 'standard',
     this.includeInFanout = true,
+    this.usualCurrency = '',
   });
 
   final String id;
@@ -102,6 +103,13 @@ class Vendor {
   /// independent of [enabled], which hides them from the pipeline
   /// entirely.
   final bool includeInFanout;
+
+  /// The currency this supplier quotes in when they leave the Currency
+  /// cell empty (decision 8): `''` (not set), 'PKR', 'SAR', 'USD' or
+  /// 'AED'. Not set: the desk picks the currency before the quote can be
+  /// priced — an empty cell is never read as rupees. Read by the server's
+  /// pull (functions/vendor-pull.js) and by the desk.
+  final String usualCurrency;
 
   final String name;
   final String contact;
@@ -230,6 +238,7 @@ class Vendor {
         'tier': tier,
         'includeInFanout': includeInFanout,
         if (notifyOnQuote != null) 'notifyOnQuote': notifyOnQuote,
+        'usualCurrency': usualCurrency,
       };
 
   factory Vendor.fromMap(String id, Map<String, dynamic> m) =>
@@ -265,6 +274,9 @@ class Vendor {
         notifyOnQuote: m['notifyOnQuote'] as bool?,
         tier: m['tier'] as String? ?? 'standard',
         includeInFanout: m['includeInFanout'] as bool? ?? true,
+        usualCurrency: m['usualCurrency'] is String
+            ? (m['usualCurrency'] as String).trim().toUpperCase()
+            : '',
         lastSyncAt: _dateFrom(m['lastSyncAt']),
         lastTabSyncAt: _dateFrom(m['lastTabSyncAt']),
         // Absent means healthy. A vendor record written before this

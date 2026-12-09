@@ -95,24 +95,38 @@ List<QuoteInsight> compareQuotes(
   DateTime? now,
   MarginPolicy policy = const MarginPolicy(),
   String? serviceKey,
-  /// The procurement conversion table — `settings/currencyRates`. NOT
-  /// defaulted: a default of "empty" silently means "nothing foreign is
+  /// The procurement conversion table — the rate table's market rates
+  /// and agency ROEs once the first rates are saved, the desk's old
+  /// table before that (`procurementFxProvider`). NOT defaulted: a
+  /// default of "empty" silently means "nothing foreign is
   /// convertible", which is the forgetting this whole change is about.
   /// Pass `FxRates.empty` deliberately if that is what you mean.
   required FxRates rates,
 }) {
   final at = now ?? DateTime.now();
-  // The margin is applied to the COST IN RUPEES, never to whatever
-  // number the supplier happened to type. `applyMargin(1500, 10%)` on a
-  // SAR quote is how a PKR 111,000 stay was quoted to a customer at
-  // PKR 1,650 and billed to the ledger at PKR 1,500.
+  // The margin is applied to RUPEES, never to whatever number the
+  // supplier happened to type. `applyMargin(1500, 10%)` on a SAR quote
+  // is how a PKR 111,000 stay was quoted to a customer at PKR 1,650 and
+  // billed to the ledger at PKR 1,500. The cost is at the market rate
+  // and the margin goes on the price base at the agency ROE (decision
+  // 7); with one table they are the same number.
   Quotation priceOf(VendorQuote q) {
     final cost = costOf(q, rates);
-    final pkr = cost is CostInPkr ? cost.pkr : 0;
-    return applyMargin(
-      pkr,
-      policy.resolve(vendorId: q.vendorId, serviceKey: serviceKey),
+    final base = priceBaseOf(q, rates);
+    return priceWithCushion(
+      costPkr: cost is CostInPkr ? cost.pkr : 0,
+      priceBasePkr: base is CostInPkr ? base.pkr : 0,
+      rule: policy.resolve(vendorId: q.vendorId, serviceKey: serviceKey),
     );
+  }
+
+  /// Why a quote has no rupee price: its cost's reason first, then its
+  /// price base's (a currency with a market rate and no agency ROE).
+  String unknownMessage(VendorQuote q) {
+    final cost = costOf(q, rates);
+    if (cost is CostUnknown) return cost.message;
+    final base = priceBaseOf(q, rates);
+    return base is CostUnknown ? base.message : '';
   }
   // A quote a reviewer has already rejected, or sent back for a new
   // number, is out of the running — it must not be recommended, must not
@@ -132,8 +146,10 @@ List<QuoteInsight> compareQuotes(
   // Rankable means "we know what it costs in rupees", not "it was
   // quoted in rupees". A SAR bid with a rate behind it is now a real
   // PKR number and belongs in the race; one with no rate still is not,
-  // and stays visible and flagged exactly as before.
-  bool isBase(VendorQuote q) => costOf(q, rates) is CostInPkr;
+  // and stays visible and flagged exactly as before. The race is run on
+  // the selling price, so its price base must be known too.
+  bool isBase(VendorQuote q) =>
+      costOf(q, rates) is CostInPkr && priceBaseOf(q, rates) is CostInPkr;
 
   final priced = quotes
       .where((q) => inPlay(q) && q.available && q.rate > 0 && isBase(q))
@@ -150,7 +166,7 @@ List<QuoteInsight> compareQuotes(
           deltaFromCheapestPkr: 0,
           flags: [
             if (q.available && q.rate > 0 && !isBase(q))
-              (costOf(q, rates) as CostUnknown).message,
+              unknownMessage(q),
             if (!q.available) 'Supplier says not available',
             // A supplier who filled the adult fare and left the child or
             // infant fare blank has not finished quoting. The sheet
@@ -237,9 +253,13 @@ List<QuoteInsight> compareQuotes(
                 '${q.childRate > 0 ? ', child ${q.childRate}' : ''}'
                 '${q.infantRate > 0 ? ', infant ${q.infantRate}' : ''}'
                 ' ${q.currency.trim().toUpperCase()}',
+          // A blank currency is not rupees (decision 8): it says what
+          // the desk must do instead.
           if (isForeign)
-            'Quoted in ${q.currency.trim().toUpperCase()} — not ranked '
-                'against the PKR quotes; convert before comparing',
+            quoteCurrency(q).isEmpty
+                ? unknownMessage(q)
+                : 'Quoted in ${quoteCurrency(q)} — not ranked '
+                    'against the PKR quotes; convert before comparing',
           if (!q.available) 'Supplier says not available',
           // A supplier who filled the adult fare and left the child or
             // infant fare blank has not finished quoting. The sheet

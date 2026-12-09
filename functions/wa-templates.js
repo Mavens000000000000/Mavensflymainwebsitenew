@@ -353,13 +353,18 @@ function quotationNotifyMessage(serviceName, ref, quote) {
     const s = String(v ?? "").trim();
     return s ? `${label}: ${s}` : "";
   };
+  // The currency the pull converted with: the sheet's cell, else the
+  // desk's pick or the supplier's usual currency (`currencyUsed`). A
+  // blank one is not rupees (decision 8) — the desk has to pick it.
+  const cur = String(q.currencyUsed || q.currency || "").trim();
   return [
     "\u{1F4E5} *Quote received — MavensFly*",
     line("Ref", ref),
     line("Service", serviceName),
     line("Vendor", q.vendorName || q.vendorId),
     line("Available", q.available === false ? "NO" : "yes"),
-    q.rate ? line("Rate", `${q.currency || "PKR"} ${q.rate}`) : "",
+    q.rate ? line("Rate", cur ? `${cur} ${q.rate}`
+      : `${q.rate} (currency not given, pick it on the desk)`) : "",
     q.ratePkr ? line("PKR (converted)", q.ratePkr) : "",
     line("Rate basis", q.rateBasis),
     line("Valid until", q.validity),

@@ -394,12 +394,17 @@ void main() {
       expect(pkr.isCheapest, isTrue);
     });
 
-    test('a blank currency counts as PKR, matching the sheet default', () {
+    test('a blank currency is flagged and never the cheapest', () {
+      // Decision 8: an empty Currency cell is not rupees. The quote stays
+      // visible with the sentence that tells the desk what to do.
       final insights = compareQuotes(
         [q('a', 100, vendorId: 'v1', currency: '')],
         const {},
        rates: FxRates.empty);
-      expect(insights.single.isCheapest, isTrue);
+      expect(insights.single.isCheapest, isFalse);
+      expect(insights.single.flags,
+          contains('The supplier left the currency empty. Pick it on the '
+              'desk before pricing.'));
     });
   });
 }

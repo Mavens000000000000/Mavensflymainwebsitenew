@@ -94,12 +94,14 @@ class Quotation {
     required this.marginPkr,
     required this.sellingPkr,
     required this.rule,
+    this.cushionPkr = 0,
   });
 
   /// What the supplier charges. **Internal.**
   final int costPkr;
 
-  /// The agency's income on this booking. **Internal.**
+  /// The agency's income on this booking, the rate cushion included.
+  /// **Internal.**
   final int marginPkr;
 
   /// What the customer is quoted. The only one that may leave.
@@ -107,10 +109,18 @@ class Quotation {
 
   final MarginRule rule;
 
-  /// True when nothing was added — nearly always a misconfiguration
-  /// rather than a decision, so the review screen says so out loud
-  /// instead of quietly quoting at cost.
-  bool get isAtCost => marginPkr <= 0;
+  /// The part of [marginPkr] that comes from pricing at the agency ROE
+  /// instead of the market rate (decision 7): the price base minus the
+  /// cost. 0 for a quote with one rate for both (rupees, a stamp taken
+  /// before the switch, the old desk table). **Internal.**
+  final int cushionPkr;
+
+  /// True when the margin RULE added nothing — nearly always a
+  /// misconfiguration rather than a decision, so the review screen says
+  /// so out loud instead of quietly quoting at cost. The rate cushion is
+  /// not a margin rule: a quote whose selling price is above cost only
+  /// by the cushion still says so. A quote sold at cost always does.
+  bool get isAtCost => marginPkr <= 0 || marginPkr - cushionPkr <= 0;
 }
 
 /// Applies a margin rule to a supplier's cost.
@@ -142,6 +152,37 @@ Quotation applyMargin(int costPkr, MarginRule rule) {
     marginPkr: selling - costPkr,
     sellingPkr: selling,
     rule: rule,
+  );
+}
+
+/// Decision 7: the cost at the market rate, the price at the agency ROE.
+///
+/// The margin rule is applied to [priceBasePkr] — the supplier's figure
+/// at the agency ROE — and the selling price is floored at [costPkr], as
+/// [applyMargin] floors it. [Quotation.marginPkr] is what the agency
+/// earns over the cost; [Quotation.cushionPkr] is the part of it that is
+/// the rate cushion. With [priceBasePkr] equal to [costPkr] this is
+/// exactly [applyMargin], field for field.
+///
+/// Nothing is priced while either figure is unknown (0 or below): no
+/// selling price is made from half an answer.
+Quotation priceWithCushion({
+  required int costPkr,
+  required int priceBasePkr,
+  required MarginRule rule,
+}) {
+  if (costPkr <= 0 || priceBasePkr <= 0) {
+    return Quotation(
+        costPkr: costPkr, marginPkr: 0, sellingPkr: 0, rule: rule);
+  }
+  var selling = applyMargin(priceBasePkr, rule).sellingPkr;
+  if (selling < costPkr) selling = costPkr;
+  return Quotation(
+    costPkr: costPkr,
+    marginPkr: selling - costPkr,
+    sellingPkr: selling,
+    rule: rule,
+    cushionPkr: priceBasePkr - costPkr,
   );
 }
 
