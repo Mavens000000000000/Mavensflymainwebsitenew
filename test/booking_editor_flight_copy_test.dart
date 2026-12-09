@@ -3,15 +3,16 @@
 //
 // A transfer's Flight number field offers the flight numbers already on
 // the booking's own air tickets. What it offers is a pure function, so
-// it is tested here without the editor; that the editor passes it and
-// draws the button is read from the source, as the R14 pins are (the
-// editor is reached only through the booking page, which needs the
-// database).
+// it is tested here without the editor; that the editor passes it, draws
+// the button and fills the field with the number (not its label) is read
+// from the source, as the R14 pins are (the editor is reached only
+// through the booking page, which needs the database).
 //
 // The page's cancel, task, status and refund calls stay as they were;
 // what changed under them (3.9.5) is that a change made meanwhile is
 // refused in plain words, which reach the page's red bar through
-// runGuarded.
+// runGuarded. The costing panel's add and remove are read from the
+// source too: each hands the repository the cost typed or pressed.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -117,6 +118,20 @@ void main() {
       expect(editor, contains('showMenu<String>('));
     });
 
+    test('a copy fills the Flight number field with the number itself', () {
+      // The button fills its own field. One choice goes in at once; from
+      // the menu, the one picked. Either way the field gets the value
+      // ('SV 9739'), never the label ('SV 9739 · outbound · Air ticket
+      // c2') that the menu shows.
+      expect(editor, contains('_copyFlightNumber(button, _fields[f.key])'));
+      expect(editor, contains('field.text = choices.single.value;'));
+      expect(
+          editor,
+          contains(
+              'PopupMenuItem<String>(value: c.value, child: Text(c.label))'));
+      expect(editor, contains('field.text = value;'));
+    });
+
     test('the R14 pins are still present', () {
       // test/booking_transfer_clock_test.dart, "both editors hand their
       // own date rows to the rule": the pin itself, and what it pins.
@@ -156,6 +171,22 @@ void main() {
       ]) {
         expect(page, contains(call), reason: call);
       }
+    });
+
+    test('the costing panel adds and removes the cost it was given', () {
+      // 3.9.5, C12: the cost typed in the dialog is the one added, and
+      // the cost whose bin was pressed is the one removed, each on the
+      // fresh booking and inside runGuarded.
+      final costing =
+          File('lib/features/admin/booking_costing.dart').readAsStringSync();
+      expect(costing, contains('final line = await showDialog<CostLine>('));
+      expect(costing,
+          contains('await runGuarded(context, () => repo.addCost(b, line));'));
+      expect(costing, contains('final line = b.otherCosts[index];'));
+      expect(
+          costing,
+          contains(
+              'await runGuarded(context, () => repo.removeCost(b, line));'));
     });
 
     const cancelledBy = 'ops.editor@example.test';
