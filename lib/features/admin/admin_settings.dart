@@ -15,9 +15,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../data/notifications.dart'
     show notificationSettingsProvider;
+import '../../data/models/rate_table.dart';
+import '../../data/rate_table_repo.dart' show rateTableProvider;
 import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_notify_matrix.dart';
 import 'admin_providers.dart';
+import 'currency_rates_screen.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
@@ -106,7 +109,7 @@ class _CurrencyRatesCardState extends ConsumerState<_CurrencyRatesCard> {
       await ref.read(adminRepoProvider).saveCurrency(payload);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Currency rates saved — live on the site.')));
+            content: Text('Website display rates saved — live on the site.')));
       }
     } catch (e) {
       // A denied/failed write used to throw into the zone with no
@@ -118,7 +121,7 @@ class _CurrencyRatesCardState extends ConsumerState<_CurrencyRatesCard> {
             backgroundColor: cc.error,
             content: Text(denied
                 ? 'Nothing was saved — your account does not have '
-                    'permission to change currency rates.'
+                    'permission to change website display rates.'
                 : 'Nothing was saved. Check your connection and '
                     'try again.')));
       }
@@ -157,7 +160,7 @@ class _CurrencyRatesCardState extends ConsumerState<_CurrencyRatesCard> {
             // §2.14) — same per-card save, always in reach.
             Row(children: [
               Expanded(
-                child: Text('Currency Rates',
+                child: Text('Website display rates',
                     style: AppType.h3().copyWith(fontSize: 18)),
               ),
               FilledButton.icon(
@@ -168,9 +171,11 @@ class _CurrencyRatesCardState extends ConsumerState<_CurrencyRatesCard> {
             ]),
             const SizedBox(height: AppSpace.sm),
             Text(
-                'PKR per 1 unit — used for the "≈" display prices when '
+                'PKR per 1 unit — used only for the "≈" display prices when '
                 'visitors switch currency. Prices remain PKR for booking. '
-                'Leave a rate blank to keep the saved rate.',
+                'Not used for quotations, supplier quotes or the books: '
+                'those use Settings › Currencies and rates. Leave a rate '
+                'blank to keep the saved rate.',
                 style: AppType.bodySmall()),
             const SizedBox(height: AppSpace.lg),
             // Paired on desktop, stacked on a phone: bare Rows kept
@@ -334,6 +339,87 @@ class _PaymentDetailsCardState extends ConsumerState<_PaymentDetailsCard> {
   }
 }
 
+/// Settings' first card: the rate table in one line, and the way into
+/// Settings › Currencies and rates (multi-currency step 1, design 4.3).
+class CurrencyRatesSettingsCard extends ConsumerWidget {
+  const CurrencyRatesSettingsCard(
+      {super.key, required this.onOpen, this.clock});
+
+  final VoidCallback onOpen;
+
+  /// Now, for the 7-day state. Defaults to the device clock.
+  final DateTime Function()? clock;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final table = ref.watch(rateTableProvider);
+    final now = (clock ?? DateTime.now)();
+    final quiet = AppType.bodySmall(color: cc.textSecondary);
+    final Widget status;
+    if (table.hasError) {
+      status = Text(
+          'The rates could not be loaded: ${rateReadReason(table.error!)}. '
+          'Check the connection and open this page again.',
+          style: AppType.bodySmall(color: cc.error));
+    } else if (!table.hasValue) {
+      status = Text('Loading rates…', style: quiet);
+    } else if (!table.requireValue.isLive) {
+      status = Text(
+          'No rates yet. New quotations start at ROE 77 and the desk uses '
+          'its old table until the first rates are saved.',
+          style: quiet);
+    } else {
+      final t = table.requireValue;
+      final due = kRateCurrencies
+          .any((c) => isRateStale(t.rows[c]?.reviewed.when, now));
+      final inForce = [
+        for (final c in kRateCurrencies)
+          '$c ${t.rows[c] == null ? '—' : formatRate(t.rows[c]!.agency)}',
+      ].join(' · ');
+      status = Text.rich(TextSpan(
+        style: AppType.bodySmall(color: cc.textPrimary)
+            .copyWith(fontWeight: FontWeight.w600),
+        children: [
+          TextSpan(text: 'Agency ROE in force: $inForce'),
+          if (due)
+            TextSpan(
+                text: ' · Review due', style: TextStyle(color: cc.warning)),
+        ],
+      ));
+    }
+    return AdminPanel(
+      padding: const EdgeInsets.all(AppSpace.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpace.smd,
+            runSpacing: AppSpace.sm,
+            children: [
+              Text('Currencies and rates',
+                  style: AppType.h3().copyWith(fontSize: 18)),
+              FilledButton.icon(
+                onPressed: onOpen,
+                icon: const Icon(Icons.currency_exchange, size: 16),
+                label: const Text('Open'),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.sm),
+          Text(
+              'One rate table for the whole system: the market rate and the '
+              'agency ROE for SAR, USD and AED, with every change kept.',
+              style: quiet),
+          const SizedBox(height: AppSpace.sm),
+          status,
+        ],
+      ),
+    );
+  }
+}
+
 class AdminSettingsSection extends ConsumerStatefulWidget {
   const AdminSettingsSection({super.key});
 
@@ -351,16 +437,43 @@ class _AdminSettingsSectionState
   // display only — the chips scroll the one column and highlight
   // where the operator is; every card keeps its own save.
   final _scroll = ScrollController();
-  final _sectionKeys = [for (var i = 0; i < 6; i++) GlobalKey()];
+  final _sectionKeys = [for (var i = 0; i < 7; i++) GlobalKey()];
   int _activeSection = 0;
   static const _sectionLabels = [
+    'Currencies and rates',
     'Brand Logo',
     'Payment',
-    'Currency',
+    'Website rates',
     'Notifications',
     'Tracking',
     'Coming next',
   ];
+
+  /// The website display rates card, in [_sectionKeys].
+  static const _websiteRatesSection = 3;
+
+  /// Settings › Currencies and rates is a sub-page: while it is open it
+  /// stands in place of this body, and its back button returns here
+  /// (multi-currency step 1, design 4.1). The shell, the rail and the
+  /// "Settings" highlight stay as they are.
+  bool _ratesOpen = false;
+
+  void _openRates() => setState(() => _ratesOpen = true);
+
+  /// Back from the rates page, to the top of Settings.
+  void _closeRates() => setState(() {
+        _ratesOpen = false;
+        _activeSection = 0;
+      });
+
+  /// "Open Website display rates" on the rates page: back to Settings,
+  /// scrolled to that card once it is laid out again.
+  void _openWebsiteRates() {
+    _closeRates();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _jumpTo(_websiteRatesSection);
+    });
+  }
 
   @override
   void initState() {
@@ -471,14 +584,20 @@ class _AdminSettingsSectionState
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.all(AppSpace.lg),
-      child: Column(
+      child: _ratesOpen
+          ? CurrencyRatesScreen(
+              onBack: _closeRates,
+              onOpenWebsiteRates: _openWebsiteRates,
+            )
+          : Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SectionToolbar(
             title: 'Settings',
-            subtitle: 'Brand logo, payment details, currency rates, '
-                'notifications and tracking — saved values go live '
-                'on the site immediately.',
+            subtitle: 'Currencies and rates, brand logo, payment details, '
+                'website display rates, notifications and tracking. '
+                'Website settings go live on the site as soon as they are '
+                'saved.',
           ),
           const SizedBox(height: AppSpace.smd),
           SegmentedFilter(
@@ -499,6 +618,11 @@ class _AdminSettingsSectionState
                   children: [
                     KeyedSubtree(
                       key: _sectionKeys[0],
+                      child: CurrencyRatesSettingsCard(onOpen: _openRates),
+                    ),
+                    const SizedBox(height: AppSpace.xl),
+                    KeyedSubtree(
+                      key: _sectionKeys[1],
                       child: AdminPanel(
             padding: const EdgeInsets.all(AppSpace.lg),
             child: Column(
@@ -567,23 +691,23 @@ class _AdminSettingsSectionState
                     ),
                     const SizedBox(height: AppSpace.xl),
                     KeyedSubtree(
-                        key: _sectionKeys[1],
+                        key: _sectionKeys[2],
                         child: const _PaymentDetailsCard()),
                     const SizedBox(height: AppSpace.xl),
                     KeyedSubtree(
-                        key: _sectionKeys[2],
+                        key: _sectionKeys[_websiteRatesSection],
                         child: const _CurrencyRatesCard()),
                     const SizedBox(height: AppSpace.xl),
                     KeyedSubtree(
-                        key: _sectionKeys[3],
+                        key: _sectionKeys[4],
                         child: const _NotificationsCard()),
                     const SizedBox(height: AppSpace.xl),
                     KeyedSubtree(
-                        key: _sectionKeys[4],
+                        key: _sectionKeys[5],
                         child: const _MarketingTrackingCard()),
                     const SizedBox(height: AppSpace.xl),
                     KeyedSubtree(
-                      key: _sectionKeys[5],
+                      key: _sectionKeys[6],
                       child: AdminPanel(
                         padding: const EdgeInsets.all(AppSpace.lg),
                         child: Column(
@@ -594,7 +718,7 @@ class _AdminSettingsSectionState
                             const SizedBox(height: AppSpace.sm),
                             Text(
                                 '• Multi-language content\n'
-                                'Currency rates and PayFast card payments '
+                                'Website display rates and PayFast card payments '
                                 'are live above — this panel listed them as '
                                 'upcoming long after they shipped.',
                                 style: AppType.bodySmall()),
