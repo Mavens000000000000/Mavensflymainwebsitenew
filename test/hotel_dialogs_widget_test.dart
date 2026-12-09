@@ -9,7 +9,7 @@
 //    No-show, Left early, a board cancel that can be undone and one that
 //    cannot, a form cancel, a supplier's refusal, a cancelled booking,
 //    and a view-only login; `Open booking` always;
-//  - the amber check-in date of a stay nobody marked (data C9);
+//  - the amber check-in date of a stay nobody marked (1.9, 5.7.1);
 //  - a stay on the Departures list that nobody checked in, checked in
 //    and then out from its dialog, which follows each press live (S13);
 //  - the early check-out question and its three answers (5.7.4);
@@ -18,7 +18,9 @@
 //  - every undo with its own words, the cancel and the no-show with
 //    their reasons, the notes, the history and the marked moments (Y28),
 //    a rescheduled stay (C14), a stay no longer on the board, a refused
-//    press, and the main button's `Saving…`.
+//    press, the main button's `Saving…`, and a press that still says
+//    how it went after its dialog was closed (it runs with the board,
+//    Y33).
 //
 // The type is the real Inter (test/flutter_test_config.dart loads the
 // bundled faces before any test runs), so a width measured here is the
@@ -86,7 +88,7 @@ Future<void> _settle(WidgetTester t) async {
 }
 
 /// The board for [me] at W [w], on the sample hotel day plus [more],
-/// at 14:10 Lahore on 8 Dec 2026.
+/// at [now] (14:10 Lahore on 8 Dec 2026 by default).
 Future<FakeOpsWriter> _pump(
   WidgetTester t, {
   double w = 1144,
@@ -94,12 +96,14 @@ Future<FakeOpsWriter> _pump(
   List<ConfirmedBooking> more = const [],
   bool dark = false,
   OpsWriter Function(FakeOpsWriter fake)? writer,
+  DateTime? now,
 }) async {
+  final clock = now ?? kHotelNow;
   final pane = _pane(w);
   _window(t, pane);
   if (dark) _night();
-  final fake = FakeOpsWriter([...sampleHotelDay(kHotelNow), ...more],
-      clock: () => kHotelNow);
+  final fake = FakeOpsWriter([...sampleHotelDay(clock), ...more],
+      clock: () => clock);
   await t.pumpWidget(ProviderScope(
     retry: (_, _) => null,
     overrides: [
@@ -108,7 +112,7 @@ Future<FakeOpsWriter> _pump(
       confirmedBookingsProvider.overrideWith((ref) => fake.bookings),
       opsRangeBookingsProvider.overrideWith(
           (ref, key) => fake.bookings.map((l) => OpsRangeResult(l))),
-      opsClockProvider.overrideWithValue(() => kHotelNow),
+      opsClockProvider.overrideWithValue(() => clock),
       opsWriterProvider
           .overrideWithValue(writer == null ? fake : writer(fake)),
     ],
@@ -605,26 +609,33 @@ void main() {
     expect(_inDialog(find.text('HISTORY')), findsOneWidget);
   });
 
-  testWidgets('the check-in date of a stay nobody marked is amber, 600 '
-      '(data C9)', (t) async {
-    await _pump(t);
-    await _open(t, _imtiaz);
-    OpsDetailRow row() => t.widget<OpsDetailRow>(find.byWidgetPredicate(
-        (w) => w is OpsDetailRow && w.label == 'Check-in'));
-    expect(row().value, 'Mon 7 Dec 2026');
-    expect(row().valueStyle!.color, cc.warning);
-    expect(row().valueStyle!.fontWeight, FontWeight.w600);
-    final value = t.widget<SelectableText>(find.descendant(
-        of: find.byWidgetPredicate(
-            (w) => w is OpsDetailRow && w.label == 'Check-in'),
-        matching: find.byType(SelectableText)));
-    expect(value.style!.color, cc.warning);
-    await _close(t);
+  for (final (label, now) in [
+    ('14:10', kHotelNow),
+    // Before 03:00 the not-marked flag is still grey (data C9); the
+    // check-in date is late all the same (1.9).
+    ('02:30', DateTime.utc(2026, 12, 7, 21, 30)),
+  ]) {
+    testWidgets('at $label PKT the check-in date of a stay nobody marked is '
+        'amber, 600 (1.9, 5.7.1)', (t) async {
+      await _pump(t, now: now);
+      await _open(t, _imtiaz);
+      OpsDetailRow row() => t.widget<OpsDetailRow>(find.byWidgetPredicate(
+          (w) => w is OpsDetailRow && w.label == 'Check-in'));
+      expect(row().value, 'Mon 7 Dec 2026');
+      expect(row().valueStyle!.color, cc.warning);
+      expect(row().valueStyle!.fontWeight, FontWeight.w600);
+      final value = t.widget<SelectableText>(find.descendant(
+          of: find.byWidgetPredicate(
+              (w) => w is OpsDetailRow && w.label == 'Check-in'),
+          matching: find.byType(SelectableText)));
+      expect(value.style!.color, cc.warning);
+      await _close(t);
 
-    await _open(t, _hira);
-    expect(row().value, 'Tue 8 Dec 2026');
-    expect(row().valueStyle, isNull);
-  });
+      await _open(t, _hira);
+      expect(row().value, 'Tue 8 Dec 2026');
+      expect(row().valueStyle, isNull);
+    });
+  }
 
   // ── Departures: checked in and out from the dialog (S13) ──────────
 

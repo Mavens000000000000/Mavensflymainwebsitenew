@@ -14,16 +14,22 @@
 //  - what the board says and offers: the figures and their captions,
 //    the group rows and the counts of the lists; the not-marked flag on
 //    its own line under the row, grey at 02:30 PKT and amber at 03:30,
-//    with the amber edge and the dark button at 03:30 only (data C9);
-//    `None yet`; dark and white buttons sized by their words; no button
-//    on Departures for a stay nobody checked in (S13); the supplier pill
+//    with the amber edge and the dark button at 03:30 only (data C9),
+//    and the late check-in date amber at both times (1.9); `None yet`;
+//    dark and white buttons sized by their words; no button on
+//    Departures for a stay nobody checked in (S13); the supplier pill
 //    only for Draft and Waitlisted (S22); a press of `Mark checked in`
-//    and what it writes; view only; the scoped line for a Sales login
-//    and none for the Hotels desk (C11, S15); the empty state of every
-//    list; no check-in button on a future day; the day picker ringing
-//    the Pakistan today; loading, the window's error, the range's error
-//    and the range-full notice; the undated-lines notice; the focus edge
-//    on a row and on a card.
+//    and what it writes; a press the real rules refuse because somebody
+//    marked the stay first, naming who (Y32); view only, and no
+//    view-only line while the login loads; the scoped line for a Sales
+//    login and none for the Hotels desk (C11, S15); the empty state of
+//    every list; no check-in button on a future day; the day picker
+//    ringing the Pakistan today; loading, the window's error, the
+//    range's error and the range-full notice; the undated-lines notice;
+//    the focus edge on a row and on a card;
+//  - a day nobody leaves, at every W: the Leaving figure has no caption
+//    and its tile keeps the empty caption box, level with the others
+//    (L3 c, Y50).
 //
 // The type is the real Inter (test/flutter_test_config.dart loads the
 // bundled faces before any test runs), so a width measured here is the
@@ -806,8 +812,9 @@ void main() {
   ]) {
     testWidgets(
         'at $label the not-marked flag sits on its own line under the row, '
-        '${amber ? 'amber, with the edge and a dark button' : 'grey, with no edge and a white button'} '
-        '(data C9)', (t) async {
+        '${amber ? 'amber, with the edge and a dark button' : 'grey, with no edge and a white button'}, '
+        'and the check-in date is amber either way (data C9, 1.9)',
+        (t) async {
       await _pump(t, 1144, now: now);
       const text = 'Not marked: was due yesterday';
       final flag = find.ancestor(
@@ -837,11 +844,15 @@ void main() {
       final button = _buttonOf(_imtiaz);
       expect(button, findsOneWidget);
       expect(t.widget(button), amber ? isA<FilledButton>() : isA<OutlinedButton>());
-      // The check-in date turns amber with the flag.
+      // The check-in date is amber, 600, at both times: the stay is not
+      // marked on arrival (1.9, 5.6.1); only the flag's tone, the edge
+      // and the button wait for 03:00 (3.6.3). The check-out date is not.
       final stay = t.widget<Text>(
           _inStay(_imtiaz, find.text('Mon 7 Dec to Sat 12 Dec')));
-      final checkIn = (stay.textSpan! as TextSpan).children!.first as TextSpan;
-      expect(checkIn.style!.color, amber ? cc.warning : cc.textPrimary);
+      final spans = (stay.textSpan! as TextSpan).children!.cast<TextSpan>();
+      expect(spans.first.style!.color, cc.warning);
+      expect(spans.first.style!.fontWeight, FontWeight.w600);
+      expect(spans.last.style!.color, cc.textPrimary);
 
       // The same at the card size.
       await t.pumpWidget(const SizedBox.shrink());
@@ -852,6 +863,12 @@ void main() {
           amber ? OpsTone.amber : OpsTone.grey);
       expect(t.widget(_buttonOf(_imtiaz)),
           amber ? isA<FilledButton>() : isA<OutlinedButton>());
+      final cardCheckIn = t.widget<Text>(_inStay(_imtiaz, find.text('Mon 7 Dec')));
+      expect(cardCheckIn.style!.color, cc.warning);
+      expect(cardCheckIn.style!.fontWeight, FontWeight.w600);
+      expect(
+          t.widget<Text>(_inStay(_imtiaz, find.text('Sat 12 Dec'))).style!.color,
+          cc.textPrimary);
       expect(t.takeException(), isNull);
     });
   }

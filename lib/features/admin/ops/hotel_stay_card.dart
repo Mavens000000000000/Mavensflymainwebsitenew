@@ -73,10 +73,11 @@ String stayLongDay(OpsDay day) {
 String stayDateWithYear(OpsDay day) => '${shortDate(day)} ${day.year}';
 
 /// Whether the check-in date shows in amber, weight 600: a stay nobody
-/// marked as arrived, from 03:00 PKT of the next day, when its flag
-/// turns amber too (3.6.3, data C9). Before then the flag is grey and
-/// the date stays as it is.
-bool stayCheckInLate(StayFlags f) => f.notMarkedArrival && f.flagIsAmber;
+/// marked as arrived by its check-in day (`Late check-in date`, 1.9;
+/// "amber 600 when not marked", 5.6.1, 5.6.2, 5.7.1). Only the flag's
+/// tone, the amber edge and the dark button wait for 03:00 PKT (3.6.3,
+/// data C9); the date is late from midnight.
+bool stayCheckInLate(StayFlags f) => f.notMarkedArrival;
 
 /// What a screen reader hears for a row or a card: ONE label over its
 /// information part (5.6.1, 5.10), for example `Imtiaz Rana, 3 guests,
