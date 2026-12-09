@@ -21,18 +21,22 @@ import '../../core/utils/export/pdf_deliver.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/admin_api.dart' show nextInvoiceNumber;
 import '../../data/doc_numbers.dart';
+import '../../data/document_email.dart';
 import '../../data/invoice_cancel.dart';
 import '../../data/invoice_payment.dart';
 import '../../data/finance_providers.dart'
     show docSettingsProvider, partiesProvider;
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart' show Party;
+import '../../data/models/permissions.dart' show staffCan;
 import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_providers.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
+import 'widgets/bulk_send_email_dialog.dart';
 import 'widgets/console_components.dart';
+import 'widgets/send_email_dialog.dart';
 
 final _fmt = DateFormat('d MMM y');
 
@@ -66,6 +70,7 @@ class _AdminInvoicesSectionState
   String _kind = 'all'; // all | invoice | receipt
   String _status = 'all'; // all | unpaid | partial | paid
   String _party = 'all'; // all | b2c | b2b
+  String _emailed = 'all'; // all | never | sent
   String _search = '';
   Timer? _searchDebounce;
 
@@ -140,7 +145,24 @@ class _AdminInvoicesSectionState
               .where((d) => d.partyType == _party)
               .toList(growable: false);
         }
-        if (_search.isNotEmpty) {
+        // Emailed or not, from the server's send history. A cancelled
+        // document cannot be emailed, so it is never "to chase".
+        final sentInvoices =
+            ref.watch(docEmailSentNumbersProvider(DocEmailKind.invoice)).value;
+        final sentReceipts =
+            ref.watch(docEmailSentNumbersProvider(DocEmailKind.receipt)).value;
+        final emailKnown = sentInvoices != null && sentReceipts != null;
+        if (_emailed != 'all' && emailKnown) {
+          bool wasSent(InvoiceDoc d) =>
+              (d.kind == 'receipt' ? sentReceipts : sentInvoices)
+                  .contains(d.number);
+          docs = docs
+              .where((d) => _emailed == 'sent'
+                  ? wasSent(d)
+                  : d.status != 'cancelled' && !wasSent(d))
+              .toList(growable: false);
+        }
+                if (_search.isNotEmpty) {
           final q = _search.toLowerCase();
           docs = docs
               .where((d) =>
@@ -295,6 +317,24 @@ class _AdminInvoicesSectionState
                     },
                     onChanged: (v) => setState(() => _party = v),
                   ),
+                  FilterDropdown<String>(
+                    key: const ValueKey('invoice-email-filter'),
+                    label: 'Email',
+                    value: _emailed,
+                    items: const ['all', 'never', 'sent'],
+                    display: (v) => switch (v) {
+                      'never' => 'Never emailed',
+                      'sent' => 'Emailed',
+                      _ => 'Any',
+                    },
+                    onChanged: (v) => setState(() => _emailed = v),
+                  ),
+                  if (_emailed != 'all' && !emailKnown)
+                    Text(
+                        'Could not read the email history. Showing every '
+                        'document.',
+                        key: const ValueKey('invoice-email-filter-unknown'),
+                        style: AppType.bodySmall(color: cc.warning)),
                 ],
               ),
               const SizedBox(height: AppSpace.md),
@@ -332,6 +372,81 @@ class _AdminInvoicesSectionState
                     builder: (_) => _InvoiceDetailDialog(docId: d.id),
                   ),
                   quickView: (context, d) => _invoicePeek(d),
+                  // Tick several, send each to its own customer.
+                  bulkActions: [
+                    if (staffCan(me, 'invoices.print') ||
+                        staffCan(me, 'invoices.create') ||
+                        staffCan(me, 'invoices.edit'))
+                      AppBulkAction<InvoiceDoc>(
+                        label: 'Send by email',
+                        icon: Icons.outgoing_mail,
+                        onRun: (chosen) async {
+                          final bank =
+                              ref.read(paymentSettingsProvider).value;
+                          final settings =
+                              ref.read(docSettingsProvider).value;
+                          await showBulkSendEmail(context, [
+                            for (final d in chosen)
+                              BulkEmailItem(
+                                kind: d.kind == 'receipt'
+                                    ? DocEmailKind.receipt
+                                    : DocEmailKind.invoice,
+                                number: d.number,
+                                to: d.email,
+                                customerName: d.customerName,
+                                amountText: formatPkr(d.totalPkr),
+                                dueText:
+                                    d.kind != 'receipt' && d.balancePkr > 0
+                                        ? formatPkr(d.balancePkr)
+                                        : '',
+                                fileTitle: invoicePdfTitle(d),
+                                cancelled: d.status == 'cancelled',
+                                buildPdf: () => buildInvoicePdfBytes(d,
+                                    bankDetails: bank,
+                                    docSettings: settings),
+                              ),
+                          ]);
+                        },
+                      ),
+                    // Unpaid invoices: one press reminds each customer.
+                    if (staffCan(me, 'invoices.print') ||
+                        staffCan(me, 'invoices.create') ||
+                        staffCan(me, 'invoices.edit'))
+                      AppBulkAction<InvoiceDoc>(
+                        label: 'Send reminder',
+                        icon: Icons.notifications_active_outlined,
+                        onRun: (chosen) async {
+                          final bank =
+                              ref.read(paymentSettingsProvider).value;
+                          final settings =
+                              ref.read(docSettingsProvider).value;
+                          await showBulkSendEmail(
+                              context,
+                              title: 'Send payment reminders',
+                              [
+                                for (final d in chosen)
+                                  BulkEmailItem(
+                                    kind: DocEmailKind.paymentReminder,
+                                    number: d.number,
+                                    to: d.email,
+                                    customerName: d.customerName,
+                                    amountText: formatPkr(d.totalPkr),
+                                    dueText: formatPkr(d.balancePkr),
+                                    fileTitle: invoicePdfTitle(d),
+                                    cancelled: d.status == 'cancelled',
+                                    blockedReason: d.kind == 'receipt'
+                                        ? 'A receipt, nothing due'
+                                        : d.balancePkr <= 0
+                                            ? 'Nothing due'
+                                            : null,
+                                    buildPdf: () => buildInvoicePdfBytes(d,
+                                        bankDetails: bank,
+                                        docSettings: settings),
+                                  ),
+                              ]);
+                        },
+                      ),
+                  ],
                   rowActions: (context, d) => [
                     IconButton(
                       tooltip: 'Delete',
@@ -757,6 +872,25 @@ class _InvoiceDetailDialogState
                 DetailRow('Notes', doc.notes),
               ],
               if (doc.terms.isNotEmpty) DetailRow('Terms', doc.terms),
+              if (doc.status != 'cancelled' &&
+                  (staffCan(me, 'invoices.print') ||
+                      staffCan(me, 'invoices.create') ||
+                      staffCan(me, 'invoices.edit'))) ...[
+                const SizedBox(height: AppSpace.sm),
+                DocEmailHistory(
+                    kind: isReceipt
+                        ? DocEmailKind.receipt
+                        : DocEmailKind.invoice,
+                    number: doc.number),
+                if (!isReceipt) ...[
+                  const SizedBox(height: AppSpace.xs),
+                  DocEmailHistory(
+                      kind: DocEmailKind.paymentReminder,
+                      number: doc.number,
+                      title: 'REMINDERS SENT',
+                      hideWhenEmpty: true),
+                ],
+              ],
                   ],
                 ),
               ),
@@ -815,6 +949,55 @@ class _InvoiceDetailDialogState
             }
           },
         ),
+        // Send the same PDF by email. An invoice or a receipt; a
+        // cancelled document is not sent to a customer.
+        if (doc.status != 'cancelled' &&
+            (staffCan(me, 'invoices.print') ||
+                staffCan(me, 'invoices.create') ||
+                staffCan(me, 'invoices.edit')))
+          IconButton(
+            key: const ValueKey('invoice-send-email'),
+            tooltip: 'Send by email',
+            icon: const Icon(Icons.outgoing_mail),
+            onPressed: () => showSendDocumentEmail(
+              context,
+              kind: isReceipt ? DocEmailKind.receipt : DocEmailKind.invoice,
+              number: doc.number,
+              to: doc.email,
+              customerName: doc.customerName,
+              amountText: formatPkr(doc.totalPkr),
+              dueText: !isReceipt && doc.balancePkr > 0
+                  ? formatPkr(doc.balancePkr)
+                  : '',
+              fileTitle: invoicePdfTitle(doc),
+              buildPdf: () => buildInvoicePdfBytes(doc,
+                  bankDetails: bank, docSettings: settings),
+            ),
+          ),
+        // A courteous reminder for an invoice with a balance still due.
+        if (!isReceipt &&
+            doc.status != 'cancelled' &&
+            doc.balancePkr > 0 &&
+            (staffCan(me, 'invoices.print') ||
+                staffCan(me, 'invoices.create') ||
+                staffCan(me, 'invoices.edit')))
+          IconButton(
+            key: const ValueKey('invoice-send-reminder'),
+            tooltip: 'Send payment reminder',
+            icon: const Icon(Icons.notifications_active_outlined),
+            onPressed: () => showSendDocumentEmail(
+              context,
+              kind: DocEmailKind.paymentReminder,
+              number: doc.number,
+              to: doc.email,
+              customerName: doc.customerName,
+              amountText: formatPkr(doc.totalPkr),
+              dueText: formatPkr(doc.balancePkr),
+              fileTitle: invoicePdfTitle(doc),
+              buildPdf: () => buildInvoicePdfBytes(doc,
+                  bankDetails: bank, docSettings: settings),
+            ),
+          ),
         IconButton(
           tooltip: 'Export this document to Excel',
           icon: const Icon(Icons.grid_on),
@@ -1744,6 +1927,9 @@ Future<void> showInvoiceEditor(
                       onChanged: (_) => setLocal(() {}),
                     ),
                   ),
+                  // Margin is costing: Accounts & Finance and the CEO
+                  // only. Other logins keep the value already saved.
+                  if (staffCan(me, 'accounts.costing'))
                   Expanded(
                     child: MoneyField(
                       label: 'Margin / charges',

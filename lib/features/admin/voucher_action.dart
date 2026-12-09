@@ -14,6 +14,8 @@
 /// where the other shows the fix.
 library;
 
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -21,6 +23,9 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/admin_api.dart';
+import 'package:http/http.dart' as http;
+import '../../data/document_email.dart';
+import 'widgets/send_email_dialog.dart';
 
 /// Subjects with an issue call already in flight. The helper had no
 /// busy guard of its own — one caller set a flag, the other did not —
@@ -132,4 +137,47 @@ Future<void> issueAndOpenVoucher(
   } finally {
     _issuing.remove(subject);
   }
+}
+
+/// Emails an ISSUED booking voucher: fetches the same PDF its link
+/// opens and hands it to the Send by email dialog. It never issues a
+/// voucher; [link] returns the one the booking already has.
+Future<void> emailIssuedVoucher(
+  BuildContext context, {
+  required String subject,
+  required Future<VoucherLink> Function() link,
+  String to = '',
+  String customerName = '',
+  Future<Uint8List> Function(String url)? fetch,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final VoucherLink voucher;
+  try {
+    voucher = await link();
+  } catch (_) {
+    if (!context.mounted) return;
+    messenger.showSnackBar(SnackBar(
+        content: Text('Could not open the voucher for $subject. '
+            'Please try again.')));
+    return;
+  }
+  if (!context.mounted) return;
+  await showSendDocumentEmail(
+    context,
+    kind: DocEmailKind.bookingVoucher,
+    number: voucher.number,
+    to: to,
+    customerName: customerName,
+    fileTitle: voucher.number,
+    buildPdf: () => (fetch ?? _fetchPdf)(voucher.url),
+  );
+}
+
+Future<Uint8List> _fetchPdf(String url) async {
+  final r =
+      await http.get(Uri.parse(url)).timeout(const Duration(seconds: 30));
+  if (r.statusCode != 200) {
+    throw StateError('voucher PDF answered ${r.statusCode}');
+  }
+  return r.bodyBytes;
 }

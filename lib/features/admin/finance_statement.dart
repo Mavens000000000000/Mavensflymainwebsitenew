@@ -10,6 +10,8 @@ import '../../core/design/typography.dart';
 import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/statement_pdf.dart';
+import '../../core/widgets/package_card.dart' show formatPkr;
+import '../../data/document_email.dart';
 import '../../data/finance_providers.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/models/finance_models.dart';
@@ -17,6 +19,7 @@ import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
 import 'widgets/console_components.dart';
+import 'widgets/send_email_dialog.dart';
 
 /// Party account statements — agent (B2B) and customer (B2C), scoped
 /// to Visa services by default per the owner's directive. Available to
@@ -254,6 +257,36 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   ),
                 ),
               ),
+              // The same statement, emailed to the party with its PDF.
+              OutlinedButton.icon(
+                key: const ValueKey('statement-send-email'),
+                onPressed: () => showSendDocumentEmail(
+                  context,
+                  kind: party.isAgent
+                      ? DocEmailKind.agentStatement
+                      : DocEmailKind.customerStatement,
+                  number: party.name,
+                  to: party.email,
+                  customerName: party.name,
+                  periodText:
+                      '${_d.format(range.start)} to ${_d.format(range.end)}',
+                  dueText: closing > 0 ? formatPkr(closing) : '',
+                  fileTitle: 'statement-${party.name}',
+                  buildPdf: () => buildPartyStatementPdfBytes(
+                    party: party,
+                    from: range.start,
+                    to: range.end,
+                    scopeLabel:
+                        _visasOnly ? 'Visa services' : 'All departments',
+                    opening: opening,
+                    lines: lines,
+                    aging: aging,
+                    docSettings: ref.read(docSettingsProvider).value,
+                  ),
+                ),
+                icon: const Icon(Icons.outgoing_mail, size: 16),
+                label: const Text('Send by email'),
+              ),
               OutlinedButton.icon(
                 // Through the guarded runner like every other PDF
                 // button: a render failure here used to die as an
@@ -301,6 +334,14 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
             ],
           ],
         ),
+        if (party != null) ...[
+          const SizedBox(height: AppSpace.sm),
+          DocEmailHistory(
+              kind: party.isAgent
+                  ? DocEmailKind.agentStatement
+                  : DocEmailKind.customerStatement,
+              number: party.name),
+        ],
         const SizedBox(height: AppSpace.sm),
         // Controls row.
         Wrap(

@@ -43,6 +43,8 @@
 ///     quotation's price belongs in the PDF, not in a chat preview.
 library;
 
+import '../../../data/document_email.dart';
+import '../widgets/send_email_dialog.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -563,6 +565,18 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
               } else {
                 _shareViaBytes('email');
               }
+            case 'send':
+              final render = widget.onDemandPdfBytes;
+              if (render == null) return;
+              showSendDocumentEmail(
+                context,
+                kind: DocEmailKind.quotation,
+                number: widget.number,
+                to: widget.email ?? '',
+                customerName: widget.customer,
+                fileTitle: widget.onDemandTitle,
+                buildPdf: render,
+              );
           }
         },
         itemBuilder: (_) => [
@@ -620,6 +634,16 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
               title: Text('Email'),
             ),
           ),
+          // The server sends it, PDF attached, from a company mailbox.
+          if (widget.onDemandPdfBytes != null)
+            const PopupMenuItem(
+              value: 'send',
+              child: ListTile(
+                dense: true,
+                leading: Icon(Icons.outgoing_mail, size: 18),
+                title: Text('Send from company mailbox'),
+              ),
+            ),
         ],
       ),
     );

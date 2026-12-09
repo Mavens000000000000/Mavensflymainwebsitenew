@@ -179,6 +179,7 @@ function startCrons(db, { log, messaging = null }) {
   };
   let outboxSweeping = false;
   let bookingAlertsRunning = false;
+  let stayAlertsRunning = false;
   let followupRemindersRunning = false;
   let quotationExpireRunning = false;
   let quotationIntegrityRunning = false;
@@ -233,6 +234,27 @@ function startCrons(db, { log, messaging = null }) {
           require("../functions/notify-outbox.js");
         await runBookingAlertSweep(db,
           { queue: queueStaffNotification, log });
+        // Trips starting within two hours that still have no driver
+        // (the Transport dispatch board's bell alert). Its own try, so
+        // the sweep above keeps its result and its logging as they were.
+        try {
+          // eslint-disable-next-line global-require
+          const { runTransferNoDriverSweep } =
+            require("../functions/board-alerts.js");
+          const tr = await runTransferNoDriverSweep(db,
+            { queue: queueStaffNotification, log });
+          if (tr && tr.error) {
+            if (isQuotaExhausted(tr.error)) quotaHold("transfer alerts", tr.error);
+            else log.error("transfer alerts failed", { error: tr.error });
+          } else if (tr && tr.full) {
+            // Stopped at the page cap: some bookings were not checked (C13a).
+            log.error("transfer alerts stopped at the page cap", tr);
+          } else if (tr && (tr.raised || tr.dropped)) {
+            log.info("transfer alerts", tr);
+          }
+        } catch (e) {
+          log.error("transfer alerts failed", { error: String(e).slice(0, 300) });
+        }
       } catch (e) {
         if (isQuotaExhausted(e)) { quotaHold("booking alerts", e); }
         else {
@@ -241,6 +263,36 @@ function startCrons(db, { log, messaging = null }) {
         }
       } finally {
         bookingAlertsRunning = false;
+      }
+    }),
+    // Stays nobody marked on their check-in day: at 04:23, 05:23, 06:23, 07:23
+    // and 08:23 UTC (09:23-13:23 PKT), so a restart or a deploy at 04:23 does
+    // not lose the morning; the keys make the later runs harmless. Minute 23
+    // is off every other tick (17 4 is the template check; 7/22/37/52 the
+    // booking sweep; 11/26/41/56 the follow-ups; 3, */3 and 2-59/5 the others).
+    cron.schedule("23 4-8 * * *", async () => {
+      if (Date.now() < quotaHoldUntil) return;
+      if (stayAlertsRunning) return;
+      stayAlertsRunning = true;
+      try {
+        // eslint-disable-next-line global-require
+        const { runStayUnmarkedSweep } = require("../functions/board-alerts.js");
+        // eslint-disable-next-line global-require
+        const { queueStaffNotification } = require("../functions/notify-outbox.js");
+        const r = await runStayUnmarkedSweep(db, { queue: queueStaffNotification, log });
+        if (r && r.error) {
+          if (isQuotaExhausted(r.error)) quotaHold("stay alerts", r.error);
+          else log.error("stay alerts failed", { error: r.error });
+        } else if (r && r.full) {
+          log.error("stay alerts stopped at the page cap", r);
+        } else if (r && (r.raised || r.dropped)) {
+          log.info("stay alerts", r);
+        }
+      } catch (e) {
+        if (isQuotaExhausted(e)) { quotaHold("stay alerts", e); }
+        else log.error("stay alerts failed", { error: String(e).slice(0, 300) });
+      } finally {
+        stayAlertsRunning = false;
       }
     }),
     // Follow-ups fall due on a calendar day, not on a document

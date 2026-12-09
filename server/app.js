@@ -223,7 +223,8 @@ const NON_GATEWAY_ACTIONS = [
   "emailQuote",
 ];
 
-function createApp(db, { log, auth = null, FieldValue = null }) {
+function createApp(db, { log, auth = null, FieldValue = null,
+  mailTransport = null }) {
   const app = express();
   app.disable("x-powered-by");
   // One proxy hop (Coolify's Traefik) sits in front of this app, so
@@ -239,6 +240,9 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
   // /admin/gateway only, registered BEFORE the global parser; every
   // other route keeps the 64kb limit.
   app.use("/admin/gateway", express.json({ limit: "16mb" }));
+  // A document sent by email carries its PDF (8 MiB decoded at most,
+  // checked again in document-email.js).
+  app.use("/admin/send-document-email", express.json({ limit: "12mb" }));
   app.use(express.json({ limit: "64kb" }));
 
   // Lock key -> running jobId, for SERIALIZED_GATEWAY_ACTIONS. Held
@@ -1454,6 +1458,194 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         return;
       }
       res.status(200).json({ number });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Which mailboxes can send right now, for the Send email dialog:
+   * {company, gmail}, booleans only. Any login that may send one kind
+   * of document may ask.
+   */
+  const DOC_EMAIL_PERMISSIONS = () => {
+    // eslint-disable-next-line global-require
+    const { DOC_KINDS } = require("../functions/document-email.js");
+    return [...new Set(Object.values(DOC_KINDS)
+      .flatMap((k) => k.permissions))];
+  };
+  app.get("/admin/mailboxes", async (req, res, next) => {
+    try {
+      const gate = await requireStaffAny(req, DOC_EMAIL_PERMISSIONS());
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const { mailboxStatus } = require("../functions/email-channel");
+      const status = await mailboxStatus(db);
+      res.status(200).json({ ok: true,
+        company: status.company || !!mailTransport,
+        gmail: status.gmail || !!mailTransport });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Send one document (invoice, receipt, statement, quotation, booking
+   * voucher) to a customer or an agent, with its PDF attached.
+   *
+   * The gate is the permission of the document's own kind. The PDF is
+   * the one the staff member's browser renders for Print, so what is
+   * emailed is what they saw. SMTP only: the Gateway fallbacks carry
+   * text and would drop the attachment. One send is one `emailLog`
+   * entry (masked recipient, kind, number, sender, mailbox). At most
+   * 40 sends an hour per login, so a stolen session is not a relay.
+   */
+  const docEmailSends = new Map();
+  app.post("/admin/send-document-email", async (req, res, next) => {
+    try {
+      // eslint-disable-next-line global-require
+      const de = require("../functions/document-email.js");
+      const kind = String((req.body || {}).kind || "");
+      const known = Object.prototype.hasOwnProperty.call(de.DOC_KINDS, kind);
+      const gate = await requireStaffAny(req,
+        known ? de.DOC_KINDS[kind].permissions : DOC_EMAIL_PERMISSIONS());
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      const checked = de.validateSendRequest(req.body);
+      if (!checked.ok) {
+        res.status(400).json({ error: checked.error });
+        return;
+      }
+      const v = checked.value;
+      const hourAgo = Date.now() - 60 * 60 * 1000;
+      const recent = (docEmailSends.get(gate.email) || [])
+        .filter((t) => t > hourAgo);
+      if (recent.length >= 40) {
+        res.status(429).json({ error:
+          "Too many emails in one hour. Try again later." });
+        return;
+      }
+      let staffName = "";
+      try {
+        staffName = String(((await db.collection("staff").doc(gate.email)
+          .get()).data() || {}).name || "");
+      } catch { /* the signature falls back to the company name */ }
+      const mail = de.composeDocumentEmail(v, { name: staffName });
+      // eslint-disable-next-line global-require
+      const { sendEmail } = require("../functions/email-channel");
+      const er = await sendEmail(db, null, {
+        to: v.to, cc: v.cc, replyTo: gate.email,
+        subject: mail.subject, text: mail.text, html: mail.html,
+        attachments: [v.attachment],
+      }, {
+        mailbox: v.mailbox, smtpOnly: true,
+        ...(mailTransport ? { transport: mailTransport } : {}),
+        meta: { kind: v.kind, number: v.number, by: gate.email,
+          mailbox: v.mailbox },
+      });
+      if (!er.ok) {
+        log.warn("document email failed", { by: gate.email, kind: v.kind,
+          number: v.number, mailbox: v.mailbox, via: er.via });
+        res.status(502).json({ error: er.via === "none"
+          ? (v.mailbox === "gmail"
+            ? "The Gmail mailbox is not set up yet. Ask the CEO office " +
+              "to add it in Email & AI Setup."
+            : "The company mailbox is not set up yet. Ask the CEO office " +
+              "to add it in Email & AI Setup.")
+          : "The mailbox refused the email. Nothing was sent." });
+        return;
+      }
+      recent.push(Date.now());
+      docEmailSends.set(gate.email, recent);
+      // The history staff read before sending again. Its own
+      // collection, readable only through the route below: `emailLog`
+      // is open to every staff login, so it keeps the masked address.
+      try {
+        await db.collection("documentEmails").add({
+          kind: v.kind, number: v.number, to: v.to, cc: v.cc,
+          by: gate.email, byName: staffName, mailbox: v.mailbox,
+          subject: mail.subject, at: new Date().toISOString(),
+        });
+      } catch (e) {
+        log.warn("document email history not written", {
+          kind: v.kind, number: v.number, error: e && e.message });
+      }
+      log.info("document email sent", { by: gate.email, kind: v.kind,
+        number: v.number, mailbox: v.mailbox });
+      res.status(200).json({ ok: true, mailbox: v.mailbox });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Who emailed one document, to whom and when: the newest 20 sends.
+   * Same gate as sending that kind of document.
+   */
+  app.get("/admin/document-emails", async (req, res, next) => {
+    try {
+      // eslint-disable-next-line global-require
+      const de = require("../functions/document-email.js");
+      const kind = String(req.query.kind || "");
+      const number = String(req.query.number || "").trim().slice(0, 80);
+      const known = Object.prototype.hasOwnProperty.call(de.DOC_KINDS, kind);
+      const gate = await requireStaffAny(req,
+        known ? de.DOC_KINDS[kind].permissions : DOC_EMAIL_PERMISSIONS());
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      if (!known || !number) {
+        res.status(400).json({ error: "Unknown document." });
+        return;
+      }
+      const snap = await db.collection("documentEmails")
+        .where("number", "==", number).get();
+      const sends = snap.docs.map((d) => d.data())
+        .filter((d) => d.kind === kind)
+        .sort((a, b) => String(b.at).localeCompare(String(a.at)))
+        .slice(0, 20)
+        .map((d) => ({ to: d.to || "", cc: d.cc || [], by: d.by || "",
+          byName: d.byName || "", mailbox: d.mailbox || "company",
+          at: d.at || "" }));
+      res.status(200).json({ ok: true, sends });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * The numbers of every document of one kind that has been emailed at
+   * least once, for the "Never emailed" filter of a list. Numbers only:
+   * no addresses leave here. Same gate as sending that kind.
+   */
+  app.get("/admin/document-emails/sent", async (req, res, next) => {
+    try {
+      // eslint-disable-next-line global-require
+      const de = require("../functions/document-email.js");
+      const kind = String(req.query.kind || "");
+      const known = Object.prototype.hasOwnProperty.call(de.DOC_KINDS, kind);
+      const gate = await requireStaffAny(req,
+        known ? de.DOC_KINDS[kind].permissions : DOC_EMAIL_PERMISSIONS());
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      if (!known) {
+        res.status(400).json({ error: "Unknown document." });
+        return;
+      }
+      const snap = await db.collection("documentEmails")
+        .where("kind", "==", kind).get();
+      const numbers = [...new Set(snap.docs
+        .map((d) => String((d.data() || {}).number || ""))
+        .filter(Boolean))].sort();
+      res.status(200).json({ ok: true, numbers });
     } catch (e) {
       next(e);
     }

@@ -43,6 +43,9 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
   final _fromName = TextEditingController(text: 'MavensFly Travel & Tours');
   final _apiKey = TextEditingController();
   final _model = TextEditingController(text: 'claude-sonnet-5');
+  final _gmailUser = TextEditingController();
+  final _gmailPass = TextEditingController();
+  bool _savingGmail = false;
   bool _savingSmtp = false;
   bool _savingAi = false;
   bool _testing = false;
@@ -63,6 +66,8 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
     _user.dispose();
     _pass.dispose();
     _fromName.dispose();
+    _gmailUser.dispose();
+    _gmailPass.dispose();
     _apiKey.dispose();
     _model.dispose();
     super.dispose();
@@ -146,6 +151,49 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
     }
   }
 
+  /// The second mailbox: the MavensFly Gmail, over Gmail's own SMTP
+  /// with an app password. Chosen per email in the Send by email
+  /// dialog; it never replaces the company mailbox.
+  Future<void> _saveGmail() async {
+    final user = _gmailUser.text.trim().toLowerCase();
+    final pass = _gmailPass.text.replaceAll(' ', '');
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(user)) {
+      _snack('Write the full Gmail address, for example '
+          'name@gmail.com.');
+      return;
+    }
+    if (pass.length != 16) {
+      _snack('Write the 16-letter app password from the Google account '
+          '(Security › 2-Step Verification › App passwords). The normal '
+          'Gmail password does not work here.');
+      return;
+    }
+    setState(() => _savingGmail = true);
+    try {
+      final repo = ref.read(adminRepoProvider);
+      // Into the write-only vault (rules block ALL client reads).
+      await repo.saveSecret('smtpGmail', {
+        'user': user,
+        'pass': pass,
+        'fromName': _fromName.text.trim().isEmpty
+            ? 'MavensFly Travel & Tours'
+            : _fromName.text.trim(),
+        'updatedAt': DateTime.now().toUtc().toIso8601String(),
+      });
+      await repo.saveSettings('notifications', {
+        'gmailConfigured': true,
+        'gmailUserDisplay': user,
+      });
+      _gmailPass.clear();
+      _snack('Gmail mailbox saved to the secure vault. Staff can choose '
+          'it in Send by email within 30 seconds.');
+    } catch (e) {
+      _snack('Save failed: $e');
+    } finally {
+      if (mounted) setState(() => _savingGmail = false);
+    }
+  }
+
   Future<void> _saveAi() async {
     final key = _apiKey.text.trim();
     if (!key.startsWith('sk-ant-')) {
@@ -214,6 +262,8 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
         ref.watch(notificationSettingsProvider).value ?? const {};
     final smtpConfigured = settings['smtpConfigured'] == true;
     final smtpUser = settings['smtpUserDisplay'] as String? ?? '';
+    final gmailConfigured = settings['gmailConfigured'] == true;
+    final gmailUser = settings['gmailUserDisplay'] as String? ?? '';
     final aiConfigured = settings['aiConfigured'] == true;
     final aiModel = settings['aiModelDisplay'] as String? ?? '';
     final emailLive = _health?['email'] as String?;
@@ -356,6 +406,58 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                                 ? cc.error
                                 : cc.success)),
                   ],
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpace.md),
+            // ── Gmail vault ────────────────────────────────────────────
+            AdminPanel(
+              padding: const EdgeInsets.all(AppSpace.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Text('MAVENSFLY GMAIL (SECOND MAILBOX)',
+                        style: AppType.eyebrow(color: cc.textTertiary)),
+                    const Spacer(),
+                    gmailConfigured
+                        ? StatusChip.confirmed('Saved · $gmailUser')
+                        : const StatusChip.cancelled('Not saved'),
+                  ]),
+                  const SizedBox(height: AppSpace.sm),
+                  Text(
+                      'Staff can send invoices, receipts, statements, '
+                      'quotations and booking vouchers from this Gmail '
+                      'instead of the company mailbox; they choose per '
+                      'email. Google needs an app password: Google '
+                      'account › Security › 2-Step Verification › App '
+                      'passwords. It is stored in the same write-only '
+                      'vault.',
+                      style: AppType.bodySmall()),
+                  const SizedBox(height: AppSpace.md),
+                  TextField(
+                    key: const ValueKey('gmail-user'),
+                    controller: _gmailUser,
+                    decoration: const InputDecoration(
+                        labelText: 'Gmail address'),
+                  ),
+                  const SizedBox(height: AppSpace.md),
+                  TextField(
+                    key: const ValueKey('gmail-pass'),
+                    controller: _gmailPass,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                        labelText: 'App password (16 letters)'),
+                  ),
+                  const SizedBox(height: AppSpace.lg),
+                  FilledButton.icon(
+                    key: const ValueKey('gmail-save'),
+                    onPressed: _savingGmail ? null : _saveGmail,
+                    icon: const Icon(Icons.lock_outline, size: 16),
+                    label: Text(_savingGmail
+                        ? 'Saving…'
+                        : 'Save Gmail to secure vault'),
+                  ),
                 ],
               ),
             ),

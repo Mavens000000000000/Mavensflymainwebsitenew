@@ -151,6 +151,14 @@ void main() {
     await open(t, size: const Size(1600, 1000));
     expect(t.takeException(), isNull);
     expect(find.textContaining('ADDED IN THIS SITTING'), findsOneWidget);
+    // L18, verbatim.
+    expect(
+        find.text('Bookings you save here stay listed, so you can check the '
+            'run of work without closing the form. "Save & New" keeps the '
+            "service's own answers, such as the vehicle and the route, and "
+            'empties the rest; "Save & Duplicate" keeps every answer. '
+            'Neither copies the driver.'),
+        findsOneWidget);
   });
 
   testWidgets('the narrow layout drops it rather than squeezing it',

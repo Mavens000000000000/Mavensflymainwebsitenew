@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -18,6 +20,19 @@ const _band = PdfColor.fromInt(0xFFE8F2FC);
 /// beside the logo), one accent rule, airy tables, full B2B/B2C and
 /// discount/margin/tax/paid/balance support.
 Future<void> printInvoicePdf(InvoiceDoc doc,
+    {Map<String, dynamic>? bankDetails,
+    Map<String, dynamic>? docSettings}) async {
+  await deliverPdf(
+      await buildInvoicePdfBytes(doc,
+          bankDetails: bankDetails, docSettings: docSettings),
+      invoicePdfTitle(doc));
+}
+
+/// The file title of an invoice or receipt PDF.
+String invoicePdfTitle(InvoiceDoc doc) => '${doc.number}-${doc.customerName}';
+
+/// The same document as bytes, for Print and for Send email.
+Future<Uint8List> buildInvoicePdfBytes(InvoiceDoc doc,
     {Map<String, dynamic>? bankDetails,
     Map<String, dynamic>? docSettings}) async {
   final isReceipt = doc.kind == 'receipt';
@@ -311,5 +326,5 @@ Future<void> printInvoicePdf(InvoiceDoc doc,
     ),
   );
 
-  await deliverPdf(await pdf.save(), '${doc.number}-${doc.customerName}');
+  return pdf.save();
 }

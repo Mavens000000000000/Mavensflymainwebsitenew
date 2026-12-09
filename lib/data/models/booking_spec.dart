@@ -440,6 +440,20 @@ const kTransportSpec = BookingSpec(
     BookingField('dropPoint', 'Drop-off point'),
     BookingField('driverContact', 'Driver contact',
         kind: BookingFieldKind.phone),
+    // The Transport dispatch board's items (owner approval 2026-12-08).
+    // Appended AFTER the six above so every existing column of the
+    // Transport report keeps its position. Plain text, never `choice`:
+    // the editor would stamp a choice's first option on older lines.
+    BookingField('driverName', 'Driver name',
+        hint: 'Prints on the transport voucher.'),
+    BookingField('airport', 'Airport',
+        hint: 'Name or code, for example JED or Jeddah. The board uses it '
+            'to know which clock the pick-up time is in.'),
+    BookingField('terminal', 'Terminal', hint: 'For example 1, or North.'),
+    BookingField('flightNo', 'Flight number', hint: 'For example SV 9739.'),
+    BookingField('flightTime', 'Flight time',
+        hint: 'HH:MM, local time at the airport, when the flight lands or '
+            'leaves.'),
   ],
   docs: [
     BookingDocSlot('voucher', 'Transport voucher'),

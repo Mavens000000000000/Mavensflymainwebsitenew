@@ -37,7 +37,8 @@ function smtpConfigured(env = process.env) {
  * is guarded — a db without the document (or a rig's fake db) simply
  * yields the env values.
  */
-async function smtpCreds(db, env = process.env) {
+async function smtpCreds(db, env = process.env, mailbox = "company") {
+  if (mailbox === "gmail") return gmailCreds(db, env);
   let d = {};
   try {
     d = (await db.doc("secrets/smtp").get()).data() || {};
@@ -48,6 +49,37 @@ async function smtpCreds(db, env = process.env) {
     user: d.user || env.SMTP_USER || "",
     pass: d.pass || env.SMTP_PASS || "",
     fromName: d.fromName || env.MAIL_FROM_NAME || "MavensFly Travel & Tours",
+  };
+}
+
+/**
+ * The second mailbox: the company's Gmail, over Gmail's own SMTP with an
+ * app password. Vault document `secrets/smtpGmail` (same write-only
+ * contract as `secrets/smtp`), env GMAIL_SMTP_USER / GMAIL_SMTP_PASS as
+ * the fallback. Chosen per send; it is never a silent fallback for the
+ * company mailbox, or the other way round.
+ */
+async function gmailCreds(db, env = process.env) {
+  let d = {};
+  try {
+    d = (await db.doc("secrets/smtpGmail").get()).data() || {};
+  } catch { /* fall back to env */ }
+  return {
+    host: d.host || env.GMAIL_SMTP_HOST || "smtp.gmail.com",
+    port: Number(d.port || env.GMAIL_SMTP_PORT || 465),
+    user: d.user || env.GMAIL_SMTP_USER || "",
+    pass: d.pass || env.GMAIL_SMTP_PASS || "",
+    fromName: d.fromName || env.MAIL_FROM_NAME || "MavensFly Travel & Tours",
+  };
+}
+
+/** Which mailboxes can send right now: {company, gmail}. No secrets. */
+async function mailboxStatus(db, env = process.env) {
+  const c = await smtpCreds(db, env, "company");
+  const g = await gmailCreds(db, env);
+  return {
+    company: !!(c.host && c.user && c.pass),
+    gmail: !!(g.user && g.pass),
   };
 }
 
@@ -63,11 +95,12 @@ function maskEmail(e) {
  */
 async function sendEmail(db, settings, message, {
   fetchImpl = fetch, transport = null, env = process.env,
+  mailbox = "company", smtpOnly = false, meta = null,
 } = {}) {
-  const { to, subject, text, html, attachments } = message;
+  const { to, subject, text, html, attachments, cc, replyTo } = message;
   let result = { ok: false, via: "none", error: "no email channel configured" };
 
-  const creds = await smtpCreds(db, env);
+  const creds = await smtpCreds(db, env, mailbox);
   if (transport || (creds.host && creds.user && creds.pass)) {
     try {
       const t = transport || nodemailerLoad().createTransport({
@@ -79,6 +112,8 @@ async function sendEmail(db, settings, message, {
       const from = `"${creds.fromName}" ` +
         `<${creds.user || "ticketing@mavensflytravel.com"}>`;
       await t.sendMail({ from, to, subject, text,
+        ...(cc && cc.length ? { cc } : {}),
+        ...(replyTo ? { replyTo } : {}),
         ...(html ? { html } : {}),
         // Documents (the quotation PDF) ride the SMTP channel only —
         // the Gateway/legacy fallbacks are text-body contracts.
@@ -91,7 +126,7 @@ async function sendEmail(db, settings, message, {
 
   // Gateway fallback — also used when SMTP threw (a mailbox outage must
   // not cost a customer their quotation).
-  if (!result.ok && settings && settings.gatewayUrl) {
+  if (!result.ok && !smtpOnly && settings && settings.gatewayUrl) {
     try {
       const r = await fetchImpl(settings.gatewayUrl, {
         method: "POST",
@@ -117,7 +152,7 @@ async function sendEmail(db, settings, message, {
     }
   }
 
-  if (!result.ok && settings && settings.masterSheetWebhook &&
+  if (!result.ok && !smtpOnly && settings && settings.masterSheetWebhook &&
       !settings.gatewayUrl) {
     try {
       const r = await fetchImpl(settings.masterSheetWebhook, {
@@ -147,10 +182,12 @@ async function sendEmail(db, settings, message, {
       ok: result.ok,
       error: result.error || "",
       at: new Date().toISOString(),
+      ...(meta ? { meta } : {}),
     });
   } catch { /* the log must never sink the send */ }
 
   return result;
 }
 
-module.exports = { sendEmail, smtpConfigured, smtpCreds, maskEmail };
+module.exports = { sendEmail, smtpConfigured, smtpCreds, maskEmail,
+  gmailCreds, mailboxStatus };

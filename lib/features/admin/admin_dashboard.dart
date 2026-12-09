@@ -43,6 +43,8 @@ import 'admin_journal.dart';
 import 'admin_reconcile.dart';
 import 'admin_visas.dart';
 import 'finance_statement.dart';
+import 'ops/hotel_checkins.dart';
+import 'ops/transport_dispatch.dart';
 import 'widgets/admin_nav_config.dart';
 import 'widgets/admin_quotation_button.dart';
 import 'quotation/admin_quotation_builder.dart';
@@ -188,6 +190,15 @@ final _sections = <_Section>[
   // catalog and already sits in eight department defaults.
   _Section(Icons.event_available_outlined, 'Booking CRM',
       () => const AdminBookingCrmSection(), _perm('bookings.view'),
+      group: 'OPERATIONS'),
+  // The two operations boards (owner approval 2026-12-08): the day's
+  // transfers and hotel stays, read from the same bookings as the
+  // Booking CRM and gated the same way.
+  _Section(Icons.directions_bus_outlined, 'Transport dispatch',
+      () => const TransportDispatchSection(), _perm('bookings.view'),
+      group: 'OPERATIONS'),
+  _Section(Icons.bed_outlined, 'Hotel check-ins',
+      () => const HotelCheckinsSection(), _perm('bookings.view'),
       group: 'OPERATIONS'),
   _Section(Icons.campaign_outlined, 'Marketing Pages',
       // marketing.view was defined and never checked. Viewing campaign
@@ -772,6 +783,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
           },
           badgeAmber:
               s.label == 'Leads & CRM' || s.label == 'Quotations',
+          tag: navTagFor(s.label, DateTime.now().toUtc()),
         ),
     ];
     AdminSidebar buildSideNav({required bool drawer}) => AdminSidebar(

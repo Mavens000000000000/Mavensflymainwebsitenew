@@ -505,8 +505,11 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
             child: Text(_added.isEmpty ? 'Cancel' : 'Done')),
         // Two ways to stay at the desk, and one way to leave it.
         //
-        // Save & New empties the form; Save & Duplicate keeps every
-        // answer so the next record differs by a name and two dates.
+        // Save & New empties the customer, the price, the dates, the
+        // supplier, the reference and the notes, and keeps the
+        // service's own answers; Save & Duplicate keeps every answer,
+        // so the next record differs by a name and two dates. Neither
+        // keeps the driver (design 1.7, S8, lead decision L6).
         // Both leave the panel open, which is the whole difference
         // between a data-entry station and a page you keep re-opening.
         OutlinedButton(
@@ -573,9 +576,10 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
           const SizedBox(height: AppSpace.sm),
           Text(
               'Bookings you save here stay listed, so you can check the '
-              'run of work without closing the form. "Save & New" leaves '
-              'this panel open and empties the fields; "Save & '
-              'Duplicate" leaves them filled.',
+              'run of work without closing the form. "Save & New" keeps '
+              "the service's own answers, such as the vehicle and the "
+              'route, and empties the rest; "Save & Duplicate" keeps every '
+              'answer. Neither copies the driver.',
               style: AppType.bodySmall(color: cc.textTertiary)),
         ],
       );
@@ -835,7 +839,8 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
       );
 
   /// Empties the form for the next record, keeping the two answers
-  /// that are almost never different twice in a row.
+  /// that are almost never different twice in a row (the department
+  /// and the service) and the service's own answers except the driver.
   void _clearForNext() {
     for (final c in [_name, _phone, _email, _sell, _supplier, _ref, _notes]) {
       c.clear();
@@ -846,14 +851,22 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
     // Department and service stay. A visa officer entering forty visas
     // does not want to pick "Visa" forty times.
     _inputs.switchTo(_spec);
+    // switchTo keeps the service's own answers (the vehicle, the route,
+    // the flight). The driver belongs to the trip just saved and never
+    // goes on to the next customer (design 1.7, S8, lead decision L6):
+    // a key left out of the map clears its box.
+    _inputs.load({..._inputs.values()}
+      ..remove('driverName')
+      ..remove('driverContact'));
   }
 
   /// Refills the form from a booking already saved in this sitting.
   ///
   /// Everything EXCEPT the customer, because the whole point is a
-  /// different customer on the same arrangement. The name and number
-  /// come back empty and focused; the hotel, the room type, the meal
-  /// plan and the dates are already right.
+  /// different customer on the same arrangement, and the reference and
+  /// the driver, which belong to one booking and one trip (design 1.7,
+  /// S8). The name and number come back empty and focused; the hotel,
+  /// the room type, the meal plan and the dates are already right.
   void _duplicateFrom(ConfirmedBooking b) {
     final c = b.components.isEmpty ? null : b.components.first;
     setState(() {
@@ -881,7 +894,13 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         _sell.text = c.sellPkr > 0 ? '${c.sellPkr}' : '';
         _sellEpoch++;
         _inputs.switchTo(bookingSpecFor(c.kind));
-        _inputs.load(c.fields);
+        // A driver belongs to ONE trip (design 1.7, S8): a copied one
+        // would show the next customer's transfer as assigned, keep it
+        // out of the no-driver alert and print on its voucher. The
+        // flight details stay; a group usually shares the flight.
+        _inputs.load({...c.fields}
+          ..remove('driverName')
+          ..remove('driverContact'));
       }
     });
   }
@@ -889,13 +908,15 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   /// What Save leaves behind.
   ///
   ///   close      the classic: the booking opens and the panel goes.
-  ///   fresh      Save & New — a blank form, the department and the
-  ///              service kept, because the next one is usually the
-  ///              same kind of work.
-  ///   keep       Save & Duplicate — everything stays typed. The second
-  ///              hotel booking of the morning differs from the first by
-  ///              a name and two dates, and retyping the rest is the
-  ///              tax this removes.
+  ///   fresh      Save & New — the customer, the price, the dates, the
+  ///              supplier, the reference and the notes emptied; the
+  ///              department, the service and its answers kept except
+  ///              the driver, because the next one is usually the same
+  ///              kind of work.
+  ///   keep       Save & Duplicate — everything stays typed except the
+  ///              driver (design 1.7, S8). The second hotel booking of
+  ///              the morning differs from the first by a name and two
+  ///              dates, and retyping the rest is the tax this removes.
   Future<void> _save(_After after) async {
     final name = _name.text.trim();
     // The one money parser: commas and spaces are stripped, so
@@ -1011,6 +1032,14 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
             '${at.hour.toString().padLeft(2, '0')}:'
             '${at.minute.toString().padLeft(2, '0')}';
         if (after == _After.fresh) _clearForNext();
+        // Save & Duplicate keeps every answer except the driver, who
+        // belongs to the trip just saved (design 1.7, S8). A key left
+        // out of the map clears its box.
+        if (after == _After.keep) {
+          _inputs.load({..._inputs.values()}
+            ..remove('driverName')
+            ..remove('driverContact'));
+        }
       });
     } catch (e) {
       if (!mounted) return;

@@ -736,6 +736,7 @@ class ConfirmedBooking {
     this.travelEndAt,
     this.nextDeadlineAt,
     this.vouchers = const {},
+    this.ops = const {},
   });
 
   /// `MF-BKG-YYMMDD-NNNN`. Its own prefix namespace, deliberately:
@@ -837,6 +838,18 @@ class ConfirmedBooking {
   /// voucher whose link 404s because somebody corrected a room type is
   /// the failure this asymmetry exists to prevent.
   final Map<String, dynamic> vouchers;
+
+  /// Board state for each line, keyed by component id: what the
+  /// Transport dispatch and Hotel check-ins boards record
+  /// (`ops.<componentId>`).
+  ///
+  /// Written ONLY by the boards, with field-path updates inside a
+  /// transaction (features/admin/ops/ops_writer.dart). It is read by
+  /// [fromMap] and carried by [copyWith], and it is NEVER written by
+  /// [toMap]: `save()` merges, so a key the client does not write cannot
+  /// be erased or reverted by any console save — this build's, an older
+  /// build's, or a service editor opened an hour ago.
+  final Map<String, dynamic> ops;
 
   /// The voucher issued for one component, if there is one.
   ({String number, String issuedAt})? voucherFor(String componentId) {
@@ -1017,6 +1030,13 @@ class ConfirmedBooking {
             DateTime.tryParse('${m['nextDeadlineAt'] ?? ''}')?.toUtc(),
         vouchers: Map<String, dynamic>.from(
             m['vouchers'] as Map? ?? const {}),
+        // A type test, never a cast: `ops` is client-writable and
+        // unvalidated, and one document holding a non-map there would
+        // throw inside the shared booking stream and empty the CRM, the
+        // dashboard and the sidebar for every user.
+        ops: m['ops'] is Map
+            ? Map<String, dynamic>.from(m['ops'] as Map)
+            : const {},
       );
 
   /// Recomputes the three cached roll-ups from the components.
@@ -1139,5 +1159,7 @@ class ConfirmedBooking {
         // Carried, never taken as an argument: nothing in the console
         // may set it.
         vouchers: vouchers,
+        // Carried the same way: only the boards write it, by field path.
+        ops: ops,
       );
 }
