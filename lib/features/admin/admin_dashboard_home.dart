@@ -1184,6 +1184,33 @@ class _OperationsToday extends ConsumerWidget {
           ),
       ],
     );
+    // The two operations boards, offered only to a login that can open
+    // them (the same gate as the header's button), under the tiles in
+    // both branches below.
+    bool canOpenBoard(String label) =>
+        onOpenSection != null &&
+        (canOpenSection == null || canOpenSection!(label));
+    final links = <Widget>[
+      if (canOpenBoard('Transport dispatch'))
+        TextButton.icon(
+          icon: const Icon(Icons.directions_bus_outlined, size: 16),
+          label: const Text('Open Transport dispatch'),
+          onPressed: () => onOpenSection!('Transport dispatch'),
+        ),
+      if (canOpenBoard('Hotel check-ins'))
+        // The tile above counts bookings through the Booking CRM's lens;
+        // the board counts each hotel stay, so the two figures can
+        // differ (design 5.11.3, R20).
+        Tooltip(
+          message:
+              'The board counts each hotel stay. This panel counts bookings.',
+          child: TextButton.icon(
+            icon: const Icon(Icons.bed_outlined, size: 16),
+            label: const Text('Open Hotel check-ins'),
+            onPressed: () => onOpenSection!('Hotel check-ins'),
+          ),
+        ),
+    ];
     // Not a live count yet is said, never printed as 0.
     if (!async.hasValue) {
       return Column(
@@ -1197,6 +1224,13 @@ class _OperationsToday extends ConsumerWidget {
                       'for details.'
                   : 'Loading the bookings…',
               style: AppType.bodySmall()),
+          if (links.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.sm),
+            Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.xs,
+                children: links),
+          ],
         ],
       );
     }
@@ -1252,6 +1286,11 @@ class _OperationsToday extends ConsumerWidget {
             caption: null
           ),
         ]),
+        if (links.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.sm),
+          Wrap(
+              spacing: AppSpace.sm, runSpacing: AppSpace.xs, children: links),
+        ],
       ],
     );
   }

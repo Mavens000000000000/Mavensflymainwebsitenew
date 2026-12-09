@@ -534,6 +534,7 @@ class _NavRowState extends State<_NavRow> {
   Widget build(BuildContext context) {
     final rail = widget.collapsed;
     final hasBadge = (widget.item.badge ?? 0) > 0;
+    final tag = widget.item.tag;
     final icon = Icon(widget.item.icon,
         size: 19,
         color: widget.active ? cc.ink500 : cc.textTertiary);
@@ -603,6 +604,11 @@ class _NavRowState extends State<_NavRow> {
                 child: Text(
                   widget.item.label,
                   overflow: TextOverflow.ellipsis,
+                  // With a tag the row is read as one name,
+                  // "Transport dispatch, New"; the pill itself is
+                  // left out of the semantics so it is not read twice.
+                  semanticsLabel:
+                      tag == null ? null : '${widget.item.label}, $tag',
                   style: AppType.bodySmall(
                     color: widget.active
                         ? cc.ink800
@@ -615,6 +621,10 @@ class _NavRowState extends State<_NavRow> {
                   ),
                 ),
               ),
+              if (tag != null) ...[
+                _NavTag(text: tag),
+                const SizedBox(width: 6),
+              ],
               if (hasBadge)
                 _NavBadge(
                     count: widget.item.badge!,
@@ -716,6 +726,36 @@ class _NavBadge extends StatelessWidget {
           fontSize: 11,
           fontWeight: FontWeight.w700,
           fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+}
+
+/// A word in a pill after a nav row's label ('New' on the operations
+/// boards, design 5.11.2): the `StatusChip.sent` pair, gold on its own
+/// pale ground, which measures at least 4.7:1. Full menu only; the
+/// row's label already says it to a screen reader.
+class _NavTag extends StatelessWidget {
+  const _NavTag({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+        decoration: BoxDecoration(
+          color: cc.gold100,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+        ),
+        child: Text(
+          text,
+          style: AppType.bodySmall(color: cc.gold600).copyWith(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
     );

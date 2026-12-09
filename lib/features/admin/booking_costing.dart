@@ -209,7 +209,12 @@ class BookingCostingPanel extends ConsumerWidget {
       builder: (_) => const _CostLineDialog(),
     );
     if (line == null || !context.mounted) return;
-    await _write(context, ref, b, [...b.otherCosts, line]);
+    // Added to the FRESH booking in one transaction (design 3.9.5,
+    // C12): a cost typed, a driver assigned or a trip cancelled while
+    // this dialog was open stays as it is.
+    final me = ref.read(staffSelfProvider).value;
+    final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
+    await runGuarded(context, () => repo.addCost(b, line));
   }
 
   Future<void> _removeCost(BuildContext context, WidgetRef ref,
@@ -225,16 +230,12 @@ class BookingCostingPanel extends ConsumerWidget {
             'will be restated without it.',
         confirmLabel: 'Remove');
     if (!ok || !context.mounted) return;
-    final next = [...b.otherCosts]..removeAt(index);
-    await _write(context, ref, b, next);
-  }
-
-  Future<void> _write(BuildContext context, WidgetRef ref,
-      ConfirmedBooking b, List<CostLine> lines) async {
+    // Removed from the FRESH booking (design 3.9.5, C12): the first
+    // equal cost goes, and one already removed meanwhile is refused in
+    // plain words instead of taking another line with it.
     final me = ref.read(staffSelfProvider).value;
     final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
-    await runGuarded(
-        context, () => repo.save(b.copyWith(otherCosts: lines)));
+    await runGuarded(context, () => repo.removeCost(b, line));
   }
 }
 

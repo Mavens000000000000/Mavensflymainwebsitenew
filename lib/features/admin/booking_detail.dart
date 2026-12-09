@@ -545,6 +545,7 @@ class BookingDetailDialog extends ConsumerWidget {
         existing: existing,
         nextId: 'c${b.components.length + 1}',
         showCosts: showCosts,
+        flightNumbers: flightNumberChoices(b),
         onSave: (saved) => existing == null
             ? repo.addComponent(b, saved)
             : repo.updateComponent(b, saved),
@@ -955,15 +956,44 @@ class _Timeline extends StatelessWidget {
   }
 }
 
+/// The flight numbers already on [b]'s air-ticket lines, which a
+/// transfer's "Copy flight number" offers (design 5.11.4): the outbound
+/// and the return number of every flight and group-ticket line, in
+/// line order, trimmed, each value once (the first is kept). Pure, so a
+/// test reaches it without the editor.
+List<({String label, String value})> flightNumberChoices(ConfirmedBooking b) {
+  final out = <({String label, String value})>[];
+  for (final c in b.components) {
+    if (c.kind != 'flight' && c.kind != 'groupTicket') continue;
+    final line = '${bookingSpecFor(c.kind).label} ${c.id}';
+    for (final (key, way) in const [
+      ('flightNo', 'outbound'),
+      ('returnFlightNo', 'return'),
+    ]) {
+      final value = '${c.fields[key] ?? ''}'.trim();
+      if (value.isEmpty || out.any((o) => o.value == value)) continue;
+      out.add((label: '$value · $way · $line', value: value));
+    }
+  }
+  return out;
+}
+
 /// Add or edit one service, rendered entirely from its spec.
 class _ComponentEditor extends StatefulWidget {
   const _ComponentEditor(
       {this.existing,
       required this.nextId,
       this.showCosts = false,
+      this.flightNumbers = const [],
       required this.onSave});
   final BookingComponent? existing;
   final String nextId;
+
+  /// The booking's flight numbers ([flightNumberChoices]). A transfer's
+  /// Flight number field offers them through "Copy flight number"; the
+  /// copy is a one-off value that does not follow later changes to the
+  /// flight.
+  final List<({String label, String value})> flightNumbers;
 
   /// The write, run before the dialog closes. Throwing keeps the
   /// dialog open with the reason shown — a closed dialog must mean
@@ -1200,7 +1230,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
         onChanged: (v) => setState(() => _choices[f.key] = v ?? ''),
       );
     }
-    return TextField(
+    final input = TextField(
       controller: _fields[f.key],
       maxLines: f.kind == BookingFieldKind.longText ? 3 : 1,
       keyboardType: f.kind == BookingFieldKind.integer
@@ -1220,6 +1250,59 @@ class _ComponentEditorState extends State<_ComponentEditor> {
         isDense: true,
       ),
     );
+    // A transfer's flight number, copied from the booking's own air
+    // tickets (design 5.11.4).
+    if (_kind != 'transport' ||
+        f.key != 'flightNo' ||
+        widget.flightNumbers.isEmpty) {
+      return input;
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        input,
+        Builder(
+          builder: (button) => TextButton.icon(
+            icon: const Icon(Icons.content_copy_outlined, size: 15),
+            label: const Text('Copy flight number'),
+            onPressed: () => _copyFlightNumber(button, _fields[f.key]),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// "Copy flight number": one choice fills the field; several open a
+  /// menu at the button and the chosen one fills it. The value is
+  /// copied once and does not follow later changes to the flight.
+  Future<void> _copyFlightNumber(
+      BuildContext button, TextEditingController? field) async {
+    final choices = widget.flightNumbers;
+    if (field == null || choices.isEmpty) return;
+    if (choices.length == 1) {
+      field.text = choices.single.value;
+      return;
+    }
+    final box = button.findRenderObject()! as RenderBox;
+    final overlay = Navigator.of(button).overlay!.context.findRenderObject()!
+        as RenderBox;
+    final value = await showMenu<String>(
+      context: button,
+      position: RelativeRect.fromRect(
+        Rect.fromPoints(
+          box.localToGlobal(Offset.zero, ancestor: overlay),
+          box.localToGlobal(box.size.bottomRight(Offset.zero),
+              ancestor: overlay),
+        ),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        for (final c in choices)
+          PopupMenuItem<String>(value: c.value, child: Text(c.label)),
+      ],
+    );
+    if (value == null || !mounted) return;
+    field.text = value;
   }
 
   Widget _dateRow(
