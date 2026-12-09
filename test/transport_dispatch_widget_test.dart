@@ -26,7 +26,13 @@
 //    an owner login (C7); the scoped line (C11, S15); no movement button
 //    on a future day; a trip with no time;
 //  - at night, the Now pill and the words on a navy and a blue bar are
-//    onFill() (UX S11).
+//    onFill() (UX S11);
+//  - repair round 1: every flag drawn at 85 % of its size or more (Y42);
+//    the table's driver name, phone and phone-only words whole, and a
+//    stamp's tooltip with its moment in full (1.9); a card or row press
+//    reads Saving… and waits (5.1.3); two lanes of one saved driver build
+//    (unique lane keys); phone hour labels 00 … 24 (3.5); the copy button
+//    a 44 px target on a phone (5.10).
 //
 // The type is the real Inter (test/flutter_test_config.dart), so the
 // widths measured here are the widths staff see. No overflow is ignored.
@@ -105,11 +111,13 @@ Future<FakeOpsWriter> _pump(
   Stream<OpsRangeResult> Function(String key, FakeOpsWriter fake)? range,
   double height = 3000,
   OpsDayPickNotifier Function()? day,
+  OpsWriter Function(FakeOpsWriter fake)? writer,
 }) async {
   final clock = now ?? kTransportNow;
   final list = bookings ?? sampleTransportDay(clock, extras: extras);
   final fake = FakeOpsWriter(list, clock: () => clock);
   fake.drivers = [...sampleSavedDrivers];
+  final OpsWriter writes = writer == null ? fake : writer(fake);
   final pane = _pane(w);
   _window(t, pane, height);
   if (dark) _night(true);
@@ -125,7 +133,7 @@ Future<FakeOpsWriter> _pump(
           : fake.bookings.map((l) => OpsRangeResult(l))),
       transportDriversProvider.overrideWith((ref) => fake.savedDrivers),
       opsClockProvider.overrideWithValue(() => clock),
-      opsWriterProvider.overrideWithValue(fake),
+      opsWriterProvider.overrideWithValue(writes),
     ],
     child: MaterialApp(
       theme: consoleTheme(cc, AppTheme.console),
@@ -136,6 +144,30 @@ Future<FakeOpsWriter> _pump(
   ));
   await _settle(t);
   return fake;
+}
+
+/// A writer that holds every press until [release], so a test can look
+/// at the screen while the write runs; then the fake writes it.
+class _HeldWriter implements OpsWriter {
+  _HeldWriter(this.fake);
+
+  final FakeOpsWriter fake;
+
+  /// Every command received, held or not.
+  final List<OpsCommand> received = [];
+  final _gate = Completer<void>();
+
+  void release() => _gate.complete();
+
+  @override
+  Future<void> run(OpsCommand cmd) async {
+    received.add(cmd);
+    await _gate.future;
+    await fake.run(cmd);
+  }
+
+  @override
+  Future<void> editDrivers(DriversEdit edit) => fake.editDrivers(edit);
 }
 
 /// The paragraph a text widget draws: the widget's own render object,
@@ -167,6 +199,45 @@ bool _cut(String text) {
   final ps = _paragraphs(text).toList();
   expect(ps, isNotEmpty, reason: '"$text" is on screen');
   return ps.any((p) => p.didExceedMaxLines);
+}
+
+/// Whether every copy of [text] on screen sits on one line: its words
+/// need no more width than the line they were given.
+bool _oneLine(String text) {
+  final ps = _paragraphs(text).toList();
+  expect(ps, isNotEmpty, reason: '"$text" is on screen');
+  return ps.every(
+      (p) => p.getMaxIntrinsicWidth(double.infinity) <= p.size.width + .5);
+}
+
+/// The size an OpsFlag draws its words at: the width its FittedBox gives
+/// them over their own width (1.0 is full size). `didExceedMaxLines`
+/// cannot see this shrinking.
+double _flagScale(Element flag) {
+  RenderBox? fitted;
+  void visit(Element e) {
+    if (fitted != null) return;
+    if (e.widget is FittedBox) {
+      fitted = e.renderObject! as RenderBox;
+      return;
+    }
+    e.visitChildElements(visit);
+  }
+
+  flag.visitChildElements(visit);
+  final box = fitted!;
+  final words = (box as RenderObjectWithChildMixin<RenderBox>).child!;
+  return box.size.width / words.size.width;
+}
+
+/// Every flag on screen is drawn at 85 % of its size or more (Y42).
+void _expectFlagsLegible() {
+  final flags = find.byType(OpsFlag).evaluate().toList();
+  expect(flags, isNotEmpty);
+  for (final e in flags) {
+    expect(_flagScale(e), greaterThanOrEqualTo(.85),
+        reason: (e.widget as OpsFlag).text);
+  }
 }
 
 /// The figures of the band, as (LABEL, value, caption), from the HeroStats
@@ -372,6 +443,7 @@ void main() {
         ]) {
           expect(_cut(s), isFalse, reason: s);
         }
+        _expectFlagsLegible();
         expect(find.byType(OpsLegendCard),
             layout.phone ? findsOneWidget : findsNothing);
         expect(find.text('Tuesday, 8 December 2026 · Saudi date'),
@@ -412,6 +484,8 @@ void main() {
         ]) {
           expect(_cut(s), isFalse, reason: s);
         }
+        // didExceedMaxLines cannot see a flag shrunk to fit its box.
+        _expectFlagsLegible();
 
         await t.tap(find.text('List'));
         await _settle(t);
@@ -431,6 +505,34 @@ void main() {
         ]) {
           expect(_cut(s), isFalse, reason: s);
         }
+        if (layout.listTable) {
+          // The table's driver: the phone on a line of its own, whole,
+          // and the phone-only rows' amber words (1.9).
+          for (final phone in [
+            '+92 312 0000000', // Naveed Akhtar, under his name
+            '+92 300 0000001', // Shahid Mehmood, Pakistan time
+            '+92 300 0000000', // phone only
+            '+92 300 0000002', // phone only, name removed
+          ]) {
+            expect(_cut(phone), isFalse, reason: phone);
+            expect(_oneLine(phone), isTrue, reason: phone);
+          }
+          expect(_cut('Naveed Akhtar'), isFalse);
+          // In the driver cell, amber (the Status cell's stamp line may
+          // end in `…` with its tooltip, 5.3.2).
+          for (final words in [
+            "Add the driver's name",
+            'Driver name removed by a booking edit',
+          ]) {
+            final amber = find.byWidgetPredicate((x) =>
+                x is Text && x.data == words && x.style?.color == cc.warning);
+            expect(amber, findsOneWidget, reason: words);
+            expect(_paragraphOf(amber.evaluate().single)!.didExceedMaxLines,
+                isFalse,
+                reason: words);
+          }
+        }
+        _expectFlagsLegible();
 
         await t.tap(find.text('Calendar'));
         await _settle(t);
@@ -438,6 +540,7 @@ void main() {
         expect(find.byKey(const ValueKey('day-timeline')), findsOneWidget);
         expect(_cut('No time set: 1 trip'), isFalse);
         expect(_cut('No time Noor Fatima'), isFalse);
+        _expectFlagsLegible();
         if (layout.timelineFull) {
           // Every word inside a bar fits it whole.
           for (final e in find
@@ -478,11 +581,13 @@ void main() {
         expect(_figures(t).first.$1, 'TRIPS YESTERDAY');
         expect(_inCard(_lateDrop, find.text(_dueChip)), findsOneWidget);
         expect(_cut(_dueChip), isFalse);
+        _expectFlagsLegible();
 
         await t.tap(find.text('List'));
         await _settle(t);
         expect(t.takeException(), isNull);
         expect(_cut(_dueChip), isFalse);
+        _expectFlagsLegible();
       });
     }
   }
@@ -631,7 +736,70 @@ void main() {
         isNot(containsPair('c1', containsPair('status', 'onTheWay'))));
   });
 
+  testWidgets('while a card press is written its button reads Saving… and '
+      'waits (5.1.3)', (t) async {
+    late _HeldWriter held;
+    final fake = await _pump(t, writer: (f) => held = _HeldWriter(f));
+    await t.tap(_inCard(_assigned1605, find.text('Mark on the way')));
+    await t.pump();
+    final saving =
+        _inCard(_assigned1605, find.widgetWithText(OutlinedButton, 'Saving…'));
+    expect(saving, findsOneWidget);
+    expect(t.widget<OutlinedButton>(saving).onPressed, isNull);
+    await t.tap(saving, warnIfMissed: false);
+    await t.pump();
+    expect(held.received, hasLength(1));
+    expect(fake.commands, isEmpty);
+    held.release();
+    await _settle(t);
+    expect(fake.commands, hasLength(1));
+    expect(find.text('Saving…'), findsNothing);
+    expect(find.text('Marked on the way · 14:20'), findsOneWidget);
+  });
+
+  testWidgets('while a row press is written its button reads Saving… and '
+      'waits (5.1.3)', (t) async {
+    late _HeldWriter held;
+    final fake = await _pump(t, writer: (f) => held = _HeldWriter(f));
+    await t.tap(find.text('List'));
+    await _settle(t);
+    final row = find
+        .ancestor(
+            of: find.text(_assigned1605.split('#').first),
+            matching: find.byType(InkWell))
+        .first;
+    await t.tap(find.descendant(of: row, matching: find.text('Mark on the way')));
+    await t.pump();
+    final saving = find.descendant(
+        of: row, matching: find.widgetWithText(OutlinedButton, 'Saving…'));
+    expect(saving, findsOneWidget);
+    expect(t.widget<OutlinedButton>(saving).onPressed, isNull);
+    await t.tap(saving, warnIfMissed: false);
+    await t.pump();
+    expect(held.received, hasLength(1));
+    held.release();
+    await _settle(t);
+    expect(fake.commands, hasLength(1));
+    expect(find.text('Saving…'), findsNothing);
+  });
+
   // ── List view ─────────────────────────────────────────────────────
+
+  testWidgets('a stamp in the table keeps its words and gives its moment in '
+      'full in its tooltip (1.9)', (t) async {
+    await _pump(t);
+    await t.tap(find.text('List'));
+    await _settle(t);
+    // Marked on the way by Omar Farooq at 14:00 Saudi time.
+    expect(
+        find.byTooltip('Marked on the way by Omar F. · 14:00\n'
+            'Tue 8 Dec 2026, 14:00 Saudi time (16:00 Lahore)'),
+        findsOneWidget);
+    // A step's own words name no moment: their tooltip is the words.
+    expect(find.byTooltip('Driver set on the booking'), findsOneWidget);
+    // A note's headline keeps its plain tooltip.
+    expect(find.byTooltip('Flight delayed'), findsOneWidget);
+  });
 
   for (final w in [1060.0, 1070.0]) {
     for (final me in [opsEditor, opsOwner]) {
@@ -740,6 +908,82 @@ void main() {
     expect(find.text('16:00 · Jeddah Airport › Makkah · Al Safa Heights'),
         findsOneWidget);
   });
+
+  for (final w in [1144.0, 925.0]) {
+    testWidgets(
+        'two lanes of one saved driver, a named trip and a phone-only trip, '
+        'on the Board and in the Calendar view (W ${w.toInt()})', (t) async {
+      // Naveed by name on four trips; an older line holds only his phone.
+      await _pump(t,
+          w: w,
+          height: 4000,
+          bookings: [...sampleTransportDay(kTransportNow), _phoneOnlyNaveed()]);
+      expect(t.takeException(), isNull);
+      final named =
+          find.byKey(const ValueKey('timeline-lane-MF-BKG-261210-123459#c1'));
+      final phoneOnly =
+          find.byKey(const ValueKey('timeline-lane-$_phoneOnlyNumber#c1'));
+      for (final view in ['Board', 'Calendar']) {
+        if (view != 'Board') {
+          await t.tap(find.text(view));
+          await _settle(t);
+          expect(t.takeException(), isNull, reason: view);
+        }
+        expect(named, findsOneWidget, reason: view);
+        expect(phoneOnly, findsOneWidget, reason: view);
+        expect(find.descendant(of: named, matching: find.text('Naveed Akhtar')),
+            findsOneWidget,
+            reason: view);
+        expect(
+            find.descendant(
+                of: phoneOnly, matching: find.text('Naveed Akhtar')),
+            findsOneWidget,
+            reason: view);
+      }
+      // Each lane's bar opens its own trip.
+      await t.tap(find.byKey(
+          const ValueKey('timeline-bar-$_phoneOnlyNumber#c1')));
+      await _settle(t);
+      expect(find.text('20:00 · Makkah · Hilton Suites › Jeddah Airport'),
+          findsOneWidget);
+    });
+  }
+
+  for (final w in [358.0, 772.0]) {
+    testWidgets('the hour labels at W ${w.toInt()} (3.5: on a phone 00, 06, '
+        '12, 18, 24)', (t) async {
+      await _pump(t, w: w, height: 6000);
+      final timeline = find.byKey(const ValueKey('day-timeline'));
+      final labels = [
+        for (final x in t.widgetList<Text>(
+            find.descendant(of: timeline, matching: find.byType(Text))))
+          if (RegExp(r'^\d\d(:00)?$').hasMatch(x.data ?? '')) x.data,
+      ];
+      // At 14:20 every label is clear of the now line.
+      expect(
+          labels,
+          w < 608
+              ? ['00', '06', '12', '18', '24']
+              : [
+                  for (var h = 0; h <= 24; h += 2)
+                    if (h != 14) '${h.toString().padLeft(2, '0')}:00',
+                ]);
+    });
+  }
+
+  for (final w in [358.0, 328.0]) {
+    testWidgets('on a phone the copy button is a 44 px target (W ${w.toInt()})',
+        (t) async {
+      await _pump(t, w: w, extras: true, me: opsOwner, height: 9000);
+      final buttons = find.byTooltip('Copy driver phone').evaluate().toList();
+      expect(buttons, isNotEmpty);
+      for (final e in buttons) {
+        final size = t.getSize(find.byWidget(e.widget));
+        expect(size.width, greaterThanOrEqualTo(44));
+        expect(size.height, greaterThanOrEqualTo(44));
+      }
+    });
+  }
 
   for (final w in [924.0, 772.0, 358.0]) {
     testWidgets('below W 925 a lane is one tap target of 44 px or more '
@@ -982,6 +1226,36 @@ void main() {
         onFill());
   });
 }
+
+const _phoneOnlyNumber = 'MF-BKG-261230-123490';
+
+/// An older booking whose transport line holds only Naveed Akhtar's
+/// phone (C9), at 20:00 Saudi time on 8 December: its lane takes the
+/// saved driver's name, as his named lane does (3.5).
+ConfirmedBooking _phoneOnlyNaveed() => ConfirmedBooking(
+      number: _phoneOnlyNumber,
+      customerName: 'Rashid Mehmood',
+      dept: 'sales',
+      createdBy: 'omar.farooq@example.test',
+      createdAt: DateTime.utc(2026, 12, 6, 11, 5),
+      updatedAt: DateTime.utc(2026, 12, 7, 9),
+      components: [
+        BookingComponent(
+          id: 'c1',
+          kind: 'transport',
+          status: ComponentStatus.confirmed,
+          startAt: DateTime.utc(2026, 12, 8, 15),
+          fields: const {
+            'vehicle': 'Toyota HiAce',
+            'pickupPoint': 'Makkah · Hilton Suites',
+            'dropPoint': 'Jeddah Airport',
+            'driverContact': '+92 312 0000000',
+            'serviceDate': '2026-12-08',
+            'pickupTime': '20:00',
+          },
+        ),
+      ],
+    ).rollUp(now: DateTime.utc(2026, 12, 7, 9));
 
 const _longTrip = 'MF-BKG-261230-123480';
 

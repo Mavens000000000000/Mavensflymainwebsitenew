@@ -247,38 +247,42 @@ class _DriverFormDialogState extends ConsumerState<DriverFormDialog> {
       title: Text(editing == null ? 'Add a driver' : 'Edit ${editing.name}'),
       content: SizedBox(
         width: dialogWidth(context, 440),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _name,
-              autofocus: true,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Name *'),
-              onChanged: clear,
-            ),
-            const SizedBox(height: AppSpace.sm),
-            TextField(
-              controller: _phone,
-              keyboardType: TextInputType.phone,
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9+\-() ]')),
+        // Scrolls when a phone's keyboard leaves it less room than it
+        // needs, as the other driver dialogs do.
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: _name,
+                autofocus: true,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Name *'),
+                onChanged: clear,
+              ),
+              const SizedBox(height: AppSpace.sm),
+              TextField(
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9+\-() ]')),
+                ],
+                decoration: const InputDecoration(labelText: 'Phone *'),
+                onChanged: clear,
+              ),
+              const SizedBox(height: AppSpace.sm),
+              TextField(
+                controller: _vehicle,
+                decoration: const InputDecoration(labelText: 'Usual vehicle'),
+                onChanged: clear,
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: AppSpace.xs),
+                Text(_error!, style: AppType.bodySmall(color: cc.error)),
               ],
-              decoration: const InputDecoration(labelText: 'Phone *'),
-              onChanged: clear,
-            ),
-            const SizedBox(height: AppSpace.sm),
-            TextField(
-              controller: _vehicle,
-              decoration: const InputDecoration(labelText: 'Usual vehicle'),
-              onChanged: clear,
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: AppSpace.xs),
-              Text(_error!, style: AppType.bodySmall(color: cc.error)),
             ],
-          ],
+          ),
         ),
       ),
       actions: [

@@ -35,6 +35,12 @@ String _spoken(String s) => s
 /// The name column of the full layout.
 const double _nameColumn = 176;
 
+/// A lane's key. Titles repeat (a named lane and a phone-only lane of
+/// the same saved driver, or two saved drivers who share a name), so a
+/// driver's lane is keyed by its first trip, which no other lane holds.
+ValueKey<String> _laneKey(TimelineLane lane) => ValueKey(
+    'timeline-lane-${lane.isNoDriver ? 'No driver' : lane.bars.first.trip.key}');
+
 /// How one kind of bar is painted (5.3.3).
 ({Color fill, Color text, Color? edge, Color? dashed, bool struck}) _paintOf(
         BarKind k) =>
@@ -256,7 +262,8 @@ class DayTimelineCard extends StatelessWidget {
       ? const [0, 6, 12, 18, 24]
       : const [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24];
 
-  /// The hour labels over a track, and the `Now` pill above them on
+  /// The hour labels over a track (`00:00` … `24:00`; on a phone `00`,
+  /// `06`, `12`, `18`, `24`, 3.5), and the `Now` pill above them on
   /// today. A label within 22 px of the now line is left out. [inside]
   /// keeps the first and last labels inside the track (stacked).
   Widget _axis(BuildContext context, DateTime axisStart, double trackW,
@@ -269,7 +276,8 @@ class DayTimelineCard extends StatelessWidget {
     for (final h in _hours) {
       final x = trackW * h / 24;
       if (nowX != null && (x - nowX).abs() < 22) continue;
-      final text = '${h.toString().padLeft(2, '0')}:00';
+      final hour = h.toString().padLeft(2, '0');
+      final text = env.layout.phone ? hour : '$hour:00';
       if (inside && h == 0) {
         labels.add(Positioned(
             left: 0,
@@ -367,7 +375,7 @@ class DayTimelineCard extends StatelessWidget {
         ),
         for (final lane in tl.lanes)
           Row(
-            key: ValueKey('timeline-lane-${lane.title}'),
+            key: _laneKey(lane),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(width: _nameColumn, child: _laneName(lane)),
@@ -632,7 +640,7 @@ class DayTimelineCard extends StatelessWidget {
             : BorderSide.none,
       );
       return Material(
-        key: ValueKey('timeline-lane-${lane.title}'),
+        key: _laneKey(lane),
         type: MaterialType.transparency,
         shape: shape,
         child: InkWell(

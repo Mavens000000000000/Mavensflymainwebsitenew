@@ -265,18 +265,43 @@ class TransportList extends StatelessWidget {
     );
   }
 
+  /// The vehicle, then the driver as 1.9 shows one: the name in bold (a
+  /// name may end in `…`, with its tooltip) and the phone on a muted
+  /// line of its own; a phone with no name in bold, then the amber words
+  /// of the card's flag, wrapping rather than cut.
   Widget _driverCell(TripView t) {
     final Widget driver;
     if (t.driverName.isNotEmpty) {
-      final line = [t.driverName, if (t.driverPhone.isNotEmpty) t.driverPhone]
-          .join(' · ');
-      driver = Tooltip(
-        message: line,
-        child: Text(line,
-            maxLines: 1, overflow: TextOverflow.ellipsis, style: _cellStyle()),
+      driver = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Tooltip(
+            message: t.driverName,
+            child: Text(t.driverName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _cellStyle().copyWith(fontWeight: FontWeight.w600)),
+          ),
+          if (t.driverPhone.isNotEmpty)
+            Text(t.driverPhone, style: _cellStyle(color: cc.textTertiary)),
+        ],
       );
     } else if (t.driverPhoneOnly) {
-      driver = Text(t.driverPhone, style: _cellStyle());
+      driver = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(t.driverPhone,
+              style: _cellStyle().copyWith(fontWeight: FontWeight.w600)),
+          Text(
+              t.driverNameRemoved
+                  ? 'Driver name removed by a booking edit'
+                  : "Add the driver's name",
+              style: AppType.bodySmall(color: cc.warning)
+                  .copyWith(fontSize: 12, fontWeight: FontWeight.w600)),
+        ],
+      );
     } else if (t.step.isOpen) {
       driver = OpsFlag('No driver assigned', tone: OpsTone.amber);
     } else {
@@ -312,6 +337,13 @@ class TransportList extends StatelessWidget {
         : t.reasonTitle.isNotEmpty
             ? (t.reasonText.isEmpty ? t.reasonTitle : t.reasonText, cc.error)
             : (stamp.text, cc.textTertiary);
+    // The line may end in `…`, so its tooltip holds its whole words; a
+    // stamp that names a moment adds that moment in full (1.9), as the
+    // card's stamp tooltip does.
+    final at = stamp.at;
+    final tip = note == null && t.reasonTitle.isEmpty && at != null
+        ? '$line\n${fullStamp(at, OpsZone.sa)}'
+        : line;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpace.xs2),
       child: Column(
@@ -322,7 +354,7 @@ class TransportList extends StatelessWidget {
           if (line.isNotEmpty) ...[
             const SizedBox(height: AppSpace.xs),
             Tooltip(
-              message: line,
+              message: tip,
               child: Text(line,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

@@ -19,9 +19,17 @@
 //    reach editDrivers, and a refused write reads "Only the owner can
 //    change the saved drivers.";
 //  - Add a note sends addNote; Undo cancel only while nothing has saved
-//    the booking since the board's cancel (data C2).
+//    the booking since the board's cancel (data C2);
+//  - repair round 1: while a press is written the primary reads Saving…
+//    and every press button waits (5.1.3); the Assign dialog of a trip
+//    whose local clock falls on another date names that date (C10); a
+//    closed trip with no driver reads `No driver was assigned` (1.9); the
+//    driver form scrolls above a phone keyboard; flags on a phone are
+//    drawn at 85 % of their size or more (Y42).
 //
 // No overflow is ignored.
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -37,6 +45,7 @@ import 'package:mavensfly/features/admin/ops/drivers_dialog.dart';
 import 'package:mavensfly/features/admin/ops/ops_model.dart';
 import 'package:mavensfly/features/admin/ops/ops_plan.dart';
 import 'package:mavensfly/features/admin/ops/ops_sources.dart';
+import 'package:mavensfly/features/admin/ops/ops_ui.dart';
 import 'package:mavensfly/features/admin/ops/ops_writer.dart';
 import 'package:mavensfly/features/admin/ops/transport_dialogs.dart';
 import 'package:mavensfly/features/admin/ops/transport_dispatch.dart';
@@ -69,12 +78,16 @@ Future<FakeOpsWriter> _pump(
   List<SavedDriver> drivers = sampleSavedDrivers,
   double pane = 1192,
   bool dark = false,
+  DateTime? now,
+  OpsWriter Function(FakeOpsWriter fake)? writer,
 }) async {
-  final list = bookings ?? sampleTransportDay(kTransportNow, extras: extras);
+  final clock = now ?? kTransportNow;
+  final list = bookings ?? sampleTransportDay(clock, extras: extras);
   final fake = FakeOpsWriter(list,
-      clock: () => kTransportNow,
+      clock: () => clock,
       actor: OpsActor(opsEditor.email, opsEditor.name));
   fake.drivers = [...drivers];
+  final OpsWriter writes = writer == null ? fake : writer(fake);
   _window(t, pane);
   if (dark) {
     setConsoleBrightness(true);
@@ -89,8 +102,8 @@ Future<FakeOpsWriter> _pump(
       opsRangeBookingsProvider.overrideWith(
           (ref, key) => fake.bookings.map((l) => OpsRangeResult(l))),
       transportDriversProvider.overrideWith((ref) => fake.savedDrivers),
-      opsClockProvider.overrideWithValue(() => kTransportNow),
-      opsWriterProvider.overrideWithValue(fake),
+      opsClockProvider.overrideWithValue(() => clock),
+      opsWriterProvider.overrideWithValue(writes),
     ],
     child: MaterialApp(
       theme: consoleTheme(cc, AppTheme.console),
@@ -101,6 +114,57 @@ Future<FakeOpsWriter> _pump(
   ));
   await _settle(t);
   return fake;
+}
+
+/// A writer that holds every press until [release], so a test can look
+/// at the dialog while the write runs; then the fake writes it.
+class _HeldWriter implements OpsWriter {
+  _HeldWriter(this.fake);
+
+  final FakeOpsWriter fake;
+
+  /// Every command received, held or not.
+  final List<OpsCommand> received = [];
+  final _gate = Completer<void>();
+
+  void release() => _gate.complete();
+
+  @override
+  Future<void> run(OpsCommand cmd) async {
+    received.add(cmd);
+    await _gate.future;
+    await fake.run(cmd);
+  }
+
+  @override
+  Future<void> editDrivers(DriversEdit edit) => fake.editDrivers(edit);
+}
+
+/// The size an OpsFlag draws its words at: the width its FittedBox gives
+/// them over their own width (1.0 is full size).
+double _flagScale(Element flag) {
+  RenderBox? fitted;
+  void visit(Element e) {
+    if (fitted != null) return;
+    if (e.widget is FittedBox) {
+      fitted = e.renderObject! as RenderBox;
+      return;
+    }
+    e.visitChildElements(visit);
+  }
+
+  flag.visitChildElements(visit);
+  final box = fitted!;
+  final words = (box as RenderObjectWithChildMixin<RenderBox>).child!;
+  return box.size.width / words.size.width;
+}
+
+/// Every flag on screen is drawn at 85 % of its size or more (Y42).
+void _expectFlagsLegible() {
+  for (final e in find.byType(OpsFlag).evaluate()) {
+    expect(_flagScale(e), greaterThanOrEqualTo(.85),
+        reason: (e.widget as OpsFlag).text);
+  }
 }
 
 /// The paragraph a text widget draws: the widget's own render object,
@@ -269,6 +333,7 @@ void main() {
         ]) {
           expect(_cut(s), isFalse, reason: s);
         }
+        _expectFlagsLegible();
         await t.tap(_inDialog(find.text('Change driver')));
         await _settle(t);
         expect(t.takeException(), isNull);
@@ -283,6 +348,8 @@ void main() {
         }
         expect(_cut('Change driver'), isFalse,
             reason: "the dialog's own press");
+        expect(_inAssign(find.text('Busy at 16:05')), findsOneWidget);
+        _expectFlagsLegible();
       });
     }
   }
@@ -430,7 +497,88 @@ void main() {
         findsOneWidget);
   });
 
+  testWidgets('a closed trip that never had a driver says so (1.9)',
+      (t) async {
+    await _pump(t);
+    await _open(t, kBoardCancelledTrip);
+    expect(_inDialog(find.text('No driver was assigned')), findsOneWidget);
+    expect(_inDialog(find.text('None yet')), findsNothing);
+  });
+
+  testWidgets('at 22:30 Saudi time the Assign dialog of the 00:30 Lahore '
+      'trip names its own date, not today (C10)', (t) async {
+    await _pump(t, extras: true, now: DateTime.utc(2026, 12, 8, 19, 30));
+    // On Today's board (22:30 Saudi time), its clock in Pakistan time on
+    // Wednesday 9 December.
+    const c10 = 'MF-BKG-261218-123467#c1';
+    final assign = find.descendant(
+        of: _card(c10), matching: find.text('Assign driver'));
+    await t.ensureVisible(assign);
+    await t.tap(assign);
+    await _settle(t);
+    expect(
+        _inAssign(find.text('00:30 · Gulberg III, Lahore › Allama Iqbal '
+            'International Airport · Wed 9 Dec')),
+        findsOneWidget);
+    expect(_inAssign(find.textContaining('today')), findsNothing);
+    await t.tap(_inAssign(find.text('Go back')));
+    await _settle(t);
+    // A Saudi trip of the same board day still reads its day words.
+    const saudi = 'MF-BKG-261202-123451#c1';
+    final other = find.descendant(
+        of: _card(saudi), matching: find.text('Assign driver'));
+    await t.ensureVisible(other);
+    await t.tap(other);
+    await _settle(t);
+    expect(
+        _inAssign(find.text('20:25 · Makkah · Hilton Suites › Jeddah Airport '
+            '· today')),
+        findsOneWidget);
+  });
+
   // ── Reason dialogs ────────────────────────────────────────────────
+
+  testWidgets('while a press is written the primary reads Saving… and every '
+      'press button waits (5.1.3)', (t) async {
+    late _HeldWriter held;
+    final fake = await _pump(t, writer: (f) => held = _HeldWriter(f));
+    await _open(t, _assigned);
+    await t.tap(_inDialog(find.widgetWithText(FilledButton, 'Mark on the way')));
+    await t.pump();
+    final saving = _inDialog(find.widgetWithText(FilledButton, 'Saving…'));
+    expect(saving, findsOneWidget);
+    expect(t.widget<FilledButton>(saving).onPressed, isNull);
+    ButtonStyleButton button(String words) => t.widget<ButtonStyleButton>(
+        _inDialog(find.ancestor(
+            of: find.text(words),
+            matching: find.byWidgetPredicate((w) => w is ButtonStyleButton))));
+    for (final words in [
+      'Change driver',
+      'Remove driver',
+      'Mark no-show',
+      'Cancel trip',
+      'Add a note',
+    ]) {
+      expect(button(words).onPressed, isNull, reason: words);
+    }
+    // Leaving the dialog never waits for a write.
+    expect(button('Open booking').onPressed, isNotNull);
+    expect(button('Close').onPressed, isNotNull);
+    await t.tap(saving, warnIfMissed: false);
+    await t.tap(_inDialog(find.text('Remove driver')), warnIfMissed: false);
+    await t.pump();
+    expect(held.received, hasLength(1));
+    expect(find.text('Remove the driver?'), findsNothing);
+    held.release();
+    await _settle(t);
+    expect(fake.commands, hasLength(1));
+    expect(find.text('Marked on the way · 14:20'), findsOneWidget);
+    // The trip is On the way now; its next press is free again.
+    expect(t.widget<FilledButton>(
+            _inDialog(find.widgetWithText(FilledButton, 'Mark picked up')))
+        .onPressed,
+        isNotNull);
+  });
 
   testWidgets('every reason dialog needs a reason, then sends its command',
       (t) async {
@@ -910,6 +1058,34 @@ void main() {
             of: _card('MF-BKG-261203-123452#c1'),
             matching: find.text('Naveed Akhtar')),
         findsOneWidget);
+  });
+
+  testWidgets('the driver form scrolls above a phone keyboard (360 x 640, '
+      'keyboard 300 px)', (t) async {
+    await _pump(t, me: opsOwner, pane: 360);
+    t.view.physicalSize = const Size(360, 640);
+    t.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await _settle(t);
+    unawaited(showDriverFormDialog(
+        t.element(find.byType(TransportDispatchSection)),
+        drivers: sampleSavedDrivers,
+        editing: sampleSavedDrivers.first));
+    await _settle(t);
+    expect(t.takeException(), isNull);
+    expect(find.text('Edit Naveed Akhtar'), findsOneWidget);
+    // Its refusal line too.
+    await t.enterText(find.widgetWithText(TextField, 'Name *'), 'X');
+    await t.tap(find.widgetWithText(FilledButton, 'Save driver'),
+        warnIfMissed: false);
+    await _settle(t);
+    expect(t.takeException(), isNull);
+    await t.scrollUntilVisible(find.text("Write the driver's name."), 50,
+        scrollable: find
+            .descendant(
+                of: find.byType(DriverFormDialog),
+                matching: find.byType(Scrollable))
+            .first);
+    expect(find.text("Write the driver's name."), findsOneWidget);
   });
 
   testWidgets('a refused saved-drivers write names the owner', (t) async {

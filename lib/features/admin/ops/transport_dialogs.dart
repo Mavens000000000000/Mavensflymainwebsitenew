@@ -493,7 +493,10 @@ class _TripDialogState extends ConsumerState<TripDialog> {
     } else if (t.step.isOpen) {
       driver = OpsDetailRow('Driver', 'None yet', valueStyle: warn);
     } else {
-      driver = DetailRow('Driver', '—');
+      // Closed with no driver: the card's and the table's muted words
+      // (1.9).
+      driver = OpsDetailRow('Driver', 'No driver was assigned',
+          valueStyle: TextStyle(color: cc.textTertiary));
     }
     final r = t.rescheduledFrom;
     final muted =
@@ -882,7 +885,16 @@ class _AssignDriverDialogState extends ConsumerState<AssignDriverDialog> {
       DriverDialogMode.change => 'Change driver',
       DriverDialogMode.name => 'Save driver',
     };
-    final when = t.boardDay ?? t.day;
+    // The day words name the board day, unless the local clock falls on
+    // another date (a Pakistan or UAE pick-up just after its midnight):
+    // that clock then carries its own date, as on the card (3.1.7, C10).
+    final local = t.day;
+    final board = t.boardDay ?? local;
+    final String? dayText = board == null
+        ? null
+        : local != null && local != board
+            ? shortDate(local)
+            : dayWords(board, todaySa);
     final eyebrow = AppType.eyebrow();
     // The driver fields take the focus when the dialog opens (5.10): the
     // search when the list is long enough to have one, else the new
@@ -899,7 +911,7 @@ class _AssignDriverDialogState extends ConsumerState<AssignDriverDialog> {
             [
               t.clock ?? 'Time not set',
               tripRouteLine(t),
-              if (when != null) dayWords(when, todaySa),
+              ?dayText,
             ].join(' · '),
             style: AppType.bodySmall(color: cc.textTertiary),
           ),

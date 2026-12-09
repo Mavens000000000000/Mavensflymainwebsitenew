@@ -321,18 +321,25 @@ class TripNoDriverBlock extends StatelessWidget {
   }
 }
 
-/// The small copy button beside a driver's phone.
+/// The small copy button beside a driver's phone; on a phone it is a
+/// 44 px tap target (5.10).
 class TripCopyPhoneButton extends StatelessWidget {
-  const TripCopyPhoneButton({super.key, required this.phone});
+  const TripCopyPhoneButton(
+      {super.key, required this.phone, this.onPhone = false});
 
   final String phone;
+
+  /// The phone arrangement (`OpsLayout.phone`).
+  final bool onPhone;
 
   @override
   Widget build(BuildContext context) {
     return IconButton(
       tooltip: 'Copy driver phone',
-      visualDensity: VisualDensity.compact,
-      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      visualDensity: onPhone ? VisualDensity.standard : VisualDensity.compact,
+      constraints: onPhone
+          ? const BoxConstraints(minWidth: 44, minHeight: 44)
+          : const BoxConstraints(minWidth: 32, minHeight: 32),
       padding: EdgeInsets.zero,
       iconSize: 16,
       icon: Icon(Icons.copy, color: cc.textTertiary),
@@ -697,6 +704,7 @@ class _TripCardState extends State<TripCard> {
   Widget _driver(double size) {
     final t = widget.trip;
     final phone = t.driverPhone;
+    final onPhone = widget.env.layout.phone;
     if (t.driverName.isNotEmpty) {
       return _detailRow(
         Icons.person_outline,
@@ -715,29 +723,34 @@ class _TripCardState extends State<TripCard> {
         ),
         trailing: phone.isEmpty || widget.compact
             ? null
-            : TripCopyPhoneButton(phone: phone),
+            : TripCopyPhoneButton(phone: phone, onPhone: onPhone),
       );
     }
     if (t.driverPhoneOnly) {
-      return _detailRow(
-        Icons.person_outline,
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
+      // The phone and its copy button, then the amber flag on a line of
+      // its own at the card's full width: squeezed between the icon and
+      // the button, the longest flag shrank to two thirds of its size.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _detailRow(
+            Icons.person_outline,
             Text(phone,
                 style: _detailStyle(size)
                     .copyWith(fontWeight: FontWeight.w600)),
-            const SizedBox(height: AppSpace.xs),
-            OpsFlag(
-              t.driverNameRemoved
-                  ? 'Driver name removed by a booking edit'
-                  : "Add the driver's name",
-              tone: OpsTone.amber,
-            ),
-          ],
-        ),
-        trailing: widget.compact ? null : TripCopyPhoneButton(phone: phone),
+            trailing: widget.compact
+                ? null
+                : TripCopyPhoneButton(phone: phone, onPhone: onPhone),
+          ),
+          const SizedBox(height: AppSpace.xs),
+          OpsFlag(
+            t.driverNameRemoved
+                ? 'Driver name removed by a booking edit'
+                : "Add the driver's name",
+            tone: OpsTone.amber,
+          ),
+        ],
       );
     }
     if (t.step.isOpen) return TripNoDriverBlock(trip: t, fontSize: size);
