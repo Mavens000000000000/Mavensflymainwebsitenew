@@ -37,7 +37,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
-import 'package:mavensfly/core/design/typography.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
@@ -98,10 +97,22 @@ Future<void> _settle(WidgetTester t) async {
 /// 8 Dec 2026 on the Pakistan calendar, the sample day.
 const _today = OpsDay(2026, 12, 8);
 
+/// The board's day buttons with a day already picked.
+class _PickedDay extends OpsDayPickNotifier {
+  _PickedDay(this.day);
+
+  final OpsDay day;
+
+  @override
+  OpsDayPick build() => OpsDayPick.picked(day);
+}
+
 /// The board for [me] at W [w], fed from a fake writer holding
 /// [bookings] (the sample hotel day by default) at the instant [now]
 /// (14:10 Lahore by default). [window] and [range] replace the two
-/// sources when a test needs them loading or failing.
+/// sources when a test needs them loading or failing; [self] replaces
+/// the login's own stream (one that never answers, for a login still
+/// loading); [pick] opens the board on a picked day.
 Future<FakeOpsWriter> _pump(
   WidgetTester t,
   double w, {
@@ -113,6 +124,8 @@ Future<FakeOpsWriter> _pump(
   Stream<List<ConfirmedBooking>> Function(FakeOpsWriter fake)? window,
   Stream<OpsRangeResult> Function(FakeOpsWriter fake, String key)? range,
   OpsWriter Function(FakeOpsWriter fake)? writer,
+  Stream<StaffMember?> Function()? self,
+  OpsDay? pick,
 }) async {
   final clock = now ?? kHotelNow;
   final pane = _pane(w);
@@ -123,7 +136,9 @@ Future<FakeOpsWriter> _pump(
   await t.pumpWidget(ProviderScope(
     retry: (_, _) => null,
     overrides: [
-      staffSelfProvider.overrideWith((ref) => Stream.value(me)),
+      staffSelfProvider
+          .overrideWith((ref) => self == null ? Stream.value(me) : self()),
+      if (pick != null) hotelDayProvider.overrideWith(() => _PickedDay(pick)),
       staffListProvider.overrideWith((ref) => Stream.value(sampleStaff())),
       confirmedBookingsProvider.overrideWith(
           (ref) => window == null ? fake.bookings : window(fake)),
@@ -399,6 +414,47 @@ List<ConfirmedBooking> _longest() => [
       ),
     ];
 
+/// Thursday 10 December 2026: two stays arrive, one is in house, and
+/// nobody leaves, so the Leaving figure has no caption at all (L3 c);
+/// its tile keeps the empty caption box (Y50). The longest labels of a
+/// picked day: `ARRIVING ON 10 DEC`, `LEAVING ON 10 DEC`.
+const _quietDay = OpsDay(2026, 12, 10);
+
+List<ConfirmedBooking> _nobodyLeaves() => [
+      _hotelBooking(
+        'MF-BKG-261202-123460',
+        'Muhammad Abdullah Khan',
+        _hotelLine(
+            checkIn: '2026-12-10',
+            checkOut: '2026-12-14',
+            hotel: 'Swissotel Al Maqam Makkah',
+            room: 'Quadruple',
+            rooms: 2,
+            ref: 'SWS-104290',
+            adults: 6),
+      ),
+      _hotelBooking(
+        'MF-BKG-261203-123461',
+        'Hira Baig',
+        _hotelLine(
+            checkIn: '2026-12-10',
+            checkOut: '2026-12-13',
+            status: ComponentStatus.requested,
+            hotel: 'Elaf Ajyad'),
+      ),
+      _hotelBooking(
+        'MF-BKG-261204-123462',
+        'Imtiaz Rana',
+        _hotelLine(
+            checkIn: '2026-12-09',
+            checkOut: '2026-12-12',
+            hotel: 'Dar Al Noor',
+            room: 'Triple',
+            ref: 'DAN-000002',
+            adults: 3),
+      ),
+    ];
+
 void main() {
   testWidgets('the type under test is the real Inter', (t) async {
     // The test font draws every letter one em wide: ten letters at
@@ -567,6 +623,73 @@ void main() {
             expect(stamp.didExceedMaxLines, isFalse);
           }
           _expectNothingCut(t, _names(longest), 'longest, W $w');
+        });
+
+        testWidgets(
+            'W $w: a day nobody leaves: the Leaving tile keeps its empty '
+            'caption box, level with the others, and nothing is cut (Y50)',
+            (t) async {
+          final quiet = _nobodyLeaves();
+          await _pump(t, w, dark: dark, bookings: quiet, pick: _quietDay);
+          expect(t.takeException(), isNull);
+          expect(find.text('Thursday, 10 December 2026'), findsOneWidget);
+          final tile = w >= 560 ? HeroStat : StatCard;
+          expect(find.byType(tile), findsNWidgets(4));
+          for (final s in [
+            'ARRIVING ON 10 DEC',
+            '2 still to arrive',
+            'IN HOUSE',
+            'none leave on 10 Dec',
+            'LEAVING ON 10 DEC',
+            'NO CONFIRMATION NUMBER',
+            '1 arriving',
+          ]) {
+            expect(_cut(s), isFalse, reason: '"$s" at W $w');
+          }
+
+          // The Leaving tile holds its label and its 0 and no caption:
+          // an empty caption box, which is intended, not cut (L3 c).
+          final leaving = find.widgetWithText(tile, 'LEAVING ON 10 DEC');
+          final words = [
+            for (final e in find
+                .descendant(of: leaving, matching: find.byType(RichText))
+                .evaluate())
+              (e.widget as RichText).text.toPlainText(),
+          ]..removeWhere((s) => s.isEmpty);
+          expect(words, ['LEAVING ON 10 DEC', '0']);
+          // ... and stands as tall as the three tiles with a caption.
+          final height = t.getSize(leaving).height;
+          for (final label in [
+            'ARRIVING ON 10 DEC',
+            'IN HOUSE',
+            'NO CONFIRMATION NUMBER',
+          ]) {
+            expect(t.getSize(find.widgetWithText(tile, label)).height,
+                moreOrLessEquals(height, epsilon: 0.01),
+                reason: '$label at W $w');
+          }
+          // Only the figure that needs somebody carries the dot.
+          expect(
+              find.descendant(
+                  of: find.widgetWithText(tile, 'NO CONFIRMATION NUMBER'),
+                  matching: find.byKey(const ValueKey('warn-dot'))),
+              findsOneWidget);
+          expect(find.byKey(const ValueKey('warn-dot')), findsOneWidget);
+
+          // The lists of the picked day, whole.
+          expect(
+              find.text('Stays due to check in on Thursday, 10 December.'),
+              w >= 1060 ? findsOneWidget : findsNothing);
+          _expectNothingCut(t, _names(quiet), 'a day nobody leaves, W $w');
+          await _tapTab(t, 'In house');
+          expect(_cut('Staying on'), isFalse);
+          _expectNothingCut(t, _names(quiet), 'In house, W $w');
+          await _tapTab(t, 'Departures');
+          expect(find.text('No departures on this day'), findsOneWidget);
+          expect(find.text('No hotel stay checks out on Thursday, 10 December.'),
+              findsOneWidget);
+          _expectNothingCut(t, _names(quiet), 'Departures, W $w');
+          expect(t.takeException(), isNull);
         });
       }
     });
@@ -829,6 +952,39 @@ void main() {
     await t.tap(_buttonOf(_imtiaz));
     await _settle(t);
     expect(find.text(kOpsDeniedText), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
+      'a press on a stay somebody has just marked is refused by the real '
+      'rules, naming who marked it and when (2.6, Y32)', (t) async {
+    final fake = await _pump(t, 1144);
+    final stay =
+        allStays(fake.current).firstWhere((s) => s.key == _imtiaz);
+    // Somebody else checks Imtiaz in; this screen has not redrawn yet, so
+    // its button still offers the check-in.
+    await fake.run(stayCommand(stay, StayAction.checkIn));
+    await t.tap(_buttonOf(_imtiaz));
+    await _settle(t);
+    expect(fake.commands, hasLength(2));
+    expect(fake.commands.last.expected, 'confirmed');
+    expect(
+        find.text('This stay changed while you were looking. It is now '
+            'Checked in — Test U. · 14:10. Nothing was saved.'),
+        findsOneWidget);
+    // Nothing more was written: one timeline entry, the first press's.
+    expect(fake.timeline('MF-BKG-261130-123480'), hasLength(1));
+    // The board already shows the new state.
+    expect(_stay(_imtiaz), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('while the login is still loading, nobody is called view only '
+      'and no press is offered', (t) async {
+    await _pump(t, 1144, self: () => const Stream<StaffMember?>.empty());
+    expect(find.textContaining('View only'), findsNothing);
+    expect(find.textContaining('You see the bookings of'), findsNothing);
+    expect(find.text('Mark checked in'), findsNothing);
     expect(t.takeException(), isNull);
   });
 

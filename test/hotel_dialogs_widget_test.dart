@@ -32,7 +32,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
-import 'package:mavensfly/core/design/typography.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
@@ -1074,6 +1073,31 @@ void main() {
     expect(fake.commands.single.action, OpsAction.stayCheckIn);
     expect(_inDialog(find.text('Mark checked out')), findsOneWidget);
   });
+
+  for (final refused in [false, true]) {
+    testWidgets(
+        'a press ${refused ? 'refused' : 'written'} after its stay dialog '
+        'was closed still says so: it runs with the board (Y33)', (t) async {
+      const conflict = 'This stay changed while you were looking. It is now '
+          'Cancelled — Omar F. · 14:05. Nothing was saved.';
+      final gate = Completer<void>();
+      final fake =
+          await _pump(t, writer: (fake) => _SlowWriter(gate.future, fake));
+      if (refused) fake.failNext = const OpsConflict(conflict);
+      await _open(t, _imtiaz);
+      await t.tap(_inDialog(find.text('Mark checked in')));
+      await t.pump();
+      expect(_inDialog(find.text('Saving…')), findsOneWidget);
+      // Close stays open to the person while the press is written.
+      await _close(t);
+      gate.complete();
+      await _settle(t);
+      expect(fake.commands.single.action, OpsAction.stayCheckIn);
+      expect(find.text(refused ? conflict : 'Checked in · 14:10'),
+          findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  }
 
   test('the guests in words, and the spoken day', () {
     final stays = allStays(sampleHotelDay(kHotelNow));

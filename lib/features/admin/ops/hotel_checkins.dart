@@ -283,14 +283,16 @@ class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
   }
 
   /// The quiet lines under the controls: view only, the scoped login,
-  /// and the notices of the range listener (5.8).
+  /// and the notices of the range listener (5.8). The view-only line
+  /// waits for the login: while it loads, nobody is known to lack the
+  /// permission yet.
   List<Widget> _lines(
       OpsBookings? data, StaffMember? me, bool canEdit, String key) {
     final quiet = AppType.bodySmall(color: cc.textSecondary);
     final lastEnd = data?.rangeLastEnd;
     final rangeError = data?.rangeError;
     return [
-      if (!canEdit) ...[
+      if (me != null && !canEdit) ...[
         const SizedBox(height: AppSpace.sm),
         Text(_viewOnly, style: quiet),
       ],

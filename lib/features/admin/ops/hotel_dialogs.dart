@@ -39,9 +39,11 @@ import 'stay_logic.dart';
 /// [runBoardPress]. [onBusy] hears when the write itself starts and
 /// ends, so a button reads `Saving…` only then.
 ///
-/// [context] must outlive the press: the board's, or the stay dialog's,
-/// which stays open. [clock] is the board's clock; the Pakistan clock of
-/// the press goes into `Checked in · 14:10` (Y29).
+/// [context] must outlive the press (Y33): the board's, which a row, a
+/// card and the stay dialog all pass, so a press still says how it went
+/// when its row has left the list or its dialog was closed meanwhile.
+/// [clock] is the board's clock; the Pakistan clock of the press goes
+/// into `Checked in · 14:10` (Y29).
 Future<void> runStayAction(
   BuildContext context, {
   required OpsWriter writer,
@@ -342,20 +344,28 @@ class _LeftEarlyDialogState extends State<_LeftEarlyDialog> {
 // ── The stay dialog ───────────────────────────────────────────────────
 
 /// Opens the stay dialog of the stay [stayKey] (`<number>#<cid>`).
+/// [context] is the board's: the dialog's presses report through it
+/// ([StayDialog.host]).
 Future<void> showStayDialog(BuildContext context, String stayKey) =>
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => StayDialog(stayKey: stayKey),
+      builder: (_) => StayDialog(stayKey: stayKey, host: context),
     );
 
 /// One stay in full (design 5.7.1): its facts, the moments it was
 /// marked, its notes, the presses it offers and its history.
 class StayDialog extends ConsumerStatefulWidget {
-  const StayDialog({super.key, required this.stayKey});
+  const StayDialog({super.key, required this.stayKey, this.host});
 
   /// `<booking number>#<line id>`.
   final String stayKey;
+
+  /// The context the dialog's presses run with: the one it was opened
+  /// from, the board's, which outlives the dialog. A press that is
+  /// still being written when the dialog is closed then still says how
+  /// it went (Y33). Null, or no longer mounted: the dialog's own.
+  final BuildContext? host;
 
   @override
   ConsumerState<StayDialog> createState() => _StayDialogState();
@@ -368,8 +378,9 @@ class _StayDialogState extends ConsumerState<StayDialog> {
 
   Future<void> _run(StayView s, StayAction action) async {
     if (_busy != null) return;
+    final host = widget.host;
     await runStayAction(
-      context,
+      host != null && host.mounted ? host : context,
       writer: ref.read(opsWriterProvider),
       clock: ref.read(opsClockProvider),
       stay: s,
