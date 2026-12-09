@@ -476,6 +476,113 @@ void main() {
     expect(w, lessThan(70));
   });
 
+  // ── The stays table's columns (5.6.1, pure) ──────────────────────
+
+  group('stayColumnWidths', () {
+    double sum(StayColumns c) =>
+        c.guest + c.hotel + c.room + c.stay + c.confirmation + c.ref +
+        c.status + c.action;
+
+    test('fixed columns: Stay 124 (184 with weekdays), Booking ref 176, '
+        'Status 132, Action 164 only for a login that can edit', () {
+      for (final (weekday, action) in [
+        (false, true),
+        (true, true),
+        (false, false),
+        (true, false),
+      ]) {
+        final c = stayColumnWidths(1200, weekday: weekday, action: action);
+        expect(c.stay, weekday ? 184 : 124);
+        expect(c.ref, 176);
+        expect(c.status, 132);
+        expect(c.action, action ? 164 : 0);
+      }
+    });
+
+    test('at their minimums they need 1,058 px with the edges and the row '
+        'padding (1,118 with weekdays), so the table fits from W 1060 '
+        '(and its weekdays from W 1125)', () {
+      final narrow = stayColumnWidths(1032, weekday: false, action: true);
+      expect([narrow.guest, narrow.hotel, narrow.room, narrow.confirmation],
+          [120, 104, 104, 108]);
+      expect(sum(narrow) + 24 + 2, 1058);
+      final wide = stayColumnWidths(1092, weekday: true, action: true);
+      expect([wide.guest, wide.hotel, wide.room, wide.confirmation],
+          [120, 104, 104, 108]);
+      expect(sum(wide) + 24 + 2, 1118);
+      expect(sum(narrow) + 26, lessThanOrEqualTo(1060));
+      expect(sum(wide) + 26, lessThanOrEqualTo(1125));
+    });
+
+    test('the width left over is shared in proportion to the flex 14, 14, '
+        '12 and 10', () {
+      // 500 px over the minimums: 10 px a flex unit.
+      final c = stayColumnWidths(1532, weekday: false, action: true);
+      expect(c.guest, moreOrLessEquals(120 + 140));
+      expect(c.hotel, moreOrLessEquals(104 + 140));
+      expect(c.room, moreOrLessEquals(104 + 120));
+      expect(c.confirmation, moreOrLessEquals(108 + 100));
+    });
+
+    test('at every W of the table, with and without the Action column: no '
+        'column under its minimum, and the row exactly as wide as its box',
+        () {
+      for (final w in const <double>[
+        1060, 1064, 1065, 1070, 1124, 1125, 1144, 1624, //
+      ]) {
+        for (final action in [true, false]) {
+          final inner = w - 2 - 24;
+          final c = stayColumnWidths(inner, weekday: w > 1124, action: action);
+          expect(c.guest, greaterThanOrEqualTo(120));
+          expect(c.hotel, greaterThanOrEqualTo(104));
+          expect(c.room, greaterThanOrEqualTo(104));
+          expect(c.confirmation, greaterThanOrEqualTo(108));
+          expect(sum(c), moreOrLessEquals(inner, epsilon: 1e-9),
+              reason: 'W $w, action $action');
+        }
+      }
+    });
+  });
+
+  test('the title and subtitle of every list, today and on another day '
+      '(5.6.1)', () {
+    const tomorrow = OpsDay(2026, 12, 9);
+    final expected = {
+      StayTab.arrivals: (
+        'Arrivals',
+        'Stays due to check in today, and any earlier stay that nobody has '
+            'marked yet.',
+        'Stays due to check in on Wednesday, 9 December.',
+      ),
+      StayTab.inHouse: (
+        'In house',
+        'Guests marked as checked in who have not checked out yet.',
+        'Guests whose stay covers Wednesday, 9 December.',
+      ),
+      StayTab.departures: (
+        'Departures',
+        'Stays due to check out today, and any earlier stay that nobody has '
+            'marked yet.',
+        'Stays due to check out on Wednesday, 9 December.',
+      ),
+      StayTab.all: (
+        'All stays',
+        'Every stay that touches this day.',
+        'Every stay that touches this day.',
+      ),
+    };
+    for (final MapEntry(key: tab, value: (title, today, other))
+        in expected.entries) {
+      expect(stayTabHeading(tab, _today, _today),
+          (title: title, subtitle: today));
+      expect(stayTabHeading(tab, tomorrow, _today),
+          (title: title, subtitle: other));
+    }
+    expect(kStayFootHint,
+        'Press a stay to open it. No-show, Cancelled and Left early are '
+        'chosen there.');
+  });
+
   // ── Every width, by day and at night ─────────────────────────────
 
   for (final dark in [false, true]) {
