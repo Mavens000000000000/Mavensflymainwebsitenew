@@ -383,10 +383,17 @@ class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
 
   /// The stays as cards under their group headers, two across, one
   /// across on a phone, then the foot hint (5.5.2, 5.5.4).
+  ///
+  /// A key only matches among siblings, so every card is a keyed child
+  /// of one parent: the page's column on a phone, its group's [Wrap]
+  /// two across, each [Wrap] keyed by its group's title. When a stay
+  /// before a card leaves the list (a colleague marks it), the card
+  /// keeps its state, a press still `Saving…` and the keyboard focus,
+  /// as a table row does, instead of being built again in a new place.
   Widget _cards(OpsLayout layout, List<StayGroup> groups, StayTab tab,
       OpsDay todayPk, OpsDay alarm, DateTime now, bool canEdit) {
-    Widget card(StayView s) => StayCard(
-          key: ValueKey(s.key),
+    Widget card(StayView s, {Key? key}) => StayCard(
+          key: key,
           stay: s,
           tab: tab,
           layout: layout,
@@ -397,7 +404,8 @@ class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
           onOpen: _open,
           onPress: _press,
         );
-    final across = layout.phone ? 1 : 2;
+    // Two across: half the width each, 12 between them.
+    final half = (layout.w - AppSpace.smd) / 2;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -406,24 +414,23 @@ class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
           if (g > 0) const SizedBox(height: 20),
           _GroupHeader(groups[g].title, groups[g].stays.length),
           const SizedBox(height: AppSpace.sm),
-          for (var i = 0; i < groups[g].stays.length; i += across) ...[
-            if (i > 0) const SizedBox(height: AppSpace.smd),
-            if (across == 1)
-              card(groups[g].stays[i])
-            else
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: card(groups[g].stays[i])),
-                  const SizedBox(width: AppSpace.smd),
-                  Expanded(
-                    child: i + 1 < groups[g].stays.length
-                        ? card(groups[g].stays[i + 1])
-                        : const SizedBox.shrink(),
-                  ),
-                ],
-              ),
-          ],
+          if (layout.phone)
+            for (var i = 0; i < groups[g].stays.length; i++) ...[
+              if (i > 0) const SizedBox(height: AppSpace.smd),
+              card(groups[g].stays[i],
+                  key: ValueKey(groups[g].stays[i].key)),
+            ]
+          else
+            Wrap(
+              key: ValueKey(groups[g].title),
+              spacing: AppSpace.smd,
+              runSpacing: AppSpace.smd,
+              children: [
+                for (final s in groups[g].stays)
+                  SizedBox(
+                      key: ValueKey(s.key), width: half, child: card(s)),
+              ],
+            ),
         ],
         const SizedBox(height: AppSpace.smd),
         Text(kStayFootHint,

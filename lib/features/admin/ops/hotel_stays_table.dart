@@ -396,6 +396,16 @@ class _StayRow extends StatelessWidget {
           child: Text(text,
               maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
         );
+    // A date pair or a booking number a pixel or two wider than its
+    // fixed column shrinks a little instead of losing its last word
+    // (5.1; the card's dates do the same, 5.6.2). The widest of a year:
+    // `20 May to 30 May`, 110 px in 108; `Mon 24 May to Wed 26 May`,
+    // 171 px in 168; `MF-BKG-270404-444444`, 160.1 px in 160.
+    Widget whole(Widget line) => FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: line,
+        );
 
     final guest = stayGuestName(s);
     final out = s.checkOut;
@@ -421,7 +431,7 @@ class _StayRow extends StatelessWidget {
         if (s.mealPlan.isNotEmpty) named(s.mealPlan, muted),
       ]),
       cell(c.stay, [
-        Text.rich(
+        whole(Text.rich(
           TextSpan(children: [
             TextSpan(
               text: day(s.checkIn),
@@ -435,7 +445,7 @@ class _StayRow extends StatelessWidget {
             TextSpan(text: out == null ? '—' : day(out), style: primary),
           ]),
           maxLines: 1,
-        ),
+        )),
         if (s.nights != null)
           Text(s.nights == 1 ? '1 night' : '${s.nights} nights',
               maxLines: 1, style: muted),
@@ -449,10 +459,11 @@ class _StayRow extends StatelessWidget {
           )
         else
           OpsFlag('None yet',
-              tone: flags.noConfirmation ? OpsTone.amber : OpsTone.grey,
-              icon: Icons.warning_amber_outlined),
+              tone: OpsTone.amber, icon: Icons.warning_amber_outlined),
       ]),
-      cell(c.ref, [Text(s.booking.number, maxLines: 1, style: primary)]),
+      cell(c.ref, [
+        whole(Text(s.booking.number, maxLines: 1, style: primary)),
+      ]),
       cell(c.status, [
         stayStepChip(s.step),
         if (stamp.isNotEmpty) ...[

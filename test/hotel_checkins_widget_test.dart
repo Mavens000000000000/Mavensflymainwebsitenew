@@ -8,19 +8,26 @@
 //    cut: no paragraph on the page ends short except a name of a person,
 //    a hotel, a room or a meal plan, and then a tooltip holds it whole
 //    (the console's own `didExceedMaxLines` check); the longest flag,
-//    chip, stay dates, stamp and pills drawn the same way; the phone
-//    tile `NO CONFIRMATION NUMBER` whole on two lines at W 328 (L1), and
-//    the four lists whole at W 358 and 328;
+//    chip, stamp and pills drawn the same way; the widest stay dates
+//    and booking number of a year, which shrink a little in the table's
+//    fixed columns and never lose their last word; the phone tile
+//    `NO CONFIRMATION NUMBER` whole on two lines at W 328 (L1), and the
+//    four lists whole at W 358 and 328;
 //  - what the board says and offers: the figures and their captions,
 //    the group rows and the counts of the lists; the not-marked flag on
 //    its own line under the row, grey at 02:30 PKT and amber at 03:30,
 //    with the amber edge and the dark button at 03:30 only (data C9),
-//    and the late check-in date amber at both times (1.9); `None yet`;
+//    and the late check-in date amber at both times (1.9); `None yet`,
+//    amber in the table on every stay with no number, a cancelled or
+//    declined one too, which gets no edge and no warning chip (3.6.3);
 //    dark and white buttons sized by their words; no button on
 //    Departures for a stay nobody checked in (S13); the supplier pill
 //    only for Draft and Waitlisted (S22); a press of `Mark checked in`
 //    and what it writes; a press the real rules refuse because somebody
-//    marked the stay first, naming who (Y32); view only, and no
+//    marked the stay first, naming who (Y32); a press still being
+//    written keeps `Saving…`, and a row or card keeps the keyboard
+//    focus, when the stays before it leave the list, at the table, two
+//    across and one across; view only, and no
 //    view-only line while the login loads; the scoped line for a Sales
 //    login and none for the Hotels desk (C11, S15); the empty state of
 //    every list; no check-in button on a future day; the day picker
@@ -336,10 +343,11 @@ Map<String, dynamic> _marked(String status, String day, DateTime at,
 }
 
 /// Stays that draw the longest words of each kind at [_laterNow]: the
-/// longest stay dates `Wed 30 Dec to Tue 12 Jan`, the longest flag
-/// `Not marked: was due to leave on Wed 30 Dec` beside a supplier pill
-/// with a booking pill, the longest stamp `by Sana K. · 30 Dec, 18:15`,
-/// the widest chip `CHECKED OUT`, and long names.
+/// long stay dates `Wed 30 Dec to Tue 12 Jan` (the widest of a year are
+/// in late May: [_widest]), the longest flag `Not marked: was due to
+/// leave on Wed 30 Dec` beside a supplier pill with a booking pill, the
+/// longest stamp `by Sana K. · 30 Dec, 18:15`, the widest chip
+/// `CHECKED OUT`, and long names.
 List<ConfirmedBooking> _longest() => [
       _hotelBooking(
         'MF-BKG-261230-123450',
@@ -417,6 +425,44 @@ List<ConfirmedBooking> _longest() => [
             hotel: 'Hyatt Regency Makkah',
             ref: 'HYT-31003'),
         stage: BookingStage.cancelled,
+      ),
+    ];
+
+/// Tuesday 25 May 2027, 14:10 Lahore.
+final _mayNow = DateTime.utc(2027, 5, 25, 9, 10);
+
+/// The widest words of the stays table's fixed columns, measured with
+/// the bundled Inter over every check-in from December 2026 to December
+/// 2027 and 1 to 21 nights; late May is the Hajj and Umrah peak. The
+/// stay dates `20 May to 30 May` (110 px where the column leaves 108,
+/// W 1060-1124) and `Mon 24 May to Wed 26 May` (171 px in 168, W 1125
+/// up), and the booking number `MF-BKG-270404-444444` (160.1 px in 160:
+/// the widest date of 2027 and the widest digit, at a real second of
+/// the day). One stay is in house, the other nobody marked, so its
+/// check-in date is amber 600.
+List<ConfirmedBooking> _widest() => [
+      _hotelBooking(
+        'MF-BKG-270404-444444',
+        'Imtiaz Rana',
+        _hotelLine(
+            checkIn: '2027-05-20',
+            checkOut: '2027-05-30',
+            hotel: 'Dar Al Noor',
+            room: 'Triple',
+            ref: 'DAN-000002',
+            adults: 3),
+        ops: _marked('checkedIn', '2027-05-20',
+            DateTime.utc(2027, 5, 20, 9, 5),
+            more: {'checkedInAt': _iso(DateTime.utc(2027, 5, 20, 9, 5))}),
+      ),
+      _hotelBooking(
+        'MF-BKG-270410-123456',
+        'Hira Baig',
+        _hotelLine(
+            checkIn: '2027-05-24',
+            checkOut: '2027-05-26',
+            hotel: 'Elaf Ajyad',
+            ref: 'ELF-20077'),
       ),
     ];
 
@@ -739,6 +785,33 @@ void main() {
         });
 
         testWidgets(
+            'W $w: the widest stay dates and booking number of a year are '
+            'whole, a little smaller in the table at most', (t) async {
+          final widest = _widest();
+          await _pump(t, w, dark: dark, bookings: widest, now: _mayNow);
+          await _tapTab(t, 'All');
+          expect(t.takeException(), isNull);
+          expect(_cut('MF-BKG-270404-444444'), isFalse,
+              reason: 'the number at W $w');
+          if (w >= 1060) {
+            // The table's fixed columns: each is wider than its column,
+            // shrinks by under 2 % and keeps its last word (`20 May to
+            // 30` and `MF-BKG-270404-` were all a clipped line showed).
+            for (final s in [
+              w > 1124 ? 'Mon 24 May to Wed 26 May' : '20 May to 30 May',
+              'MF-BKG-270404-444444',
+            ]) {
+              expect(_cut(s), isFalse, reason: '"$s" at W $w');
+              final p = _paragraphs(s).single;
+              final scale = t.getRect(find.text(s)).width / p.size.width;
+              expect(scale, allOf(greaterThan(0.98), lessThan(1.0)),
+                  reason: '"$s" at W $w drawn at $scale');
+            }
+          }
+          _expectNothingCut(t, _names(widest), 'widest, W $w');
+        });
+
+        testWidgets(
             'W $w: a day nobody leaves: the Leaving tile keeps its empty '
             'caption box, level with the others, and nothing is cut (Y50)',
             (t) async {
@@ -1036,6 +1109,55 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets(
+      'None yet is amber in the table on a cancelled or declined stay too; '
+      'such a stay needs no number, so it gets no amber edge, no warning '
+      'chip on its card and no count (1.9, 5.6.1, 3.6.3, 3.7)', (t) async {
+    const cancelled = 'MF-BKG-261203-123463#c1';
+    const declined = 'MF-BKG-261203-123464#c1';
+    final closed = [
+      _hotelBooking(
+          'MF-BKG-261203-123463',
+          'Saima Noor',
+          _hotelLine(
+              checkIn: '2026-12-08',
+              checkOut: '2026-12-11',
+              status: ComponentStatus.cancelled,
+              hotel: 'Elaf Ajyad')),
+      _hotelBooking(
+          'MF-BKG-261203-123464',
+          'Faisal Qureshi',
+          _hotelLine(
+              checkIn: '2026-12-08',
+              checkOut: '2026-12-11',
+              status: ComponentStatus.declined,
+              hotel: 'Anjum Hotel')),
+    ];
+    await _pump(t, 1144, bookings: closed);
+    for (final key in [cancelled, declined]) {
+      final none = find.ancestor(
+          of: _inStay(key, find.text('None yet')),
+          matching: find.byType(OpsFlag));
+      expect(t.widget<OpsFlag>(none).tone, OpsTone.amber, reason: key);
+      expect(t.widget<OpsFlag>(none).icon, Icons.warning_amber_outlined);
+      expect(
+          ((_rowBox(t, key).decoration! as BoxDecoration).border! as Border)
+              .left
+              .width,
+          0,
+          reason: key);
+    }
+    expect(find.text('all stays have one'), findsOneWidget);
+
+    await t.pumpWidget(const SizedBox.shrink());
+    await _pump(t, 772, bookings: closed);
+    for (final key in [cancelled, declined]) {
+      expect(_inStay(key, find.text('None yet')), findsOneWidget);
+      expect(_inStay(key, find.text('No confirmation number')), findsNothing);
+    }
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('Mark checked in sends the command, says so, and leaves '
       'updatedAt alone', (t) async {
     final fake = await _pump(t, 1144);
@@ -1127,6 +1249,102 @@ void main() {
     expect(find.text('Saving…'), findsNothing);
     expect(fake.commands.single.action, OpsAction.stayCheckIn);
   });
+
+  // A key only matches among siblings: every row and card is a keyed
+  // child of one parent, so a stay leaving the list before it never
+  // rebuilds it in a new place (the table, two across, one across).
+  for (final w in const <double>[1144, 772, 358]) {
+    testWidgets(
+        'W $w: a press still being written keeps Saving… when the stay '
+        'before it, or the whole group before it, leaves the list',
+        (t) async {
+      Future<(FakeOpsWriter, Completer<void>)> board() async {
+        final gate = Completer<void>();
+        final fake = await _pump(t, w,
+            writer: (fake) => _SlowWriter(gate.future, fake));
+        return (fake, gate);
+      }
+
+      // A colleague's press, written straight away.
+      Future<void> colleagueChecksIn(FakeOpsWriter fake, String key) async {
+        await fake.run(stayCommand(
+            allStays(fake.current).firstWhere((s) => s.key == key),
+            StayAction.checkIn));
+        await t.pump();
+        await t.pump();
+      }
+
+      void expectSaving(String key) {
+        expect(_inStay(key, find.text('Saving…')), findsOneWidget,
+            reason: '$key at W $w');
+        expect(t.widget<ButtonStyleButton>(_buttonOf(key)).onPressed, isNull,
+            reason: '$key at W $w');
+      }
+
+      // Shazia comes just before Imtiaz among the stays nobody marked:
+      // above her, or beside her on the left.
+      var (fake, gate) = await board();
+      final shazia = t.getRect(_stay(_shazia));
+      final imtiaz = t.getRect(_stay(_imtiaz));
+      expect(
+          shazia.top < imtiaz.top ||
+              (shazia.top == imtiaz.top && shazia.left < imtiaz.left),
+          isTrue,
+          reason: 'Shazia $shazia, Imtiaz $imtiaz at W $w');
+      await t.ensureVisible(_buttonOf(_imtiaz));
+      await t.tap(_buttonOf(_imtiaz));
+      await t.pump();
+      expectSaving(_imtiaz);
+      await colleagueChecksIn(fake, _shazia);
+      expect(_stay(_shazia), findsNothing);
+      expectSaving(_imtiaz);
+      gate.complete();
+      await _settle(t);
+      expect(find.text('Checked in · 14:10'), findsOneWidget);
+      expect(_stay(_imtiaz), findsNothing);
+
+      // Hira Baig leads the next group; both stays before her leave the
+      // list, and their group with them.
+      await t.pumpWidget(const SizedBox.shrink());
+      (fake, gate) = await board();
+      await t.ensureVisible(_buttonOf(_hira));
+      await t.tap(_buttonOf(_hira));
+      await t.pump();
+      expectSaving(_hira);
+      await colleagueChecksIn(fake, _shazia);
+      await colleagueChecksIn(fake, _imtiaz);
+      expect(find.text('Not marked from an earlier day'), findsNothing);
+      expectSaving(_hira);
+      gate.complete();
+      await _settle(t);
+      expect(find.text('Saving…'), findsNothing);
+      expect(
+          fake.commands.where((c) => c.number == 'MF-BKG-261201-123481'),
+          hasLength(1));
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets(
+        'W $w: a row or card keeps the keyboard focus when the stay before '
+        'it leaves the list', (t) async {
+      final fake = await _pump(t, w);
+      FocusNode imtiaz() =>
+          Focus.of(t.element(_inStay(_imtiaz, find.text('Imtiaz Rana'))));
+      final node = imtiaz()..requestFocus();
+      await t.pump();
+      await t.pump();
+      expect(node.hasPrimaryFocus, isTrue);
+      await fake.run(stayCommand(
+          allStays(fake.current).firstWhere((s) => s.key == _shazia),
+          StayAction.checkIn));
+      await t.pump();
+      await t.pump();
+      expect(_stay(_shazia), findsNothing);
+      expect(imtiaz(), same(node), reason: 'the same row or card');
+      expect(node.hasPrimaryFocus, isTrue);
+      expect(t.takeException(), isNull);
+    });
+  }
 
   testWidgets('view only: no press button anywhere, and the line that says '
       'why', (t) async {
