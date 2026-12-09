@@ -187,6 +187,19 @@ bool _cut(String text) {
   return ps.any((p) => p.didExceedMaxLines);
 }
 
+/// Whether the copy of [text] inside the stay dialog was cut short; the
+/// board behind it may show the same words in a cell that is allowed to
+/// end in `…` (a guest's name, with its tooltip).
+bool _cutInDialog(String text) {
+  final ps = _inDialog(find.text(text))
+      .evaluate()
+      .map((e) => e.findRenderObject())
+      .whereType<RenderParagraph>()
+      .toList();
+  expect(ps, isNotEmpty, reason: '"$text" is in the dialog');
+  return ps.any((p) => p.didExceedMaxLines);
+}
+
 /// Nothing inside the dialogs is cut.
 void _expectNothingCutInDialogs(WidgetTester t, String where) {
   final cut = <String>[
@@ -307,6 +320,37 @@ const _staleCancel = 'MF-BKG-261208-123604#c1';
 const _bookingCancelled = 'MF-BKG-261208-123605#c1';
 const _requestedIn = 'MF-BKG-261208-123606#c1';
 const _rescheduled = 'MF-BKG-261208-123607#c1';
+const _zainab = 'MF-BKG-261225-123651#c1';
+
+/// Wednesday 6 January 2027, 14:10 Lahore.
+final _laterNow = DateTime.utc(2027, 1, 6, 9, 10);
+
+/// Seen at [_laterNow]: a stay checked in on 25 Dec and never marked as
+/// leaving on 30 Dec, on a completed booking, waitlisted with the hotel:
+/// the longest flag (`Not marked: was due to leave on Wed 30 Dec`) beside
+/// both pills, and a stamp with its day (`by Sana K. · 25 Dec, 15:00`).
+ConfirmedBooking _longestStay() => _booking(
+      'MF-BKG-261225-123651',
+      'Zainab Fatima Siddiqui',
+      _line(
+          checkIn: '2026-12-25',
+          checkOut: '2026-12-30',
+          status: ComponentStatus.waitlisted,
+          hotel: 'Dar Al Iman InterContinental',
+          ref: 'DAI-30501'),
+      stage: BookingStage.completed,
+      ops: {
+        'c1': {
+          'status': 'checkedIn',
+          'day': '2026-12-25',
+          'checkedInAt': _iso(DateTime.utc(2026, 12, 25, 10)),
+          'history': [
+            _entry('checkIn', 'reserved', 'checkedIn',
+                DateTime.utc(2026, 12, 25, 10)),
+          ],
+        },
+      },
+    );
 
 /// One stay of each step the sample day does not hold, all on lists of
 /// 8 Dec except the future one (9 Dec).
@@ -491,6 +535,35 @@ void main() {
               of: find.byType(AlertDialog).last,
               matching: find.text('Go back')));
           await _settle(t);
+          await _close(t);
+        });
+
+        testWidgets('W $w: the stay dialog with the longest flag, both pills '
+            'and a dated stamp, nothing cut', (t) async {
+          await _pump(t,
+              w: w, dark: dark, now: _laterNow, more: [_longestStay()]);
+          await _open(t, _zainab, tab: 'All');
+          expect(t.takeException(), isNull);
+          for (final s in [
+            'CHECKED IN',
+            'by Sana K. · 25 Dec, 15:00',
+            'Not marked: was due to leave on Wed 30 Dec',
+            'SUPPLIER: WAITLISTED',
+            'BOOKING COMPLETED',
+            'Zainab Fatima Siddiqui',
+            '2 guests · MF-BKG-261225-123651',
+            'Mark checked out',
+            'Mark left early',
+            'Undo check-in',
+            'Add a note',
+            'Open booking',
+            'Close',
+          ]) {
+            expect(_cutInDialog(s), isFalse, reason: '"$s" at W $w');
+          }
+          expect(_inDialog(find.text('Fri 25 Dec, 15:00 by Sana K.')),
+              findsOneWidget);
+          _expectNothingCutInDialogs(t, 'longest stay dialog, W $w');
           await _close(t);
         });
       }
