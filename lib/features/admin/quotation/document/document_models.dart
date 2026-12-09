@@ -198,10 +198,16 @@ class DocumentPriceSummary {
     this.childRateSar,
     this.childCount = 0,
     this.payments = const <QuotationPayment>[],
+    this.otherCurrencies = const <CurrencySubtotal>[],
   });
 
   /// Subtotal per section key ('hotels','visa','transport','other') in SAR.
   final Map<String, double> sectionSubtotalsSar;
+
+  /// Dollar and dirham lines with an ROE of their own, USD then AED
+  /// (multi-currency step 1, design 2.3). Empty for a riyal and rupee
+  /// quotation, whose every figure is then exactly as before.
+  final List<CurrencySubtotal> otherCurrencies;
   final double roe;
   final double pkrItems;
   final DiscountType discountType;
@@ -224,7 +230,10 @@ class DocumentPriceSummary {
   double get grossTotalSar =>
       sectionSubtotalsSar.values.fold(0, (a, b) => a + b);
   double get sarInPkr => grossTotalSar * roe;
-  double get grossTotalPkr => sarInPkr + pkrItems;
+  double get grossTotalPkr =>
+      sarInPkr +
+      pkrItems +
+      otherCurrencies.fold(0.0, (a, c) => a + c.inPkr);
 
   /// The discount exactly as the typed value computes it, BEFORE
   /// the M3 bound below. The formula itself is unchanged.

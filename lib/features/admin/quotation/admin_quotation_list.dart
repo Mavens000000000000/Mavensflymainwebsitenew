@@ -24,6 +24,7 @@ import '../../../core/utils/app_messenger.dart';
 import '../../../core/utils/export/pdf_deliver.dart';
 import '../../../data/admin_api.dart' show quotationShareLink;
 import '../../../data/models/cms_models.dart';
+import '../../../data/models/rate_table.dart' show RateTable, RateTableSource;
 import '../../../data/models/permissions.dart' show staffCan;
 import '../admin_invoices.dart' show showInvoiceEditor;
 import '../widgets/admin_ui.dart';
@@ -298,6 +299,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
       roe: draft.roe,
       discountType: draft.discountType,
       discountValue: draft.discountValue,
+      currencyRoe: draft.currencyRoe,
     );
     final row = QuotationRow(
       number: result.quotationNo,
@@ -425,6 +427,53 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         );
         return;
       }
+      // Multi-currency step 1 (design 2.11): a copy starts at today's
+      // rates once the owner has saved the first rates. The table is
+      // read here, inside the "Loading copy…" wait: the builder cannot
+      // tell a Duplicate from a restore. Before the first rates the
+      // copy keeps the old ROE, as before; an adapter that is not a
+      // rate source copies exactly as before.
+      var roe = draft.roe;
+      var currencyRoe = draft.currencyRoe;
+      var agencyRoe = const <String, AgencyRoeSnapshot>{};
+      final source = widget.adapter;
+      if (source is RateTableSource) {
+        final RateTable table;
+        try {
+          table = await (source as RateTableSource).readRateTable();
+        } catch (_) {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Could not load today\'s rates, so the copy was not '
+                'opened. Try again.',
+              ),
+            ),
+          );
+          return;
+        }
+        if (!mounted) return;
+        if (table.isLive) {
+          roe = table.agencyFor('SAR') ?? draft.roe;
+          final codes = [
+            for (final c in foreignCurrenciesInUse(
+                transport: draft.transport, services: draft.services))
+              if (kOwnRoeCurrencies.contains(c)) c,
+          ];
+          currencyRoe = {
+            for (final c in codes)
+              if (table.agencyFor(c) != null) c: table.agencyFor(c)!,
+          };
+          agencyRoe = {
+            for (final c in ['SAR', ...codes])
+              if (table.rows[c] != null)
+                c: AgencyRoeSnapshot(
+                  roe: table.rows[c]!.agency,
+                  since: table.rows[c]!.agencySet.at,
+                ),
+          };
+        }
+      }
       final copy = QuotationDraft(
         type: draft.type,
         clientType: draft.clientType,
@@ -437,13 +486,15 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         transport: draft.transport,
         services: draft.services,
         payments: const [],
-        roe: draft.roe,
+        roe: roe,
         discountType: draft.discountType,
         discountValue: draft.discountValue,
         theme: draft.theme,
         language: draft.language,
         preparedBy: widget.viewer.name,
         status: QuotationStatus.draft,
+        currencyRoe: currencyRoe,
+        agencyRoe: agencyRoe,
       );
       await _pushBuilder(
         AdminQuotationBuilder(

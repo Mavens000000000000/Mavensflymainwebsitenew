@@ -33,6 +33,7 @@ library;
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart'
@@ -48,7 +49,20 @@ import '../../../core/utils/export/print_language.dart';
 import '../../../data/admin_api.dart' show quotationShareLink;
 import '../../../data/models/cms_models.dart';
 import '../../../data/models/permissions.dart' show staffCan;
+import '../../../data/models/rate_table.dart'
+    show
+        RateRow,
+        RateTable,
+        RateTableSource,
+        formatRate,
+        isRateStale,
+        parseRateUnits,
+        pkDay,
+        rateToUnits,
+        unitsToRate;
+import '../../../data/rate_table_repo.dart' show remindIfRatesStale;
 import '../admin_invoices.dart' show showInvoiceEditor;
+import '../portal/department_portal.dart' show Workspace, canEnterWorkspace;
 import '../widgets/admin_ui.dart';
 import '../widgets/console_components.dart';
 import 'admin_quotation_models.dart';
@@ -171,6 +185,52 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   final Set<String> _invalidNumFields = {};
   bool _roeInvalid = false;
   bool _discountInvalid = false;
+
+  // ── Multi-currency step 1 (design 2.4-2.7) ─────────────────────────
+  //
+  // Every rate below is used only when the adapter is a rate-table
+  // source (the live adapter). Any other adapter (the test fakes, the
+  // unconnected adapter) keeps today's rates exactly: start at 77, no
+  // rate checks, no new readiness rows, a box of SAR and PKR.
+
+  /// The ROE of each dollar or dirham code the lines use (USD, AED).
+  Map<String, double> _currencyRoe = {};
+
+  /// The agency ROE in force when each ROE was set (SAR, USD, AED).
+  Map<String, AgencyRoeSnapshot> _agencyRoe = {};
+
+  /// The owner's OK for an ROE below the agency ROE (decision 5).
+  BelowAgencyOk? _belowOk;
+
+  /// `settings/fxRates` as last read, or null before the first answer.
+  RateTable? _rateTable;
+  bool _ratesLoading = false;
+
+  /// The plain cause of a failed read (never the error's own text).
+  String? _ratesError;
+
+  /// The riyal ROE was set by a person or a restore: a read that lands
+  /// later never overwrites it.
+  bool _roeTouched = false;
+
+  /// An ROE was typed in this builder: from then on a numbered
+  /// quotation needs today's rates too (readiness item 1).
+  bool _roeTypedHere = false;
+
+  /// Reopen only: the codes the saved lines priced as riyals (a dollar
+  /// or dirham code without an ROE, and any code outside the four).
+  Set<String> _oldLineCodes = {};
+
+  /// Old-line codes whose exemption ended: a line was added in, or
+  /// changed into, that code (design 2.7).
+  Set<String> _oldCodesChanged = {};
+
+  /// USD / AED fields whose text does not parse (red ring).
+  final Set<String> _currencyRoeInvalid = {};
+
+  /// Bumped whenever an ROE is set by the builder rather than typed, so
+  /// the fields show it (their initial value is read once).
+  int _roeFieldEpoch = 0;
 
   bool get _numericBlocked =>
       _invalidNumFields.isNotEmpty || _roeInvalid || _discountInvalid;
@@ -422,6 +482,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     _payRefCtrl = TextEditingController();
     _payAmountCtrl = TextEditingController();
     _draftStore = widget.draftStore ?? QuotationDraftStore();
+    _ratesLoading = widget.adapter is RateTableSource;
     _loadMasters();
     _loadRecent();
     if (widget.initialDraft != null) {
@@ -437,6 +498,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       // started this one on purpose, e.g. via the popup flow).
       _restoreOffer = _draftStore.load(widget.viewer.name);
     }
+    // Multi-currency step 1 (design 2.4): today's rates, read once.
+    _loadRates();
     _startAutosave();
     // E-13 baseline: whatever the builder opened with. Hydration
     // and saves re-mark as they land.
@@ -673,7 +736,22 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         _storedDriveFileId = saved.driveFileId;
         _theme = saved.theme;
         if (saved.draft != null) {
-          _applyDraft(saved.draft!);
+          final d = saved.draft!;
+          _applyDraft(d);
+          // Design 2.7: the codes the saved lines priced as riyals — a
+          // dollar or dirham code without an ROE, and any code outside
+          // SAR, USD, AED, PKR. They stay counted that way, also when
+          // saved again, until someone types the rate.
+          _oldLineCodes = {
+            ...currenciesWithoutRoe(
+              transport: d.transport,
+              services: d.services,
+              currencyRoe: d.currencyRoe,
+            ),
+            for (final c in foreignCurrenciesInUse(
+                transport: d.transport, services: d.services))
+              if (!kQuotationLineCurrencies.contains(c)) c,
+          };
         } else {
           _existingSummaryOnly = true;
           _status = saved.status;
@@ -723,6 +801,18 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     _newStatus = draft.status;
     _header = draft.header;
     _roe = draft.roe;
+    // Multi-currency step 1 (design 2.5): the saved rates come with the
+    // draft (as fromJson filtered them) and a later read never
+    // overwrites them.
+    _currencyRoe = {...draft.currencyRoe};
+    _agencyRoe = {...draft.agencyRoe};
+    _belowOk = draft.belowAgencyOk;
+    _roeTouched = true;
+    _roeTypedHere = false;
+    _currencyRoeInvalid.clear();
+    _oldLineCodes = {};
+    _oldCodesChanged = {};
+    _roeFieldEpoch++;
     _discountType = draft.discountType;
     _discountValue = draft.discountValue;
     _theme = draft.theme;
@@ -765,6 +855,375 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     _serviceKeys
       ..clear()
       ..addAll([for (var i = 0; i < _services.length; i++) _nextLineKey++]);
+    // A quotation with no number compares with TODAY's agency ROE
+    // (design 2.4): a draft restored after the rates were read takes its
+    // snapshots from the table already loaded.
+    if (draft.header.quotationNo.isEmpty) _retakeSnapshots();
+  }
+
+  // ── Multi-currency step 1: rates (design 2.4-2.7) ─────────────────
+
+  /// The adapter reads the rate table (the live adapter does; the test
+  /// fakes and the unconnected adapter do not).
+  bool get _rateSource => widget.adapter is RateTableSource;
+
+  /// An owner login (the rules' owner list), the only one whose OK an
+  /// ROE below the agency ROE takes (design 2.6).
+  bool get _isOwner => canEnterWorkspace(widget.viewer, Workspace.ceo);
+
+  /// The sheet engine answers: masters loaded and labelled sample. Its
+  /// save passes one riyal ROE, so dollar and dirham lines are not
+  /// offered there and keep the riyal counting (design 2.2).
+  bool get _sheetEngine =>
+      _rateSource &&
+      !_mastersLoading &&
+      _mastersError == null &&
+      widget.adapter.mastersIsMock;
+
+  /// The codes the popup's currency box offers (design 2.2): all four
+  /// only when the native masters answered live, SAR and PKR otherwise.
+  List<String> get _offeredCodes => _rateSource &&
+          !_mastersLoading &&
+          _mastersError == null &&
+          !widget.adapter.mastersIsMock
+      ? kQuotationLineCurrencies
+      : const ['SAR', 'PKR'];
+
+  /// Readiness item 3 counts the four codes as offered while the
+  /// masters load or after they failed (design 2.5).
+  bool _countsAsOffered(String code) =>
+      _mastersLoading || _mastersError != null
+          ? kQuotationLineCurrencies.contains(code)
+          : _offeredCodes.contains(code);
+
+  /// Dollar and dirham ROE fields exist (not in the sheet engine).
+  bool get _ownRoeFields => _rateSource && !_sheetEngine;
+
+  static String _norm(String currency) => currency.trim().toUpperCase();
+
+  /// Codes outside SAR and PKR that the named lines use.
+  List<String> get _foreignInUse =>
+      foreignCurrenciesInUse(transport: _transport, services: _services);
+
+  /// USD and AED, where a named line uses them.
+  List<String> get _ownCodesInUse => [
+        for (final c in _foreignInUse)
+          if (kOwnRoeCurrencies.contains(c)) c,
+      ];
+
+  /// The ROEs the money uses: the dollar and dirham codes in use with an
+  /// ROE above 0, none in the sheet engine or for an adapter that is
+  /// not a rate source (design 2.2).
+  Map<String, double> get _activeCurrencyRoe {
+    if (!_ownRoeFields) return const {};
+    return {
+      for (final c in _ownCodesInUse)
+        if ((_currencyRoe[c] ?? 0) > 0) c: _currencyRoe[c]!,
+    };
+  }
+
+  /// An old line's code that still prices as riyals (design 2.7).
+  bool _isExempt(String code) =>
+      _oldLineCodes.contains(code) && !_oldCodesChanged.contains(code);
+
+  /// Dollar and dirham codes in use that wait for a typed ROE.
+  List<String> get _codesWaitingForRoe => !_ownRoeFields
+      ? const []
+      : [
+          for (final c in _ownCodesInUse)
+            if (!_isExempt(c) && !((_currencyRoe[c] ?? 0) > 0)) c,
+        ];
+
+  /// Codes in use the box does not offer, outside an exempt old line.
+  List<String> get _codesNotOffered => !_rateSource
+      ? const []
+      : [
+          for (final c in _foreignInUse)
+            if (!_isExempt(c) && !_countsAsOffered(c)) c,
+        ];
+
+  /// The waiting state (design 2.10): a total would add a line that has
+  /// no ROE yet, or a line in a code the box does not offer.
+  bool get _ratesWaiting =>
+      _codesWaitingForRoe.isNotEmpty || _codesNotOffered.isNotEmpty;
+
+  /// Whether one line (of a transport or service block) waits.
+  bool _lineWaits(String name, String currency) {
+    if (name.trim().isEmpty) return false;
+    final c = _norm(currency);
+    return _codesWaitingForRoe.contains(c) || _codesNotOffered.contains(c);
+  }
+
+  bool get _transportWaits =>
+      _transport.any((t) => _lineWaits(t.service, t.currency));
+  bool get _servicesWait =>
+      _services.any((s) => _lineWaits(s.service, s.currency));
+
+  /// The sentences shown in place of the totals while they wait.
+  List<String> get _waitingSentences => [
+        for (final c in _codesWaitingForRoe) 'Totals wait for the $c ROE.',
+        for (final c in _codesNotOffered)
+          'Totals wait until the $c line is changed to SAR, USD, AED or PKR.',
+      ];
+
+  /// The ROE a code is priced at now: the riyal ROE for SAR, else its
+  /// own (null when it has none).
+  double? _roeOf(String code) =>
+      code == 'SAR' ? _roe : _activeCurrencyRoe[code];
+
+  /// Today's row for [code] when the table is live and has it.
+  RateRow? _liveRow(String code) {
+    final t = _rateTable;
+    if (t == null || !t.isLive) return null;
+    return t.rows[code];
+  }
+
+  AgencyRoeSnapshot _snapshotOf(RateRow row) =>
+      AgencyRoeSnapshot(roe: row.agency, since: row.agencySet.at);
+
+  /// Takes the snapshot of [code] from the loaded table (design 2.5):
+  /// today's agency ROE, or none when the live table has no such code.
+  void _snapshotFromTable(String code) {
+    final t = _rateTable;
+    if (t == null || !t.isLive) return;
+    final row = t.rows[code];
+    if (row == null) {
+      _agencyRoe.remove(code);
+    } else {
+      _agencyRoe[code] = _snapshotOf(row);
+    }
+  }
+
+  /// A quotation with no number always compares with today's agency
+  /// ROE (design 2.4): SAR and every code in use, from the loaded live
+  /// table, whatever the ROEs say. Nothing happens without one.
+  void _retakeSnapshots() {
+    final t = _rateTable;
+    if (t == null || !t.isLive) return;
+    for (final c in ['SAR', ..._ownCodesInUse]) {
+      _snapshotFromTable(c);
+    }
+  }
+
+  /// The codes priced below the agency ROE they are compared with
+  /// (design 2.5). A numbered quotation keeps its saved snapshots; a
+  /// code without one (saved before step 1), or one the table has no
+  /// agency ROE for, is never below. Quoting above is always allowed.
+  List<String> get _belowCodes {
+    if (!_rateSource) return const [];
+    final numbered = _header.quotationNo.isNotEmpty;
+    final t = _rateTable;
+    return [
+      for (final c in ['SAR', ..._activeCurrencyRoe.keys])
+        if (_agencyRoe[c] != null &&
+            _roeOf(c) != null &&
+            !(numbered && t != null && t.agencyFor(c) == null) &&
+            rateToUnits(_roeOf(c)!) < rateToUnits(_agencyRoe[c]!.roe))
+          c,
+    ];
+  }
+
+  /// The owner's OK covers every code below at its current ROE.
+  bool get _belowOkMatches {
+    final ok = _belowOk;
+    final below = _belowCodes;
+    if (ok == null || below.isEmpty) return false;
+    return below.every((c) {
+      final approved = ok.roes[c];
+      final now = _roeOf(c);
+      return approved != null &&
+          now != null &&
+          rateToUnits(approved) == rateToUnits(now);
+    });
+  }
+
+  static const _ratesLoadedLabel = 'Rates finished loading';
+  static const _everyRoeLabel = 'An ROE for every currency used';
+  static const _offeredLabel = 'Every line in a currency this console offers';
+  static const _ownerOkLabel = "Owner's OK for an ROE below the agency ROE";
+  static const _ownerOkOwnLabel =
+      'Your approval for an ROE below the agency ROE';
+
+  /// The four rate items of the save gate (design 2.5), only for a
+  /// rate-table source, so every other adapter keeps today's rows.
+  List<({String label, bool ok})> get _rateChecks {
+    if (!_rateSource) return const [];
+    final numbered = _header.quotationNo.isNotEmpty;
+    final below = _belowCodes;
+    return [
+      (
+        label: _ratesLoadedLabel,
+        // A numbered quotation prices from its saved ROEs and snapshots
+        // until an ROE is typed there, so a failed read stops nothing.
+        ok: (numbered && !_roeTypedHere) ||
+            (!_ratesLoading && _ratesError == null),
+      ),
+      (label: _everyRoeLabel, ok: _codesWaitingForRoe.isEmpty),
+      (label: _offeredLabel, ok: _codesNotOffered.isEmpty),
+      (
+        label: _isOwner ? _ownerOkOwnLabel : _ownerOkLabel,
+        ok: below.isEmpty || _belowOkMatches,
+      ),
+    ];
+  }
+
+  /// One of three plain causes of a failed read (design 4.2), never the
+  /// error's own text.
+  static String _rateReadReason(Object e) {
+    if (e is FirebaseException) {
+      switch (e.code) {
+        case 'unavailable':
+        case 'deadline-exceeded':
+          return 'no connection';
+        case 'permission-denied':
+          return 'your account cannot read them';
+      }
+      return 'an unexpected error';
+    }
+    if (e is TimeoutException) return 'no connection';
+    return 'an unexpected error';
+  }
+
+  /// Reads `settings/fxRates` through the adapter (design 2.4). A
+  /// failed read leaves no rate behind: the builder waits for
+  /// "Try again".
+  Future<void> _loadRates() async {
+    final adapter = widget.adapter;
+    if (adapter is! RateTableSource) return;
+    try {
+      final table = await (adapter as RateTableSource).readRateTable();
+      if (!mounted) return;
+      setState(() {
+        _ratesLoading = false;
+        _ratesError = null;
+        _rateTable = table;
+        _applyRateTable(table);
+      });
+      // Design 4.6: the weekly bell item when a currency is review due
+      // (best effort; nothing happens with Firebase off).
+      unawaited(remindIfRatesStale(table));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _ratesLoading = false;
+        _ratesError = _rateReadReason(e);
+      });
+    }
+  }
+
+  void _retryRates() {
+    setState(() {
+      _ratesLoading = true;
+      _ratesError = null;
+    });
+    _loadRates();
+  }
+
+  /// What a successful read changes (design 2.4). A new quotation starts
+  /// at the agency ROE once the first rates exist, unless the user or a
+  /// restore already set it; a quotation with no number takes today's
+  /// snapshots. A numbered quotation keeps every saved rate: loading the
+  /// table never changes it.
+  void _applyRateTable(RateTable table) {
+    if (_header.quotationNo.isNotEmpty || !table.isLive) return;
+    final sar = table.rows['SAR'];
+    if (!_roeTouched && sar != null) {
+      _roe = sar.agency;
+      _roeInvalid = false;
+      _roeFieldEpoch++;
+    }
+    _retakeSnapshots();
+  }
+
+  /// A line saved from its popup in [currency] (design 2.4, 2.7). A new
+  /// code ends an old line's exemption; a dollar or dirham code the
+  /// quotation has no ROE for starts at today's agency ROE, except a
+  /// code an old line uses: that one waits for a typed rate.
+  ///
+  /// [inUseBefore] is the codes the quotation used before this save: a
+  /// code that comes back after its last line was removed starts afresh,
+  /// never at a rate left over from the line that went.
+  void _noteLineCurrency(
+    String currency, {
+    String? was,
+    required List<String> inUseBefore,
+  }) {
+    final c = _norm(currency);
+    if (was != null && _norm(was) == c) return;
+    if (_oldLineCodes.contains(c)) _oldCodesChanged.add(c);
+    if (!_ownRoeFields || !kOwnRoeCurrencies.contains(c)) return;
+    if (_oldLineCodes.contains(c)) return;
+    final stillHasRoe =
+        inUseBefore.contains(c) && (_currencyRoe[c] ?? 0) > 0;
+    if (stillHasRoe) return;
+    _currencyRoe.remove(c);
+    _agencyRoe.remove(c);
+    _roeFieldEpoch++;
+    final row = _liveRow(c);
+    if (row == null) return;
+    _currencyRoe[c] = row.agency;
+    _agencyRoe[c] = _snapshotOf(row);
+    _currencyRoeInvalid.remove(c);
+  }
+
+  /// "Use today's rates" is offered when the table is live and a
+  /// currency in use is not at today's agency ROE (design 2.4).
+  bool get _canUseTodaysRates {
+    if (!_rateSource) return false;
+    final t = _rateTable;
+    if (t == null || !t.isLive) return false;
+    bool differs(String c, double? roe) {
+      final agency = t.agencyFor(c);
+      if (agency == null) return false;
+      return roe == null || rateToUnits(roe) != rateToUnits(agency);
+    }
+
+    if (differs('SAR', _roe)) return true;
+    if (!_ownRoeFields) return false;
+    return _ownCodesInUse.any((c) => differs(
+        c, (_currencyRoe[c] ?? 0) > 0 ? _currencyRoe[c] : null));
+  }
+
+  /// "Today's agency ROE: SAR 76.50 · USD 286.50."
+  String get _todaysRatesText {
+    final t = _rateTable!;
+    final parts = [
+      for (final c in ['SAR', if (_ownRoeFields) ..._ownCodesInUse])
+        if (t.agencyFor(c) != null) '$c ${formatRate(t.agencyFor(c)!)}',
+    ];
+    return "Today's agency ROE: ${parts.join(' · ')}. "
+        'This re-prices the quotation.';
+  }
+
+  /// Sets SAR and every currency in use to today's agency ROE, takes
+  /// fresh snapshots, and clears the owner's OK and the old-line state
+  /// of every code it re-priced (design 2.4). Never runs by itself.
+  void _useTodaysRates() {
+    final t = _rateTable;
+    if (t == null || !t.isLive) return;
+    setState(() {
+      final sar = t.rows['SAR'];
+      if (sar != null) {
+        _roe = sar.agency;
+        _roeInvalid = false;
+        _agencyRoe['SAR'] = _snapshotOf(sar);
+      }
+      if (_ownRoeFields) {
+        for (final c in _ownCodesInUse) {
+          final row = t.rows[c];
+          if (row == null) continue;
+          _currencyRoe[c] = row.agency;
+          _agencyRoe[c] = _snapshotOf(row);
+          _currencyRoeInvalid.remove(c);
+          _oldLineCodes.remove(c);
+          _oldCodesChanged.remove(c);
+        }
+      }
+      _belowOk = null;
+      _roeTouched = true;
+      _roeTypedHere = true;
+      _roeFieldEpoch++;
+    });
   }
 
   /// The reopen banner: loading / failed / summary-only states, in
@@ -843,6 +1302,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     roe: _roe,
     discountType: _discountType,
     discountValue: _discountValue,
+    currencyRoe: _activeCurrencyRoe,
   );
 
   double get _received => _payments.fold(0.0, (s, p) => s + p.amountPkr);
@@ -867,6 +1327,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       label: 'Valid numbers (fix highlighted fields)',
       ok: !_numericBlocked,
     ),
+    // Multi-currency step 1 (design 2.5): today's rates, an ROE for
+    // every currency used, a currency this console offers, and the
+    // owner's OK below the agency ROE — for a rate-table source only.
+    ..._rateChecks,
     // S1-01: the reopen banner always SAID "do not save over this
     // quotation until it loads" — now the gate enforces it. While
     // an existing quotation is still loading, after its load
@@ -939,6 +1403,15 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     language: _language,
     preparedBy: widget.viewer.name,
     status: _status,
+    // Multi-currency step 1 (design 2.5): the codes in use only (none
+    // in the sheet engine), the snapshots of SAR and the codes in use,
+    // and the owner's OK.
+    currencyRoe: _activeCurrencyRoe,
+    agencyRoe: {
+      for (final c in ['SAR', ..._activeCurrencyRoe.keys])
+        if (_agencyRoe[c] != null) c: _agencyRoe[c]!,
+    },
+    belowAgencyOk: _belowOk,
   );
 
   /// Save through the adapter. On success the real MFLY- number shows;
@@ -957,6 +1430,41 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     });
     _startBusyTimer();
     try {
+      // Multi-currency step 1 (design 2.4): a quotation with no number
+      // reads the rates again first. When they changed since the
+      // builder read them, the snapshots are re-taken and the gate is
+      // checked again before anything is sent; if this read fails, the
+      // table already loaded is used.
+      final adapter = widget.adapter;
+      if (adapter is RateTableSource && _header.quotationNo.isEmpty) {
+        RateTable? fresh;
+        try {
+          fresh = await (adapter as RateTableSource).readRateTable();
+        } catch (_) {
+          fresh = null;
+        }
+        if (!mounted) return;
+        final had = _rateTable;
+        if (fresh != null &&
+            (had == null ||
+                fresh.version != had.version ||
+                fresh.firstRatesAt != had.firstRatesAt)) {
+          final table = fresh;
+          setState(() {
+            _rateTable = table;
+            _ratesError = null;
+            _retakeSnapshots();
+          });
+        }
+        if (!_ready) {
+          setState(() {
+            _saving = false;
+            _saveStage = null;
+          });
+          await _showSaveBlockedDialog();
+          return;
+        }
+      }
       final result = await widget.adapter.saveQuotation(
         _draft(),
         // Edit-in-place (2026-12-06): when this builder holds an
@@ -1361,6 +1869,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       transport: _transport,
       services: _services,
       roe: _roe,
+      currencyRoe: _activeCurrencyRoe,
     );
     final pricing = buildQuotationPricing(
       hotels: _hotels,
@@ -1371,6 +1880,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       discountType: _discountType,
       discountValue: _discountValue,
       payments: _payments,
+      currencyRoe: _activeCurrencyRoe,
     );
     final doc = QuotationDocument.fromBuilder(
       theme: _theme,
@@ -1470,6 +1980,38 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     return true;
   }
 
+  /// Multi-currency step 1 (design 2.5): the quotation documents render
+  /// the live builder state and print a reopened quotation with its
+  /// number, so they wait for the same rate items as Save, each with its
+  /// own sentence. Vouchers carry no amounts and never wait for them.
+  bool _quotationRatesBlocked(ScaffoldMessengerState messenger) {
+    final missing = {
+      for (final r in _rateChecks)
+        if (!r.ok) r.label,
+    };
+    final String? reason;
+    if (missing.contains(_ratesLoadedLabel)) {
+      reason = "Wait for today's rates to load — until then the ROE "
+          'cannot be set or checked against the agency ROE.';
+    } else if (missing.contains(_everyRoeLabel) ||
+        missing.contains(_offeredLabel)) {
+      reason = 'Type the ROE for every currency first — the document '
+          'would count those lines as riyals.';
+    } else if (missing.contains(_ownerOkLabel)) {
+      reason = 'This ROE is below the agency ROE and the owner has not '
+          'approved it — the document would quote it. Use the agency '
+          'ROE, or ask the owner to approve it.';
+    } else if (missing.contains(_ownerOkOwnLabel)) {
+      reason = 'Tick the approval under the ROE first — the document '
+          'would quote an ROE below the agency ROE.';
+    } else {
+      reason = null;
+    }
+    if (reason == null) return false;
+    messenger.showSnackBar(SnackBar(content: Text(reason)));
+    return true;
+  }
+
   /// S1-05: one render at a time. A second document tap while a
   /// render is running no-ops (the "Preparing…" snack is already
   /// explaining) instead of double-rendering and double-downloading.
@@ -1492,6 +2034,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Future<void> _exportPdf() async {
     final messenger = ScaffoldMessenger.of(context);
     if (_documentBlocked(messenger)) return;
+    if (_quotationRatesBlocked(messenger)) return;
     await _runDocument(() => runPdfGuarded(() async {
           final (bytes, title) = await _renderQuotationBytes();
           await deliverPdf(bytes, title);
@@ -1504,6 +2047,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Future<void> _previewPdf() async {
     final messenger = ScaffoldMessenger.of(context);
     if (_documentBlocked(messenger)) return;
+    if (_quotationRatesBlocked(messenger)) return;
     await _runDocument(() => runPdfGuarded(() async {
           final (bytes, title) = await _renderQuotationBytes();
           await previewPdf(bytes, title);
@@ -1515,6 +2059,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Future<void> _printPdf() async {
     final messenger = ScaffoldMessenger.of(context);
     if (_documentBlocked(messenger)) return;
+    if (_quotationRatesBlocked(messenger)) return;
     await _runDocument(() => runPdfGuarded(() async {
           final (bytes, title) = await _renderQuotationBytes();
           await printPdf(bytes, title);
@@ -1664,6 +2209,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       if (bad >= 0 && bad < _hotelKeys.length) {
         fieldKey = 'hotel-${_hotelKeys[bad]}';
       }
+    } else if (label == _ratesLoadedLabel ||
+        label == _everyRoeLabel ||
+        label == _offeredLabel ||
+        label == _ownerOkLabel ||
+        label == _ownerOkOwnLabel) {
+      // Multi-currency step 1: the ROE fields, their sentences, "Try
+      // again" and the owner's tick live on the price summary.
+      target = _stepIndexForBlock('price');
     } else if (label == 'At least one priced line') {
       // First visible line block owns "priced line".
       target = _stepIndexForBlock(_type.showsHotels
@@ -1865,6 +2418,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Widget _summaryMoney() {
     final p = _pricing;
     final at = _autosavedAt;
+    // Design 2.10: no NET while a total waits for an ROE.
+    final waiting = _ratesWaiting;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1900,14 +2455,16 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Text(
-            rs(p.netTotalPkr.round()),
+            waiting ? '—' : rs(p.netTotalPkr.round()),
             softWrap: false,
             style: AppType.price(color: Colors.white).copyWith(fontSize: 36),
           ),
         ),
         const SizedBox(height: 2),
         Text(
-          'NET (SAR) ${_grouped(p.netTotalSar)} · ROE $_roe',
+          waiting
+              ? _waitingSentences.first
+              : 'NET (SAR) ${_grouped(p.netTotalSar)} · ROE $_roe',
           style: AppType.bodySmall(
               color: Colors.white.withValues(alpha: .78)),
         ),
@@ -2487,9 +3044,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           // Display-only — it computes nothing of its own.
           if (MediaQuery.sizeOf(context).width < 1150)
             _NetTotalBar(
-              netTotalPkr: _pricing.netTotalPkr.round(),
+              // Design 2.10: null ("—") while a total waits for an ROE.
+              netTotalPkr:
+                  _ratesWaiting ? null : _pricing.netTotalPkr.round(),
               netTotalSar: _pricing.netTotalSar,
               roe: _roe,
+              waiting: _ratesWaiting ? _waitingSentences.first : null,
             ),
           // Sticky action bar (E2): the quotation's actions are always
           // one tap away, never scrolled out of reach.
@@ -3373,6 +3933,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           '${i + 1}. ${t.service.trim().isEmpty ? 'New transport line' : t.service.trim()}',
       digest: digest,
       totalText: '${t.currency} ${_grouped(total)}',
+      note: _lineRupeesNote(t.currency, total),
+      warning:
+          t.service.trim().isEmpty ? null : _lineWarning(t.currency),
       priced: transportLineIsPriced(t),
       started:
           t.service.trim().isNotEmpty || t.route.trim().isNotEmpty || t.rate > 0,
@@ -3391,24 +3954,38 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     final isNew = index == null;
     final idx = index ?? -1;
     final k = isNew ? _nextLineKey++ : _transportKeys[idx];
-    // M2: new lines seed qty 1 (see _editVisaLine note).
-    var draft = isNew ? const TransportLine(qty: 1) : _transport[idx];
+    // M2: new lines seed qty 1 (see _editVisaLine note). Multi-currency
+    // step 1 (design 2.2): and no currency until one is picked.
+    var draft =
+        isNew ? const TransportLine(qty: 1, currency: '') : _transport[idx];
+    final was = isNew ? null : _transport[idx].currency;
     final nameCtrl = TextEditingController(text: draft.service);
     final dlgInvalid = <String>{};
     var moreOpen = false;
     var showOptions = false;
     String? pickedName;
     var pickEpoch = 0;
+    // Design 2.2: set when a price-list row is priced in a code the box
+    // does not offer (no rate filled).
+    String? pickWarning;
 
     void applyPick(MasterRow m, void Function(VoidCallback) setDlg) {
+      // Design 2.2: a price-list row keeps its currency when the box
+      // offers it (rate as today, B2B or B2C); otherwise name, route and
+      // vehicle only, no currency and rate 0, so the line never keeps an
+      // old rate under the new name. Captured before setDlg.
+      final code = _pickCode(m);
+      final offered = _offeredCodes.contains(code);
+      final pickedRate = _masterRate(m);
       setDlg(() {
         draft = draft.copyWith(
           service: m.name,
           route: m.route,
           vehicle: m.vehicle,
-          rate: _masterRate(m),
-          currency: m.currency,
+          rate: offered ? pickedRate : 0,
+          currency: offered ? code : '',
         );
+        pickWarning = offered ? null : _pickNotOffered(code);
         pickEpoch++;
         nameCtrl.text = m.name;
         nameCtrl.selection =
@@ -3425,8 +4002,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       builder: (dlgCtx) => StatefulBuilder(
         builder: (dlgCtx, setDlg) {
           final total = lineTotal(draft);
+          final code = _norm(draft.currency);
+          // Design 2.10: a line joins the quotation only in a currency
+          // the box offers; the total names it only once it is picked.
+          final picked = _offeredCodes.contains(code);
+          final unit = picked ? '${draft.currency} ' : '';
           final digest = total > 0
-              ? '${draft.currency} ${_grouped(draft.rate)} × ${draft.qty}'
+              ? '$unit${_grouped(draft.rate)} × ${draft.qty}'
               : '';
           final moreDigest = [
             if (draft.route.isNotEmpty) draft.route,
@@ -3434,22 +4016,28 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             draft.basis.label,
             if (draft.category.isNotEmpty) draft.category,
           ].join(' · ');
+          final warning = pickWarning;
+          final lineWarning =
+              draft.service.trim().isEmpty ? null : _lineWarning(code);
           return _lineDialogShell(
             dlgCtx: dlgCtx,
             title: isNew ? 'Add transport line' : 'Edit transport line',
             icon: Icons.directions_bus_outlined,
-            totalText: '${draft.currency} ${_grouped(total)}',
+            totalText: '$unit${_grouped(total)}',
             digest: digest,
-            canSave: dlgInvalid.isEmpty,
+            canSave: dlgInvalid.isEmpty && picked,
             onCancel: () => Navigator.of(dlgCtx).pop(),
             onSave: () {
               setState(() {
+                final inUseBefore = _ownCodesInUse;
                 if (isNew) {
                   _transport.add(draft);
                   _transportKeys.add(k);
                 } else {
                   _transport[idx] = draft;
                 }
+                _noteLineCurrency(draft.currency,
+                    was: was, inUseBefore: inUseBefore);
               });
               Navigator.of(dlgCtx).pop();
             },
@@ -3466,6 +4054,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   showOptions = v.trim().isNotEmpty;
                   if (pickedName != null && v != pickedName) {
                     pickedName = null;
+                    pickWarning = null;
                   }
                 }),
                 onPick: (m) => applyPick(m, setDlg),
@@ -3474,6 +4063,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   if (m != null) applyPick(m, setDlg);
                 },
               ),
+              if (warning != null) _warnText(warning),
               _dateButton(
                 label: 'Travel date',
                 value: draft.date,
@@ -3551,17 +4141,15 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   helper: 'Per unit, in the currency below.',
                 ),
               ]),
-              _dropdownField<String>(
-                label: 'Currency',
-                value: draft.currency,
-                items: const ['SAR', 'PKR'],
-                display: (c) => c,
-                onChanged: (c) {
-                  if (c != null) {
-                    setDlg(() => draft = draft.copyWith(currency: c));
-                  }
-                },
+              _currencyBox(
+                fieldKey: ValueKey('trn-$k-currency@$pickEpoch'),
+                code: code,
+                onPicked: (c) => setDlg(() {
+                  draft = draft.copyWith(currency: c);
+                  pickWarning = null;
+                }),
               ),
+              if (lineWarning != null) _warnText(lineWarning),
             ],
           );
         },
@@ -3609,6 +4197,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           '${i + 1}. ${s.service.trim().isEmpty ? 'New service line' : s.service.trim()}',
       digest: digest,
       totalText: '${s.currency} ${_grouped(total)}',
+      note: _lineRupeesNote(s.currency, total),
+      warning:
+          s.service.trim().isEmpty ? null : _lineWarning(s.currency),
       priced: serviceLineIsPriced(s),
       started:
           s.service.trim().isNotEmpty || s.route.trim().isNotEmpty || s.rate > 0,
@@ -3627,23 +4218,36 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     final isNew = index == null;
     final idx = index ?? -1;
     final k = isNew ? _nextLineKey++ : _serviceKeys[idx];
-    // M2: new lines seed qty 1 (see _editVisaLine note).
-    var draft = isNew ? const ServiceLine(qty: 1) : _services[idx];
+    // M2: new lines seed qty 1 (see _editVisaLine note). Multi-currency
+    // step 1 (design 2.2): and no currency until one is picked.
+    var draft =
+        isNew ? const ServiceLine(qty: 1, currency: '') : _services[idx];
+    final was = isNew ? null : _services[idx].currency;
     final nameCtrl = TextEditingController(text: draft.service);
     final dlgInvalid = <String>{};
     var moreOpen = false;
     var showOptions = false;
     String? pickedName;
     var pickEpoch = 0;
+    // Design 2.2: set when a price-list row is priced in a code the box
+    // does not offer (no rate filled).
+    String? pickWarning;
 
     void applyPick(MasterRow m, void Function(VoidCallback) setDlg) {
+      // Design 2.2: as the transport pick — the row keeps its currency
+      // when offered, else no currency and rate 0. Captured before
+      // setDlg.
+      final code = _pickCode(m);
+      final offered = _offeredCodes.contains(code);
+      final pickedRate = _masterRate(m);
       setDlg(() {
         draft = draft.copyWith(
           service: m.name,
           route: m.route,
-          rate: _masterRate(m),
-          currency: m.currency,
+          rate: offered ? pickedRate : 0,
+          currency: offered ? code : '',
         );
+        pickWarning = offered ? null : _pickNotOffered(code);
         pickEpoch++;
         nameCtrl.text = m.name;
         nameCtrl.selection =
@@ -3660,8 +4264,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       builder: (dlgCtx) => StatefulBuilder(
         builder: (dlgCtx, setDlg) {
           final total = serviceLineTotal(draft);
+          final code = _norm(draft.currency);
+          // Design 2.10: a line joins the quotation only in a currency
+          // the box offers; the total names it only once it is picked.
+          final picked = _offeredCodes.contains(code);
+          final unit = picked ? '${draft.currency} ' : '';
           final digest = total > 0
-              ? '${draft.currency} ${_grouped(draft.rate)} × ${draft.qty}'
+              ? '$unit${_grouped(draft.rate)} × ${draft.qty}'
               : '';
           final moreDigest = [
             if (draft.route.isNotEmpty) draft.route,
@@ -3671,22 +4280,28 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             draft.basis.label,
             if (draft.category.isNotEmpty) draft.category,
           ].join(' · ');
+          final warning = pickWarning;
+          final lineWarning =
+              draft.service.trim().isEmpty ? null : _lineWarning(code);
           return _lineDialogShell(
             dlgCtx: dlgCtx,
             title: isNew ? 'Add service line' : 'Edit service line',
             icon: Icons.flight_outlined,
-            totalText: '${draft.currency} ${_grouped(total)}',
+            totalText: '$unit${_grouped(total)}',
             digest: digest,
-            canSave: dlgInvalid.isEmpty,
+            canSave: dlgInvalid.isEmpty && picked,
             onCancel: () => Navigator.of(dlgCtx).pop(),
             onSave: () {
               setState(() {
+                final inUseBefore = _ownCodesInUse;
                 if (isNew) {
                   _services.add(draft);
                   _serviceKeys.add(k);
                 } else {
                   _services[idx] = draft;
                 }
+                _noteLineCurrency(draft.currency,
+                    was: was, inUseBefore: inUseBefore);
               });
               Navigator.of(dlgCtx).pop();
             },
@@ -3703,6 +4318,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   showOptions = v.trim().isNotEmpty;
                   if (pickedName != null && v != pickedName) {
                     pickedName = null;
+                    pickWarning = null;
                   }
                 }),
                 onPick: (m) => applyPick(m, setDlg),
@@ -3711,6 +4327,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   if (m != null) applyPick(m, setDlg);
                 },
               ),
+              if (warning != null) _warnText(warning),
               _moreToggle(
                 expanded: moreOpen,
                 digest: moreDigest,
@@ -3805,17 +4422,15 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   helper: 'Per unit, in the currency below.',
                 ),
               ]),
-              _dropdownField<String>(
-                label: 'Currency',
-                value: draft.currency,
-                items: const ['SAR', 'PKR'],
-                display: (c) => c,
-                onChanged: (c) {
-                  if (c != null) {
-                    setDlg(() => draft = draft.copyWith(currency: c));
-                  }
-                },
+              _currencyBox(
+                fieldKey: ValueKey('svc-$k-currency@$pickEpoch'),
+                code: code,
+                onPicked: (c) => setDlg(() {
+                  draft = draft.copyWith(currency: c);
+                  pickWarning = null;
+                }),
               ),
+              if (lineWarning != null) _warnText(lineWarning),
             ],
           );
         },
@@ -3825,6 +4440,57 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   }
 
   // ── Shared line-editor pieces ────────────────────────────────────
+
+  /// A price-list row's currency as a line takes it (design 2.2): codes
+  /// normalised, a missing one read as SAR (as the adapter reads it).
+  String _pickCode(MasterRow m) {
+    final c = _norm(m.currency);
+    return c.isEmpty ? 'SAR' : c;
+  }
+
+  /// The warning for a price-list row priced in a code the box does not
+  /// offer (design 2.10).
+  String _pickNotOffered(String code) => kOwnRoeCurrencies.contains(code)
+      ? 'This price-list row is priced in $code — dollar and dirham lines '
+          'are not available in this console yet. Pick SAR or PKR and '
+          'type the rate.'
+      : 'This price-list row is priced in $code — quotation lines take '
+          'SAR, USD, AED or PKR. Pick a currency and type the rate.';
+
+  /// The line popup's currency box (design 2.10): the codes this console
+  /// offers, no default ("Pick a currency"), refreshed by a price-list
+  /// pick through [fieldKey].
+  Widget _currencyBox({
+    required Key fieldKey,
+    required String code,
+    required ValueChanged<String> onPicked,
+  }) {
+    final offered = _offeredCodes;
+    final helpers = [
+      if (_rateSource && _mastersLoading)
+        'Loading price lists…'
+      else if (_rateSource && _mastersError != null)
+        'Price lists could not load — dollar and dirham lines wait until '
+            'they do.'
+      else if (_sheetEngine)
+        'Dollar and dirham lines are not available in this console yet.',
+      if (!offered.contains(code))
+        'Pick the currency the price is in. A rupee price must be marked '
+            'PKR.',
+    ];
+    return _dropdownField<String?>(
+      label: 'Currency',
+      fieldKey: fieldKey,
+      value: offered.contains(code) ? code : null,
+      items: offered,
+      hint: 'Pick a currency',
+      display: (c) => c ?? '',
+      onChanged: (c) {
+        if (c != null) onPicked(c);
+      },
+      helper: helpers.isEmpty ? null : helpers.join('\n'),
+    );
+  }
 
   /// One line at rest: name, digest, status, total — tap to edit,
   /// trash to remove (with undo). The whole row is the tap target.
@@ -3837,6 +4503,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     required bool started,
     required VoidCallback onTap,
     required VoidCallback onDelete,
+    String? note,
+    String? warning,
   }) {
     final markColor =
         priced ? cc.success : (started ? cc.warning : cc.textTertiary);
@@ -3900,6 +4568,26 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                                 overflow: TextOverflow.ellipsis,
                                 style:
                                     AppType.bodySmall(color: cc.textTertiary),
+                              ),
+                            ),
+                          // Multi-currency step 1 (design 2.10): the
+                          // rupees of a dollar or dirham line at its own
+                          // ROE, and an old line's warning.
+                          if (note != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                note,
+                                style:
+                                    AppType.bodySmall(color: cc.textSecondary),
+                              ),
+                            ),
+                          if (warning != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                warning,
+                                style: AppType.bodySmall(color: cc.warning),
                               ),
                             ),
                           Padding(
@@ -4465,6 +5153,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   Widget _priceSummary() {
     final p = _pricing;
+    // Multi-currency step 1 (design 2.10): while a total would add a
+    // line with no ROE yet (or in a code this console does not offer),
+    // every figure that adds it in shows "—".
+    final waiting = _ratesWaiting;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -4473,6 +5165,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           'SAR is the calculation currency. A saved quotation FREEZES its '
           'rates + ROE — later master changes never re-price old quotes.',
         ),
+        if (_ownRoeFields && _ownCodesInUse.isNotEmpty)
+          _blockNote(
+              'Dollar and dirham lines convert at their own ROE, shown below.'),
         // E2: the price panel is the most important object on the
         // step — a raised surface lifts it off the page.
         Container(
@@ -4492,68 +5187,39 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   'Subtotal — Transport (SAR)',
                   p.transportSubtotalSar,
                   'SAR',
+                  waiting: _transportWaits,
                 ),
-                _moneyRow('Subtotal — Other (SAR)', p.otherSubtotalSar, 'SAR'),
+                _moneyRow('Subtotal — Other (SAR)', p.otherSubtotalSar, 'SAR',
+                    waiting: _servicesWait),
                 const Divider(),
                 _moneyRow(
                   'GROSS TOTAL (SAR)',
                   p.grossTotalSar,
                   'SAR',
                   strong: true,
+                  waiting: waiting,
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'ROE (1 SAR = PKR)',
-                        style: AppType.body(color: cc.textPrimary),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    SizedBox(
-                      width: 110,
-                      height: 52,
-                      child: TextFormField(
-                        style: AppType.body(color: cc.textPrimary),
-                        initialValue: '$_roe',
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        // Filled field with a visible focus ring (E3).
-                        // Red ring while the typed ROE does not
-                        // parse (H-2) — the old rate stays in the
-                        // model but Save/documents hold off.
-                        decoration: _inputDecoration(error: _roeInvalid),
-                        onChanged: (v) {
-                          final r = _parseDecimalInput(v);
-                          setState(() {
-                            if (r.value != null && r.value! > 0) {
-                              _roe = r.value!;
-                              _roeInvalid = false;
-                            } else {
-                              _roeInvalid = true;
-                            }
-                          });
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                _helperText('Per quotation — freezes on save.'),
-                if (_roeInvalid)
-                  _errorText(
-                    'Enter the ROE as a number above 0 — e.g. 74.50. '
-                    'Totals keep the old ROE until this is fixed.',
+                ..._roeFields(),
+                const SizedBox(height: 12),
+                _moneyRow('SAR in PKR', p.sarInPkr, 'PKR', waiting: waiting),
+                // Design 2.10: one row per dollar or dirham code with an
+                // ROE, after the riyals in rupees.
+                for (final c in p.otherCurrencies)
+                  _moneyRow(
+                    '${c.code == 'USD' ? 'Dollar' : 'Dirham'} lines: '
+                    '${c.code} ${_money2(c.subtotal)} × ${formatRate(c.roe)}',
+                    c.inPkr,
+                    'PKR',
+                    waiting: waiting,
                   ),
-                const SizedBox(height: 12),
-                _moneyRow('SAR in PKR', p.sarInPkr, 'PKR'),
                 _moneyRow('PKR items', p.pkrItems, 'PKR'),
                 _moneyRow(
                   'GROSS TOTAL (PKR)',
                   p.grossTotalPkr,
                   'PKR',
                   strong: true,
+                  waiting: waiting,
                 ),
                 const SizedBox(height: 12),
                 _fieldLabel('Discount'),
@@ -4641,13 +5307,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 // the gross and has been bounded in the model — say
                 // so where the discount is typed, instead of
                 // silently showing a clamped NET.
-                if (p.discountWasClamped)
+                if (p.discountWasClamped && !waiting)
                   _errorText(
                     'Discount is more than the total — NET cannot go '
                     'below Rs 0, so the discount has been limited.',
                   ),
                 _helperText(_discountValueHelp()),
-                _moneyRow('Discount (PKR)', p.discountPkr, 'PKR'),
+                _moneyRow('Discount (PKR)', p.discountPkr, 'PKR',
+                    waiting: waiting),
                 const SizedBox(height: 12),
                 // NET TOTAL hero band — the single most important number
                 // on the step gets its own signature moment: deep-navy
@@ -4681,7 +5348,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          rs(p.netTotalPkr.round()),
+                          waiting ? '—' : rs(p.netTotalPkr.round()),
                           softWrap: false,
                           style: AppType.price(
                             color: Colors.white,
@@ -4690,8 +5357,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'NET (SAR) ${_grouped(p.netTotalSar)} · '
-                        'ROE $_roe',
+                        waiting
+                            ? _waitingSentences.first
+                            : 'NET (SAR) ${_grouped(p.netTotalSar)} · '
+                                'ROE $_roe',
                         style: AppType.bodySmall(
                           color: Colors.white.withValues(alpha: .78),
                         ).copyWith(fontSize: 12.5),
@@ -4705,6 +5374,296 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         ),
       ],
     );
+  }
+
+  /// Grouped money to 2 decimals: 3600 -> "3,600.00".
+  static String _money2(double v) {
+    final fixed = v.abs().toStringAsFixed(2);
+    final parts = fixed.split('.');
+    final buf = StringBuffer();
+    for (var i = 0; i < parts[0].length; i++) {
+      if (i > 0 && (parts[0].length - i) % 3 == 0) buf.write(',');
+      buf.write(parts[0][i]);
+    }
+    return '${v < 0 ? '-' : ''}$buf.${parts[1]}';
+  }
+
+  /// A line in the warning colour, under a field.
+  Widget _warnText(String message) => Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(message, style: AppType.bodySmall(color: cc.warning)),
+      );
+
+  /// One ROE field: label left, the field right (the SAR row's shape).
+  Widget _roeRow({
+    required String label,
+    required Key fieldKey,
+    required String initialValue,
+    required bool error,
+    required ValueChanged<String> onChanged,
+  }) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(label, style: AppType.body(color: cc.textPrimary)),
+        ),
+        const SizedBox(width: 12),
+        SizedBox(
+          width: 110,
+          height: 52,
+          child: TextFormField(
+            key: fieldKey,
+            style: AppType.body(color: cc.textPrimary),
+            initialValue: initialValue,
+            keyboardType: const TextInputType.numberWithOptions(
+              decimal: true,
+            ),
+            // Filled field with a visible focus ring (E3). Red ring
+            // while the typed ROE does not parse (H-2).
+            decoration: _inputDecoration(error: error),
+            onChanged: onChanged,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The agency line under an ROE field (design 2.10): today's agency
+  /// ROE and since when, in the warning colour when review is due; or
+  /// that the live table has no agency ROE for the code.
+  Widget? _agencyLine(String code) {
+    final t = _rateTable;
+    if (t == null || !t.isLive) return null;
+    final row = t.rows[code];
+    if (row == null) {
+      return _helperText('No agency ROE for $code — type the rate.');
+    }
+    final since = row.agencySet.when;
+    final due = isRateStale(row.reviewed.when, DateTime.now());
+    final text = 'Agency ROE ${formatRate(row.agency)} · since '
+        '${since == null ? '—' : pkDay(since)}${due ? ' · review due' : ''}';
+    return due ? _warnText(text) : _helperText(text);
+  }
+
+  /// The sentence under a field priced below the agency ROE it is
+  /// compared with (design 2.6), unless the owner's OK covers it.
+  Widget? _belowLine(String code) {
+    if (!_belowCodes.contains(code) || _belowOkMatches) return null;
+    final snap = _agencyRoe[code];
+    if (snap == null) return null;
+    return _warnText('Below the agency ROE (${formatRate(snap.roe)}). '
+        "Needs the owner's OK.");
+  }
+
+  /// The warning a transport or service line in [currency] carries
+  /// (design 2.7, 2.10): an old line counted as riyals when saved, or a
+  /// code this console does not quote in. Null otherwise, and always
+  /// null for an adapter that is not a rate-table source.
+  String? _lineWarning(String currency) {
+    if (!_rateSource) return null;
+    final c = _norm(currency);
+    if (c.isEmpty || c == 'SAR' || c == 'PKR') return null;
+    final own = kOwnRoeCurrencies.contains(c);
+    if (_isExempt(c)) {
+      if (!own) {
+        return 'Counted as riyals when saved. $c is not a quotation '
+            'currency: change this line to SAR, USD, AED or PKR.';
+      }
+      if (_sheetEngine) {
+        return 'Counted as riyals when saved. Dollar and dirham lines are '
+            'not available in this console yet: change this line to SAR '
+            'or PKR to re-price it.';
+      }
+      return 'Counted as riyals when saved. Type the $c ROE to re-price it.';
+    }
+    if (!own) {
+      return '$c is not a quotation currency: change this line to SAR, '
+          'USD, AED or PKR.';
+    }
+    return null;
+  }
+
+  /// "= Rs 140,000 at ROE 280.00" under a dollar or dirham line that
+  /// converts at its own ROE (design 2.10).
+  String? _lineRupeesNote(String currency, double total) {
+    final roe = _activeCurrencyRoe[_norm(currency)];
+    if (roe == null) return null;
+    return '= ${rs((total * roe).round())} at ROE ${formatRate(roe)}';
+  }
+
+  /// The ROE fields of the price summary and everything said under them
+  /// (design 2.4-2.10, 4.4).
+  List<Widget> _roeFields() {
+    final t = _rateTable;
+    final below = _belowCodes;
+    final warnings = <String>{
+      for (final l in _transport)
+        if (l.service.trim().isNotEmpty) ?_lineWarning(l.currency),
+      for (final l in _services)
+        if (l.service.trim().isNotEmpty) ?_lineWarning(l.currency),
+    };
+    return [
+      _roeRow(
+        label: 'ROE (1 SAR = PKR)',
+        fieldKey: ValueKey('roe-SAR@$_roeFieldEpoch'),
+        initialValue: '$_roe',
+        error: _roeInvalid,
+        onChanged: (v) {
+          // Rates as typed, up to 4 decimals (design 1.2). A changed
+          // value takes a fresh snapshot and clears the owner's OK.
+          final units = parseRateUnits(v);
+          setState(() {
+            _roeTouched = true;
+            _roeTypedHere = true;
+            if (units != null) {
+              if (rateToUnits(_roe) != units) _belowOk = null;
+              _roe = unitsToRate(units);
+              _roeInvalid = false;
+              _snapshotFromTable('SAR');
+            } else {
+              _roeInvalid = true;
+            }
+          });
+        },
+      ),
+      _helperText('Per quotation — freezes on save.'),
+      if (_roeInvalid)
+        _errorText(
+          'Enter the ROE as a number above 0, with up to 4 decimals — '
+          'e.g. 74.50. Totals keep the old ROE until this is fixed.',
+        ),
+      if (_rateSource) ...[
+        if (_ratesLoading)
+          _helperText("Loading today's rates…")
+        else if (_ratesError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpace.sm,
+              children: [
+                Text(
+                  "Today's rates could not be loaded: $_ratesError.",
+                  style: AppType.bodySmall(color: cc.warning),
+                ),
+                TextButton(
+                  onPressed: _retryRates,
+                  child: const Text('Try again'),
+                ),
+              ],
+            ),
+          )
+        else if (t != null && !t.isLive)
+          _helperText('No agency ROE yet — new quotations start at 77 until '
+              'the owner saves the first rates.')
+        else
+          ?_agencyLine('SAR'),
+        ?_belowLine('SAR'),
+      ],
+      if (_ownRoeFields)
+        for (final c in _ownCodesInUse) ...[
+          const SizedBox(height: 12),
+          _roeRow(
+            label: 'ROE (1 $c = PKR)',
+            fieldKey: ValueKey('roe-$c@$_roeFieldEpoch'),
+            initialValue: (_currencyRoe[c] ?? 0) > 0 ? '${_currencyRoe[c]}' : '',
+            error: _currencyRoeInvalid.contains(c),
+            onChanged: (v) {
+              // Invalid or empty text is "no ROE": the lines wait. A
+              // valid rate re-prices every line of the code, ends an old
+              // line's exemption and takes a fresh snapshot.
+              final units = parseRateUnits(v);
+              setState(() {
+                _roeTypedHere = true;
+                final had = _currencyRoe[c];
+                if (units == null) {
+                  _currencyRoe.remove(c);
+                  if (v.trim().isEmpty) {
+                    _currencyRoeInvalid.remove(c);
+                  } else {
+                    _currencyRoeInvalid.add(c);
+                  }
+                  if (had != null) _belowOk = null;
+                } else {
+                  if (had == null || rateToUnits(had) != units) {
+                    _belowOk = null;
+                  }
+                  _currencyRoe[c] = unitsToRate(units);
+                  _currencyRoeInvalid.remove(c);
+                  _oldLineCodes.remove(c);
+                  _oldCodesChanged.remove(c);
+                  _snapshotFromTable(c);
+                }
+              });
+            },
+          ),
+          _helperText('Per quotation — freezes on save.'),
+          ?_agencyLine(c),
+          if (_currencyRoeInvalid.contains(c))
+            _errorText('Type the $c ROE as a number above 0, with up to 4 '
+                'decimals, for example ${c == 'USD' ? '280.00' : '78.00'}.')
+          else if (!((_currencyRoe[c] ?? 0) > 0) && !_isExempt(c))
+            _warnText(c == 'USD'
+                ? 'Type the USD ROE — dollar lines need their own rate.'
+                : 'Type the AED ROE — dirham lines need their own rate.'),
+          ?_belowLine(c),
+        ],
+      if (below.isNotEmpty) ...[
+        if (_belowOkMatches)
+          _helperText('Approved below the agency ROE by ${_belowOk!.byName} '
+              'on ${_okDay(_belowOk!.at)}.'),
+        if (_isOwner)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(
+              children: [
+                Checkbox(
+                  value: _belowOkMatches,
+                  onChanged: (v) => setState(() {
+                    _belowOk = v == true
+                        ? BelowAgencyOk(
+                            byName: widget.viewer.name,
+                            at: DateTime.fromMillisecondsSinceEpoch(
+                                    DateTime.now().millisecondsSinceEpoch,
+                                    isUtc: true)
+                                .toIso8601String(),
+                            roes: {
+                              for (final c in below) c: _roeOf(c)!,
+                            },
+                          )
+                        : null;
+                  }),
+                ),
+                Expanded(
+                  child: Text(
+                    'I approve this ROE below the agency ROE.',
+                    style: AppType.bodySmall(color: cc.textPrimary),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (!_belowOkMatches)
+          _warnText('Save at the agency ROE, or ask the owner to open this '
+              'quotation and approve it.'),
+      ],
+      for (final w in warnings) _warnText(w),
+      for (final w in _waitingSentences) _warnText(w),
+      if (_canUseTodaysRates) ...[
+        const SizedBox(height: 8),
+        OutlinedButton(
+          onPressed: _useTodaysRates,
+          child: const Text("Use today's rates"),
+        ),
+        _helperText(_todaysRatesText),
+      ],
+    ];
+  }
+
+  /// "Mon 7 Dec" for a stored ISO time, or the text as stored.
+  static String _okDay(String at) {
+    final when = DateTime.tryParse(at);
+    return when == null ? at : pkDay(when.toUtc());
   }
 
   /// Hint + helper for the discount value field, per discount type.
@@ -4743,6 +5702,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     double value,
     String ccy, {
     bool strong = false,
+    bool waiting = false,
   }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -4758,9 +5718,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               ),
             ),
           ),
-          // Grouped tabular figures keep money columns aligned.
+          // Grouped tabular figures keep money columns aligned. While a
+          // total waits for an ROE it shows "—" (design 2.10).
           Text(
-            '$ccy ${_grouped(value)}',
+            waiting ? '—' : '$ccy ${_grouped(value)}',
             softWrap: false,
             style: AppType.price(color: cc.textPrimary).copyWith(
               fontSize: strong ? 16 : 14.5,
@@ -4815,6 +5776,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Widget _paymentsAndReview() {
     final p = _pricing;
     final remaining = p.netTotalPkr - _received;
+    // Design 2.10: no balance and no NET while a total waits for an ROE.
+    final waiting = _ratesWaiting;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -4883,6 +5846,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   remaining,
                   'PKR',
                   strong: true,
+                  waiting: waiting,
                 ),
               ],
             ),
@@ -4965,7 +5929,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   '${_header.adults}A / ${_header.children}C / ${_header.infants}I',
                 ),
                 _kv('Status', _status.label),
-                _kv('NET TOTAL', rs(p.netTotalPkr.round())),
+                _kv('NET TOTAL', waiting ? '—' : rs(p.netTotalPkr.round())),
                 _kv(
                   'Readiness',
                   _ready ? 'All checks pass' : 'Some checks incomplete',
@@ -6042,7 +7006,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     );
   }
 
-  /// Dropdown field (48px) with a real label above it.
+  /// Dropdown field (48px) with a real label above it. [hint] shows
+  /// while [value] is null; [fieldKey] rebuilds the field when its value
+  /// is set from outside (its initial value is read once).
   Widget _dropdownField<T>({
     required String label,
     required T value,
@@ -6050,6 +7016,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     required String Function(T) display,
     required ValueChanged<T?> onChanged,
     String? helper,
+    String? hint,
+    Key? fieldKey,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -6060,8 +7028,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           SizedBox(
             height: 52,
             child: DropdownButtonFormField<T>(
+              key: fieldKey,
               initialValue: value,
               isExpanded: true,
+              hint: hint == null
+                  ? null
+                  : Text(hint, style: AppType.body(color: cc.textTertiary)),
               decoration: _inputDecoration(),
               items: [
                 for (final item in items)
@@ -6959,6 +7931,13 @@ String _railGuidance(String reason) => switch (reason) {
         'Fix highlighted fields',
       'saved quotation finished loading missing' => 'Wait for loading',
       'client type b2c missing' => 'Check client type',
+      'rates finished loading missing' => 'Wait for rates',
+      'an roe for every currency used missing' => 'Type each ROE',
+      'every line in a currency this console offers missing' =>
+        'Change the line currency',
+      "owner's ok for an roe below the agency roe missing" => 'Ask the owner',
+      'your approval for an roe below the agency roe missing' =>
+        'Tick the approval',
       _ => reason,
     };
 
@@ -7700,11 +8679,16 @@ class _NetTotalBar extends StatelessWidget {
     required this.netTotalPkr,
     required this.netTotalSar,
     required this.roe,
+    this.waiting,
   });
 
   /// NET TOTAL in PKR, already rounded exactly as the summary
-  /// panel rounds it.
-  final int netTotalPkr;
+  /// panel rounds it. Null while a total waits for an ROE
+  /// (multi-currency step 1, design 2.10): drawn "—".
+  final int? netTotalPkr;
+
+  /// The waiting sentence shown in place of the NET (SAR) echo.
+  final String? waiting;
 
   /// NET (SAR), formatted to whole SAR like the summary panel.
   final double netTotalSar;
@@ -7747,7 +8731,7 @@ class _NetTotalBar extends StatelessWidget {
                       .copyWith(fontSize: 10, letterSpacing: 1.4),
                 ),
                 Text(
-                  'NET (SAR) ${_grouped(netTotalSar)} · ROE $roe',
+                  waiting ?? 'NET (SAR) ${_grouped(netTotalSar)} · ROE $roe',
                   style: AppType.bodySmall(
                       color: Colors.white.withValues(alpha: .78)),
                   maxLines: 1,
@@ -7758,7 +8742,7 @@ class _NetTotalBar extends StatelessWidget {
           ),
           const SizedBox(width: AppSpace.smd),
           Text(
-            rs(netTotalPkr),
+            netTotalPkr == null ? '—' : rs(netTotalPkr!),
             style: AppType.price(color: Colors.white).copyWith(fontSize: 22),
           ),
         ],

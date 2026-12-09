@@ -1,0 +1,214 @@
+{
+  "about": "Shared cases for the multi-currency rate table (step 1). Read by test/rate_table_test.dart (suggestedRoe, stale, nextWeeklyReview, switch, tableRead, saves, reminder, and the shape of every conversion case) and by tool/rules/fxwrites.test.mjs (the documents of saves and reminder, written under the rules). The conversion cases are the one rule for a supplier quote's currency and its rupee figures that the procurement desk (Dart: quoteCurrency, costOf, priceBaseOf) and the server pull (JavaScript: effectiveCurrency and its conversion) must both meet. Conversion fields: native = the supplier's own whole amount; cell = the sheet's Currency cell; pick = the desk's pick (currencyPick); usual = the supplier's usual currency (on the desk, the currencyUsed the server wrote from it); codes are compared trimmed and upper-cased. market and roe = PKR for 1 unit in the tables in force; table = legacy (one table for cost and price: the old desk table over the built-in rates before the switch, or the desk's empty table while its rates load) or fxRates (settings/fxRates after the switch: cost at market, price base at roe). stamps = what an earlier server pull stored on the quote (ratePkr, priceBasePkr, fxTable, fxMarket, fxRoe). A stamped case is the same row read again after an earlier pull: the desk reads the quote as rate = native, currency = cell, currencyPick = pick, currencyUsed = usual, plus the stamps, with FxRates.split(market:, roe:) when table is fxRates, else FxRates(market); the pull reads the supplier's usual currency as usual and before as the stamps with rate = native, currency = cell, currencyPick = pick and currencyUsed = usual (the cell when usual is empty), and applies the keep rule of design 3.4 item 2. Under design 3.1 and that keep rule both readers give the case's cost and base. No case holds a mixed pair (design 3.1 branch 2), which the desk and the pull treat differently; each side tests it on its own. Expected: code and source (sheet, desk, supplier, or empty when nothing names a currency); cost and base in whole rupees, null when unknown (on the pull, cost = ratePkr and base = priceBasePkr, else ratePkr, as design 3.4 items 2 and 3 read them; 0 is unknown); unknown = empty, notQuoted, noCurrency or noFxRate. tableRead (design 10.2) is a settings/fxRates edited by hand (doc, live) and the rows every reader must give, code › market and agency: Dart RateTable.fromMap (test/rate_table_test.dart) and the server's readRateTable (design 3.4, asserted by its own rig) give exactly these rows. A rate stored as text, or a pair with either number at 0 or below, leaves that currency out; a rate with more than 4 decimals is read rounded to 4 (to the nearest ten-thousandth), so one that rounds to 0 is at 0 and leaves its currency out; a currency left out is no rate yet, exactly as one never typed, never a hidden rate. reading names the rule a case pins: clean, text, zeroOrBelow or moreThan4Decimals. The saves carry cushionFrom, the cushion before the save (null on the first save; design 10.2). Change the cases only together with every reader; all must pass.",
+  "suggestedRoe": [
+    {"market": 74.92, "cushion": 1.5, "roe": 76.5},
+    {"market": 280.95, "cushion": 5.5, "roe": 286.5},
+    {"market": 76.5, "cushion": 1.5, "roe": 78},
+    {"market": 75, "cushion": 1.5, "roe": 76.5},
+    {"market": 74.9999, "cushion": 1.5, "roe": 76.5},
+    {"market": 75.0001, "cushion": 1.5, "roe": 77},
+    {"market": 74.92, "cushion": 0, "roe": 75}
+  ],
+  "stale": [
+    {"name": "6 days 23 hours 59 minutes after the review", "reviewedAt": "2026-11-30T05:05:00.000Z", "now": "2026-12-07T05:04:00.000Z", "stale": false},
+    {"name": "exactly 7 x 24 hours after the review", "reviewedAt": "2026-11-30T05:05:00.000Z", "now": "2026-12-07T05:05:00.000Z", "stale": false},
+    {"name": "one minute later", "reviewedAt": "2026-11-30T05:05:00.000Z", "now": "2026-12-07T05:06:00.000Z", "stale": true},
+    {"name": "never reviewed", "reviewedAt": null, "now": "2026-12-07T05:05:00.000Z", "stale": true},
+    {"name": "a review stamped ahead of this clock", "reviewedAt": "2026-12-07T05:10:00.000Z", "now": "2026-12-07T05:05:00.000Z", "stale": false}
+  ],
+  "nextWeeklyReview": [
+    {"name": "Mon 7 Dec 10:05 PKT", "lastReview": "2026-12-07T05:05:00.000Z", "next": "2026-12-13T19:00:00.000Z"},
+    {"name": "Thu 10 Dec 10:05 PKT", "lastReview": "2026-12-10T05:05:00.000Z", "next": "2026-12-13T19:00:00.000Z"},
+    {"name": "Mon 14 Dec 00:30 PKT, still Sunday in UTC", "lastReview": "2026-12-13T19:30:00.000Z", "next": "2026-12-20T19:00:00.000Z"},
+    {"name": "Sun 13 Dec 23:59 PKT", "lastReview": "2026-12-13T18:59:00.000Z", "next": "2026-12-13T19:00:00.000Z"}
+  ],
+  "switch": [
+    {"name": "no document", "doc": null, "table": "legacy"},
+    {"name": "an empty document", "doc": {}, "table": "legacy"},
+    {"name": "firstRatesAt empty", "doc": {"schema": 1, "version": 0, "firstRatesAt": ""}, "table": "legacy"},
+    {"name": "rates in the document but no first save", "doc": {"market": {"SAR": 74.92}, "agency": {"SAR": 76.5}}, "table": "legacy"},
+    {"name": "firstRatesAt that is not text", "doc": {"firstRatesAt": 20261207}, "table": "legacy"},
+    {"name": "after the first save", "doc": {"schema": 1, "version": 1, "firstRatesAt": "2026-12-07T05:05:00.000Z", "market": {"SAR": 74.92, "USD": 280.95, "AED": 76.5}, "agency": {"SAR": 76.5, "USD": 286.5, "AED": 78}}, "table": "fxRates"}
+  ],
+  "tableRead": [
+    {"name": "a clean table: every currency as stored", "reading": "clean", "doc": {"schema": 1, "version": 3, "firstRatesAt": "2026-12-07T05:05:00.000Z", "market": {"SAR": 74.92, "USD": 280.95, "AED": 76.5}, "agency": {"SAR": 76.5, "USD": 286.5, "AED": 78}, "cushion": {"SAR": 1.5, "USD": 5.5, "AED": 1.5}}, "rows": {"SAR": {"market": 74.92, "agency": 76.5}, "USD": {"market": 280.95, "agency": 286.5}, "AED": {"market": 76.5, "agency": 78}}},
+    {"name": "a rate stored as text: that currency is absent (the SAR market rate, the USD agency ROE)", "reading": "text", "doc": {"schema": 1, "version": 3, "firstRatesAt": "2026-12-07T05:05:00.000Z", "market": {"SAR": "74.92", "USD": 280.95, "AED": 76.5}, "agency": {"SAR": 76.5, "USD": "286.50", "AED": 78}}, "rows": {"AED": {"market": 76.5, "agency": 78}}},
+    {"name": "a pair with either number at 0 or below: that currency is absent (the USD market rate at 0, the AED agency ROE below 0)", "reading": "zeroOrBelow", "doc": {"schema": 1, "version": 3, "firstRatesAt": "2026-12-07T05:05:00.000Z", "market": {"SAR": 74.92, "USD": 0, "AED": 76.5}, "agency": {"SAR": 76.5, "USD": 286.5, "AED": -78}}, "rows": {"SAR": {"market": 74.92, "agency": 76.5}}},
+    {"name": "the same with the other numbers: the SAR market rate below 0, the USD agency ROE at 0", "reading": "zeroOrBelow", "doc": {"schema": 1, "version": 3, "firstRatesAt": "2026-12-07T05:05:00.000Z", "market": {"SAR": -74.92, "USD": 280.95, "AED": 76.5}, "agency": {"SAR": 76.5, "USD": 0, "AED": 78}}, "rows": {"AED": {"market": 76.5, "agency": 78}}},
+    {"name": "rates with more than 4 decimals are read rounded to 4, up or down", "reading": "moreThan4Decimals", "doc": {"schema": 1, "version": 3, "firstRatesAt": "2026-12-07T05:05:00.000Z", "market": {"SAR": 74.923456, "USD": 280.95006, "AED": 76.49996}, "agency": {"SAR": 76.50004, "USD": 286.5, "AED": 78.000049}}, "rows": {"SAR": {"market": 74.9235, "agency": 76.5}, "USD": {"market": 280.9501, "agency": 286.5}, "AED": {"market": 76.5, "agency": 78}}},
+    {"name": "a rate that rounds to 0 at 4 decimals is at 0: that currency is absent", "reading": "moreThan4Decimals", "doc": {"schema": 1, "version": 3, "firstRatesAt": "2026-12-07T05:05:00.000Z", "market": {"SAR": 0.00004, "USD": 280.95, "AED": 76.5}, "agency": {"SAR": 76.5, "USD": 286.5, "AED": 78}}, "rows": {"USD": {"market": 280.95, "agency": 286.5}, "AED": {"market": 76.5, "agency": 78}}}
+  ],
+  "saves": [
+    {
+      "name": "the owner's first save",
+      "by": "owner@example.test",
+      "byName": "CEO",
+      "now": "2026-12-07T05:05:00.000Z",
+      "edit": {
+        "first": true,
+        "openedVersion": 0,
+        "reason": "First rates",
+        "note": "Bank rate sheet of 7 Dec.",
+        "lines": [
+          {"code": "SAR", "market": "74.92", "agency": "76.50", "cushion": "1.50"},
+          {"code": "USD", "market": "280.95", "agency": "286.50", "cushion": "5.50"},
+          {"code": "AED", "market": "76.50", "agency": "78.00", "cushion": "1.50"}
+        ]
+      },
+      "table": {
+        "schema": 1,
+        "version": 1,
+        "firstRatesAt": "2026-12-07T05:05:00.000Z",
+        "updatedAt": "2026-12-07T05:05:00.000Z",
+        "updatedBy": "owner@example.test",
+        "updatedByName": "CEO",
+        "market": {"SAR": 74.92, "USD": 280.95, "AED": 76.5},
+        "marketSet": {
+          "SAR": {"at": "2026-12-07T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"},
+          "USD": {"at": "2026-12-07T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"},
+          "AED": {"at": "2026-12-07T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"}
+        },
+        "agency": {"SAR": 76.5, "USD": 286.5, "AED": 78},
+        "agencySet": {
+          "SAR": {"at": "2026-12-07T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"},
+          "USD": {"at": "2026-12-07T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"},
+          "AED": {"at": "2026-12-07T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"}
+        },
+        "cushion": {"SAR": 1.5, "USD": 5.5, "AED": 1.5},
+        "reviewed": {
+          "SAR": {"at": "2026-12-07T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"},
+          "USD": {"at": "2026-12-07T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"},
+          "AED": {"at": "2026-12-07T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"}
+        }
+      },
+      "entry": {
+        "id": "r0001",
+        "version": 1,
+        "at": "2026-12-07T05:05:00.000Z",
+        "by": "owner@example.test",
+        "byName": "CEO",
+        "kind": "first",
+        "reason": "First rates",
+        "note": "Bank rate sheet of 7 Dec.",
+        "changes": [
+          {"code": "SAR", "marketFrom": null, "marketTo": 74.92, "agencyFrom": null, "agencyTo": 76.5, "cushionFrom": null, "cushion": 1.5},
+          {"code": "USD", "marketFrom": null, "marketTo": 280.95, "agencyFrom": null, "agencyTo": 286.5, "cushionFrom": null, "cushion": 5.5},
+          {"code": "AED", "marketFrom": null, "marketTo": 76.5, "agencyFrom": null, "agencyTo": 78, "cushionFrom": null, "cushion": 1.5}
+        ]
+      },
+      "count": 1
+    },
+    {
+      "name": "a change of the SAR market rate only",
+      "by": "owner@example.test",
+      "byName": "CEO",
+      "now": "2026-12-14T05:05:00.000Z",
+      "edit": {
+        "first": false,
+        "openedVersion": 1,
+        "reason": "Weekly review",
+        "note": "",
+        "lines": [
+          {"code": "SAR", "market": "75.10", "agency": "76.50", "cushion": "1.50"}
+        ]
+      },
+      "table": {
+        "schema": 1,
+        "version": 2,
+        "firstRatesAt": "2026-12-07T05:05:00.000Z",
+        "updatedAt": "2026-12-14T05:05:00.000Z",
+        "updatedBy": "owner@example.test",
+        "updatedByName": "CEO",
+        "market": {"SAR": 75.1, "USD": 280.95, "AED": 76.5},
+        "marketSet": {
+          "SAR": {"at": "2026-12-14T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"},
+          "USD": {"at": "2026-12-07T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"},
+          "AED": {"at": "2026-12-07T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"}
+        },
+        "agency": {"SAR": 76.5, "USD": 286.5, "AED": 78},
+        "agencySet": {
+          "SAR": {"at": "2026-12-07T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"},
+          "USD": {"at": "2026-12-07T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"},
+          "AED": {"at": "2026-12-07T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"}
+        },
+        "cushion": {"SAR": 1.5, "USD": 5.5, "AED": 1.5},
+        "reviewed": {
+          "SAR": {"at": "2026-12-14T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"},
+          "USD": {"at": "2026-12-07T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"},
+          "AED": {"at": "2026-12-07T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"}
+        }
+      },
+      "entry": {
+        "id": "r0002",
+        "version": 2,
+        "at": "2026-12-14T05:05:00.000Z",
+        "by": "owner@example.test",
+        "byName": "CEO",
+        "kind": "change",
+        "reason": "Weekly review",
+        "note": "",
+        "changes": [
+          {"code": "SAR", "marketFrom": 74.92, "marketTo": 75.1, "agencyFrom": 76.5, "agencyTo": 76.5, "cushionFrom": 1.5, "cushion": 1.5}
+        ]
+      },
+      "count": 2
+    }
+  ],
+  "reminder": {
+    "name": "Tue 15 Dec 2026 11:00 PKT; SAR and USD last reviewed Mon 30 Nov 10:05 PKT, AED on Mon 14 Dec",
+    "now": "2026-12-15T06:00:00.000Z",
+    "table": {
+      "schema": 1,
+      "version": 6,
+      "firstRatesAt": "2026-11-23T05:05:00.000Z",
+      "market": {"SAR": 74.92, "USD": 280.95, "AED": 76.5},
+      "agency": {"SAR": 76.5, "USD": 286.5, "AED": 78},
+      "reviewed": {
+        "SAR": {"at": "2026-11-30T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"},
+        "USD": {"at": "2026-11-30T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"},
+        "AED": {"at": "2026-12-14T05:05:00.000Z", "by": "owner@example.test", "byName": "CEO"}
+      }
+    },
+    "id": "fxReview_20261214_SAR-USD",
+    "data": {
+      "title": "Currency rates due for review",
+      "body": "Last reviewed: SAR Mon 30 Nov, USD Mon 30 Nov. Open Settings › Currencies and rates.",
+      "type": "system",
+      "dept": "super",
+      "toEmail": "",
+      "byEmail": "",
+      "at": "2026-12-13T19:00:00.000Z",
+      "event": "admin.action",
+      "priority": "low"
+    }
+  },
+  "conversion": [
+    {"name": "before the switch: SAR 1,500 at the old table's 74, one number for cost and price", "native": 1500, "cell": "SAR", "pick": "", "usual": "", "market": {"PKR": 1, "SAR": 74, "USD": 278, "AED": 76}, "roe": {"PKR": 1, "SAR": 74, "USD": 278, "AED": 76}, "table": "legacy", "stamps": {}, "code": "SAR", "source": "sheet", "cost": 111000, "base": 111000, "unknown": ""},
+    {"name": "before the switch: SAR 5,000 at 74", "native": 5000, "cell": "SAR", "pick": "", "usual": "", "market": {"PKR": 1, "SAR": 74, "USD": 278, "AED": 76}, "roe": {"PKR": 1, "SAR": 74, "USD": 278, "AED": 76}, "table": "legacy", "stamps": {}, "code": "SAR", "source": "sheet", "cost": 370000, "base": 370000, "unknown": ""},
+    {"name": "before the switch: a code only the old table has converts as today", "native": 100, "cell": "GBP", "pick": "", "usual": "", "market": {"PKR": 1, "SAR": 74, "USD": 278, "AED": 76, "GBP": 350}, "roe": {"PKR": 1, "SAR": 74, "USD": 278, "AED": 76, "GBP": 350}, "table": "legacy", "stamps": {}, "code": "GBP", "source": "sheet", "cost": 35000, "base": 35000, "unknown": ""},
+    {"name": "after the switch: SAR 1,500 costs at the market rate, its price base is at the agency ROE", "native": 1500, "cell": "SAR", "pick": "", "usual": "", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {}, "code": "SAR", "source": "sheet", "cost": 112380, "base": 114750, "unknown": ""},
+    {"name": "after the switch: USD 400", "native": 400, "cell": "USD", "pick": "", "usual": "", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {}, "code": "USD", "source": "sheet", "cost": 112380, "base": 114600, "unknown": ""},
+    {"name": "after the switch: AED 1,000", "native": 1000, "cell": "AED", "pick": "", "usual": "", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {}, "code": "AED", "source": "sheet", "cost": 76500, "base": 78000, "unknown": ""},
+    {"name": "after the switch: rupees are never converted", "native": 15000, "cell": "PKR", "pick": "", "usual": "", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {}, "code": "PKR", "source": "sheet", "cost": 15000, "base": 15000, "unknown": ""},
+    {"name": "after the switch: GBP has no rate in the tables in force, whatever the old table holds", "native": 100, "cell": "GBP", "pick": "", "usual": "", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {}, "code": "GBP", "source": "sheet", "cost": null, "base": null, "unknown": "noFxRate"},
+    {"name": "after the switch: EUR has no rate", "native": 100, "cell": "EUR", "pick": "", "usual": "", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {}, "code": "EUR", "source": "sheet", "cost": null, "base": null, "unknown": "noFxRate"},
+    {"name": "no number yet", "native": 0, "cell": "SAR", "pick": "", "usual": "", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {}, "code": "SAR", "source": "sheet", "cost": null, "base": null, "unknown": "notQuoted"},
+    {"name": "blank cell, no pick, no usual currency: unknown until the desk picks", "native": 1500, "cell": "", "pick": "", "usual": "", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {}, "code": "", "source": "", "cost": null, "base": null, "unknown": "noCurrency"},
+    {"name": "blank cell before the switch: not rupees either", "native": 1500, "cell": "", "pick": "", "usual": "", "market": {"PKR": 1, "SAR": 74, "USD": 278, "AED": 76}, "roe": {"PKR": 1, "SAR": 74, "USD": 278, "AED": 76}, "table": "legacy", "stamps": {}, "code": "", "source": "", "cost": null, "base": null, "unknown": "noCurrency"},
+    {"name": "blank cell, the supplier's usual currency SAR", "native": 1500, "cell": "", "pick": "", "usual": "SAR", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {}, "code": "SAR", "source": "supplier", "cost": 112380, "base": 114750, "unknown": ""},
+    {"name": "blank cell, the supplier's usual currency SAR, before the switch", "native": 1500, "cell": "", "pick": "", "usual": "SAR", "market": {"PKR": 1, "SAR": 74, "USD": 278, "AED": 76}, "roe": {"PKR": 1, "SAR": 74, "USD": 278, "AED": 76}, "table": "legacy", "stamps": {}, "code": "SAR", "source": "supplier", "cost": 111000, "base": 111000, "unknown": ""},
+    {"name": "blank cell, the supplier's usual currency PKR", "native": 15000, "cell": "", "pick": "", "usual": "PKR", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {}, "code": "PKR", "source": "supplier", "cost": 15000, "base": 15000, "unknown": ""},
+    {"name": "blank cell, the desk picked AED: the pick wins over the usual currency", "native": 1500, "cell": "", "pick": "AED", "usual": "SAR", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {}, "code": "AED", "source": "desk", "cost": 114750, "base": 117000, "unknown": ""},
+    {"name": "the cell wins over the desk's pick, a lower-case cell read upper-case", "native": 1500, "cell": "sar", "pick": "AED", "usual": "", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {}, "code": "SAR", "source": "sheet", "cost": 112380, "base": 114750, "unknown": ""},
+    {"name": "cell USD wins over pick AED", "native": 400, "cell": "USD", "pick": "AED", "usual": "", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {}, "code": "USD", "source": "sheet", "cost": 112380, "base": 114600, "unknown": ""},
+    {"name": "stamped before the switch (fxTable legacy): the stamp stays cost and price base after it", "native": 1500, "cell": "SAR", "pick": "", "usual": "", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {"ratePkr": 111000, "fxTable": "legacy"}, "code": "SAR", "source": "sheet", "cost": 111000, "base": 111000, "unknown": ""},
+    {"name": "stamped by a pull older than step 1 (no fxTable): the same", "native": 1500, "cell": "SAR", "pick": "", "usual": "", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {"ratePkr": 111000}, "code": "SAR", "source": "sheet", "cost": 111000, "base": 111000, "unknown": ""},
+    {"name": "stamped after the switch: both stamps", "native": 1500, "cell": "SAR", "pick": "", "usual": "", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {"ratePkr": 112380, "priceBasePkr": 114750, "fxTable": "fxRates", "fxMarket": 74.92, "fxRoe": 76.5}, "code": "SAR", "source": "sheet", "cost": 112380, "base": 114750, "unknown": ""},
+    {"name": "stamped after the switch, while the desk's rates are still loading (empty table)", "native": 1500, "cell": "SAR", "pick": "", "usual": "", "market": {}, "roe": {}, "table": "legacy", "stamps": {"ratePkr": 112380, "priceBasePkr": 114750, "fxTable": "fxRates", "fxMarket": 74.92, "fxRoe": 76.5}, "code": "SAR", "source": "sheet", "cost": 112380, "base": 114750, "unknown": ""},
+    {"name": "the desk's sheet sync reset ratePkr to 0 beside an older priceBasePkr: both convert live", "native": 1300, "cell": "SAR", "pick": "", "usual": "", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {"ratePkr": 0, "priceBasePkr": 114750, "fxTable": "fxRates"}, "code": "SAR", "source": "sheet", "cost": 97396, "base": 99450, "unknown": ""},
+    {"name": "a PKR stamp from the usual currency, then picked SAR: a stamp taken in another currency no longer counts, SAR converts at the rates in force", "native": 1500, "cell": "", "pick": "SAR", "usual": "PKR", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {"ratePkr": 1500, "priceBasePkr": 1500, "fxTable": "fxRates"}, "code": "SAR", "source": "desk", "cost": 112380, "base": 114750, "unknown": ""},
+    {"name": "a SAR stamp from the usual currency, then picked AED: the same, AED converts at the rates in force", "native": 1500, "cell": "", "pick": "AED", "usual": "SAR", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {"ratePkr": 112380, "priceBasePkr": 114750, "fxMarket": 74.92, "fxTable": "fxRates"}, "code": "AED", "source": "desk", "cost": 114750, "base": 117000, "unknown": ""},
+    {"name": "a GBP quote converted with the old table, read again after the switch: its stamp stays cost and price base", "native": 100, "cell": "GBP", "pick": "", "usual": "", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {"ratePkr": 35000, "fxTable": "legacy"}, "code": "GBP", "source": "sheet", "cost": 35000, "base": 35000, "unknown": ""},
+    {"name": "after the switch: AED 1, a half rupee rounds up on both sides (76.5 › 77)", "native": 1, "cell": "AED", "pick": "", "usual": "", "market": {"PKR": 1, "SAR": 74.92, "USD": 280.95, "AED": 76.5}, "roe": {"PKR": 1, "SAR": 76.5, "USD": 286.5, "AED": 78}, "table": "fxRates", "stamps": {}, "code": "AED", "source": "sheet", "cost": 77, "base": 78, "unknown": ""}
+  ]
+}
