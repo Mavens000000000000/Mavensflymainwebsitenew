@@ -371,6 +371,12 @@ void main() {
       }
       expect(chip(_trip(), 100)!.spoken, 'Starts in 1 hour 40 minutes');
       expect(chip(_trip(), -65)!.text, 'Pick-up was 1 h 05 min ago');
+      // What a screen reader says beside the chip, in plain English (L3).
+      expect(chip(_trip(), -65)!.spoken, 'Pick-up was 1 hour 5 minutes ago');
+      expect(chip(_trip(), -1)!.spoken, 'Pick-up was 1 minute ago');
+      expect(chip(_trip(), 0)!.spoken, 'Starts in less than a minute');
+      expect(chip(_trip(), 120)!.spoken, 'Starts in 2 hours');
+      expect(chip(_trip(), 121)!.spoken, 'Starts in 2 hours 1 minute');
     });
     test('On the way, before and after the pick-up', () {
       final t = _trip(fields: _named, ops: {'status': 'onTheWay'});

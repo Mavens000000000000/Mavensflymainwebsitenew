@@ -15,6 +15,9 @@
 //     declined or dormant booking says nothing;
 //   · the wrong moment: two hours means 120 minutes, both ends included,
 //     read in the pick-up place's own zone;
+//   · the wrong day: a stay's "yesterday" turns at midnight in Lahore, a
+//     trip's day at midnight where it is picked up (Lahore, Dubai or
+//     Makkah), and a trip is keyed on its voucher day;
 //   · the wrong audience: one copy for the booking's department, one for
 //     the desk when that is another department, never one for everyone;
 //   · the same news twice: one key per line and day, so the sweep every
@@ -291,8 +294,39 @@ test('a driver, a phone, a later step or a closed line stops the alert',
       'not a transfer');
   });
 
-test('no time set: from 06:00 at the pick-up place until its day ends '
-  + '(C13c)', () => {
+test('a stored step that is not a string is ignored: a list, a map, a '
+  + 'number, true (design 1.2, L4)', () => {
+  // The console reads it the same way (LineOps.statusText): the stored
+  // value when it is a string, else nothing.
+  for (const [odd, word] of [[['onTheWay'], 'list'],
+    [{ status: 'onTheWay' }, 'map'], [3, 'number'], [true, 'true']]) {
+    assert.equal(ba.liveOpsStatus({ status: odd }, '2026-12-08'), '', word);
+    assert.equal(ba.liveOpsStatus({ status: odd, day: '2026-12-08' },
+      '2026-12-08'), '', `${word}, marked on the line's day`);
+    // So the trip has no step and no driver: the bell rings.
+    assert.equal(ba.transferNoDriverAlerts(booking({
+      ops: { c2: { status: odd, day: '2026-12-08' } } }), NOW).length, 2, word);
+  }
+  // The stay nobody marked is still unmarked.
+  for (const odd of [['checkedIn'], { status: 'checkedIn' }, 1, true]) {
+    assert.equal(ba.staysUnmarkedAlerts(stayBooking({
+      ops: { h1: { status: odd, day: '2026-12-08' } } }), MORNING).length, 2,
+    JSON.stringify(odd));
+  }
+  // A string is read as it is, one the boards do not know included; a
+  // step of another day is still ignored.
+  assert.equal(ba.liveOpsStatus({ status: 'onTheWay' }, '2026-12-08'),
+    'onTheWay');
+  assert.equal(ba.liveOpsStatus({ status: 'bogus' }, '2026-12-08'), 'bogus');
+  assert.equal(ba.liveOpsStatus({ status: '' }, '2026-12-08'), '');
+  assert.equal(ba.liveOpsStatus({ status: 'onTheWay', day: '2026-12-07' },
+    '2026-12-08'), '');
+  assert.equal(ba.transferNoDriverAlerts(booking({
+    ops: { c2: { status: 'onTheWay', day: '2026-12-08' } } }), NOW).length, 0);
+});
+
+test('no time set: from 06:00 at the pick-up place (Makkah, Lahore) until '
+  + 'midnight in Makkah (C13c)', () => {
   const b = booking({ components: [trip('', {
     fields: { serviceDate: '2026-12-09', pickupPoint: 'Makkah hotel',
       dropPoint: 'Jeddah Airport', airport: '' } })] });
@@ -478,12 +512,137 @@ test('the hotel is the voucher\'s: the typed name, else the supplier', () => {
   assert.equal(bare[0].body, 'was due Tue 8 Dec', 'nothing dangling');
 });
 
-test('late evening in Lahore is still the same day', () => {
-  // 23:59 PKT on 8 Dec: yesterday is the 7th.
+test('23:59 in Lahore on 8 Dec, still 8 Dec in every zone: yesterday is '
+  + 'the 7th', () => {
+  // 18:59Z is 21:59 in Makkah, 22:59 in Dubai and 18:59 UTC, the same
+  // date everywhere, so this case cannot tell the zones apart; the
+  // midnight cases below do.
   const out = ba.staysUnmarkedAlerts(stayBooking({ components: [
     stay('2026-12-06T19:00:00.000Z')] }), Date.parse('2026-12-08T18:59:00Z'));
   assert.equal(out[0].key, `stayunmarked_${NUMBER}_h1_2026-12-07`);
   assert.match(out[0].body, /was due Mon 7 Dec$/);
+});
+
+// ── 2b. Midnight in Lahore and in Dubai ──────────────────────────────
+//
+// Between 19:00Z and 21:00Z the date in Lahore, Dubai and Makkah is not
+// the same. A rule that read the wrong zone's calendar would answer
+// these cases differently (lead decision L5).
+
+test('stays: "yesterday" turns at midnight in Lahore, not in Makkah, Dubai '
+  + 'or UTC', () => {
+  // Checked in on Tuesday 8 Dec: 00:00 in Lahore is 19:00Z on the 7th.
+  const b = stayBooking({ dept: 'hotels' });
+  const keysAt = (iso) => keysOf(ba.staysUnmarkedAlerts(b, Date.parse(iso)));
+  const key = [`stayunmarked_${NUMBER}_h1_2026-12-08`];
+  assert.deepEqual(keysAt('2026-12-08T18:59:00.000Z'), [],
+    '23:59 in Lahore: the check-in day is still today');
+  assert.deepEqual(keysAt('2026-12-08T19:00:00.000Z'), key,
+    '00:00 on 9 Dec in Lahore, while it is 8 Dec in Makkah (22:00), Dubai '
+    + '(23:00) and UTC');
+  const due = ba.staysUnmarkedAlerts(b, Date.parse('2026-12-08T19:30:00.000Z'));
+  assert.deepEqual(keysOf(due), key, '00:30 in Lahore');
+  assert.match(due[0].body, /was due Tue 8 Dec$/);
+  assert.deepEqual(keysAt('2026-12-08T20:00:00.000Z'), key,
+    'midnight in Dubai changes nothing');
+  assert.deepEqual(keysAt('2026-12-08T21:00:00.000Z'), key,
+    'nor midnight in Makkah');
+  // The stay due the day before stops being "yesterday" at that minute.
+  const before = stayBooking({ dept: 'hotels',
+    components: [stay('2026-12-06T19:00:00.000Z')] });
+  assert.deepEqual(keysOf(ba.staysUnmarkedAlerts(before,
+    Date.parse('2026-12-08T18:59:00.000Z'))),
+  [`stayunmarked_${NUMBER}_h1_2026-12-07`]);
+  assert.deepEqual(ba.staysUnmarkedAlerts(before,
+    Date.parse('2026-12-08T19:00:00.000Z')), []);
+});
+
+test('a Lahore pick-up at 01:30 on 9 Dec: two hours before it, across '
+  + 'midnight in Lahore, keyed and checked on its voucher day, not on the '
+  + 'Saudi day (C10, C14)', () => {
+  // 01:30 in Lahore on 9 Dec is 20:30Z on the 8th: still 8 Dec (23:30)
+  // in Makkah, where the board shows the trip.
+  const line = { id: 'c2', kind: 'transport', status: 'confirmed',
+    startAt: '2026-12-08T20:30:00.000Z',
+    fields: { serviceDate: '2026-12-09', pickupTime: '01:30', airport: 'LHE',
+      pickupPoint: 'Gulberg' } };
+  const at = (iso, ops = {}) => ba.transferNoDriverAlerts(
+    booking({ dept: 'transport', ops, components: [line] }), Date.parse(iso));
+  const key = [`trfnodriver_${NUMBER}_c2_2026-12-09`];
+  assert.deepEqual(at('2026-12-08T18:29:00.000Z'), [],
+    '23:29 in Lahore: 2 h 01 min before');
+  assert.deepEqual(keysOf(at('2026-12-08T18:30:00.000Z')), key,
+    '23:30 in Lahore on the 8th: two hours before');
+  const due = at('2026-12-08T19:00:00.000Z');
+  assert.deepEqual(keysOf(due), key, '00:00 in Lahore');
+  assert.equal(due[0].body,
+    '01:30 pick-up (Pakistan time) · Gulberg › — · Tariq Mahmood');
+  assert.deepEqual(at('2026-12-08T19:00:00.000Z',
+    { c2: { status: 'onTheWay', day: '2026-12-09' } }), [],
+  'on the way, marked on its voucher day');
+  assert.deepEqual(keysOf(at('2026-12-08T19:00:00.000Z',
+    { c2: { status: 'onTheWay', day: '2026-12-08' } })), key,
+  'marked for 8 Dec, the Saudi day of the pick-up: another day (C14)');
+});
+
+test('no time set in Lahore: until midnight in Lahore, not in Makkah '
+  + '(C13c)', () => {
+  const lhe = booking({ dept: 'transport', components: [trip('', {
+    fields: { serviceDate: '2026-12-09', airport: 'LHE',
+      pickupPoint: 'Gulberg' } })] });
+  const keysAt = (iso) => keysOf(ba.transferNoDriverAlerts(lhe,
+    Date.parse(iso)));
+  assert.deepEqual(keysAt('2026-12-09T18:59:00.000Z'),
+    [`trfnodriver_${NUMBER}_c2_2026-12-09`], '23:59 in Lahore');
+  assert.deepEqual(keysAt('2026-12-09T19:00:00.000Z'), [],
+    '00:00 on 10 Dec in Lahore (22:00 on the 9th in Makkah)');
+});
+
+test('no time set in Dubai: from 06:00 until midnight in Dubai (C13c)',
+  () => {
+    const dxb = booking({ dept: 'transport', components: [trip('', {
+      fields: { serviceDate: '2026-12-09', airport: 'DXB',
+        pickupPoint: 'Dubai Marina hotel', dropPoint: 'Dubai Airport' } })] });
+    const keysAt = (iso) => keysOf(ba.transferNoDriverAlerts(dxb,
+      Date.parse(iso)));
+    const key = [`trfnodriver_${NUMBER}_c2_2026-12-09`];
+    assert.deepEqual(keysAt('2026-12-09T01:59:00.000Z'), [], '05:59 in Dubai');
+    assert.deepEqual(keysAt('2026-12-09T02:00:00.000Z'), key, '06:00 in Dubai');
+    assert.deepEqual(keysAt('2026-12-09T19:00:00.000Z'), key,
+      '23:00 in Dubai, already 10 Dec in Lahore');
+    assert.deepEqual(keysAt('2026-12-09T19:59:00.000Z'), key, '23:59 in Dubai');
+    assert.deepEqual(keysAt('2026-12-09T20:00:00.000Z'), [],
+      '00:00 on 10 Dec in Dubai (23:00 on the 9th in Makkah)');
+  });
+
+test('a Dubai pick-up at 00:30 on 10 Dec: two hours before it, across '
+  + 'midnight in Dubai, keyed and checked on its voucher day, not on the '
+  + 'Saudi day (C10, C14)', () => {
+  // 00:30 in Dubai on 10 Dec is 20:30Z on the 9th: still 9 Dec (23:30)
+  // in Makkah, and 01:30 on the 10th in Lahore.
+  const line = { id: 'c2', kind: 'transport', status: 'confirmed',
+    startAt: '2026-12-09T20:30:00.000Z',
+    fields: { serviceDate: '2026-12-10', pickupTime: '00:30', airport: 'DXB',
+      pickupPoint: 'Dubai International', dropPoint: 'Jumeirah hotel' } };
+  const at = (iso, ops = {}) => ba.transferNoDriverAlerts(
+    booking({ dept: 'transport', ops, components: [line] }), Date.parse(iso));
+  const key = [`trfnodriver_${NUMBER}_c2_2026-12-10`];
+  assert.deepEqual(at('2026-12-09T18:29:00.000Z'), [],
+    '22:29 in Dubai: 2 h 01 min before');
+  const due = at('2026-12-09T18:30:00.000Z');
+  assert.deepEqual(keysOf(due), key, '22:30 in Dubai: two hours before');
+  assert.equal(due[0].body, '00:30 pick-up (UAE time) · Dubai International '
+    + '› Jumeirah hotel · Tariq Mahmood');
+  assert.deepEqual(keysOf(at('2026-12-09T20:00:00.000Z')), key,
+    '00:00 in Dubai');
+  assert.deepEqual(at('2026-12-09T20:31:00.000Z'), [],
+    'a minute after the pick-up');
+  assert.deepEqual(at('2026-12-09T20:00:00.000Z',
+    { c2: { status: 'onTheWay', day: '2026-12-10' } }), [],
+  'on the way, marked on its voucher day');
+  assert.deepEqual(keysOf(at('2026-12-09T20:00:00.000Z',
+    { c2: { status: 'onTheWay', day: '2026-12-09' } })), key,
+  'marked for 9 Dec, the Saudi day of the pick-up: another day (C14)');
 });
 
 // ── 3. The sweeps ─────────────────────────────────────────────────────

@@ -149,7 +149,8 @@ class HeroStat extends StatelessWidget {
   /// How many lines the caption may take. 1, the default, is the one
   /// ellipsised line every band has always had. 2 lets a long caption
   /// wrap once instead of ending in "…", in a box of fixed two-line
-  /// height, so the tiles in a row stay level whatever their captions.
+  /// height, so the tiles in a row stay level whatever their captions;
+  /// the box stays, empty, when there is no caption.
   final int captionLines;
 
   @override
@@ -228,30 +229,36 @@ class HeroStat extends StatelessWidget {
                       .copyWith(fontSize: 30, height: 1)),
             ),
           ),
-          if (caption case final String c when c.isNotEmpty) ...[
+          if (captionLines > 1) ...[
             const SizedBox(height: 6),
-            if (captionLines > 1)
-              // Fixed at the full height of every line it may take
-              // (12 px at 1.5 is 18 a line), so one tile whose caption
-              // fits a line stays as tall as its neighbour that wraps.
-              // The box stops growing at one and a half times the text
-              // size; so does the caption in it, or it would spill
-              // into the tile's padding.
-              SizedBox(
-                height: grown(18.0 * captionLines),
-                child: MediaQuery.withClampedTextScaling(
-                  maxScaleFactor: 1.5,
-                  child: Text(c,
-                      maxLines: captionLines,
-                      overflow: TextOverflow.ellipsis,
-                      style: captionStyle),
-                ),
-              )
-            else
-              Text(c,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: captionStyle),
+            // Fixed at the full height of every line it may take
+            // (12 px at 1.5 is 18 a line), so one tile whose caption
+            // fits a line stays as tall as its neighbour that wraps,
+            // and one with no caption as tall as one with a caption
+            // (the hotel band's Leaving figure has none on a day nobody
+            // leaves, lead decision L3). The box stops growing at one
+            // and a half times the text size; so does the caption in
+            // it, or it would spill into the tile's padding.
+            SizedBox(
+              height: grown(18.0 * captionLines),
+              child: switch (caption) {
+                final String c when c.isNotEmpty =>
+                  MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.5,
+                    child: Text(c,
+                        maxLines: captionLines,
+                        overflow: TextOverflow.ellipsis,
+                        style: captionStyle),
+                  ),
+                _ => null,
+              },
+            ),
+          ] else if (caption case final String c when c.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(c,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: captionStyle),
           ],
         ],
       ),

@@ -172,7 +172,9 @@ class OpsBand extends StatelessWidget {
 
   /// Exactly four. Before the data arrives each value is `—` and each
   /// caption `Loading…`. [OpsBand] shows a figure's amber dot only
-  /// when it asks for one AND its value has loaded AND is above 0.
+  /// when it asks for one AND its value has loaded AND is above 0. A
+  /// caption of '' shows none, and its tile stays as tall as the one
+  /// beside it (L3).
   final List<({String label, String value, String caption, bool warn})>
       figures;
 
@@ -958,6 +960,12 @@ class OpsTierHeader extends StatelessWidget {
 /// A board column's header, 36 px high: a 22 px circle in the step's
 /// tone at 12 % holding the step [number] (11.5/700) or an [icon]
 /// (12 px), the [title] at 14/600, then the count pill.
+///
+/// The circle grows with the reader's text size, keeping the proportion
+/// it has round its number at the normal size (lead decision L5): a
+/// circle fixed at 22 px cut off the lower part of its number above
+/// about 1.6 times. It never shrinks below 22, and an icon's circle
+/// grows with it, so the headers of one row stay level.
 class OpsColumnHeader extends StatelessWidget {
   const OpsColumnHeader({
     super.key,
@@ -974,16 +982,22 @@ class OpsColumnHeader extends StatelessWidget {
   final int? number;
   final IconData? icon;
 
+  /// The step number's size and its circle's at the normal text size.
+  static const double _numberSize = 11.5, _circle = 22;
+
   @override
   Widget build(BuildContext context) {
     final color = opsToneColor(tone);
+    final grown =
+        MediaQuery.textScalerOf(context).scale(_numberSize) / _numberSize;
+    final circle = _circle * math.max(1.0, grown);
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 36),
       child: Row(
         children: [
           Container(
-            width: 22,
-            height: 22,
+            width: circle,
+            height: circle,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: color.withValues(alpha: .12),
@@ -993,7 +1007,7 @@ class OpsColumnHeader extends StatelessWidget {
                 ? Text('$number',
                     maxLines: 1,
                     style: AppType.bodySmall(color: color).copyWith(
-                        fontSize: 11.5, fontWeight: FontWeight.w700))
+                        fontSize: _numberSize, fontWeight: FontWeight.w700))
                 : icon != null
                     ? Icon(icon, size: 12, color: color)
                     : null,

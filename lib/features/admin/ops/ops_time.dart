@@ -337,14 +337,18 @@ String durationWords(int minutes) {
   return '${minutes ~/ 60} h ${_two(minutes % 60)} min';
 }
 
-/// The spoken form of [durationWords], for screen readers, in the
-/// design's own pattern (3.2): `less than a minute`, `<m> minutes`,
-/// `<h> hour(s) <mm> minutes` (`1 hour 40 minutes`, `6 hours 05 minutes`).
+/// The spoken form of [durationWords], for screen readers, in plain
+/// English (lead decision L3): `less than a minute`, `1 minute`,
+/// `40 minutes`, `1 hour`, `1 hour 1 minute`, `6 hours 5 minutes`. The
+/// minutes after the hours are left out when there are none, and never
+/// take a leading zero.
 String durationSpoken(int minutes) {
   if (minutes == 0) return 'less than a minute';
-  if (minutes < 60) return '$minutes minutes';
-  final h = minutes ~/ 60;
-  return '$h ${h == 1 ? 'hour' : 'hours'} ${_two(minutes % 60)} minutes';
+  String mins(int m) => m == 1 ? '1 minute' : '$m minutes';
+  if (minutes < 60) return mins(minutes);
+  final h = minutes ~/ 60, m = minutes % 60;
+  final hours = h == 1 ? '1 hour' : '$h hours';
+  return m == 0 ? hours : '$hours ${mins(m)}';
 }
 
 const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -393,13 +397,15 @@ String stampWhen(DateTime at, DateTime nowUtc, OpsZone zone) {
   return '${shortDate(day, weekday: false)}, $clock';
 }
 
-/// A stamp's tooltip, the full form of 1.9 in every zone:
-/// `Tue 8 Dec 2026, 14:15 Saudi time (16:15 Lahore)`.
+/// A stamp's tooltip, the full form of 1.9:
+/// `Tue 8 Dec 2026, 14:15 Saudi time (16:15 Lahore)`. A Pakistan stamp
+/// leaves out the bracketed Lahore part, which would only repeat its
+/// clock (lead decision L3): `Tue 8 Dec 2026, 16:15 Pakistan time`.
 String fullStamp(DateTime at, OpsZone zone) {
   final day = OpsDay.ofInstant(at, zone.offsetHours);
-  return '${shortDate(day)} ${day.year}, '
-      '${clockOf(at, zone.offsetHours)} ${zone.word} time '
-      '(${clockOf(at, 5)} Lahore)';
+  final head = '${shortDate(day)} ${day.year}, '
+      '${clockOf(at, zone.offsetHours)} ${zone.word} time';
+  return zone == OpsZone.pk ? head : '$head (${clockOf(at, 5)} Lahore)';
 }
 
 /// The at sign, as a code unit: no text in the board code holds any

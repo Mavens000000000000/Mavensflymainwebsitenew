@@ -36,10 +36,10 @@ void main() {
       expect(LineOps.fromMap({'status': 3}).status, '');
       expect(LineOps.fromMap({'status': 'onTheWay'}).status, 'onTheWay');
       expect(LineOps.fromMap({'status': 'leftEarly'}).status, 'leftEarly');
-      // The server reads `String(status || "")`: this one is noShow (L2).
+      // Not a string: ignored, on the board and on the server (L4).
       final listed = LineOps.fromMap({'status': ['noShow']});
       expect(listed.status, '');
-      expect(listed.statusText, 'noShow');
+      expect(listed.statusText, '');
     });
 
     test('bad dates read as null', () {
@@ -86,6 +86,49 @@ void main() {
       expect(LineOps.fromMap({'history': 'x', 'notes': {'a': 1}}).history,
           isEmpty);
     });
+  });
+
+  // Design 1.2, lead decision L4: the stored status is read only when it
+  // is a string, here and in functions/board-alerts.js
+  // (`typeof o.status === "string" ? o.status : ""`). L2's stale-step
+  // deletion reads `statusText`.
+  group('a stored status that is not a string is ignored (L4)', () {
+    for (final (value, text) in <(Object?, String)>[
+      (const ['noShow'], ''),
+      (const ['onTheWay'], ''),
+      (const <Object?>[], ''),
+      (const {'status': 'noShow'}, ''),
+      (const <String, Object>{}, ''),
+      (3, ''),
+      (0, ''),
+      (2.5, ''),
+      (true, ''),
+      (false, ''),
+      (null, ''),
+      ('', ''),
+      ('noShow', 'noShow'),
+      ('checkedIn', 'checkedIn'),
+      ('bogus', 'bogus'),
+      ('true', 'true'),
+    ]) {
+      final kind = switch (value) {
+        String() => "the string '$value'",
+        List() => 'the list $value',
+        Map() => 'the map $value',
+        bool() => '$value',
+        num() => 'the number $value',
+        _ => 'null',
+      };
+      test('$kind reads as "$text"', () {
+        final ops = LineOps.fromMap({'status': value, 'day': '2026-12-07'});
+        expect(ops.statusText, text);
+        // The board's own step is a known word or nothing.
+        expect(ops.status,
+            kTripOpsStatuses.contains(text) || kStayOpsStatuses.contains(text)
+                ? text
+                : '');
+      });
+    }
   });
 
   group('the day a step was marked (C14)', () {
@@ -143,8 +186,10 @@ void main() {
         final ops = LineOps.fromMap({'status': 'noShow', 'day': value});
         expect(ops.dayText, text);
         expect(ops.markedOn(lineDay), marked);
-        expect(LineOps.fromMap({'status': value}).statusText, text,
-            reason: 'ops.status is read the same way (L2)');
+        // ops.status is not read this way: a stored status that is not a
+        // string is ignored (L4), and only '' is a string here.
+        expect(LineOps.fromMap({'status': value}).statusText, '',
+            reason: 'a status of $value is ignored (L4)');
       });
     }
   });

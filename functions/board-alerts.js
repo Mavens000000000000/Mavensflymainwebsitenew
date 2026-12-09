@@ -85,11 +85,13 @@ function opsOf(b, c) {
 
 /**
  * The stored step of a line, or "" when it was marked on another day than
- * the line's current one (the line was moved after it was marked).
+ * the line's current one (the line was moved after it was marked). A
+ * stored status that is not a string is ignored (design 1.2, lead decision
+ * L4), as the console's LineOps.statusText ignores it.
  */
 function liveOpsStatus(ops, day) {
   const o = isObject(ops) ? ops : {};
-  const st = String(o.status || "");
+  const st = typeof o.status === "string" ? o.status : "";
   const at = String(o.day || "");
   return at && at !== String(day || "") ? "" : st;
 }

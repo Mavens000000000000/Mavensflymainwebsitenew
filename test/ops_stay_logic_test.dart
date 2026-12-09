@@ -407,7 +407,7 @@ void main() {
       ]);
       expect([for (final x in f) x.value], ['2', '7', '3', '2']);
       // The Leaving caption is `<y> still to leave, <x> checked out` with
-      // no rule for zero parts (3.7), so both parts always show.
+      // both parts, a part of 0 included (3.7, L3).
       expect([for (final x in f) x.caption], [
         '2 still to arrive',
         '3 of them leave tomorrow',
@@ -418,13 +418,67 @@ void main() {
     test('nothing', () {
       final f = stayFigures(const [], day: _today, todayPk: _today);
       expect([for (final x in f) x.value], ['0', '0', '0', '0']);
+      // Nobody leaves: the Leaving figure has no caption (L3).
       expect([for (final x in f) x.caption], [
         'none',
         'none leave today',
-        '0 still to leave, 0 checked out',
+        '',
         'all stays have one',
       ]);
       expect(f.last.warn, isFalse);
+    });
+    test('the Leaving caption: both parts, and none when both are 0 (L3)',
+        () {
+      _serial = 0;
+      final at = DateTime.utc(2026, 12, 8, 6);
+      String leaving(List<ConfirmedBooking> bookings) {
+        final f = stayFigures(allStays(bookings), day: _today, todayPk: _today);
+        expect(f[2].label, 'Leaving today');
+        return '${f[2].value} | ${f[2].caption}';
+      }
+
+      // 0 still to leave, 0 checked out: nobody leaves today. A stay
+      // cancelled and a no-show that would have left today count for
+      // neither part, and the other figures keep their captions.
+      final quiet = [
+        _b('Aamir', inDay: '2026-12-08', outDay: '2026-12-10'),
+        _b('Erum', inDay: '2026-12-06', outDay: '2026-12-08',
+            status: ComponentStatus.cancelled),
+        _b('Danish', inDay: '2026-12-06', outDay: '2026-12-08',
+            ops: _marked('noShow', '2026-12-06', at)),
+      ];
+      expect(leaving(quiet), '0 | ');
+      expect(
+          stayFigures(allStays(quiet), day: _today, todayPk: _today)
+              .first
+              .caption,
+          '1 still to arrive');
+
+      // 0 still to leave, 3 checked out: Left early counts as checked out.
+      expect(
+          leaving([
+            _b('Laila', inDay: '2026-12-06', outDay: '2026-12-08',
+                ops: _marked('checkedOut', '2026-12-06', at)),
+            _b('Hina', inDay: '2026-12-07', outDay: '2026-12-08',
+                ops: _marked('checkedOut', '2026-12-07', at)),
+            _b('Mansoor', inDay: '2026-12-05', outDay: '2026-12-08',
+                ops: _marked('leftEarly', '2026-12-05',
+                    DateTime.utc(2026, 12, 7, 6),
+                    more: {'leftOn': '2026-12-07', 'reason': 'Family emergency.'})),
+          ]),
+          '3 | 0 still to leave, 3 checked out');
+
+      // 3 still to leave, 0 checked out: checked in, or not marked yet.
+      expect(
+          leaving([
+            _b('Haris', inDay: '2026-12-05', outDay: '2026-12-08',
+                ops: _marked('checkedIn', '2026-12-05',
+                    DateTime.utc(2026, 12, 5, 9))),
+            _b('Nida', inDay: '2026-12-06', outDay: '2026-12-08'),
+            _b('Bushra', inDay: '2026-12-06', outDay: '2026-12-08',
+                status: ComponentStatus.requested),
+          ]),
+          '3 | 3 still to leave, 0 checked out');
     });
     test('the sample day', () {
       final f = stayFigures(allStays(sampleHotelDay(kHotelNow)),

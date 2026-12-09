@@ -241,9 +241,10 @@ class _Ctx {
   /// What a line press that stamps [day] also removes (L2, C14): a step
   /// marked on another day, ignored until now, which the new stamp would
   /// otherwise bring back; for a stay with the moments that went with it.
-  /// The stored value counts as the server reads it ([LineOps.statusText]),
-  /// so a value the board does not read goes too. A press that sets its own
-  /// status overwrites the old one instead.
+  /// The stored value is read as the server reads it ([LineOps.statusText],
+  /// L4): a string the board does not know goes too, and a value that is
+  /// not a string is ignored on both sides, so it stays. A press that sets
+  /// its own status overwrites the old one instead.
   Set<String> staleStep(OpsDay? day) {
     if (day == null || ops.statusText.isEmpty || ops.markedOn(day)) {
       return const {};

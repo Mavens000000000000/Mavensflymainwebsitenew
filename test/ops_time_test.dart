@@ -118,15 +118,21 @@ void main() {
       expect(durationWords(365), '6 h 05 min');
       expect(durationWords(1439), '23 h 59 min');
     });
-    test('spoken, for screen readers, in the pattern of 3.2', () {
-      // 'less than a minute' | '<m> minutes' | '<h> hour(s) <mm> minutes'
+    test('spoken, for screen readers, in plain English (L3)', () {
+      // One minute and one hour are singular; the minutes after the
+      // hours are left out when there are none and never take a leading
+      // zero. The chip beside it keeps its own form ('1 h 05 min').
       expect(durationSpoken(0), 'less than a minute');
-      expect(durationSpoken(1), '1 minutes');
+      expect(durationSpoken(1), '1 minute');
+      expect(durationSpoken(2), '2 minutes');
       expect(durationSpoken(59), '59 minutes');
-      expect(durationSpoken(60), '1 hour 00 minutes');
-      expect(durationSpoken(61), '1 hour 01 minutes');
+      expect(durationSpoken(60), '1 hour');
+      expect(durationSpoken(61), '1 hour 1 minute');
+      expect(durationSpoken(62), '1 hour 2 minutes');
       expect(durationSpoken(100), '1 hour 40 minutes');
-      expect(durationSpoken(365), '6 hours 05 minutes');
+      expect(durationSpoken(120), '2 hours');
+      expect(durationSpoken(121), '2 hours 1 minute');
+      expect(durationSpoken(365), '6 hours 5 minutes');
       expect(durationSpoken(1439), '23 hours 59 minutes');
     });
     test('minutes count from the current minute, and go negative', () {
@@ -176,14 +182,21 @@ void main() {
       expect(stampWhen(at, now, OpsZone.sa), '8 Dec, 23:30');
       expect(stampWhen(at, now, OpsZone.pk), '01:30');
     });
-    test('the tooltip', () {
+    test('the tooltip: Saudi and UAE name Lahore\'s clock, Pakistan does '
+        'not repeat it (L3)', () {
       final at = DateTime.utc(2026, 12, 8, 11, 15);
       expect(fullStamp(at, OpsZone.sa),
           'Tue 8 Dec 2026, 14:15 Saudi time (16:15 Lahore)');
       expect(fullStamp(at, OpsZone.ae),
           'Tue 8 Dec 2026, 15:15 UAE time (16:15 Lahore)');
-      expect(fullStamp(at, OpsZone.pk),
-          'Tue 8 Dec 2026, 16:15 Pakistan time (16:15 Lahore)');
+      expect(fullStamp(at, OpsZone.pk), 'Tue 8 Dec 2026, 16:15 Pakistan time');
+      // Just after Lahore's midnight each zone keeps its own date.
+      final late = DateTime.utc(2026, 12, 8, 19, 30);
+      expect(fullStamp(late, OpsZone.sa),
+          'Tue 8 Dec 2026, 22:30 Saudi time (00:30 Lahore)');
+      expect(fullStamp(late, OpsZone.ae),
+          'Tue 8 Dec 2026, 23:30 UAE time (00:30 Lahore)');
+      expect(fullStamp(late, OpsZone.pk), 'Wed 9 Dec 2026, 00:30 Pakistan time');
     });
   });
 

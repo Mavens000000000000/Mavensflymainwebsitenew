@@ -800,6 +800,39 @@ void main() {
   });
 
   testWidgets(
+      'a figure with no caption shows none, and its tile stays as tall as '
+      'the one beside it, in the band and under it (L3)', (t) async {
+    // The hotel band on a day nobody leaves: its Leaving figure has no
+    // caption at all.
+    const quiet = <_Figure>[
+      (label: 'Arriving today', value: '1', caption: '1 still to arrive', warn: false),
+      (label: 'In house', value: '0', caption: 'none leave today', warn: false),
+      (label: 'Leaving today', value: '0', caption: '', warn: false),
+      (label: 'No confirmation number', value: '0', caption: 'all stays have one', warn: true),
+    ];
+    for (final w in [1144.0, 984.0, 772.0, 560.0, 559.0, 358.0, 328.0]) {
+      _window(t, _pane(w));
+      await t.pumpWidget(_bandPage(w, figures: quiet));
+      await t.pump();
+      expect(t.takeException(), isNull, reason: 'W $w');
+      final Type holder = w >= 560 ? HeroStat : StatCard;
+      final tiles = find.byType(holder);
+      expect(tiles, findsNWidgets(4), reason: 'W $w');
+      expect(t.getSize(tiles.at(2)).height,
+          moreOrLessEquals(t.getSize(tiles.at(3)).height),
+          reason: 'W $w: the Leaving tile and the one beside it');
+      // The tile says its label and its figure, and nothing under them.
+      final words = [
+        for (final e in find
+            .descendant(of: tiles.at(2), matching: find.byType(Text))
+            .evaluate())
+          (e.widget as Text).data ?? '',
+      ].where((s) => s.isNotEmpty).toList();
+      expect(words, ['LEAVING TODAY', '0'], reason: 'W $w');
+    }
+  });
+
+  testWidgets(
       'at W 328, NO CONFIRMATION NUMBER with its amber dot takes two lines '
       '(design 5.1.1)', (t) async {
     const w = 328.0;
@@ -1438,6 +1471,91 @@ void main() {
         .first);
     expect(row.color, cc.paper);
     expect(find.text('Not marked from an earlier day'), findsOneWidget);
+  });
+
+  testWidgets(
+      'a column header\'s circle grows with the text size: its number is '
+      'never cut and stays inside it (L5)', (t) async {
+    Finder circleOf(Finder header) => find.descendant(
+        of: header,
+        matching: find.byWidgetPredicate((w) =>
+            w is DecoratedBox &&
+            w.decoration is BoxDecoration &&
+            (w.decoration as BoxDecoration).shape == BoxShape.circle));
+    for (final scale in [1.0, 2.0]) {
+      await t.pumpWidget(_app(Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(scale)),
+          child: Center(
+            child: SizedBox(
+              width: 255,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  OpsColumnHeader(
+                      title: 'Driver assigned',
+                      count: 7,
+                      tone: OpsTone.blue,
+                      number: 2),
+                  OpsColumnHeader(
+                      title: 'Cancelled',
+                      count: 0,
+                      tone: OpsTone.red,
+                      icon: Icons.close),
+                ],
+              ),
+            ),
+          ),
+        ),
+      )));
+      expect(t.takeException(), isNull, reason: 'x $scale');
+      final headers = find.byType(OpsColumnHeader);
+      final circle = t.getRect(circleOf(headers.at(0)));
+      // 22 x 22 at the normal size, in proportion above it.
+      expect(circle.width, moreOrLessEquals(22 * scale), reason: 'x $scale');
+      expect(circle.height, moreOrLessEquals(22 * scale), reason: 'x $scale');
+      // An icon's circle grows with it, so the circles of a row match;
+      // at the normal size the header is the design's 36.
+      expect(t.getSize(circleOf(headers.at(1))), circle.size,
+          reason: 'x $scale');
+      if (scale == 1.0) {
+        expect(t.getSize(headers.at(0)).height, 36);
+        expect(t.getSize(headers.at(1)).height, 36);
+      }
+
+      // The number is laid out whole: its box holds all of its text,
+      // and nothing of it is clipped.
+      final p = _paragraphs(t, '2').single;
+      final whole = TextPainter(
+        text: p.text,
+        textDirection: p.textDirection,
+        textScaler: p.textScaler,
+        maxLines: 1,
+      )..layout();
+      expect(p.textScaler.scale(10), moreOrLessEquals(10 * scale),
+          reason: 'the number grows with the reader\'s setting');
+      expect(whole.width, lessThanOrEqualTo(p.size.width), reason: 'x $scale');
+      expect(whole.height, lessThanOrEqualTo(p.size.height),
+          reason: 'x $scale');
+      expect(p.didExceedMaxLines, isFalse, reason: 'x $scale');
+      // And the circle holds the number: every corner of its line box
+      // lies inside the circle.
+      expect(circle.width, greaterThanOrEqualTo(whole.height),
+          reason: 'x $scale');
+      final number = t.getRect(find.text('2'));
+      for (final corner in [
+        number.topLeft,
+        number.topRight,
+        number.bottomLeft,
+        number.bottomRight,
+      ]) {
+        expect((corner - circle.center).distance,
+            lessThanOrEqualTo(circle.width / 2),
+            reason: 'x $scale: $corner');
+      }
+      whole.dispose();
+    }
   });
 
   testWidgets('the note and reason blocks', (t) async {

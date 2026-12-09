@@ -499,7 +499,9 @@ Map<TripStep, List<TripView>> tripColumns(List<TripView> trips, DateTime now) {
   return out;
 }
 
-/// One of the four figures in a board's band.
+/// One of the four figures in a board's band. A [caption] of '' is no
+/// caption at all (the hotel band's Leaving figure when both its parts
+/// are 0, lead decision L3).
 @immutable
 class OpsFigure {
   const OpsFigure(this.label, this.value, this.caption, {this.warn = false});

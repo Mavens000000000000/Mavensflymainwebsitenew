@@ -89,7 +89,7 @@ String _str(Object? v) => v is String ? v : '';
 DateTime? _instant(Object? v) =>
     v is String ? DateTime.tryParse(v)?.toUtc() : null;
 
-/// `String(v || "")`, as the server reads a stored value
+/// `String(v || "")`, as the server reads a stored `day`
 /// (functions/board-alerts.js): '' for a value JavaScript counts as
 /// false (absent, false, 0, NaN, ''), otherwise the text JavaScript makes
 /// of it. Only two things about the result matter, whether it is empty
@@ -207,9 +207,12 @@ class LineOps {
   /// stay words together; each derivation keeps only its own).
   final String status;
 
-  /// `status` as the server reads it, `String(status || "")` in
-  /// JavaScript, whatever is stored: a value the board ignores ('bogus',
-  /// `['noShow']`, a map) is not empty here, as on the server (L2).
+  /// The stored `status` when it is a string, else '' (design 1.2, lead
+  /// decision L4), exactly as the server reads it:
+  /// `typeof o.status === "string" ? o.status : ""` in
+  /// functions/board-alerts.js. A string the board does not know
+  /// ('bogus') is kept here, and a list, a map, a number or a boolean
+  /// reads as ''. L2's stale-step deletion keys on this.
   final String statusText;
 
   /// The line's day at the last state-changing press (C14).
@@ -249,7 +252,7 @@ class LineOps {
     final n = raw['notes'];
     return LineOps(
       status: status,
-      statusText: _serverText(s),
+      statusText: _str(s),
       day: OpsDay.tryParse(dayText),
       dayText: dayText,
       statusAt: _instant(raw['statusAt']),

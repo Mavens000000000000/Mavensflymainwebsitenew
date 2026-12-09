@@ -486,8 +486,11 @@ List<OpsFigure> stayFigures(List<StayView> stays,
       .where((s) => s.step == StayStep.checkedOut || s.step == StayStep.leftEarly)
       .length;
   final stillToLeave = leaving.length - left;
-  // 3.7 gives this caption no rule for zero parts: both always show.
-  final leavingCaption = '$stillToLeave still to leave, $left checked out';
+  // Both parts as 3.7 writes them ('0 still to leave, 3 checked out'),
+  // and no caption at all when both are 0 (lead decision L3).
+  final leavingCaption = stillToLeave == 0 && left == 0
+      ? ''
+      : '$stillToLeave still to leave, $left checked out';
 
   final all = [
     for (final g in stayGroups(stays, StayTab.all, day: day, todayPk: todayPk))

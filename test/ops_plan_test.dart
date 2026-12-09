@@ -197,15 +197,22 @@ BookingComponent _line(OpsPlan p) =>
 /// L2: a line press never sets `ops.status`, and deletes it only when it
 /// was marked on another day; then always, for a stay with the moments
 /// that went with it, and nothing else besides the reason. A stored value
-/// counts as the server reads it, so a value the board ignores counts too.
+/// is read as both sides read it (L4): any string counts, one the board
+/// does not know included, and anything else is ignored.
 /// Returns whether the stored step was one of another day.
 bool _linePressStatusRule(ConfirmedBooking fresh, OpsCommand cmd, OpsPlan p) {
   expect(p.opsSet.containsKey('status'), isFalse,
       reason: 'a line press never sets ops.status');
   final ops = LineOps.of(fresh, cmd.cid);
   final stamped = OpsDay.tryParse(p.opsSet['day'] as String?);
+  // Read from the stored document itself, not through LineOps, so the
+  // rule checks the reading too.
+  final raw = fresh.ops[cmd.cid];
+  final stored = raw is Map && raw['status'] is String
+      ? raw['status'] as String
+      : '';
   final stale =
-      stamped != null && ops.statusText.isNotEmpty && !ops.markedOn(stamped);
+      stamped != null && stored.isNotEmpty && !ops.markedOn(stamped);
   final isStay =
       fresh.components.firstWhere((c) => c.id == cmd.cid).kind == 'hotel';
   expect(
@@ -1064,6 +1071,53 @@ void main() {
           {'reason', 'status', 'checkedInAt', 'checkedOutAt', 'leftOn'});
       expect(p.historyEntry!['to'], 'confirmed');
     });
+
+    test('a stored status that is not a string is ignored, so a press '
+        'leaves it; a string the board does not know goes (L4)', () async {
+      for (final odd in <Object>[
+        const ['noShow'],
+        const {'status': 'noShow'},
+        3,
+        true,
+      ]) {
+        // A trip and a stay, each marked on another day than its own.
+        final b = _booking(ops: {
+          'c2': {'status': odd, 'day': '2026-12-07'},
+          'c3': {
+            'status': odd,
+            'day': '2026-12-05',
+            'checkedInAt': '2026-12-05T09:00:00.000Z',
+          },
+        });
+        expect(_tv(b).step, TripStep.requested, reason: '$odd');
+        expect(_tv(b).rescheduledFrom, isNull, reason: '$odd');
+        expect(_sv(b).step, StayStep.confirmed, reason: '$odd');
+        final assign = _planned(
+            b, tripCommand(_tv(b), TripAction.assignDriver, driver: _asif));
+        expect(assign.opsSet, _stamp(), reason: '$odd');
+        expect(assign.opsDelete, {'reason'}, reason: '$odd: nothing to remove');
+        final cancel = _planned(
+            b, stayCommand(_sv(b), StayAction.cancel, reason: 'Changed hotel'));
+        expect(cancel.opsDelete, isEmpty, reason: '$odd: nothing to remove');
+
+        // Written as Firestore would: the value stays, and nobody reads it.
+        final fake = FakeOpsWriter([b], actor: _actor, clock: () => _now);
+        await fake.run(
+            tripCommand(_tv(b), TripAction.assignDriver, driver: _asif));
+        expect(rawOps(fake, 'c2')['status'], odd);
+        expect(rawOps(fake, 'c2')['day'], '2026-12-08');
+        expect(tripNow(fake).step, TripStep.driverAssigned, reason: '$odd');
+      }
+      // A string is read, even one the board does not know: L2 removes it.
+      final bogus = _booking(ops: {
+        'c2': {'status': 'bogus', 'day': '2026-12-07'},
+      });
+      expect(
+          _planned(bogus,
+                  tripCommand(_tv(bogus), TripAction.assignDriver, driver: _asif))
+              .opsDelete,
+          {'reason', 'status'});
+    });
   });
 
   group('every driver the Assign dialog offers is one planOps accepts (A-2)',
@@ -1429,10 +1483,13 @@ void main() {
     test('a line press removes ops.status only when it was marked on '
         'another day, and the line then shows the step its history names '
         '(L2), over every stored step and stamp', () async {
-      // `['noShow']`: the board ignores it, the server reads it as noShow.
+      // 'bogus' is a string, read on both sides and removed like a step;
+      // the list, the map, the number and true are not strings, so both
+      // sides ignore them and a press leaves them where they are (L4).
       const words = <Object>[
         '', 'onTheWay', 'pickedUp', 'dropped', 'completed', 'noShow',
         'checkedIn', 'checkedOut', 'leftEarly', 'bogus', ['noShow'],
+        {'status': 'noShow'}, 3, true,
       ];
       const stamps = <Object?>[
         null, '2026-12-08', '2026-12-07', 'garbage', '', false, 0,

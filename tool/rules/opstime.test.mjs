@@ -172,6 +172,35 @@ test('days and moments across months, years and zones', () => {
     '2026-12-09');
 });
 
+test('each zone\'s date turns at its own midnight: Lahore 19:00Z, Dubai '
+  + '20:00Z, Makkah 21:00Z', () => {
+  const MIN = 60000;
+  for (const [zone, offset, midnight] of [
+    ['PK', 5, '2026-12-08T19:00:00.000Z'],
+    ['AE', 4, '2026-12-08T20:00:00.000Z'],
+    ['SA', 3, '2026-12-08T21:00:00.000Z'],
+  ]) {
+    const ms = Date.parse(midnight);
+    assert.equal(ot.ZONE_OFFSET[zone], offset, zone);
+    assert.equal(ot.civilDateOf(ms - MIN, offset), '2026-12-08',
+      `${zone}: a minute before`);
+    assert.equal(ot.clockOf(ms - MIN, offset), '23:59', zone);
+    assert.equal(ot.civilDateOf(ms, offset), '2026-12-09', `${zone}: midnight`);
+    assert.equal(ot.clockOf(ms, offset), '00:00', zone);
+    assert.equal(new Date(ot.startUtcOf('2026-12-09', offset)).toISOString(),
+      midnight, zone);
+    assert.equal(new Date(ot.instantAt('2026-12-09', '00:00', zone))
+      .toISOString(), midnight, zone);
+  }
+  // Between the three midnights the zones disagree on the date.
+  const between = Date.parse('2026-12-08T19:30:00.000Z');
+  assert.deepEqual([5, 4, 3].map((o) => ot.civilDateOf(between, o)),
+    ['2026-12-09', '2026-12-08', '2026-12-08']);
+  const later = Date.parse('2026-12-08T20:30:00.000Z');
+  assert.deepEqual([5, 4, 3].map((o) => ot.civilDateOf(later, o)),
+    ['2026-12-09', '2026-12-09', '2026-12-08']);
+});
+
 test('a driver phone is seven digits or more', () => {
   for (const [s, want] of [['N/A', false], ['-', false], ['300-000', false],
     ['3000000', true], ['+92 300 0000000', true], ['', false], [null, false],
