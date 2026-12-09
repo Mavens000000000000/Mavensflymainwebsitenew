@@ -118,12 +118,18 @@ void main() {
       expect(editor, contains('showMenu<String>('));
     });
 
-    test('a copy fills the Flight number field with the number itself', () {
-      // The button fills its own field. One choice goes in at once; from
-      // the menu, the one picked. Either way the field gets the value
-      // ('SV 9739'), never the label ('SV 9739 · outbound · Air ticket
-      // c2') that the menu shows.
+    test('the copy\'s source puts the number itself, never its label, in '
+        'the Flight number field', () {
+      // Read, not run: the editor is reached only through the booking
+      // page, which needs the database, so a button that did nothing
+      // with these lines still in place would pass here too. What the
+      // lines say: the button fills its own field, and only when there is
+      // something to copy. One choice goes in at once; from the menu, the
+      // one picked. Either way the field gets the value ('SV 9739'),
+      // never the label ('SV 9739 · outbound · Air ticket c2') that the
+      // menu shows.
       expect(editor, contains('_copyFlightNumber(button, _fields[f.key])'));
+      expect(editor, contains('if (field == null || choices.isEmpty) return;'));
       expect(editor, contains('field.text = choices.single.value;'));
       expect(
           editor,

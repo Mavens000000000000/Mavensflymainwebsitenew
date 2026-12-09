@@ -1,15 +1,18 @@
-/// A copy in "Add booking" no longer carries the driver (design 1.7, S8).
+/// A copy in "Add booking" no longer carries the driver (design 1.7, S8,
+/// lead decision L6).
 ///
-/// `Duplicate` (a row of the run of work) and `Save & Duplicate` start
-/// the next booking from one just saved. A driver belongs to ONE trip:
-/// copied, it would show the next customer's transfer as assigned, keep
-/// it out of the no-driver alert and print on its voucher. The airport,
-/// terminal, flight number and flight time stay, because the next
-/// booking of a group usually shares the flight.
+/// `Duplicate` (a row of the run of work), `Save & Duplicate` and
+/// `Save & New` start the next booking from one just saved. A driver
+/// belongs to ONE trip: copied, it would show the next customer's
+/// transfer as assigned, keep it out of the no-driver alert and print on
+/// its voucher. The airport, terminal, flight number and flight time
+/// stay, because the next booking of a group usually shares the flight.
+/// Everything else is as it was: `Duplicate` and `Save & New` empty the
+/// operator reference, `Save & Duplicate` keeps it (lead decision L6).
 ///
 /// ── HOW A SAVE LANDS HERE ──────────────────────────────────────────────
 ///
-/// Both copies are offered only after a save, and the form saves through
+/// All three are offered only after a save, and the form saves through
 /// `FirebaseFirestore.instance`. So this file stands in for the two
 /// platform calls that save makes, at the channel the Firebase plugins
 /// use on a device: `initializeCore` answers with one app, and
@@ -234,8 +237,8 @@ void main() {
       expect(_text(t, label), _typed[label], reason: label);
     }
     // Everything else stays typed, as Save & Duplicate always has: the
-    // customer and the operator reference included (design 4.2 changes
-    // only the driver).
+    // customer and the operator reference included (design 4.2 and lead
+    // decision L6 change only the driver).
     for (final label in [
       'Customer name *',
       'Supplier',
@@ -259,6 +262,57 @@ void main() {
     expect(copy['terminal'], '1');
     expect(copy['flightNo'], 'SV 9739');
     expect(copy['flightTime'], '15:30');
+    // And the reference, as Save & Duplicate always kept it.
+    expect(_savedLine(1)['supplierRef'], 'ART-5521');
+  });
+
+  testWidgets('Save & New leaves no driver for the next customer, and '
+      'every other answer as before', (t) async {
+    // Under 1080 wide: the form alone, no run of work beside it.
+    await _openTransportForm(t, const Size(1000, 1000));
+
+    await t.tap(find.text('Save & New'));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(_commits, hasLength(1), reason: 'the booking was saved');
+    expect(_savedFields(0)['driverName'], 'Naveed Akhtar');
+    expect(_savedFields(0)['driverContact'], '+92 312 0000000');
+
+    // The next customer's form has no driver (lead decision L6).
+    expect(_text(t, 'Driver name'), isEmpty);
+    expect(_text(t, 'Driver contact'), isEmpty);
+    // The rest as Save & New has always left it: the customer, the
+    // supplier and the reference emptied; the service's own answers and
+    // the flight kept.
+    for (final label in [
+      'Customer name *',
+      'Supplier',
+      'Operator reference',
+    ]) {
+      expect(_text(t, label), isEmpty, reason: label);
+    }
+    for (final label in ['Vehicle *', 'Route *', ..._flight]) {
+      expect(_text(t, label), _typed[label], reason: label);
+    }
+
+    // Saved as the next booking, it has no driver at all.
+    await t.enterText(_box('Customer name *'), 'Ayesha Siddiqui');
+    await t.enterText(
+        find.descendant(
+            of: find.byType(MoneyField), matching: find.byType(TextField)),
+        '90000');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Save & New'));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(_commits, hasLength(2));
+    final next = _savedFields(1);
+    expect(next.containsKey('driverName'), isFalse);
+    expect(next.containsKey('driverContact'), isFalse);
+    expect(next['vehicle'], 'GMC Yukon XL');
+    expect(next['airport'], 'JED');
+    expect(next['flightNo'], 'SV 9739');
+    expect(_savedLine(1)['supplierRef'], '');
   });
 
   testWidgets('Duplicate refills the flight, and leaves the driver, the '

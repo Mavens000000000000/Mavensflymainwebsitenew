@@ -505,8 +505,11 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
             child: Text(_added.isEmpty ? 'Cancel' : 'Done')),
         // Two ways to stay at the desk, and one way to leave it.
         //
-        // Save & New empties the form; Save & Duplicate keeps every
-        // answer so the next record differs by a name and two dates.
+        // Save & New empties the customer, the price, the dates, the
+        // supplier, the reference and the notes, and keeps the
+        // service's own answers; Save & Duplicate keeps every answer,
+        // so the next record differs by a name and two dates. Neither
+        // keeps the driver (design 1.7, S8, lead decision L6).
         // Both leave the panel open, which is the whole difference
         // between a data-entry station and a page you keep re-opening.
         OutlinedButton(
@@ -835,7 +838,8 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
       );
 
   /// Empties the form for the next record, keeping the two answers
-  /// that are almost never different twice in a row.
+  /// that are almost never different twice in a row (the department
+  /// and the service) and the service's own answers except the driver.
   void _clearForNext() {
     for (final c in [_name, _phone, _email, _sell, _supplier, _ref, _notes]) {
       c.clear();
@@ -846,14 +850,22 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
     // Department and service stay. A visa officer entering forty visas
     // does not want to pick "Visa" forty times.
     _inputs.switchTo(_spec);
+    // switchTo keeps the service's own answers (the vehicle, the route,
+    // the flight). The driver belongs to the trip just saved and never
+    // goes on to the next customer (design 1.7, S8, lead decision L6):
+    // a key left out of the map clears its box.
+    _inputs.load({..._inputs.values()}
+      ..remove('driverName')
+      ..remove('driverContact'));
   }
 
   /// Refills the form from a booking already saved in this sitting.
   ///
   /// Everything EXCEPT the customer, because the whole point is a
-  /// different customer on the same arrangement. The name and number
-  /// come back empty and focused; the hotel, the room type, the meal
-  /// plan and the dates are already right.
+  /// different customer on the same arrangement, and the reference and
+  /// the driver, which belong to one booking and one trip (design 1.7,
+  /// S8). The name and number come back empty and focused; the hotel,
+  /// the room type, the meal plan and the dates are already right.
   void _duplicateFrom(ConfirmedBooking b) {
     final c = b.components.isEmpty ? null : b.components.first;
     setState(() {
@@ -895,13 +907,15 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   /// What Save leaves behind.
   ///
   ///   close      the classic: the booking opens and the panel goes.
-  ///   fresh      Save & New — a blank form, the department and the
-  ///              service kept, because the next one is usually the
-  ///              same kind of work.
-  ///   keep       Save & Duplicate — everything stays typed. The second
-  ///              hotel booking of the morning differs from the first by
-  ///              a name and two dates, and retyping the rest is the
-  ///              tax this removes.
+  ///   fresh      Save & New — the customer, the price, the dates, the
+  ///              supplier, the reference and the notes emptied; the
+  ///              department, the service and its answers kept except
+  ///              the driver, because the next one is usually the same
+  ///              kind of work.
+  ///   keep       Save & Duplicate — everything stays typed except the
+  ///              driver (design 1.7, S8). The second hotel booking of
+  ///              the morning differs from the first by a name and two
+  ///              dates, and retyping the rest is the tax this removes.
   Future<void> _save(_After after) async {
     final name = _name.text.trim();
     // The one money parser: commas and spaces are stripped, so
