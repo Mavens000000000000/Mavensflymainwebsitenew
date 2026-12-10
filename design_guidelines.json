@@ -1,0 +1,224 @@
+{
+  "system_summary": "Implementation-ready crystal-clear UI/UX blueprint for MavensFLY Travel & Tours staff console (Flutter Web). Targets shared component layer across Sales, Operations, Accounts, CEO consoles without breaking workflows, labels or controllers. Enforces compact density (16px panel padding, 38px controls, 44px tap targets) and WCAG AA contrast on both Light and Dark modes.",
+  "tokens": {
+    "palette_light": {
+      "paper": "#F7F9FC",
+      "surface": "#FFFFFF",
+      "mist": "#E9EEF5",
+      "line": "#DDE3EC",
+      "lineStrong": "#7C8CA3",
+      "textPrimary": "#102748",
+      "textSecondary": "#2E425C",
+      "textTertiary": "#3F5875",
+      "brandNavy": "#102748",
+      "brandBlue": "#004577",
+      "accent": "#0063BE",
+      "accentStrong": "#0052A6",
+      "accentTint": "#E8F2FC",
+      "accentBorder": "#BFDFFA",
+      "success": "#1A7A4C",
+      "successTint": "rgba(26, 122, 76, 0.09)",
+      "warning": "#8A5A00",
+      "warningTint": "rgba(138, 90, 0, 0.09)",
+      "error": "#B3442E",
+      "errorTint": "rgba(179, 68, 46, 0.09)",
+      "info": "#0052A6"
+    },
+    "palette_dark": {
+      "paper": "#0A1420",
+      "surface": "#121F30",
+      "mist": "#1A2A3D",
+      "line": "#24374D",
+      "lineStrong": "#6D8FBB",
+      "textPrimary": "#E8EFF7",
+      "textSecondary": "#B4C6DA",
+      "textTertiary": "#8FA6BF",
+      "brandNavy": "#E8EFF7",
+      "brandBlue": "#93CBF8",
+      "accent": "#6FB4F2",
+      "accentStrong": "#93CBF8",
+      "accentTint": "#16314D",
+      "accentBorder": "#204B78",
+      "success": "#5FD39B",
+      "successTint": "rgba(95, 211, 155, 0.12)",
+      "warning": "#E9B44C",
+      "warningTint": "rgba(233, 180, 76, 0.14)",
+      "error": "#FF9483",
+      "errorTint": "rgba(255, 148, 131, 0.12)",
+      "info": "#93CBF8"
+    },
+    "typography": {
+      "fontFamily": "Inter",
+      "pageTitle": { "size": 24, "weight": 700, "height": 1.25, "letterSpacing": -0.45 },
+      "sectionTitle": { "size": 18, "weight": 600, "height": 1.35, "letterSpacing": -0.2 },
+      "cardTitle": { "size": 15, "weight": 600, "height": 1.35, "letterSpacing": -0.1 },
+      "body": { "size": 15, "weight": 400, "height": 1.6, "letterSpacing": -0.1 },
+      "bodySmall": { "size": 13, "weight": 500, "height": 1.45, "letterSpacing": -0.05 },
+      "bodyDense": { "size": 11.5, "weight": 500, "height": 1.4, "letterSpacing": -0.05 },
+      "tableHeader": { "size": 10.5, "weight": 600, "height": 1.3, "letterSpacing": 1.0, "transform": "uppercase" },
+      "eyebrow": { "size": 10.5, "weight": 600, "height": 1.3, "letterSpacing": 1.1, "transform": "uppercase" },
+      "kpiValue": { "size": 24, "weight": 700, "height": 1.0, "tabularFigures": true },
+      "button": { "size": 13.5, "weight": 600, "height": 1.2, "letterSpacing": 0.0 }
+    },
+    "radii": {
+      "xs": 8,
+      "sm": 12,
+      "md": 16,
+      "lg": 24,
+      "pill": 999
+    },
+    "spacing": {
+      "rowGap": 8,
+      "controlGap": 12,
+      "panelPad": 16,
+      "pagePad": 24,
+      "sectionGap": 32
+    },
+    "shadows": {
+      "e1": { "offset": [0, 2], "blur": 10, "color": "rgba(0, 69, 119, 0.06)" },
+      "e2": { "layers": [
+        { "offset": [0, 5], "blur": 18, "color": "rgba(0, 69, 119, 0.08)" },
+        { "offset": [0, 1], "blur": 4, "color": "rgba(0, 69, 119, 0.04)" }
+      ]},
+      "e3": { "layers": [
+        { "offset": [0, 18], "blur": 44, "color": "rgba(0, 69, 119, 0.14)" },
+        { "offset": [0, 4], "blur": 12, "color": "rgba(0, 69, 119, 0.08)" }
+      ]}
+    }
+  },
+  "shared_components_blueprint": {
+    "1_page_section_header": {
+      "layout": "Row on desktop >=640px (space-between); Column stacked with 8px vertical gap on phone <640px.",
+      "title": "Inter 24px w700 textPrimary (#102748 light, #E8EFF7 dark), letter-spacing -0.45px.",
+      "count_pill": "Background gold100 (#E8F2FC light, #16314D dark), border none, radius 999px, padding 3px 9px, text gold700 (#0052A6 light, #93CBF8 dark) Inter 12px w700.",
+      "subtitle": "Inter 13px w400 textTertiary (#3F5875 light, #8FA6BF dark), margin-top 2px.",
+      "actions": "Inline Wrap with gap 8px; primary actions use GradientPrimaryButton (height 38px compact, 44px phone, radius 8px); secondary use OutlinedButton (radius 8px, border 1px lineStrong #7C8CA3, text textPrimary).",
+      "data_testid": "section-toolbar"
+    },
+    "2_kpi_stat_tile": {
+      "container": "Background surface (#FFFFFF light, #121F30 dark), border 1px solid line (#DDE3EC light, #24374D dark), radius 16px (md), padding 16px, shadow e1.",
+      "label_row": "Uppercase eyebrow Inter 10.5px w600 textTertiary, letter-spacing 1.1px. Optional icon in 31x31 container with 10% accent tint and radius 12px. Warning indicator: 8px warning (#8A5A00 light, #E9B44C dark) circle dot hanging in left margin.",
+      "value": "Inter 24px w700 tabular-figures, line-height 1.0, textPrimary. Fixed height 24px scaled box with FittedBox scale-down to prevent number wrapping or truncation.",
+      "currency_rule": "Strict PKR convention: 'Rs 120,813,000' or '(Rs 45,000)' for negatives. Never bare raw digits.",
+      "delta_caption": "Delta Inter 11.5px w600 (up = #1A7A4C, warn = #8A5A00, flat = #3F5875). Caption Inter 10.5px textTertiary max 2 lines with clamp.",
+      "phone_rule": "On <600px width, rendered in 2-column Wrap or responsive grid with tile width = (width - 12px)/2.",
+      "data_testid": "kpi-stat-tile"
+    },
+    "3_card_panel": {
+      "container": "Background surface (#FFFFFF light, #121F30 dark), border 1px solid line (#DDE3EC light, #24374D dark), radius 16px (md), internal padding exactly 16px (compact density floor), shadow e1.",
+      "header_band": "When pane holds section heading: 12px vertical padding, border-bottom 1px solid line.",
+      "hover_state": "Transform none (to preserve scroll/layout perf), border color transitions to lineStrong (#7C8CA3) over 110ms.",
+      "data_testid": "admin-panel"
+    },
+    "4_data_table": {
+      "container": "Wrapped in AdminPanel container (radius 16px, border 1px line, shadow e1, ClipRRect anti-alias).",
+      "header_row": "Background paper (#F7F9FC light, #0A1420 dark), height 36px, vertical padding 6px, border-bottom 1px solid lineStrong (#7C8CA3 light, #6D8FBB dark). Labels: Inter 10.5px w600 textSecondary, letter-spacing 1.0px uppercase. Sort arrow: ink800 12px icon.",
+      "data_rows": "Minimum height 38px (dense mode). Alternating zebra striping: NONE. Default background transparent (surface), bottom border 1px solid line at 0.6px opacity. Hover state: background mist at 55% alpha (light: rgba(233,238,245,0.55), dark: rgba(26,42,61,0.55)). Selected row: solid mist. Peeked row: solid gold100 tint.",
+      "numeric_alignment": "Strict right-alignment for all money (PKR) and counts; fontFeatures: [FontFeature.tabularFigures()], Inter 11.5px w500 textPrimary.",
+      "text_alignment": "Left-aligned for IDs, codes, customer names, flights, hotels, routes.",
+      "horizontal_scroll": "When table minWidth exceeds available box: persistent 8px high-contrast scrollbar (radius 999px, thumb color lineStrong, hover textSecondary) with 12px bottom thumb room.",
+      "row_actions": "Trailing slot width 76px (or custom actionsWidth); compact icon buttons 32x32 minimum size.",
+      "pager": "Height 44px, padding 8px 16px. Left: 'Showing X–Y of Z' (Inter 10.5px). Right: 44x44px target prev/next icon buttons and page number buttons (active: ink800 fill, onAccent text, radius 8px; inactive: surface fill, line border, textSecondary).",
+      "data_testid": "app-table"
+    },
+    "5_status_pill": {
+      "geometry": "Height 21px, padding horizontal 8px, vertical 2.5px, radius 999px (pill). Single line only (softWrap: false, overflow: ellipsis).",
+      "dot": "Diameter 6px, right margin 5px, solid matching status color.",
+      "typography": "Inter 10px w600 uppercase, letter-spacing 0.6px.",
+      "pairs": {
+        "draft": { "fg": "#2E425C", "bg": "#E9F0F9", "border": "rgba(46,66,92,0.4)" },
+        "sent_review": { "fg": "#0063BE", "bg": "#E8F2FC", "border": "rgba(0,99,190,0.4)" },
+        "confirmed_good": { "fg": "#1A7A4C", "bg": "rgba(26,122,76,0.09)", "border": "rgba(26,122,76,0.4)" },
+        "follow_up_warning": { "fg": "#8A5A00", "bg": "rgba(138,90,0,0.09)", "border": "rgba(138,90,0,0.4)" },
+        "cancelled_error": { "fg": "#B3442E", "bg": "rgba(179,68,46,0.09)", "border": "rgba(179,68,46,0.4)" }
+      },
+      "dark_pairs": {
+        "draft": { "fg": "#B4C6DA", "bg": "#17293E", "border": "rgba(180,198,218,0.4)" },
+        "sent_review": { "fg": "#6FB4F2", "bg": "#16314D", "border": "rgba(111,180,242,0.4)" },
+        "confirmed_good": { "fg": "#5FD39B", "bg": "rgba(95,211,155,0.12)", "border": "rgba(95,211,155,0.4)" },
+        "follow_up_warning": { "fg": "#E9B44C", "bg": "rgba(233,180,76,0.14)", "border": "rgba(233,180,76,0.4)" },
+        "cancelled_error": { "fg": "#FF9483", "bg": "rgba(255,148,131,0.12)", "border": "rgba(255,148,131,0.4)" }
+      },
+      "data_testid": "status-pill"
+    },
+    "6_tab_strip": {
+      "track": "Background mist (#E9EEF5 light, #1A2A3D dark), padding 4px, radius 999px (pill). Horizontal scroll on phones with auto-scroll active into view.",
+      "pills": "Constraints minHeight 44px (touch standard), padding 8px 16px, radius 999px. Animation duration 110ms easeOut.",
+      "active_tab": "Background gold600 (#0063BE light, #6FB4F2 dark), text onAccent (#FFFFFF light, #0A1420 dark) Inter 13px w700, shadow e1.",
+      "inactive_tab": "Background transparent, text textSecondary (#2E425C light, #B4C6DA dark) Inter 13px w600.",
+      "count_badge": "Rendered after label in tertiary text (active: onAccent at 72% opacity, inactive: textTertiary), font-size 12px.",
+      "data_testid": "console-tab-bar"
+    },
+    "7_dialog_shell": {
+      "geometry": "Width dialogWidth(context, ideal: 440px to 760px), background surface, radius 16px (md), border 0.8px solid lineStrong, shadow e3 (blur 44px offset (0, 18)).",
+      "header_band": "Padding 24px 24px 12px 24px. Title: Inter 18px w700 textPrimary. Optional icon chip (29x29, radius 8px, 10% tint). Bottom border 1px solid line.",
+      "body": "Padding 16px 24px. Scrollable Column. Field height floor: 48px, radius 8px, border 1px lineStrong, focused border 1.5px gold600. Helper/error text: 11.5px.",
+      "footer": "Padding 12px 24px 20px 24px, border-top 1px solid line, Row right-aligned, gap 12px. Cancel: TextButton textSecondary. Confirm: GradientPrimaryButton or FilledButton (accent or error for destructive). Min button height 44px.",
+      "data_testid": "dialog-shell"
+    },
+    "8_filter_bar_chips": {
+      "track": "Wrap or Row with gap 8px; on phone <600px with phoneToolbarGrid: 2-column grid, 44px height per control.",
+      "search_input": "Width 260px (desktop) or full width (phone), height 38px (desktop) / 44px (phone), radius 8px, background surface, border 1px lineStrong, prefix search icon 17px.",
+      "dropdown_filter": "Height 38px / 44px, background surface, border 1px lineStrong, radius 8px, padding 0 10px. Label: Inter 13px textPrimary.",
+      "chips": "Height 38px / 44px, background mist (unselected) / gold200 (#BFDFFA light, #204B78 dark, selected), border 0.8px lineStrong, text textPrimary Inter 13px w600. Selected checkmark: gold700.",
+      "data_testid": "filter-toolbar"
+    },
+    "9_empty_state": {
+      "container": "Constrained box maxWidth 380px, centered, padding 32px 16px.",
+      "icon_disc": "Size 70x70px, shape BoxShape.circle. NoneExist state: background gold100, icon 34px gold600. NoMatch state (filtered): background mist, icon 34px textTertiary.",
+      "title": "Inter 18px w600 textPrimary, text-align center, margin-top 16px.",
+      "message": "Inter 13px w400 textTertiary, text-align center, margin-top 6px.",
+      "action_cta": "Margin-top 16px. NoneExist offers primary action button. NoMatch offers 'Clear filter/search' TextButton (never duplicate create).",
+      "data_testid": "empty-state"
+    },
+    "10_timeline": {
+      "container": "AdminPanel padding 20px 24px. Axis 00:00 to 24:00 Saudi Time.",
+      "axis": "Height 20px, labels Inter 11.5px textTertiary. Desktop: every 2h. Phone: [00, 06, 12, 18, 24]. Today has vertical 2px info line and pill badge 'Now HH:MM' (height 20px, radius 999px, fill info, text onFill).",
+      "driver_lane": "Left column 176px (desktop). Driver title: Inter 13px w600 textPrimary; phone caption: 12px textTertiary. Grid lines every 1h or 2h in color line.",
+      "trip_bars": "Height 28px (compact) / 36px (large). Radius 8px. States: Assigned = ink800 fill + onFill text; OnRoad = info fill + onFill text; Done = success 12% tint + success text & border; NoDriver = warning 9% tint + warning dashed border; Closed = surface fill + struck textTertiary + lineStrong dashed border.",
+      "phone_stacked_mode": "For W < 924px: lane name + caption above a 40px bar track without text; entire lane is 44px tap target opening bottom sheet with full TripCards.",
+      "data_testid": "ops-day-timeline"
+    },
+    "11_sidebar_topbar": {
+      "sidebar": {
+        "width": "248px expanded, 72px collapsed rail.",
+        "background": "surface (#FFFFFF light, #121F30 dark), right border 1px solid line (#DDE3EC light, #24374D dark).",
+        "brand_header": "Height 112px (76px collapsed), brand logo height 55px (36px collapsed), eyebrow Inter 11px w600 ink500 uppercase ('STAFF CONSOLE' or department name).",
+        "new_quotation_cta": "Height 44px, margin 4px 12px 12px, fill ink800 (#102748 light, near-white dark), text onAccent, radius 8px, hover ink700.",
+        "nav_group_header": "Height 44px, padding 0 10px 8px 12px. Eyebrow Inter 11px w600 textTertiary, letter-spacing 0.9px. Expand/collapse chevron icon 16px. Amber dot when folded group contains pending tasks.",
+        "nav_row": "Height 40px, margin vertical 2px, radius 8px. Normal: transparent bg, icon 19px textTertiary, label Inter 13.5px w500 textSecondary. Hover: paper bg over 160ms. Active: ink50 fill (#E9F0F9 light, #17293E dark), text ink800 w600, icon ink500, with 3x20px ink500 indicator bar on left edge. Badges: count pill (mist bg, textSecondary; amber warning tint when urgent).",
+        "footer_user_card": "Margin 4px 12px 8px, padding 10px, bg paper, radius 12px, border 1px line. 34px navy avatar with onAccent initial, staff name 13px w600, role 10.5px textTertiary.",
+        "collapse_toggle": "Height 48px, horizontal padding 16px, icon 20px chevron textTertiary, label 'Collapse' 12.5px.",
+        "data_testid": "admin-sidebar"
+      },
+      "topbar": {
+        "height": "56px flat, background surface, bottom border 1px solid line.",
+        "padding": "0 16px.",
+        "left_items": "Mobile menu button (<1024px), back/forward navigation buttons (32x32, 18px icon ink800), department breadcrumb (Inter 13px textTertiary) with chevron, page title (Inter 16px w700 textPrimary).",
+        "search_pill": "Center slot (max 520px), height 38px, radius 999px, background paper, border 1px line. Icon 16px textTertiary, text 'Search quotations, customers, bookings…' 13.5px textTertiary, right badge 'Ctrl K' in surface pill.",
+        "date_pill": "Visible >=1000px: height 28px, padding 5px 10px, radius 999px, bg surface, border 1px line, icon calendar 13px ink700, date string 12px w500 textSecondary.",
+        "right_items": "Notification bell (amber dot for unread count > 0), vertical 1px divider, brightness toggle (light/dark mode icon), store icon (view website), vertical divider, account pill.",
+        "account_pill": "30px navy avatar with initial, name 12.5px w700, role 10.5px textTertiary, chevron down. Opens menu with identity header, trail actions (on phone), view website, sign out.",
+        "phone_adaptation": "Below 640px: back/forward trail and website buttons move inside account menu. Topbar preserves: hamburger, title (min 120px), bell, dark-toggle, avatar.",
+        "data_testid": "admin-topbar"
+      }
+    }
+  },
+  "general_ui_ux_guidelines": {
+    "universal_rules": [
+      "Compact Density: Standard panel internal padding is strictly 16px. Button heights: 38px compact desktop, 44px on touch/phones. Row heights: 38px dense, 46px regular.",
+      "WCAG AA & Contrast Gates: Contrast >= 4.5:1 for body/data, >= 3.0:1 for structural lines and large type. Never use pure #000000 or raw grey #808080 — all neutrals are tinted navy/slate (#102748, #2E425C, #3F5875, #7C8CA3, #DDE3EC, #F7F9FC).",
+      "No Visual Breakage on Resize: Mobile viewports (<600px) stack rows vertically, allow horizontal table scrolling with visible drag thumb, and maintain 44px min tap targets.",
+      "Currency & Formatting: Always use 'Rs' prefix with comma separation for Pakistani Rupee figures (e.g. 'Rs 150,000') and wrap negatives in parentheses '(Rs 25,000)'. Dates follow '21 Aug 2026' or '21 Aug, 14:30' local time.",
+      "Input Handling: Comma-tolerant money parsing (parseMoneyInput) strips commas and spaces without dropping to zero; live 'Will be saved as Rs X' confirmation text prevents silent zeroing.",
+      "Motion & Feedback: UI feedback micro-animations are 110ms-160ms (AppMotion.uiFast/uiBase). Ambient decorative drift is disabled. Respect prefers-reduced-motion unconditionally.",
+      "Testing Decorators: All shared headers, tables, stat tiles, tab bars, filter bars, dialogs, pills, and sidebar items must carry their designated data-testid attribute."
+    ]
+  },
+  "instructions_to_main_agent": [
+    "Apply this design blueprint across the shared Dart/Flutter files in /app/lib/features/admin/widgets/ and core design tokens in /app/lib/core/design/.",
+    "Do NOT alter business logic, permission gates, calculation routines, or text labels.",
+    "Ensure console_palette.dart (both light and dark modes) aligns with the exact hex values specified in palette_light and palette_dark.",
+    "Verify that tests in /app/test/ continue to pass by maintaining all widget constructors and parameters."
+  ]
+}
