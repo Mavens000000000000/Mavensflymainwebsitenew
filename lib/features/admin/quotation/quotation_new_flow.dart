@@ -17,6 +17,7 @@ import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../data/models/cms_models.dart';
+import '../../../data/quotation_agents.dart';
 import '../widgets/admin_responsive.dart';
 import '../widgets/admin_ui.dart';
 import '../widgets/console_components.dart';
@@ -30,10 +31,12 @@ typedef NewQuotationChoice = ({QuotationType type, QuotationHeader header});
 Future<NewQuotationChoice?> showNewQuotationFlow(
   BuildContext context, {
   required StaffMember viewer,
+  Future<List<QuotationAgent>> Function() loadAgents = fetchQuotationAgents,
 }) {
   return showDialog<NewQuotationChoice>(
     context: context,
-    builder: (_) => _NewQuotationDialog(viewer: viewer),
+    builder: (_) =>
+        _NewQuotationDialog(viewer: viewer, loadAgents: loadAgents),
   );
 }
 
@@ -69,9 +72,12 @@ const _serviceIcon = <QuotationType, IconData>{
 int quotationStepCount(QuotationType t) => 3 + t.sections.length;
 
 class _NewQuotationDialog extends StatefulWidget {
-  const _NewQuotationDialog({required this.viewer});
+  const _NewQuotationDialog({required this.viewer, required this.loadAgents});
 
   final StaffMember viewer;
+
+  /// The agent accounts offered while a B2B name is typed.
+  final Future<List<QuotationAgent>> Function() loadAgents;
 
   @override
   State<_NewQuotationDialog> createState() => _NewQuotationDialogState();
@@ -91,6 +97,128 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
   int _infants = 0;
   DateTime? _from;
   DateTime? _to;
+
+  /// Null until asked for; empty with [_agentsFailed] when the server
+  /// could not be asked.
+  List<QuotationAgent>? _agents;
+  bool _agentsFailed = false;
+
+  bool get _b2b => _clientType == QuotationClientType.b2b;
+
+  Future<void> _loadAgents() async {
+    if (_agents != null) return;
+    _agents = const [];
+    try {
+      final agents = await widget.loadAgents();
+      if (mounted) setState(() => _agents = agents);
+    } catch (_) {
+      if (mounted) setState(() => _agentsFailed = true);
+    }
+  }
+
+  /// The agent account chosen from the list, while the name still says
+  /// that agent.
+  QuotationAgent? _picked;
+
+  QuotationAgent? get _agent =>
+      _picked != null &&
+              _picked!.name.toLowerCase() == _nameCtrl.text.trim().toLowerCase()
+          ? _picked
+          : null;
+
+  void _pickAgent(QuotationAgent a) => setState(() {
+        _picked = a;
+        _nameCtrl.text = a.name;
+        if (a.phone.isNotEmpty) _whatsappCtrl.text = a.phone;
+        if (a.email.isNotEmpty) _emailCtrl.text = a.email;
+      });
+
+  /// The agent accounts matching what is typed, under the name box.
+  Widget _agentChoices() {
+    final matches = matchingAgents(_agents ?? const [], _nameCtrl.text);
+    final chosen = _agent;
+    if (matches.isEmpty && chosen != null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
+            [
+              'Agent account',
+              if (chosen.identity.isNotEmpty) chosen.identity,
+              if (chosen.history.isNotEmpty) chosen.history,
+            ].join('  ·  '),
+            key: const ValueKey('quotation-agent-picked'),
+            style: AppType.bodySmall(color: cc.textSecondary)),
+      );
+    }
+    if (matches.isEmpty) {
+      final none = _agents != null &&
+          !_agentsFailed &&
+          _nameCtrl.text.trim().length >= 2 &&
+          !_agents!.any((a) =>
+              a.name.toLowerCase() == _nameCtrl.text.trim().toLowerCase());
+      final words = _agentsFailed
+          ? 'The agent list could not be loaded. Type the agent\'s name.'
+          : none
+              ? 'No agent account with this name. It will be used as typed.'
+              : null;
+      return words == null
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(words,
+                  key: const ValueKey('quotation-agent-note'),
+                  style: AppType.bodySmall(color: cc.textSecondary)),
+            );
+    }
+    return Container(
+      key: const ValueKey('quotation-agent-choices'),
+      margin: const EdgeInsets.only(top: 6),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: cc.line),
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        for (final a in matches)
+          InkWell(
+            key: ValueKey('quotation-agent-${a.name}'),
+            onTap: () => _pickAgent(a),
+            child: Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(children: [
+                Icon(Icons.storefront_outlined,
+                    size: 16, color: cc.textSecondary),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(a.name,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.body(color: cc.textPrimary)),
+                      if (a.identity.isNotEmpty || a.history.isNotEmpty)
+                        Text(
+                            [
+                              if (a.identity.isNotEmpty) a.identity,
+                              if (a.history.isNotEmpty) a.history,
+                            ].join('  ·  '),
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                AppType.bodySmall(color: cc.textSecondary)),
+                    ],
+                  ),
+                ),
+                if (a.phone.isNotEmpty)
+                  Text(a.phone,
+                      style: AppType.bodySmall(color: cc.textSecondary)),
+              ]),
+            ),
+          ),
+      ]),
+    );
+  }
 
   @override
   void dispose() {
@@ -120,6 +248,8 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
         returnDate: _to,
         preparedBy: widget.viewer.name,
         remarks: _notesCtrl.text.trim(),
+        agentOrAgency: _b2b && _agent != null ? _agent!.name : '',
+        agentCode: _b2b && _agent != null ? _agent!.code : '',
       ),
     ));
   }
@@ -352,15 +482,29 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
           ],
           selectedIndex:
               _clientType == QuotationClientType.b2c ? 0 : 1,
-          onChanged: (i) => setState(() => _clientType = i == 0
-              ? QuotationClientType.b2c
-              : QuotationClientType.b2b),
+          onChanged: (i) {
+            setState(() => _clientType = i == 0
+                ? QuotationClientType.b2c
+                : QuotationClientType.b2b);
+            if (_b2b) _loadAgents();
+          },
         ),
         const SizedBox(height: AppSpace.md),
         _twoCol(
-          _field('Customer name', _nameCtrl,
-              hint: 'Customer name',
-              helper: 'As it should appear on the quotation.'),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _field(_b2b ? 'Agent name' : 'Customer name', _nameCtrl,
+                  hint: _b2b
+                      ? 'Name, agent code, company or phone'
+                      : 'Customer name',
+                  helper: _b2b
+                      ? 'Type to choose from your agent accounts.'
+                      : 'As it should appear on the quotation.'),
+              if (_b2b) _agentChoices(),
+            ],
+          ),
           _field(
             'WhatsApp number',
             _whatsappCtrl,

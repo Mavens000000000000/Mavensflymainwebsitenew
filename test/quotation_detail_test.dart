@@ -1,0 +1,480 @@
+// The quotation's record: badges on the list, the progress filter, one
+// invoice per quotation, and the detail page as each department sees it.
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/data/models/cms_models.dart';
+import 'package:mavensfly/data/quotation_link.dart';
+import 'package:mavensfly/features/admin/admin_providers.dart';
+import 'package:mavensfly/features/admin/quotation/admin_quotation_list.dart';
+import 'package:mavensfly/features/admin/quotation/admin_quotation_models.dart';
+import 'package:mavensfly/features/admin/quotation/quotation_adapter.dart';
+import 'package:mavensfly/features/admin/quotation/quotation_conversion.dart';
+import 'package:mavensfly/features/admin/quotation/quotation_detail.dart';
+import 'package:mavensfly/features/admin/quotation/quotation_draft_store.dart';
+
+const _sana = StaffMember(
+    email: 'sana@example.test', name: 'Sana Khalid', department: Department.sales);
+
+class _Rows extends UnconnectedQuotationAdapter {
+  const _Rows(this.rows);
+  final List<QuotationRow> rows;
+  @override
+  Future<List<QuotationRow>> listQuotations() async => rows;
+}
+
+QuotationRow _row(String number, QuotationStatus status) => QuotationRow(
+    number: number,
+    date: DateTime(2026, 12, 1),
+    customer: 'Al Noor Travels',
+    type: QuotationType.umrahFullPackage,
+    clientType: QuotationClientType.b2b,
+    totalPax: 4,
+    netTotalPkr: 500000,
+    status: status,
+    preparedBy: 'Sana Khalid');
+
+Map<String, dynamic> _detail({bool ops = false, bool accounts = false}) => {
+      'ok': true,
+      'quotation': {
+        'number': 'Q-1',
+        'status': 'Confirmed',
+        'customer': 'Al Noor Travels',
+        'clientType': 'B2B',
+        'date': '2026-12-01',
+        'preparedBy': 'Sana Khalid',
+        'netTotalPkr': 500000,
+        'totalPax': 4,
+        'agent': 'Al Noor Travels',
+        'agentCode': 'AG-7',
+      },
+      'lines': [
+        {'key': 'h1', 'category': 'HOTEL', 'title': 'Swissotel Makkah, Quad'},
+        {'key': 'v1', 'category': 'VISA', 'title': 'Umrah Visa, 30 days'},
+      ],
+      'badges': {
+        'quotation': 'Confirmed',
+        'invoice': 'Invoiced',
+        'payment': 'Partially paid',
+        'operations': 'Booked',
+        if (ops || accounts) 'vendor': 'Cost entered',
+        if (accounts) 'posting': 'Accounts posted',
+        if (accounts) 'reconciliation': 'Pending',
+      },
+      'invoices': [
+        {
+          'number': 'MF-INV-1',
+          'createdAt': '2026-12-04T05:00:00.000Z',
+          'createdBy': 'sana@example.test',
+          'status': {
+            'invoice': 'MF-INV-1',
+            'totalPkr': 500000,
+            'paidPkr': 100000,
+            'pendingPkr': 50000,
+            'outstandingPkr': 400000,
+            'badges': {'invoice': 'Accounts posted', 'payment': 'Partially paid'},
+            if (accounts) 'costPkr': 0,
+            if (accounts) 'profitPkr': 500000,
+          },
+        },
+      ],
+      'payments': [
+        {
+          'id': 'PS-1',
+          'invoice': 'MF-INV-1',
+          'amountPkr': 50000,
+          'paidOn': '2026-12-05',
+          'method': 'Bank Transfer',
+          'reference': 'TRX-9',
+          'status': 'pending',
+          'submittedByName': 'Sana Khalid',
+        },
+      ],
+      'costs': ops || accounts
+          ? [
+              {
+                'id': 'QC-AAAA000001',
+                'lineKey': 'h1',
+                'lineTitle': 'Swissotel Makkah, Quad',
+                'vendorId': 'V1',
+                'vendorName': 'Swiss Hotels KSA',
+                'service': 'hotels',
+                'currency': 'SAR',
+                'amount': 4000,
+                'rate': 75,
+                'amountPkr': 300000,
+                'status': 'entered',
+                'reference': 'HCN-88',
+                'enteredBy': 'Omar Farooq',
+                'enteredAt': '2026-12-05T06:30:00.000Z',
+              },
+            ]
+          : null,
+      'vendors': ops || accounts
+          ? [
+              {'vendor': 'Swiss Hotels KSA', 'enteredPkr': 300000, 'postedPkr': 0, 'entries': 1},
+            ]
+          : null,
+      'booking': {
+        'number': 'BK-1',
+        'status': 'Confirmed',
+        'voucherStatus': 'Not issued',
+        'takeOff': '2026-12-20',
+        'returnDate': '2026-12-27',
+        'services': [
+          {'category': 'HOTEL', 'service': 'Swissotel Makkah', 'checkIn': '2026-12-20', 'checkOut': '2026-12-27', 'confirmationNo': ''},
+        ],
+      },
+      'emails': [
+        {'at': '2026-12-04T05:10:00.000Z', 'kind': 'invoice', 'number': 'MF-INV-1', 'to': 'a@x.test', 'by': 'Sana Khalid'},
+      ],
+      'timeline': [
+        {'at': '2026-12-01T04:00:00.000Z', 'what': 'Quotation: saved', 'by': 'sana@example.test', 'dept': 'Sales', 'ref': 'Q-1', 'note': ''},
+        {'at': '2026-12-04T05:00:00.000Z', 'what': 'Invoice created', 'by': 'sana@example.test', 'dept': 'Sales', 'ref': 'MF-INV-1', 'note': ''},
+      ],
+      'can': {'enterCost': ops || accounts, 'postCost': accounts, 'invoice': !ops, 'money': !ops},
+    };
+
+class _Api implements QuotationLinkApi {
+  _Api({this.ops = false, this.accounts = false, this.fail = false});
+  final bool ops;
+  final bool accounts;
+  final bool fail;
+  final saved = <Map<String, Object>>[];
+  final actions = <String>[];
+  int badgeCalls = 0;
+
+  @override
+  Future<Map<String, QuotationBadges>> badges(List<String> numbers) async {
+    badgeCalls++;
+    if (fail) throw const QuotationLinkFailure('down');
+    return {
+      'Q-1': const QuotationBadges({
+        'quotation': 'Confirmed',
+        'invoice': 'Invoiced',
+        'payment': 'Partially paid',
+        'operations': 'Booked',
+      }, invoiceNumber: 'MF-INV-1'),
+      'Q-2': const QuotationBadges({
+        'quotation': 'Sent',
+        'invoice': 'Not invoiced',
+        'payment': 'No invoice',
+        'operations': 'Not booked',
+      }),
+    }..removeWhere((k, _) => !numbers.contains(k));
+  }
+
+  @override
+  Future<QuotationDetail> detail(String number) async =>
+      QuotationDetail.fromMap(_detail(ops: ops, accounts: accounts));
+
+  @override
+  Future<List<({String id, String name})>> vendors() async =>
+      const [(id: 'V1', name: 'Swiss Hotels KSA'), (id: 'V2', name: 'Yukon Transport')];
+
+  @override
+  Future<String> saveCost({
+    required String quotation,
+    required String lineKey,
+    required String vendorId,
+    required String service,
+    required String currency,
+    required int amount,
+    double rate = 1,
+    String reference = '',
+    String note = '',
+  }) async {
+    if (amount <= 0) {
+      throw const QuotationLinkFailure('Enter the amount as a whole number.');
+    }
+    saved.add({
+      'quotation': quotation, 'lineKey': lineKey, 'vendorId': vendorId, //
+      'service': service, 'currency': currency, 'amount': amount, 'rate': rate,
+    });
+    return 'QC-NEW';
+  }
+
+  @override
+  Future<({bool posted, bool needsPosting})> costAction(
+      String id, String action) async {
+    actions.add('$action $id');
+    return (posted: false, needsPosting: false);
+  }
+
+  @override
+  Future<List<QuotationWorkRow>> work() async => const [
+        (
+          number: 'Q-1',
+          customer: 'Al Noor Travels',
+          type: 'UMR',
+          date: '2026-12-01',
+          takeOff: '2026-12-20',
+          preparedBy: 'Sana Khalid',
+          invoiceNumber: 'MF-INV-1',
+          badges: QuotationBadges({'invoice': 'Invoiced', 'vendor': 'Cost entered'}),
+        ),
+      ];
+
+  @override
+  Future<({List<QuotationPerfRow> rows, bool everyone})> performance(
+          {String from = '', String to = ''}) async =>
+      (
+        rows: const [
+          QuotationPerfRow(
+              name: 'Sana Khalid',
+              quotations: 2,
+              sent: 1,
+              confirmed: 1,
+              invoiced: 1,
+              quotedPkr: 590000,
+              invoicedPkr: 500000,
+              collectedPkr: 100000,
+              conversionPct: 50),
+        ],
+        everyone: false,
+      );
+}
+
+Widget _host(Widget child, _Api api) => ProviderScope(
+      overrides: [
+        quotationLinkApiProvider.overrideWithValue(api),
+        invoicesProvider.overrideWith((ref) => Stream.value(const <InvoiceDoc>[])),
+      ],
+      child: MaterialApp(home: Scaffold(body: child)),
+    );
+
+Future<void> _openDetail(WidgetTester t, _Api api) async {
+  t.view.physicalSize = const Size(1500, 1100);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  await t.pumpWidget(_host(
+      Builder(
+          builder: (ctx) => FilledButton(
+              onPressed: () => showQuotationDetail(ctx, 'Q-1'),
+              child: const Text('open'))),
+      api));
+  await t.tap(find.text('open'));
+  await t.pumpAndSettle();
+}
+
+void main() {
+  test('what the server leaves out stays out of the model', () {
+    final sales = QuotationDetail.fromMap(_detail());
+    expect(sales.costs, isNull);
+    expect(sales.vendors, isNull);
+    expect(sales.badges['vendor'], isNull);
+    expect(sales.invoice!.number, 'MF-INV-1');
+    expect(sales.invoice!.status.profitPkr, isNull);
+    final acc = QuotationDetail.fromMap(_detail(accounts: true));
+    expect(acc.costs!.single.amountPkr, 300000);
+    expect(acc.costs!.single.billNote, 'QC-AAAA000001 HCN-88');
+    expect(acc.canPostCost, isTrue);
+  });
+
+  test('times read on the Pakistan clock', () {
+    expect(pkStamp('2026-12-04T05:00:00.000Z'), '2026-12-04 10:00');
+    expect(pkStamp('2026-12-04T20:30:00.000Z'), '2026-12-05 01:30');
+    expect(pkStamp('2026-12-04'), '2026-12-04');
+  });
+
+  testWidgets('Sales: every tab except vendor costs, and nothing about cost',
+      (t) async {
+    await _openDetail(t, _Api());
+    expect(find.text('Quotation Q-1'), findsOneWidget);
+    for (final tab in ['Overview', 'Invoice', 'Payments', 'Operations', 'Documents', 'History']) {
+      expect(find.text(tab), findsWidgets, reason: tab);
+    }
+    expect(find.text('Vendor costs'), findsNothing);
+    expect(find.text('Vendor cost'), findsNothing);
+    expect(find.textContaining('Swiss Hotels'), findsNothing);
+    expect(find.text('Al Noor Travels (AG-7)'), findsOneWidget);
+    await t.tap(find.text('Invoice').last);
+    await t.pumpAndSettle();
+    expect(find.text('INVOICE MF-INV-1'), findsOneWidget);
+    expect(find.text('PKR 400,000'), findsOneWidget);
+    expect(find.text('Sale less cost'), findsNothing);
+    await t.tap(find.text('Payments'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Ref TRX-9'), findsOneWidget);
+    await t.tap(find.text('History'));
+    await t.pumpAndSettle();
+    expect(find.text('Invoice created'), findsOneWidget);
+    expect(find.text('2026-12-04 10:00'), findsOneWidget);
+  });
+
+  testWidgets('Operations enters a vendor cost against a line', (t) async {
+    final api = _Api(ops: true);
+    await _openDetail(t, api);
+    // What the customer pays is not shown to Operations.
+    expect(find.text('Quoted'), findsNothing);
+    await t.tap(find.text('Invoice').last);
+    await t.pumpAndSettle();
+    expect(find.text('INVOICE MF-INV-1'), findsOneWidget);
+    expect(find.text('Invoiced'), findsNothing);
+    expect(find.text('Outstanding'), findsNothing);
+    await t.tap(find.text('Vendor costs'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Swiss Hotels KSA  ·  PKR 300,000'), findsOneWidget);
+    expect(find.text('Post to vendor ledger'), findsNothing);
+    expect(find.text('Withdraw'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('quotation-detail-add-cost')));
+    await t.pumpAndSettle();
+    // Nothing chosen: the server's words are shown and nothing is saved.
+    await t.tap(find.byKey(const ValueKey('cost-save')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('cost-error')), findsOneWidget);
+    expect(api.saved, isEmpty);
+    await t.tap(find.byKey(const ValueKey('cost-line')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('VISA: Umrah Visa, 30 days').last);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('cost-vendor')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Yukon Transport').last);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('cost-service')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Visa').last);
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('cost-amount')), '72000');
+    await t.tap(find.byKey(const ValueKey('cost-save')));
+    await t.pumpAndSettle();
+    expect(api.saved.single, {
+      'quotation': 'Q-1', 'lineKey': 'v1', 'vendorId': 'V2', //
+      'service': 'visas', 'currency': 'PKR', 'amount': 72000, 'rate': 1.0,
+    });
+    expect(find.text('Enter vendor cost'), findsOneWidget); // the dialog closed
+  });
+
+  testWidgets('Accounts posts; with no invoice in reach it says why',
+      (t) async {
+    final api = _Api(accounts: true);
+    await _openDetail(t, api);
+    expect(find.text('Accounts'), findsOneWidget);
+    expect(find.text('Reconciliation'), findsOneWidget);
+    await t.tap(find.text('Invoice').last);
+    await t.pumpAndSettle();
+    expect(find.text('Sale less cost'), findsOneWidget);
+    await t.tap(find.text('Vendor costs'));
+    await t.pumpAndSettle();
+    expect(find.text('Post to vendor ledger'), findsOneWidget);
+    // The invoice list here is empty, so the bill has nowhere to go.
+    await t.tap(find.text('Post to vendor ledger'));
+    await t.pump();
+    expect(api.actions, isEmpty);
+  });
+
+  testWidgets('the list shows the badges, filters by them and opens the record',
+      (t) async {
+    t.view.physicalSize = const Size(2200, 1100);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final api = _Api();
+    await t.pumpWidget(_host(
+        AdminQuotationList(
+            viewer: _sana,
+            adapter: _Rows([
+              _row('Q-1', QuotationStatus.confirmed),
+              _row('Q-2', QuotationStatus.sent),
+            ]),
+            draftStore: QuotationDraftStore(),
+            linkApi: api),
+        api));
+    await t.pumpAndSettle();
+    expect(find.text('INVOICED'), findsOneWidget);
+    expect(find.text('PARTIALLY PAID'), findsOneWidget);
+    expect(find.text('NOT INVOICED'), findsOneWidget);
+    expect(find.text('BOOKED'), findsOneWidget);
+    // Sales is offered no posting or vendor filter.
+    await t.tap(find.text('Progress: Any progress'));
+    await t.pumpAndSettle();
+    expect(find.text('Progress: Not posted'), findsNothing);
+    expect(find.text('Progress: No cost entered'), findsNothing);
+    await t.tap(find.text('Progress: Not invoiced').last);
+    await t.pumpAndSettle();
+    expect(find.text('Q-2'), findsOneWidget);
+    expect(find.text('Q-1'), findsNothing);
+    await t.tap(find.byKey(const ValueKey('quotation-progress-Q-2')));
+    await t.pumpAndSettle();
+    expect(find.text('Quotation Q-2'), findsOneWidget);
+  });
+
+  testWidgets('a quotation that has an invoice is not invoiced again',
+      (t) async {
+    t.view.physicalSize = const Size(2200, 1100);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final api = _Api();
+    await t.pumpWidget(_host(
+        AdminQuotationList(
+            viewer: _sana,
+            adapter: _Rows([_row('Q-1', QuotationStatus.confirmed)]),
+            draftStore: QuotationDraftStore(),
+            linkApi: api),
+        api));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('More actions'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Create invoice'));
+    await t.pumpAndSettle();
+    expect(
+        find.text('Q-1 is already invoiced as MF-INV-1. Open Progress and '
+            'history to see it.'),
+        findsOneWidget);
+    expect(find.text('New invoice'), findsNothing);
+  });
+
+  testWidgets('a list whose badges cannot be read still lists', (t) async {
+    t.view.physicalSize = const Size(2200, 1100);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final api = _Api(fail: true);
+    await t.pumpWidget(_host(
+        AdminQuotationList(
+            viewer: _sana,
+            adapter: _Rows([_row('Q-1', QuotationStatus.confirmed)]),
+            draftStore: QuotationDraftStore(),
+            linkApi: api),
+        api));
+    await t.pumpAndSettle();
+    expect(find.text('Q-1'), findsOneWidget);
+    expect(find.text('Progress: Any progress'), findsNothing);
+  });
+
+  testWidgets('the work list filters by cost state and opens the record',
+      (t) async {
+    t.view.physicalSize = const Size(1500, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final api = _Api(ops: true);
+    await t.pumpWidget(_host(
+        Builder(
+            builder: (ctx) => FilledButton(
+                onPressed: () => showQuotationWork(ctx),
+                child: const Text('open'))),
+        api));
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    expect(find.text('Q-1  ·  Al Noor Travels'), findsOneWidget);
+    await t.tap(find.text('Posted'));
+    await t.pumpAndSettle();
+    expect(find.text('No quotation matches this filter.'), findsOneWidget);
+    await t.tap(find.text('To post'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('quotation-work-Q-1')));
+    await t.pumpAndSettle();
+    expect(find.text('Quotation Q-1'), findsOneWidget);
+  });
+
+  testWidgets('conversion: the figures the server counted', (t) async {
+    t.view.physicalSize = const Size(1500, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(_host(const QuotationConversionView(), _Api()));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Your quotations'), findsOneWidget);
+    expect(find.text('50.0%'), findsOneWidget);
+    expect(find.text('PKR 590,000'), findsOneWidget);
+    expect(find.text('PKR 100,000'), findsOneWidget);
+  });
+}

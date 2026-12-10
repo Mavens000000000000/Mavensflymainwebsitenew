@@ -48,6 +48,8 @@
 /// the note beside the fields), and the Sheets mirror reads them.
 library;
 
+import 'pilgrims.dart';
+import 'ticket_changes.dart';
 import 'booking_spec.dart';
 import 'finance_models.dart';
 
@@ -405,7 +407,6 @@ class BookingComponent {
         if (endAt != null) 'endAt': endAt!.toUtc().toIso8601String(),
         'tzLabel': tzLabel,
         'pax': pax,
-        'costPkr': costPkr,
         'sellPkr': sellPkr,
         'deadlines': [for (final d in deadlines) d.toMap()],
         'fields': fields,
@@ -737,6 +738,8 @@ class ConfirmedBooking {
     this.nextDeadlineAt,
     this.vouchers = const {},
     this.ops = const {},
+    this.pilgrims = const [],
+    this.ticketChanges = const [],
   });
 
   /// `MF-BKG-YYMMDD-NNNN`. Its own prefix namespace, deliberately:
@@ -850,6 +853,14 @@ class ConfirmedBooking {
   /// be erased or reverted by any console save — this build's, an older
   /// build's, or a service editor opened an hour ago.
   final Map<String, dynamic> ops;
+
+  /// The pilgrim list (`pilgrims.dart`). Read here, never written by
+  /// [toMap]: only the pilgrim writer sets it.
+  final List<Pilgrim> pilgrims;
+
+  /// Ticket refunds, reissues and date changes (`ticket_changes.dart`).
+  /// Read here, never written by [toMap]: only its own writer sets it.
+  final List<TicketChange> ticketChanges;
 
   /// The voucher issued for one component, if there is one.
   ({String number, String issuedAt})? voucherFor(String componentId) {
@@ -971,7 +982,6 @@ class ConfirmedBooking {
         'leadCollection': leadCollection,
         'groupId': groupId,
         'components': [for (final c in components) c.toMap()],
-        'otherCosts': [for (final c in otherCosts) c.toMap()],
         'tasks': [for (final t in tasks) t.toMap()],
         'cancellation': cancellation.toMap(),
         'notes': notes,
@@ -1037,6 +1047,8 @@ class ConfirmedBooking {
         ops: m['ops'] is Map
             ? Map<String, dynamic>.from(m['ops'] as Map)
             : const {},
+        pilgrims: pilgrimsFromRaw(m['pilgrims']),
+        ticketChanges: ticketChangesFromRaw(m['ticketChanges']),
       );
 
   /// Recomputes the three cached roll-ups from the components.
@@ -1161,5 +1173,7 @@ class ConfirmedBooking {
         vouchers: vouchers,
         // Carried the same way: only the boards write it, by field path.
         ops: ops,
+        pilgrims: pilgrims,
+        ticketChanges: ticketChanges,
       );
 }

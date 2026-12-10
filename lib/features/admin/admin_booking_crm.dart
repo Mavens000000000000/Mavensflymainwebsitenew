@@ -27,13 +27,16 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
 import 'admin_providers.dart';
 import 'booking_calendar_view.dart';
+import 'booking_departures.dart';
 import 'booking_detail.dart';
 import 'booking_providers.dart';
 import 'booking_quick_add.dart';
 import 'booking_reports_panel.dart';
+import 'traveller_lists.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
 import 'widgets/console_components.dart';
+import 'quotation/quotation_detail.dart';
 
 /// The saved views the tiles open. Each is a QUESTION, and each can be
 /// answered with an empty list — that is what makes it a tile.
@@ -352,6 +355,17 @@ class _AdminBookingCrmSectionState
               'the customer travels.',
           count: mine.length,
           actions: [
+            // Not on a phone: the toolbar there has no room for one more
+            // control without pushing the rows off the first screen.
+            if (MediaQuery.sizeOf(context).width >= 640) ...[
+              OutlinedButton.icon(
+                key: const ValueKey('crm-quotation-work'),
+                onPressed: () => showQuotationWork(context),
+                icon: const Icon(Icons.account_tree_outlined, size: 16),
+                label: const Text('Quotations and vendor costs'),
+              ),
+              const SizedBox(width: AppSpace.sm),
+            ],
             SegmentedFilter(
               options: const [
                 SegmentedOption('List'),
@@ -359,6 +373,37 @@ class _AdminBookingCrmSectionState
               ],
               selectedIndex: _calendar ? 1 : 0,
               onChanged: (i) => setState(() => _calendar = i == 1),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            // One list per account (Cash sale, customer, travel agent),
+            // uploaded once and ticked into any booking.
+            // On a phone it is the icon alone, so the toolbar is no
+            // taller than it was.
+            if (MediaQuery.sizeOf(context).width < 640)
+              IconButton.outlined(
+                key: const ValueKey('crm-traveller-lists'),
+                tooltip: 'Travellers by account',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.groups_outlined, size: 17),
+                onPressed: () =>
+                    showTravellerLists(context, canManage: canManage),
+              )
+            else
+              OutlinedButton.icon(
+                key: const ValueKey('crm-traveller-lists'),
+                icon: const Icon(Icons.groups_outlined, size: 17),
+                label: const Text('Travellers by account'),
+                onPressed: () =>
+                    showTravellerLists(context, canManage: canManage),
+              ),
+            const SizedBox(width: AppSpace.sm),
+            // Every service that travels soon and what it still needs,
+            // from the same department-scoped list as the calendar.
+            OutlinedButton.icon(
+              key: const ValueKey('crm-departures'),
+              icon: const Icon(Icons.flight_takeoff_outlined, size: 17),
+              label: const Text('Departures'),
+              onPressed: () => showBookingDepartures(context),
             ),
             const SizedBox(width: AppSpace.sm),
             OutlinedButton.icon(

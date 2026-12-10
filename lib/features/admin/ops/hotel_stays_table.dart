@@ -449,6 +449,11 @@ class _StayRow extends StatelessWidget {
         if (s.nights != null)
           Text(s.nights == 1 ? '1 night' : '${s.nights} nights',
               maxLines: 1, style: muted),
+        if (stayCountdown(s, todayPk).isNotEmpty)
+          whole(Text(stayCountdown(s, todayPk),
+              maxLines: 1,
+              style: muted.copyWith(
+                  fontWeight: FontWeight.w600, color: cc.textSecondary))),
       ]),
       cell(c.confirmation, [
         if (s.confirmation.isNotEmpty)

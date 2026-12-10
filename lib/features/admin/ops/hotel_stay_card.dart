@@ -493,6 +493,17 @@ class StayCard extends StatelessWidget {
               fact(2, 'Nights', plain(s.nights == null ? '—' : '${s.nights}')),
             ],
           ),
+          if (stayCountdown(s, todayPk).isNotEmpty) ...[
+            const SizedBox(height: AppSpace.xs),
+            Row(children: [
+              Icon(Icons.hourglass_bottom_outlined,
+                  size: 14, color: cc.textSecondary),
+              const SizedBox(width: 6),
+              Text(stayCountdown(s, todayPk),
+                  style: AppType.bodySmall(color: cc.textPrimary)
+                      .copyWith(fontWeight: FontWeight.w700)),
+            ]),
+          ],
           const SizedBox(height: AppSpace.sm2),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,

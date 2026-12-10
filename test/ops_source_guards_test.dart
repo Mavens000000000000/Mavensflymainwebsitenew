@@ -542,8 +542,6 @@ int f(String a) { // a comment with ( and '
       'Future<void> setTask(',
       'Future<void> setStage(',
       'Future<void> markRefundPaid(',
-      'Future<void> addCost(',
-      'Future<void> removeCost(',
     ]) {
       final body = _bodyOf(code, sig);
       expect(body, contains('saveFresh('), reason: sig);
@@ -554,13 +552,14 @@ int f(String a) { // a comment with ( and '
   });
 
   final costing = _read('lib/features/admin/booking_costing.dart');
-  test('14. the costing panel adds and removes on the FRESH list', () {
+  test('14. the costing panel writes costs through the server only', () {
     final code = _code(costing);
-    expect(code.contains('repo.save('), isFalse);
+    expect(code.contains('repo.'), isFalse);
     expect(code.contains('_write('), isFalse);
-  },
-      skip: _streamPhase && !costing.contains('.addCost(')
-          ? 'booking_costing.dart moves to addCost/removeCost with stream E; '
-              'skipped only while BOARDS_STREAM_PHASE is set'
-          : false);
+    expect(code, contains('bookingCostsApiProvider'));
+    // And the repo has no cost writer left to call.
+    final repo = _code(_read(_repo));
+    expect(repo.contains('otherCosts'), isFalse);
+    expect(repo.contains('costPkr'), isFalse);
+  });
 }

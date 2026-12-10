@@ -28,6 +28,7 @@ import '../../../core/utils/page_reload_stub.dart'
 import '../../../core/widgets/brand_logo.dart';
 import '../../../data/firebase/firebase_bootstrap.dart';
 import '../../../data/models/cms_models.dart';
+import '../../../data/models/permissions.dart';
 import '../admin_providers.dart' show kSuperAdminEmails;
 import '../widgets/console_hero.dart';
 
@@ -42,12 +43,30 @@ enum Workspace {
         'financial reports.',
     Icons.account_balance_outlined,
   ),
-  salesOps(
-    'salesOps',
-    'Sales & Operations',
-    'Leads, quotations, bookings, visas, hotels, transport, vouchers '
-        'and sales invoices.',
+  sales(
+    'sales',
+    'Sales Department',
+    'Service catalogue and rates, leads, quotations, customer '
+        'confirmations and sales invoices.',
+    Icons.storefront_outlined,
+  ),
+  operations(
+    'operations',
+    'Operations Department',
+    'Confirmed bookings, travellers and documents, visas, hotels, '
+        'transport, tickets and supplier confirmations.',
     Icons.travel_explore_outlined,
+  ),
+
+  /// The manager's door: every operation of the company, for a login
+  /// with the Admin role. Profit, costs and financial reports are not
+  /// behind it; they stay with the CEO.
+  admin(
+    'admin',
+    'Admin',
+    'Every operation of the company: sales, bookings, staff accounts '
+        'and settings. Profit and financial reports stay with the CEO.',
+    Icons.admin_panel_settings_outlined,
   ),
 
   /// Not a third department: the whole console in one menu, as the
@@ -68,6 +87,8 @@ enum Workspace {
   final IconData icon;
 
   static Workspace? byId(String? id) {
+    // The door remembered from before Sales and Operations were split.
+    if (id == 'salesOps') return Workspace.sales;
     for (final w in Workspace.values) {
       if (w.id == id) return w;
     }
@@ -113,11 +134,29 @@ void setPortalWorkspace(Workspace? w) {
 /// record that merely says "Super Admin" is not an owner to the server
 /// and is not let through here either; it keeps the two departments it
 /// could already open.
+/// The departments that execute bookings. The service desks sold and
+/// executed before Sales and Operations were separated (11 Dec 2026),
+/// so they keep both doors; the Operations department has only its own.
+const kOperationsDesks = {
+  Department.operations,
+  Department.umrah,
+  Department.visas,
+  Department.hotels,
+  Department.ticketing,
+  Department.groupTickets,
+  Department.transport,
+  Department.tours,
+};
+
 bool canEnterWorkspace(StaffMember m, Workspace w) {
   final owner = m.department == Department.superAdmin;
   return switch (w) {
     Workspace.finance => owner || m.department == Department.accounts,
-    Workspace.salesOps => owner || m.department != Department.accounts,
+    Workspace.sales => owner ||
+        (m.department != Department.accounts &&
+            m.department != Department.operations),
+    Workspace.operations => owner || kOperationsDesks.contains(m.department),
+    Workspace.admin => !owner && m.role == StaffRole.systemAdmin.id,
     Workspace.ceo => owner && kSuperAdminEmails.contains(m.email),
   };
 }
@@ -175,15 +214,21 @@ class DepartmentGateway extends StatelessWidget {
       title: 'Choose your department',
       subtitle: 'Sign in to the department you work in. Your account '
           'opens only the work assigned to it.',
-      workspaces: Workspace.values,
+      workspaces: const [
+        Workspace.finance,
+        Workspace.sales,
+        Workspace.operations,
+        Workspace.ceo,
+      ],
       action: 'Sign in',
       onOpen: (w) => _open(context, w),
+      onAdmin: () => _open(context, Workspace.admin),
       footer: 'Accounts are created by an administrator. There is no '
           'public sign-up. If you need access, ask your department admin '
-          'or the CEO office. Every team except Accounts, including '
-          'Marketing and HR, signs in through Sales & Operations. The CEO '
-          'door is for the Super Admin accounts, which can also sign in '
-          'through either department.',
+          'or the CEO office. Sales, Marketing and HR sign in through '
+          'Sales; the booking desks through Operations. The CEO door is '
+          'for the Super Admin accounts, which can also sign in through '
+          'any department.',
     );
   }
 }
@@ -381,7 +426,11 @@ class _PortalFrame extends StatelessWidget {
     required this.onOpen,
     required this.footer,
     this.trailing,
+    this.onAdmin,
   });
+
+  /// The manager's door, offered under the department cards.
+  final VoidCallback? onAdmin;
 
   final String eyebrow;
   final String title;
@@ -404,11 +453,12 @@ class _PortalFrame extends StatelessWidget {
     final safe = MediaQuery.paddingOf(context);
     final wide = width >= 760;
     final three = workspaces.length >= 3;
+    final four = workspaces.length >= 4;
     // Side by side only while every card keeps a readable measure:
-    // three cards need more room than two.
-    final sideBySide = width >= (three ? 1000 : 760);
+    // each further card needs more room.
+    final sideBySide = width >= (four ? 1240 : three ? 1000 : 760);
     final gutter = wide ? 32.0 : 16.0;
-    final maxWidth = three ? 1080.0 : 880.0;
+    final maxWidth = four ? 1360.0 : three ? 1080.0 : 880.0;
     // How far the cards rise into the band.
     final overlap = wide ? 64.0 : 40.0;
     // Three doors on a window too narrow for three columns (760 to
@@ -555,6 +605,19 @@ class _PortalFrame extends StatelessWidget {
                               if (i > 0) const SizedBox(height: 12),
                               cards[i],
                             ],
+                          if (onAdmin != null) ...[
+                            const SizedBox(height: 16),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: OutlinedButton.icon(
+                                key: const ValueKey('portal-admin-door'),
+                                onPressed: onAdmin,
+                                icon: Icon(Workspace.admin.icon, size: 18),
+                                label: const Text(
+                                    'Company manager: open the Admin door'),
+                              ),
+                            ),
+                          ],
                           if (footer.isNotEmpty) ...[
                             const SizedBox(height: 24),
                             Row(
@@ -628,15 +691,25 @@ class _DepartmentCardState extends State<_DepartmentCard> {
   bool _focus = false;
 
   static const _points = <Workspace, List<String>>{
-    Workspace.salesOps: [
-      'Leads and customers',
-      'Quotations and bookings',
-      'Hotels, transport, visas and vouchers',
+    Workspace.sales: [
+      'Service catalogue and approved rates',
+      'Leads, quotations and follow-ups',
+      'Bookings and sales invoices',
+    ],
+    Workspace.operations: [
+      'Confirmed bookings and travellers',
+      'Visas, hotels, transport and tickets',
+      'Supplier confirmations and rate uploads',
     ],
     Workspace.finance: [
       'Customer and supplier ledgers',
       'Receipts, payments, bank and cash',
       'Statements and reports',
+    ],
+    Workspace.admin: [
+      'All sales and operations of every department',
+      'Staff accounts and permissions',
+      'Settings and website content',
     ],
     Workspace.ceo: [
       'Sales, operations and accounts together',

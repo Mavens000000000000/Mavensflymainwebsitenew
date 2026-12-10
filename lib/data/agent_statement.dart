@@ -1,0 +1,182 @@
+/// An agent's or customer's statement for a selling desk, served by the
+/// API (`functions/agent-statement.js`): invoices, receipts, refunds
+/// and the balance. No cost, vendor or profit is in it.
+library;
+
+import 'dart:convert';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+
+import 'api_base.dart';
+
+class StatementAccount {
+  const StatementAccount(
+      {required this.id,
+      required this.name,
+      required this.type,
+      this.phone = '',
+      this.email = '',
+      this.address = ''});
+
+  factory StatementAccount.fromMap(Map<String, dynamic> m) => StatementAccount(
+      id: '${m['id'] ?? ''}',
+      name: '${m['name'] ?? ''}',
+      type: '${m['type'] ?? 'customer'}',
+      phone: '${m['phone'] ?? ''}',
+      email: '${m['email'] ?? ''}',
+      address: '${m['address'] ?? ''}');
+
+  final String id;
+  final String name;
+  final String type;
+  final String phone;
+  final String email;
+  final String address;
+
+  String get label =>
+      '$name · ${type == 'agent' ? 'Travel agent' : 'Customer'}';
+}
+
+class AgentStatementLine {
+  const AgentStatementLine(
+      {required this.date,
+      required this.type,
+      required this.ref,
+      required this.debit,
+      required this.credit,
+      required this.balance});
+
+  factory AgentStatementLine.fromMap(Map<String, dynamic> m) =>
+      AgentStatementLine(
+          date: '${m['date'] ?? ''}',
+          type: '${m['type'] ?? ''}',
+          ref: '${m['ref'] ?? ''}',
+          debit: (m['debit'] as num?)?.toInt() ?? 0,
+          credit: (m['credit'] as num?)?.toInt() ?? 0,
+          balance: (m['balance'] as num?)?.toInt() ?? 0);
+
+  /// `yyyy-MM-dd`.
+  final String date;
+
+  /// Invoice, Receipt, Refund or Adjustment.
+  final String type;
+  final String ref;
+  final int debit;
+  final int credit;
+  final int balance;
+}
+
+class AgentStatement {
+  const AgentStatement(
+      {required this.account,
+      required this.opening,
+      required this.invoiced,
+      required this.received,
+      required this.balance,
+      required this.lines,
+      required this.aging});
+
+  factory AgentStatement.fromMap(Map<String, dynamic> m) => AgentStatement(
+        account: StatementAccount.fromMap(
+            Map<String, dynamic>.from(m['account'] as Map? ?? const {})),
+        opening: (m['opening'] as num?)?.toInt() ?? 0,
+        invoiced: (m['invoiced'] as num?)?.toInt() ?? 0,
+        received: (m['received'] as num?)?.toInt() ?? 0,
+        balance: (m['balance'] as num?)?.toInt() ?? 0,
+        lines: [
+          for (final l in (m['lines'] as List? ?? const []))
+            if (l is Map)
+              AgentStatementLine.fromMap(Map<String, dynamic>.from(l)),
+        ],
+        aging: [
+          for (final a in (m['aging'] as List? ?? const [0, 0, 0, 0]))
+            (a as num).toInt(),
+        ],
+      );
+
+  final StatementAccount account;
+  final int opening;
+  final int invoiced;
+  final int received;
+
+  /// What the account owes; negative when we owe them.
+  final int balance;
+  final List<AgentStatementLine> lines;
+
+  /// Outstanding by age: 0–30, 31–60, 61–90, over 90 days.
+  final List<int> aging;
+}
+
+class AgentStatementFailure implements Exception {
+  const AgentStatementFailure(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+abstract class AgentStatementApi {
+  Future<List<StatementAccount>> accounts();
+  Future<AgentStatement> statement(String partyId,
+      {String from = '', String to = ''});
+}
+
+class HttpAgentStatementApi implements AgentStatementApi {
+  const HttpAgentStatementApi();
+
+  Future<Map<String, dynamic>> _get(String path,
+      [Map<String, String>? query]) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw const AgentStatementFailure('Sign in again.');
+    final token = await user.getIdToken() ?? '';
+    http.Response r;
+    try {
+      r = await http
+          .get(Uri.parse('$kApiBase$path').replace(queryParameters: query),
+              headers: {'Authorization': 'Bearer $token'})
+          .timeout(const Duration(seconds: 45));
+    } catch (_) {
+      throw const AgentStatementFailure(
+          'Could not reach the server. Check your connection and try '
+          'again.');
+    }
+    Map<String, dynamic> map = const {};
+    try {
+      final decoded = json.decode(r.body);
+      if (decoded is Map) map = Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    if (r.statusCode == 200 && map['ok'] == true) return map;
+    throw AgentStatementFailure(switch (r.statusCode) {
+      401 => 'Sign in again.',
+      403 => 'Your account cannot open statements. Ask the CEO office '
+          'for the permission to view invoices.',
+      404 => 'This account is not available to you. You can open the '
+          'accounts your department has invoiced.',
+      _ => 'That did not work. Try again.',
+    });
+  }
+
+  @override
+  Future<List<StatementAccount>> accounts() async {
+    final m = await _get('/admin/statement-accounts');
+    return [
+      for (final a in (m['accounts'] as List? ?? const []))
+        if (a is Map) StatementAccount.fromMap(Map<String, dynamic>.from(a)),
+    ];
+  }
+
+  @override
+  Future<AgentStatement> statement(String partyId,
+      {String from = '', String to = ''}) async {
+    final m = await _get('/admin/agent-statement', {
+      'party': partyId,
+      if (from.isNotEmpty) 'from': from,
+      if (to.isNotEmpty) 'to': to,
+    });
+    return AgentStatement.fromMap(m);
+  }
+}
+
+final agentStatementApiProvider =
+    Provider<AgentStatementApi>((ref) => const HttpAgentStatementApi());

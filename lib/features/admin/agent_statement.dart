@@ -1,0 +1,383 @@
+/// Agent and customer statements for a selling desk: balance, invoices,
+/// receipts and refunds, read-only, with PDF and Excel.
+library;
+
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/design/console_palette.dart';
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../core/utils/app_messenger.dart';
+import '../../core/utils/export/exporter.dart';
+import '../../core/utils/export/pdf_deliver.dart';
+import '../../core/utils/export/statement_pdf.dart';
+import '../../core/utils/format.dart';
+import '../../data/agent_statement.dart';
+import '../../data/document_email.dart';
+import '../../data/models/finance_models.dart';
+import '../../data/finance_providers.dart' show docSettingsProvider;
+import 'quotation/quotation_pdf_actions.dart' show quotationWhatsAppUrl;
+import 'widgets/send_email_dialog.dart';
+
+Future<void> showAgentStatements(BuildContext context) => showDialog<void>(
+      context: context,
+      builder: (_) => Dialog(
+        insetPadding: const EdgeInsets.all(AppSpace.md),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 980, maxHeight: 860),
+          child: const Padding(
+            padding: EdgeInsets.all(AppSpace.md),
+            child: AgentStatementView(),
+          ),
+        ),
+      ),
+    );
+
+/// The words that go with a statement on WhatsApp.
+String statementShareText(AgentStatement s, String from, String to) =>
+    'Assalam-o-Alaikum ${s.account.name}, your statement of account from '
+    'MavensFLY Travel & Tours for $from to $to is attached as a PDF. '
+    '${s.balance > 0 ? 'Balance due: ${moneyPkr(s.balance)}.' : s.balance < 0 ? 'Balance in your favour: ${moneyPkr(-s.balance)}.' : 'Nothing is outstanding.'}';
+
+/// `Rs` on the customer's side: what they owe, or what we owe them.
+String balanceWords(int balance) => balance > 0
+    ? 'Owes us ${moneyPkr(balance)}'
+    : balance < 0
+        ? 'We owe ${moneyPkr(-balance)}'
+        : 'Nothing outstanding';
+
+class AgentStatementView extends ConsumerStatefulWidget {
+  const AgentStatementView({super.key});
+
+  @override
+  ConsumerState<AgentStatementView> createState() => _State();
+}
+
+class _State extends ConsumerState<AgentStatementView> {
+  List<StatementAccount>? _accounts;
+  StatementAccount? _account;
+  AgentStatement? _statement;
+  DateTimeRange? _range;
+  bool _busy = false;
+  String? _error;
+
+  AgentStatementApi get _api => ref.read(agentStatementApiProvider);
+
+  @override
+  void initState() {
+    super.initState();
+    _run(() async => _accounts = await _api.accounts());
+  }
+
+  String _d(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Future<void> _run(Future<void> Function() work) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await work();
+    } on AgentStatementFailure catch (e) {
+      _error = e.message;
+    } catch (_) {
+      _error = 'That did not work. Try again.';
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _load() => _run(() async {
+        _statement = null;
+        _statement = await _api.statement(_account!.id,
+            from: _range == null ? '' : _d(_range!.start),
+            to: _range == null ? '' : _d(_range!.end));
+      });
+
+  List<StatementLine> _pdfLines(AgentStatement s) => [
+        for (final l in s.lines)
+          StatementLine(
+              date: DateTime.parse(l.date),
+              voucherLabel: l.type,
+              ref: l.ref,
+              details: '',
+              debit: l.debit,
+              credit: l.credit,
+              balance: l.balance),
+      ];
+
+  Party _party(AgentStatement s) => Party(
+      id: s.account.id,
+      name: s.account.name,
+      type: s.account.type,
+      phone: s.account.phone,
+      email: s.account.email,
+      address: s.account.address);
+
+  DateTime _from(AgentStatement s) =>
+      _range?.start ??
+      (s.lines.isEmpty ? DateTime.now() : DateTime.parse(s.lines.first.date));
+
+  DateTime _to() => _range?.end ?? DateTime.now();
+
+  Future<Uint8List> _pdfBytes(AgentStatement s) => buildPartyStatementPdfBytes(
+        party: _party(s),
+        from: _from(s),
+        to: _to(),
+        scopeLabel: 'All departments',
+        opening: s.opening,
+        lines: _pdfLines(s),
+        aging: s.aging,
+        docSettings: ref.read(docSettingsProvider).value,
+      );
+
+  /// The statement PDF handed to WhatsApp. Where the browser cannot
+  /// share a file, the PDF is saved and the agent's chat opens with the
+  /// covering words, for the PDF to be attached there.
+  Future<void> _whatsApp(AgentStatement s) => runPdfGuarded(() async {
+        final text = statementShareText(s, _d(_from(s)), _d(_to()));
+        final title = 'statement-${s.account.name}';
+        final bytes = await _pdfBytes(s);
+        final result = await sharePdf(bytes, title, text: text);
+        if (result != PdfShareResult.unsupported) return;
+        await deliverPdf(bytes, title);
+        showRootSnack('The statement PDF is in your downloads. Attach it '
+            'in the WhatsApp chat that is opening.');
+        await launchUrl(
+            Uri.parse(
+                quotationWhatsAppUrl(phone: s.account.phone, text: text)),
+            mode: LaunchMode.externalApplication);
+      }, label: 'statement PDF');
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _statement;
+    final accounts = _accounts;
+    Widget fact(String label, String value, {Color? colour}) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: AppType.bodySmall(color: cc.textSecondary)),
+            Text(value,
+                style: AppType.body(color: colour ?? cc.textPrimary)
+                    .copyWith(fontWeight: FontWeight.w700)),
+          ],
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(children: [
+          Expanded(
+              child: Text('Agent and customer statements',
+                  style: AppType.h2Page())),
+          IconButton(
+            tooltip: 'Close',
+            icon: const Icon(Icons.close),
+            onPressed: () => Navigator.maybePop(context),
+          ),
+        ]),
+        Text(
+            'Read only, from the posted ledger: invoices, receipts, refunds '
+            'and the balance. Costs and profit are not shown here.',
+            style: AppType.bodySmall(color: cc.textSecondary)),
+        const SizedBox(height: AppSpace.sm),
+        Wrap(
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (accounts != null && accounts.isNotEmpty)
+              DropdownMenu<StatementAccount>(
+                key: const ValueKey('statement-account'),
+                width: 320,
+                label: const Text('Agent or customer'),
+                enableFilter: true,
+                requestFocusOnTap: true,
+                dropdownMenuEntries: [
+                  for (final a in accounts)
+                    DropdownMenuEntry(value: a, label: a.label),
+                ],
+                onSelected: (a) {
+                  if (a == null) return;
+                  _account = a;
+                  _load();
+                },
+              ),
+            if (_account != null)
+              OutlinedButton.icon(
+                key: const ValueKey('statement-dates'),
+                icon: const Icon(Icons.date_range_outlined, size: 16),
+                label: Text(_range == null
+                    ? 'All dates'
+                    : '${_d(_range!.start)} to ${_d(_range!.end)}'),
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        final now = DateTime.now();
+                        final picked = await showDateRangePicker(
+                            context: context,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(now.year + 1),
+                            initialDateRange: _range);
+                        if (picked == null) return;
+                        _range = picked;
+                        _load();
+                      },
+              ),
+            if (_range != null)
+              TextButton(
+                key: const ValueKey('statement-all-dates'),
+                onPressed: _busy
+                    ? null
+                    : () {
+                        _range = null;
+                        _load();
+                      },
+                child: const Text('Show all dates'),
+              ),
+            if (s != null) ...[
+              OutlinedButton.icon(
+                key: const ValueKey('statement-pdf'),
+                icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+                label: const Text('PDF'),
+                onPressed: () => runPdfGuarded(
+                  () => downloadPartyStatementPdf(
+                    party: _party(s),
+                    from: _from(s),
+                    to: _to(),
+                    scopeLabel: 'All departments',
+                    opening: s.opening,
+                    lines: _pdfLines(s),
+                    aging: s.aging,
+                    docSettings: ref.read(docSettingsProvider).value,
+                  ),
+                  label: 'statement PDF',
+                ),
+              ),
+              OutlinedButton.icon(
+                key: const ValueKey('statement-email'),
+                icon: const Icon(Icons.outgoing_mail, size: 16),
+                label: const Text('Email'),
+                onPressed: () => showSendDocumentEmail(
+                  context,
+                  kind: DocEmailKind.accountStatement,
+                  number: s.account.name,
+                  to: s.account.email,
+                  customerName: s.account.name,
+                  periodText: '${_d(_from(s))} to ${_d(_to())}',
+                  dueText: s.balance > 0 ? moneyPkr(s.balance) : '',
+                  fileTitle: 'statement-${s.account.name}',
+                  buildPdf: () => _pdfBytes(s),
+                ),
+              ),
+              OutlinedButton.icon(
+                key: const ValueKey('statement-whatsapp'),
+                icon: const Icon(Icons.chat_outlined, size: 16),
+                label: const Text('WhatsApp'),
+                onPressed: () => _whatsApp(s),
+              ),
+              OutlinedButton.icon(
+                key: const ValueKey('statement-excel'),
+                icon: const Icon(Icons.grid_on, size: 16),
+                label: const Text('Excel'),
+                onPressed: () => exportSheet(
+                    'statement-${s.account.name}.xlsx',
+                    const [
+                      'Date', 'Type', 'Reference', 'Charged', 'Received',
+                      'Balance', //
+                    ],
+                    [
+                      ['', 'Opening balance', '', '', '', '${s.opening}'],
+                      for (final l in s.lines)
+                        [
+                          l.date, l.type, l.ref, '${l.debit}', '${l.credit}',
+                          '${l.balance}', //
+                        ],
+                    ],
+                    title: 'Statement of ${s.account.name}'),
+              ),
+            ],
+          ],
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: AppSpace.sm),
+          Text(_error!,
+              key: const ValueKey('statement-error'),
+              style: AppType.bodySmall(color: cc.error)),
+        ],
+        const SizedBox(height: AppSpace.sm),
+        if (_busy) const LinearProgressIndicator(),
+        if (accounts != null && accounts.isEmpty)
+          Text(
+              'No account to show yet. You can open the agents and '
+              'customers your department has invoiced, once Accounts has '
+              'posted the invoice.',
+              key: const ValueKey('statement-none'),
+              style: AppType.bodySmall(color: cc.textSecondary)),
+        if (s != null) ...[
+          Wrap(spacing: AppSpace.xl, runSpacing: AppSpace.sm, children: [
+            fact('Balance', balanceWords(s.balance),
+                colour: s.balance > 0 ? cc.warning : null),
+            fact('Opening balance', moneyPkr(s.opening)),
+            fact('Invoiced', moneyPkr(s.invoiced)),
+            fact('Received', moneyPkr(s.received)),
+            if (s.balance > 0)
+              fact(
+                  'Older than 30 days',
+                  moneyPkr(s.aging.skip(1).fold<int>(0, (a, b) => a + b)),
+                  colour: s.aging.skip(1).any((a) => a > 0) ? cc.error : null),
+          ]),
+          const SizedBox(height: AppSpace.sm),
+          Expanded(
+            child: s.lines.isEmpty
+                ? Text('Nothing was posted for this account in these dates.',
+                    style: AppType.bodySmall(color: cc.textSecondary))
+                : SingleChildScrollView(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: DataTable(
+                        headingRowHeight: 36,
+                        dataRowMinHeight: 34,
+                        dataRowMaxHeight: 40,
+                        columns: [
+                          for (final h in const [
+                            'Date', 'Type', 'Reference', 'Charged',
+                            'Received', 'Balance', //
+                          ])
+                            DataColumn(
+                                label: Text(h,
+                                    style: AppType.bodySmall(
+                                            color: cc.textSecondary)
+                                        .copyWith(
+                                            fontWeight: FontWeight.w600))),
+                        ],
+                        rows: [
+                          for (final l in s.lines)
+                            DataRow(cells: [
+                              for (final c in [
+                                l.date,
+                                l.type,
+                                l.ref,
+                                l.debit == 0 ? '' : moneyPkr(l.debit),
+                                l.credit == 0 ? '' : moneyPkr(l.credit),
+                                moneyPkr(l.balance),
+                              ])
+                                DataCell(Text(c,
+                                    style: AppType.bodySmall(
+                                        color: cc.textPrimary))),
+                            ]),
+                        ],
+                      ),
+                    ),
+                  ),
+          ),
+        ] else
+          const Spacer(),
+      ],
+    );
+  }
+}

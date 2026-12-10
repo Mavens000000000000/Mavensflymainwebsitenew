@@ -23,7 +23,6 @@ import '../../data/doc_numbers.dart';
 import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
 import '../../data/models/cms_models.dart';
-import '../../data/models/finance_models.dart';
 import '../../data/models/hotel_procurement.dart';
 import 'booking_line_merge.dart';
 import 'ops/ops_model.dart';
@@ -164,24 +163,6 @@ FreshChange withRefundPaid(ConfirmedBooking fresh, DateTime now) {
   }
   return FreshNext(fresh.copyWith(
       cancellation: fresh.cancellation.copyWith(refundPaidAt: now)));
-}
-
-/// Appends [line] to the FRESH costs, so a cost typed meanwhile stays.
-FreshChange withCostAdded(ConfirmedBooking fresh, CostLine line) =>
-    FreshNext(fresh.copyWith(otherCosts: [...fresh.otherCosts, line]));
-
-/// Removes the first fresh cost equal to [line] (description, vendor and
-/// amount), unless none is left.
-FreshChange withCostRemoved(ConfirmedBooking fresh, CostLine line) {
-  final i = fresh.otherCosts.indexWhere((c) =>
-      c.description == line.description &&
-      c.vendor == line.vendor &&
-      c.amountPkr == line.amountPkr);
-  if (i < 0) {
-    return FreshRefused('This cost was already removed. Nothing was saved.');
-  }
-  return FreshNext(
-      fresh.copyWith(otherCosts: [...fresh.otherCosts]..removeAt(i)));
 }
 
 /// After a transaction: the value, a plain-word refusal, or the body's
@@ -383,19 +364,6 @@ class BookingRepo {
       what: '${state.label}: $title',
       detail: waivedReason,
     );
-  }
-
-  /// Adds a cost that belongs to the booking rather than to one line
-  /// (the costing panel), on top of the FRESH list.
-  Future<void> addCost(ConfirmedBooking b, CostLine line) async {
-    await saveFresh(b.number, (fresh) => withCostAdded(fresh, line),
-        what: 'Booking updated');
-  }
-
-  /// Removes one cost from the FRESH list.
-  Future<void> removeCost(ConfirmedBooking b, CostLine line) async {
-    await saveFresh(b.number, (fresh) => withCostRemoved(fresh, line),
-        what: 'Booking updated');
   }
 
   /// Adds a component and the work it implies.

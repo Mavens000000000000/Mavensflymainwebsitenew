@@ -22,11 +22,18 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
 import 'admin_invoices.dart' show showInvoiceEditor;
 import 'admin_providers.dart';
+import '../../data/booking_costs.dart';
+import 'booking_cost_providers.dart';
 import 'booking_costing.dart';
 import 'booking_documents_panel.dart';
 import 'booking_providers.dart';
 import '../../data/admin_api.dart';
 import 'booking_repo.dart';
+import '../../data/models/pilgrims.dart';
+import 'pilgrims_panel.dart';
+import 'ticket_changes_panel.dart';
+import 'traveller_invoice.dart';
+import 'traveller_lists.dart';
 import 'booking_service_form.dart'
     show pickedClockShown, serviceDatesToStore;
 import 'voucher_action.dart';
@@ -51,8 +58,8 @@ class BookingDetailDialog extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(bookingProvider(number));
-    final b = async.value;
-    if (b == null) {
+    final stored = async.value;
+    if (stored == null) {
       // Loading, denied and GONE are three answers, and only two of
       // them were being told apart. A booking that no longer exists
       // resolves to a value of null with no error, which rendered a
@@ -104,6 +111,8 @@ class BookingDetailDialog extends ConsumerWidget {
     final me = ref.watch(staffSelfProvider).value;
     final canManage = staffCan(me, 'bookings.update');
     final showCosts = canSeeBookingCosts(me);
+    // The costs come from the server, for the logins that may see them.
+    final b = showCosts ? watchCostedBooking(ref, stored) : stored;
     final money = ref.watch(bookingMoneyProvider(b));
     final now = DateTime.now().toUtc();
     final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
@@ -127,6 +136,24 @@ class BookingDetailDialog extends ConsumerWidget {
               ],
               const SizedBox(height: AppSpace.md),
               _components(context, ref, repo, b, canManage, showCosts),
+              const SizedBox(height: AppSpace.md),
+              PilgrimsPanel(
+                booking: b,
+                canManage: canManage,
+                now: now,
+                // Billing by name saves through the invoice editor, so
+                // it takes an invoice permission as well.
+                onBill: canManage &&
+                        b.stage != BookingStage.cancelled &&
+                        (staffCan(me, 'invoices.create') ||
+                            staffCan(me, 'invoices.edit'))
+                    ? () => billTravellers(context, ref, b)
+                    : null,
+              ),
+              if (bookingHasTickets(b)) ...[
+                const SizedBox(height: AppSpace.md),
+                TicketChangesPanel(booking: b, canManage: canManage),
+              ],
               const SizedBox(height: AppSpace.md),
               _tasks(context, repo, b, now, canManage),
               const SizedBox(height: AppSpace.md),
@@ -358,6 +385,11 @@ class BookingDetailDialog extends ConsumerWidget {
                     prefillItem: b.components
                         .map((c) => bookingSpecFor(c.kind).label)
                         .join(', '),
+                    // The booking must know its invoice, or it goes on
+                    // saying "No invoice raised yet" and can be
+                    // invoiced a second time.
+                    onSaved: (saved) =>
+                        linkInvoiceToBooking(context, ref, b, saved.number),
                   ),
                   child: const Text('Raise invoice'),
                 ),
@@ -431,11 +463,17 @@ class BookingDetailDialog extends ConsumerWidget {
               voucher: b.voucherFor(c.id),
               onTap: canManage
                   ? () => _editComponent(context, repo, b, c,
-                      showCosts: showCosts)
+                      showCosts: showCosts, ref: ref)
                   : null,
               // The traveller needs one document per service, so the
               // button is here and not on the header: the Makkah hotel
               // must never be handed the Madinah voucher.
+              onImportTravellers: canManage &&
+                      b.stage != BookingStage.cancelled &&
+                      c.status != ComponentStatus.cancelled
+                  ? () => importFromTravellerList(context, ref, b,
+                      component: c)
+                  : null,
               onVoucher: canManage || b.voucherFor(c.id) != null
                   ? () => issueAndOpenVoucher(
                         context,
@@ -544,7 +582,7 @@ class BookingDetailDialog extends ConsumerWidget {
 
   Future<void> _editComponent(BuildContext context, BookingRepo repo,
       ConfirmedBooking b, BookingComponent? existing,
-      {bool showCosts = false}) async {
+      {bool showCosts = false, WidgetRef? ref}) async {
     // The write runs INSIDE the dialog (via onSave) and the dialog
     // closes only when it lands. Before, the dialog popped first
     // and this write ran unguarded — a failure left the operator
@@ -557,9 +595,21 @@ class BookingDetailDialog extends ConsumerWidget {
         nextId: 'c${b.components.length + 1}',
         showCosts: showCosts,
         flightNumbers: flightNumberChoices(b),
-        onSave: (saved) => existing == null
-            ? repo.addComponent(b, saved)
-            : repo.updateComponent(b, saved),
+        onSave: (saved) async {
+          if (existing == null) {
+            await repo.addComponent(b, saved);
+            return;
+          }
+          // The cost goes to the server's costing record, never onto
+          // the booking the desks read.
+          if (showCosts && ref != null && saved.costPkr != existing.costPkr) {
+            await ref
+                .read(bookingCostsApiProvider)
+                .setComponentCost(b.number, existing.id, saved.costPkr);
+            ref.invalidate(bookingCostsProvider);
+          }
+          await repo.updateComponent(b, saved);
+        },
       ),
     );
   }
@@ -714,8 +764,10 @@ class _ComponentTile extends StatelessWidget {
       this.onTap,
       this.onVoucher,
       this.onEmailVoucher,
+      this.onImportTravellers,
       this.voucher});
   final BookingComponent component;
+  final VoidCallback? onImportTravellers;
   final VoidCallback? onTap;
   final VoidCallback? onVoucher;
   final VoidCallback? onEmailVoucher;
@@ -735,6 +787,7 @@ class _ComponentTile extends StatelessWidget {
     // The hour as it was picked, which is the hour the voucher prints,
     // on whatever device this row is read.
     final at = pickedClockShown(c.kind, c.fields, c.startAt, c.endAt);
+    final names = namesFromTravellersText([c.fields['travellers']]);
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
@@ -752,7 +805,11 @@ class _ComponentTile extends StatelessWidget {
                     ? cc.error
                     : cc.gold700),
       ]),
-      subtitle: Text(
+      subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
         [
           if (summary.isNotEmpty) summary,
           if (c.supplierRef.isNotEmpty) '${spec.refLabel}: ${c.supplierRef}',
@@ -767,7 +824,24 @@ class _ComponentTile extends StatelessWidget {
             '${spec.endLabel} ${_when(at.end!)}',
         ].join(' · '),
         style: AppType.bodySmall().copyWith(fontSize: 11.5),
-      ),
+            ),
+            if (names.isNotEmpty)
+              Text('Travellers: ${names.join(', ')}',
+                  style: AppType.bodySmall(color: cc.textSecondary)
+                      .copyWith(fontSize: 11.5)),
+            if (onImportTravellers != null)
+              TextButton.icon(
+                key: ValueKey('service-import-travellers-${c.id}'),
+                style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 28),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                icon: const Icon(Icons.group_add_outlined, size: 14),
+                label: const Text('Import from traveller list',
+                    style: TextStyle(fontSize: 11.5)),
+                onPressed: onImportTravellers,
+              ),
+          ]),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         if (onVoucher != null)
           TextButton.icon(

@@ -29,6 +29,8 @@ enum DocEmailKind {
       'Please find your statement of account attached.'),
   agentStatement('agentStatement', 'Agent statement',
       'Please find your agency statement of account attached.'),
+  accountStatement('accountStatement', 'Statement of account',
+      'Please find your statement of account attached.'),
   quotation('quotation', 'Quotation', 'Please find your quotation attached.'),
   bookingVoucher(
       'bookingVoucher',

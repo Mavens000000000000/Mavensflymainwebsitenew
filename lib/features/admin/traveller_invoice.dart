@@ -1,0 +1,404 @@
+/// Billing a booking's travellers by name: one invoice line per
+/// traveller, saved through the ordinary invoice editor so the ledger
+/// is posted by the one path that already posts invoices.
+library;
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/design/console_palette.dart';
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../core/utils/format.dart';
+import '../../data/models/booking_crm.dart';
+import '../../data/models/booking_spec.dart';
+import '../../data/models/cms_models.dart';
+import '../../data/models/permissions.dart';
+import '../../data/models/pilgrims.dart';
+import 'admin_invoices.dart' show showInvoiceEditor;
+import 'admin_providers.dart';
+import 'booking_repo.dart';
+import 'widgets/admin_ui.dart';
+
+/// Where the names to bill come from: one service, or the booking's
+/// whole traveller list ([componentId] empty).
+class BillSource {
+  const BillSource(this.componentId, this.label, this.travellers);
+  final String componentId;
+
+  /// What the invoice line starts with: "Air ticket", "Hotel", "Travel".
+  final String label;
+  final List<Pilgrim> travellers;
+}
+
+/// Every place on [b] that has names: each live service with names
+/// (their passports looked up on the traveller list), then the list.
+List<BillSource> billSources(ConfirmedBooking b) {
+  Pilgrim known(String name) => b.pilgrims.firstWhere(
+      (p) => p.name.toLowerCase() == name.toLowerCase(),
+      orElse: () => Pilgrim(name: name));
+  return [
+    for (final c in b.components)
+      if (c.status != ComponentStatus.cancelled)
+        if (namesFromTravellersText([c.fields['travellers']])
+            case final names when names.isNotEmpty)
+          BillSource(c.id, bookingSpecFor(c.kind).label,
+              [for (final n in names) known(n)]),
+    if (b.pilgrims.isNotEmpty) BillSource('', 'Travel', b.pilgrims),
+  ];
+}
+
+String _lineStart(String label, String name) => '$label · $name';
+
+/// The invoice line for one traveller.
+String travellerLineTitle(String label, Pilgrim p) => [
+      _lineStart(label, p.name),
+      if (p.passportNumber.isNotEmpty) 'Passport ${p.passportNumber}',
+    ].join(' · ');
+
+/// True when [invoice] already bills [p] for [label].
+bool travellerOnInvoice(InvoiceDoc? invoice, String label, Pilgrim p) {
+  if (invoice == null) return false;
+  final start = _lineStart(label, p.name).toLowerCase();
+  return invoice.items.any((i) {
+    final t = i.title.toLowerCase();
+    return t == start || t.startsWith('$start · ');
+  });
+}
+
+/// One line per traveller. A price of 0 means "not typed yet": the
+/// invoice editor leaves it blank and will not save without one.
+List<InvoiceItem> travellerInvoiceLines(String label, List<Pilgrim> travellers,
+        {int unitPkr = 0}) =>
+    [
+      for (final p in travellers)
+        InvoiceItem(title: travellerLineTitle(label, p), unitPkr: unitPkr),
+    ];
+
+/// The invoice a booking is billed on: null when it has none, or its
+/// invoice was cancelled.
+InvoiceDoc? liveInvoiceOf(ConfirmedBooking b, List<InvoiceDoc> invoices) {
+  if (b.invoiceNumber.isEmpty) return null;
+  for (final i in invoices) {
+    if (i.number == b.invoiceNumber && i.kind == 'invoice') {
+      return i.status == 'cancelled' ? null : i;
+    }
+  }
+  return null;
+}
+
+/// Links [number] to the FRESH booking. Refused when another invoice
+/// was linked meanwhile, unless that one is [replacing] (a cancelled
+/// invoice being replaced).
+FreshChange withInvoiceLinked(ConfirmedBooking fresh, String number,
+    {String replacing = ''}) {
+  if (fresh.invoiceNumber == number) return FreshNext(fresh);
+  if (fresh.invoiceNumber.isNotEmpty && fresh.invoiceNumber != replacing) {
+    return FreshRefused('Invoice $number is saved, but this booking was '
+        'linked to invoice ${fresh.invoiceNumber} meanwhile. Tell Accounts: '
+        'one of the two must be cancelled.');
+  }
+  return FreshNext(fresh.copyWith(invoiceNumber: number));
+}
+
+typedef BillPick = ({BillSource source, List<InvoiceItem> lines});
+
+/// Chooses the service, the names and the price for each.
+class BillTravellersDialog extends StatefulWidget {
+  const BillTravellersDialog(
+      {super.key, required this.booking, required this.invoice});
+  final ConfirmedBooking booking;
+
+  /// The booking's live invoice, when it has one.
+  final InvoiceDoc? invoice;
+
+  @override
+  State<BillTravellersDialog> createState() => _BillState();
+}
+
+class _BillState extends State<BillTravellersDialog> {
+  late final _sources = billSources(widget.booking);
+  late BillSource _source = _sources.first;
+  late Set<String> _ticked = _fresh();
+  final _price = TextEditingController();
+
+  bool _billed(Pilgrim p) =>
+      travellerOnInvoice(widget.invoice, _source.label, p);
+
+  Set<String> _fresh() => {
+        for (final p in _source.travellers)
+          if (!_billed(p)) p.name,
+      };
+
+  @override
+  void dispose() {
+    _price.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final unit = int.tryParse(_price.text.replaceAll(',', '').trim()) ?? 0;
+    final n = _ticked.length;
+    final inv = widget.invoice;
+    return AlertDialog(
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Add travellers to the invoice', style: AppType.h2Page()),
+          const SizedBox(height: AppSpace.xs),
+          Text(
+              inv == null
+                  ? 'This booking has no invoice yet. A new invoice opens '
+                      'with one line for each ticked traveller.'
+                  : 'One line for each ticked traveller is added to invoice '
+                      '${inv.number}. It opens for you to check before '
+                      'anything is saved.',
+              key: const ValueKey('bill-intro'),
+              style: AppType.bodySmall(color: cc.textSecondary)),
+        ],
+      ),
+      content: SizedBox(
+        width: dialogWidth(context, 560),
+        height: 480,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
+              SizedBox(
+                width: 280,
+                child: DropdownButtonFormField<BillSource>(
+                  key: const ValueKey('bill-source'),
+                  initialValue: _source,
+                  isDense: true,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                      labelText: 'Bill for', isDense: true),
+                  items: [
+                    for (final s in _sources)
+                      DropdownMenuItem(
+                          value: s,
+                          child: Text(
+                              s.componentId.isEmpty
+                                  ? 'Whole booking (${s.travellers.length} '
+                                      'on the traveller list)'
+                                  : '${s.label} (${s.travellers.length})',
+                              overflow: TextOverflow.ellipsis)),
+                  ],
+                  onChanged: (s) => setState(() {
+                    _source = s ?? _source;
+                    _ticked = _fresh();
+                  }),
+                ),
+              ),
+              SizedBox(
+                width: 230,
+                child: TextField(
+                  key: const ValueKey('bill-price'),
+                  controller: _price,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9,]')),
+                  ],
+                  decoration: const InputDecoration(
+                      labelText: 'Price for each traveller (PKR)',
+                      helperText: 'Leave empty to type each price on the '
+                          'invoice',
+                      isDense: true),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+            ]),
+            const SizedBox(height: AppSpace.sm),
+            Expanded(
+              child: ListView(children: [
+                for (final p in _source.travellers)
+                  CheckboxListTile(
+                    key: ValueKey('bill-tick-${p.name}'),
+                    dense: true,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: EdgeInsets.zero,
+                    value: _ticked.contains(p.name),
+                    onChanged: (v) => setState(() => v == true
+                        ? _ticked.add(p.name)
+                        : _ticked.remove(p.name)),
+                    title: Text(p.name,
+                        style: AppType.bodySmall(color: cc.textPrimary)),
+                    subtitle: Text(
+                        [
+                          p.passportNumber.isEmpty
+                              ? 'No passport number'
+                              : 'Passport ${p.passportNumber}',
+                          if (_billed(p))
+                            'already on invoice ${inv!.number} for '
+                                '${_source.label}',
+                        ].join(' · '),
+                        style: AppType.bodySmall(
+                            color: _billed(p) ? cc.warning : cc.textSecondary)),
+                  ),
+              ]),
+            ),
+            Text(
+                n == 0
+                    ? 'Tick at least one traveller.'
+                    : unit > 0
+                        ? '$n line${n == 1 ? '' : 's'} of ${moneyPkr(unit)} '
+                            '= ${moneyPkr(n * unit)} added to the invoice.'
+                        : '$n line${n == 1 ? '' : 's'}. You type each price '
+                            'on the invoice.',
+                key: const ValueKey('bill-summary'),
+                style: AppType.bodySmall(color: cc.textPrimary)
+                    .copyWith(fontWeight: FontWeight.w600)),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Go back'),
+        ),
+        FilledButton(
+          key: const ValueKey('bill-continue'),
+          onPressed: n == 0
+              ? null
+              : () => Navigator.pop<BillPick>(context, (
+                    source: _source,
+                    lines: travellerInvoiceLines(
+                        _source.label,
+                        [
+                          for (final p in _source.travellers)
+                            if (_ticked.contains(p.name)) p,
+                        ],
+                        unitPkr: unit),
+                  )),
+          child: Text(inv == null ? 'Open new invoice' : 'Open the invoice'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Why [me] cannot bill [b]'s travellers, or null.
+String? billTravellersBlock(ConfirmedBooking b, List<InvoiceDoc> invoices,
+    {required bool canCreate, required bool canEdit}) {
+  if (b.stage == BookingStage.cancelled) {
+    return 'This booking was cancelled. Nothing can be billed on it.';
+  }
+  if (billSources(b).isEmpty) {
+    return 'This booking has no traveller names yet. Add travellers '
+        'first.';
+  }
+  final linked = b.invoiceNumber.isNotEmpty;
+  final known = invoices.any((i) => i.number == b.invoiceNumber);
+  if (linked && !known) {
+    return 'Invoice ${b.invoiceNumber} is older than the invoices loaded '
+        'here. Open Invoices, load it, then try again.';
+  }
+  final live = liveInvoiceOf(b, invoices);
+  if (live != null && !canEdit) {
+    return 'Your account cannot change invoice ${live.number}. Ask '
+        'Accounts to add the travellers, or ask the CEO office for the '
+        'permission to edit invoices.';
+  }
+  if (live == null && !canCreate) {
+    return 'Your account cannot raise invoices. Ask Accounts, or ask the '
+        'CEO office for the permission.';
+  }
+  return null;
+}
+
+/// Links a just-saved invoice to its booking and says what happened.
+Future<void> linkInvoiceToBooking(BuildContext context, WidgetRef ref,
+    ConfirmedBooking b, String number) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final me = ref.read(staffSelfProvider).value;
+  try {
+    await BookingRepo(FirebaseFirestore.instance, me?.email ?? '').saveFresh(
+        b.number,
+        (fresh) =>
+            withInvoiceLinked(fresh, number, replacing: b.invoiceNumber),
+        what: 'Invoice raised',
+        detail: 'Invoice $number');
+  } on BookingSaveRefused catch (e) {
+    messenger.showSnackBar(SnackBar(
+        backgroundColor: cc.error,
+        duration: const Duration(seconds: 12),
+        content: Text(e.message)));
+  } catch (_) {
+    messenger.showSnackBar(SnackBar(
+        backgroundColor: cc.error,
+        duration: const Duration(seconds: 12),
+        content: Text('Invoice $number is saved, but the booking was not '
+            'linked to it. Tell Accounts the booking number.')));
+  }
+}
+
+/// The whole flow from the booking page.
+Future<void> billTravellers(
+    BuildContext context, WidgetRef ref, ConfirmedBooking b) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final container = ProviderScope.containerOf(context);
+  final me = ref.read(staffSelfProvider).value;
+  final invoices = ref.read(invoicesProvider).value ?? const <InvoiceDoc>[];
+  final block = billTravellersBlock(b, invoices,
+      canCreate: staffCan(me, 'invoices.create'),
+      canEdit: staffCan(me, 'invoices.edit'));
+  if (block != null) {
+    messenger.showSnackBar(
+        SnackBar(backgroundColor: cc.error, content: Text(block)));
+    return;
+  }
+  final invoice = liveInvoiceOf(b, invoices);
+  final pick = await showDialog<BillPick>(
+    context: context,
+    builder: (_) => BillTravellersDialog(booking: b, invoice: invoice),
+  );
+  if (pick == null || !context.mounted) return;
+  final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
+  final replacing = invoice == null ? b.invoiceNumber : '';
+  Future<void> onSaved(InvoiceDoc saved) async {
+    final n = pick.lines.length;
+    final what = '$n traveller${n == 1 ? '' : 's'} billed on invoice '
+        '${saved.number}';
+    try {
+      await repo.saveFresh(
+          b.number,
+          (fresh) =>
+              withInvoiceLinked(fresh, saved.number, replacing: replacing),
+          what: 'Travellers billed by name',
+          detail: '$n for ${pick.source.label} on invoice ${saved.number}');
+      messenger.showSnackBar(SnackBar(content: Text('$what.')));
+    } on BookingSaveRefused catch (e) {
+      messenger.showSnackBar(SnackBar(
+          backgroundColor: cc.error,
+          duration: const Duration(seconds: 12),
+          content: Text(e.message)));
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(
+          backgroundColor: cc.error,
+          duration: const Duration(seconds: 12),
+          content: Text('$what, but the booking was not linked to it. '
+              'Press "Add to invoice" again to link it.')));
+    }
+  }
+
+  if (invoice != null) {
+    await showInvoiceEditor(context, container,
+        existing: invoice,
+        partyType: invoice.partyType,
+        appendItems: pick.lines,
+        onSaved: onSaved);
+  } else {
+    await showInvoiceEditor(context, container,
+        prefillName: b.customerName,
+        prefillPhone: b.phone,
+        prefillEmail: b.email,
+        prefillDept: b.dept,
+        prefillNotes: 'Booking ${b.number}',
+        prefillItems: pick.lines,
+        onSaved: onSaved);
+  }
+}

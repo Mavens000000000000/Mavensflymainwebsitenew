@@ -24,7 +24,9 @@ import '../../../core/utils/app_messenger.dart';
 import '../../../core/utils/export/pdf_deliver.dart';
 import '../../../data/admin_api.dart' show quotationShareLink;
 import '../../../data/models/cms_models.dart';
+import '../../../data/firebase/firebase_bootstrap.dart';
 import '../../../data/models/permissions.dart' show staffCan;
+import '../../../data/quotation_link.dart';
 import '../admin_invoices.dart' show showInvoiceEditor;
 import '../widgets/admin_ui.dart';
 import '../widgets/app_table.dart';
@@ -37,6 +39,8 @@ import 'quotation_adapter.dart';
 import 'quotation_draft_store.dart';
 import 'quotation_new_flow.dart';
 import 'quotation_pdf_actions.dart';
+import 'quotation_conversion.dart';
+import 'quotation_detail.dart';
 import 'quotation_to_invoice.dart';
 
 /// A row in the quotation list. In the wired-up backend this is hydrated
@@ -93,8 +97,14 @@ class AdminQuotationList extends StatefulWidget {
     this.draftStore,
     this.tabControl,
     this.onRowsLoaded,
+    this.linkApi,
     super.key,
   }) : adapter = adapter ?? LiveQuotationAdapter();
+
+  /// Where the invoice, payment and posting badges come from. Null
+  /// asks the server when the console is connected, and shows no
+  /// badges when it is not.
+  final QuotationLinkApi? linkApi;
 
   final StaffMember viewer;
   final QuotationAdapter adapter;
@@ -118,6 +128,48 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   QuotationStatus? _statusFilter;
   QuotationType? _typeFilter;
   QuotationClientType? _clientFilter;
+
+  /// Badges by quotation number, read from the records by the server.
+  Map<String, QuotationBadges> _badges = const {};
+
+  /// A badge the rows must carry, or null for every row.
+  String? _progressFilter;
+
+  QuotationLinkApi? get _linkApi =>
+      widget.linkApi ??
+      (FirebaseBootstrap.initialized ? const HttpQuotationLinkApi() : null);
+
+  /// Loads the badges of the newest rows in scope. A failure leaves
+  /// the rows as they are, without badges.
+  Future<void> _loadBadges() async {
+    final api = _linkApi;
+    if (api == null) return;
+    try {
+      final got = await api
+          .badges([for (final r in _scoped.take(300)) r.number]);
+      if (mounted) setState(() => _badges = got);
+    } catch (e) {
+      debugPrint('quotation list: badges unavailable: $e');
+    }
+  }
+
+  /// The progress filters this login can use: those its badges show.
+  List<String> get _progressChoices {
+    final kinds = {for (final b in _badges.values) ...b.badges.keys};
+    return [
+      'Not invoiced',
+      'Invoiced',
+      'Unpaid',
+      'Verification pending',
+      'Partially paid',
+      'Fully paid',
+      'Not booked',
+      if (kinds.contains('posting')) 'Not posted',
+      if (kinds.contains('vendor')) 'No cost entered',
+      if (kinds.contains('vendor')) 'Cost entered',
+      if (kinds.contains('reconciliation')) 'Reconciled',
+    ];
+  }
 
   bool _loading = true;
 
@@ -204,6 +256,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         _rows = rows;
       });
       widget.onRowsLoaded?.call(_scoped.length);
+      unawaited(_loadBadges());
     } on QuotationAdapterException catch (e) {
       if (!mounted) return;
       _loadTimer?.cancel();
@@ -246,6 +299,11 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     return _scoped.where((r) {
       if (_statusFilter != null && r.status != _statusFilter) return false;
       if (_typeFilter != null && r.type != _typeFilter) return false;
+      if (_progressFilter != null &&
+          !(_badges[r.number]?.badges.values.contains(_progressFilter) ??
+              false)) {
+        return false;
+      }
       if (_clientFilter != null && r.clientType != _clientFilter) {
         return false;
       }
@@ -478,11 +536,49 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   /// ledger posting all apply unchanged). A summary-only record
   /// (no saved lines) cannot be converted honestly, and says so —
   /// same rule as Duplicate.
+  Future<void> _openDetail(QuotationRow r) async {
+    await showQuotationDetail(context, r.number,
+        onCreateInvoice: _canInvoice ? () => _createInvoice(r) : null);
+    if (mounted) unawaited(_loadBadges());
+  }
+
+  /// The invoice already standing for [number], or null. Throws when
+  /// the server could not be asked.
+  Future<String?> _invoiceOf(String number) async {
+    final api = _linkApi;
+    if (api == null) return null;
+    final b = (await api.badges([number]))[number];
+    return b == null ||
+            b.invoiceNumber.isEmpty ||
+            b['invoice'] == 'Not invoiced' ||
+            b['invoice'] == 'Cancelled'
+        ? null
+        : b.invoiceNumber;
+  }
+
   Future<void> _createInvoice(QuotationRow r) async {
     if (_invoicingNo != null) return;
     setState(() => _invoicingNo = r.number);
     final messenger = ScaffoldMessenger.of(context);
     try {
+      // One quotation, one invoice: asked of the server every time, so
+      // a colleague's invoice made a minute ago counts.
+      String? standing;
+      try {
+        standing = await _invoiceOf(r.number);
+      } catch (_) {
+        messenger.showSnackBar(const SnackBar(
+            content: Text('Could not check whether this quotation is '
+                'already invoiced. Nothing was opened. Try again.')));
+        return;
+      }
+      if (!mounted) return;
+      if (standing != null) {
+        messenger.showSnackBar(SnackBar(
+            content: Text('${r.number} is already invoiced as $standing. '
+                'Open Progress and history to see it.')));
+        return;
+      }
       final saved = await widget.adapter.getQuotation(r.number);
       if (!mounted) return;
       final draft = saved?.draft;
@@ -524,7 +620,9 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         prefillDiscountPkr: prefill.discountPkr,
         prefillNotes: prefill.notes,
         prefillItems: prefill.items,
+        quotationNumber: r.number,
       );
+      if (mounted) unawaited(_loadBadges());
     } on QuotationAdapterException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
@@ -572,6 +670,21 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               display: (c) => c?.label ?? 'All',
               onChanged: (v) => setState(() => _clientFilter = v),
             ),
+            if (_badges.isNotEmpty)
+              FilterDropdown<String?>(
+                value: _progressFilter,
+                label: 'Progress',
+                items: [null, ..._progressChoices],
+                display: (p) => p ?? 'Any progress',
+                onChanged: (v) => setState(() => _progressFilter = v),
+              ),
+            if (_linkApi != null)
+              IconButton(
+                key: const ValueKey('quotation-conversion'),
+                icon: const Icon(Icons.swap_horiz),
+                tooltip: 'Quotation conversion',
+                onPressed: () => showQuotationConversion(context),
+              ),
             // Visible refresh (Phase 2, item 7): a colleague's save
             // no longer needs a leave-and-re-enter.
             IconButton(
@@ -767,6 +880,26 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   text: (r) => r.status.label,
                   cell: (ctx, r) => _statusChip(r.status),
                 ),
+                // Invoice, payment and posting badges, read from the
+                // records by the server; a tap opens the full record.
+                if (_badges.isNotEmpty)
+                  AppColumn<QuotationRow>(
+                    id: 'progress',
+                    label: 'Progress',
+                    text: (r) =>
+                        _badges[r.number]?.badges.values.join(', ') ?? '',
+                    width: 230,
+                    cell: (ctx, r) => _badges[r.number] == null
+                        ? const SizedBox.shrink()
+                        : InkWell(
+                            key: ValueKey('quotation-progress-${r.number}'),
+                            onTap: () => _openDetail(r),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: QuotationBadgeRow(_badges[r.number]!),
+                            ),
+                          ),
+                  ),
                 // PDF-status chip (Phase 2, item 8): stored or not,
                 // visible at a glance instead of hiding in a
                 // disabled button's tooltip.
@@ -1537,6 +1670,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
           } else {
             _shareRowPdf(r, 'whatsapp');
           }
+        case 'detail':
+          _openDetail(r);
         case 'duplicate':
           if (_duplicatingNo == null) _duplicate(r);
         case 'invoice':
@@ -1600,6 +1735,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         onSelected: handle,
         itemBuilder: (_) => [
           item('open', Icons.edit_outlined, 'Open / Edit'),
+          item('detail', Icons.account_tree_outlined, 'Progress and history'),
           item('download', Icons.download_outlined, 'Download PDF',
               on: fileEnabled),
           item('print', Icons.print_outlined, 'Print PDF', on: fileEnabled),
@@ -1678,6 +1814,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
           padding: EdgeInsets.zero,
           onSelected: handle,
           itemBuilder: (_) => [
+            item('detail', Icons.account_tree_outlined,
+                'Progress and history'),
             item('print', Icons.print_outlined, 'Print PDF',
                 on: fileEnabled),
             item('whatsapp', Icons.chat_outlined, 'Share on WhatsApp',

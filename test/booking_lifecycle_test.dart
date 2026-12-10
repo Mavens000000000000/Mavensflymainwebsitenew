@@ -456,6 +456,8 @@ void main() {
         'AST',
         reason: 'the clock a deadline was quoted in is load-bearing');
     expect(back.isTravelReady, b.isTravelReady);
-    expect(back.marginPkr, b.marginPkr);
+    expect(back.sellPkr, b.sellPkr);
+    // What it cost is kept by the server, not on the booking.
+    expect(back.costPkr, 0);
   });
 }

@@ -28,7 +28,6 @@
 /// a relationship to keep in step for ever.
 library;
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -38,9 +37,9 @@ import '../../core/design/typography.dart';
 import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
 import '../../data/models/finance_models.dart';
-import 'admin_providers.dart';
+import '../../data/booking_costs.dart';
+import 'booking_cost_providers.dart';
 import 'booking_providers.dart';
-import 'booking_repo.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
@@ -209,12 +208,10 @@ class BookingCostingPanel extends ConsumerWidget {
       builder: (_) => const _CostLineDialog(),
     );
     if (line == null || !context.mounted) return;
-    // Added to the FRESH booking in one transaction (design 3.9.5,
-    // C12): a cost typed, a driver assigned or a trip cancelled while
-    // this dialog was open stays as it is.
-    final me = ref.read(staffSelfProvider).value;
-    final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
-    await runGuarded(context, () => repo.addCost(b, line));
+    await runGuarded(context, () async {
+      await ref.read(bookingCostsApiProvider).addOther(b.number, line);
+      ref.invalidate(bookingCostsProvider);
+    });
   }
 
   Future<void> _removeCost(BuildContext context, WidgetRef ref,
@@ -230,12 +227,10 @@ class BookingCostingPanel extends ConsumerWidget {
             'will be restated without it.',
         confirmLabel: 'Remove');
     if (!ok || !context.mounted) return;
-    // Removed from the FRESH booking (design 3.9.5, C12): the first
-    // equal cost goes, and one already removed meanwhile is refused in
-    // plain words instead of taking another line with it.
-    final me = ref.read(staffSelfProvider).value;
-    final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
-    await runGuarded(context, () => repo.removeCost(b, line));
+    await runGuarded(context, () async {
+      await ref.read(bookingCostsApiProvider).removeOther(b.number, line);
+      ref.invalidate(bookingCostsProvider);
+    });
   }
 }
 

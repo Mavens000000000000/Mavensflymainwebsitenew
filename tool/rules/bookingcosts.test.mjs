@@ -1,0 +1,210 @@
+/**
+ * Booking costs kept off the booking document: what moves, who is
+ * answered, and what a desk can no longer read.
+ *
+ *   NODE_PATH=$PWD/server/node_modules node tool/rules/bookingcosts.test.mjs
+ */
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { memDb } from './mem-db.mjs';
+
+const require = createRequire(import.meta.url);
+const bc = require('../../functions/booking-costs.js');
+const { createApp } = require('../../server/app.js');
+const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
+
+let pass = 0, fail = 0;
+const check = (name, cond, detail = '') => {
+  if (cond) { console.log(`  ok    ${name}`); pass++; }
+  else { console.log(`  FAIL  ${name}${detail ? `\n        ${detail}` : ''}`); fail++; }
+};
+// The in-memory database stores a delete marker as a value; real
+// Firestore removes the field. `stored` reads a document as Firestore
+// would hold it.
+const FieldValue = { delete: () => ({ __delete: true }) };
+const stored = (d) => Object.fromEntries(Object.entries(d || {}).filter(([, v]) => !(v && v.__delete === true)));
+const log = { info() {}, warn() {}, error() {} };
+const booking = (extra = {}) => ({
+  number: 'BK-1', customerName: 'Tariq Mahmood', dept: 'umrah', updatedAt: '2026-12-10T05:00:00.000Z',
+  components: [
+    { id: 'c1', kind: 'flight', supplierName: 'Saudia', sellPkr: 300000, costPkr: 250000 },
+    { id: 'c2', kind: 'hotel', supplierName: 'Hilton', sellPkr: 200000, costPkr: 0 },
+  ],
+  otherCosts: [{ description: 'Courier', vendor: 'TCS', amountPkr: 2000 }],
+  ...extra,
+});
+
+console.log('\n1. the arithmetic');
+{
+  const b = booking();
+  check('a booking carrying a cost is seen', bc.hasLegacy(b));
+  check('one with none is not', !bc.hasLegacy({ components: [{ id: 'c1', sellPkr: 5 }] }));
+  const legacy = bc.legacyOf(b);
+  check('what is on the document, in the costing shape',
+    JSON.stringify(legacy) === JSON.stringify({ components: { c1: 250000 },
+      otherCosts: [{ description: 'Courier', vendor: 'TCS', amountPkr: 2000 }] }), JSON.stringify(legacy));
+  const m = bc.merged({ components: { c1: 100, c2: 90000 }, otherCosts: legacy.otherCosts }, legacy);
+  check('merging keeps what was stored and adds no line twice',
+    m.components.c1 === 250000 && m.components.c2 === 90000 && m.otherCosts.length === 1, JSON.stringify(m));
+  const s = bc.stripped(b, FieldValue);
+  check('the stripped booking has no cost on any line and keeps everything else',
+    s.components.every((c) => !('costPkr' in c)) && s.components[0].sellPkr === 300000
+      && s.components[0].supplierName === 'Saudia' && s.otherCosts.__delete === true);
+  const cur = { components: {}, otherCosts: [] };
+  let r = bc.applyOp(cur, b, { op: 'component', id: 'c2', costPkr: 150000 });
+  check('a service cost is set', r.ok && r.next.components.c2 === 150000);
+  r = bc.applyOp(r.next, b, { op: 'component', id: 'c2', costPkr: 0 });
+  check('zero clears it', r.ok && !('c2' in r.next.components));
+  check('a service that is not on the booking is refused',
+    !bc.applyOp(cur, b, { op: 'component', id: 'c9', costPkr: 5 }).ok);
+  check('a cost that is not a number is refused',
+    !bc.applyOp(cur, b, { op: 'component', id: 'c1', costPkr: 'abc' }).ok
+      && !bc.applyOp(cur, b, { op: 'component', id: 'c1', costPkr: -5 }).ok);
+  r = bc.applyOp(cur, b, { op: 'addOther', line: { description: 'Bank charge', vendor: 'HBL', amountPkr: 700 } });
+  check('another cost is added', r.ok && r.next.otherCosts.length === 1);
+  check('and removed once', bc.applyOp(r.next, b, { op: 'removeOther', line: r.next.otherCosts[0] }).next.otherCosts.length === 0
+    && !bc.applyOp(cur, b, { op: 'removeOther', line: r.next.otherCosts[0] }).ok);
+  check('an empty cost is refused', !bc.applyOp(cur, b, { op: 'addOther', line: { description: 'x', amountPkr: 0 } }).ok);
+  check('an unknown change is refused', !bc.applyOp(cur, b, { op: 'drop' }).ok);
+}
+
+console.log('\n2. the sweep');
+{
+  const db = memDb();
+  await db.doc('confirmedBookings/BK-1').set(booking());
+  await db.doc('confirmedBookings/BK-2').set({ number: 'BK-2', updatedAt: '2026-12-10T05:00:00.000Z',
+    components: [{ id: 'c1', kind: 'visa', sellPkr: 40000 }] });
+  let r = await bc.runBookingCostSweep(db, { FieldValue, log });
+  check('one booking moved', r.ok && r.moved === 1, JSON.stringify(r));
+  const b1 = stored((await db.doc('confirmedBookings/BK-1').get()).data());
+  check('the booking document has no cost left anywhere',
+    !JSON.stringify(b1).includes('costPkr') && !('otherCosts' in b1) && !JSON.stringify(b1).includes('250000')
+      && !JSON.stringify(b1).includes('Courier'), JSON.stringify(b1));
+  check('selling price, supplier and customer are untouched',
+    b1.components[0].sellPkr === 300000 && b1.components[0].supplierName === 'Saudia'
+      && b1.customerName === 'Tariq Mahmood' && b1.components.length === 2);
+  const c1 = bc.clean((await db.doc('bookingCosts/BK-1').get()).data());
+  check('and the costing record has all of it',
+    c1.components.c1 === 250000 && c1.otherCosts[0].amountPkr === 2000, JSON.stringify(c1));
+  check('a booking with no cost gets no costing record', !(await db.doc('bookingCosts/BK-2').get()).exists);
+  r = await bc.runBookingCostSweep(db, { FieldValue, log });
+  check('a second run moves nothing', r.ok && r.moved === 0);
+  // A console tab on an old version writes a cost back onto the booking.
+  await db.doc('confirmedBookings/BK-1').set({ ...b1, updatedAt: new Date(Date.now() + 1000).toISOString(),
+    components: [{ ...b1.components[0], costPkr: 260000 }, b1.components[1]] });
+  r = await bc.runBookingCostSweep(db, { FieldValue, log });
+  const again = stored((await db.doc('confirmedBookings/BK-1').get()).data());
+  const c2 = bc.clean((await db.doc('bookingCosts/BK-1').get()).data());
+  check('a cost written back by an old console is moved on the next run',
+    r.moved === 1 && !JSON.stringify(again).includes('costPkr') && c2.components.c1 === 260000
+      && c2.otherCosts.length === 1, JSON.stringify({ r, c2 }));
+  check('readAll lists bookings only, never the marker',
+    Object.keys(await bc.readAll(db)).join() === 'BK-1');
+}
+
+console.log('\n3. the routes');
+{
+  const db = memDb();
+  let who = '';
+  let verified = true;
+  const app = createApp(db, { log, FieldValue,
+    auth: { verifyIdToken: async () => ({ email: who, email_verified: verified }) } });
+  const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const get = async (headers = { Authorization: 'Bearer x' }) => {
+    const r = await fetch(`${base}/admin/booking-costs`, { headers });
+    return { status: r.status, body: await r.json().catch(() => ({})) };
+  };
+  const post = async (body) => {
+    const r = await fetch(`${base}/admin/booking-costs`, { method: 'POST',
+      headers: { Authorization: 'Bearer x', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return { status: r.status, body: await r.json().catch(() => ({})) };
+  };
+  const staff = (email, department, perms, extra = {}) => db.doc(`staff/${email}`).set({ name: email, department,
+    enabled: true, permsConfigured: true, perms, ...extra });
+  await staff('sales@example.test', 'sales', { 'bookings.view': true, 'bookings.update': true, 'invoices.view': true });
+  await staff('umrah@example.test', 'umrah', { 'bookings.view': true, 'bookings.update': true });
+  // Never set up: passes every other gate by the legacy clause.
+  await db.doc('staff/old@example.test').set({ name: 'old', department: 'ticketing', enabled: true });
+  await staff('acc@example.test', 'accounts', { 'accounts.view': true, 'bookings.update': true });
+  await staff('accview@example.test', 'accounts', { 'accounts.view': true });
+  await staff('costing@example.test', 'umrah', { 'accounts.costing': true, 'bookings.update': true });
+  await staff('gone@example.test', 'accounts', { 'accounts.costing': true }, { enabled: false });
+  await staff('sys@example.test', 'hr', {}, { role: 'systemAdmin' });
+  await db.doc('confirmedBookings/BK-1').set(booking());
+
+  check('no sign-in: 401', (await get({})).status === 401);
+  for (const email of ['sales@example.test', 'umrah@example.test', 'old@example.test', 'gone@example.test',
+    'nobody@example.test']) {
+    who = email;
+    const r = await get();
+    check(`${email}: 403 and no figure`, r.status === 403 && !JSON.stringify(r.body).includes('250000'),
+      JSON.stringify(r));
+    const w = await post({ number: 'BK-1', op: 'component', id: 'c2', costPkr: 1 });
+    check(`${email}: cannot change a cost`, w.status === 403);
+  }
+  who = 'acc@example.test';
+  verified = false;
+  check('an unverified address: 403', (await get()).status === 403);
+  verified = true;
+
+  who = 'accview@example.test';
+  let r = await get();
+  check('Accounts reads costs by membership', r.status === 200 && r.body.ok === true);
+  r = await post({ number: 'BK-1', op: 'component', id: 'c2', costPkr: 150000 });
+  check('but cannot change one without the permission to update bookings', r.status === 403);
+
+  who = 'acc@example.test';
+  r = await post({ number: 'BK-1', op: 'component', id: 'c2', costPkr: 150000 });
+  check('Accounts sets a service cost', r.status === 200 && r.body.costs.components.c2 === 150000, JSON.stringify(r));
+  check('and the costs that were on the booking came with it',
+    r.body.costs.components.c1 === 250000 && r.body.costs.otherCosts.length === 1);
+  const doc = stored((await db.doc('confirmedBookings/BK-1').get()).data());
+  check('the booking document a desk reads has no cost on it now',
+    !JSON.stringify(doc).includes('costPkr') && !('otherCosts' in doc) && !JSON.stringify(doc).includes('150000')
+      && !JSON.stringify(doc).includes('250000'), JSON.stringify(doc));
+  const timeline = (await db.collection('confirmedBookings/BK-1/timeline').get()).docs.map((d) => d.data());
+  check('the booking history says who, and no amount',
+    timeline.length === 1 && timeline[0].by === 'acc@example.test' && timeline[0].what === 'Costing updated'
+      && !/\d{4,}/.test(`${timeline[0].what}${timeline[0].detail}`), JSON.stringify(timeline));
+  r = await post({ number: 'BK-1', op: 'addOther', line: { description: 'Bank charge', vendor: 'HBL', amountPkr: 700 } });
+  check('another cost is added', r.status === 200 && r.body.costs.otherCosts.length === 2);
+  r = await post({ number: 'BK-1', op: 'removeOther', line: { description: 'Bank charge', vendor: 'HBL', amountPkr: 700 } });
+  check('and removed', r.status === 200 && r.body.costs.otherCosts.length === 1);
+  r = await post({ number: 'BK-1', op: 'removeOther', line: { description: 'Bank charge', vendor: 'HBL', amountPkr: 700 } });
+  check('removing it twice is refused in words', r.status === 400 && /already removed/.test(r.body.error));
+  r = await post({ number: 'BK-9', op: 'component', id: 'c1', costPkr: 5 });
+  check('a booking that does not exist: 404', r.status === 404);
+  r = await post({ number: 'a/b', op: 'component', id: 'c1', costPkr: 5 });
+  check('a number with a path in it is refused', r.status === 400);
+
+  who = 'costing@example.test';
+  r = await get();
+  check('a login given costing reads every booking cost',
+    r.status === 200 && r.body.costs['BK-1'].components.c1 === 250000 && r.body.costs['BK-1'].components.c2 === 150000
+      && Object.keys(r.body.costs['BK-1']).sort().join() === 'components,otherCosts', JSON.stringify(r.body));
+  who = 'sys@example.test';
+  r = await get();
+  check('the Admin (Manager) role does not: costs and profit are the CEO\'s',
+    r.status === 403 && !JSON.stringify(r.body).includes('250000'));
+  await staff('sysacc@example.test', 'accounts', {}, { role: 'systemAdmin' });
+  who = 'sysacc@example.test';
+  check('an Admin who works in Accounts does', (await get()).status === 200);
+  who = 'm.mukhtar.ali445@gmail.com';
+  check('and the CEO', (await get()).status === 200);
+  srv.close();
+}
+
+console.log('\n4. the console never writes a cost to the booking');
+{
+  const model = readFileSync(`${ROOT}/lib/data/models/booking_crm.dart`, 'utf8');
+  const toMaps = model.split('Map<String, dynamic> toMap() => {').slice(1).map((s) => s.split('};')[0]);
+  check('no toMap in the booking model writes costPkr or otherCosts',
+    toMaps.length > 0 && toMaps.every((m) => !m.includes("'costPkr'") && !m.includes("'otherCosts'")));
+  const rules = readFileSync(`${ROOT}/firestore.rules`, 'utf8');
+  check('no Firestore rule opens bookingCosts', !rules.includes('bookingCosts'));
+  check('and there is no catch-all rule that would', !/match \/\{document=\*\*\}/.test(rules));
+}
+
+console.log(`\nbookingcosts: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

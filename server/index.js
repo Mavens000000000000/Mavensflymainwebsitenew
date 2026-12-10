@@ -102,6 +102,18 @@ function main() {
   }).catch((e) => log.error("costing privacy sweep failed", {
     error: String(e),
   }));
+  // And take supplier costs off the booking documents every booking
+  // desk can read: now, and every half hour for bookings saved since by
+  // a console tab still on an old version.
+  // eslint-disable-next-line global-require
+  const { runBookingCostSweep } = require("../functions/booking-costs.js");
+  const sweepBookingCosts = () => runBookingCostSweep(db, {
+    FieldValue: admin.firestore.FieldValue, log,
+  }).catch((e) => log.error("booking cost sweep failed", {
+    error: String(e),
+  }));
+  sweepBookingCosts();
+  setInterval(sweepBookingCosts, 30 * 60 * 1000).unref();
   // And give every existing party the match keys, so the customer
   // dropdown stops growing a near-duplicate on every mistyped phone.
   runPartyKeySweep(db, { log }).catch(

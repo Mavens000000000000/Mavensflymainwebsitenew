@@ -104,7 +104,8 @@ void main() {
       expect(m.refusal, isNull);
       expect(m.merged['status'], 'confirmed');
       expect(m.merged['supplierRef'], 'HT-55120');
-      expect(m.merged['costPkr'], 19500);
+      // What the line cost is not on the line: the server keeps it.
+      expect(m.merged.containsKey('costPkr'), isFalse);
       expect(m.merged['deadlines'], [deadline.toMap()]);
       expect(_fieldsOf(m)['driverName'], 'Naveed Akhtar');
       expect(_fieldsOf(m)['driverContact'], '+92 312 0000000');
@@ -124,16 +125,16 @@ void main() {
 
     test('both changed differently: the editor\'s value and a conflict', () {
       final base = _transport();
-      final mine = _edit(base, top: {'costPkr': 18500});
-      final theirs = _transport(costPkr: 19500);
+      final mine = _edit(base, top: {'sellPkr': 26500});
+      final theirs = _edit(base, top: {'sellPkr': 27500});
       final m = mergeLine(base: base, mine: mine, theirs: theirs);
-      expect(m.merged['costPkr'], 18500);
-      expect(m.conflicts, ['costPkr']);
+      expect(m.merged['sellPkr'], 26500);
+      expect(m.conflicts, ['sellPkr']);
 
       // Both changed it to the same value: no conflict.
       final same = mergeLine(
-          base: base, mine: mine, theirs: _transport(costPkr: 18500));
-      expect(same.merged['costPkr'], 18500);
+          base: base, mine: mine, theirs: _edit(base, top: {'sellPkr': 26500}));
+      expect(same.merged['sellPkr'], 26500);
       expect(same.conflicts, isEmpty);
     });
 

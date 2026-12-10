@@ -10,6 +10,7 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/data/booking_costs.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
@@ -49,11 +50,11 @@ void main() {
       expect(canSeeBookingCosts(who(Department.superAdmin)), isTrue);
     });
 
-    test('a system admin in any department sees costs', () {
+    test('a company manager outside Accounts does not see costs', () {
       expect(
           canSeeBookingCosts(
               who(Department.sales, role: 'systemAdmin')),
-          isTrue);
+          isFalse);
     });
 
     test('every selling department is refused', () {
@@ -171,16 +172,41 @@ void main() {
       expect(b.marginPkr, 65000);
     });
 
-    test('they survive a round trip through Firestore', () {
+    test('no cost is ever written to the booking document', () {
       final b = withCosts(const [
         CostLine(description: 'Courier', vendor: 'TCS', amountPkr: 2000),
       ]);
-      final back = ConfirmedBooking.fromMap(b.number, b.toMap());
-      expect(back.otherCosts.length, 1);
-      expect(back.otherCosts.single.description, 'Courier');
-      expect(back.otherCosts.single.vendor, 'TCS');
-      expect(back.otherCosts.single.amountPkr, 2000);
-      expect(back.costPkr, b.costPkr);
+      expect(b.costPkr, greaterThan(0));
+      final map = b.toMap();
+      expect(map.containsKey('otherCosts'), isFalse);
+      for (final c in map['components'] as List) {
+        expect((c as Map).containsKey('costPkr'), isFalse);
+      }
+      expect('$map', isNot(contains('Courier')));
+      final back = ConfirmedBooking.fromMap(b.number, map);
+      expect(back.costPkr, 0);
+      expect(back.sellPkr, b.sellPkr);
+    });
+
+    test('the costs the server sends are laid over the booking in memory',
+        () {
+      final stored = ConfirmedBooking.fromMap('BK-1', withCosts(const []).toMap());
+      final id = stored.components.first.id;
+      final costed = withBookingCosts(
+          stored,
+          BookingCosts.fromMap({
+            'components': {id: 150000, 'gone': 5},
+            'otherCosts': [
+              {'description': 'Courier', 'vendor': 'TCS', 'amountPkr': 2000},
+            ],
+          }));
+      expect(costed.components.first.costPkr, 150000);
+      expect(costed.costPkr, 152000);
+      expect(costed.otherCosts.single.vendor, 'TCS');
+      // A login the server does not answer keeps the booking as stored.
+      expect(withBookingCosts(stored, null).costPkr, 0);
+      // And laying costs over a booking never puts them in what is saved.
+      expect(costed.toMap().containsKey('otherCosts'), isFalse);
     });
 
     test('copyWith can replace them without touching anything else', () {

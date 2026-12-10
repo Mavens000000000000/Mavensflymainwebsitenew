@@ -653,3 +653,30 @@ bool stayUnmarkedYesterday(
   }
   return checkIn != null && checkIn == pakistanToday(nowUtc).addDays(-1);
 }
+
+/// How far a stay is from its next step, counted from [today]: the days
+/// to check-in before the guest arrives, the days to check-out while in
+/// house. Empty once the stay is over.
+String stayCountdown(StayView s, OpsDay today) {
+  String days(int n) => n == 1 ? '1 day' : '$n days';
+  switch (s.step) {
+    case StayStep.reserved || StayStep.confirmed:
+      final n = today.daysUntil(s.checkIn);
+      return n == 0
+          ? 'Check-in today'
+          : n > 0
+              ? 'Check-in in ${days(n)}'
+              : 'Check-in was ${days(-n)} ago';
+    case StayStep.checkedIn:
+      final out = s.checkOut;
+      if (out == null) return '';
+      final n = today.daysUntil(out);
+      return n == 0
+          ? 'Check-out today'
+          : n > 0
+              ? 'Check-out in ${days(n)}'
+              : 'Check-out was ${days(-n)} ago';
+    default:
+      return '';
+  }
+}

@@ -58,6 +58,14 @@ const kPermRequires = <String, String>{
   'packages.delete': 'packages.view',
   'packages.publish': 'packages.view',
   'packages.export': 'packages.view',
+  // Service catalogue
+  'rates.add': 'rates.view',
+  'rates.edit': 'rates.view',
+  'rates.upload': 'rates.view',
+  'rates.submit': 'rates.view',
+  'rates.approve': 'rates.view',
+  'rates.publish': 'rates.view',
+  'rates.archive': 'rates.view',
   // Group tickets
   'groupTickets.create': 'groupTickets.view',
   'groupTickets.edit': 'groupTickets.view',
@@ -188,6 +196,16 @@ const kPermCatalog = <PermModule>[
     ('publish', 'Publish / hide'),
     ('export', 'Export & import Excel'),
   ]),
+  PermModule('rates', 'Service Catalogue & Rates', [
+    ('view', 'View published rates'),
+    ('add', 'Add rates & services'),
+    ('edit', 'Edit rates'),
+    ('upload', 'Upload PDFs & pictures'),
+    ('submit', 'Submit for approval'),
+    ('approve', 'Approve rates'),
+    ('publish', 'Publish rates'),
+    ('archive', 'Archive rates'),
+  ]),
   PermModule('groupTickets', 'Group Tickets', [
     ('view', 'View inventory'),
     ('create', 'Create'),
@@ -243,7 +261,7 @@ const kPermCatalog = <PermModule>[
 /// System roles. Granular permissions always apply on top — a role is
 /// just who administers whom plus a permission preset.
 enum StaffRole {
-  systemAdmin('systemAdmin', 'System Admin'),
+  systemAdmin('systemAdmin', 'Admin (Manager)'),
   deptAdmin('deptAdmin', 'Department Admin'),
   staff('staff', 'Staff Member');
 
@@ -350,6 +368,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'invoices.print', 'invoices.export',
     'crm.view', 'quotations.view',
     'notifications.view',
+    'rates.view',
   ],
   Department.sales: [
     'crm.view', 'crm.create', 'crm.edit', 'crm.assign', 'crm.export',
@@ -359,6 +378,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'packages.view', 'groupTickets.view',
     'quotations.view', 'quotations.manage',
     'notifications.view',
+    'rates.view',
   ],
   Department.umrah: [
     'crm.view', 'crm.create', 'crm.edit',
@@ -369,6 +389,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'invoices.view', 'invoices.create', 'invoices.print',
     'quotations.view', 'quotations.manage',
     'notifications.view',
+    'rates.view', 'rates.add', 'rates.edit', 'rates.upload', 'rates.submit',
   ],
   Department.tours: [
     'crm.view', 'crm.create', 'crm.edit',
@@ -378,6 +399,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'invoices.view', 'invoices.create', 'invoices.print',
     'quotations.view', 'quotations.manage',
     'notifications.view',
+    'rates.view', 'rates.add', 'rates.edit', 'rates.upload', 'rates.submit',
   ],
   Department.visas: [
     'crm.view', 'crm.create', 'crm.edit',
@@ -387,6 +409,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'invoices.view', 'invoices.create', 'invoices.print',
     'quotations.view', 'quotations.manage',
     'notifications.view',
+    'rates.view', 'rates.add', 'rates.edit', 'rates.upload', 'rates.submit',
   ],
   Department.hotels: [
     'crm.view', 'crm.create', 'crm.edit',
@@ -396,6 +419,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'invoices.view', 'invoices.create', 'invoices.print',
     'quotations.view', 'quotations.manage',
     'notifications.view',
+    'rates.view', 'rates.add', 'rates.edit', 'rates.upload', 'rates.submit',
   ],
   Department.transport: [
     'crm.view', 'crm.edit',
@@ -403,6 +427,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'procurement.view', 'procurement.manage',
     'packages.view',
     'notifications.view',
+    'rates.view', 'rates.add', 'rates.edit', 'rates.upload', 'rates.submit',
   ],
   Department.ticketing: [
     'crm.view', 'crm.create', 'crm.edit',
@@ -413,6 +438,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'invoices.view', 'invoices.create', 'invoices.print',
     'quotations.view', 'quotations.manage',
     'notifications.view',
+    'rates.view', 'rates.add', 'rates.edit', 'rates.upload', 'rates.submit',
   ],
   Department.groupTickets: [
     'crm.view', 'crm.create', 'crm.edit',
@@ -422,6 +448,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'invoices.view', 'invoices.create', 'invoices.print',
     'quotations.view', 'quotations.manage',
     'notifications.view',
+    'rates.view', 'rates.add', 'rates.edit', 'rates.upload', 'rates.submit',
   ],
   // A marketing hire needs the content they publish and the leads their
   // spend produced — and nothing else. Deliberately NOT content.publish
@@ -438,9 +465,29 @@ const kDepartmentDefaults = <Department, List<String>>{
     'marketing.view', 'marketing.manage',
     'crm.view', 'crm.insights',
     'notifications.view',
+    'rates.view',
   ],
   // HR administers people, not customers. Deliberately no crm.view: an
   // HR account has no business reason to read a pilgrim's phone number.
+  Department.operations: [
+    'crm.view',
+    'bookings.view',
+    'bookings.update',
+    'bookings.approve',
+    'bookings.cancel',
+    'procurement.view',
+    'procurement.manage',
+    'procurement.vendors',
+    'packages.view',
+    'groupTickets.view',
+    'quotations.view',
+    'notifications.view',
+    'rates.view',
+    'rates.add',
+    'rates.edit',
+    'rates.upload',
+    'rates.submit',
+  ],
   Department.hr: [
     'users.view', 'users.create', 'users.edit', 'users.suspend',
     'users.resetPassword',
@@ -464,10 +511,18 @@ Map<String, bool> defaultPermsFor(Department d) => {
 ///   see the note there for why that is neither "everything" nor
 ///   "nothing", and the M17 note below for why the empty-map case
 ///   no longer splits on `permsConfigured`.
+/// What the Admin (Manager) role does not carry: costs, profit and the
+/// financial reports are the CEO's. An Admin who also works in the
+/// Accounts department keeps them through that department.
+const kCeoOnlyPermissions = {'accounts.costing', 'accounts.reports'};
+
 bool staffCan(StaffMember? me, String perm) {
   if (me == null || !me.enabled) return false;
   if (me.department == Department.superAdmin) return true;
-  if (me.role == StaffRole.systemAdmin.id) return true;
+  if (me.role == StaffRole.systemAdmin.id) {
+    return !kCeoOnlyPermissions.contains(perm) ||
+        me.department == Department.accounts;
+  }
   // M17 (2026-12-06): an EMPTY map falls back to the department
   // defaults, whether or not a human saved it. The create-user
   // editor stamps permsConfigured: true even when no profile was

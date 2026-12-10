@@ -98,7 +98,12 @@ String? navTagFor(String label, DateTime nowUtc) =>
 const kAdminNavGroups = <String>[
   'OVERVIEW',
   'SALES',
+  // Sales door only: the booking's progress and its billing.
+  'BOOKINGS & BILLING',
   'OPERATIONS',
+  // Operations door only (see kOperationsRail in admin_dashboard.dart).
+  'SUPPLIERS',
+  'RATES & SERVICES',
   'FINANCE',
   // Accounts & Finance department view only: the sales records an
   // Accounts login may read, filed under one heading (see
@@ -155,6 +160,12 @@ const kAdminNavItems = <AdminNavItem>[
       label: 'CRM Insights',
       builderKey: 'crmInsights',
       permissionKey: 'crm.insights',
+      group: 'SALES'),
+  AdminNavItem(
+      icon: Icons.storefront_outlined,
+      label: 'Service Catalogue',
+      builderKey: 'serviceCatalogue',
+      permissionKey: 'rates.view',
       group: 'SALES'),
   AdminNavItem(
       icon: Icons.receipt_long_outlined,

@@ -23,14 +23,25 @@ import '../../data/admin_api.dart' show nextInvoiceNumber;
 import '../../data/doc_numbers.dart';
 import '../../data/document_email.dart';
 import '../../data/invoice_cancel.dart';
+import '../../data/invoice_costs.dart';
 import '../../data/invoice_payment.dart';
 import '../../data/finance_providers.dart'
-    show docSettingsProvider, partiesProvider;
+    show docSettingsProvider, finTxnsProvider;
 import '../../data/models/cms_models.dart';
-import '../../data/models/finance_models.dart' show Party;
 import '../../data/models/permissions.dart' show staffCan;
-import '../../data/repositories.dart' show paymentSettingsProvider;
+import '../../data/invoice_service_lines.dart';
+import '../../data/models/travel_package.dart';
+import '../../data/quotation_agents.dart';
+import '../../data/repositories.dart'
+    show packagesProvider, paymentSettingsProvider;
 import 'admin_providers.dart';
+import 'agent_statement.dart';
+import 'invoice_costs_dialog.dart';
+import 'quotation/quotation_detail.dart';
+import 'transaction_panel.dart';
+import 'invoice_service_form.dart';
+import 'invoice_posting_queue.dart';
+import 'sales_performance.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
@@ -71,6 +82,7 @@ class _AdminInvoicesSectionState
   String _status = 'all'; // all | unpaid | partial | paid
   String _party = 'all'; // all | b2c | b2b
   String _emailed = 'all'; // all | never | sent
+  String _cost = 'all'; // all | waiting | awaitingApproval | posted
   String _search = '';
   Timer? _searchDebounce;
 
@@ -143,6 +155,16 @@ class _AdminInvoicesSectionState
         if (_party != 'all') {
           docs = docs
               .where((d) => d.partyType == _party)
+              .toList(growable: false);
+        }
+        // Which invoices have a cost in the ledger: Accounts and the
+        // CEO only, the logins that can read it.
+        final ledger =
+            canPostLedger(me) ? ref.watch(finTxnsProvider).value : null;
+        final costStates = ledger == null ? null : costStateByInvoice(ledger);
+        if (_cost != 'all' && costStates != null) {
+          docs = docs
+              .where((d) => invoiceCostState(d, costStates)?.name == _cost)
               .toList(growable: false);
         }
         // Emailed or not, from the server's send history. A cancelled
@@ -228,6 +250,39 @@ class _AdminInvoicesSectionState
                 count: docs.length,
                 actions: [
                   OutlinedButton.icon(
+                    key: const ValueKey('invoices-payment-queue'),
+                    onPressed: () => showPaymentQueue(context),
+                    icon: const Icon(Icons.verified_outlined, size: 16),
+                    label: Text(me?.department == Department.accounts ||
+                            me?.department == Department.superAdmin
+                        ? 'Payments to verify'
+                        : 'Payments submitted'),
+                  ),
+                  if (me?.department == Department.accounts ||
+                      me?.department == Department.superAdmin ||
+                      me?.role == 'systemAdmin')
+                    OutlinedButton.icon(
+                      key: const ValueKey('invoices-quotation-work'),
+                      onPressed: () => showQuotationWork(context),
+                      icon: const Icon(Icons.account_tree_outlined, size: 16),
+                      label: const Text('Vendor costs to post'),
+                    ),
+                  OutlinedButton.icon(
+                    key: const ValueKey('invoices-agent-statements'),
+                    onPressed: () => showAgentStatements(context),
+                    icon: const Icon(Icons.account_balance_wallet_outlined,
+                        size: 16),
+                    label: const Text('Agent statements'),
+                  ),
+                  if (canSeeSalesPerformance(
+                      ref.watch(staffSelfProvider).value))
+                    OutlinedButton.icon(
+                      key: const ValueKey('invoices-sales-performance'),
+                      onPressed: () => showSalesPerformance(context),
+                      icon: const Icon(Icons.leaderboard_outlined, size: 16),
+                      label: const Text('Sales performance'),
+                    ),
+                  OutlinedButton.icon(
                     onPressed: () => _exportList(docs, csv: true),
                     icon: const Icon(Icons.grid_on, size: 16),
                     label: const Text('Excel'),
@@ -246,6 +301,8 @@ class _AdminInvoicesSectionState
                 ],
               ),
               const SizedBox(height: AppSpace.smd),
+              // Accounts and the CEO only; empty for everyone else.
+              const InvoicePostingQueue(),
               // Layout restructure (§2.4): the three StatCards
               // collapse into one slim summary bar — same figures,
               // no card chrome per number.
@@ -317,6 +374,22 @@ class _AdminInvoicesSectionState
                     },
                     onChanged: (v) => setState(() => _party = v),
                   ),
+                  if (costStates != null)
+                    FilterDropdown<String>(
+                      key: const ValueKey('invoice-cost-filter'),
+                      label: 'Cost',
+                      value: _cost,
+                      items: const [
+                        'all', 'waiting', 'awaitingApproval', 'posted'
+                      ],
+                      display: (v) => switch (v) {
+                        'waiting' => 'Waiting for cost',
+                        'awaitingApproval' => 'Cost to approve',
+                        'posted' => 'Cost posted',
+                        _ => 'Any',
+                      },
+                      onChanged: (v) => setState(() => _cost = v),
+                    ),
                   FilterDropdown<String>(
                     key: const ValueKey('invoice-email-filter'),
                     label: 'Email',
@@ -356,7 +429,7 @@ class _AdminInvoicesSectionState
                   stateKey: 'invoices',
                   rows: docs,
                   rowId: (d) => d.id,
-                  columns: invoiceColumns(),
+                  columns: invoiceColumns(costStates: costStates),
                   // One search box: the ToolbarSearch above already
                   // filters this list (number, customer, agency,
                   // phone). The table's own would stack a second
@@ -645,7 +718,12 @@ class _AdminInvoicesSectionState
 /// `Outstanding` is `balancePkr` — the model's own derivation, not a
 /// second subtraction written here. Two places computing what a
 /// customer owes is how a statement and an invoice come to disagree.
-List<AppColumn<InvoiceDoc>> invoiceColumns() => [
+///
+/// [costStates] is given for Accounts and the CEO only: it adds the
+/// Cost column, which says whether the invoice's cost is in the ledger.
+List<AppColumn<InvoiceDoc>> invoiceColumns(
+        {Map<String, InvoiceCostState>? costStates}) =>
+    [
       AppColumn(
         id: 'number',
         label: 'Number',
@@ -742,6 +820,30 @@ List<AppColumn<InvoiceDoc>> invoiceColumns() => [
             d.kind == 'receipt' ? 'RECEIPT' : d.status.toUpperCase(),
             _docColor(d)),
       ),
+      if (costStates != null)
+        AppColumn(
+          id: 'cost',
+          label: 'Cost',
+          width: 112,
+          text: (d) => invoiceCostState(d, costStates)?.label ?? '',
+          sortKey: (d) => invoiceCostState(d, costStates)?.index ?? -1,
+          cell: (context, d) {
+            final state = invoiceCostState(d, costStates);
+            if (state == null) return const SizedBox.shrink();
+            return Tooltip(
+              message: state.meaning,
+              child: StatusPill(
+                  state.label,
+                  switch (state) {
+                    InvoiceCostState.posted => StatusTone.good,
+                    InvoiceCostState.awaitingApproval => StatusTone.working,
+                    InvoiceCostState.waiting => StatusTone.waiting,
+                  }
+                      .color,
+                  key: ValueKey('invoice-cost-${d.number}')),
+            );
+          },
+        ),
       AppColumn(
         id: 'dept',
         label: 'Department',
@@ -801,6 +903,11 @@ class _InvoiceDetailDialogState
     final doc = matches.first;
     final me = ref.watch(staffSelfProvider).value;
     final repo = ref.read(adminRepoProvider);
+    // Posting a receipt is Accounts' work (and the CEO's): the ledger
+    // refuses everybody else. A selling desk submits the payment for
+    // verification under Payments and status.
+    final postsReceipts = me?.department == Department.accounts ||
+        me?.department == Department.superAdmin;
     final bank = ref.watch(paymentSettingsProvider).value;
     final settings = ref.watch(docSettingsProvider).value;
     final isReceipt = doc.kind == 'receipt';
@@ -1018,6 +1125,29 @@ class _InvoiceDetailDialogState
           ),
         ),
         if (!isReceipt)
+          TextButton.icon(
+            key: const ValueKey('invoice-transaction'),
+            icon: const Icon(Icons.verified_outlined, size: 16),
+            label: const Text('Payments and status'),
+            onPressed: () => showTransaction(context, doc),
+          ),
+        if (!isReceipt && doc.quotationNumber.isNotEmpty)
+          TextButton.icon(
+            key: const ValueKey('invoice-quotation-record'),
+            icon: const Icon(Icons.account_tree_outlined, size: 16),
+            label: const Text('Quotation record'),
+            onPressed: () => showQuotationDetail(context, doc.quotationNumber),
+          ),
+        // Accounts and the CEO: the vendor and actual cost of this sale.
+        if (!isReceipt &&
+            canAllocateCosts(ref.watch(staffSelfProvider).value))
+          TextButton.icon(
+            key: const ValueKey('invoice-costs'),
+            icon: const Icon(Icons.price_change_outlined, size: 16),
+            label: const Text('Costs and vendors'),
+            onPressed: () => showInvoiceCosts(context, doc),
+          ),
+        if (!isReceipt)
           IconButton(
             tooltip: 'Edit',
             icon: const Icon(Icons.edit_outlined),
@@ -1039,6 +1169,7 @@ class _InvoiceDetailDialogState
         // receipt; Record payment receipts ONE instalment — amount,
         // date, method, reference — through the same posting path.
         if (!isReceipt &&
+            postsReceipts &&
             doc.status != 'paid' &&
             doc.status != 'cancelled' &&
             doc.totalPkr - doc.paidPkr > 0)
@@ -1099,6 +1230,7 @@ class _InvoiceDetailDialogState
                   },
           ),
         if (!isReceipt &&
+            postsReceipts &&
             doc.status != 'paid' &&
             doc.status != 'cancelled' &&
             doc.totalPkr - doc.paidPkr > 0)
@@ -1502,9 +1634,23 @@ Future<void> showInvoiceEditor(
     String? prefillCategory,
     int? prefillDiscountPkr,
     String? prefillNotes,
-    List<InvoiceItem>? prefillItems}) async {
+    List<InvoiceItem>? prefillItems,
+    List<InvoiceItem>? appendItems,
+    String quotationNumber = '',
+    Future<void> Function(InvoiceDoc saved)? onSaved}) async {
   final me = container.read(staffSelfProvider).value;
-  final isB2b = (existing?.partyType ?? partyType) == 'b2b';
+  var isB2b = (existing?.partyType ?? partyType) == 'b2b';
+  // The agent accounts, from the server: the accounts themselves are
+  // closed to the selling desks. Asked once, when B2B is first shown.
+  Future<List<QuotationAgent>>? agentsFuture;
+  // The Umrah packages uploaded in the system, for the package form.
+  var umrahPackages = const <TravelPackage>[];
+  unawaited(container.read(packagesProvider.future).then((all) {
+    umrahPackages = [
+      for (final p in all)
+        if (p.category == PackageCategory.umrah) p,
+    ];
+  }).catchError((_) {}));
   // Minted ONCE per dialog, not once per press. The number used to be
   // generated inside onPressed, so a failed save (see saveInvoice)
   // followed by a retry minted a second number and `col.add` created a
@@ -1570,11 +1716,19 @@ Future<void> showInvoiceEditor(
   } else if (prefillItems != null && prefillItems.isNotEmpty) {
     // H3: full prefilled lines (quotation conversion) — amounts
     // included, unlike the name-only lead/booking prefills below.
+    // A price of 0 arrives as "not typed yet" (traveller lines): the
+    // box stays empty and the save below refuses it by name.
     for (final i in prefillItems) {
-      addItem(title: i.title, qty: i.qty, unit: i.unitPkr);
+      addItem(
+          title: i.title, qty: i.qty, unit: i.unitPkr == 0 ? null : i.unitPkr);
     }
   } else {
     addItem(title: prefillItem);
+  }
+  // Lines added to an EXISTING invoice (travellers billed by name).
+  // Nothing is saved until the operator presses Save invoice.
+  for (final i in appendItems ?? const <InvoiceItem>[]) {
+    addItem(title: i.title, qty: i.qty, unit: i.unitPkr == 0 ? null : i.unitPkr);
   }
 
   // Double-submit guard: "Save invoice" awaits a network write, and a
@@ -1713,39 +1867,79 @@ Future<void> showInvoiceEditor(
                       ),
                     ]),
                   ),
-                if (isB2b)
-                  // Quick-fill from the B2B agents book (accounting).
-                  Consumer(builder: (context, ref2, _) {
-                    final parties =
-                        ref2.watch(partiesProvider).value ??
-                            const <Party>[];
-                    final agents = parties
-                        .where((p) => p.isAgent && p.enabled)
-                        .toList(growable: false);
-                    if (agents.isEmpty) return const SizedBox.shrink();
-                    return Padding(
-                      padding:
-                          const EdgeInsets.only(bottom: AppSpace.md),
-                      child: DropdownButtonFormField<Party>(
-                        decoration: const InputDecoration(
-                            labelText:
-                                'Pick from registered travel agents'),
-                        items: [
-                          for (final a in agents)
-                            DropdownMenuItem(
-                                value: a, child: Text(a.name)),
+                if (existing == null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpace.md),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: SegmentedButton<bool>(
+                        key: const ValueKey('invoice-party-type'),
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(
+                              value: false,
+                              label: Text('B2C — Direct customer')),
+                          ButtonSegment(
+                              value: true, label: Text('B2B — Travel agent')),
                         ],
-                        onChanged: (a) {
-                          if (a == null) return;
-                          setLocal(() {
-                            name.text = a.name;
-                            phone.text = a.phone;
-                            email.text = a.email;
-                          });
-                        },
+                        selected: {isB2b},
+                        onSelectionChanged: (v) =>
+                            setLocal(() => isB2b = v.first),
                       ),
-                    );
-                  }),
+                    ),
+                  ),
+                if (isB2b)
+                  // Type to find the agent; choosing one fills the
+                  // name, phone and email.
+                  FutureBuilder<List<QuotationAgent>>(
+                    future: agentsFuture ??= fetchQuotationAgents(),
+                    builder: (context, snap) {
+                      final agents = snap.data ?? const <QuotationAgent>[];
+                      if (snap.hasError) {
+                        return Padding(
+                          padding:
+                              const EdgeInsets.only(bottom: AppSpace.md),
+                          child: Text(
+                              'The agent list could not be loaded. Type '
+                              'the agent below.',
+                              style:
+                                  AppType.bodySmall(color: cc.textSecondary)),
+                        );
+                      }
+                      if (agents.isEmpty) return const SizedBox.shrink();
+                      return Padding(
+                        padding:
+                            const EdgeInsets.only(bottom: AppSpace.md),
+                        child: DropdownMenu<QuotationAgent>(
+                          key: const ValueKey('invoice-agent-search'),
+                          expandedInsets: EdgeInsets.zero,
+                          enableFilter: true,
+                          requestFocusOnTap: true,
+                          label: const Text(
+                              'Type to find a registered travel agent'),
+                          dropdownMenuEntries: [
+                            for (final a in agents)
+                              DropdownMenuEntry(
+                                  value: a,
+                                  label: a.phone.isEmpty
+                                      ? a.name
+                                      : '${a.name} · ${a.phone}'),
+                          ],
+                          onSelected: (a) {
+                            if (a == null) return;
+                            setLocal(() {
+                              name.text = a.name;
+                              if (agency.text.trim().isEmpty) {
+                                agency.text = a.name;
+                              }
+                              phone.text = a.phone;
+                              email.text = a.email;
+                            });
+                          },
+                        ),
+                      );
+                    },
+                  ),
                 // Sectioned form (premium pass): the editor was one
                 // bare stack; eyebrows name each block so the eye
                 // lands on Customer / Line items / Charges without
@@ -1825,6 +2019,45 @@ Future<void> showInvoiceEditor(
                   child: Text('LINE ITEMS',
                       style:
                           AppType.eyebrow(color: cc.textTertiary)),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                // A ready form per service writes the line: no typing
+                // of descriptions, nights or totals.
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: AppSpace.sm,
+                    runSpacing: AppSpace.xs,
+                    children: [
+                      for (final s in InvoiceService.values)
+                        OutlinedButton.icon(
+                          key: ValueKey('invoice-add-${s.name}'),
+                          icon: const Icon(Icons.add, size: 15),
+                          label: Text(s.label),
+                          onPressed: () async {
+                            final lines = await showInvoiceServiceForm(
+                                context, s,
+                                packages: umrahPackages);
+                            if (lines == null || lines.isEmpty) return;
+                            setLocal(() {
+                              // The empty first row gives way.
+                              items.removeWhere((r) =>
+                                  r.$1.text.trim().isEmpty &&
+                                  r.$3.text.trim().isEmpty);
+                              for (final l in lines) {
+                                addItem(
+                                    title: l.title,
+                                    qty: l.qty,
+                                    unit: l.unitPkr);
+                              }
+                              if (category.text.trim().isEmpty) {
+                                category.text = s.category;
+                              }
+                            });
+                          },
+                        ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: AppSpace.sm),
                 for (final (i, row) in items.indexed)
@@ -2140,9 +2373,14 @@ Future<void> showInvoiceEditor(
                             : 'partial',
                 notes: notes.text.trim(),
                 terms: terms.text.trim(),
-                createdBy: me?.email ?? '',
+                // The person who raised it stays its owner when
+                // somebody else edits or posts it later.
+                createdBy: invoiceOwner(existing, me),
                 createdAt: existing?.createdAt,
                 paidAt: existing?.paidAt,
+                quotationNumber: existing?.quotationNumber.isNotEmpty == true
+                    ? existing!.quotationNumber
+                    : quotationNumber,
                 paymentMethod: existing?.paymentMethod,
               );
               // Status was recomputed from the amounts above (full
@@ -2171,6 +2409,7 @@ Future<void> showInvoiceEditor(
                     .read(adminRepoProvider)
                     .saveInvoice(doc, existingId: savedId);
                 savedId = saved.id;
+                if (onSaved != null) await onSaved(doc);
                 if (!context.mounted) return;
                 Navigator.pop(context);
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(

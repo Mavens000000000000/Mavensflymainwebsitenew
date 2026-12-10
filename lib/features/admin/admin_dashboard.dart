@@ -46,6 +46,7 @@ import 'finance_statement.dart';
 import 'ops/hotel_checkins.dart';
 import 'ops/transport_dispatch.dart';
 import 'widgets/admin_nav_config.dart';
+import 'service_catalogue.dart';
 import 'widgets/admin_quotation_button.dart';
 import 'quotation/admin_quotation_builder.dart';
 import 'quotation/quotation_new_flow.dart';
@@ -70,6 +71,25 @@ class _Section {
       _Section(icon, label, builder, allowed, group: g);
 }
 
+/// The Sales rail: the catalogue to sell from, then the customer's
+/// path from enquiry to invoice, then the booking's progress.
+const kSalesRail = <(String, List<String>)>[
+  ('OVERVIEW', ['Dashboard']),
+  ('SALES', ['Service Catalogue', 'Leads & CRM', 'Quotations', 'CRM Insights']),
+  ('BOOKINGS & BILLING', ['Bookings & Vouchers', 'Invoices & Receipts', 'Group Tickets']),
+  // Read by Sales to answer a customer: where the booking stands.
+  ('OPERATIONS', ['Booking CRM', 'Transport dispatch', 'Hotel check-ins']),
+];
+
+/// The Operations rail: confirmed bookings and their execution, then
+/// the supplier side and the rates Operations uploads.
+const kOperationsRail = <(String, List<String>)>[
+  ('OVERVIEW', ['Dashboard']),
+  ('OPERATIONS', ['Booking CRM', 'Hotel check-ins', 'Transport dispatch', 'Visas']),
+  ('SUPPLIERS', ['Procurement Desk', 'Group Tickets']),
+  ('RATES & SERVICES', ['Service Catalogue', 'Packages & Services', 'Services & Rates']),
+];
+
 /// The sections a department's rail offers, from the full list.
 ///
 /// A VIEW over the same sections, never a new gate: every entry keeps
@@ -90,10 +110,29 @@ List<_Section> _sectionsForWorkspace(
   // The CEO door: the whole menu under its own headings, exactly as
   // the Super Admin accounts saw it before there were departments.
   if (ws == Workspace.ceo) return all;
-  if (ws == Workspace.salesOps) {
+  if (ws == Workspace.admin) {
     return [
       for (final s in all)
         if (s.group != 'FINANCE') s,
+    ];
+  }
+  // Sales sells; Operations executes. Each door files the same
+  // sections under its own headings, in the order of its day.
+  if (ws == Workspace.sales || ws == Workspace.operations) {
+    final plan = ws == Workspace.sales ? kSalesRail : kOperationsRail;
+    _Section? named(String label) {
+      for (final s in all) {
+        if (s.label == label) return s;
+      }
+      return null;
+    }
+
+    return [
+      for (final (group, labels) in plan)
+        for (final l in labels)
+          if (named(l) != null) named(l)!.inGroup(group),
+      for (final s in all)
+        if (s.group == 'CONTENT & SYSTEM') s,
     ];
   }
   final finance = [
@@ -696,6 +735,11 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
               viewer: me,
               initialTab: 1), _any,
           group: 'OVERVIEW'),
+      _Section(Icons.storefront_outlined, 'Service Catalogue',
+          () => ServiceCatalogueSection(
+              key: const ValueKey('service-catalogue'), viewer: me),
+          _perm('rates.view'),
+          group: 'SALES'),
       ..._sections.skip(1),
     ];
     visible = _sectionsForWorkspace(allSections, workspace, me)
@@ -812,7 +856,8 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
               : null,
           // Raising a quotation is Sales & Operations work; the CEO
           // view holds that work too.
-          showNewQuotation: workspace != Workspace.finance,
+          showNewQuotation: workspace != Workspace.finance &&
+              workspace != Workspace.operations,
         );
 
     // The top bar's search pill (redesign B1): lands on Quotations,

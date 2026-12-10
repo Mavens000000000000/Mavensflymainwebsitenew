@@ -59,6 +59,9 @@ flutter:
     # blocked or slow (previously: invisible text → "white page").
     - assets/google_fonts/
     - assets/airlines/
+    # Worldwide airports (code, city, name, country) for the ticket
+    # form of the invoice editor. From OurAirports (public domain).
+    - assets/data/
     # Campaign hero atmosphere, 1600px WebP. 14 KB — it is a smooth
     # cloud gradient, which is the one thing WebP compresses almost to
     # nothing, so it costs less than a single icon and replaces a flat

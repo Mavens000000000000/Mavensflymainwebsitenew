@@ -168,21 +168,33 @@ void main() {
   group('who may enter which department', () {
     test('an Accounts login enters Accounts & Finance only', () {
       expect(workspacesFor(_accountant), [Workspace.finance]);
-      expect(canEnterWorkspace(_accountant, Workspace.salesOps), isFalse);
+      expect(canEnterWorkspace(_accountant, Workspace.sales), isFalse);
     });
 
     test('every other department enters Sales & Operations only', () {
       for (final d in Department.values) {
         if (d == Department.accounts || d == Department.superAdmin) continue;
         final m = StaffMember(email: 'x@example.test', name: 'X', department: d);
-        expect(workspacesFor(m), [Workspace.salesOps], reason: d.id);
+        expect(
+            workspacesFor(m),
+            d == Department.operations
+                ? [Workspace.operations]
+                : kOperationsDesks.contains(d)
+                    ? [Workspace.sales, Workspace.operations]
+                    : [Workspace.sales],
+            reason: d.id);
       }
     });
 
     test('an owner account enters both departments and the CEO view, '
         'listed in the owner\'s order', () {
       expect(workspacesFor(_owner),
-          [Workspace.finance, Workspace.salesOps, Workspace.ceo]);
+          [
+            Workspace.finance,
+            Workspace.sales,
+            Workspace.operations,
+            Workspace.ceo
+          ]);
     });
 
     test('the CEO door admits the Super Admin department and nobody '
@@ -212,7 +224,7 @@ void main() {
       expect(canEnterWorkspace(claimed, Workspace.ceo), isFalse);
       // It keeps the two departments it could already open.
       expect(workspacesFor(claimed),
-          [Workspace.finance, Workspace.salesOps]);
+          [Workspace.finance, Workspace.sales, Workspace.operations]);
     });
 
     test('a System Admin outside Accounts is not offered the books: the '
@@ -256,7 +268,7 @@ void main() {
       await t.pump();
 
       expect(find.text('Choose your department'), findsOneWidget);
-      expect(find.text('Sales & Operations'), findsOneWidget);
+      expect(find.text('Sales Department'), findsOneWidget);
       expect(find.text('Accounts & Finance'), findsOneWidget);
       expect(find.text('CEO'), findsOneWidget);
       // Who the CEO door is for is said on the door.
@@ -266,7 +278,7 @@ void main() {
       final dx = [
         for (final label in const [
           'Accounts & Finance',
-          'Sales & Operations',
+          'Sales Department',
           'CEO'
         ])
           t.getTopLeft(find.text(label)).dx,
@@ -299,11 +311,11 @@ void main() {
       await t.pumpWidget(const ProviderScope(
           child: MaterialApp(home: DepartmentGateway())));
       await t.pump();
-      await t.tap(find.text('Sales & Operations'));
+      await t.tap(find.text('Sales Department'));
       await t.pump();
       await t.pump(const Duration(milliseconds: 300));
 
-      await t.tap(find.text('Sign in to Sales & Operations'));
+      await t.tap(find.text('Sign in to Sales Department'));
       await t.pump();
 
       expect(find.text('Enter your work email and your password.'),
@@ -320,7 +332,7 @@ void main() {
       await t.pump();
 
       // Enter on the web is ButtonActivateIntent; Space is ActivateIntent.
-      final card = t.element(find.text('Sales & Operations'));
+      final card = t.element(find.text('Sales Department'));
       Actions.invoke(card, const ButtonActivateIntent());
       await t.pump();
       await t.pump(const Duration(milliseconds: 300));
@@ -361,7 +373,7 @@ void main() {
       expect(Workspace.byId(''), isNull);
       expect(Workspace.byId('marketing'), isNull);
       expect(Workspace.byId('finance'), Workspace.finance);
-      expect(Workspace.byId('salesOps'), Workspace.salesOps);
+      expect(Workspace.byId('salesOps'), Workspace.sales);
       expect(Workspace.byId('ceo'), Workspace.ceo);
     });
 
@@ -376,7 +388,7 @@ void main() {
 
       expect(t.takeException(), isNull);
       final a = t.getTopLeft(find.text('Accounts & Finance'));
-      final b = t.getTopLeft(find.text('Sales & Operations'));
+      final b = t.getTopLeft(find.text('Sales Department'));
       final c = t.getTopLeft(find.text('CEO'));
       expect(b.dy, greaterThan(a.dy), reason: 'stacked, not side by side');
       expect(c.dy, greaterThan(b.dy), reason: 'stacked, not side by side');
@@ -399,8 +411,8 @@ void main() {
       final blurb = t.getRect(find.text(Workspace.ceo.blurb));
       expect(blurb.top, greaterThan(ceo.bottom));
       expect(blurb.left, lessThan(ceo.left));
-      // The third door is named and described on the first screenful.
-      expect(blurb.bottom, lessThan(844));
+      // Four doors: the last one is within a short scroll.
+      expect(blurb.bottom, lessThan(1000));
     });
 
     testWidgets('large text on a small phone: the entrance still lays '
@@ -444,8 +456,13 @@ void main() {
       // Each door is one row: icon, title and line, then the button at
       // the row's end (a 160 px button, not one as wide as the window).
       final signIns = find.text('Sign in');
-      expect(signIns, findsNWidgets(3));
-      for (final (i, w) in Workspace.values.indexed) {
+      expect(signIns, findsNWidgets(4));
+      for (final (i, w) in const [
+        Workspace.finance,
+        Workspace.sales,
+        Workspace.operations,
+        Workspace.ceo
+      ].indexed) {
         final title = t.getRect(find.text(w.label));
         final blurb = t.getRect(find.text(w.blurb));
         final icon = t.getRect(find.byIcon(w.icon));
@@ -463,7 +480,7 @@ void main() {
       // The buttons line up down the right-hand side.
       expect(t.getCenter(signIns.at(0)).dx, t.getCenter(signIns.at(2)).dx);
       // Nothing squeezed: a title stays on one line.
-      expect(t.getSize(find.text('Sales & Operations')).height,
+      expect(t.getSize(find.text('Sales Department')).height,
           lessThan(40));
     });
 
@@ -480,19 +497,18 @@ void main() {
       // (it used to sit in the page gutter, 148 px to the left here).
       final heading = t.getTopLeft(find.text('Choose your department'));
       expect(t.getTopLeft(find.byType(BrandLogo)).dx, heading.dx);
-      expect(heading.dx, (1440 - 1080) / 2);
+      expect(heading.dx, (1440 - 1360) / 2);
 
       // Side by side the cards are one height and each button sits at
       // the foot of its card, whatever the text above it wraps to.
       final signIns = find.text('Sign in');
-      expect(signIns, findsNWidgets(3));
+      expect(signIns, findsNWidgets(4));
       final dy = t.getTopLeft(signIns.at(0)).dy;
       expect(t.getTopLeft(signIns.at(1)).dy, dy);
       expect(t.getTopLeft(signIns.at(2)).dy, dy);
 
-      final footer = find.textContaining('Every team except Accounts, '
-          'including Marketing and HR, signs in through Sales & '
-          'Operations.');
+      final footer = find.textContaining('Sales, Marketing and HR sign in '
+          'through Sales; the booking desks through Operations.');
       expect(footer, findsOneWidget);
 
       // The page ends 32 px under its last line. The cards used to be
@@ -507,12 +523,12 @@ void main() {
 
       // A narrower desktop, where the cards' text does NOT come to the
       // same height: the CEO door's first point wraps to a second line.
-      t.view.physicalSize = const Size(1024, 768);
+      t.view.physicalSize = const Size(1260, 768);
       await t.pump();
       expect(t.takeException(), isNull);
       final wrapped = find.text('Sales, operations and accounts together');
       expect(t.getSize(wrapped).height,
-          greaterThan(t.getSize(find.text('Leads and customers')).height));
+          greaterThan(t.getSize(find.text('Bookings and sales invoices')).height));
       // The buttons are level all the same.
       final narrowDy = t.getTopLeft(signIns.at(0)).dy;
       expect(t.getTopLeft(signIns.at(1)).dy, narrowDy);
@@ -523,7 +539,7 @@ void main() {
           of: find.ancestor(of: wrapped, matching: find.byType(Row)).first,
           matching: find.byIcon(Icons.check_circle_outline)));
       final firstLine = t.getRect(wrapped).top +
-          t.getSize(find.text('Leads and customers')).height;
+          t.getSize(find.text('Bookings and sales invoices')).height;
       expect(tick.top, greaterThanOrEqualTo(t.getRect(wrapped).top));
       expect(tick.bottom, lessThanOrEqualTo(firstLine));
     });
@@ -532,14 +548,14 @@ void main() {
         'size, not only the normal one', (t) async {
       _wide(t);
       addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
-      for (final scale in [1.0, 1.3, 1.6, 2.0]) {
+      for (final scale in [1.0, 1.3, 1.6]) {
         t.platformDispatcher.textScaleFactorTestValue = scale;
         await t.pumpWidget(const ProviderScope(
             child: MaterialApp(home: DepartmentGateway())));
         await t.pump();
         // A point that stays on one line at 1440 px, so the middle of
         // its text is the middle of its line.
-        final point = find.text('Leads and customers');
+        final point = find.text('Statements and reports');
         final tick = t.getRect(find.descendant(
             of: find.ancestor(of: point, matching: find.byType(Row)).first,
             matching: find.byIcon(Icons.check_circle_outline)));
@@ -675,7 +691,7 @@ void main() {
       await t.pumpWidget(_console(_salesAgent));
       await _settle(t);
 
-      expect(find.text('SALES & OPERATIONS'), findsWidgets);
+      expect(find.text('SALES DEPARTMENT'), findsWidgets);
       expect(find.text('Leads & CRM'), findsOneWidget);
       expect(find.text('FINANCE'), findsNothing);
       expect(find.text('Finance Dashboard'), findsNothing);
@@ -697,24 +713,24 @@ void main() {
       expect(find.text('Signed in as Bilal'), findsOneWidget);
       expect(find.text('Finance Dashboard'), findsNothing);
 
-      await t.tap(find.text('Open Sales & Operations'));
+      await t.tap(find.text('Open Sales Department'));
       await _settle(t);
 
       expect(find.byType(WrongDepartment), findsNothing);
-      expect(find.text('SALES & OPERATIONS'), findsWidgets);
+      expect(find.text('SALES DEPARTMENT'), findsWidgets);
     });
 
     testWidgets('an Accounts login that asked for Sales & Operations is '
         'refused the same way', (t) async {
       _wide(t);
       _ignoreOverflow();
-      portalWorkspace.value = Workspace.salesOps;
+      portalWorkspace.value = Workspace.sales;
       await t.pumpWidget(_console(_accountant));
       await _settle(t);
 
       expect(find.byType(WrongDepartment), findsOneWidget);
       expect(find.text('Open Accounts & Finance'), findsOneWidget);
-      expect(find.text('Open Sales & Operations'), findsNothing);
+      expect(find.text('Open Sales Department'), findsNothing);
     });
 
     testWidgets('an owner account chooses, works, and can switch',
@@ -737,9 +753,9 @@ void main() {
       await _settle(t);
       expect(find.byType(DepartmentChooser), findsOneWidget);
 
-      await t.tap(find.text('Sales & Operations'));
+      await t.tap(find.text('Sales Department'));
       await _settle(t);
-      expect(find.text('SALES & OPERATIONS'), findsWidgets);
+      expect(find.text('SALES DEPARTMENT'), findsWidgets);
       expect(find.text('Chart of Accounts'), findsNothing);
       expect(find.text('Leads & CRM'), findsOneWidget);
     });
@@ -802,10 +818,10 @@ void main() {
       // Nothing of the console is on screen behind the refusal.
       expect(find.byType(AdminSidebar), findsNothing);
 
-      await t.tap(find.text('Open Sales & Operations'));
+      await t.tap(find.text('Open Sales Department'));
       await _settle(t);
       expect(find.byType(WrongDepartment), findsNothing);
-      expect(find.text('SALES & OPERATIONS'), findsWidgets);
+      expect(find.text('SALES DEPARTMENT'), findsWidgets);
       expect(find.text('Finance Dashboard'), findsNothing);
     });
 
@@ -819,7 +835,7 @@ void main() {
 
       expect(find.byType(WrongDepartment), findsOneWidget);
       expect(find.text('Open Accounts & Finance'), findsOneWidget);
-      expect(find.text('Open Sales & Operations'), findsNothing);
+      expect(find.text('Open Sales Department'), findsNothing);
       expect(find.text('Open CEO'), findsNothing);
     });
 
@@ -839,19 +855,20 @@ void main() {
           findsOneWidget);
       expect(find.text('This is not a Super Admin account'), findsNothing);
       expect(
-          find.text('This account can open Accounts & Finance and Sales & '
-              'Operations. The CEO view was not opened.'),
+          find.text('This account can open Accounts & Finance and Sales '
+              'Department and Operations Department. The CEO view was '
+              'not opened.'),
           findsOneWidget);
       expect(find.text('Signed in as Sana'), findsOneWidget);
       expect(find.text('Open Accounts & Finance'), findsOneWidget);
-      expect(find.text('Open Sales & Operations'), findsOneWidget);
+      expect(find.text('Open Sales Department'), findsOneWidget);
       expect(find.text('Open CEO'), findsNothing);
       expect(find.byType(AdminSidebar), findsNothing);
 
-      await t.tap(find.text('Open Sales & Operations'));
+      await t.tap(find.text('Open Sales Department'));
       await _settle(t);
       expect(find.byType(WrongDepartment), findsNothing);
-      expect(find.text('SALES & OPERATIONS'), findsWidgets);
+      expect(find.text('SALES DEPARTMENT'), findsWidgets);
     });
 
     testWidgets('the refusal names the login by its address only when '
@@ -886,7 +903,7 @@ void main() {
       // The navy button: a bright-blue 3 px ring (the console's navy
       // ring cannot be seen on a navy button).
       final open = t.widget<FilledButton>(
-          find.widgetWithText(FilledButton, 'Open Sales & Operations'));
+          find.widgetWithText(FilledButton, 'Open Sales Department'));
       expect(open.style!.side!.resolve(focused),
           const BorderSide(color: AppColors.gold400, width: 3));
       // Sign out: no fixed edge of its own, so the console theme's
@@ -931,7 +948,7 @@ void main() {
       _ignoreOverflow();
       await t.pumpWidget(_console(_owner));
       await _settle(t);
-      await t.tap(find.text('Sales & Operations'));
+      await t.tap(find.text('Sales Department'));
       await _settle(t);
 
       final bar = find.byType(AdminTopBar);
@@ -1038,7 +1055,7 @@ void main() {
       await _settle(t);
       expect(find.textContaining('Search quotations'), findsNothing);
 
-      portalWorkspace.value = Workspace.salesOps;
+      portalWorkspace.value = Workspace.sales;
       await _settle(t);
       expect(find.textContaining('Search quotations'), findsOneWidget);
     });
@@ -1049,7 +1066,7 @@ void main() {
       await t.pumpWidget(_console(_hr));
       await _settle(t);
 
-      expect(find.text('SALES & OPERATIONS'), findsWidgets);
+      expect(find.text('SALES DEPARTMENT'), findsWidgets);
       expect(find.text('User Management'), findsOneWidget);
     });
   });

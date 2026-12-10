@@ -40,6 +40,13 @@ const DOC_KINDS = {
     permissions: ["accounts.view", "accounts.reports"],
     line: "Please find your agency statement of account attached.",
   },
+  // The statement a selling desk reads through the API: invoices,
+  // receipts, refunds and the balance, with no cost in it.
+  accountStatement: {
+    label: "Statement of account",
+    permissions: ["invoices.view"],
+    line: "Please find your statement of account attached.",
+  },
   quotation: {
     label: "Quotation",
     permissions: ["quotations.view", "quotations.manage"],

@@ -1374,20 +1374,24 @@ async function runNativeQuotationAction({ db, log = null, postGateway,
           const confirmed = bkIsConfirmed(status);
           const cancelledFamily = bkIsCancelled(status);
           const booking = await findBookingInTx(tx, db, qDoc);
+          // bkAgentFor_ read-side (B2B only, as bkSyncFromDb_ calls
+          // it): resolve the register id before the writes begin.
+          // Allocating the booking number WRITES the counter, and
+          // Firestore refuses a read after a write in one transaction,
+          // so this read comes first: after it, confirming a B2B
+          // quotation failed with "all reads before all writes".
+          let resolvedAgentId = "";
+          if ((booking || confirmed) &&
+              clientTypeOf({ ...qDoc, number }) === "B2B") {
+            resolvedAgentId = await resolveAgentIdInTx(tx, db,
+              { ...qDoc, number });
+          }
           let bookingNo = booking ? booking.number : "";
           let bookingCreated = false;
           if (confirmed && !booking) {
             bookingNo = await allocateNumberInTx(tx, db,
               { series: "booking", now });
             bookingCreated = true;
-          }
-          // bkAgentFor_ read-side (B2B only, as bkSyncFromDb_ calls
-          // it): resolve the register id before the writes begin.
-          let resolvedAgentId = "";
-          if (bookingNo &&
-              clientTypeOf({ ...qDoc, number }) === "B2B") {
-            resolvedAgentId = await resolveAgentIdInTx(tx, db,
-              { ...qDoc, number });
           }
           // ── writes ──
           const qUpdate = {

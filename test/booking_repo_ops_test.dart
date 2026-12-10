@@ -447,42 +447,5 @@ void main() {
       expect(_refusal(withRefundPaid(nothingOwed, at)), refusal);
       expect(_refusal(withRefundPaid(_fresh(), at)), refusal);
     });
-
-    test('withCostAdded appends to the FRESH list, so a cost typed '
-        'meanwhile stays', () {
-      // The dialog opened on a booking with no costs; Accounts typed the
-      // guide's cost meanwhile.
-      final fresh = _fresh();
-      const transfer =
-          CostLine(description: 'Extra transfer', vendor: 'Haramain', amountPkr: 6500);
-      final next = _keepsLines(withCostAdded(fresh, transfer), fresh);
-      expect([for (final c in next.otherCosts) c.toMap()], [
-        const CostLine(
-                description: 'Ziyarat guide', vendor: 'Al Noor', amountPkr: 9000)
-            .toMap(),
-        transfer.toMap(),
-      ]);
-    });
-
-    test('withCostRemoved removes the first equal cost, and refuses when '
-        'none is left', () {
-      const guide =
-          CostLine(description: 'Ziyarat guide', vendor: 'Al Noor', amountPkr: 9000);
-      const visa =
-          CostLine(description: 'Visa fee', vendor: 'Embassy', amountPkr: 12000);
-      final fresh = _fresh(otherCosts: const [guide, visa, guide]);
-      final next = _keepsLines(withCostRemoved(fresh, guide), fresh);
-      expect([for (final c in next.otherCosts) c.toMap()],
-          [visa.toMap(), guide.toMap()]);
-
-      // Equal means description, vendor and amount.
-      const otherAmount =
-          CostLine(description: 'Ziyarat guide', vendor: 'Al Noor', amountPkr: 9500);
-      expect(_refusal(withCostRemoved(fresh, otherAmount)),
-          'This cost was already removed. Nothing was saved.');
-      expect(
-          _refusal(withCostRemoved(_fresh(otherCosts: const []), guide)),
-          'This cost was already removed. Nothing was saved.');
-    });
   });
 }

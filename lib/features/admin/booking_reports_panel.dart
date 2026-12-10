@@ -23,6 +23,7 @@ import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../data/models/cms_models.dart';
 import 'admin_providers.dart';
+import 'booking_cost_providers.dart';
 import 'booking_providers.dart';
 import 'booking_reports.dart';
 import 'widgets/admin_responsive.dart';
@@ -65,7 +66,8 @@ class _BookingReportsDialogState
     if (_report.needsCosts && !showCosts) {
       _report = kBookingReports.firstWhere((r) => !r.needsCosts);
     }
-    final bookings = ref.watch(myBookingsProvider);
+    final bookings =
+        watchCostedBookings(ref, ref.watch(myBookingsProvider));
     final invoices =
         ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
     final now = DateTime.now().toUtc();

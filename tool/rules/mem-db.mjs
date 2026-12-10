@@ -110,11 +110,22 @@ export function memDb() {
     // place, unlike real Firestore — nothing here tests mid-tx abort.
     runTransaction(fn) {
       const run = txChain.then(async () => {
+        // As Firestore does: a read after a write in one transaction
+        // is refused. Without this the fake let through an order the
+        // real database rejects (confirming a B2B quotation, Dec 2026).
+        let wrote = false;
+        const w = (f) => (...args) => { wrote = true; return f(...args); };
         const tx = {
-          get: (ref) => ref.get(),
-          set: (ref, d, opts) => ref.set(d, opts),
-          update: (ref, d) => ref.update(d),
-          delete: (ref) => ref.delete(),
+          get: (ref) => {
+            if (wrote) {
+              throw new Error('Firestore transactions require all reads ' +
+                'to be executed before all writes.');
+            }
+            return ref.get();
+          },
+          set: w((ref, d, opts) => ref.set(d, opts)),
+          update: w((ref, d) => ref.update(d)),
+          delete: w((ref) => ref.delete()),
         };
         return fn(tx);
       });

@@ -1,0 +1,150 @@
+/**
+ * Agent statements for a selling desk: what leaves the server, and who
+ * may open which account.
+ *
+ *   NODE_PATH=$PWD/server/node_modules node tool/rules/agentstatement.test.mjs
+ */
+import { createRequire } from 'node:module';
+import { memDb } from './mem-db.mjs';
+
+const require = createRequire(import.meta.url);
+const st = require('../../functions/agent-statement.js');
+const { createApp } = require('../../server/app.js');
+
+let pass = 0, fail = 0;
+const check = (name, cond, detail = '') => {
+  if (cond) { console.log(`  ok    ${name}`); pass++; }
+  else { console.log(`  FAIL  ${name}${detail ? `\n        ${detail}` : ''}`); fail++; }
+};
+const txn = (voucher, refNo, amountPkr, date, extra = {}) => ({ voucher, refNo, amountPkr,
+  date: `${date}T05:00:00.000Z`, debitAccountId: voucher === 'sale' ? 'ar' : 'bank',
+  creditAccountId: voucher === 'sale' ? 'sales_umrah' : 'ar', partyId: 'AG1', dept: 'umrah',
+  description: 'INTERNAL narration: vendor Saudia cost 123456', createdBy: 'acc@example.test', ...extra });
+
+console.log('\n1. the statement arithmetic');
+{
+  const txns = [
+    txn('sale', 'MF-INV-1', 150000, '2026-10-01'),
+    txn('receipt', 'MF-RCP-1', 50000, '2026-10-20'),
+    txn('sale', 'MF-INV-2', 80000, '2026-12-01'),
+    txn('payment', 'MF-INV-9-REFUND', 10000, '2026-12-02', { debitAccountId: 'ar', creditAccountId: 'bank' }),
+    txn('journal', 'JV-1', 5000, '2026-12-03', { debitAccountId: 'misc', creditAccountId: 'ar' }),
+    txn('sale', 'MF-INV-VOID', 999999, '2026-12-03', { voided: true }),
+    txn('sale', 'MF-INV-UNAPPROVED', 999999, '2026-12-03', { approved: false }),
+    // A vendor bill carrying this party id by mistake never touches the receivable.
+    txn('bill', 'MF-INV-1-COST-1', 120000, '2026-12-03', { debitAccountId: 'cos_umrah', creditAccountId: 'ap' }),
+  ];
+  const s = st.buildStatement({ openingPkr: 20000 }, txns, { today: '2026-12-10' });
+  check('opening, invoiced, received and balance', s.opening === 20000 && s.invoiced === 240000
+    && s.received === 55000 && s.balance === 205000, JSON.stringify({ ...s, lines: undefined }));
+  check('lines in date order with a running balance',
+    s.lines.map((l) => `${l.type}:${l.ref}:${l.debit}:${l.credit}:${l.balance}`).join(' ')
+      === 'Invoice:MF-INV-1:150000:0:170000 Receipt:MF-RCP-1:0:50000:120000 Invoice:MF-INV-2:80000:0:200000 '
+        + 'Refund:MF-INV-9-REFUND:10000:0:210000 Adjustment:JV-1:0:5000:205000',
+    s.lines.map((l) => `${l.type}:${l.ref}:${l.debit}:${l.credit}:${l.balance}`).join(' '));
+  check('voided, unapproved and vendor entries are left out',
+    !JSON.stringify(s).includes('VOID') && !JSON.stringify(s).includes('UNAPPROVED') && !JSON.stringify(s).includes('COST'));
+  check('a line carries date, type, reference and amounts only',
+    s.lines.every((l) => Object.keys(l).sort().join() === 'balance,credit,date,debit,ref,type'));
+  check('ageing: oldest settled first (opening 20,000 and 35,000 of invoice 1 paid)',
+    JSON.stringify(s.aging) === JSON.stringify([90000, 0, 115000, 0]), JSON.stringify(s.aging));
+  check('ageing adds up to the balance', s.aging.reduce((a, b) => a + b, 0) === s.balance);
+  const p = st.buildStatement({ openingPkr: 20000 }, txns, { from: '2026-12-01', to: '2026-12-02', today: '2026-12-10' });
+  check('a period: what came before is the opening balance', p.opening === 120000 && p.lines.length === 2
+    && p.balance === 210000 && p.invoiced === 90000 && p.received === 0, JSON.stringify({ ...p, lines: undefined }));
+  check('dates are checked', st.isoDay('2026-12-01') === '2026-12-01' && st.isoDay('01/12/2026') === '' && st.isoDay('') === '');
+}
+
+console.log('\n2. the routes');
+{
+  const db = memDb();
+  const log = { info() {}, warn() {}, error() {} };
+  let who = '';
+  const app = createApp(db, { log, auth: { verifyIdToken: async () => ({ email: who, email_verified: true }) } });
+  const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const call = async (path, headers = { Authorization: 'Bearer x' }) => {
+    const r = await fetch(`${base}${path}`, { headers });
+    return { status: r.status, body: await r.json().catch(() => ({})), text: '' };
+  };
+  const staff = (email, department, perms, extra = {}) => db.doc(`staff/${email}`).set({ name: email, department,
+    enabled: true, permsConfigured: true, perms, ...extra });
+  await staff('umrah@example.test', 'umrah', { 'invoices.view': true });
+  await staff('sales@example.test', 'sales', { 'invoices.view': true });
+  await staff('acc@example.test', 'accounts', { 'invoices.view': true });
+  await staff('hr@example.test', 'hr', { 'staff.view': true });
+  await staff('gone@example.test', 'umrah', { 'invoices.view': true }, { enabled: false });
+  await db.doc('parties/AG1').set({ name: 'Al Noor Travels', type: 'agent', openingPkr: 20000, phone: '0300', note: 'INTERNAL credit limit 5 lac', cnic: '35202-1' });
+  await db.doc('parties/AG2').set({ name: 'Madina Travel', type: 'agent' });
+  await db.doc('parties/CU1').set({ name: 'Bilal Hussain', type: 'customer' });
+  await db.doc('parties/VE1').set({ name: 'Saudia', type: 'vendor' });
+  await db.doc('finTxns/t1').set(txn('sale', 'MF-INV-1', 150000, '2026-10-01'));
+  await db.doc('finTxns/t2').set(txn('receipt', 'MF-RCP-1', 50000, '2026-10-20', { dept: null }));
+  await db.doc('finTxns/t3').set(txn('sale', 'MF-INV-3', 70000, '2026-11-01', { partyId: 'AG2', dept: 'ticketing' }));
+  await db.doc('finTxns/t4').set(txn('sale', 'MF-INV-4', 30000, '2026-11-05', { partyId: 'CU1', dept: 'ticketing' }));
+  await db.doc('finTxns/t5').set(txn('bill', 'MF-INV-1-COST-1', 123456, '2026-10-02', { partyId: 'VE1', debitAccountId: 'cos_umrah', creditAccountId: 'ap' }));
+  // The Sales login raised invoice 4 itself (posted under ticketing).
+  await db.doc('invoices/i4').set({ number: 'MF-INV-4', createdBy: 'sales@example.test', dept: 'ticketing' });
+
+  let r = await call('/admin/statement-accounts', {});
+  check('no sign-in: 401', r.status === 401);
+  who = 'hr@example.test';
+  r = await call('/admin/statement-accounts');
+  check('a login without invoices.view: 403', r.status === 403);
+  r = await call('/admin/agent-statement?party=AG1');
+  check('and no statement', r.status === 403);
+  who = 'gone@example.test';
+  r = await call('/admin/agent-statement?party=AG1');
+  check('a suspended login: 403', r.status === 403);
+
+  who = 'umrah@example.test';
+  r = await call('/admin/statement-accounts');
+  check('a desk sees only the accounts its department invoiced',
+    r.status === 200 && r.body.accounts.map((a) => a.id).join() === 'AG1', JSON.stringify(r.body.accounts));
+  check('only id, name and type are listed',
+    r.body.accounts.every((a) => Object.keys(a).sort().join() === 'id,name,type'));
+  r = await call('/admin/agent-statement?party=AG1');
+  check('its statement: balance from the ledger', r.status === 200 && r.body.balance === 120000
+    && r.body.invoiced === 150000 && r.body.received === 50000 && r.body.opening === 20000, JSON.stringify(r.body));
+  const out = JSON.stringify(r.body);
+  check('nothing internal leaves: no narration, cost, vendor, ledger account, note, CNIC or poster',
+    !/INTERNAL|narration|Saudia|123456|cos_|sales_umrah|"ar"|debitAccount|creditAccount|35202|acc@example|createdBy|credit limit/.test(out), out);
+  r = await call('/admin/agent-statement?party=AG2');
+  check('another department\'s agent: 404', r.status === 404);
+  r = await call('/admin/agent-statement?party=VE1');
+  check('a vendor is never a statement account: 404', r.status === 404);
+  r = await call('/admin/agent-statement?party=nope');
+  check('an unknown id answers the same 404', r.status === 404);
+  r = await call('/admin/agent-statement?party=AG1&from=2026-10-10&to=2026-12-31');
+  check('a period carries the earlier balance as opening', r.body.opening === 170000 && r.body.lines.length === 1 && r.body.balance === 120000);
+
+  who = 'sales@example.test';
+  r = await call('/admin/statement-accounts');
+  check('a customer the login invoiced itself is included, whatever the department',
+    r.body.accounts.map((a) => a.id).join() === 'CU1', JSON.stringify(r.body.accounts));
+  r = await call('/admin/agent-statement?party=AG1');
+  check('but not an agent it never invoiced', r.status === 404);
+
+  who = 'acc@example.test';
+  r = await call('/admin/statement-accounts');
+  check('Accounts sees every customer and agent, never a vendor',
+    r.body.accounts.map((a) => a.id).join() === 'AG1,CU1,AG2', JSON.stringify(r.body.accounts));
+
+  // The New quotation form's agent list.
+  const agents = async () => call('/admin/quotation-agents');
+  await staff('quoter@example.test', 'sales', { 'quotations.view': true });
+  await db.doc('parties/AG3').set({ name: 'Closed Agency', type: 'agent', enabled: false });
+  who = 'hr@example.test';
+  check('quotation agents: a login without quotations is refused', (await agents()).status === 403);
+  who = 'quoter@example.test';
+  r = await agents();
+  check('quotation agents: agents only, by name, without closed accounts',
+    r.status === 200 && r.body.agents.map((a) => a.name).join() === 'Al Noor Travels,Madina Travel', JSON.stringify(r.body));
+  check('quotation agents: who they are and how to reach them, no balance without invoices.view, nothing internal',
+    r.body.agents.every((a) => Object.keys(a).sort().join() === 'city,code,company,email,id,name,phone') && r.body.agents[0].phone === '0300'
+      && !JSON.stringify(r.body).includes('INTERNAL') && !JSON.stringify(r.body).includes('35202'));
+  srv.close();
+}
+
+console.log(`\nagentstatement: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

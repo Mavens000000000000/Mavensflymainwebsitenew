@@ -161,6 +161,14 @@ console.log('\n4. the route');
   who = 'sales.invoicer@example.test';
   r = await post(good({ kind: 'customerStatement' }));
   check('a sales login with invoices only cannot send a statement', r.status === 403 && mails.length === 1);
+  r = await post(good({ kind: 'accountStatement', number: 'Al Noor Travels' }));
+  check('but it can send the statement it reads itself, which has no cost in it',
+    r.status === 200 && mails.length === 2 && mails[1].subject.includes('Statement of account Al Noor Travels')
+    && mails[1].attachments.length === 1 && !/cost|profit|vendor|margin/i.test(mails[1].text), mails[1] && mails[1].text);
+  who = 'ops.only@example.test';
+  r = await post(good({ kind: 'accountStatement', number: 'Al Noor Travels' }));
+  check('a login that cannot view invoices cannot send that statement', r.status === 403 && mails.length === 2);
+  who = 'sales.invoicer@example.test';
   r = await post(good({ to: 'nope' }));
   check('a broken address: 400 with the reason', r.status === 400 && /valid email/.test(r.body.error || ''));
 

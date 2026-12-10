@@ -78,6 +78,9 @@ const _viewOnly = 'View only — changes need "bookings.update".';
 class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
   Timer? _tick;
 
+  /// Cards instead of the table, on a window wide enough for either.
+  bool _asCards = false;
+
   @override
   void initState() {
     super.initState();
@@ -272,12 +275,31 @@ class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
     if (layout.phone) {
       return [filter, const SizedBox(height: AppSpace.sm), hint];
     }
+    final view = layout.staysTable
+        ? SegmentedButton<bool>(
+            key: const ValueKey('stays-view'),
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(
+                  value: false,
+                  icon: Icon(Icons.table_rows_outlined, size: 16),
+                  label: Text('Table')),
+              ButtonSegment(
+                  value: true,
+                  icon: Icon(Icons.grid_view_outlined, size: 16),
+                  label: Text('Cards')),
+            ],
+            selected: {_asCards},
+            onSelectionChanged: (v) => setState(() => _asCards = v.first),
+          )
+        : null;
     return [
       Wrap(
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: AppSpace.md,
         runSpacing: AppSpace.sm,
-        children: [filter, hint],
+        children: [filter, ?view, hint],
       ),
     ];
   }
@@ -364,7 +386,7 @@ class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
     if (stays == null) return const ConsoleTableSkeleton(rows: 6);
     final groups = stayGroups(stays, tab, day: day, todayPk: todayPk);
     if (groups.isEmpty) return _empty(tab, day, todayPk, scoped);
-    if (layout.staysTable) {
+    if (layout.staysTable && !_asCards) {
       return StaysTable(
         layout: layout,
         tab: tab,

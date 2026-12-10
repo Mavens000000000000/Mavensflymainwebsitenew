@@ -26,6 +26,7 @@ import 'admin_quotation_list.dart';
 import 'admin_quotation_models.dart';
 import 'quotation_adapter.dart';
 import 'quotation_pdf_actions.dart';
+import 'quotation_detail.dart';
 
 /// A confirmed booking. NOTE: no amount fields exist on this class —
 /// bookings carry no money by design (operations-safe).
@@ -375,7 +376,7 @@ class _BookingsTabState extends State<_BookingsTab> {
               rows: _rows,
               rowId: (b) => b.number,
               searchHint: 'Search bookings',
-              actionsWidth: 420,
+              actionsWidth: 560,
               // Sticky header + pinned pager (redesign B6, spec §3,
               // mirroring B4): a long register never loses its column
               // names or its pager (S1's reachable-pager rule).
@@ -390,7 +391,7 @@ class _BookingsTabState extends State<_BookingsTab> {
               // round-trip, no retyped numbers.
               rowActions: (ctx, b) => [
                 SizedBox(
-                  width: 380,
+                  width: 520,
                   child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerRight,
@@ -401,6 +402,22 @@ class _BookingsTabState extends State<_BookingsTab> {
                         onPressed: () => _openQuotation(b),
                         icon: const Icon(Icons.open_in_new_outlined, size: 15),
                         label: const Text('Open quotation'),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 8),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          textStyle: const TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      OutlinedButton.icon(
+                        key: ValueKey('booking-progress-${b.number}'),
+                        onPressed: b.quotationNo.isEmpty
+                            ? null
+                            : () => showQuotationDetail(ctx, b.quotationNo),
+                        icon: const Icon(Icons.account_tree_outlined, size: 15),
+                        label: const Text('Costs and progress'),
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 8),

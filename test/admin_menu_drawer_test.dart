@@ -75,7 +75,7 @@ void main() {
     // The owner account may work in both departments, so the console
     // asks which one unless the entrance already recorded it. This
     // test is about the hamburger inside the console, not the choice.
-    portalWorkspace.value = Workspace.salesOps;
+    portalWorkspace.value = Workspace.sales;
     addTearDown(() => portalWorkspace.value = null);
 
     await t.pumpWidget(_host());
@@ -111,7 +111,7 @@ void main() {
     t.view.physicalSize = const Size(960, 700);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
-    portalWorkspace.value = Workspace.salesOps;
+    portalWorkspace.value = Workspace.sales;
     addTearDown(() => portalWorkspace.value = null);
     addTearDown(() => navFoldedGroups.value = const {});
 

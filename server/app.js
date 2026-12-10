@@ -243,6 +243,12 @@ function createApp(db, { log, auth = null, FieldValue = null,
   // A document sent by email carries its PDF (8 MiB decoded at most,
   // checked again in document-email.js).
   app.use("/admin/send-document-email", express.json({ limit: "12mb" }));
+  // A traveller list upload: up to 500 rows of names and passports.
+  app.use("/admin/travellers", express.json({ limit: "1mb" }));
+  // A catalogue upload: one PDF or picture of at most 700 KB as base64.
+  app.use("/admin/catalogue", express.json({ limit: "2mb" }));
+  // A payment submission carries its receipt (at most 700 KB).
+  app.use("/admin/payments", express.json({ limit: "2mb" }));
   app.use(express.json({ limit: "64kb" }));
 
   // Lock key -> running jobId, for SERIALIZED_GATEWAY_ACTIONS. Held
@@ -743,6 +749,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "invoices.print", "invoices.export",
       "crm.view", "quotations.view",
       "notifications.view",
+      "rates.view",
     ],
     sales: [
       "crm.view", "crm.create", "crm.edit", "crm.assign", "crm.export",
@@ -752,6 +759,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "packages.view", "groupTickets.view",
       "quotations.view", "quotations.manage",
       "notifications.view",
+      "rates.view",
     ],
     umrah: [
       "crm.view", "crm.create", "crm.edit",
@@ -762,6 +770,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "invoices.view", "invoices.create", "invoices.print",
       "quotations.view", "quotations.manage",
       "notifications.view",
+      "rates.view", "rates.add", "rates.edit", "rates.upload", "rates.submit",
     ],
     tours: [
       "crm.view", "crm.create", "crm.edit",
@@ -771,6 +780,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "invoices.view", "invoices.create", "invoices.print",
       "quotations.view", "quotations.manage",
       "notifications.view",
+      "rates.view", "rates.add", "rates.edit", "rates.upload", "rates.submit",
     ],
     visas: [
       "crm.view", "crm.create", "crm.edit",
@@ -780,6 +790,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "invoices.view", "invoices.create", "invoices.print",
       "quotations.view", "quotations.manage",
       "notifications.view",
+      "rates.view", "rates.add", "rates.edit", "rates.upload", "rates.submit",
     ],
     hotels: [
       "crm.view", "crm.create", "crm.edit",
@@ -789,6 +800,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "invoices.view", "invoices.create", "invoices.print",
       "quotations.view", "quotations.manage",
       "notifications.view",
+      "rates.view", "rates.add", "rates.edit", "rates.upload", "rates.submit",
     ],
     transport: [
       "crm.view", "crm.edit",
@@ -796,6 +808,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "procurement.view", "procurement.manage",
       "packages.view",
       "notifications.view",
+      "rates.view", "rates.add", "rates.edit", "rates.upload", "rates.submit",
     ],
     ticketing: [
       "crm.view", "crm.create", "crm.edit",
@@ -806,6 +819,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "invoices.view", "invoices.create", "invoices.print",
       "quotations.view", "quotations.manage",
       "notifications.view",
+      "rates.view", "rates.add", "rates.edit", "rates.upload", "rates.submit",
     ],
     groupTickets: [
       "crm.view", "crm.create", "crm.edit",
@@ -815,17 +829,38 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "invoices.view", "invoices.create", "invoices.print",
       "quotations.view", "quotations.manage",
       "notifications.view",
+      "rates.view", "rates.add", "rates.edit", "rates.upload", "rates.submit",
     ],
     digitalMarketing: [
       "content.view", "content.edit",
       "marketing.view", "marketing.manage",
       "crm.view", "crm.insights",
       "notifications.view",
+      "rates.view",
     ],
     hr: [
       "users.view", "users.create", "users.edit", "users.suspend",
       "users.resetPassword",
       "notifications.view",
+    ],
+    operations: [
+      "crm.view",
+      "bookings.view",
+      "bookings.update",
+      "bookings.approve",
+      "bookings.cancel",
+      "procurement.view",
+      "procurement.manage",
+      "procurement.vendors",
+      "packages.view",
+      "groupTickets.view",
+      "quotations.view",
+      "notifications.view",
+      "rates.view",
+      "rates.add",
+      "rates.edit",
+      "rates.upload",
+      "rates.submit",
     ],
   };
   const deptDefaultHolds = (staff, permission) => {
@@ -875,10 +910,16 @@ function createApp(db, { log, auth = null, FieldValue = null,
     // document written without the field — an import, a script, the
     // Firebase console — was locked out everywhere a human looked and
     // still passed this gate.
-    const ok = !!staff && staff.enabled === true &&
-      (staff.role === "systemAdmin" || legacyStaff(staff) ||
+    // The Admin (Manager) role carries everything but costs, profit
+    // and the financial reports, which are the CEO's
+    // (kCeoOnlyPermissions in permissions.dart).
+    const isAdmin = !!staff && staff.role === "systemAdmin";
+    const ok = !!staff && staff.enabled === true && (isAdmin
+      ? (!["accounts.costing", "accounts.reports"].includes(permission) ||
+          staff.department === "accounts")
+      : (legacyStaff(staff) ||
         ((staff.perms || {})[permission] === true) ||
-        deptDefaultHolds(staff, permission));
+        deptDefaultHolds(staff, permission)));
     if (!ok) {
       log.warn("staff action denied", { email, permission });
       return { ok: false, status: 403, error: "not authorised" };
@@ -1646,6 +1687,1541 @@ function createApp(db, { log, auth = null, FieldValue = null,
         .map((d) => String((d.data() || {}).number || ""))
         .filter(Boolean))].sort();
       res.status(200).json({ ok: true, numbers });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Agent and customer statements for a selling desk
+   * (functions/agent-statement.js). The ledger stays closed to them in
+   * the rules; these two routes hand out agent-facing figures only.
+   * Gate: invoices.view. Scope: Accounts, the CEO and system admins see
+   * every account; anyone else only those their department invoiced or
+   * they invoiced themselves.
+   */
+  const statementScope = async (req, res) => {
+    const gate = await requireStaff(req, "invoices.view");
+    if (!gate.ok) {
+      res.status(gate.status).json({ error: gate.error });
+      return null;
+    }
+    return statementScopeOf(gate.email);
+  };
+  const statementScopeOf = async (email) => {
+    const gate = { email };
+    // eslint-disable-next-line global-require
+    const st = require("../functions/agent-statement.js");
+    const staff = SUPER_ADMINS.includes(gate.email) ? null
+      : (await db.collection("staff").doc(gate.email).get()).data() || {};
+    const all = !staff || staff.role === "systemAdmin" ||
+      staff.department === "accounts" || staff.department === "superAdmin";
+    if (all) return { st, allowed: null };
+    const department = String(staff.department || "");
+    const [ofDept, own] = await Promise.all([
+      department
+        ? db.collection("finTxns").where("dept", "==", department).get()
+        : Promise.resolve({ docs: [] }),
+      db.collection("invoices").where("createdBy", "==", gate.email).get(),
+    ]);
+    const numbers = own.docs.map((d) => String((d.data() || {}).number || ""))
+      .filter(Boolean);
+    const byRef = new Map();
+    for (let i = 0; i < numbers.length; i += 30) {
+      // eslint-disable-next-line no-await-in-loop
+      const snap = await db.collection("finTxns")
+        .where("refNo", "in", numbers.slice(i, i + 30)).get();
+      for (const d of snap.docs) {
+        const t = d.data() || {};
+        if (t.voucher === "sale") byRef.set(t.refNo, t);
+      }
+    }
+    return { st, allowed: st.allowedPartyIds({ all: false, department,
+      saleTxnsOfDept: ofDept.docs.map((d) => d.data() || {}),
+      ownInvoiceNumbers: numbers, saleTxnsByRef: byRef }) };
+  };
+
+  /** The customers and agents this login may open: id, name, type. */
+  app.get("/admin/statement-accounts", async (req, res, next) => {
+    try {
+      const scope = await statementScope(req, res);
+      if (!scope) return;
+      const snap = await db.collection("parties").get();
+      const accounts = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() || {}) }))
+        .filter((p) => ["customer", "agent"].includes(p.type || "customer") &&
+          String(p.name || "").trim() &&
+          (!scope.allowed || scope.allowed.has(p.id)))
+        .map((p) => ({ id: p.id, name: String(p.name).trim(),
+          type: p.type || "customer" }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      res.status(200).json({ ok: true, accounts });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** One account's statement: invoices, receipts, refunds and balance. */
+  app.get("/admin/agent-statement", async (req, res, next) => {
+    try {
+      const scope = await statementScope(req, res);
+      if (!scope) return;
+      const id = String(req.query.party || "").trim().slice(0, 80);
+      const snap = id ? await db.collection("parties").doc(id).get() : null;
+      const p = snap && snap.exists ? snap.data() || {} : null;
+      // One answer for "not there" and "not yours": no probing by id.
+      if (!p || !["customer", "agent"].includes(p.type || "customer") ||
+          (scope.allowed && !scope.allowed.has(id))) {
+        res.status(404).json({ error: "This account is not available to " +
+          "you." });
+        return;
+      }
+      const txns = await db.collection("finTxns")
+        .where("partyId", "==", id).get();
+      const pk = new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 10);
+      const statement = scope.st.buildStatement(p,
+        txns.docs.map((d) => d.data() || {}),
+        { from: scope.st.isoDay(req.query.from),
+          to: scope.st.isoDay(req.query.to), today: pk });
+      res.status(200).json({ ok: true,
+        account: { id, name: String(p.name || ""),
+          type: p.type || "customer", phone: String(p.phone || ""),
+          email: String(p.email || ""), address: String(p.address || "") },
+        ...statement });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * What a booking cost us (functions/booking-costs.js). The figures
+   * are in `bookingCosts`, which no Firestore rule opens; these routes
+   * are the only door. Gate: the Accounts department, the CEO, a
+   * system admin, or `accounts.costing`. Changing a cost also takes
+   * `bookings.update`.
+   */
+  const costingGate = async (req) => {
+    if (!auth) return { ok: false, status: 503, error: "auth unavailable" };
+    const header = String((req.headers || {}).authorization || "");
+    if (!header.startsWith("Bearer ") || header.length < 8) {
+      return { ok: false, status: 401, error: "sign in required" };
+    }
+    let email = "";
+    let verified = false;
+    try {
+      const idToken = header.slice(7);
+      const decoded = await auth.verifyIdToken(idToken);
+      email = String(decoded.email || "").toLowerCase();
+      verified = decoded.email_verified === true;
+    } catch {
+      return { ok: false, status: 401, error: "invalid token" };
+    }
+    const denied = { ok: false, status: 403, error: "not authorised" };
+    if (!verified) {
+      return { ok: false, status: 403,
+        error: "email not verified — sign in with Google" };
+    }
+    if (!email) return denied;
+    if (SUPER_ADMINS.includes(email)) return { ok: true, email };
+    const staff = (await db.collection("staff").doc(email).get()).data();
+    if (!staff || staff.enabled !== true) return denied;
+    // No legacy blanket here: an account whose permissions were never
+    // set up does not see costs unless it is Accounts.
+    const perms = staff.perms || {};
+    const ok = staff.department === "accounts" ||
+      staff.department === "superAdmin" ||
+      (staff.role !== "systemAdmin" && (Object.keys(perms).length > 0
+        ? perms["accounts.costing"] === true
+        : deptDefaultHolds(staff, "accounts.costing")));
+    if (!ok) log.warn("staff action denied", { email,
+      permission: "accounts.costing" });
+    return ok ? { ok: true, email } : denied;
+  };
+
+  app.get("/admin/booking-costs", async (req, res, next) => {
+    try {
+      const gate = await costingGate(req);
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const bc = require("../functions/booking-costs.js");
+      res.status(200).json({ ok: true, costs: await bc.readAll(db) });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  app.post("/admin/booking-costs", async (req, res, next) => {
+    try {
+      const gate = await costingGate(req);
+      const edit = gate.ok ? await requireStaff(req, "bookings.update") : gate;
+      if (!edit.ok) {
+        res.status(edit.status).json({ error: edit.error });
+        return;
+      }
+      const number = String((req.body || {}).number || "").trim();
+      if (!number || number.length > 80 || number.includes("/")) {
+        res.status(400).json({ error: "The booking has no number." });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const bc = require("../functions/booking-costs.js");
+      const r = await bc.change(db, number, req.body,
+        { FieldValue, by: gate.email });
+      if (r.status !== 200) {
+        res.status(r.status).json({ error: r.error });
+        return;
+      }
+      res.status(200).json({ ok: true, costs: r.costs });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Traveller lists under an account (functions/traveller-lists.js).
+   * `accountTravellers` is opened by no Firestore rule; these routes are
+   * its only door. Reading takes bookings.view, changing bookings.update.
+   */
+  const travellerAccount = async (id) => {
+    // eslint-disable-next-line global-require
+    const tl = require("../functions/traveller-lists.js");
+    if (id === tl.CASH.id) return tl.CASH;
+    if (!id) return null;
+    const snap = await db.collection("parties").doc(id).get();
+    const p = snap.exists ? snap.data() || {} : null;
+    if (!p || p.enabled === false) return null;
+    const type = p.type === "agent" ? "agent"
+      : (p.type || "customer") === "customer" ? "customer" : "";
+    return type ? { id, name: String(p.name || ""), type } : null;
+  };
+  const travellerGate = async (req, res, permission) => {
+    const gate = await requireStaff(req, permission);
+    if (!gate.ok) res.status(gate.status).json({ error: gate.error });
+    return gate;
+  };
+
+  /**
+   * The travel agents a quotation can be made out to: name, phone and
+   * email. `parties` is closed to the selling desks in the rules, so the
+   * New quotation form asks here. Gate: quotations.view or .manage.
+   */
+  app.get("/admin/quotation-agents", async (req, res, next) => {
+    try {
+      const gate = await requireStaffAny(req,
+        ["quotations.view", "quotations.manage", "invoices.create",
+          "invoices.edit"]);
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      const snap = await db.collection("parties")
+        .where("type", "==", "agent").get();
+      // eslint-disable-next-line global-require
+      const ql = require("../functions/quotation-link.js");
+      // eslint-disable-next-line global-require
+      const st = require("../functions/agent-statement.js");
+      const scope = (await requireStaff(req, "invoices.view")).ok
+        ? await statementScopeOf(gate.email) : null;
+      // Only the ledger rows of the agents whose balance will be shown.
+      const shown = scope ? snap.docs.map((d) => d.id)
+        .filter((id) => !scope.allowed || scope.allowed.has(id)) : [];
+      const [portal, txRows] = await Promise.all([
+        db.collection("agents").get(),
+        (async () => {
+          const out = [];
+          for (let i = 0; i < shown.length; i += 30) {
+            // eslint-disable-next-line no-await-in-loop
+            const part = await db.collection("finTxns")
+              .where("partyId", "in", shown.slice(i, i + 30)).get();
+            for (const d of part.docs) out.push(d.data() || {});
+          }
+          return out;
+        })()]);
+      // The portal's agent register carries the agent code and agency.
+      const register = portal.docs.map((d) => ({ id: d.id, ...(d.data() || {}) }));
+      const codeOf = (name) => {
+        const n = name.toLowerCase();
+        const hit = register.find((a) =>
+          String(a.agencyName || "").trim().toLowerCase() === n ||
+          (Array.isArray(a.registerRows) ? a.registerRows : []).some((r) =>
+            String((r || {}).agentName || "").trim().toLowerCase() === n));
+        return hit ? { code: String(hit.code || hit.id || ""),
+          company: String(hit.agencyName || "") } : { code: "", company: "" };
+      };
+      const byParty = {};
+      for (const t of txRows) {
+        if (t.partyId) (byParty[t.partyId] || (byParty[t.partyId] = [])).push(t);
+      }
+      const agents = snap.docs.map((d) => ({ id: d.id, ...(d.data() || {}) }))
+        .filter((p) => p.enabled !== false && String(p.name || "").trim())
+        .map((p) => {
+          const name = String(p.name).trim();
+          const reg = codeOf(name);
+          return { id: p.id, name, phone: String(p.phone || ""),
+            email: String(p.email || ""),
+            code: String(p.code || reg.code || ""),
+            company: String(p.company || p.agencyName || reg.company || ""),
+            city: String(p.address || ""),
+            // The balance only of an account this login may open.
+            ...(scope && (!scope.allowed || scope.allowed.has(p.id))
+              ? ql.agentBalance(p, byParty[p.id] || [], st.signed, st.live)
+              : {}) };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name));
+      res.status(200).json({ ok: true, agents });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Cash sale, then every customer and agent account: id, name, type. */
+  app.get("/admin/traveller-accounts", async (req, res, next) => {
+    try {
+      const gate = await travellerGate(req, res, "bookings.view");
+      if (!gate.ok) return;
+      // eslint-disable-next-line global-require
+      const tl = require("../functions/traveller-lists.js");
+      const snap = await db.collection("parties").get();
+      const accounts = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() || {}) }))
+        .filter((p) => p.enabled !== false &&
+          ["customer", "agent"].includes(p.type || "customer") &&
+          String(p.name || "").trim())
+        .map((p) => ({ id: p.id, name: String(p.name).trim(),
+          type: p.type || "customer" }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      res.status(200).json({ ok: true, accounts: [tl.CASH, ...accounts] });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** The travellers kept under one account, by name. */
+  app.get("/admin/travellers", async (req, res, next) => {
+    try {
+      const gate = await travellerGate(req, res, "bookings.view");
+      if (!gate.ok) return;
+      // eslint-disable-next-line global-require
+      const tl = require("../functions/traveller-lists.js");
+      const account = await travellerAccount(
+        String(req.query.account || "").trim().slice(0, 80));
+      if (!account) {
+        res.status(400).json({ error: "Unknown account." });
+        return;
+      }
+      const snap = await db.collection("accountTravellers")
+        .where("accountId", "==", account.id).get();
+      const travellers = snap.docs
+        .map((d) => tl.publicTraveller(d.id, d.data()))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      res.status(200).json({ ok: true, account, travellers });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Adds an uploaded list; a traveller already there is not added twice. */
+  app.post("/admin/travellers/import", async (req, res, next) => {
+    try {
+      const gate = await travellerGate(req, res, "bookings.update");
+      if (!gate.ok) return;
+      // eslint-disable-next-line global-require
+      const tl = require("../functions/traveller-lists.js");
+      const checked = tl.validateImport(req.body);
+      if (!checked.ok) {
+        res.status(400).json({ error: checked.error });
+        return;
+      }
+      const v = checked.value;
+      const account = await travellerAccount(v.accountId);
+      if (!account) {
+        res.status(400).json({ error: "Unknown account." });
+        return;
+      }
+      const existing = await db.collection("accountTravellers")
+        .where("accountId", "==", account.id).get();
+      const have = new Set(existing.docs.map((d) => d.id));
+      const at = new Date().toISOString();
+      let added = 0;
+      let skipped = 0;
+      const writes = [];
+      for (const row of v.rows) {
+        const id = tl.travellerId(account.id, tl.travellerKey(row));
+        if (have.has(id)) {
+          skipped++;
+          continue;
+        }
+        have.add(id);
+        writes.push([db.collection("accountTravellers").doc(id), {
+          ...row, accountId: account.id, accountName: account.name,
+          accountType: account.type, source: v.source,
+          addedBy: gate.email, addedAt: at, posted: [],
+        }]);
+        added++;
+      }
+      // A Firestore batch holds 500 writes at most.
+      for (let i = 0; i < writes.length; i += 400) {
+        const batch = db.batch();
+        for (const [ref, data] of writes.slice(i, i + 400)) {
+          batch.set(ref, data);
+        }
+        // eslint-disable-next-line no-await-in-loop
+        await batch.commit();
+      }
+      res.status(200).json({ ok: true, added, skipped });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Tags the ticked travellers as posted to a booking and its invoice. */
+  app.post("/admin/travellers/post", async (req, res, next) => {
+    try {
+      const gate = await travellerGate(req, res, "bookings.update");
+      if (!gate.ok) return;
+      // eslint-disable-next-line global-require
+      const tl = require("../functions/traveller-lists.js");
+      const checked = tl.validatePost(req.body);
+      if (!checked.ok) {
+        res.status(400).json({ error: checked.error });
+        return;
+      }
+      const v = checked.value;
+      const bSnap = await db.collection("confirmedBookings")
+        .doc(v.booking).get();
+      if (!bSnap.exists) {
+        res.status(400).json({ error: "That booking no longer exists." });
+        return;
+      }
+      const invoice = String((bSnap.data() || {}).invoiceNumber || "");
+      const at = new Date().toISOString();
+      let posted = 0;
+      for (const id of v.ids) {
+        const ref = db.collection("accountTravellers").doc(id);
+        // eslint-disable-next-line no-await-in-loop
+        const snap = await ref.get();
+        if (!snap.exists) continue;
+        const list = Array.isArray((snap.data() || {}).posted)
+          ? snap.data().posted : [];
+        if (!list.some((p) => p.booking === v.booking &&
+            (p.componentId || "") === v.componentId)) {
+          // eslint-disable-next-line no-await-in-loop
+          await ref.update({ posted: [...list, { booking: v.booking,
+            componentId: v.componentId, service: v.service, invoice,
+            by: gate.email, at }] });
+        }
+        posted++;
+      }
+      res.status(200).json({ ok: true, posted, invoice });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Takes travellers off a list. One already posted stays. */
+  app.post("/admin/travellers/remove", async (req, res, next) => {
+    try {
+      const gate = await travellerGate(req, res, "bookings.update");
+      if (!gate.ok) return;
+      const ids = Array.isArray((req.body || {}).ids)
+        ? req.body.ids.map((i) => String(i).slice(0, 40)).slice(0, 500) : [];
+      let removed = 0;
+      let kept = 0;
+      for (const id of ids) {
+        const ref = db.collection("accountTravellers").doc(id);
+        // eslint-disable-next-line no-await-in-loop
+        const snap = await ref.get();
+        if (!snap.exists) continue;
+        if (((snap.data() || {}).posted || []).length) {
+          kept++;
+          continue;
+        }
+        // eslint-disable-next-line no-await-in-loop
+        await ref.delete();
+        removed++;
+      }
+      res.status(200).json({ ok: true, removed, kept });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /*
+   * The service catalogue (functions/service-catalogue.js).
+   * `serviceCatalogue` is opened by no Firestore rule; these routes are
+   * its only door. A login with rates.view alone receives published
+   * rates only; uploading, approving and publishing are separate
+   * permissions, each checked here.
+   */
+  const rateCaller = async (req, res) => {
+    // eslint-disable-next-line global-require
+    const sc = require("../functions/service-catalogue.js");
+    const first = await requireStaffAny(req, sc.PERMS);
+    if (!first.ok) {
+      res.status(first.status).json({ error: first.error });
+      return null;
+    }
+    const held = await Promise.all(
+      sc.PERMS.map((p) => requireStaff(req, p).then((g) => g.ok)));
+    const owner = SUPER_ADMINS.includes(first.email);
+    const staff = owner ? { name: "CEO", department: "super" }
+      : ((await db.collection("staff").doc(first.email).get()).data() || {});
+    // The never-configured legacy blanket does not reach company rates:
+    // it takes a ticked permission, the department default or the
+    // manager role.
+    const named = (p) => owner || staff.role === "systemAdmin" ||
+      (staff.perms || {})[p] === true || deptDefaultHolds(staff, p);
+    const can = {};
+    sc.PERMS.forEach((p, i) => { can[p] = held[i] && named(p); });
+    if (!sc.PERMS.some((p) => can[p])) {
+      res.status(403).json({ error: "not authorised" });
+      return null;
+    }
+    return { sc, email: first.email, can,
+      has: (p) => can[p] === true,
+      desk: sc.DESK_PERMS.some((p) => can[p]),
+      name: String(staff.name || first.email),
+      department: String(staff.department || "") };
+  };
+  const pkToday = () =>
+    new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
+  const rateLog = (tx, who, what, name) => {
+    tx.set(db.collection("activity").doc(), {
+      user: who.email, action: `Service catalogue: ${what}`,
+      detail: name, at: new Date().toISOString(), module: "rates" });
+  };
+
+  /** Published rates for a selling desk; drafts too for a rate desk. */
+  app.get("/admin/catalogue", async (req, res, next) => {
+    try {
+      const who = await rateCaller(req, res);
+      if (!who) return;
+      const today = pkToday();
+      const snap = await db.collection("serviceCatalogue").get();
+      const items = [];
+      const desk = [];
+      snap.docs.forEach((d) => {
+        const doc = d.data() || {};
+        const pub = who.sc.publicView(d.id, doc, today);
+        if (pub) items.push(pub);
+        if (who.desk) desk.push(who.sc.deskView(d.id, doc, today));
+      });
+      items.sort((a, b) => a.name.localeCompare(b.name));
+      res.status(200).json({ ok: true, today, can: who.can,
+        categories: who.sc.CATEGORIES, items, desk });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Earlier published versions of one service, newest first. */
+  app.get("/admin/catalogue/versions", async (req, res, next) => {
+    try {
+      const who = await rateCaller(req, res);
+      if (!who) return;
+      if (!who.desk) {
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
+      const id = String(req.query.id || "").slice(0, 60);
+      const snap = id ? await db.collection("serviceCatalogue").doc(id)
+        .collection("versions").get() : { docs: [] };
+      const versions = snap.docs.map((d) => d.data() || {})
+        .sort((a, b) => (b.version || 0) - (a.version || 0));
+      res.status(200).json({ ok: true, versions });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Creates a service as a draft, or changes its working copy. */
+  app.post("/admin/catalogue/save", async (req, res, next) => {
+    try {
+      const who = await rateCaller(req, res);
+      if (!who) return;
+      const body = req.body || {};
+      const id = String(body.id || "").slice(0, 60);
+      if (!who.has(id ? "rates.edit" : "rates.add")) {
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
+      const v = who.sc.validateContent(body);
+      if (!v.ok) {
+        res.status(400).json({ error: v.error });
+        return;
+      }
+      const col = db.collection("serviceCatalogue");
+      const ref = id ? col.doc(id) : col.doc();
+      const now = new Date().toISOString();
+      const out = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (id && !snap.exists) return { status: 404, error: "Not found." };
+        const doc = snap.exists ? snap.data() || {} : {};
+        if (doc.archived) {
+          return { status: 400, error: "Restore the service first." };
+        }
+        // Two services with one name in one category would be sold as
+        // each other.
+        if (!id) {
+          const same = await tx.get(col.where("nameKey", "==",
+            `${v.content.category}|${v.content.name.toLowerCase()}`));
+          if (!same.empty) {
+            return { status: 400, error:
+              "A service with this name is already in this category." };
+          }
+        }
+        const prevFiles = (doc.draft || doc.live || {}).files || [];
+        const draft = { ...v.content, files: prevFiles };
+        const history = [...(doc.history || []), who.sc.historyEntry(
+          id ? "Draft changed" : "Created", who.name, now)].slice(-80);
+        const write = {
+          draft, draftStatus: "draft", returnNote: "",
+          nameKey: `${v.content.category}|${v.content.name.toLowerCase()}`,
+          updatedAt: now, updatedBy: who.name, history,
+          ...(id ? {} : { createdAt: now, createdBy: who.email,
+            createdByName: who.name, sourceDept: who.department,
+            version: 0, archived: false, live: null }),
+        };
+        tx.set(ref, write, { merge: true });
+        rateLog(tx, who, id ? "draft changed" : "created", v.content.name);
+        return { status: 200 };
+      });
+      if (out.status !== 200) {
+        res.status(out.status).json({ error: out.error });
+        return;
+      }
+      res.status(200).json({ ok: true, id: ref.id });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Submit, approve, send back, publish, archive or restore. */
+  app.post("/admin/catalogue/action", async (req, res, next) => {
+    try {
+      const who = await rateCaller(req, res);
+      if (!who) return;
+      const body = req.body || {};
+      const id = String(body.id || "").slice(0, 60);
+      const action = String(body.action || "");
+      const note = who.sc.clip(body.note, 300);
+      if (!id) {
+        res.status(400).json({ error: "Choose a service." });
+        return;
+      }
+      const ref = db.collection("serviceCatalogue").doc(id);
+      const now = new Date().toISOString();
+      const out = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return { status: 404, error: "Not found." };
+        const doc = snap.data() || {};
+        const t = who.sc.transition(doc, action, who.has);
+        if (!t.ok) return { status: t.status, error: t.error };
+        const history = [...(doc.history || []),
+          who.sc.historyEntry(t.what, who.name, now, note)].slice(-80);
+        const write = { history, updatedAt: now, updatedBy: who.name };
+        if (t.draftStatus) {
+          write.draftStatus = t.draftStatus;
+          write.returnNote = t.draftStatus === "returned" ? note : "";
+          if (t.draftStatus === "submitted") {
+            write.submittedBy = who.name;
+            write.submittedAt = now;
+          }
+          if (t.draftStatus === "approved") {
+            write.approvedBy = who.name;
+            write.approvedAt = now;
+          }
+        }
+        if (t.publish) {
+          const version = (doc.version || 0) + 1;
+          if (doc.live) {
+            tx.set(ref.collection("versions").doc(`v${doc.version || 1}`), {
+              version: doc.version || 1, content: doc.live,
+              publishedAt: doc.publishedAt || "",
+              publishedBy: doc.publishedBy || "",
+              replacedAt: now, replacedBy: who.name });
+          }
+          write.live = doc.draft;
+          write.draft = null;
+          write.draftStatus = "none";
+          write.version = version;
+          write.publishedAt = now;
+          write.publishedBy = who.name;
+        }
+        if (typeof t.archived === "boolean") write.archived = t.archived;
+        tx.set(ref, write, { merge: true });
+        rateLog(tx, who, t.what.toLowerCase(),
+          (doc.draft || doc.live || {}).name || id);
+        return { status: 200 };
+      });
+      if (out.status !== 200) {
+        res.status(out.status).json({ error: out.error });
+        return;
+      }
+      res.status(200).json({ ok: true });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Attaches a PDF or picture to the working copy of a service. */
+  app.post("/admin/catalogue/file", async (req, res, next) => {
+    try {
+      const who = await rateCaller(req, res);
+      if (!who) return;
+      if (!who.has("rates.upload")) {
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
+      const body = req.body || {};
+      const id = String(body.id || "").slice(0, 60);
+      const ref = db.collection("serviceCatalogue").doc(id || "-");
+      const now = new Date().toISOString();
+      const removeId = String(body.removeFileId || "").slice(0, 40);
+      const v = removeId ? null : who.sc.validateFile(body);
+      if (v && !v.ok) {
+        res.status(400).json({ error: v.error });
+        return;
+      }
+      const out = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return { status: 404, error: "Not found." };
+        const doc = snap.data() || {};
+        if (doc.archived) {
+          return { status: 400, error: "Restore the service first." };
+        }
+        // A file goes on the working copy. A published service with no
+        // working copy gets one, so the change is approved like a rate.
+        const base = doc.draft || doc.live || {};
+        let files = [...(base.files || [])];
+        let what;
+        if (removeId) {
+          files = files.filter((f) => f.id !== removeId);
+          what = "File removed";
+        } else {
+          if (files.length >= who.sc.MAX_FILES) {
+            return { status: 400, error:
+              `At most ${who.sc.MAX_FILES} files on one service.` };
+          }
+          files.push({ ...v.file, uploadedBy: who.name, uploadedAt: now });
+          tx.set(ref.collection("files").doc(v.file.id), {
+            data: v.dataUri, name: v.file.name, mime: v.file.mime });
+          what = `File added: ${v.file.name}`;
+        }
+        tx.set(ref, {
+          draft: { ...base, files },
+          draftStatus: doc.draft ? (doc.draftStatus || "draft") : "draft",
+          updatedAt: now, updatedBy: who.name,
+          history: [...(doc.history || []),
+            who.sc.historyEntry(what, who.name, now)].slice(-80),
+        }, { merge: true });
+        return { status: 200 };
+      });
+      if (out.status !== 200) {
+        res.status(out.status).json({ error: out.error });
+        return;
+      }
+      res.status(200).json({ ok: true });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** The bytes of one attached file. */
+  app.get("/admin/catalogue/file", async (req, res, next) => {
+    try {
+      const who = await rateCaller(req, res);
+      if (!who) return;
+      const id = String(req.query.id || "").slice(0, 60);
+      const fileId = String(req.query.fileId || "").slice(0, 40);
+      const ref = db.collection("serviceCatalogue").doc(id || "-");
+      const doc = (await ref.get()).data();
+      // A selling desk opens only what is on the published copy.
+      const onLive = !!doc && !doc.archived &&
+        ((doc.live || {}).files || []).some((f) => f.id === fileId);
+      const onDraft = !!doc &&
+        ((doc.draft || {}).files || []).some((f) => f.id === fileId);
+      if (!(onLive || (who.desk && (onDraft || doc)))) {
+        res.status(404).json({ error: "Not found." });
+        return;
+      }
+      const blob = (await ref.collection("files").doc(fileId || "-").get())
+        .data();
+      if (!blob) {
+        res.status(404).json({ error: "Not found." });
+        return;
+      }
+      res.status(200).json({ ok: true, dataUri: blob.data, name: blob.name,
+        mime: blob.mime });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /*
+   * Payments submitted for verification, and the status of a
+   * transaction (functions/payment-submissions.js). `paymentSubmissions`
+   * and `transactionRecon` are opened by no Firestore rule.
+   */
+  const payCaller = async (req, res, perms) => {
+    const gate = await requireStaffAny(req, perms);
+    if (!gate.ok) {
+      res.status(gate.status).json({ error: gate.error });
+      return null;
+    }
+    const owner = SUPER_ADMINS.includes(gate.email);
+    const staff = owner ? { name: "CEO", department: "super" }
+      : ((await db.collection("staff").doc(gate.email).get()).data() || {});
+    const accounts = owner || staff.department === "accounts";
+    const manager = staff.role === "systemAdmin";
+    const costs = owner || (accounts &&
+      (await requireStaff(req, "accounts.costing")).ok);
+    return { email: gate.email, name: String(staff.name || gate.email),
+      department: String(staff.department || ""), owner, accounts, manager,
+      see: { finance: accounts || manager, costs } };
+  };
+  const invoiceByNumber = async (number) => {
+    const n = String(number || "").slice(0, 80);
+    if (!n) return null;
+    const snap = await db.collection("invoices").doc(n).get();
+    return snap.exists ? { id: snap.id, ...(snap.data() || {}) } : null;
+  };
+  const subsOf = async (invoice) =>
+    (await db.collection("paymentSubmissions")
+      .where("invoice", "==", invoice).get())
+      .docs.map((d) => ({ id: d.id, ...(d.data() || {}) }));
+  const txnsOf = async (invoiceId) =>
+    (await db.collection("finTxns").where("invoiceId", "==", invoiceId).get())
+      .docs.map((d) => d.data() || {});
+  // A selling desk sees its own submissions and its department's.
+  const mine = (who, s) => who.see.finance || s.submittedBy === who.email ||
+    (!!s.dept && s.dept === who.department);
+
+  /** Sales hands in a payment. Nothing is posted. */
+  app.post("/admin/payments/submit", async (req, res, next) => {
+    try {
+      const who = await payCaller(req, res,
+        ["invoices.create", "invoices.edit", "accounts.post"]);
+      if (!who) return;
+      // eslint-disable-next-line global-require
+      const ps = require("../functions/payment-submissions.js");
+      const invoice = await invoiceByNumber((req.body || {}).invoice);
+      const subs = invoice ? await subsOf(invoice.id) : [];
+      const pendingPkr = subs
+        .filter((s) => s.status === "pending" || s.status === "evidence")
+        .reduce((a, s) => a + Number(s.amountPkr), 0);
+      const v = ps.validateSubmission(req.body, invoice, pendingPkr, pkToday());
+      if (!v.ok) {
+        res.status(400).json({ error: v.error });
+        return;
+      }
+      // The same reference twice on one invoice is the same payment.
+      if (v.value.reference && subs.some((s) => s.status !== "rejected" &&
+          s.reference === v.value.reference)) {
+        res.status(400).json({ error:
+          "A payment with this reference is already submitted on this invoice." });
+        return;
+      }
+      const id = ps.newSubmissionId();
+      const now = new Date().toISOString();
+      const ref = db.collection("paymentSubmissions").doc(id);
+      const batch = db.batch();
+      batch.set(ref, { ...v.value, invoice: invoice.id,
+        customer: String(invoice.customerName || ""),
+        status: "pending", submittedBy: who.email, submittedByName: who.name,
+        dept: who.department, submittedAt: now,
+        receiptName: v.receipt ? v.receipt.name : "",
+        history: [{ what: "Payment submitted", by: who.name, at: now }] });
+      if (v.receipt) {
+        batch.set(ref.collection("files").doc("receipt"), {
+          data: v.receipt.dataUri, name: v.receipt.name, mime: v.receipt.mime });
+      }
+      batch.set(db.collection("activity").doc(), { user: who.email,
+        action: "Payment submitted for verification",
+        detail: `${invoice.id} PKR ${v.value.amountPkr} (${id})`,
+        at: now, module: "payments" });
+      await batch.commit();
+      res.status(200).json({ ok: true, id });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Submissions: of one invoice, or everything still to decide. */
+  app.get("/admin/payments", async (req, res, next) => {
+    try {
+      const who = await payCaller(req, res,
+        ["invoices.view", "accounts.view"]);
+      if (!who) return;
+      // eslint-disable-next-line global-require
+      const ps = require("../functions/payment-submissions.js");
+      const invoice = String(req.query.invoice || "").slice(0, 80);
+      const snap = invoice
+        ? await db.collection("paymentSubmissions")
+          .where("invoice", "==", invoice).get()
+        : await db.collection("paymentSubmissions").get();
+      const open = String(req.query.open || "") === "1";
+      const payments = snap.docs
+        .map((d) => ps.publicSubmission(d.id, d.data() || {}))
+        .filter((s) => mine(who, s))
+        .filter((s) => !open || s.status === "pending" ||
+          s.status === "evidence")
+        .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+      res.status(200).json({ ok: true, payments,
+        canVerify: who.accounts });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** The receipt attached to a submission. */
+  app.get("/admin/payments/receipt", async (req, res, next) => {
+    try {
+      const who = await payCaller(req, res,
+        ["invoices.view", "accounts.view"]);
+      if (!who) return;
+      const id = String(req.query.id || "").slice(0, 40);
+      const ref = db.collection("paymentSubmissions").doc(id || "-");
+      const sub = (await ref.get()).data();
+      const blob = sub && mine(who, sub)
+        ? (await ref.collection("files").doc("receipt").get()).data() : null;
+      if (!blob) {
+        res.status(404).json({ error: "Not found." });
+        return;
+      }
+      res.status(200).json({ ok: true, dataUri: blob.data, name: blob.name,
+        mime: blob.mime });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** The submitter answers a request for more evidence. */
+  app.post("/admin/payments/evidence", async (req, res, next) => {
+    try {
+      const who = await payCaller(req, res,
+        ["invoices.create", "invoices.edit", "accounts.post"]);
+      if (!who) return;
+      // eslint-disable-next-line global-require
+      const ps = require("../functions/payment-submissions.js");
+      const id = String((req.body || {}).id || "").slice(0, 40);
+      const ref = db.collection("paymentSubmissions").doc(id || "-");
+      const sub = (await ref.get()).data();
+      if (!sub || !mine(who, sub)) {
+        res.status(404).json({ error: "Not found." });
+        return;
+      }
+      if (sub.status !== "evidence") {
+        res.status(400).json({ error: "No evidence was asked for." });
+        return;
+      }
+      const r = ps.validateReceipt(req.body);
+      if (!r.ok || !r.receipt) {
+        res.status(400).json({ error: r.error || "Attach the receipt." });
+        return;
+      }
+      const now = new Date().toISOString();
+      const batch = db.batch();
+      batch.set(ref.collection("files").doc("receipt"), {
+        data: r.receipt.dataUri, name: r.receipt.name, mime: r.receipt.mime });
+      batch.set(ref, { status: "pending", receiptName: r.receipt.name,
+        history: [...(sub.history || []),
+          { what: "Evidence added", by: who.name, at: now }] },
+      { merge: true });
+      await batch.commit();
+      res.status(200).json({ ok: true });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Accounts verifies, rejects or asks for evidence. Verify succeeds
+   * only when the ledger already holds the receipt voucher carrying
+   * this submission's number; otherwise the answer is `needsPosting`
+   * and the console posts the receipt first.
+   */
+  app.post("/admin/payments/decide", async (req, res, next) => {
+    try {
+      const who = await payCaller(req, res, ["accounts.post"]);
+      if (!who) return;
+      if (!who.accounts) {
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const ps = require("../functions/payment-submissions.js");
+      const body = req.body || {};
+      const id = String(body.id || "").slice(0, 40);
+      const action = String(body.action || "");
+      const note = ps.clip(body.note, 300);
+      const ref = db.collection("paymentSubmissions").doc(id || "-");
+      const now = new Date().toISOString();
+      const out = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return { status: 404, error: "Not found." };
+        const sub = { id, ...(snap.data() || {}) };
+        const d = ps.decide(sub, action, note);
+        if (!d.ok) return { status: d.status, error: d.error };
+        if (d.already) return { status: 200, body: { verified: true } };
+        const write = { status: d.status, decidedBy: who.name,
+          decidedByEmail: who.email, decidedAt: now, note,
+          history: [...(sub.history || []), { what: d.what, by: who.name,
+            at: now, ...(note ? { note } : {}) }] };
+        if (action === "verify") {
+          const txns = await txnsOf(sub.invoice);
+          const voucher = ps.voucherFor(sub, txns);
+          if (!voucher) return { status: 200, body: { needsPosting: true } };
+          write.receiptNumber = String(voucher.refNo || "");
+        }
+        tx.set(ref, write, { merge: true });
+        tx.set(db.collection("activity").doc(), { user: who.email,
+          action: d.what, detail: `${sub.invoice} PKR ${sub.amountPkr} (${id})`,
+          at: now, module: "payments" });
+        if (sub.submittedBy && sub.submittedBy !== who.email) {
+          tx.set(db.collection("notifications").doc(`pay_${id}_${d.status}`), {
+            title: `${d.what}: ${sub.invoice}`,
+            body: `Rs ${Number(sub.amountPkr).toLocaleString("en-US")} ` +
+              `from ${sub.customer || "the customer"}` +
+              `${note ? `. ${note}` : ""}`,
+            type: "general", dept: "", toEmail: sub.submittedBy,
+            byEmail: who.email, at: now, readBy: [],
+            refPath: `invoices/${sub.invoice}` });
+        }
+        return { status: 200, body: { verified: action === "verify" } };
+      });
+      if (out.status !== 200) {
+        res.status(out.status).json({ error: out.error });
+        return;
+      }
+      res.status(200).json({ ok: true, ...out.body });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** One transaction's badges, read from the records. */
+  app.get("/admin/transaction-status", async (req, res, next) => {
+    try {
+      const who = await payCaller(req, res,
+        ["invoices.view", "accounts.view", "bookings.view"]);
+      if (!who) return;
+      // eslint-disable-next-line global-require
+      const ps = require("../functions/payment-submissions.js");
+      const invoice = await invoiceByNumber(req.query.invoice);
+      if (!invoice || invoice.kind === "receipt") {
+        res.status(404).json({ error: "Not found." });
+        return;
+      }
+      const [txns, subs, reconSnap] = await Promise.all([
+        txnsOf(invoice.id), subsOf(invoice.id),
+        db.collection("transactionRecon").doc(invoice.id).get()]);
+      const status = ps.transactionStatus(invoice, txns, subs,
+        reconSnap.exists ? reconSnap.data() : null, who.see);
+      if (status.vendors) {
+        const names = {};
+        await Promise.all([...new Set(status.vendors.map((v) => v.partyId))]
+          .filter(Boolean).map(async (pid) => {
+            names[pid] = String(((await db.collection("parties").doc(pid)
+              .get()).data() || {}).name || "");
+          }));
+        status.vendors.forEach((v) => { v.vendor = names[v.partyId] || ""; });
+      }
+      res.status(200).json({ ok: true, status,
+        payments: subs.filter((s) => mine(who, s))
+          .map((s) => ps.publicSubmission(s.id, s))
+          .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt)),
+        can: { verify: who.accounts, reconcile: who.accounts,
+          submit: true } });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Accounts marks a transaction reconciled, or records an exception. */
+  app.post("/admin/transaction-reconcile", async (req, res, next) => {
+    try {
+      const who = await payCaller(req, res, ["accounts.post"]);
+      if (!who) return;
+      if (!who.accounts) {
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const ps = require("../functions/payment-submissions.js");
+      const body = req.body || {};
+      const invoice = await invoiceByNumber(body.invoice);
+      const action = String(body.action || "");
+      const note = ps.clip(body.note, 300);
+      if (!invoice || !["reconcile", "exception", "reopen"].includes(action)) {
+        res.status(400).json({ error: "Choose the invoice and the action." });
+        return;
+      }
+      if (action === "exception" && !note) {
+        res.status(400).json({ error: "Say what does not match." });
+        return;
+      }
+      if (action === "reconcile") {
+        const [txns, subs] = await Promise.all([
+          txnsOf(invoice.id), subsOf(invoice.id)]);
+        const st = ps.transactionStatus(invoice, txns, subs, null,
+          { finance: true, costs: false });
+        const blocking = st.problems.filter((p) =>
+          !p.startsWith("No vendor cost"));
+        if (blocking.length) {
+          res.status(400).json({ error:
+            `Cannot reconcile yet. ${blocking.join(" ")}` });
+          return;
+        }
+      }
+      const now = new Date().toISOString();
+      const ref = db.collection("transactionRecon").doc(invoice.id);
+      const prev = (await ref.get()).data() || {};
+      const status = action === "reconcile" ? "reconciled"
+        : action === "exception" ? "exception" : "open";
+      const batch = db.batch();
+      batch.set(ref, { status, by: who.name, byEmail: who.email, at: now, note,
+        history: [...(prev.history || []), { status, by: who.name, at: now,
+          ...(note ? { note } : {}) }].slice(-60) });
+      batch.set(db.collection("activity").doc(), { user: who.email,
+        action: `Reconciliation: ${status}`, detail: invoice.id, at: now,
+        module: "payments" });
+      await batch.commit();
+      res.status(200).json({ ok: true });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /*
+   * One quotation and what came from it (functions/quotation-link.js):
+   * badges for the list, the detail page, the vendor costs Operations
+   * enters and the conversion figures. `quotationCosts` is opened by no
+   * Firestore rule.
+   */
+  const OPS_DESKS = ["operations", "umrah", "visas", "hotels", "ticketing",
+    "groupTickets", "transport", "tours"];
+  const linkCaller = async (req, res, perms) => {
+    const who = await payCaller(req, res, perms || ["quotations.view",
+      "quotations.manage", "invoices.view", "accounts.view", "bookings.view"]);
+    if (!who) return null;
+    who.opsDesk = OPS_DESKS.includes(who.department);
+    who.see.ops = who.see.finance || who.opsDesk;
+    // What the customer pays is not an Operations figure: a booking
+    // carries no amounts, and neither does this for a desk that may
+    // not read invoices.
+    who.see.money = who.see.finance || !who.opsDesk ||
+      (await requireStaff(req, "invoices.view")).ok;
+    // A selling desk opens its own quotations; the others open all.
+    who.sees = (q) => who.see.ops ||
+      String(q.preparedBy || "") === who.name;
+    return who;
+  };
+  const whereIn = async (col, field, values) => {
+    const out = [];
+    for (let i = 0; i < values.length; i += 30) {
+      // eslint-disable-next-line no-await-in-loop
+      const snap = await db.collection(col)
+        .where(field, "in", values.slice(i, i + 30)).get();
+      for (const d of snap.docs) out.push({ id: d.id, ...(d.data() || {}) });
+    }
+    return out;
+  };
+  // An invoice's document id is not its number.
+  const invNo = (i) => String(i.doc.number || i.doc.id);
+  /** Everything linked to these quotation numbers, grouped by number. */
+  const linkedTo = async (numbers, who) => {
+    // eslint-disable-next-line global-require
+    const ps = require("../functions/payment-submissions.js");
+    const quotes = (await Promise.all(numbers.map((n) =>
+      db.collection("quotations").doc(n).get())))
+      .filter((s) => s.exists)
+      .map((s) => ({ number: s.id, ...(s.data() || {}) }))
+      .filter((q) => who.sees(q));
+    const mine = quotes.map((q) => q.number);
+    if (!mine.length) return [];
+    const invoices = (await whereIn("invoices", "quotationNumber", mine))
+      .filter((i) => i.kind !== "receipt");
+    const ids = invoices.map((i) => i.id);
+    const [txns, subs, recons, costs, bookings] = await Promise.all([
+      whereIn("finTxns", "invoiceId", ids),
+      whereIn("paymentSubmissions", "invoice", ids),
+      Promise.all(ids.map(async (id) => {
+        const s = await db.collection("transactionRecon").doc(id).get();
+        return s.exists ? { invoice: id, ...(s.data() || {}) } : null;
+      })),
+      who.see.ops ? whereIn("quotationCosts", "quotation", mine) : [],
+      whereIn("quotationBookings", "quotationNo", mine),
+    ]);
+    return quotes.map((q) => {
+      const inv = invoices.filter((i) => i.quotationNumber === q.number)
+        .sort((a, b) => String(a.createdAt || "")
+          .localeCompare(String(b.createdAt || "")))
+        .map((i) => {
+          const t = txns.filter((x) => x.invoiceId === i.id);
+          const s = subs.filter((x) => x.invoice === i.id);
+          const recon = recons.find((r) => r && r.invoice === i.id) || null;
+          return { doc: i, txns: t, subs: s, recon,
+            status: ps.transactionStatus(i, t, s, recon, who.see) };
+        });
+      return { q, invoices: inv,
+        costs: costs.filter((c) => c.quotation === q.number),
+        booking: bookings.find((b) => b.quotationNo === q.number) || null };
+    });
+  };
+
+  /** Badges for the rows of the quotation list. */
+  app.get("/admin/quotation-badges", async (req, res, next) => {
+    try {
+      const who = await linkCaller(req, res);
+      if (!who) return;
+      // eslint-disable-next-line global-require
+      const ql = require("../functions/quotation-link.js");
+      const numbers = [...new Set(String(req.query.numbers || "").split(",")
+        .map((n) => n.trim()).filter((n) => n && n.length <= 80 &&
+          !n.includes("/")))].slice(0, 120);
+      const badges = {};
+      for (const l of await linkedTo(numbers, who)) {
+        badges[l.q.number] = { ...ql.quotationBadges(l.q, l.invoices, l.costs,
+          l.booking, who.see),
+        invoiceNumber: l.invoices.length ? invNo(l.invoices[0]) : "" };
+      }
+      res.status(200).json({ ok: true, badges });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * The confirmed quotations Operations and Accounts work on: newest
+   * first, each with its badges. A selling desk is refused; its own
+   * quotations are on its Quotations list.
+   */
+  app.get("/admin/quotation-work", async (req, res, next) => {
+    try {
+      const who = await linkCaller(req, res, ["bookings.view",
+        "bookings.update", "accounts.view", "accounts.post"]);
+      if (!who) return;
+      if (!who.see.ops) {
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const ql = require("../functions/quotation-link.js");
+      const snap = await db.collection("quotations").where("status", "in",
+        ["Confirmed", "Partially Paid", "Fully Paid", "Paid Closed"]).get();
+      const rows = snap.docs.map((d) => ({ number: d.id, ...(d.data() || {}) }))
+        .filter((q) => q.isTest !== true)
+        .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")))
+        .slice(0, 200);
+      const linked = await linkedTo(rows.map((q) => q.number), who);
+      res.status(200).json({ ok: true, rows: linked.map((l) => ({
+        number: l.q.number, customer: String(l.q.customer || ""),
+        type: String(l.q.type || ""), date: String(l.q.date || "").slice(0, 10),
+        preparedBy: String(l.q.preparedBy || ""),
+        takeOff: String(((l.q.quotation || {}).trip || {}).takeOff || ""),
+        invoiceNumber: l.invoices.length ? invNo(l.invoices[0]) : "",
+        badges: ql.quotationBadges(l.q, l.invoices, l.costs, l.booking,
+          who.see) })) });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** The whole record of one quotation. */
+  app.get("/admin/quotation-detail", async (req, res, next) => {
+    try {
+      const who = await linkCaller(req, res);
+      if (!who) return;
+      // eslint-disable-next-line global-require
+      const ql = require("../functions/quotation-link.js");
+      // eslint-disable-next-line global-require
+      const ps = require("../functions/payment-submissions.js");
+      // eslint-disable-next-line global-require
+      const qn = require("../functions/quotation-native.js");
+      const number = String(req.query.number || "").trim().slice(0, 80);
+      const [l] = number && !number.includes("/")
+        ? await linkedTo([number], who) : [];
+      // One answer for "not there" and "not yours".
+      if (!l) {
+        res.status(404).json({ error: "This quotation is not available to " +
+          "you." });
+        return;
+      }
+      const q = l.q;
+      const payload = (q.quotation && typeof q.quotation === "object")
+        ? q.quotation : {};
+      const lines = ql.quotationLines(qn.explodeServices(payload));
+      const docNumbers = [number, ...l.invoices.map(invNo)];
+      const [auditSnap, emails] = await Promise.all([
+        db.collection("quotationAudit").where("number", "==", number).get(),
+        whereIn("documentEmails", "number", docNumbers),
+      ]);
+      const payments = who.see.money ? l.invoices.flatMap((i) => i.subs)
+        .filter((s) => mine(who, s)) : [];
+      const invoices = l.invoices.map((i) => ({
+        number: invNo(i), id: i.doc.id,
+        createdAt: String(i.doc.createdAt || ""),
+        createdBy: String(i.doc.createdBy || ""),
+        status: who.see.money ? i.status
+          : { invoice: i.status.invoice, badges: i.status.badges } }));
+      const events = ql.timeline({
+        audit: auditSnap.docs.map((d) => d.data() || {}),
+        invoices: l.invoices.map((i) => {
+          const live = i.txns.filter((t) => t.voided !== true);
+          const sale = live.find((t) => t.voucher === "sale");
+          return { number: invNo(i), createdAt: i.doc.createdAt,
+            createdBy: i.doc.createdBy,
+            sale: who.see.finance && sale ? { at: sale.createdAt,
+              date: sale.date, by: sale.createdBy, ref: sale.refNo } : null,
+            receipts: who.see.finance ? live
+              .filter((t) => t.voucher === "receipt")
+              .map((t) => ({ at: t.createdAt, date: t.date, by: t.createdBy,
+                ref: t.refNo, amountPkr: t.amountPkr })) : [] };
+        }),
+        payments,
+        costs: l.costs,
+        recons: who.see.finance ? l.invoices.map((i) => i.recon)
+          .filter(Boolean) : [],
+        emails: emails.map((e) => ({ at: e.at, kind: e.kind,
+          by: e.byName || e.by, number: e.number, to: e.to })),
+        booking: l.booking,
+      });
+      const b = l.booking;
+      res.status(200).json({ ok: true,
+        quotation: { number, status: String(q.status || ""),
+          customer: String(q.customer || ""), type: String(q.type || ""),
+          clientType: String(q.clientType || ""),
+          date: String(q.date || "").slice(0, 10),
+          preparedBy: String(q.preparedBy || ""),
+          netTotalPkr: who.see.money
+            ? Math.round(Number(q.netTotalPkr) || 0) : null,
+          totalPax: Number(q.totalPax) || 0,
+          agent: String((payload.agent || {}).name || ""),
+          agentCode: String((payload.agent || {}).code || ""),
+          hasPdf: !!q.pdfUrl },
+        lines,
+        badges: ql.quotationBadges(q, l.invoices, l.costs, b, who.see),
+        invoices,
+        payments: payments.map((s) => ps.publicSubmission(s.id, s))
+          .sort((x, y) => y.submittedAt.localeCompare(x.submittedAt)),
+        costs: who.see.ops ? l.costs.map((c) => ql.publicCost(c.id, c))
+          .sort((x, y) => x.enteredAt.localeCompare(y.enteredAt)) : null,
+        vendors: who.see.ops ? ql.vendorSummary(l.costs) : null,
+        booking: b ? { number: String(b.number || ""),
+          status: String(b.status || ""),
+          paymentStatus: String(b.paymentStatus || ""),
+          voucherStatus: String(b.voucherStatus || ""),
+          lastVoucherNo: String(b.lastVoucherNo || ""),
+          takeOff: String(b.takeOff || ""),
+          returnDate: String(b.returnDate || ""),
+          confirmationDate: String(b.confirmationDate || "").slice(0, 10),
+          services: (Array.isArray(b.services) ? b.services : []).map((s) => ({
+            category: String(s.category || ""), service: String(s.service || ""),
+            checkIn: String(s.checkIn || ""), checkOut: String(s.checkOut || ""),
+            confirmationNo: String(s.confirmationNo || "") })) } : null,
+        emails: emails.map((e) => ({ at: String(e.at || ""),
+          kind: String(e.kind || ""), number: String(e.number || ""),
+          to: String(e.to || ""), by: String(e.byName || e.by || "") }))
+          .sort((x, y) => y.at.localeCompare(x.at)),
+        timeline: events,
+        can: { enterCost: who.see.ops, postCost: who.accounts,
+          verify: who.accounts, money: who.see.money,
+          invoice: !who.opsDesk || who.see.finance } });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** The vendors a cost can be owed to: id and name. */
+  app.get("/admin/quotation-vendors", async (req, res, next) => {
+    try {
+      const who = await linkCaller(req, res, ["bookings.update",
+        "accounts.post", "procurement.vendors"]);
+      if (!who) return;
+      if (!who.see.ops) {
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
+      const snap = await db.collection("parties")
+        .where("type", "==", "vendor").get();
+      res.status(200).json({ ok: true, vendors: snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() || {}) }))
+        .filter((p) => p.enabled !== false && String(p.name || "").trim())
+        .map((p) => ({ id: p.id, name: String(p.name).trim() }))
+        .sort((a, b) => a.name.localeCompare(b.name)) });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Operations enters what a line costs and whom it is owed to. */
+  app.post("/admin/quotation-costs/save", async (req, res, next) => {
+    try {
+      const who = await linkCaller(req, res, ["bookings.update",
+        "accounts.post"]);
+      if (!who) return;
+      if (!who.see.ops) {
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const ql = require("../functions/quotation-link.js");
+      // eslint-disable-next-line global-require
+      const qn = require("../functions/quotation-native.js");
+      const body = req.body || {};
+      const number = String(body.quotation || "").trim().slice(0, 80);
+      const qSnap = number && !number.includes("/")
+        ? await db.collection("quotations").doc(number).get() : null;
+      if (!qSnap || !qSnap.exists) {
+        res.status(404).json({ error: "Quotation not found." });
+        return;
+      }
+      const q = qSnap.data() || {};
+      if (["Cancelled", "Expired"].includes(String(q.status || ""))) {
+        res.status(400).json({ error:
+          `This quotation is ${String(q.status).toLowerCase()}.` });
+        return;
+      }
+      const vid = String(body.vendorId || "").slice(0, 80);
+      const vSnap = vid && !vid.includes("/")
+        ? await db.collection("parties").doc(vid).get() : null;
+      const vp = vSnap && vSnap.exists ? vSnap.data() || {} : null;
+      const vendor = vp && vp.type === "vendor" && vp.enabled !== false
+        ? { id: vid, name: String(vp.name || "") } : null;
+      const v = ql.validateCost(body, ql.quotationLines(qn.explodeServices(
+        (q.quotation && typeof q.quotation === "object") ? q.quotation : {})),
+      vendor);
+      if (!v.ok) {
+        res.status(400).json({ error: v.error });
+        return;
+      }
+      const id = ql.newCostId();
+      const now = new Date().toISOString();
+      const batch = db.batch();
+      batch.set(db.collection("quotationCosts").doc(id), { ...v.value,
+        quotation: number, status: "entered", enteredBy: who.email,
+        enteredByName: who.name, dept: who.department, enteredAt: now,
+        history: [{ what: "Vendor cost entered", by: who.name, at: now }] });
+      batch.set(db.collection("activity").doc(), { user: who.email,
+        action: "Vendor cost entered",
+        detail: `${number} ${v.value.vendorName} PKR ${v.value.amountPkr} ` +
+          `(${id})`, at: now, module: "quotationCosts" });
+      await batch.commit();
+      res.status(200).json({ ok: true, id });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * `withdraw`: whoever may enter costs takes an unposted entry back.
+   * `posted`: Accounts, and only when the ledger already holds the
+   * vendor bill carrying this entry's number; otherwise the answer is
+   * `needsPosting` and the console posts the bill on the invoice first.
+   */
+  app.post("/admin/quotation-costs/action", async (req, res, next) => {
+    try {
+      const who = await linkCaller(req, res, ["bookings.update",
+        "accounts.post"]);
+      if (!who) return;
+      // eslint-disable-next-line global-require
+      const ql = require("../functions/quotation-link.js");
+      const body = req.body || {};
+      const id = String(body.id || "").slice(0, 40);
+      const action = String(body.action || "");
+      if (!["withdraw", "posted"].includes(action) ||
+          (action === "posted" ? !who.accounts : !who.see.ops)) {
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
+      const ref = db.collection("quotationCosts").doc(id || "-");
+      const snap = await ref.get();
+      if (!snap.exists) {
+        res.status(404).json({ error: "Not found." });
+        return;
+      }
+      const cost = { id, ...(snap.data() || {}) };
+      if (cost.status === "posted") {
+        res.status(action === "posted" ? 200 : 400).json(action === "posted"
+          ? { ok: true, posted: true }
+          : { error: "This cost is posted. Accounts reverses it on the " +
+            "invoice." });
+        return;
+      }
+      if (cost.status !== "entered") {
+        res.status(400).json({ error: "This cost was withdrawn." });
+        return;
+      }
+      const now = new Date().toISOString();
+      let write;
+      if (action === "withdraw") {
+        write = { status: "withdrawn",
+          history: [...(cost.history || []),
+            { what: "Vendor cost withdrawn", by: who.name, at: now }] };
+      } else {
+        const invoices = (await db.collection("invoices")
+          .where("quotationNumber", "==", cost.quotation).get()).docs
+          .map((d) => d.id);
+        const bill = ql.billFor(cost,
+          await whereIn("finTxns", "invoiceId", invoices));
+        if (!bill) {
+          res.status(200).json({ ok: true, needsPosting: true });
+          return;
+        }
+        write = { status: "posted", postedRef: String(bill.refNo || ""),
+          postedBy: who.name, postedAt: now,
+          history: [...(cost.history || []),
+            { what: "Vendor cost posted", by: who.name, at: now }] };
+      }
+      const batch = db.batch();
+      batch.set(ref, write, { merge: true });
+      batch.set(db.collection("activity").doc(), { user: who.email,
+        action: write.history[write.history.length - 1].what,
+        detail: `${cost.quotation} ${cost.vendorName} PKR ${cost.amountPkr} ` +
+          `(${id})`, at: now, module: "quotationCosts" });
+      await batch.commit();
+      res.status(200).json({ ok: true, posted: action === "posted" });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Quotations and what became of them, per person. */
+  app.get("/admin/quotation-performance", async (req, res, next) => {
+    try {
+      const who = await linkCaller(req, res, ["quotations.view",
+        "quotations.manage", "accounts.reports"]);
+      if (!who) return;
+      // eslint-disable-next-line global-require
+      const ql = require("../functions/quotation-link.js");
+      // eslint-disable-next-line global-require
+      const ps = require("../functions/payment-submissions.js");
+      const from = String(req.query.from || "").slice(0, 10);
+      const to = String(req.query.to || "").slice(0, 10);
+      const [qs, inv] = await Promise.all([
+        db.collection("quotations").get(), db.collection("invoices").get()]);
+      const all = who.see.finance;
+      const quotations = qs.docs
+        .map((d) => ({ number: d.id, ...(d.data() || {}) }))
+        .filter((q) => q.isTest !== true &&
+          (all || String(q.preparedBy || "") === who.name))
+        .filter((q) => {
+          const d = String(q.date || "").slice(0, 10);
+          return (!from || d >= from) && (!to || d <= to);
+        })
+        .map((q) => ({ number: q.number, status: q.status,
+          preparedBy: q.preparedBy, netTotalPkr: q.netTotalPkr }));
+      const invoices = inv.docs.map((d) => d.data() || {})
+        .filter((i) => i.quotationNumber)
+        .map((i) => ({ quotationNumber: i.quotationNumber, kind: i.kind,
+          status: i.status, totalPkr: ps.invoiceTotal(i),
+          paidPkr: Number(i.paidPkr) || 0 }));
+      res.status(200).json({ ok: true, everyone: all,
+        rows: ql.performance(quotations, invoices) });
     } catch (e) {
       next(e);
     }

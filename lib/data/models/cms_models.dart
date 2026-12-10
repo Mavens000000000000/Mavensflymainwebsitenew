@@ -12,6 +12,7 @@ enum Department {
   groupTickets('groupTickets', 'Group Tickets'),
   transport('transport', 'Transport Department'),
   tours('tours', 'International Tours'),
+  operations('operations', 'Operations Department'),
   accounts('accounts', 'Accounts & Finance'),
   // §16 — before this there was no marketing department, so a marketing
   // hire had to be filed as `sales` (no content access) or handed super
@@ -710,6 +711,7 @@ class InvoiceDoc {
     this.paidAt,
     this.paymentMethod,
     this.relatedNumber,
+    this.quotationNumber = '',
   });
 
   final String id;
@@ -748,6 +750,9 @@ class InvoiceDoc {
   final DateTime? paidAt;
   final String? paymentMethod;
   final String? relatedNumber; // receipt → its invoice number
+
+  /// The quotation this invoice was made from, '' when it was not.
+  final String quotationNumber;
 
   bool get isB2b => partyType == 'b2b';
 
@@ -832,6 +837,7 @@ class InvoiceDoc {
         'paidAt': paidAt?.toUtc().toIso8601String(),
         'paymentMethod': paymentMethod,
         'relatedNumber': relatedNumber,
+        if (quotationNumber.isNotEmpty) 'quotationNumber': quotationNumber,
       };
 
   factory InvoiceDoc.fromMap(String id, Map<String, dynamic> m) =>
@@ -863,6 +869,7 @@ class InvoiceDoc {
         paidAt: _dt(m['paidAt']),
         paymentMethod: m['paymentMethod'] as String?,
         relatedNumber: m['relatedNumber'] as String?,
+        quotationNumber: m['quotationNumber'] as String? ?? '',
       );
 }
 

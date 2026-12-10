@@ -186,13 +186,16 @@ void main() {
       final costing =
           File('lib/features/admin/booking_costing.dart').readAsStringSync();
       expect(costing, contains('final line = await showDialog<CostLine>('));
-      expect(costing,
-          contains('await runGuarded(context, () => repo.addCost(b, line));'));
-      expect(costing, contains('final line = b.otherCosts[index];'));
       expect(
           costing,
           contains(
-              'await runGuarded(context, () => repo.removeCost(b, line));'));
+              'await ref.read(bookingCostsApiProvider).addOther(b.number, line);'));
+      expect(costing, contains('final line = b.otherCosts[index];'));
+      expect(
+          costing,
+          contains('await ref.read(bookingCostsApiProvider)'
+              '.removeOther(b.number, line);'));
+      expect(costing, isNot(contains('BookingRepo(')));
     });
 
     const cancelledBy = 'ops.editor@example.test';
