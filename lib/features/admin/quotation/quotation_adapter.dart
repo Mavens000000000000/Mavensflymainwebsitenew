@@ -1354,7 +1354,9 @@ class LiveQuotationAdapter implements QuotationAdapter {
   /// save no longer renders or stores a PDF, so nothing reads these
   /// any more. The constructor params stay so existing constructions
   /// (and test injections) keep compiling unchanged.
+  // ignore: unused_field
   final QuotationDocSettingsLoader? _docSettingsLoader;
+  // ignore: unused_field
   final Future<Uint8List> Function(QuotationDocument doc)? _pdfRenderer;
 
   static int _lastListSkipped = 0;
@@ -1416,7 +1418,7 @@ class LiveQuotationAdapter implements QuotationAdapter {
     // behaviour is unchanged.
     final docDate = _parseDate(doc['date']) ?? _parseDate(doc['createdAt']);
     final validUntilFallback = _parseDate(doc['validUntil']) ??
-        (docDate == null ? null : docDate.add(const Duration(days: 3)));
+        docDate?.add(const Duration(days: 3));
     final draft = payload is Map<String, dynamic>
         ? QuotationDraft.fromJson(
             payload,

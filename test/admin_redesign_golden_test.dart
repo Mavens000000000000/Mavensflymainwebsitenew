@@ -17,7 +17,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
-import 'package:mavensfly/features/admin/dashboard/dashboard_kpi_card.dart';
 import 'package:mavensfly/features/admin/dashboard/dashboard_panel.dart';
 import 'package:mavensfly/features/admin/dashboard/dashboard_section_header.dart';
 import 'package:mavensfly/features/admin/quotation/admin_quotation_bookings.dart';
@@ -113,6 +112,7 @@ void main() {
         items: kAdminNavItems,
         selected: 1,
         onSelect: (_) {},
+        onNewQuotation: () {},
         collapsed: false,
         onToggleCollapse: () {},
         me: _demoUser,
@@ -131,6 +131,7 @@ void main() {
         items: kAdminNavItems,
         selected: 1,
         onSelect: (_) {},
+        onNewQuotation: () {},
         collapsed: true,
         onToggleCollapse: () {},
         me: _demoUser,
@@ -172,27 +173,6 @@ void main() {
           const DashboardSectionHeader(
               icon: Icons.dashboard_outlined, title: 'Sample section'),
           const SizedBox(height: 16),
-          Wrap(
-            spacing: 16,
-            runSpacing: 16,
-            children: const [
-              SizedBox(
-                  width: 280,
-                  child: DashboardKpiCard(
-                      label: 'Sample KPI',
-                      value: '—',
-                      color: Color(0xFF004577),
-                      icon: Icons.insights_outlined)),
-              SizedBox(
-                  width: 280,
-                  child: DashboardKpiCard(
-                      label: 'Sample KPI',
-                      value: '—',
-                      color: Color(0xFF102748),
-                      icon: Icons.people_alt_outlined)),
-            ],
-          ),
-          const SizedBox(height: 24),
           const DashboardPanel(
               title: 'Sample panel',
               child: Text('Panel body renders here.')),

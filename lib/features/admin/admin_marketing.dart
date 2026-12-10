@@ -346,7 +346,7 @@ class _AdminMarketingSectionState
                 runSpacing: 6,
                 children: [
                   _routingPill(p),
-                  if (formPill != null) formPill,
+                  ?formPill,
                 ],
               ),
             ],
@@ -664,7 +664,7 @@ class _AdminMarketingSectionState
           }, SetOptions(merge: true)))
         .commit();
     } catch (e) {
-      if (mounted) {
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             backgroundColor: cc.error,
             content: Text('Could not create the Saudi Promo campaign — '
@@ -672,7 +672,7 @@ class _AdminMarketingSectionState
       }
       return;
     }
-    if (mounted) {
+    if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('Saudi Promo campaign created — it runs on its '
               'built-in defaults until you edit it.')));
@@ -1202,16 +1202,15 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
         batch.set(db.collection('campaignRouting').doc(slug),
             docs.routing, SetOptions(merge: true));
       }
-      batch
-        // The public slugs-only pointer the build-time prerenderer
-        // reads (anonymous `list` is closed on this collection, and
-        // slugs are already public — they are the ad URLs). Saving a
-        // campaign is what gives its page an instant first paint; no
-        // code change per campaign, ever.
-        ..set(db.collection('marketingPages').doc('_index'), {
-          'slugs': FieldValue.arrayUnion([slug]),
-          'updatedAt': DateTime.now().toUtc().toIso8601String(),
-        }, SetOptions(merge: true));
+      // The public slugs-only pointer the build-time prerenderer
+      // reads (anonymous `list` is closed on this collection, and
+      // slugs are already public — they are the ad URLs). Saving a
+      // campaign is what gives its page an instant first paint; no
+      // code change per campaign, ever.
+      batch.set(db.collection('marketingPages').doc('_index'), {
+        'slugs': FieldValue.arrayUnion([slug]),
+        'updatedAt': DateTime.now().toUtc().toIso8601String(),
+      }, SetOptions(merge: true));
       await batch.commit().timeout(const Duration(seconds: 10));
       final echo = await ref
           .get(const GetOptions(source: Source.server))
@@ -1344,7 +1343,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
             message: 'This campaign has changes that have not been '
                 'saved. Close without saving them?',
             confirmLabel: 'Discard changes');
-        if (ok && mounted) {
+        if (ok && context.mounted) {
           setState(() => _allowPop = true);
           Navigator.of(context).pop();
         }

@@ -12,6 +12,7 @@ import 'package:mavensfly/features/admin/quotation/quotation_adapter.dart';
 import 'package:mavensfly/features/admin/quotation/quotation_conversion.dart';
 import 'package:mavensfly/features/admin/quotation/quotation_detail.dart';
 import 'package:mavensfly/features/admin/quotation/quotation_draft_store.dart';
+import 'package:mavensfly/features/admin/quotation/quotation_profit.dart';
 
 const _sana = StaffMember(
     email: 'sana@example.test', name: 'Sana Khalid', department: Department.sales);
@@ -34,7 +35,7 @@ QuotationRow _row(String number, QuotationStatus status) => QuotationRow(
     status: status,
     preparedBy: 'Sana Khalid');
 
-Map<String, dynamic> _detail({bool ops = false, bool accounts = false}) => {
+Map<String, dynamic> _detail({bool ops = false, bool accounts = false, bool ceo = false}) => {
       'ok': true,
       'quotation': {
         'number': 'Q-1',
@@ -132,14 +133,49 @@ Map<String, dynamic> _detail({bool ops = false, bool accounts = false}) => {
         {'at': '2026-12-01T04:00:00.000Z', 'what': 'Quotation: saved', 'by': 'sana@example.test', 'dept': 'Sales', 'ref': 'Q-1', 'note': ''},
         {'at': '2026-12-04T05:00:00.000Z', 'what': 'Invoice created', 'by': 'sana@example.test', 'dept': 'Sales', 'ref': 'MF-INV-1', 'note': ''},
       ],
+      if (ceo)
+        'profit': {
+          'invoicedPkr': 500000, 'collectedPkr': 100000, 'postedCostPkr': 200000, 'waitingCostPkr': 300000, //
+          'profitPkr': 300000, 'marginPct': 60, 'expectedProfitPkr': 0, 'state': 'Costs waiting',
+        },
       'can': {'enterCost': ops || accounts, 'postCost': accounts, 'invoice': !ops, 'money': !ops},
     };
 
 class _Api implements QuotationLinkApi {
-  _Api({this.ops = false, this.accounts = false, this.fail = false});
+  _Api({this.ops = false, this.accounts = false, this.fail = false, this.ceo = false});
   final bool ops;
   final bool accounts;
   final bool fail;
+  final bool ceo;
+
+  @override
+  Future<({List<QuotationProfitRow> rows, QuotationProfit total})> profit() async {
+    if (!ceo) throw const QuotationLinkFailure('Your account is not allowed to do this.');
+    return (
+      rows: const [
+        (
+          number: 'Q-1',
+          customer: 'Al Noor Travels',
+          date: '2026-12-01',
+          preparedBy: 'Sana Khalid',
+          invoiceNumber: 'MF-INV-1',
+          profit: QuotationProfit(
+              invoicedPkr: 500000, postedCostPkr: 200000, profitPkr: 300000, marginPct: 60, state: 'Profit'),
+        ),
+        (
+          number: 'Q-9',
+          customer: 'Madina Travel',
+          date: '2026-12-02',
+          preparedBy: 'Bilal Aziz',
+          invoiceNumber: 'MF-INV-9',
+          profit: QuotationProfit(
+              invoicedPkr: 100000, postedCostPkr: 125000, profitPkr: -25000, marginPct: -25, state: 'Loss'),
+        ),
+      ],
+      total: const QuotationProfit(
+          invoicedPkr: 600000, postedCostPkr: 325000, profitPkr: 275000, marginPct: 45.8, waitingCostPkr: 0),
+    );
+  }
   final saved = <Map<String, Object>>[];
   final actions = <String>[];
   int badgeCalls = 0;
@@ -166,7 +202,7 @@ class _Api implements QuotationLinkApi {
 
   @override
   Future<QuotationDetail> detail(String number) async =>
-      QuotationDetail.fromMap(_detail(ops: ops, accounts: accounts));
+      QuotationDetail.fromMap(_detail(ops: ops, accounts: accounts || ceo, ceo: ceo));
 
   @override
   Future<List<({String id, String name})>> vendors() async =>
@@ -243,8 +279,8 @@ Widget _host(Widget child, _Api api) => ProviderScope(
       child: MaterialApp(home: Scaffold(body: child)),
     );
 
-Future<void> _openDetail(WidgetTester t, _Api api) async {
-  t.view.physicalSize = const Size(1500, 1100);
+Future<void> _openDetail(WidgetTester t, _Api api, {Size size = const Size(1500, 1100)}) async {
+  t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
   await t.pumpWidget(_host(
@@ -477,4 +513,135 @@ void main() {
     expect(find.text('PKR 590,000'), findsOneWidget);
     expect(find.text('PKR 100,000'), findsOneWidget);
   });
+
+  testWidgets('Profit: the CEO sees sale against posted cost; nobody else has the tab', (t) async {
+    await _openDetail(t, _Api(ceo: true));
+    await t.tap(find.text('Profit'));
+    await t.pumpAndSettle();
+    expect(find.text('WHAT THIS QUOTATION EARNED'), findsOneWidget);
+    expect(find.text('PKR 500,000'), findsWidgets);
+    expect(find.text('PKR 200,000'), findsOneWidget);
+    expect(find.text('60%'), findsOneWidget);
+    expect(find.text('COSTS WAITING'), findsOneWidget);
+    expect(find.text('Of every PKR 100 invoiced, PKR 40 went to vendors.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('quotation-profit-bar')), findsOneWidget);
+    // Two fifths of the bar is vendor cost, and it has a height.
+    final bar = t.getSize(find.byKey(const ValueKey('quotation-profit-bar')));
+    final cost = t.getSize(find.descendant(
+        of: find.byKey(const ValueKey('quotation-profit-bar')), matching: find.byType(ColoredBox)).first);
+    expect(cost.height, 12);
+    expect(cost.width / bar.width, closeTo(0.4, 0.01));
+    expect(find.text('Cost entered, not posted'), findsOneWidget);
+  });
+
+  for (final who in ['Sales', 'Operations', 'Accounts without costing']) {
+    testWidgets('Profit: $who has no profit tab', (t) async {
+      await _openDetail(t, _Api(ops: who == 'Operations', accounts: who.startsWith('Accounts')));
+      expect(find.text('Profit'), findsNothing);
+      expect(find.text('Margin'), findsNothing);
+    });
+  }
+
+  test('who is offered the profit list', () {
+    const ceo = StaffMember(email: 'c@x.test', name: 'CEO', department: Department.superAdmin);
+    const acc = StaffMember(
+        email: 'a@x.test', name: 'A', department: Department.accounts, perms: {'accounts.costing': true});
+    const accNo = StaffMember(
+        email: 'b@x.test', name: 'B', department: Department.accounts, perms: {'accounts.view': true});
+    expect(canSeeQuotationProfit(ceo), isTrue);
+    expect(canSeeQuotationProfit(acc), isTrue);
+    expect(canSeeQuotationProfit(accNo), isFalse);
+    expect(canSeeQuotationProfit(_sana), isFalse);
+    expect(canSeeQuotationProfit(null), isFalse);
+  });
+
+  testWidgets('the profit list totals, filters to losses and opens the record', (t) async {
+    t.view.physicalSize = const Size(1500, 1100);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(_host(const QuotationProfitDialog(), _Api(ceo: true)));
+    await t.pumpAndSettle();
+    expect(find.text('PKR 275,000'), findsOneWidget);
+    expect(find.text('45.8%'), findsOneWidget);
+    expect(find.textContaining('Q-9'), findsOneWidget);
+    await t.tap(find.widgetWithText(ChoiceChip, 'Loss'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Q-1  ·'), findsNothing);
+    expect(find.text('Profit PKR -25,000  (-25%)'), findsOneWidget);
+    await t.tap(find.widgetWithText(ChoiceChip, 'All'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('quotation-profit-Q-1')));
+    await t.pumpAndSettle();
+    expect(find.text('Quotation Q-1'), findsOneWidget);
+  });
+
+  testWidgets('a login the server refuses is told so, with no figures', (t) async {
+    await t.pumpWidget(_host(const QuotationProfitDialog(), _Api()));
+    await t.pumpAndSettle();
+    expect(find.text('Your account is not allowed to do this.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('quotation-profit-total')), findsNothing);
+  });
+
+  for (final size in const [Size(360, 640), Size(390, 844)]) {
+    testWidgets('phone ${size.width.toInt()}: every tab of the record fits, nothing overflows', (t) async {
+      await _openDetail(t, _Api(ceo: true), size: size);
+      expect(t.getSize(find.byType(Dialog)).width, size.width);
+      expect(t.getSize(find.byType(Dialog)).height, size.height);
+      for (final tab in ['Overview', 'Invoice', 'Payments', 'Vendor costs', 'Profit', 'Operations', 'Documents', 'History']) {
+        await t.ensureVisible(find.text(tab).last);
+        await t.pumpAndSettle();
+        await t.tap(find.text(tab).last);
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull, reason: tab);
+      }
+      // Swiping the page from the first tab to the last: the strip
+      // follows, so the selected tab is on screen.
+      await t.ensureVisible(find.text('Overview').last);
+      await t.tap(find.text('Overview').last);
+      await t.pumpAndSettle();
+      expect(t.getRect(find.text('History').last).left, greaterThan(size.width));
+      for (var i = 0; i < 7; i++) {
+        await t.fling(find.byType(TabBarView), const Offset(-300, 0), 1200);
+        await t.pumpAndSettle();
+      }
+      final last = t.getRect(find.text('History').last);
+      expect(last.left, greaterThanOrEqualTo(0));
+      expect(last.right, lessThanOrEqualTo(size.width));
+      // History on a phone: the time and desk sit above the event.
+      expect(find.text('2026-12-04 10:00  ·  Sales'), findsOneWidget);
+    });
+
+    testWidgets('phone ${size.width.toInt()}: a vendor cost in riyals can be entered', (t) async {
+      final api = _Api(ops: true);
+      await _openDetail(t, api, size: size);
+      await t.ensureVisible(find.text('Vendor costs'));
+      await t.tap(find.text('Vendor costs'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('quotation-detail-add-cost')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('cost-currency')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('SAR').last);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      // The rate has a row of its own, under currency and amount.
+      expect(t.getTopLeft(find.byKey(const ValueKey('cost-rate'))).dy,
+          greaterThan(t.getBottomLeft(find.byKey(const ValueKey('cost-amount'))).dy));
+      expect(t.getSize(find.byKey(const ValueKey('cost-rate'))).width, greaterThan(250));
+    });
+
+    testWidgets('phone ${size.width.toInt()}: the work list and the profit list stack their rows', (t) async {
+      t.view.physicalSize = size;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(_host(const QuotationWorkDialog(), _Api(ops: true)));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      expect(t.getTopLeft(find.text('COST ENTERED')).dy, greaterThan(t.getBottomLeft(find.textContaining('Q-1  ·')).dy));
+      await t.pumpWidget(_host(const QuotationProfitDialog(key: ValueKey('p')), _Api(ceo: true)));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      expect(find.text('PKR 275,000'), findsOneWidget);
+    });
+  }
 }

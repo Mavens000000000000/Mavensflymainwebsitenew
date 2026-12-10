@@ -235,6 +235,45 @@ function performance(quotations, invoices) {
       b.quotations - a.quotations || a.name.localeCompare(b.name));
 }
 
+/**
+ * What a quotation earned: what was invoiced against the vendor bills
+ * posted on its invoices. A cancelled invoice is not counted; a cost
+ * Operations entered that Accounts has not posted is shown apart, since
+ * it is not in the ledger yet.
+ */
+function profitSnapshot(invoices, costs) {
+  const standing = invoices.filter((i) =>
+    i.status.badges.invoice !== "Cancelled");
+  const sum = (f) => standing.reduce((a, i) => a + (Number(f(i.status)) || 0),
+    0);
+  const invoicedPkr = sum((s) => s.totalPkr);
+  const postedCostPkr = sum((s) => s.costPkr);
+  const waitingCostPkr = (costs || []).filter((c) => c.status === "entered")
+    .reduce((a, c) => a + (Number(c.amountPkr) || 0), 0);
+  const profitPkr = invoicedPkr - postedCostPkr;
+  return { invoicedPkr, collectedPkr: sum((s) => s.paidPkr), postedCostPkr,
+    waitingCostPkr, profitPkr,
+    marginPct: invoicedPkr > 0
+      ? Math.round(profitPkr * 1000 / invoicedPkr) / 10 : null,
+    expectedProfitPkr: profitPkr - waitingCostPkr,
+    state: !standing.length ? "Not invoiced"
+      : waitingCostPkr > 0 ? "Costs waiting"
+        : postedCostPkr === 0 ? "No cost posted"
+          : profitPkr < 0 ? "Loss" : "Profit" };
+}
+
+/** The same figures added up over many quotations. */
+function profitTotal(rows) {
+  const t = { invoicedPkr: 0, collectedPkr: 0, postedCostPkr: 0,
+    waitingCostPkr: 0 };
+  for (const r of rows) for (const k of Object.keys(t)) t[k] += r[k];
+  const profitPkr = t.invoicedPkr - t.postedCostPkr;
+  return { ...t, profitPkr,
+    marginPct: t.invoicedPkr > 0
+      ? Math.round(profitPkr * 1000 / t.invoicedPkr) / 10 : null,
+    expectedProfitPkr: profitPkr - t.waitingCostPkr };
+}
+
 /** Agents for the B2B picker, matched to what is typed. */
 function agentBalance(party, txns, signed, liveTxn) {
   let balance = Math.round(Number(party.openingPkr) || 0);
@@ -254,4 +293,5 @@ function agentBalance(party, txns, signed, liveTxn) {
 
 module.exports = { SERVICES, CURRENCIES, GENERAL, clip, newCostId,
   quotationLines, validateCost, billFor, quotationBadges, publicCost,
-  vendorSummary, timeline, performance, agentBalance };
+  vendorSummary, timeline, performance, agentBalance, profitSnapshot,
+  profitTotal };

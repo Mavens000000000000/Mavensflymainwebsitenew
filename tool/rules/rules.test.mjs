@@ -23,7 +23,7 @@ const env = await initializeTestEnvironment({
   firestore: {
     rules: readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'),
     host: '127.0.0.1',
-    port: 8080,
+    port: Number(process.env.RULES_EMULATOR_PORT || 8080),
   },
 });
 
@@ -62,7 +62,8 @@ await env.withSecurityRulesDisabled(async (ctx) => {
     email: 'gone@mavensfly.dev', department: 'sales', enabled: false, role: 'staff',
     perms: { 'crm.view': true },
   });
-  await setDoc(doc(db, 'inquiries/lead1'), { name: 'A', email: 'cust@x.com', service: 'umrah' });
+  // dept: single-lead reads are department-scoped since M15 (2026-12-07).
+  await setDoc(doc(db, 'inquiries/lead1'), { name: 'A', email: 'cust@x.com', service: 'umrah', dept: 'umrah' });
   await setDoc(doc(db, 'hotelRequests/req1'), { number: 'HR-1', email: 'cust@x.com' });
   await setDoc(doc(db, 'hotelVendors/v1'), { name: 'V', sheetWebhookUrl: 'https://secret' });
   // Post-rename collection. Both exist at once during the migration, and
@@ -187,14 +188,18 @@ console.log('\n── 3. Outsiders and suspended accounts ──');
   const off = as('gone@mavensfly.dev');
   await check('a suspended account cannot read leads', () =>
     assertFails(getDoc(doc(off, 'inquiries/lead1'))));
+  await check('a suspended account cannot read invoices', () =>
+    assertFails(getDoc(doc(off, 'invoices/inv1'))));
 }
 
-console.log('\n── 3b. An account locked down to NOTHING holds nothing ──');
+console.log('\n── 3b. An empty SAVED map holds its department defaults, nothing more ──');
 {
   // The hole an audit found: admin_staff writes {} when every chip is
   // un-ticked, and hasPerm read an empty map as "never configured" and
-  // let it through. Locking a departing employee down to nothing
-  // silently promoted them to read every lead and invoice.
+  // let it through to EVERYTHING. Since M17 (2026-12-06) that shape
+  // resolves to the department defaults only (it is also what the
+  // create-user editor writes); locking someone out is enabled: false,
+  // which section 3 covers.
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(ctx.firestore(), 'staff/locked@mavensfly.dev'), {
       email: 'locked@mavensfly.dev', department: 'sales', enabled: true,
@@ -202,10 +207,12 @@ console.log('\n── 3b. An account locked down to NOTHING holds nothing ──
     });
   });
   const db = as('locked@mavensfly.dev');
-  await check('cannot read leads', () =>
+  await check('cannot open another department\'s lead', () =>
     assertFails(getDoc(doc(db, 'inquiries/lead1'))));
-  await check('cannot read invoices', () =>
-    assertFails(getDoc(doc(db, 'invoices/inv1'))));
+  await check('reads invoices, a sales default', () =>
+    assertSucceeds(getDoc(doc(db, 'invoices/inv1'))));
+  await check('cannot delete an invoice', () =>
+    assertFails(deleteDoc(doc(db, 'invoices/inv1'))));
   await check('cannot read vendors', () =>
     assertFails(getDoc(doc(db, 'hotelVendors/v1'))));
   await check('cannot read the renamed vendors either', () =>

@@ -25,7 +25,7 @@ const env = await initializeTestEnvironment({
     rules: readFileSync(
       new URL('../../firestore.rules', import.meta.url), 'utf8'),
     host: '127.0.0.1',
-    port: 8080,
+    port: Number(process.env.RULES_EMULATOR_PORT || 8080),
   },
 });
 await env.clearFirestore();

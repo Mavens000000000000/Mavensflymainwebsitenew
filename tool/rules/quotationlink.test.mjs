@@ -218,6 +218,42 @@ check('a salesperson sees only their own line', r.body.everyone === false && r.b
 r = await call(ACC, '/admin/quotation-performance?from=2026-12-02&to=2026-12-02');
 check('the dates narrow it', r.body.rows.length === 1 && r.body.rows[0].name === 'Bilal Aziz');
 
+console.log('\n6b. Profit: invoiced against posted vendor cost');
+await staff('ayesha@example.test', 'Ayesha Accounts', 'accounts', ['accounts.view', 'accounts.post', 'invoices.view']);
+r = await call(ACC, `/admin/quotation-detail?number=${Q}`);
+check('the record carries the profit for Accounts with costing',
+  r.body.profit && r.body.profit.invoicedPkr === 500000 && r.body.profit.postedCostPkr === 300000
+  && r.body.profit.profitPkr === 200000 && r.body.profit.marginPct === 40 && r.body.profit.collectedPkr === 100000
+  && r.body.profit.waitingCostPkr === 0 && r.body.profit.state === 'Profit', JSON.stringify(r.body.profit));
+check('the cancelled second invoice is not counted twice', r.body.profit.invoicedPkr === 500000);
+for (const [name, as] of [['Sales', SALES], ['Operations', OPS], ['the manager', MGR], ['Accounts without costing', 'ayesha@example.test']]) {
+  r = await call(as, `/admin/quotation-detail?number=${Q}`);
+  check(`${name} gets the record with no profit in it`, r.status === 200 && r.body.profit === null
+    && !('profitPkr' in r.body.invoices[0].status) && !JSON.stringify(r.body).includes('marginPct'));
+  r = await call(as, '/admin/quotation-profit');
+  check(`${name} is refused the profit list`, r.status === 403 && !r.body.rows, `${r.status}`);
+}
+r = await call(HR, '/admin/quotation-profit');
+check('a desk with no part in it is refused', r.status === 403);
+r = await call(ACC, '/admin/quotation-profit');
+check('the list holds the confirmed quotations only, with their figures and a total',
+  r.status === 200 && r.body.rows.length === 1 && r.body.rows[0].number === Q && r.body.rows[0].profitPkr === 200000
+  && r.body.rows[0].invoiceNumber === INVNO && r.body.total.invoicedPkr === 500000 && r.body.total.profitPkr === 200000
+  && r.body.total.marginPct === 40, JSON.stringify(r.body));
+{
+  const inv = (totalPkr, costPkr, badge = 'Invoiced') => ({ status: { totalPkr, paidPkr: 0, costPkr, badges: { invoice: badge } } });
+  let p = ql.profitSnapshot([inv(100000, 120000)], []);
+  check('cost above the sale is a loss, with a negative margin', p.state === 'Loss' && p.profitPkr === -20000 && p.marginPct === -20);
+  p = ql.profitSnapshot([inv(100000, 40000)], [{ status: 'entered', amountPkr: 30000 }, { status: 'withdrawn', amountPkr: 9000 },
+    { status: 'posted', amountPkr: 40000 }]);
+  check('a cost entered but not posted waits apart and lowers only the expected profit',
+    p.state === 'Costs waiting' && p.profitPkr === 60000 && p.waitingCostPkr === 30000 && p.expectedProfitPkr === 30000);
+  p = ql.profitSnapshot([inv(100000, 50000, 'Cancelled')], []);
+  check('a quotation with only a cancelled invoice earned nothing', p.state === 'Not invoiced' && p.invoicedPkr === 0
+    && p.marginPct === null);
+  check('no posted cost is said, not shown as full profit', ql.profitSnapshot([inv(100000, 0)], []).state === 'No cost posted');
+}
+
 console.log('\n7. Pure rules');
 check('a cancelled invoice is not a conversion',
   ql.performance([{ number: 'A', preparedBy: 'X', status: 'Sent', netTotalPkr: 10 }],

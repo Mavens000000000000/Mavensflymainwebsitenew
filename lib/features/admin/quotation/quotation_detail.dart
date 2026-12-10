@@ -40,17 +40,51 @@ Future<void> showQuotationWork(BuildContext context) => showDialog<void>(
   builder: (_) => const QuotationWorkDialog(),
 );
 
+/// A phone held upright: rows stack instead of sitting side by side.
+bool isPhoneWidth(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 600;
+
+/// The frame of a quotation dialog: a card on a desk screen, the whole
+/// screen on a phone.
+Widget quotationDialogShell(
+  BuildContext context, {
+  required double maxHeight,
+  required Widget child,
+}) {
+  final phone = isPhoneWidth(context);
+  return Dialog(
+    insetPadding: phone ? EdgeInsets.zero : const EdgeInsets.all(AppSpace.md),
+    shape: phone ? const RoundedRectangleBorder() : null,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: 980,
+        maxHeight: phone ? double.infinity : maxHeight,
+      ),
+      child: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.all(
+            phone ? AppSpace.smd : AppSpace.md,
+          ), // density: generous
+          child: child,
+        ),
+      ),
+    ),
+  );
+}
+
 /// The colour of a quotation badge, from what it says.
 Color quotationBadgeColor(String label) => switch (label) {
-  'Invoiced' || 'Booked' || 'Voucher issued' => cc.success,
+  'Invoiced' || 'Booked' || 'Voucher issued' || 'Profit' => cc.success,
   'Not invoiced' ||
   'Not posted' ||
   'Cost entered' ||
+  'Costs waiting' ||
   'Partly posted' => cc.warning,
-  'Duplicate invoices' => cc.error,
+  'Duplicate invoices' || 'Loss' => cc.error,
   'No invoice' ||
   'Not booked' ||
   'No cost entered' ||
+  'No cost posted' ||
   'Not started' ||
   'Unpaid' => cc.textSecondary,
   _ => badgeColor(label),
@@ -130,6 +164,7 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
   String? _error;
 
   QuotationLinkApi get _api => ref.read(quotationLinkApiProvider);
+  bool get _phone => isPhoneWidth(context);
 
   @override
   void initState() {
@@ -248,7 +283,7 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
   );
 
   Widget _fact(String label, String value, {Color? colour}) => SizedBox(
-    width: 190,
+    width: _phone ? 150 : 190,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -262,6 +297,24 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
       ],
     ),
   );
+
+  /// [lead] with [trail] at its right; on a phone [trail] goes under it.
+  Widget _stackOnPhone(Widget lead, Widget trail) => _phone
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            lead,
+            const SizedBox(height: AppSpace.xxs),
+            trail,
+          ],
+        )
+      : Row(
+          children: [
+            Expanded(child: lead),
+            const SizedBox(width: AppSpace.sm),
+            trail,
+          ],
+        );
 
   Widget _empty(String words) => Padding(
     padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
@@ -513,28 +566,33 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
           for (final v in d.vendors!)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpace.xs),
-              child: Row(
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpace.md,
                 children: [
-                  Expanded(
-                    child: Text(
-                      v.vendor,
-                      style: AppType.body(
-                        color: cc.textPrimary,
-                      ).copyWith(fontWeight: FontWeight.w600),
-                    ),
-                  ),
                   Text(
-                    'Entered ${moneyPkr(v.enteredPkr)}',
-                    style: AppType.bodySmall(color: cc.textSecondary),
+                    v.vendor,
+                    style: AppType.body(
+                      color: cc.textPrimary,
+                    ).copyWith(fontWeight: FontWeight.w600),
                   ),
-                  const SizedBox(width: AppSpace.md),
-                  Text(
-                    'Posted ${moneyPkr(v.postedPkr)}',
-                    style: AppType.bodySmall(
-                      color: v.postedPkr >= v.enteredPkr
-                          ? cc.success
-                          : cc.warning,
-                    ),
+                  Wrap(
+                    spacing: AppSpace.md,
+                    children: [
+                      Text(
+                        'Entered ${moneyPkr(v.enteredPkr)}',
+                        style: AppType.bodySmall(color: cc.textSecondary),
+                      ),
+                      Text(
+                        'Posted ${moneyPkr(v.postedPkr)}',
+                        style: AppType.bodySmall(
+                          color: v.postedPkr >= v.enteredPkr
+                              ? cc.success
+                              : cc.warning,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -645,35 +703,37 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
         else
           for (final s in b.services)
             Padding(
-              padding: const EdgeInsets.only(bottom: AppSpace.xs),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 96,
-                    child: Text(
-                      s.category,
-                      style: AppType.bodySmall(color: cc.textSecondary),
+              padding: const EdgeInsets.only(bottom: AppSpace.sm),
+              child: _stackOnPhone(
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 96,
+                      child: Text(
+                        s.category,
+                        style: AppType.bodySmall(color: cc.textSecondary),
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      [
-                        s.service,
-                        if (s.checkIn.isNotEmpty)
-                          s.checkOut.isEmpty
-                              ? s.checkIn
-                              : '${s.checkIn} to ${s.checkOut}',
-                      ].join('  ·  '),
-                      style: AppType.body(color: cc.textPrimary),
+                    Expanded(
+                      child: Text(
+                        [
+                          s.service,
+                          if (s.checkIn.isNotEmpty)
+                            s.checkOut.isEmpty
+                                ? s.checkIn
+                                : '${s.checkIn} to ${s.checkOut}',
+                        ].join('  ·  '),
+                        style: AppType.body(color: cc.textPrimary),
+                      ),
                     ),
-                  ),
-                  StatusPill(
-                    s.confirmationNo.isEmpty
-                        ? 'No confirmation number'
-                        : 'Confirmed ${s.confirmationNo}',
-                    s.confirmationNo.isEmpty ? cc.warning : cc.success,
-                  ),
-                ],
+                  ],
+                ),
+                StatusPill(
+                  s.confirmationNo.isEmpty
+                      ? 'No confirmation number'
+                      : 'Confirmed ${s.confirmationNo}',
+                  s.confirmationNo.isEmpty ? cc.warning : cc.success,
+                ),
               ),
             ),
       ],
@@ -710,6 +770,121 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
     ],
   );
 
+  List<Widget> _event(TimelineEvent e) => [
+    Text(
+      e.what,
+      style: AppType.body(
+        color: cc.textPrimary,
+      ).copyWith(fontWeight: FontWeight.w600),
+    ),
+    if (e.by.isNotEmpty || e.ref.isNotEmpty || e.note.isNotEmpty)
+      Text(
+        [
+          if (e.by.isNotEmpty) e.by,
+          if (e.ref.isNotEmpty) e.ref,
+          if (e.note.isNotEmpty) e.note,
+        ].join('  ·  '),
+        style: AppType.bodySmall(color: cc.textSecondary),
+      ),
+  ];
+
+  /// Sale against posted vendor cost. Only sent to the CEO, and to
+  /// Accounts with costing.
+  Widget _profitTab(QuotationDetail d) {
+    final p = d.profit!;
+    final share = p.invoicedPkr <= 0
+        ? 0.0
+        : (p.postedCostPkr / p.invoicedPkr).clamp(0.0, 1.0);
+    return ListView(
+      children: [
+        _h('WHAT THIS QUOTATION EARNED'),
+        Wrap(
+          spacing: AppSpace.md,
+          runSpacing: AppSpace.sm,
+          crossAxisAlignment: WrapCrossAlignment.end,
+          children: [
+            _fact('Invoiced', moneyPkr(p.invoicedPkr)),
+            _fact('Vendor cost posted', moneyPkr(p.postedCostPkr)),
+            _fact(
+              'Profit',
+              moneyPkr(p.profitPkr),
+              colour: p.profitPkr < 0 ? cc.error : cc.success,
+            ),
+            _fact('Margin', p.marginLabel),
+            StatusPill(p.state, quotationBadgeColor(p.state), showDot: true),
+          ],
+        ),
+        if (p.invoicedPkr > 0) ...[
+          const SizedBox(height: AppSpace.md),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            child: SizedBox(
+              key: const ValueKey('quotation-profit-bar'),
+              height: 12,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (share > 0)
+                    Expanded(
+                      flex: (share * 1000).round(),
+                      child: ColoredBox(color: cc.warning),
+                    ),
+                  if (share < 1)
+                    Expanded(
+                      flex: ((1 - share) * 1000).round(),
+                      child: ColoredBox(color: cc.success),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpace.xs),
+          Text(
+            p.profitPkr < 0
+                ? 'The vendor cost posted is more than what was invoiced.'
+                : 'Of every PKR 100 invoiced, PKR '
+                      '${(share * 100).round()} went to vendors.',
+            style: AppType.bodySmall(color: cc.textSecondary),
+          ),
+        ],
+        _h('STILL TO COME'),
+        Wrap(
+          spacing: AppSpace.md,
+          runSpacing: AppSpace.sm,
+          children: [
+            _fact(
+              'Cost entered, not posted',
+              moneyPkr(p.waitingCostPkr),
+              colour: p.waitingCostPkr > 0 ? cc.warning : null,
+            ),
+            _fact('Profit after those costs', moneyPkr(p.expectedProfitPkr)),
+            _fact('Collected so far', moneyPkr(p.collectedPkr)),
+            _fact(
+              'Still to collect',
+              moneyPkr(
+                p.invoicedPkr > p.collectedPkr
+                    ? p.invoicedPkr - p.collectedPkr
+                    : 0,
+              ),
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpace.md),
+          child: Text(
+            p.state == 'Not invoiced'
+                ? 'Nothing is invoiced on this quotation, so there is no '
+                      'profit to show yet.'
+                : 'Profit is what was invoiced less the vendor bills '
+                      'Accounts has posted. A cost Operations entered counts '
+                      'only once it is posted.',
+            style: AppType.bodySmall(color: cc.textSecondary),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _historyTab(QuotationDetail d) => ListView(
     children: [
       if (d.timeline.isEmpty)
@@ -718,46 +893,42 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
         for (final e in d.timeline.reversed)
           Padding(
             padding: const EdgeInsets.only(top: AppSpace.sm),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 132,
-                  child: Text(
-                    pkStamp(e.at),
-                    style: AppType.bodySmall(color: cc.textSecondary),
-                  ),
-                ),
-                SizedBox(
-                  width: 92,
-                  child: Text(
-                    e.dept,
-                    style: AppType.bodySmall(color: cc.textTertiary),
-                  ),
-                ),
-                Expanded(
-                  child: Column(
+            child: _phone
+                ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        e.what,
-                        style: AppType.body(
-                          color: cc.textPrimary,
-                        ).copyWith(fontWeight: FontWeight.w600),
-                      ),
-                      Text(
-                        [
-                          if (e.by.isNotEmpty) e.by,
-                          if (e.ref.isNotEmpty) e.ref,
-                          if (e.note.isNotEmpty) e.note,
-                        ].join('  ·  '),
+                        '${pkStamp(e.at)}  ·  ${e.dept}',
                         style: AppType.bodySmall(color: cc.textSecondary),
+                      ),
+                      ..._event(e),
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 132,
+                        child: Text(
+                          pkStamp(e.at),
+                          style: AppType.bodySmall(color: cc.textSecondary),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 92,
+                        child: Text(
+                          e.dept,
+                          style: AppType.bodySmall(color: cc.textTertiary),
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: _event(e),
+                        ),
                       ),
                     ],
                   ),
-                ),
-              ],
-            ),
           ),
     ],
   );
@@ -773,76 +944,74 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
         ('Invoice', _invoiceTab(d)),
         ('Payments', _paymentsTab(d)),
         if (d.costs != null) ('Vendor costs', _costsTab(d)),
+        if (d.profit != null) ('Profit', _profitTab(d)),
         ('Operations', _opsTab(d)),
         ('Documents', _docsTab(d)),
         ('History', _historyTab(d)),
       ],
     ];
-    return Dialog(
-      insetPadding: const EdgeInsets.all(AppSpace.md),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 980, maxHeight: 860),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.md), // density: generous
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final phone = _phone;
+    final pill = d == null
+        ? null
+        : StatusPill(d.status, quotationBadgeColor(d.status), showDot: true);
+    return quotationDialogShell(
+      context,
+      maxHeight: 860,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Quotation ${widget.number}',
-                      style: AppType.h2Page(),
-                    ),
-                  ),
-                  if (d != null)
-                    StatusPill(
-                      d.status,
-                      quotationBadgeColor(d.status),
-                      showDot: true,
-                    ),
-                  IconButton(
-                    tooltip: 'Refresh',
-                    onPressed: _busy ? null : _load,
-                    icon: const Icon(Icons.refresh),
-                  ),
-                  IconButton(
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.maybePop(context),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
+              Expanded(
+                child: Text(
+                  'Quotation ${widget.number}',
+                  style: AppType.h2Page(),
+                ),
               ),
-              if (_busy) const LinearProgressIndicator(minHeight: 2),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpace.sm),
-                  child: Text(_error!, style: AppType.body(color: cc.error)),
-                ),
-              if (d != null) ...[
-                const SizedBox(height: AppSpace.sm),
-                QuotationBadgeRow(d.badges, headed: true),
-                const SizedBox(height: AppSpace.smd),
-                Expanded(
-                  child: DefaultTabController(
-                    length: tabs.length,
-                    child: Column(
-                      children: [
-                        ConsoleTabBar(tabs: [for (final t in tabs) t.$1]),
-                        Expanded(
-                          child: TabBarView(
-                            children: [for (final t in tabs) t.$2],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ] else if (_error == null)
-                const Expanded(child: SizedBox.shrink()),
+              if (pill != null && !phone) pill,
+              IconButton(
+                tooltip: 'Refresh',
+                onPressed: _busy ? null : _load,
+                icon: const Icon(Icons.refresh),
+              ),
+              IconButton(
+                tooltip: 'Close',
+                onPressed: () => Navigator.maybePop(context),
+                icon: const Icon(Icons.close),
+              ),
             ],
           ),
-        ),
+          if (pill != null && phone)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.xs),
+              child: pill,
+            ),
+          if (_busy) const LinearProgressIndicator(minHeight: 2),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpace.sm),
+              child: Text(_error!, style: AppType.body(color: cc.error)),
+            ),
+          if (d != null) ...[
+            const SizedBox(height: AppSpace.sm),
+            QuotationBadgeRow(d.badges, headed: true),
+            const SizedBox(height: AppSpace.smd),
+            Expanded(
+              child: DefaultTabController(
+                length: tabs.length,
+                child: Column(
+                  children: [
+                    ConsoleTabBar(tabs: [for (final t in tabs) t.$1]),
+                    Expanded(
+                      child: TabBarView(children: [for (final t in tabs) t.$2]),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ] else if (_error == null)
+            const Expanded(child: SizedBox.shrink()),
+        ],
       ),
     );
   }
@@ -945,7 +1114,20 @@ class _CostEntryState extends State<CostEntryDialog> {
       isDense: true,
     );
     const gap = SizedBox(height: AppSpace.smd);
+    final phone = isPhoneWidth(context);
+    final rateField = TextField(
+      key: const ValueKey('cost-rate'),
+      controller: _rate,
+      keyboardType: TextInputType.number,
+      decoration: dec('Rupees per $_currency'),
+    );
     return AlertDialog(
+      insetPadding: phone
+          ? const EdgeInsets.symmetric(
+              horizontal: AppSpace.smd,
+              vertical: AppSpace.md,
+            )
+          : null,
       title: const Text('Enter vendor cost'),
       content: SizedBox(
         width: dialogWidth(context, 520),
@@ -1026,19 +1208,13 @@ class _CostEntryState extends State<CostEntryDialog> {
                       decoration: dec('Amount'),
                     ),
                   ),
-                  if (_currency != 'PKR') ...[
+                  if (_currency != 'PKR' && !phone) ...[
                     const SizedBox(width: AppSpace.sm),
-                    Expanded(
-                      child: TextField(
-                        key: const ValueKey('cost-rate'),
-                        controller: _rate,
-                        keyboardType: TextInputType.number,
-                        decoration: dec('Rupees per $_currency'),
-                      ),
-                    ),
+                    Expanded(child: rateField),
                   ],
                 ],
               ),
+              if (_currency != 'PKR' && phone) ...[gap, rateField],
               gap,
               TextField(
                 controller: _reference,
@@ -1108,6 +1284,26 @@ class _WorkState extends ConsumerState<QuotationWorkDialog> {
     if (mounted) setState(() {});
   }
 
+  Widget _who(QuotationWorkRow r) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        '${r.number}  ·  ${r.customer}',
+        style: AppType.body(
+          color: cc.textPrimary,
+        ).copyWith(fontWeight: FontWeight.w700),
+      ),
+      Text(
+        [
+          if (r.takeOff.isNotEmpty) 'Travel ${r.takeOff}',
+          'By ${r.preparedBy}',
+          if (r.invoiceNumber.isNotEmpty) 'Invoice ${r.invoiceNumber}',
+        ].join('  ·  '),
+        style: AppType.bodySmall(color: cc.textSecondary),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final all = _rows ?? const <QuotationWorkRow>[];
@@ -1115,130 +1311,116 @@ class _WorkState extends ConsumerState<QuotationWorkDialog> {
       for (final r in all)
         if (_show.isEmpty || r.badges['vendor'] == _show) r,
     ];
-    return Dialog(
-      insetPadding: const EdgeInsets.all(AppSpace.md),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 980, maxHeight: 820),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.md), // density: generous
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final phone = isPhoneWidth(context);
+    return quotationDialogShell(
+      context,
+      maxHeight: 820,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Confirmed quotations and vendor costs',
-                      style: AppType.h2Page(),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Refresh',
-                    onPressed: _load,
-                    icon: const Icon(Icons.refresh),
-                  ),
-                  IconButton(
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.maybePop(context),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
+              Expanded(
+                child: Text(
+                  'Confirmed quotations and vendor costs',
+                  style: AppType.h2Page(),
+                ),
               ),
-              Text(
-                'Operations enters what each service costs and the vendor '
-                'it is owed to. Accounts posts it to the vendor ledger.',
-                style: AppType.bodySmall(color: cc.textSecondary),
+              IconButton(
+                tooltip: 'Refresh',
+                onPressed: _load,
+                icon: const Icon(Icons.refresh),
               ),
-              const SizedBox(height: AppSpace.sm),
-              Wrap(
-                spacing: AppSpace.xs,
-                children: [
-                  for (final f in const [
-                    ('', 'All'),
-                    ('No cost entered', 'No cost entered'),
-                    ('Cost entered', 'To post'),
-                    ('Cost posted', 'Posted'),
-                  ])
-                    ChoiceChip(
-                      label: Text(f.$2),
-                      selected: _show == f.$1,
-                      onSelected: (_) => setState(() => _show = f.$1),
-                    ),
-                ],
+              IconButton(
+                tooltip: 'Close',
+                onPressed: () => Navigator.maybePop(context),
+                icon: const Icon(Icons.close),
               ),
-              const SizedBox(height: AppSpace.sm),
-              if (_error != null)
-                Text(_error!, style: AppType.body(color: cc.error))
-              else if (_rows == null)
-                const LinearProgressIndicator(minHeight: 2)
-              else if (rows.isEmpty)
-                Text(
-                  all.isEmpty
-                      ? 'No quotation is confirmed yet.'
-                      : 'No quotation matches this filter.',
-                  style: AppType.body(color: cc.textSecondary),
-                )
-              else
-                Expanded(
-                  child: ListView.separated(
-                    itemCount: rows.length,
-                    separatorBuilder: (_, _) =>
-                        Divider(height: 1, color: cc.line),
-                    itemBuilder: (ctx, i) {
-                      final r = rows[i];
-                      return InkWell(
-                        key: ValueKey('quotation-work-${r.number}'),
-                        onTap: () async {
-                          await showQuotationDetail(context, r.number);
-                          if (mounted) await _load();
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: AppSpace.sm,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                flex: 3,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${r.number}  ·  ${r.customer}',
-                                      style: AppType.body(
-                                        color: cc.textPrimary,
-                                      ).copyWith(fontWeight: FontWeight.w700),
-                                    ),
-                                    Text(
-                                      [
-                                        if (r.takeOff.isNotEmpty)
-                                          'Travel ${r.takeOff}',
-                                        'By ${r.preparedBy}',
-                                        if (r.invoiceNumber.isNotEmpty)
-                                          'Invoice ${r.invoiceNumber}',
-                                      ].join('  ·  '),
-                                      style: AppType.bodySmall(
-                                        color: cc.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Expanded(
-                                flex: 4,
-                                child: QuotationBadgeRow(r.badges),
-                              ),
-                              Icon(Icons.chevron_right, color: cc.textTertiary),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+            ],
+          ),
+          Text(
+            'Operations enters what each service costs and the vendor '
+            'it is owed to. Accounts posts it to the vendor ledger.',
+            style: AppType.bodySmall(color: cc.textSecondary),
+          ),
+          const SizedBox(height: AppSpace.sm),
+          Wrap(
+            spacing: AppSpace.xs,
+            children: [
+              for (final f in const [
+                ('', 'All'),
+                ('No cost entered', 'No cost entered'),
+                ('Cost entered', 'To post'),
+                ('Cost posted', 'Posted'),
+              ])
+                ChoiceChip(
+                  label: Text(f.$2),
+                  selected: _show == f.$1,
+                  onSelected: (_) => setState(() => _show = f.$1),
                 ),
             ],
           ),
-        ),
+          const SizedBox(height: AppSpace.sm),
+          if (_error != null)
+            Text(_error!, style: AppType.body(color: cc.error))
+          else if (_rows == null)
+            const LinearProgressIndicator(minHeight: 2)
+          else if (rows.isEmpty)
+            Text(
+              all.isEmpty
+                  ? 'No quotation is confirmed yet.'
+                  : 'No quotation matches this filter.',
+              style: AppType.body(color: cc.textSecondary),
+            )
+          else
+            Expanded(
+              child: ListView.separated(
+                itemCount: rows.length,
+                separatorBuilder: (_, _) => Divider(height: 1, color: cc.line),
+                itemBuilder: (ctx, i) {
+                  final r = rows[i];
+                  return InkWell(
+                    key: ValueKey('quotation-work-${r.number}'),
+                    onTap: () async {
+                      await showQuotationDetail(context, r.number);
+                      if (mounted) await _load();
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpace.sm,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: phone
+                                ? Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      _who(r),
+                                      const SizedBox(height: AppSpace.xs),
+                                      QuotationBadgeRow(r.badges),
+                                    ],
+                                  )
+                                : Row(
+                                    children: [
+                                      Expanded(flex: 3, child: _who(r)),
+                                      Expanded(
+                                        flex: 4,
+                                        child: QuotationBadgeRow(r.badges),
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                          Icon(Icons.chevron_right, color: cc.textTertiary),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
       ),
     );
   }

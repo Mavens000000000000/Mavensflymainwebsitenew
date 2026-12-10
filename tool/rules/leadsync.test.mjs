@@ -260,8 +260,8 @@ console.log('\n10. wiring: server route, auth, cron, client order');
   check('the row has a Test connection action',
     /_testConnection\(c\)/.test(UI));
   check('health pill: connected / sync error / never synced',
-    /'connected'/.test(UI) && /'never synced'/.test(UI) &&
-    /'sync error'/.test(UI));
+    /'Connected'/.test(UI) && /'Never synced'/.test(UI) &&
+    /'Sync error'/.test(UI));
   check('the pill copy says health is verified, not saved',
     /VERIFIED fact, not a saved form/.test(UI));
 

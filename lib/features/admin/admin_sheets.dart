@@ -392,13 +392,13 @@ class _AdminSheetsSectionState
                         success: '"${c.name}" '
                             '${c.enabled ? 'disabled' : 'enabled'}.');
                   }
-                  if (v == 'remove') {
+                  if (v == 'remove' && context.mounted) {
                     final ok = await confirmDialog(context,
                         title: 'Remove sheet connection?',
                         message:
                             'Leads already imported from "${c.name}" stay in '
                             'the CRM. Only the connection is removed.');
-                    if (!ok || !mounted) return;
+                    if (!ok || !context.mounted) return;
                     await runGuarded(
                         context,
                         () => ref.read(adminRepoProvider).deleteDoc(
@@ -487,7 +487,7 @@ class _AdminSheetsSectionState
                     message:
                         'Leads already imported from "${c.name}" stay in '
                         'the CRM. Only the connection is removed.');
-                if (!ok || !mounted) return;
+                if (!ok || !context.mounted) return;
                 await runGuarded(
                     context,
                     () => ref.read(adminRepoProvider).deleteDoc(

@@ -117,7 +117,7 @@ check('typing past a selection clears it',
 console.log('\nposting — "New customer" selects the customer it creates');
 
 check('showPartyDialog returns an id', /Future<String\?> showPartyDialog/.test(FIN));
-check('over a typed dialog route', /return showDialog<String>\(/.test(FIN));
+check('over a typed dialog route', /return (?:await )?showDialog<String>\(/.test(FIN));
 check('and pops WITH the id', /Navigator\.pop\(context, id\)/.test(FIN));
 check('the posting dialog awaits it and selects the result',
   // 400, not 220: the handler sits six levels deep inside the dialog
@@ -142,7 +142,7 @@ check('a forward-dated sale is possible',
     .test(FIN) && /lastDate: DateTime\(DateTime\.now\(\)\.year \+ 2\)/.test(FIN),
   'a deposit against next month\'s departure could not be entered');
 check('a decimal amount is rounded, not refused',
-  /double\.tryParse\(typed\)\?\.round\(\)/.test(FIN),
+  /double\.tryParse\(typed\)/.test(FIN) && /asDouble\.round\(\)/.test(FIN),
   '"12,500.50" answered "Enter a valid amount"');
 check('and a genuinely bad amount says what it saw',
   /is not a number/.test(FIN));

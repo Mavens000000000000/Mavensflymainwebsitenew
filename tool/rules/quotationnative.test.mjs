@@ -324,8 +324,8 @@ check('format voucher', formatMflyNumber('voucher', '', 2026, 16) ===
 check('past 9999 not truncated',
   formatMflyNumber('quotation', 'UMR', 2026, 10000) === 'MFLY-UMR-2026-10000');
 
-// ── 10. pdfStore via storage ────────────────────────────────────────────
-console.log('── 10. pdfStore via injected storage ──');
+// ── 10. pdfStore is refused (Drive storage removed 2026-12-05) ─────────
+console.log('── 10. pdfStore validates, then refuses: PDFs are download/print only ──');
 {
   const db = memDb();
   const saved = await runNativeQuotationAction({
@@ -340,84 +340,53 @@ console.log('── 10. pdfStore via injected storage ──');
       return { pdfUrl: 'https://storage.example/TEST.pdf', fileId: 'TEST-ID' };
     },
   };
+  const calls = [];
+  const postGateway = async (url, payload) => {
+    calls.push(payload);
+    return { ok: true, status: 200,
+      parsed: { ok: true, pdfUrl: 'https://drive.example/TEST', driveFileId: 'DRIVE-ID' },
+      body: '' };
+  };
   const pdfB64 = Buffer.from('%PDF-1.4 TEST').toString('base64');
   const out = await runNativeQuotationAction({
-    db, action: 'quotationPdfStore', now: NOW, storage,
+    db, action: 'quotationPdfStore', now: NOW, storage, postGateway,
     params: { quotationNo: no, theme: 'premium', pdfBase64: pdfB64, fileName: `${no}.pdf` },
   });
-  check('store done', out.status === 'done', JSON.stringify(out));
-  check('pdfUrl returned', out.result.pdfUrl === 'https://storage.example/TEST.pdf');
-  check('fileId returned as driveFileId', out.result.driveFileId === 'TEST-ID');
-  check('storage got real bytes', puts.length === 1 &&
-    puts[0].bytes.subarray(0, 4).toString() === '%PDF');
-  check('doc pointer updated',
-    db.store.get(`quotations/${no}`).pdfUrl === 'https://storage.example/TEST.pdf');
-  check('PDF_STORED audit', auditActions(db).includes('PDF_STORED'));
+  check('a valid store is refused',
+    out.status === 'failed' && out.code === 'pdf_store_disabled', JSON.stringify(out));
+  check('the refusal says how to get the PDF instead',
+    /Download or Print/.test(String(out.error)));
+  check('injected storage is never called', puts.length === 0);
+  check('the sheet storePdf is never called', calls.length === 0);
+  const doc = db.store.get(`quotations/${no}`);
+  check('no pointer is written to the quotation', !doc.pdfUrl && !doc.driveFileId);
+  check('no PDF_STORED audit', !auditActions(db).includes('PDF_STORED'));
+
+  const missing = await runNativeQuotationAction({
+    db, action: 'quotationPdfStore', now: NOW, storage,
+    params: { theme: 'premium', pdfBase64: pdfB64 },
+  });
+  check('missing number still refused first', missing.code === 'missing_number');
 
   const bad = await runNativeQuotationAction({
     db, action: 'quotationPdfStore', now: NOW, storage,
     params: { quotationNo: no, theme: 'premium', pdfBase64: 'not-base64!!' },
   });
   check('invalid pdf refused', bad.status === 'failed' && bad.code === 'invalid_pdf');
-  check('storage NOT called for invalid pdf', puts.length === 1);
 
   const badTheme = await runNativeQuotationAction({
     db, action: 'quotationPdfStore', now: NOW, storage,
     params: { quotationNo: no, theme: 'fancy', pdfBase64: pdfB64 },
   });
   check('bad theme refused', badTheme.code === 'invalid_theme');
-}
-
-// ── 11. pdfStore via sheet storePdf ─────────────────────────────────────
-console.log('── 11. pdfStore via sheet storePdf (Drive path) ──');
-{
-  const db = memDb();
-  await db.doc('secrets/quotation').set({
-    webAppUrl: 'https://script.google.com/test-exec',
-    workspaceId: 'ADMIN',
-    workspaceToken: 'test-token-placeholder',
-  });
-  const saved = await runNativeQuotationAction({
-    db, action: 'quotationSave', now: NOW,
-    params: { quotation: testQuotation(), theme: 'premium' },
-  });
-  const no = saved.result.quotationNo;
-  const calls = [];
-  const postGateway = async (url, payload) => {
-    calls.push(payload);
-    return {
-      ok: true, status: 200,
-      parsed: { ok: true, pdfUrl: 'https://drive.example/TEST', driveFileId: 'DRIVE-ID' },
-      body: '',
-    };
-  };
-  const pdfB64 = Buffer.from('%PDF-1.4 TEST').toString('base64');
-  const out = await runNativeQuotationAction({
-    db, action: 'quotationPdfStore', now: NOW, postGateway,
-    params: { quotationNo: no, theme: 'simple', pdfBase64: pdfB64 },
-  });
-  check('store done', out.status === 'done', JSON.stringify(out));
-  check('storePdf called with ws + token',
-    calls.length === 1 && calls[0].action === 'storePdf' &&
-    calls[0].ws === 'ADMIN' && calls[0].token === 'test-token-placeholder');
-  check('drive url returned', out.result.pdfUrl === 'https://drive.example/TEST');
-
-  const lostGateway = async () => ({ ok: false, status: 502, parsed: null, body: '<html>' });
-  const lost = await runNativeQuotationAction({
-    db, action: 'quotationPdfStore', now: NOW, postGateway: lostGateway,
-    params: { quotationNo: no, theme: 'simple', pdfBase64: pdfB64 },
-  });
-  check('lost reply -> pdf_store_failed', lost.code === 'pdf_store_failed');
-  check('lost reply warns may already be stored',
-    /may already be stored/.test(lost.error));
 
   const db2 = memDb(); // no vault, no env, no storage
   const unconfigured = await runNativeQuotationAction({
     db: db2, action: 'quotationPdfStore', now: NOW, env: {},
     params: { quotationNo: no, theme: 'simple', pdfBase64: pdfB64 },
   });
-  check('no storage + no creds -> quotation_not_configured',
-    unconfigured.code === 'quotation_not_configured');
+  check('the refusal needs no connection at all',
+    unconfigured.code === 'pdf_store_disabled', String(unconfigured.code));
 }
 
 // ── 12. Masters read ────────────────────────────────────────────────────

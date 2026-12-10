@@ -54,7 +54,7 @@ console.log('\n1. the leads screen asks for a window, not the archive');
     /all\.length >= ref\.watch\(leadsWindowProvider\)/.test(LEADS),
     'a clipped list with no way to reach past it hides real leads');
   check('search is debounced',
-    /_searchDebounce = Timer\(const Duration\(milliseconds: 250\)/.test(LEADS));
+    /_searchDebounce =\s*Timer\(const Duration\(milliseconds: 250\)/.test(LEADS));
   check('and the debounce timer is disposed',
     /_searchDebounce\?\.cancel\(\);\s*\n\s*super\.dispose\(\)/.test(LEADS));
 }
@@ -268,7 +268,7 @@ console.log('\n4. the site is B2C: the agent-portal surface is gone');
 
   const INV = read('lib/features/admin/admin_invoices.dart');
   check('new invoices go straight to B2C — no chooser',
-    /void _newDocument\(BuildContext context\) \{\s*\n\s*showInvoiceEditor\(context, ref, partyType: 'b2c'\);/
+    /void _newDocument\(BuildContext context\) \{\s*showInvoiceEditor\(context,[^;]{0,80}partyType: 'b2c'\);/
       .test(INV));
   check('historical B2B documents still RENDER',
     /isB2b \? 'B2B — Travel Agent' : 'B2C — Customer'/.test(INV),

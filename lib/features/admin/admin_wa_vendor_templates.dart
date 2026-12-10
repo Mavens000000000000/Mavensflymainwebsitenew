@@ -929,7 +929,7 @@ class _AdminVendorWaTemplatesState
                                 'text, which WhatsApp drops outside '
                                 'the 24-hour window. Consider '
                                 'disabling it instead.');
-                        if (!sure) return;
+                        if (!sure || !context.mounted) return;
                         // Bare await before: a failed delete was
                         // invisible and success had no feedback at
                         // all (tiny-things NEW-04).

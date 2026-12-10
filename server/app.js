@@ -2931,6 +2931,39 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
+  /**
+   * What each confirmed quotation earned: invoiced against the vendor
+   * bills posted. For the CEO, and Accounts with costing; everyone else
+   * is refused, since this is the margin.
+   */
+  app.get("/admin/quotation-profit", async (req, res, next) => {
+    try {
+      const who = await linkCaller(req, res, ["accounts.costing"]);
+      if (!who) return;
+      if (!who.see.costs) {
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const ql = require("../functions/quotation-link.js");
+      const snap = await db.collection("quotations").where("status", "in",
+        ["Confirmed", "Partially Paid", "Fully Paid", "Paid Closed"]).get();
+      const qs = snap.docs.map((d) => ({ number: d.id, ...(d.data() || {}) }))
+        .filter((q) => q.isTest !== true)
+        .sort((x, y) => String(y.date || "").localeCompare(String(x.date || "")))
+        .slice(0, 200);
+      const rows = (await linkedTo(qs.map((q) => q.number), who)).map((l) => ({
+        number: l.q.number, customer: String(l.q.customer || ""),
+        date: String(l.q.date || "").slice(0, 10),
+        preparedBy: String(l.q.preparedBy || ""),
+        invoiceNumber: l.invoices.length ? invNo(l.invoices[0]) : "",
+        ...ql.profitSnapshot(l.invoices, l.costs) }));
+      res.status(200).json({ ok: true, rows, total: ql.profitTotal(rows) });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   /** The whole record of one quotation. */
   app.get("/admin/quotation-detail", async (req, res, next) => {
     try {
@@ -3011,6 +3044,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
         costs: who.see.ops ? l.costs.map((c) => ql.publicCost(c.id, c))
           .sort((x, y) => x.enteredAt.localeCompare(y.enteredAt)) : null,
         vendors: who.see.ops ? ql.vendorSummary(l.costs) : null,
+        // Sale against cost: the CEO, and Accounts with costing.
+        profit: who.see.costs ? ql.profitSnapshot(l.invoices, l.costs) : null,
         booking: b ? { number: String(b.number || ""),
           status: String(b.status || ""),
           paymentStatus: String(b.paymentStatus || ""),

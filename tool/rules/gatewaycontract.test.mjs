@@ -62,6 +62,8 @@ const listOf = (src, name) => {
 
 const allowed = listOf(APP, 'ADMIN_GATEWAY_ACTIONS');
 const serverOnly = listOf(APP, 'NON_GATEWAY_ACTIONS');
+const QUOTATION = listOf(read('functions/quotation-channel.js'),
+  'QUOTATION_GATEWAY_ACTIONS') || [];
 const implemented = [...GS.matchAll(/case "([A-Za-z][A-Za-z0-9_]*)":/g)]
   .map((m) => m[1]);
 
@@ -83,8 +85,14 @@ console.log('\n2. every accepted action has somewhere to go');
   const ownBranch = (a) =>
     new RegExp(`action === "${a}"`).test(APP);
 
+  // Quotation actions go to the quotation engine (native or sheet web
+  // app), a different upstream from the vendor Gateway.
+  const viaQuotation = (a) => QUOTATION.includes(a) &&
+    /if \(QUOTATION_GATEWAY_ACTIONS\.includes\(String\(action\)\)\) \{/.test(APP);
+
   const homeless = allowed.filter((a) =>
     !serverOnly.includes(a) &&
+    !viaQuotation(a) &&
     !ownBranch(a) &&
     !implemented.includes(a));
 

@@ -269,7 +269,7 @@ console.log('── 9. driveStorageFromEnv: null unconfigured, builds from env �
 }
 
 // ── 10. Engine integration ────────────────────────────────────────────
-console.log('── 10. native pdfStore with the Drive adapter ──');
+console.log('── 10. native pdfStore refuses even with the Drive adapter ──');
 function testQuotation() {
   return {
     typeCode: 'UMR', clientType: 'B2C',
@@ -295,6 +295,8 @@ function testQuotation() {
   };
 }
 {
+  // Drive PDF storage was removed 2026-12-05 (owner decision): the
+  // adapter above still works on its own, but the engine never calls it.
   const NOW = new Date('2026-11-28T00:00:00Z');
   const db = memDb();
   const saved = await runNativeQuotationAction({
@@ -304,38 +306,26 @@ function testQuotation() {
   const no = saved.result.quotationNo;
   const pdfB64 = PDF_BYTES.toString('base64');
 
-  const okDrive = fakeDrive();
-  const okStorage = createDriveStorage({
+  const drive = fakeDrive();
+  const storage = createDriveStorage({
     serviceAccount: SA, folderId: FOLDER,
-    fetchImpl: okDrive.fetchImpl, now: () => NOW_MS,
+    fetchImpl: drive.fetchImpl, now: () => NOW_MS,
   });
+  let fetches = 0;
+  const counted = { put: async (a) => { fetches++; return storage.put(a); } };
   const out = await runNativeQuotationAction({
-    db, action: 'quotationPdfStore', now: NOW, storage: okStorage,
+    db, action: 'quotationPdfStore', now: NOW, storage: counted,
     params: { quotationNo: no, theme: 'premium', pdfBase64: pdfB64, fileName: `${no}.pdf` },
   });
-  check('store done', out.status === 'done', JSON.stringify(out));
-  check('pdfUrl is the Drive link',
-    out.result.pdfUrl === 'https://drive.google.com/file/d/DRIVE-FILE-1/view?usp=drivesdk',
-    String(out.result.pdfUrl));
-  check('driveFileId is the Drive id', out.result.driveFileId === 'DRIVE-FILE-1');
-  check('doc pointer updated',
-    db.store.get(`quotations/${no}`).driveFileId === 'DRIVE-FILE-1');
-
-  const badDrive = fakeDrive({ uploadStatus: 500 });
-  const badStorage = createDriveStorage({
-    serviceAccount: SA, folderId: FOLDER,
-    fetchImpl: badDrive.fetchImpl, now: () => NOW_MS,
-  });
-  const failed = await runNativeQuotationAction({
-    db, action: 'quotationPdfStore', now: NOW, storage: badStorage,
-    params: { quotationNo: no, theme: 'premium', pdfBase64: pdfB64, fileName: `${no}.pdf` },
-  });
-  check('Drive failure -> pdf_store_failed',
-    failed.status === 'failed' && failed.code === 'pdf_store_failed',
-    JSON.stringify(failed));
+  check('store is refused, even with a working Drive adapter',
+    out.status === 'failed' && out.code === 'pdf_store_disabled',
+    JSON.stringify(out));
+  check('the refusal says how to get the PDF instead',
+    /Download or Print/.test(String(out.error)));
+  check('the adapter is never called', fetches === 0, `${fetches} puts`);
   const doc = db.store.get(`quotations/${no}`);
-  check('saved quotation stands (doc untouched by the failure)',
-    !!doc && doc.customer === 'TEST Customer' && doc.driveFileId === 'DRIVE-FILE-1',
+  check('saved quotation stands, with no Drive pointer written',
+    !!doc && doc.customer === 'TEST Customer' && !doc.driveFileId && !doc.pdfUrl,
     JSON.stringify(doc || {}));
 }
 

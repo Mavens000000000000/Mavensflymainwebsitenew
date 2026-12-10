@@ -17,7 +17,6 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/invoice_pdf.dart';
-import '../../core/utils/export/pdf_deliver.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/admin_api.dart' show nextInvoiceNumber;
 import '../../data/doc_numbers.dart';
@@ -38,6 +37,7 @@ import 'admin_providers.dart';
 import 'agent_statement.dart';
 import 'invoice_costs_dialog.dart';
 import 'quotation/quotation_detail.dart';
+import 'quotation/quotation_profit.dart';
 import 'transaction_panel.dart';
 import 'invoice_service_form.dart';
 import 'invoice_posting_queue.dart';
@@ -266,6 +266,13 @@ class _AdminInvoicesSectionState
                       onPressed: () => showQuotationWork(context),
                       icon: const Icon(Icons.account_tree_outlined, size: 16),
                       label: const Text('Vendor costs to post'),
+                    ),
+                  if (canSeeQuotationProfit(me))
+                    OutlinedButton.icon(
+                      key: const ValueKey('invoices-quotation-profit'),
+                      onPressed: () => showQuotationProfit(context),
+                      icon: const Icon(Icons.trending_up, size: 16),
+                      label: const Text('Quotation profit'),
                     ),
                   OutlinedButton.icon(
                     key: const ValueKey('invoices-agent-statements'),

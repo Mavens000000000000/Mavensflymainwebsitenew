@@ -199,6 +199,7 @@ class QuotationDetail {
     this.payments = const [],
     this.costs,
     this.vendors,
+    this.profit,
     this.booking,
     this.emails = const [],
     this.timeline = const [],
@@ -255,6 +256,8 @@ class QuotationDetail {
                 ),
             ]
           : null,
+      profit:
+          m['profit'] is Map ? QuotationProfit.fromMap(_m(m['profit'])) : null,
       booking: b == null
           ? null
           : LinkedBooking(
@@ -324,6 +327,9 @@ class QuotationDetail {
   /// Null for a login that may not see vendor costs.
   final List<QuotationCost>? costs;
   final List<VendorSum>? vendors;
+
+  /// Null for a login that may not see the margin.
+  final QuotationProfit? profit;
   final LinkedBooking? booking;
   final List<SentEmail> emails;
   final List<TimelineEvent> timeline;
@@ -343,6 +349,60 @@ class QuotationDetail {
     return invoices.isEmpty ? null : invoices.first;
   }
 }
+
+/// What a quotation earned: invoiced against posted vendor cost.
+class QuotationProfit {
+  const QuotationProfit({
+    this.invoicedPkr = 0,
+    this.collectedPkr = 0,
+    this.postedCostPkr = 0,
+    this.waitingCostPkr = 0,
+    this.profitPkr = 0,
+    this.expectedProfitPkr = 0,
+    this.marginPct,
+    this.state = '',
+  });
+
+  factory QuotationProfit.fromMap(Map<String, dynamic> m) => QuotationProfit(
+        invoicedPkr: _i(m['invoicedPkr']),
+        collectedPkr: _i(m['collectedPkr']),
+        postedCostPkr: _i(m['postedCostPkr']),
+        waitingCostPkr: _i(m['waitingCostPkr']),
+        profitPkr: _i(m['profitPkr']),
+        expectedProfitPkr: _i(m['expectedProfitPkr']),
+        marginPct:
+            m['marginPct'] is num ? (m['marginPct'] as num).toDouble() : null,
+        state: _s(m['state']),
+      );
+
+  final int invoicedPkr;
+  final int collectedPkr;
+  final int postedCostPkr;
+
+  /// Entered by Operations, not posted by Accounts yet.
+  final int waitingCostPkr;
+  final int profitPkr;
+  final int expectedProfitPkr;
+
+  /// Null when nothing is invoiced.
+  final double? marginPct;
+  final String state;
+
+  String get marginLabel {
+    final m = marginPct;
+    if (m == null) return '—';
+    return '${m % 1 == 0 ? m.toStringAsFixed(0) : m.toStringAsFixed(1)}%';
+  }
+}
+
+typedef QuotationProfitRow = ({
+  String number,
+  String customer,
+  String date,
+  String preparedBy,
+  String invoiceNumber,
+  QuotationProfit profit
+});
 
 typedef QuotationWorkRow = ({
   String number,
@@ -426,6 +486,9 @@ abstract class QuotationLinkApi {
       String id, String action);
   Future<({List<QuotationPerfRow> rows, bool everyone})> performance(
       {String from = '', String to = ''});
+
+  /// Confirmed quotations with what each earned, and the total.
+  Future<({List<QuotationProfitRow> rows, QuotationProfit total})> profit();
 }
 
 class HttpQuotationLinkApi implements QuotationLinkApi {
@@ -548,6 +611,26 @@ class HttpQuotationLinkApi implements QuotationLinkApi {
     return (
       rows: [for (final r in _l(m['rows'])) QuotationPerfRow.fromMap(r)],
       everyone: m['everyone'] == true,
+    );
+  }
+
+  @override
+  Future<({List<QuotationProfitRow> rows, QuotationProfit total})>
+      profit() async {
+    final m = await _call('/admin/quotation-profit');
+    return (
+      rows: [
+        for (final r in _l(m['rows']))
+          (
+            number: _s(r['number']),
+            customer: _s(r['customer']),
+            date: _s(r['date']),
+            preparedBy: _s(r['preparedBy']),
+            invoiceNumber: _s(r['invoiceNumber']),
+            profit: QuotationProfit.fromMap(r),
+          ),
+      ],
+      total: QuotationProfit.fromMap(_m(m['total'])),
     );
   }
 }

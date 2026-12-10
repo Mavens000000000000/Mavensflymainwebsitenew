@@ -907,7 +907,7 @@ class _GroupTicketEditorState
             message: 'This group ticket has changes that have not '
                 'been saved. Close without saving them?',
             confirmLabel: 'Discard changes');
-        if (ok && mounted) {
+        if (ok && context.mounted) {
           setState(() => _allowPop = true);
           Navigator.of(context).pop();
         }

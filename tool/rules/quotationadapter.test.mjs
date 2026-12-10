@@ -437,46 +437,28 @@ console.log('\n── 9. quotationCreds: vault wins, env fallback, values never 
   check('env fallback works', envCreds.webAppUrl === 'https://script.google.com/env-exec');
 }
 
-console.log('\n── 10. quotationPdfStore: local render stored via storePdf ──');
+console.log('\n── 10. quotationPdfStore: refused, PDFs are download/print only ──');
 const PDF_B64 = Buffer.from('%PDF-1.4\n%test\n', 'utf8').toString('base64');
 const NOT_PDF_B64 = Buffer.from('hello world, not a pdf', 'utf8').toString('base64');
 {
+  // Drive storage was removed 2026-12-05: a valid store is refused
+  // before the vault is read, so the script is never reached.
   const db = fakeDb({ vault: VAULT });
   const script = fakeScript();
   const out = await run(db, script, 'quotationPdfStore',
     { quotationNo: ISSUED, theme: 'premium', pdfBase64: PDF_B64 });
-  check('store done', out.status === 'done', JSON.stringify(out));
-  check('pdfUrl returned', out.result.pdfUrl === 'https://drive.google.com/test-pdf');
-  check('driveFileId returned', out.result.driveFileId === 'test-file-id');
-  check('number + theme returned',
-    out.result.quotationNo === ISSUED && out.result.theme === 'premium');
-  check('exactly ONE web-app call, action storePdf',
-    script.calls.length === 1 && script.calls[0].action === 'storePdf',
+  check('a valid store is refused',
+    out.status === 'failed' && out.code === 'pdf_store_disabled', JSON.stringify(out));
+  check('the refusal says how to get the PDF instead',
+    /Download or Print/.test(String(out.error)));
+  check('script never called', script.calls.length === 0,
     script.calls.map((c) => c.action).join(','));
-  check('storePdf payload carries the number + theme + canonical base64',
-    script.calls[0].quotationNo === ISSUED &&
-    script.calls[0].theme === 'premium' &&
-    script.calls[0].pdfBase64 === PDF_B64);
-  check('fileName defaults to the quotation number',
-    script.calls[0].fileName === `${ISSUED}.pdf`, String(script.calls[0].fileName));
-  const mirror = db.mirror.get(`quotations/${ISSUED}`);
-  check('mirror updated with the pdfUrl', mirror && mirror.pdfUrl === 'https://drive.google.com/test-pdf');
-  check('mirror updated with the driveFileId', mirror && mirror.driveFileId === 'test-file-id');
-  check('mirror PDF update touches NO other quotation field',
-    mirror && !('customer' in mirror) && !('status' in mirror),
-    JSON.stringify(mirror || {}));
-}
+  check('mirror NOT touched', !db.mirror.get(`quotations/${ISSUED}`));
 
-console.log('\n── 10b. quotationPdfStore: fileName sanitised, extension kept ──');
-{
-  const db = fakeDb({ vault: VAULT });
-  const script = fakeScript();
-  const out = await run(db, script, 'quotationPdfStore',
-    { quotationNo: ISSUED, theme: 'simple', pdfBase64: PDF_B64, fileName: 'folder/name' });
-  check('store done', out.status === 'done', JSON.stringify(out));
-  check('path separator stripped from fileName',
-    script.calls[0].fileName === 'folder-name.pdf', String(script.calls[0].fileName));
-  check('theme passed through', script.calls[0].theme === 'simple');
+  const bare = await run(fakeDb({ vault: null }), script, 'quotationPdfStore',
+    { quotationNo: ISSUED, theme: 'simple', pdfBase64: PDF_B64 });
+  check('refused the same way with no connection configured',
+    bare.code === 'pdf_store_disabled', String(bare.code));
 }
 
 console.log('\n── 10c. quotationPdfStore: missing number / bad theme never reach the script ──');
@@ -526,40 +508,6 @@ console.log('\n── 10e. quotationPdfStore: oversize PDF rejected before any w
   check('code is invalid_pdf', out.code === 'invalid_pdf', String(out.code));
   check('message names the 10 MB limit', out.error.includes('10 MB'), out.error);
   check('script never called', script.calls.length === 0);
-}
-
-console.log('\n── 10f. quotationPdfStore: script refusal -> pdf_store_failed, mirror untouched ──');
-{
-  const db = fakeDb({ vault: VAULT });
-  const script = fakeScript({ failStore: true });
-  const out = await run(db, script, 'quotationPdfStore',
-    { quotationNo: ISSUED, theme: 'premium', pdfBase64: PDF_B64 });
-  check('job failed', out.status === 'failed', JSON.stringify(out));
-  check('code is pdf_store_failed', out.code === 'pdf_store_failed', String(out.code));
-  check('script message surfaced', out.error === 'Drive folder not found', out.error);
-  check('mirror NOT updated on a failed store', db.mirror.size === 0);
-}
-
-console.log('\n── 10g. quotationPdfStore: lost reply says the file may already be stored ──');
-{
-  const db = fakeDb({ vault: VAULT });
-  const script = fakeScript({ loseStoreReply: true });
-  const out = await run(db, script, 'quotationPdfStore',
-    { quotationNo: ISSUED, theme: 'premium', pdfBase64: PDF_B64 });
-  check('job failed', out.status === 'failed', JSON.stringify(out));
-  check('code is pdf_store_failed', out.code === 'pdf_store_failed', String(out.code));
-  check('message warns the file may already be stored',
-    out.error.includes('may already be stored'), out.error);
-}
-
-console.log('\n── 10h. quotationPdfStore: mirror failure NEVER fails a landed store ──');
-{
-  const db = fakeDb({ vault: VAULT, mirrorFails: true });
-  const script = fakeScript();
-  const out = await run(db, script, 'quotationPdfStore',
-    { quotationNo: ISSUED, theme: 'premium', pdfBase64: PDF_B64 });
-  check('store still done', out.status === 'done', JSON.stringify(out));
-  check('pdfUrl still returned', out.result.pdfUrl === 'https://drive.google.com/test-pdf');
 }
 
 console.log('\n── 11. old quotationPdf action is gone ──');

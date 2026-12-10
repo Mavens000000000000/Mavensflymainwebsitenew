@@ -9,7 +9,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/script_font.dart';
-import 'package:mavensfly/core/design/typography.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 
 void main() {

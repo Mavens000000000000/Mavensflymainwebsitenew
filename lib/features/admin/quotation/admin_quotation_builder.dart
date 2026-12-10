@@ -1676,7 +1676,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     } else {
       target = 0;
     }
-    if (target != null && target != _step) {
+    if (target != _step) {
       setState(() => _step = target!);
     }
     // A line field lives in that line's popup now: open it so the
@@ -2165,7 +2165,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             message: 'This quotation has changes that have not been '
                 'saved. Leave without saving them?',
             confirmLabel: 'Discard changes');
-        if (ok && mounted) {
+        if (ok && context.mounted) {
           setState(() => _allowPop = true);
           Navigator.of(context).pop();
         }
@@ -4442,7 +4442,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                                 padding:
                                     const EdgeInsets.fromLTRB(8, 0, 8, 12),
                                 itemCount: rows.length,
-                                separatorBuilder: (_, __) =>
+                                separatorBuilder: (_, _) =>
                                     Divider(height: 1, color: cc.line),
                                 itemBuilder: (_, i) => _masterOptionRow(
                                   rows[i],
@@ -5766,6 +5766,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// parse (or a cleared field) keeps the last good value in the
   /// model but flags the field with an inline error and holds
   /// Save/documents off — the old value can never price silently.
+  // ignore: unused_element
   Widget _keyedNumField({
     required String fieldKey,
     required String label,
@@ -5813,6 +5814,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// [_keyedNumField] (M-6): comma-tolerant, unparseable or
   /// cleared text flags the field and holds Save off instead of
   /// silently keeping the old count.
+  // ignore: unused_element
   Widget _keyedIntField({
     required String fieldKey,
     required String label,

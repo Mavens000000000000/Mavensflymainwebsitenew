@@ -1,5 +1,4 @@
 import 'dart:convert' show base64Decode, json;
-import 'dart:typed_data' show Uint8List;
 
 import 'dart:async';
 
@@ -18,7 +17,6 @@ import '../../core/utils/format.dart' show parsePkr;
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/guidebook_pdf.dart';
 import '../../core/utils/export/internal_costing_pdf.dart';
-import '../../core/utils/export/pdf_deliver.dart';
 import '../../core/utils/export/quotation_pdf.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/finance_providers.dart'
@@ -5730,7 +5728,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                           ],
                         ),
                       );
-                      if (yes == true) {
+                      if (yes == true && context.mounted) {
                         await runGuarded(context, () async {
                           await FirebaseFirestore.instance
                               .collection('hotelQuotes')
@@ -8402,7 +8400,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
             message: 'This vendor has changes that have not been '
                 'saved. Close without saving them?',
             confirmLabel: 'Discard changes');
-        if (ok && mounted) {
+        if (ok && context.mounted) {
           setState(() => _allowPop = true);
           Navigator.of(context).pop();
         }
@@ -9273,7 +9271,7 @@ class _HotelDialogState extends ConsumerState<_HotelDialog> {
             message: 'This hotel has changes that have not been '
                 'saved. Close without saving them?',
             confirmLabel: 'Discard changes');
-        if (ok && mounted) {
+        if (ok && context.mounted) {
           setState(() => _allowPop = true);
           Navigator.of(context).pop();
         }

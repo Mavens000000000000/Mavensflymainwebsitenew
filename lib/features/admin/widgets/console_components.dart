@@ -415,7 +415,9 @@ class ConsoleTabBar extends StatelessWidget {
       fontSize: 13,
       fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
     );
-    return Semantics(
+    return _KeepInView(
+      active: selected,
+      child: Semantics(
       button: true,
       selected: selected,
       label: tabs[i],
@@ -458,8 +460,41 @@ class ConsoleTabBar extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
+}
+
+/// Scrolls the tab strip so the tab that just became selected is on
+/// screen: on a phone the strip is wider than the screen, and swiping
+/// the page under it would otherwise select a tab nobody can see.
+class _KeepInView extends StatefulWidget {
+  const _KeepInView({required this.active, required this.child});
+  final bool active;
+  final Widget child;
+
+  @override
+  State<_KeepInView> createState() => _KeepInViewState();
+}
+
+class _KeepInViewState extends State<_KeepInView> {
+  @override
+  void didUpdateWidget(_KeepInView old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final box = mounted ? context.findRenderObject() : null;
+        if (box == null) return;
+        Scrollable.maybeOf(context)?.position.ensureVisible(
+          box,
+          alignment: 0.5,
+        );
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 // ── MoneyField ────────────────────────────────────────────────────────

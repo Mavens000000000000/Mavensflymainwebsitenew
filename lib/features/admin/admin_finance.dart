@@ -938,7 +938,7 @@ Future<void> _viewAttachment(BuildContext context, FinTxn txn) async {
         const Divider(height: 1),
         if (isImage && bytes != null)
           Flexible(
-              child: InteractiveViewer(child: Image.memory(bytes!)))
+              child: InteractiveViewer(child: Image.memory(bytes)))
         else
           Padding(
             padding: const EdgeInsets.all(AppSpace.xl),
@@ -2013,7 +2013,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
         date: _date,
         debitAccountId: debit,
         creditAccountId: credit,
-        amountPkr: amount!,
+        amountPkr: amount,
         partyId: _partyId,
         dept: (type == VoucherType.sale || type == VoucherType.bill)
             ? _dept
@@ -2074,7 +2074,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
           setState(() {
             _saving = false;
             _error = 'Voucher $refNo already exists with a '
-                'different ${!sameAmount ? 'amount (${_rs(storedAmount ?? 0)} posted, ${_rs(amount!)} here)' : 'party'}'
+                'different ${!sameAmount ? 'amount (${_rs(storedAmount ?? 0)} posted, ${_rs(amount)} here)' : 'party'}'
                 ' — nothing was posted. Check the voucher '
                 'register; do not retry with the same number.';
           });
@@ -2382,10 +2382,12 @@ extension on _PartiesTabState {
 
   Future<void> _importParties(BuildContext context) async {
     if (_importingParties) return;
+    // ignore: invalid_use_of_protected_member
     setState(() => _importingParties = true);
     try {
       await _importPartiesInner(context);
     } finally {
+      // ignore: invalid_use_of_protected_member
       if (mounted) setState(() => _importingParties = false);
     }
   }

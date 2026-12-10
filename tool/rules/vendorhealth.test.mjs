@@ -170,7 +170,7 @@ check('starting a gateway call stamps the vendor record',
 check('with the name of the button that was pressed',
   /'lastGatewayAction': operation/.test(DESK));
 check('recording the attempt can never block the attempt',
-  /\.catchError\(\(_\) \{\}\)/.test(DESK),
+  /'lastGatewayAction': operation,[\s\S]{0,80}\.then\(\(_\) \{\}, onError: \(Object e\) \{/.test(DESK),
   'a failed trace write must not be why the work does not happen');
 check('the list says when a call started and never finished',
   /String _unfinishedGateway\(Vendor v\)/.test(DESK) &&
