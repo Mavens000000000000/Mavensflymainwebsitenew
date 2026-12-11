@@ -530,6 +530,32 @@
     case is the behaviour we already had. Flutter is booted from inside
     both paths, so the app starts either way.
   -->
+  <!--
+    A request to Google's sign-in servers that never answers used to
+    leave the console on "Connecting to the backend" for good: a browser
+    that remembers a sign-in renews it while the app starts, the app
+    waits for that with no time limit, and a fetch has none either.
+    Reproduced on the live site, Dec 2026. Such a request is now given
+    up after 12 seconds; the app then starts with the remembered
+    sign-in and renews it on the next request. Only these two hosts.
+  -->
+  <script>
+    (function () {
+      var real = window.fetch;
+      if (!real || !window.AbortController) return;
+      var slow = /^https:\/\/(securetoken|identitytoolkit)\.googleapis\.com\//;
+      window.fetch = function (input, init) {
+        var url = typeof input === 'string' ? input : (input && input.url) || '';
+        if (!slow.test(url) || (init && init.signal)) {
+          return real.apply(this, arguments);
+        }
+        var c = new AbortController();
+        var t = setTimeout(function () { c.abort(); }, 12000);
+        var o = Object.assign({}, init || {}, { signal: c.signal });
+        return real.call(this, input, o).finally(function () { clearTimeout(t); });
+      };
+    })();
+  </script>
   <script type="module">
     const V = './vendor/firebase/';
     const boot = () => {

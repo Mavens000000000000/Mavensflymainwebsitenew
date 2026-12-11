@@ -1,0 +1,56 @@
+{
+  "summary": "Frontend-only verification of the hanging-'Connecting to the backend…' fix on the new build served at http://127.0.0.1:8899/admin, with the OLD live build at https://admin.mavensflytravel.com/admin used as a read-only comparison. All three BUG CHECKs pass. CHECK 4 handled by code review per spec. Public home regression clean.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "per_scenario_findings": {
+    "bug_check_1_slow_renewal_8899": {
+      "result": "PASS",
+      "evidence": "/tmp/hang_slow_10.jpg and /tmp/hang_slow_20.jpg both show the 'Choose your department' portal with the four cards. securetoken request completed at ~7s (fake refresh token → 400), FirebaseBootstrap finished before the 10s screenshot, _Connecting.build handed over to AdminScreen as soon as initialized became true. The pre-fix symptom (stuck on Connecting past the 4s main() timeout) is gone.",
+      "network_log": "0.6s REQ securetoken → 7.6s backendFailed TimeoutException (expected, informational) → portal rendered"
+    },
+    "bug_check_1_live_comparison_OLD_build": {
+      "result": "Confirms the difference",
+      "evidence": "/tmp/hang_slow_20.jpg (second capture, live run) shows 'Connecting to the backend…' at 20s. window.fetch.toString() on live is 'function fetch() { [native code] }' — the OLD build does not wrap fetch and has no hand-over in _Connecting, exactly matching the reported customer symptom. Read-only, no sign-in."
+    },
+    "bug_check_2_hang_renewal_8899": {
+      "result": "PASS",
+      "evidence": "Network log shows 'FAILED https://securetoken.googleapis.com/v1/token… net::ERR_ABORTED' at 12.6s — the fetch wrapper in web/index.html aborted the stalled request at the 12s budget. /tmp/hang_hang_20.jpg shows 'Checking your access…' (NOT 'Connecting to the backend…'), confirming _Connecting handed over to AdminScreen; the subsequent 'Checking your access…' screen is the expected downstream state because the fake user cannot be verified while routes to identitytoolkit are also blocked. Clear separation from the reported bug."
+    },
+    "bug_check_3_fresh_context_no_seed_8899": {
+      "result": "PASS",
+      "evidence": "/tmp/fresh_12.jpg shows 'Choose your department' with all four cards (Accounts & Finance, Sales, Operations, CEO/SUPER ADMIN). /tmp/admin_after_click.jpg shows that clicking the 'Sign in' button on the Accounts & Finance card opens an in-app sign-in dialog with Work email / Password fields and a 'Sign in to Accounts & Finance' button (no submission). No pageerror, no console errors (preload/WebGL noise filtered)."
+    },
+    "check_4_20s_escape_hatch": {
+      "result": "Code review only, per spec",
+      "evidence": "In /root/wt/umrah/lib/features/admin/admin_screen.dart: line 85 arms a 20s Timer that flips _long=true; line 116 hands over the moment FirebaseBootstrap.initialized becomes true; lines 162 and 166 render buttons with ValueKey('connecting-reload') and ValueKey('connecting-sign-in-again') when _long is true. In every scenario we could construct, Firebase either initialises or the fetch wrapper aborts the stuck request at 12s, so the 20s buttons never actually render — this matches the spec's note that reaching that screen in a fresh context is not possible, and code review suffices."
+    },
+    "regression_public_home_8899": {
+      "result": "PASS",
+      "evidence": "/tmp/home_check.jpg renders the full public home (hero, nav, search card, side rail). No pageerror, no console errors."
+    }
+  },
+  "test_report_links": [
+    "/tmp/hang.py (provided helper, used as-is)",
+    "/tmp/test_fresh.py",
+    "/tmp/test_click.py",
+    "/tmp/hang_slow_10.jpg", "/tmp/hang_slow_20.jpg (both 8899 and live comparison)",
+    "/tmp/hang_hang_20.jpg",
+    "/tmp/fresh_12.jpg",
+    "/tmp/admin_after_click.jpg",
+    "/tmp/home_check.jpg"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Fix is correct and well-scoped. admin_screen.dart _Connecting.build checks FirebaseBootstrap.initialized on every rebuild and returns AdminScreen, which closes the gap where main()'s 4s timeout caused _Connecting to be shown without any listener for a later Firebase ready event.",
+    "web/index.html fetch wrapper's 12s budget on securetoken/identitytoolkit sits well under the 20s _long timer, so the hang path is guaranteed to escape the Connecting screen before the escape-hatch buttons would even be needed. Order is correct.",
+    "Minor (carried from iter 2, non-blocking): splash setTimeout(hideSplash, 30000) still hides the splash unconditionally."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped per request)", "frontend": "3/3 bug checks + regression PASS; check 4 code-reviewed per spec"},
+  "test_credentials": "not used; spec explicitly said do not log in",
+  "seed_data_creation": "The provided helper /tmp/hang.py seeds a fake firebase:authUser IndexedDB entry (uid u1, x@example.test, invalid refresh token). Google rejects it; nothing is written to any real backend. Chromium profile is ephemeral.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Local servers on 8896/8897/8898/8899 still up (srv.mjs). Use /tmp/hang.py <slow|hang|real> <url> to reproduce; screenshots land in /tmp/hang_<mode>_<10|20>.jpg. Flutter CanvasKit paints to canvas, so rely on screenshots + request/console events, never on body.innerText or DOM queries for app content. Live URL is read-only; do not sign in.",
+  "rca of the issue": "Resolved and verified. Pre-fix: main() awaited FirebaseBootstrap with a 4s cap; if the browser had a remembered sign-in, the browser issued a securetoken request on startup that could outlast 4s, so AdminScreen mounted _Connecting without any subscription to the still-pending Firebase future and stayed there indefinitely. Post-fix: (a) _Connecting.build rechecks FirebaseBootstrap.initialized on each rebuild and swaps itself out for AdminScreen as soon as it flips — closing the handover gap; (b) web/index.html wraps window.fetch and aborts securetoken/identitytoolkit requests at 12s so startup cannot be blocked by a dead/slow refresh; (c) a 20s fallback shows 'Reload' and 'Sign in again' buttons as a last-resort escape, with testable keys. Confirmed on 8899: slow→portal in ~10s; hang→escape at 12.6s with net::ERR_ABORTED then 'Checking your access…'. Live OLD build at 20s still shows 'Connecting to the backend…', confirming the delta."
+}

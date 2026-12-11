@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/page_reload_stub.dart'
+    if (dart.library.js_interop) '../../core/utils/page_reload_web.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import 'admin_dashboard.dart';
@@ -73,9 +75,16 @@ class _Connecting extends StatefulWidget {
 }
 
 class _ConnectingState extends State<_Connecting> {
+  // Shown after a wait nobody should sit through: a way out.
+  bool _long = false;
+  Timer? _longTimer;
+
   @override
   void initState() {
     super.initState();
+    _longTimer = Timer(const Duration(seconds: 20), () {
+      if (mounted) setState(() => _long = true);
+    });
     FirebaseBootstrap.state.addListener(_onChange);
     // The boot in main() has already given up by the time this screen
     // is reached; this is the retry the operator never had to ask for.
@@ -84,6 +93,7 @@ class _ConnectingState extends State<_Connecting> {
 
   @override
   void dispose() {
+    _longTimer?.cancel();
     FirebaseBootstrap.state.removeListener(_onChange);
     super.dispose();
   }
@@ -99,6 +109,11 @@ class _ConnectingState extends State<_Connecting> {
 
   @override
   Widget build(BuildContext context) {
+    // The backend came up while this screen was showing: hand over.
+    // Without this line nothing did. AdminScreen does not listen to
+    // the bootstrap, so a start that took longer than the boot's four
+    // seconds stayed on "Connecting" for good (owner, Dec 2026).
+    if (FirebaseBootstrap.initialized) return const AdminScreen();
     final trying = FirebaseBootstrap.connecting;
     final failed = !trying && FirebaseBootstrap.failures > 0;
     if (!FirebaseBootstrap.isConfigured) {
@@ -131,6 +146,28 @@ class _ConnectingState extends State<_Connecting> {
                     textAlign: TextAlign.center,
                     style: AppType.bodySmall(
                         color: AppColors.textSecondary)),
+                if (_long) ...[
+                  const SizedBox(height: AppSpace.md),
+                  Text(
+                      'This is taking too long. The sign-in this browser '
+                      'remembers may not be renewing. Signing in again '
+                      'usually clears it; nothing on the server changes.',
+                      key: const ValueKey('connecting-long'),
+                      textAlign: TextAlign.center,
+                      style: AppType.bodySmall(
+                          color: AppColors.textSecondary)),
+                  const SizedBox(height: AppSpace.sm),
+                  Wrap(spacing: AppSpace.sm, children: [
+                    OutlinedButton(
+                        key: const ValueKey('connecting-reload'),
+                        onPressed: reloadPage,
+                        child: const Text('Reload')),
+                    FilledButton(
+                        key: const ValueKey('connecting-sign-in-again'),
+                        onPressed: forgetSignInAndReload,
+                        child: const Text('Sign in again')),
+                  ]),
+                ],
               ] else ...[
                 const Icon(Icons.cloud_off_outlined,
                     size: 38, color: AppColors.gold600),
