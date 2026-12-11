@@ -89,8 +89,19 @@ abstract final class FirebaseBootstrap {
 
   /// Initializes Firebase when configured; silently no-ops otherwise so the
   /// app keeps working on sample data.
-  static Future<void> ensureInitialized() async {
-    if (!isConfigured || _initialized) return;
+  ///
+  /// One attempt at a time: a caller that arrives while an attempt is
+  /// in flight waits for that one. The boot's four-second timeout does
+  /// not cancel its attempt, and the console's retry used to start a
+  /// second one on top of it.
+  static Future<void> ensureInitialized() {
+    if (!isConfigured || _initialized) return Future<void>.value();
+    return _inFlight ??= _attempt().whenComplete(() => _inFlight = null);
+  }
+
+  static Future<void>? _inFlight;
+
+  static Future<void> _attempt() async {
     _connecting = true;
     _announce();
     try {

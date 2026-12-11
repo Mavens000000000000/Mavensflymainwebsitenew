@@ -74,6 +74,32 @@
        capabilities, so guessing would push 2 MB of dead weight at
        everyone who is not on the variant we guessed. -->
   <link rel="preload" href="main.dart.js" as="script">
+  <!-- The staff console is one large deferred part of the bundle. The
+       app only asks for it after main.dart.js has downloaded AND run,
+       so on a slow line it started ~19 s in and took another 8 s.
+       On the console's own pages it is started now, alongside
+       main.dart.js. The name changes with every build, so it is read
+       from a list the build writes (tool/build/precompress.mjs); the
+       loader asks for exactly that URL, so it is fetched once. If the
+       list is missing nothing happens and the app loads as before. -->
+  <script>
+    (function () {
+      try {
+        if (location.pathname.indexOf('/admin') !== 0 &&
+            location.hostname.indexOf('admin.') !== 0) return;
+        fetch('admin_parts.json', { cache: 'no-cache' })
+          .then(function (r) { return r.ok ? r.json() : { parts: [] }; })
+          .then(function (m) {
+            (m.parts || []).slice(0, 3).forEach(function (name) {
+              if (!/^main\.dart\.js_\d+\.part\.js$/.test(name)) return;
+              var l = document.createElement('link');
+              l.rel = 'preload'; l.as = 'script'; l.href = name;
+              document.head.appendChild(l);
+            });
+          }).catch(function () {});
+      } catch (e) {}
+    })();
+  </script>
 
   <title>MavensFly Travel & Tours — Umrah Packages, Tours & Visa Assistance</title>
   <link rel="manifest" href="manifest.json">
@@ -514,12 +540,40 @@
     };
     (async () => {
       try {
-        const [app, auth, firestore, analytics] = await Promise.all([
-          import(V + 'firebase-app.js'),
-          import(V + 'firebase-auth.js'),
-          import(V + 'firebase-firestore-pipelines.js'),
-          import(V + 'firebase-analytics.js'),
+        // Tried three times before giving up on our own copies. One
+        // failed fetch (a deploy swapping the server over, a dropped
+        // packet) used to send the whole page to Google's CDN, which
+        // from Pakistan can take most of a minute: staff saw
+        // "Connecting to the backend" and reported the system down.
+        // Each file is retried by itself, and only the one that failed
+        // is asked for again. A file that already loaded has registered
+        // itself with firebase-app; loading a second copy of it under
+        // another name gives the app two Firestores that do not know
+        // each other, and the console never draws.
+        // A browser may remember a failed module under its URL, so the
+        // retry asks under a new one. Never for firebase-app.js: the
+        // other three import it by its plain name and must get the
+        // very same module.
+        const one = async (name, renamable) => {
+          let last;
+          for (let i = 0; i < 3; i++) {
+            try {
+              return await import(
+                V + name + (i && renamable ? '?retry=' + i : ''));
+            } catch (e) {
+              last = e;
+              await new Promise((r) => setTimeout(r, 800 * (i + 1)));
+            }
+          }
+          throw last;
+        };
+        const load = () => Promise.all([
+          one('firebase-app.js', false),
+          one('firebase-auth.js', true),
+          one('firebase-firestore-pipelines.js', true),
+          one('firebase-analytics.js', true),
         ]);
+        const [app, auth, firestore, analytics] = await load();
         // Published together or not at all — a half-set of globals
         // would make the plugin skip the injection of the ones that
         // ARE missing.

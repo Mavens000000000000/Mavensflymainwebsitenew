@@ -54,6 +54,22 @@ let raw = 0;
 let gz = 0;
 let br = 0;
 
+// The staff console is the largest deferred part. web/index.html
+// starts it early on the console's pages; its name changes with every
+// build, so it is written here. Only a part clearly bigger than the
+// rest is listed: guessing wrong would spend a member of staff's
+// bandwidth on something the console never asks for.
+{
+  const parts = readdirSync(ROOT)
+    .filter((f) => /^main\.dart\.js_\d+\.part\.js$/.test(f))
+    .map((f) => ({ f, size: statSync(join(ROOT, f)).size }))
+    .sort((a, b) => b.size - a.size);
+  const big = parts.length > 1 && parts[0].size > 3 * parts[1].size
+    ? [parts[0].f] : [];
+  writeFileSync(join(ROOT, 'admin_parts.json'), JSON.stringify({ parts: big }));
+  console.log(`admin_parts.json: ${big.join(', ') || 'none listed'}`);
+}
+
 for (const path of walk(ROOT)) {
   if (!EXTS.has(extname(path))) continue;
   if (path.endsWith('.gz') || path.endsWith('.br')) continue;

@@ -1,0 +1,69 @@
+{
+  "summary": "Retested the revised web/index.html loader (per-file retry, only the failed file gets ?retry=N, firebase-app.js never gets a query). All five scenarios PASS. Fail-once on firebase-auth.js (8898), firebase-firestore-pipelines.js (8897) and firebase-app.js (8896) all end on the 'Choose your department' portal with the four department cards rendered to the Flutter CanvasKit view. No request to www.gstatic.com/firebasejs. No uncaught window.onerror/pageerror (in particular the previous 'FirebaseError: Expected first argument to doc()' is gone). 8899 normal regression and public home both clean.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/tmp/test_retry.py",
+    "/tmp/test_home2.py",
+    "/tmp/test_8899.jpg (portal OK, normal)",
+    "/tmp/test_8898.jpg (portal OK, firebase-auth 503-once)",
+    "/tmp/test_8897.jpg (portal OK, firebase-firestore-pipelines 503-once)",
+    "/tmp/test_8896.jpg (portal OK, firebase-app 503-once)",
+    "/tmp/test_home.jpg (public home OK, no admin preload)"
+  ],
+  "per_scenario_findings": {
+    "8899_admin_normal": {
+      "portal_rendered": true,
+      "gstatic_firebasejs": "NONE",
+      "retry_urls": "NONE",
+      "main_dart_js_count": 1,
+      "main_dart_js_1_part_js_count": 1,
+      "admin_parts_json_count": 1,
+      "dart2jsRetry": "NONE",
+      "reload_loop": false,
+      "window_errors": "NONE"
+    },
+    "8898_admin_auth_fail_once": {
+      "portal_rendered": true,
+      "gstatic_firebasejs": "NONE",
+      "retry_urls": ["http://127.0.0.1:8898/vendor/firebase/firebase-auth.js?retry=1"],
+      "window_errors": "NONE",
+      "note": "Only the failed file got ?retry=1; firestore-pipelines & analytics loaded without ?retry; firebase-app.js never got a query (correct)."
+    },
+    "8897_admin_firestore_pipelines_fail_once": {
+      "portal_rendered": true,
+      "gstatic_firebasejs": "NONE",
+      "retry_urls": ["http://127.0.0.1:8897/vendor/firebase/firebase-firestore-pipelines.js?retry=1"],
+      "window_errors": "NONE"
+    },
+    "8896_admin_firebase_app_fail_once": {
+      "portal_rendered": true,
+      "gstatic_firebasejs": "NONE",
+      "retry_urls": "NONE (expected: firebase-app.js is not renamable per code; its retry uses the same URL and the fail-once server succeeds on the 2nd hit).",
+      "window_errors": "NONE",
+      "note": "Dependents (auth/firestore/analytics) succeeded on the first attempt because their bare './firebase-app.js' import shares the browser's in-flight module record; once firebase-app.js resolves on retry, the whole graph is satisfied — no cross-contamination, no duplicate Firestore instances."
+    },
+    "home_public_8899": {
+      "admin_parts_json_requested": false,
+      "main_dart_js_1_part_preloaded": false,
+      "errors": "NONE"
+    }
+  },
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Fix verified. The key invariant in web/index.html `one(name, renamable)` — retry a single file in isolation, keep firebase-app.js URL stable so bare './firebase-app.js' imports resolve to the one module record — correctly avoids the duplicate-Firestore bug seen in iteration_1.",
+    "Minor: the splash poll `setTimeout(hideSplash, 30000)` still hides the splash unconditionally after 30s even if Flutter never attaches a flutter-view. Not triggered in any tested scenario, but worth noting as a safety net that could hide genuine failures from users. Non-blocking."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped)", "frontend": "5/5 scenarios PASS"},
+  "test_credentials": "not used; task explicitly said do not log in",
+  "seed_data_creation": "none",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Local servers: 8899 (normal), 8898 (503-once on firebase-auth.js), 8897 (503-once on firebase-firestore-pipelines.js), 8896 (503-once on firebase-app.js). Each fail-once server fails the FIRST matching request only, so re-run with a fresh server if needed: kill $(ss -ltnp | grep <port> | grep -oP 'pid=\\K[0-9]+'); (cd /tmp && PORT=<port> FAIL=1 [FAILFILE=<file>] setsid nohup node srv.mjs >/dev/null 2>&1 &). NOTE: Flutter uses CanvasKit — document.querySelectorAll('canvas').length can be 0 and body.innerText won't contain 'Choose your department' because text is painted to canvas; use the screenshot as the source of truth. Test script /tmp/test_retry.py, home test /tmp/test_home2.py.",
+  "rca of the issue": "Resolved. web/index.html now retries each Firebase module independently in a `one(name, renamable)` helper: only the failed file is refetched, and the renamable flag controls whether ?retry=N is appended. firebase-app.js is passed as non-renamable so its URL is always stable, which is critical because the other three modules import it with the bare specifier './firebase-app.js' — any URL change would create two separate module instances and produce the earlier 'Expected first argument to doc() to be a CollectionReference...' crash. Verified across firebase-auth, firebase-firestore-pipelines and firebase-app fail-once cases."
+}
