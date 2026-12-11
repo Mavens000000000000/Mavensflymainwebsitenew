@@ -39,7 +39,7 @@ async function eraseCollection(db, name) {
 }
 
 /** Erases every group; returns how many documents went, by collection. */
-async function eraseTradingData(db) {
+async function eraseTradingData(db, { restartNumbers = false } = {}) {
   const erased = {};
   for (const names of Object.values(ERASE_GROUPS)) {
     for (const name of names) {
@@ -47,6 +47,9 @@ async function eraseTradingData(db) {
       erased[name] = await eraseCollection(db, name);
     }
   }
+  // The owner may also start the document numbers again from 0001.
+  // Safe only here: every document that carried an old number is gone.
+  if (restartNumbers) erased.counters = await eraseCollection(db, "counters");
   return erased;
 }
 

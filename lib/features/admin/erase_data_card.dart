@@ -20,9 +20,9 @@ import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 
 /// Sends the erase. Returns how many records went.
-typedef EraseTradingData = Future<int> Function();
+typedef EraseTradingData = Future<int> Function({bool restartNumbers});
 
-final eraseTradingDataProvider = Provider<EraseTradingData>((ref) => () async {
+final eraseTradingDataProvider = Provider<EraseTradingData>((ref) => ({bool restartNumbers = false}) async {
       final token = await FirebaseAuth.instance.currentUser?.getIdToken() ?? '';
       final r = await http
           .post(Uri.parse('$kApiBase/admin/erase-trading-data'),
@@ -30,7 +30,8 @@ final eraseTradingDataProvider = Provider<EraseTradingData>((ref) => () async {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer $token',
               },
-              body: json.encode({'confirm': 'ERASE'}))
+              body: json.encode(
+                  {'confirm': 'ERASE', 'restartNumbers': restartNumbers}))
           .timeout(const Duration(minutes: 5));
       final m = json.decode(r.body);
       if (r.statusCode != 200 || m is! Map || m['ok'] != true) {
@@ -87,6 +88,7 @@ class _Confirm extends ConsumerStatefulWidget {
 class _ConfirmState extends ConsumerState<_Confirm> {
   final _word = TextEditingController();
   bool _busy = false;
+  bool _restart = true;
   String? _error;
 
   @override
@@ -102,9 +104,11 @@ class _ConfirmState extends ConsumerState<_Confirm> {
     });
     final navigator = Navigator.of(context);
     try {
-      final total = await ref.read(eraseTradingDataProvider)();
+      final total = await ref
+          .read(eraseTradingDataProvider)(restartNumbers: _restart);
       navigator.pop();
-      showRootSnack('Erased $total record${total == 1 ? '' : 's'}.');
+      showRootSnack('Erased $total record${total == 1 ? '' : 's'}.'
+          '${_restart ? ' Numbers start again from 0001.' : ''}');
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -128,6 +132,18 @@ class _ConfirmState extends ConsumerState<_Confirm> {
                   'Every lead, booking, quotation, invoice, receipt, payment '
                   'and ledger entry will be removed for everyone. It cannot '
                   'be brought back.'),
+              CheckboxListTile(
+                key: const ValueKey('erase-data-restart'),
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _restart,
+                onChanged:
+                    _busy ? null : (v) => setState(() => _restart = v ?? true),
+                title: const Text('Start document numbers again from 0001'),
+                subtitle: const Text(
+                    'Invoices, receipts, bookings, quotations and vouchers. '
+                    'Untick to carry on from the last number.'),
+              ),
               const SizedBox(height: AppSpace.md),
               TextField(
                 key: const ValueKey('erase-data-word'),

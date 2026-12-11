@@ -23,7 +23,7 @@ void main() {
             email: 'a@example.test',
             name: 'Amna',
             department: Department.accounts),
-        () async => 0);
+        ({bool restartNumbers = false}) async => 0);
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('erase-data-open')), findsNothing);
   });
@@ -31,13 +31,15 @@ void main() {
   testWidgets('the CEO must type ERASE; only then is it sent, once',
       (t) async {
     var sent = 0;
+    bool? restart;
     await _pump(
         t,
         StaffMember(
             email: kSuperAdminEmails.first,
             name: 'Owner',
             department: Department.superAdmin),
-        () async {
+        ({bool restartNumbers = false}) async {
+      restart = restartNumbers;
       sent++;
       return 42;
     });
@@ -55,6 +57,8 @@ void main() {
     await t.tap(find.byKey(const ValueKey('erase-data-confirm')));
     await t.pumpAndSettle();
     expect(sent, 1);
+    // Ticked unless the CEO unticks it.
+    expect(restart, isTrue);
     expect(find.byKey(const ValueKey('erase-data-word')), findsNothing);
     await t.pump(const Duration(seconds: 7));
   });

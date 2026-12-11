@@ -55,6 +55,12 @@ check('and it is in the activity log with who did it', log.some((a) => a.user ==
 r = await call(CEO, { confirm: 'ERASE' });
 check('a second press finds nothing', r.status === 200 && r.body.total === 0);
 
+await db.doc('invoices/b').set({ x: 1 });
+r = await call(CEO, { confirm: 'ERASE', restartNumbers: true });
+check('asked to restart the numbers: the counters go too, so the next document is 0001',
+  r.status === 200 && r.body.erased.counters === 1 && !(await has('counters/keep')) && await has('staff/keep'),
+  JSON.stringify(r.body));
+
 srv.close();
 console.log(`\nerasedata: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

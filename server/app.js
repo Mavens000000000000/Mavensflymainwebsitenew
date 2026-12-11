@@ -3041,12 +3041,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
         res.status(400).json({ error: `Type ${er.CONFIRM_WORD} to confirm.` });
         return;
       }
-      const erased = await er.eraseTradingData(db);
+      const restartNumbers = (req.body || {}).restartNumbers === true;
+      const erased = await er.eraseTradingData(db, { restartNumbers });
       const total = Object.values(erased).reduce((a, b) => a + b, 0);
       await db.collection("activity").doc().set({ user: gate.email,
         action: "All leads, bookings, quotations and money records erased",
         detail: Object.entries(erased).filter(([, n]) => n > 0)
           .map(([k, n]) => `${k}: ${n}`).join(", ") || "nothing to erase",
+        ...(restartNumbers ? { note: "Document numbers restarted" } : {}),
         at: new Date().toISOString(), module: "system" });
       res.status(200).json({ ok: true, erased, total });
     } catch (e) {
