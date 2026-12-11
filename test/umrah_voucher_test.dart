@@ -27,7 +27,13 @@ ConfirmedBooking _booking() => ConfirmedBooking(
       phone: '0300 1234567',
       stage: BookingStage.confirmed,
       pilgrims: const [
-        Pilgrim(name: 'Shahbaz Ali', passportNumber: 'YV1812271', room: '1'),
+        Pilgrim(
+            name: 'Shahbaz Ali',
+            passportNumber: 'YV1812271',
+            room: '1',
+            gender: 'Male',
+            ageGroup: 'Adult',
+            bed: 'Yes'),
         Pilgrim(name: 'Asia Parveen', passportNumber: 'MZ3992761', room: '1'),
       ],
       components: [
@@ -85,6 +91,17 @@ void main() {
     expect(v.inbound.single.flight, 'PF717');
     expect(v.inbound.single.sector, 'JED - LHE');
     expect([v.adults, v.totalPax], [2, 2]);
+    expect([v.pilgrims.first.gender, v.pilgrims.first.bed], ['Male', 'Yes']);
+    // Saved and read back; a value outside the list is dropped.
+    final back = Pilgrim.fromMap(
+        {..._booking().pilgrims.first.toMap(), 'gender': 'x'});
+    expect([back.gender, back.ageGroup, back.bed], ['', 'Adult', 'Yes']);
+    // What was typed for the voucher is read off the booking.
+    expect(
+        ConfirmedBooking.fromMap('N', {
+          'umrahVoucher': {'hcn': 'UB-1', 'branch': 'LHE'}
+        }).umrahVoucher,
+        {'hcn': 'UB-1', 'branch': 'LHE'});
   });
 
   test('one service only: an Umrah hotel voucher', () {

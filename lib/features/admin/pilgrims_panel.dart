@@ -307,10 +307,14 @@ class _Row {
         expiry = TextEditingController(text: p.passportExpiry),
         room = TextEditingController(text: p.room),
         visa = p.visa,
-        ticket = p.ticket;
+        ticket = p.ticket,
+        gender = p.gender,
+        ageGroup = p.ageGroup,
+        bed = p.bed;
   final TextEditingController name, passport, expiry, room;
   PilgrimVisa visa;
   PilgrimTicket ticket;
+  String gender, ageGroup, bed;
 
   bool get blank =>
       name.text.trim().isEmpty &&
@@ -325,6 +329,9 @@ class _Row {
         visa: visa,
         ticket: ticket,
         room: room.text.trim(),
+        gender: gender,
+        ageGroup: ageGroup,
+        bed: bed,
       );
 
   void dispose() {
@@ -523,6 +530,27 @@ class _PilgrimsEditorState extends ConsumerState<PilgrimsEditor> {
                       (v) => _rows[i].ticket = v),
                   _field(_rows[i].room, 'Room', ValueKey('pilgrim-room-$i'),
                       hint: '1', width: 90),
+                  _choice<String>(
+                      ValueKey('pilgrim-gender-$i'),
+                      'Gender',
+                      _rows[i].gender,
+                      const ['', ...kPilgrimGenders],
+                      (v) => v.isEmpty ? 'Not said' : v,
+                      (v) => _rows[i].gender = v),
+                  _choice<String>(
+                      ValueKey('pilgrim-age-$i'),
+                      'Adult or child',
+                      _rows[i].ageGroup,
+                      const ['', ...kPilgrimAgeGroups],
+                      (v) => v.isEmpty ? 'Not said' : v,
+                      (v) => _rows[i].ageGroup = v),
+                  _choice<String>(
+                      ValueKey('pilgrim-bed-$i'),
+                      'Bed',
+                      _rows[i].bed,
+                      const ['', ...kPilgrimBeds],
+                      (v) => v.isEmpty ? 'Not said' : v,
+                      (v) => _rows[i].bed = v),
                 ]),
               ],
               const SizedBox(height: AppSpace.md),

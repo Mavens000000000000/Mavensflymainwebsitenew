@@ -2,36 +2,92 @@
 /// does not hold, then Preview or Download.
 library;
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/app_messenger.dart';
 import '../../core/utils/export/pdf_deliver.dart';
 import '../../core/utils/export/umrah_voucher_pdf.dart';
 import '../../data/models/booking_crm.dart';
+import 'admin_providers.dart';
+import 'booking_repo.dart' show bookingTimelineEvent;
 import 'widgets/admin_ui.dart' show dialogWidth;
 
 /// [only] makes it the voucher of that one service instead of the trip.
+///
+/// What is typed is kept on the booking when [canSave], so it is
+/// typed once.
 Future<void> showUmrahVoucher(BuildContext context, ConfirmedBooking b,
-        {BookingComponent? only}) =>
+        {BookingComponent? only, bool canSave = false}) =>
     showDialog<void>(
-        context: context, builder: (_) => _Dialog(booking: b, only: only));
+        context: context,
+        builder: (_) => _Dialog(booking: b, only: only, canSave: canSave));
 
-class _Dialog extends StatefulWidget {
-  const _Dialog({required this.booking, this.only});
+const _keys = ['saudi', 'hcn', 'branch', 'group', 'remarks'];
+
+/// Keeps the typed boxes on the booking, with a line in its history.
+typedef UmrahVoucherSaver = Future<void> Function(
+    String bookingNumber, Map<String, String> values);
+
+final umrahVoucherSaverProvider = Provider<UmrahVoucherSaver>((ref) {
+  final me = ref.watch(staffSelfProvider).value?.email ?? '';
+  return (number, values) async {
+    final doc =
+        FirebaseFirestore.instance.collection('confirmedBookings').doc(number);
+    final batch = FirebaseFirestore.instance.batch()
+      ..update(doc, {
+        'umrahVoucher': values,
+        'updatedAt': DateTime.now().toUtc().toIso8601String(),
+      })
+      ..set(doc.collection('timeline').doc(),
+          bookingTimelineEvent('Umrah voucher details saved', me));
+    await batch.commit();
+  };
+});
+
+class _Dialog extends ConsumerStatefulWidget {
+  const _Dialog({required this.booking, this.only, this.canSave = false});
+  final bool canSave;
   final ConfirmedBooking booking;
   final BookingComponent? only;
 
   @override
-  State<_Dialog> createState() => _State();
+  ConsumerState<_Dialog> createState() => _State();
 }
 
-class _State extends State<_Dialog> {
-  final _c = {
-    for (final k in const ['saudi', 'hcn', 'branch', 'group', 'remarks'])
-      k: TextEditingController(),
+class _State extends ConsumerState<_Dialog> {
+  late final _c = {
+    for (final k in _keys)
+      k: TextEditingController(text: widget.booking.umrahVoucher[k] ?? ''),
   };
+  late Map<String, String> _saved = _typed();
+
+  Map<String, String> _typed() => {
+        for (final k in _keys)
+          if (_c[k]!.text.trim().isNotEmpty) k: _c[k]!.text.trim(),
+      };
+
+  /// Saves what changed, then makes the PDF. A save that fails does
+  /// not stop the voucher: it is said, and the PDF still comes.
+  Future<void> _make(Future<void> Function(UmrahVoucherData) deliver) async {
+    final now = _typed();
+    if (widget.canSave && now.toString() != _saved.toString()) {
+      try {
+        await ref.read(umrahVoucherSaverProvider)(widget.booking.number, now);
+        _saved = now;
+      } catch (_) {
+        showRootSnack(
+            'The voucher details could not be kept on the booking. '
+            'The voucher is still made.',
+            error: true);
+      }
+    }
+    await deliver(_data);
+  }
 
   @override
   void dispose() {
@@ -83,7 +139,10 @@ class _State extends State<_Dialog> {
                   key: const ValueKey('umrah-voucher-summary'),
                   style: AppType.bodySmall(color: cc.textSecondary)),
               const SizedBox(height: AppSpace.md),
-              Text('OPTIONAL · PRINTED IF FILLED',
+              Text(
+                  widget.canSave
+                      ? 'OPTIONAL · KEPT ON THE BOOKING'
+                      : 'OPTIONAL · PRINTED IF FILLED',
                   style: AppType.eyebrow(color: cc.textTertiary)),
               const SizedBox(height: AppSpace.sm),
               _box('saudi', 'Saudi company'),
@@ -103,14 +162,14 @@ class _State extends State<_Dialog> {
           key: const ValueKey('umrah-voucher-preview'),
           icon: const Icon(Icons.visibility_outlined, size: 16),
           label: const Text('Preview'),
-          onPressed: () => runPdfGuarded(() => previewUmrahVoucherPdf(_data),
+          onPressed: () => runPdfGuarded(() => _make(previewUmrahVoucherPdf),
               label: 'Umrah voucher'),
         ),
         FilledButton.icon(
           key: const ValueKey('umrah-voucher-download'),
           icon: const Icon(Icons.download, size: 16),
           label: const Text('Download PDF'),
-          onPressed: () => runPdfGuarded(() => downloadUmrahVoucherPdf(_data),
+          onPressed: () => runPdfGuarded(() => _make(downloadUmrahVoucherPdf),
               label: 'Umrah voucher'),
         ),
       ],

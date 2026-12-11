@@ -33,6 +33,13 @@ enum PilgrimTicket {
       values.firstWhere((v) => v.id == id, orElse: () => notIssued);
 }
 
+const kPilgrimGenders = ['Male', 'Female'];
+const kPilgrimAgeGroups = ['Adult', 'Child', 'Infant'];
+const kPilgrimBeds = ['Yes', 'No'];
+
+String _oneOf(Object? v, List<String> allowed) =>
+    allowed.contains('$v') ? '$v' : '';
+
 class Pilgrim {
   const Pilgrim({
     required this.name,
@@ -41,6 +48,9 @@ class Pilgrim {
     this.visa = PilgrimVisa.notApplied,
     this.ticket = PilgrimTicket.notIssued,
     this.room = '',
+    this.gender = '',
+    this.ageGroup = '',
+    this.bed = '',
   });
 
   factory Pilgrim.fromMap(Map<String, dynamic> m) => Pilgrim(
@@ -50,6 +60,9 @@ class Pilgrim {
         visa: PilgrimVisa.byId(m['visa']),
         ticket: PilgrimTicket.byId(m['ticket']),
         room: '${m['room'] ?? ''}'.trim(),
+        gender: _oneOf(m['gender'], kPilgrimGenders),
+        ageGroup: _oneOf(m['ageGroup'], kPilgrimAgeGroups),
+        bed: _oneOf(m['bed'], kPilgrimBeds),
       );
 
   final String name;
@@ -63,6 +76,12 @@ class Pilgrim {
   /// The room this pilgrim shares, as the desk names it ("1", "A").
   final String room;
 
+  /// `Male` / `Female`, `Adult` / `Child` / `Infant`, and whether a
+  /// bed is taken (`Yes` / `No`). Empty when not said.
+  final String gender;
+  final String ageGroup;
+  final String bed;
+
   Map<String, dynamic> toMap() => {
         'name': name,
         if (passportNumber.isNotEmpty) 'passportNumber': passportNumber,
@@ -70,6 +89,9 @@ class Pilgrim {
         'visa': visa.id,
         'ticket': ticket.id,
         if (room.isNotEmpty) 'room': room,
+        if (gender.isNotEmpty) 'gender': gender,
+        if (ageGroup.isNotEmpty) 'ageGroup': ageGroup,
+        if (bed.isNotEmpty) 'bed': bed,
       };
 
   DateTime? get expiryDate => parsePilgrimDate(passportExpiry);

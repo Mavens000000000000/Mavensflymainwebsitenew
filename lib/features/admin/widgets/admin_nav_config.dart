@@ -143,12 +143,6 @@ const kAdminNavItems = <AdminNavItem>[
   // their own sidebar door, landing on the quotation module's
   // BOOKINGS & VOUCHERS tab. Same module, same 'any' gate.
   AdminNavItem(
-      icon: Icons.confirmation_number_outlined,
-      label: 'Bookings & Vouchers',
-      builderKey: 'bookingsVouchers',
-      permissionKey: 'any',
-      group: 'OVERVIEW'),
-  AdminNavItem(
       icon: Icons.people_alt_outlined,
       label: 'Leads & CRM',
       builderKey: 'leads',
@@ -283,12 +277,6 @@ const kAdminNavItems = <AdminNavItem>[
       icon: Icons.account_balance_outlined,
       label: 'Bank & Cash',
       builderKey: 'bankCash',
-      permissionKey: 'accountsDept',
-      group: 'FINANCE'),
-  AdminNavItem(
-      icon: Icons.folder_open_outlined,
-      label: 'File Costing',
-      builderKey: 'fileCosting',
       permissionKey: 'accountsDept',
       group: 'FINANCE'),
   AdminNavItem(

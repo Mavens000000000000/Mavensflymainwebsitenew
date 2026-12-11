@@ -28,13 +28,19 @@ class UmrahPilgrimRow {
       this.passportExpiry = '',
       this.visa = '',
       this.room = '',
-      this.pnr = ''});
+      this.pnr = '',
+      this.gender = '',
+      this.ageGroup = '',
+      this.bed = ''});
   final String name;
   final String passport;
   final String passportExpiry;
   final String visa;
   final String room;
   final String pnr;
+  final String gender;
+  final String ageGroup;
+  final String bed;
 }
 
 class UmrahStayRow {
@@ -161,7 +167,10 @@ UmrahVoucherData umrahVoucherFrom(ConfirmedBooking b,
           // Only an issued visa is worth printing for the traveller.
           visa: p.visa == PilgrimVisa.issued ? 'Issued' : '',
           room: p.room,
-          pnr: pnr),
+          pnr: pnr,
+          gender: p.gender,
+          ageGroup: p.ageGroup,
+          bed: p.bed),
   ];
   if (pilgrims.isEmpty) {
     // No traveller list yet: the names typed on a service, once each.
@@ -263,6 +272,13 @@ UmrahVoucherData umrahVoucherFrom(ConfirmedBooking b,
     }
   }
 
+  // No head count on a service: count the list by what each row says.
+  if (adults + children + infants == 0) {
+    int of(String g) => b.pilgrims.where((p) => p.ageGroup == g).length;
+    adults = of('Adult');
+    children = of('Child');
+    infants = of('Infant');
+  }
   return UmrahVoucherData(
       bookingNumber: b.number,
       customer: b.customerName,
@@ -432,24 +448,27 @@ Future<Uint8List> buildUmrahVoucherPdfBytes(UmrahVoucherData v,
         _bar('Pilgrim details'),
         _table(
           const [
-            '#', 'Mutamer name', 'Passport no.', 'Passport expiry', 'Visa',
+            '#', 'Passport no.', 'Mutamer name', 'G', 'Pax', 'Bed', 'Visa',
             'Room', 'PNR' //
           ],
           [
             for (final (i, p) in v.pilgrims.indexed)
               [
-                '${i + 1}', p.name.toUpperCase(), p.passport,
-                p.passportExpiry, p.visa, p.room, p.pnr //
+                '${i + 1}', p.passport, p.name.toUpperCase(),
+                p.gender.isEmpty ? '' : p.gender[0], p.ageGroup, p.bed,
+                p.visa, p.room, p.pnr //
               ],
           ],
           widths: const {
             0: pw.FixedColumnWidth(22),
-            1: pw.FlexColumnWidth(3.2),
-            2: pw.FlexColumnWidth(1.5),
-            3: pw.FlexColumnWidth(1.4),
-            4: pw.FlexColumnWidth(1.3),
-            5: pw.FlexColumnWidth(0.9),
-            6: pw.FlexColumnWidth(1.2),
+            1: pw.FlexColumnWidth(1.5),
+            2: pw.FlexColumnWidth(3.2),
+            3: pw.FixedColumnWidth(22),
+            4: pw.FlexColumnWidth(0.9),
+            5: pw.FixedColumnWidth(30),
+            6: pw.FlexColumnWidth(0.9),
+            7: pw.FlexColumnWidth(0.8),
+            8: pw.FlexColumnWidth(1.2),
           },
           empty: 'No traveller list on this booking yet.',
         ),

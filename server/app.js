@@ -3019,6 +3019,41 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
+  /**
+   * Erases all leads, bookings, quotations and the invoices, receipts
+   * and ledger entries (functions/erase-data.js). The CEO only, never a
+   * staff permission, and only with the word typed. It cannot be undone.
+   */
+  app.post("/admin/erase-trading-data", async (req, res, next) => {
+    try {
+      const gate = await requireStaff(req, "users.manage");
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      if (!SUPER_ADMINS.includes(gate.email)) {
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const er = require("../functions/erase-data.js");
+      if (String((req.body || {}).confirm || "") !== er.CONFIRM_WORD) {
+        res.status(400).json({ error: `Type ${er.CONFIRM_WORD} to confirm.` });
+        return;
+      }
+      const erased = await er.eraseTradingData(db);
+      const total = Object.values(erased).reduce((a, b) => a + b, 0);
+      await db.collection("activity").doc().set({ user: gate.email,
+        action: "All leads, bookings, quotations and money records erased",
+        detail: Object.entries(erased).filter(([, n]) => n > 0)
+          .map(([k, n]) => `${k}: ${n}`).join(", ") || "nothing to erase",
+        at: new Date().toISOString(), module: "system" });
+      res.status(200).json({ ok: true, erased, total });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   app.get("/admin/quotation-profit", async (req, res, next) => {
     try {
       const who = await linkCaller(req, res, ["accounts.costing"]);

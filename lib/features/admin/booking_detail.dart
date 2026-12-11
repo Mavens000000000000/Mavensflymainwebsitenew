@@ -457,7 +457,8 @@ class BookingDetailDialog extends ConsumerWidget {
                 key: const ValueKey('booking-umrah-voucher'),
                 icon: const Icon(Icons.mosque_outlined, size: 15),
                 label: const Text('Umrah voucher'),
-                onPressed: () => showUmrahVoucher(context, b),
+                onPressed: () =>
+                      showUmrahVoucher(context, b, canSave: canManage),
               ),
             if (canManage)
               TextButton.icon(
@@ -490,7 +491,8 @@ class BookingDetailDialog extends ConsumerWidget {
                   ? () => importFromTravellerList(context, ref, b,
                       component: c)
                   : null,
-              onUmrahVoucher: () => showUmrahVoucher(context, b, only: c),
+              onUmrahVoucher: () => showUmrahVoucher(context, b,
+                  only: c, canSave: canManage),
               onVoucher: canManage || b.voucherFor(c.id) != null
                   ? () => issueAndOpenVoucher(
                         context,

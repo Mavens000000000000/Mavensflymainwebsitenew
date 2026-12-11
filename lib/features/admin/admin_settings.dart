@@ -21,6 +21,7 @@ import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_notify_matrix.dart';
 import 'admin_providers.dart';
 import 'currency_rates_screen.dart';
+import 'erase_data_card.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
@@ -705,6 +706,8 @@ class _AdminSettingsSectionState
                     KeyedSubtree(
                         key: _sectionKeys[5],
                         child: const _MarketingTrackingCard()),
+                    const SizedBox(height: AppSpace.xl),
+                    const EraseDataCard(),
                     const SizedBox(height: AppSpace.xl),
                     KeyedSubtree(
                       key: _sectionKeys[6],

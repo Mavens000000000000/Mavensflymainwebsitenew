@@ -738,6 +738,7 @@ class ConfirmedBooking {
     this.nextDeadlineAt,
     this.vouchers = const {},
     this.ops = const {},
+    this.umrahVoucher = const {},
     this.pilgrims = const [],
     this.ticketChanges = const [],
   });
@@ -853,6 +854,11 @@ class ConfirmedBooking {
   /// be erased or reverted by any console save — this build's, an older
   /// build's, or a service editor opened an hour ago.
   final Map<String, dynamic> ops;
+
+  /// What the desk typed for the Umrah voucher (Saudi company, HCN
+  /// number, branch, group, remarks). Like [ops]: read here, written
+  /// only by its own dialog, never by [toMap].
+  final Map<String, String> umrahVoucher;
 
   /// The pilgrim list (`pilgrims.dart`). Read here, never written by
   /// [toMap]: only the pilgrim writer sets it.
@@ -1047,6 +1053,12 @@ class ConfirmedBooking {
         ops: m['ops'] is Map
             ? Map<String, dynamic>.from(m['ops'] as Map)
             : const {},
+        umrahVoucher: m['umrahVoucher'] is Map
+            ? {
+                for (final e in (m['umrahVoucher'] as Map).entries)
+                  '${e.key}': '${e.value ?? ''}',
+              }
+            : const {},
         pilgrims: pilgrimsFromRaw(m['pilgrims']),
         ticketChanges: ticketChangesFromRaw(m['ticketChanges']),
       );
@@ -1173,6 +1185,7 @@ class ConfirmedBooking {
         vouchers: vouchers,
         // Carried the same way: only the boards write it, by field path.
         ops: ops,
+        umrahVoucher: umrahVoucher,
         pilgrims: pilgrims,
         ticketChanges: ticketChanges,
       );

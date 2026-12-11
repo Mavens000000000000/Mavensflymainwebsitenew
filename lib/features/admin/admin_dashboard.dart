@@ -78,7 +78,7 @@ class _Section {
 const kSalesRail = <(String, List<String>)>[
   ('OVERVIEW', ['Dashboard']),
   ('SALES', ['Service Catalogue', 'Leads & CRM', 'Quotations', 'CRM Insights']),
-  ('BOOKINGS & BILLING', ['Bookings & Vouchers', 'Invoices & Receipts', 'Group Tickets']),
+  ('BOOKINGS & BILLING', ['Invoices & Receipts', 'Group Tickets']),
   // Read by Sales to answer a customer: where the booking stands.
   ('OPERATIONS', ['Booking CRM', 'Transport dispatch', 'Hotel check-ins']),
 ];
@@ -319,9 +319,10 @@ final _sections = <_Section>[
   _Section(Icons.account_balance_outlined, 'Bank & Cash',
       () => const BankCashScreen(), _accountsDept,
       group: 'FINANCE'),
-  _Section(Icons.folder_open_outlined, 'File Costing',
-      () => const FileCostingScreen(), _accountsDept,
-      group: 'FINANCE'),
+  // File Costing is no longer on the menu (owner decision, Dec 2026):
+  // actual costs are entered per service under an invoice's "Costs and
+  // vendors", and a second place that also posts sales to the ledger
+  // invited double posting. The screen and its records are untouched.
   _Section(Icons.price_change_outlined, 'Service Costing',
       () => const ServiceCostingScreen(), _accountsDept,
       group: 'FINANCE'),
@@ -743,12 +744,10 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
       // is `visible[index].builder()`, so without them switching
       // between the two entries would reuse the mounted module and
       // the initial tab would never change.
-      _Section(Icons.confirmation_number_outlined, 'Bookings & Vouchers',
-          () => AdminQuotationModule(
-              key: const ValueKey('bookings-vouchers-module'),
-              viewer: me,
-              initialTab: 1), _any,
-          group: 'OVERVIEW'),
+      // Bookings & Vouchers is no longer its own menu entry (owner
+      // decision, Dec 2026): it was the Quotations screen opened on
+      // its second tab, and read as a second booking system beside
+      // Booking CRM. The tab is still there inside Quotations.
       _Section(Icons.storefront_outlined, 'Service Catalogue',
           () => ServiceCatalogueSection(
               key: const ValueKey('service-catalogue'), viewer: me),
