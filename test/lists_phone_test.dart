@@ -713,7 +713,7 @@ void main() {
         expect(find.text('64 rows'), findsOneWidget);
 
         final table = find.byWidgetPredicate((w) => w is AppTable);
-        expect(t.getRect(table).bottom, lessThanOrEqualTo(height - 24));
+        expect(t.getRect(table).bottom, lessThanOrEqualTo(height - 16));
         expect(_downScrollers, findsOneWidget);
         final whole = _wholeTable(t);
         expect(whole.maxScrollExtent, greaterThan(0));
@@ -748,7 +748,7 @@ void main() {
         expect(whole.pixels, 0);
         expect(find.descendant(of: table, matching: find.byType(TextField))
             .hitTestable(), findsOneWidget);
-        expect(t.getRect(table).bottom, lessThanOrEqualTo(height - 24));
+        expect(t.getRect(table).bottom, lessThanOrEqualTo(height - 16));
         expect(t.takeException(), isNull);
       });
     }
@@ -765,7 +765,7 @@ void main() {
       final hint = find.textContaining('No confirmed booking has');
       expect(title.hitTestable(), findsOneWidget);
       expect(hint.hitTestable(), findsOneWidget);
-      expect(t.getRect(hint).bottom, lessThan(640 - 24));
+      expect(t.getRect(hint).bottom, lessThan(640 - 16));
       expect(_cut(t, hint), isFalse);
       expect(t.takeException(), isNull);
     });
@@ -1024,15 +1024,15 @@ void main() {
         final title = find.text('No leads match the filters');
         await t.ensureVisible(title);
         await t.pumpAndSettle();
-        expect(t.getRect(title).left, greaterThanOrEqualTo(24));
-        expect(t.getRect(title).right, lessThanOrEqualTo(width - 24));
+        expect(t.getRect(title).left, greaterThanOrEqualTo(16));
+        expect(t.getRect(title).right, lessThanOrEqualTo(width - 16));
         expect(t.takeException(), isNull);
       });
 
       testWidgets('$width px: the filters sit two to a row at equal widths, '
           '44 px high, with no label cut', (t) async {
         await _pumpLeads(t, width, height);
-        final cell = (width - 2 * 24 - 8) / 2;
+        final cell = (width - 2 * 16 - 8) / 2;
         // Six filters and the Columns control: four rows, the last
         // with one cell.
         const rows = [
@@ -1044,8 +1044,8 @@ void main() {
         for (final pair in rows) {
           final left = t.getRect(_filterFrame(pair[0]));
           final right = t.getRect(_filterFrame(pair[1]));
-          expect(left.left, 24);
-          expect(right.right, width - 24);
+          expect(left.left, 16);
+          expect(right.right, width - 16);
           expect(left.width, closeTo(cell, 0.01));
           expect(right.width, closeTo(cell, 0.01));
           expect(left.top, right.top);
@@ -1063,7 +1063,7 @@ void main() {
         final columns = t.getRect(find
             .ancestor(of: _columnsLabel, matching: find.byType(Container))
             .first);
-        expect(columns.left, 24);
+        expect(columns.left, 16);
         expect(columns.width, closeTo(cell, 0.01));
         expect(columns.height, 44);
         expect(columns.top, above! + 44 + 8);
@@ -1074,7 +1074,7 @@ void main() {
 
         // The search box runs the full width and is a thumb high.
         final search = t.getSize(find.byType(ToolbarSearch));
-        expect(search.width, width - 2 * 24);
+        expect(search.width, width - 2 * 16);
         expect(search.height, greaterThanOrEqualTo(44));
         expect(t.takeException(), isNull);
       });
@@ -1105,7 +1105,7 @@ void main() {
         // Chosen: one line, ended with an ellipsis, inside its frame.
         final frame = t.getRect(_filterFrame(longest));
         final label = t.getRect(find.text(longest));
-        expect(frame.width, closeTo((width - 2 * 24 - 8) / 2, 0.01));
+        expect(frame.width, closeTo((width - 2 * 16 - 8) / 2, 0.01));
         expect(frame.height, 44);
         expect(label.left, greaterThan(frame.left));
         expect(label.right, lessThan(frame.right));
@@ -1157,7 +1157,7 @@ void main() {
             .ancestor(of: table, matching: find.byType(Expanded))
             .first);
         expect(expanded.child, isA<AppTable<Lead>>());
-        expect(t.getRect(table).bottom, lessThanOrEqualTo(height - 24));
+        expect(t.getRect(table).bottom, lessThanOrEqualTo(height - 16));
         // And it is pinned there: only its rows scroll.
         expect(_wholeTable(t).maxScrollExtent, 0);
 
@@ -1175,7 +1175,7 @@ void main() {
         // The Columns control is the chip, and the count leads.
         expect(find.ancestor(of: _columnsLabel, matching: find.byType(Chip)),
             findsOneWidget);
-        expect(t.getRect(find.text('6 rows')).left, 24);
+        expect(t.getRect(find.text('6 rows')).left, 16);
       });
     }
   });

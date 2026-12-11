@@ -10,18 +10,20 @@
 /// login.
 library;
 
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/utils/phone.dart';
+import '../../data/api_base.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
@@ -30,25 +32,37 @@ import 'widgets/admin_ui.dart';
 
 /// Creates the Firebase Auth account without touching the admin's own
 /// session (secondary app instance). Returns an error message or null.
+/// Sets [email]'s login to [password] on the server: creates the login
+/// when there is none, replaces the password when there is, and marks
+/// the address verified so the account can open its screens. The staff
+/// record must already be saved. Null on success, else what to tell
+/// the operator.
 Future<String?> createAuthAccount(String email, String password) async {
-  FirebaseApp? app;
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) return 'Sign in again.';
   try {
-    app = await Firebase.initializeApp(
-        name: 'mf-user-admin-${DateTime.now().microsecondsSinceEpoch}',
-        options: Firebase.app().options);
-    final auth = FirebaseAuth.instanceFor(app: app);
-    await auth.createUserWithEmailAndPassword(
-        email: email, password: password);
-    await auth.signOut();
-    return null;
-  } on FirebaseAuthException catch (e) {
-    // Already registered is fine — the staff doc grants/limits access.
-    if (e.code == 'email-already-in-use') return null;
-    return e.message ?? e.code;
-  } catch (e) {
-    return '$e';
-  } finally {
-    await app?.delete();
+    final token = await user.getIdToken() ?? '';
+    final r = await http
+        .post(Uri.parse('$kApiBase/admin/staff-login'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: json.encode({'email': email, 'password': password}))
+        .timeout(const Duration(seconds: 30));
+    if (r.statusCode == 200) return null;
+    var said = '';
+    try {
+      said = '${(json.decode(r.body) as Map)['error'] ?? ''}';
+    } catch (_) {}
+    return switch (r.statusCode) {
+      401 => 'Sign in again.',
+      403 => 'Your account is not allowed to set this login.',
+      400 || 404 when said.isNotEmpty => said,
+      _ => 'The server could not set the password. Try again.',
+    };
+  } catch (_) {
+    return 'Could not reach the server. Check your connection and try again.';
   }
 }
 
@@ -201,6 +215,11 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
     final repo = ref.read(adminRepoProvider);
     final role = StaffRole.byId(u.role);
     final canEdit = isSuper || staffCan(me, 'users.edit');
+    // The owner's own record: it has no role to show and is never
+    // suspended, deleted or given a password from this screen. Nobody
+    // suspends or deletes the account they are signed in on either.
+    final owner = u.department == Department.superAdmin;
+    final self = u.email == me?.email;
     return AdminPanel(
       child: ListTile(
         onTap: canEdit ? () => _edit(context, u) : null,
@@ -225,12 +244,18 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
                   style: AppType.h3().copyWith(fontSize: 15))),
           const SizedBox(width: 8),
           StatusPill(u.department.label, cc.ink500),
-          const SizedBox(width: 6),
-          StatusPill(
-              role.label,
-              role == StaffRole.systemAdmin
-                  ? cc.gold600
-                  : cc.textTertiary),
+          if (!owner) ...[
+            const SizedBox(width: 6),
+            StatusPill(
+                role.label,
+                role == StaffRole.systemAdmin
+                    ? cc.gold600
+                    : cc.textTertiary),
+          ],
+          if (self) ...[
+            const SizedBox(width: 6),
+            StatusPill('You', cc.success),
+          ],
           if (!u.enabled) ...[
             const SizedBox(width: 6),
             StatusPill('suspended', cc.error),
@@ -254,6 +279,15 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
             overflow: TextOverflow.ellipsis,
             style: AppType.bodySmall()),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (!owner && (isSuper || staffCan(me, 'users.resetPassword')))
+            IconButton(
+              key: ValueKey('staff-set-password-${u.email}'),
+              tooltip: 'Set a temporary password',
+              icon: const Icon(Icons.key_outlined, size: 18),
+              onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => _SetPassword(email: u.email)),
+            ),
           if (isSuper || staffCan(me, 'users.resetPassword'))
             IconButton(
               tooltip: 'Send password-reset email',
@@ -284,7 +318,7 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
                 }
               },
             ),
-          if (isSuper || staffCan(me, 'users.suspend'))
+          if (!owner && !self && (isSuper || staffCan(me, 'users.suspend')))
             IconButton(
               tooltip: u.enabled ? 'Suspend' : 'Activate',
               icon: Icon(
@@ -300,7 +334,7 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
                   logAs:
                       '${u.email} ${u.enabled ? 'suspended' : 'activated'}'),
             ),
-          if (isSuper)
+          if (isSuper && !owner && !self)
             IconButton(
               tooltip: 'Delete',
               icon: Icon(Icons.delete_outline,
@@ -454,11 +488,6 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
     final failures = <String>[];
     Future<void> make(String email, String name, Department dept,
         String role, List<String> profile) async {
-      final err = await createAuthAccount(email, password);
-      if (err != null) {
-        failures.add('$email — $err');
-        return;
-      }
       await repo.saveStaff(StaffMember(
         email: email,
         name: name,
@@ -469,6 +498,11 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
         createdBy: me?.email ?? '',
         isTestAccount: true,
       ));
+      final err = await createAuthAccount(email, password);
+      if (err != null) {
+        failures.add('$email — $err');
+        return;
+      }
       created++;
     }
 
@@ -481,7 +515,7 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
           'TEST ${d.label}',
           d,
           StaffRole.deptAdmin.id,
-          kPermissionProfiles['departmentAdmin']!.$2);
+          recommendedPerms(d, StaffRole.deptAdmin.id));
     }
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -522,8 +556,109 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
   PhoneCheck get _phoneCheck => checkPhone(_phone.text);
   late bool _enabled = e?.enabled ?? true;
   late final Map<String, bool> _perms = {...e?.perms ?? const {}};
-  String? _profile;
+
+  /// False while the ticks still follow the department and role; a
+  /// hand-ticked box, or a saved map, makes them the editor's own.
+  late bool _custom = e?.perms.isNotEmpty ?? false;
+  bool _seeded = false;
   bool _busy = false;
+
+  void _recommend(bool Function(String) grantable) {
+    _perms
+      ..clear()
+      ..addAll({
+        for (final p in recommendedPerms(_dept, _role))
+          if (grantable(p)) p: true,
+      });
+    _custom = false;
+  }
+
+  Widget _section(String title, String hint) => Padding(
+        padding: const EdgeInsets.only(top: AppSpace.md, bottom: AppSpace.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title.toUpperCase(),
+                style: AppType.eyebrow(color: cc.textSecondary)
+                    .copyWith(fontWeight: FontWeight.w700)),
+            if (hint.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(hint,
+                    style: AppType.bodySmall(color: cc.textTertiary)),
+              ),
+          ],
+        ),
+      );
+
+  Widget _module(PermModule module, bool Function(String) grantable) {
+    final on = module.actions
+        .where((a) => _perms['${module.id}.${a.$1}'] ?? false)
+        .length;
+    return Container(
+      key: ValueKey('perm-module-${module.id}'),
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: AppSpace.sm),
+      padding: const EdgeInsets.all(AppSpace.smd),
+      decoration: BoxDecoration(
+        color: on > 0 ? cc.surface : cc.paper,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: cc.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Expanded(
+              child: Text(module.label,
+                  style: AppType.body(color: cc.textPrimary)
+                      .copyWith(fontWeight: FontWeight.w700)),
+            ),
+            Text(on == 0 ? 'No access' : '$on of ${module.actions.length}',
+                style: AppType.bodySmall(
+                    color: on == 0 ? cc.textTertiary : cc.success)
+                    .copyWith(fontWeight: FontWeight.w600)),
+          ]),
+          const SizedBox(height: AppSpace.sm),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final (action, label) in module.actions)
+              _permChip('${module.id}.$action', label, grantable),
+          ]),
+        ],
+      ),
+    );
+  }
+
+  Widget _permChip(
+      String perm, String label, bool Function(String) grantable) {
+    final allowed = grantable(perm);
+    final needs = permRequires(perm);
+    final dependents = permDependents(perm);
+    return FilterChip(
+      label: Text(label,
+          style: AppType.bodySmall().copyWith(
+              fontSize: 12,
+              color: allowed ? cc.textPrimary : cc.textTertiary)),
+      selected: _perms[perm] ?? false,
+      visualDensity: VisualDensity.compact,
+      selectedColor: cc.gold100,
+      onSelected: allowed
+          ? (v) => setState(() {
+                _custom = true;
+                _perms[perm] = v;
+                // Grant the prerequisite rather than refusing: making
+                // the grantor hunt for a second box is how it is missed.
+                if (v && needs != null) _perms[needs] = true;
+                // Removing a read right removes what it was holding up.
+                if (!v) {
+                  for (final d in dependents) {
+                    _perms[d] = false;
+                  }
+                }
+              })
+          : null,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -537,16 +672,35 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
     if (lockDept && me != null) _dept = me.department;
     bool grantable(String perm) =>
         isSystemAdmin || staffCan(me, perm);
+    // A new account, or one saved with no map, starts on what its
+    // department and role need: the ticks show what it will really hold.
+    if (!_seeded && me != null) {
+      _seeded = true;
+      if (!_custom) _recommend(grantable);
+    }
+    final everything = _role == StaffRole.systemAdmin.id;
+    final recommended = recommendedPerms(_dept, _role).toSet();
+    bool inUse(PermModule m) => m.actions.any((a) =>
+        (_perms['${m.id}.${a.$1}'] ?? false) ||
+        recommended.contains('${m.id}.${a.$1}'));
+    int held(PermModule m) => m.actions
+        .where((a) => recommended.contains('${m.id}.${a.$1}'))
+        .length;
+    // The areas the role works in most come first.
+    final mine = [for (final m in kPermCatalog) if (inUse(m)) m]
+      ..sort((a, b) => held(b).compareTo(held(a)));
+    final others = [for (final m in kPermCatalog) if (!inUse(m)) m];
 
     return AlertDialog(
       title: Text(e == null ? 'Create User' : 'Edit ${e!.email}'),
       content: SizedBox(
-        width: dialogWidth(context, 640),
+        width: dialogWidth(context, 760),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              _section('Person', ''),
               Row(children: [
                 Expanded(
                   child: TextField(
@@ -623,12 +777,13 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                     _phoneCheck.isValid
                         ? 'Turn on only after confirming the number '
                             'above is this person\'s own WhatsApp.'
-                        : 'Needs a deliverable mobile number above. '
-                            'A verified flag with no number tells every '
-                            'report this person is reachable when '
-                            'nobody can reach them.',
+                        : _phone.text.trim().isEmpty
+                            ? 'Add a mobile number above to turn this on.'
+                            : 'The number above cannot receive WhatsApp. '
+                                'Correct it to turn this on.',
                     style: AppType.bodySmall(
-                        color: _phoneCheck.isValid
+                        color: _phoneCheck.isValid ||
+                                _phone.text.trim().isEmpty
                             ? cc.textTertiary
                             : cc.warning)),
               ),
@@ -648,7 +803,8 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                           labelText: 'Reporting manager (email)')),
                 ),
               ]),
-              const SizedBox(height: AppSpace.md),
+              _section('Department and role',
+                  'These decide which screens the person works in.'),
               Row(children: [
                 Expanded(
                   child: DropdownButtonFormField<Department>(
@@ -664,8 +820,10 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                     ],
                     onChanged: lockDept
                         ? null
-                        : (v) => setState(
-                            () => _dept = v ?? Department.sales),
+                        : (v) => setState(() {
+                              _dept = v ?? Department.sales;
+                              if (!_custom) _recommend(grantable);
+                            }),
                   ),
                 ),
                 const SizedBox(width: AppSpace.sm),
@@ -690,8 +848,10 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                                   isSystemAdmin,
                               child: Text(r.label)),
                     ],
-                    onChanged: (v) =>
-                        setState(() => _role = v ?? 'staff'),
+                    onChanged: (v) => setState(() {
+                      _role = v ?? 'staff';
+                      if (!_custom) _recommend(grantable);
+                    }),
                   ),
                 ),
                 const SizedBox(width: AppSpace.sm),
@@ -732,86 +892,68 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                   ),
                 ]),
               ],
-              const SizedBox(height: AppSpace.lg),
-              Text('PERMISSION PROFILE',
-                  style: AppType.eyebrow(color: cc.textTertiary)),
-              const SizedBox(height: AppSpace.sm),
-              DropdownButtonFormField<String>(
-                initialValue: _profile,
-                decoration: const InputDecoration(
-                    labelText:
-                        'Apply a preset, then fine-tune below'),
-                items: [
-                  for (final p in kPermissionProfiles.entries)
-                    DropdownMenuItem(
-                        value: p.key, child: Text(p.value.$1)),
-                ],
-                onChanged: (key) => setState(() {
-                  _profile = key;
-                  _perms.clear();
-                  for (final perm
-                      in kPermissionProfiles[key]!.$2) {
-                    if (grantable(perm)) _perms[perm] = true;
-                  }
-                }),
-              ),
-              const SizedBox(height: AppSpace.md),
-              for (final module in kPermCatalog) ...[
-                Padding(
-                  padding: const EdgeInsets.only(
-                      top: AppSpace.sm, bottom: 4),
-                  child: Text(module.label.toUpperCase(),
-                      style: AppType.eyebrow(
-                              color: cc.textTertiary)
-                          .copyWith(fontSize: 9)),
-                ),
-                Wrap(spacing: 4, runSpacing: 4, children: [
-                  for (final (action, label) in module.actions)
-                    Builder(builder: (context) {
-                      final perm = '${module.id}.$action';
-                      final allowed = grantable(perm);
-                      final needs = permRequires(perm);
-                      final dependents = permDependents(perm);
-                      return FilterChip(
-                        label: Text(label,
-                            style: AppType.bodySmall().copyWith(
-                                fontSize: 11,
-                                color: allowed
-                                    ? cc.textPrimary
-                                    : cc.textTertiary)),
-                        selected: _perms[perm] ?? false,
-                        visualDensity: VisualDensity.compact,
-                        selectedColor: cc.gold100,
-                        tooltip: needs == null
-                            ? null
-                            : 'Needs "$needs" — ticking this ticks that '
-                                'too, because without it there is no '
-                                'screen to do this on.',
-                        onSelected: allowed
-                            ? (v) => setState(() {
-                                  _perms[perm] = v;
-                                  if (v && needs != null) {
-                                    // Grant the prerequisite rather
-                                    // than refusing: the grantor meant
-                                    // "let them cancel bookings", and
-                                    // making them hunt for a second box
-                                    // is how the box gets missed.
-                                    _perms[needs] = true;
-                                  }
-                                  if (!v) {
-                                    // Removing a read right removes
-                                    // everything it was holding up —
-                                    // otherwise the map keeps rights
-                                    // that cannot be exercised.
-                                    for (final d in dependents) {
-                                      _perms[d] = false;
-                                    }
-                                  }
-                                })
-                            : null,
-                      );
-                    }),
-                ]),
+              _section(
+                  'Permissions',
+                  everything
+                      ? ''
+                      : _custom
+                          ? 'Changed by hand. Ticking an action also '
+                              'ticks the view right it needs.'
+                          : 'Set for ${_dept.label}, '
+                              '${StaffRole.byId(_role).label}. Tick or '
+                              'untick to change.'),
+              if (everything)
+                Container(
+                  key: const ValueKey('perm-everything'),
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpace.smd),
+                  decoration: BoxDecoration(
+                    color: cc.gold100,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    border: Border.all(color: cc.line),
+                  ),
+                  child: Text(
+                      _dept == Department.accounts
+                          ? 'An Admin (Manager) can open and change '
+                              'everything in the console. Individual '
+                              'permissions do not apply to this role.'
+                          : 'An Admin (Manager) can open and change '
+                              'everything in the console except the '
+                              'cost and profit reports kept for the CEO '
+                              'and Accounts. Individual permissions do '
+                              'not apply to this role.',
+                      style: AppType.body(color: cc.textPrimary)),
+                )
+              else ...[
+                if (_custom)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      key: const ValueKey('perm-reset'),
+                      onPressed: () =>
+                          setState(() => _recommend(grantable)),
+                      icon: const Icon(Icons.restart_alt, size: 16),
+                      label: Text('Reset to ${_dept.label} defaults'),
+                    ),
+                  ),
+                for (final m in mine) _module(m, grantable),
+                if (others.isNotEmpty)
+                  Theme(
+                    data: Theme.of(context)
+                        .copyWith(dividerColor: Colors.transparent),
+                    child: ExpansionTile(
+                      key: const ValueKey('perm-other-areas'),
+                      tilePadding: EdgeInsets.zero,
+                      childrenPadding: EdgeInsets.zero,
+                      title: Text(
+                          'Other areas (${others.length}), no access',
+                          style: AppType.body(color: cc.textSecondary)
+                              .copyWith(fontWeight: FontWeight.w600)),
+                      children: [
+                        for (final m in others) _module(m, grantable),
+                      ],
+                    ),
+                  ),
               ],
               if (!isSystemAdmin)
                 Padding(
@@ -857,14 +999,6 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                   'characters.')));
           return;
         }
-        final err = await createAuthAccount(email, _password.text);
-        if (err != null) {
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content: Text('Could not create the login: $err')));
-          }
-          return;
-        }
       }
       await ref.read(adminRepoProvider).saveStaff(StaffMember(
             email: email,
@@ -884,10 +1018,12 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
             // editor. On production one account held bookings.cancel
             // and NOT bookings.view — a right to press a button on a
             // screen it could not open — and nothing said a word.
-            perms: withPermPrerequisites({
-              for (final entry in _perms.entries)
-                if (entry.value) entry.key: true
-            }),
+            perms: _role == StaffRole.systemAdmin.id && !_custom
+                ? const {}
+                : withPermPrerequisites({
+                    for (final entry in _perms.entries)
+                      if (entry.value) entry.key: true
+                  }),
             // A human has now decided what this account holds, even if
             // the answer is "nothing". Without this marker an empty map
             // is indistinguishable from an account nobody has configured
@@ -909,6 +1045,20 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
             // on the notification matrix survive an HR edit.
             notify: e?.notify,
           ));
+      if (e == null) {
+        final err = await createAuthAccount(email, _password.text);
+        if (err != null) {
+          if (context.mounted) {
+            Navigator.pop(context);
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                duration: const Duration(seconds: 12),
+                content: Text('$email is saved, but the password was '
+                    'not set: $err Use the key button on their row to '
+                    'set it.')));
+          }
+          return;
+        }
+      }
       if (context.mounted) {
         Navigator.pop(context);
         if (e == null) {
@@ -917,10 +1067,11 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
             builder: (context) => AlertDialog(
               title: const Text('User created'),
               content: SelectableText(
-                  'Share these credentials securely with the new '
-                  'user:\n\nEmail: $email\nTemporary password: '
-                  '${_password.text}\n\nThey must change the password '
-                  'on first login.'),
+                  'The login is ready. Share these with the new user '
+                  'privately:\n\nEmail: $email\nTemporary password: '
+                  '${_password.text}\n\nThey sign in through their '
+                  'department door and are asked to choose their own '
+                  'password.'),
               actions: [
                 TextButton(
                   onPressed: () => Clipboard.setData(ClipboardData(
@@ -939,5 +1090,123 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+}
+
+
+/// Sets a temporary password for one staff login and shows it once.
+class _SetPassword extends StatefulWidget {
+  const _SetPassword({required this.email});
+
+  final String email;
+
+  @override
+  State<_SetPassword> createState() => _SetPasswordState();
+}
+
+class _SetPasswordState extends State<_SetPassword> {
+  final _password = TextEditingController(text: generateTempPassword());
+  bool _busy = false;
+  bool _done = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _set() async {
+    if (_password.text.length < 8) {
+      setState(() => _error =
+          'The temporary password must be 8 characters or more.');
+      return;
+    }
+    setState(() => _busy = true);
+    final err = await createAuthAccount(widget.email, _password.text);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = err;
+      _done = err == null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(_done ? 'Password set' : 'Set a temporary password'),
+      content: SizedBox(
+        width: dialogWidth(context, 440),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+                _done
+                    ? 'Share these with ${widget.email} privately. They '
+                        'are asked to choose their own password at the '
+                        'next sign-in, and any device signed in on the '
+                        'old password is signed out.'
+                    : 'This replaces the password of ${widget.email} '
+                        'straight away. No email is sent.',
+                style: AppType.body(color: cc.textSecondary)),
+            const SizedBox(height: AppSpace.md),
+            if (_done)
+              SelectableText(
+                  'Email: ${widget.email}\n'
+                  'Temporary password: ${_password.text}',
+                  key: const ValueKey('staff-password-result'),
+                  style: AppType.body(color: cc.textPrimary)
+                      .copyWith(fontWeight: FontWeight.w700))
+            else
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('staff-password-field'),
+                    controller: _password,
+                    decoration: InputDecoration(
+                        labelText: 'Temporary password',
+                        errorText: _error,
+                        errorMaxLines: 3),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Generate new',
+                  icon: const Icon(Icons.casino_outlined, size: 18),
+                  onPressed: () => setState(
+                      () => _password.text = generateTempPassword()),
+                ),
+              ]),
+          ],
+        ),
+      ),
+      actions: [
+        if (_done)
+          TextButton(
+            onPressed: () => Clipboard.setData(ClipboardData(
+                text: 'Email: ${widget.email}\n'
+                    'Temporary password: ${_password.text}')),
+            child: const Text('Copy'),
+          ),
+        if (!_done)
+          TextButton(
+              onPressed: _busy ? null : () => Navigator.pop(context),
+              child: const Text('Cancel')),
+        FilledButton(
+          key: const ValueKey('staff-password-submit'),
+          onPressed: _busy
+              ? null
+              : _done
+                  ? () => Navigator.pop(context)
+                  : _set,
+          child: Text(_done
+              ? 'Done'
+              : _busy
+                  ? 'Setting…'
+                  : 'Set password'),
+        ),
+      ],
+    );
   }
 }

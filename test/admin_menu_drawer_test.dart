@@ -113,6 +113,7 @@ void main() {
     addTearDown(t.view.reset);
     portalWorkspace.value = Workspace.sales;
     addTearDown(() => portalWorkspace.value = null);
+    navFoldsChosen = true;
     addTearDown(() => navFoldedGroups.value = const {});
 
     await t.pumpWidget(_host());

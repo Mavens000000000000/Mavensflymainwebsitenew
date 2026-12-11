@@ -308,13 +308,13 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
         columnWidths: {
           0: const pw.FixedColumnWidth(16),
-          1: const pw.FixedColumnWidth(56),
-          2: const pw.FixedColumnWidth(62),
-          3: const pw.FixedColumnWidth(44),
+          1: const pw.FixedColumnWidth(48),
+          2: const pw.FixedColumnWidth(42),
+          3: const pw.FixedColumnWidth(64),
           4: const pw.FlexColumnWidth(),
           5: const pw.FixedColumnWidth(52),
           6: const pw.FixedColumnWidth(52),
-          7: const pw.FixedColumnWidth(58),
+          7: const pw.FixedColumnWidth(56),
         },
         cellAlignments: {
           5: pw.Alignment.centerRight,

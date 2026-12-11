@@ -660,23 +660,57 @@ class Post {
 }
 
 /// Invoice / receipt line item.
+/// One named fact of an invoice line, as printed: `Sector`, `LHE › JED`.
+class ItemDetail {
+  const ItemDetail(this.label, this.value);
+  final String label;
+  final String value;
+}
+
 class InvoiceItem {
   const InvoiceItem(
-      {required this.title, this.qty = 1, required this.unitPkr});
+      {required this.title,
+      this.qty = 1,
+      required this.unitPkr,
+      this.details = const []});
 
   final String title;
   final int qty;
   final int unitPkr;
 
+  /// Everything the service form was told, fact by fact, for the PDF
+  /// and the statements. Empty on a line that was typed by hand.
+  final List<ItemDetail> details;
+
   int get totalPkr => qty * unitPkr;
 
-  Map<String, dynamic> toMap() =>
-      {'title': title, 'qty': qty, 'unitPkr': unitPkr};
+  /// The first words of the line: `Air ticket`, `Hotel`.
+  String get heading => title.split(' · ').first.trim();
+
+  /// The line in full, one fact per row.
+  List<String> get detailRows => details.isNotEmpty
+      ? [for (final d in details) '${d.label}: ${d.value}']
+      : title.split(' · ').skip(1).map((s) => s.trim()).toList();
+
+  Map<String, dynamic> toMap() => {
+        'title': title,
+        'qty': qty,
+        'unitPkr': unitPkr,
+        if (details.isNotEmpty)
+          'details': [
+            for (final d in details) {'l': d.label, 'v': d.value},
+          ],
+      };
 
   factory InvoiceItem.fromMap(Map<String, dynamic> m) => InvoiceItem(
         title: m['title'] as String? ?? '',
         qty: (m['qty'] as num?)?.toInt() ?? 1,
         unitPkr: (m['unitPkr'] as num?)?.toInt() ?? 0,
+        details: [
+          for (final d in (m['details'] as List? ?? const []))
+            if (d is Map && '${d['v'] ?? ''}'.trim().isNotEmpty)
+              ItemDetail('${d['l'] ?? ''}', '${d['v']}'),
+        ],
       );
 }
 
@@ -755,6 +789,13 @@ class InvoiceDoc {
   final String quotationNumber;
 
   bool get isB2b => partyType == 'b2b';
+
+  /// Each service in words with every fact of it, for a statement.
+  List<String> get detailLines => [
+        for (final i in items)
+          '${i.qty > 1 ? '${i.qty} x ' : ''}'
+              '${i.details.isEmpty ? i.title : '${i.heading} - ${i.detailRows.join(' · ')}'}',
+      ];
 
   int get subtotalPkr =>
       items.fold(0, (sum, item) => sum + item.totalPkr);

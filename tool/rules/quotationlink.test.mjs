@@ -112,7 +112,8 @@ for (const [name, body] of [
   ['an unknown line', { ...cost, lineKey: 'zzz' }],
   ['a closed vendor', { ...cost, vendorId: 'V3' }],
   ['an agent as the vendor', { ...cost, vendorId: 'AG1' }],
-  ['no service', { ...cost, service: 'x' }],
+  ['no service on a cost that is on no line', { ...cost, lineKey: 'general', service: 'x' }],
+  ['a service that is not the line\'s own', { ...cost, service: 'visas' }],
   ['no amount', { ...cost, amount: 0 }],
   ['a foreign amount with no rate', { ...cost, rate: 0 }],
 ]) {
@@ -233,6 +234,30 @@ for (const [name, as] of [['Sales', SALES], ['Operations', OPS], ['the manager',
   r = await call(as, '/admin/quotation-profit');
   check(`${name} is refused the profit list`, r.status === 403 && !r.body.rows, `${r.status}`);
 }
+// Older invoices that name their quotation only in the note.
+await db.doc('quotations/MFLY-OLD-1').set({ number: 'MFLY-OLD-1', status: 'Confirmed', customer: 'Old Customer', type: 'UMR',
+  date: '2026-09-01', preparedBy: 'Sana Khalid', quotation: {} });
+await db.doc('invoices/OLD1').set({ number: 'MF-INV-OLD-1', kind: 'invoice', status: 'unpaid', totalPkr: 90000,
+  notes: 'Created from quotation MFLY-OLD-1 - ROE 1 SAR = PKR 75.' });
+await db.doc('invoices/OLD2').set({ number: 'MF-INV-OLD-2', kind: 'invoice', status: 'unpaid', totalPkr: 90000,
+  notes: 'Created from quotation MFLY-OLD-1 - a second one by mistake.' });
+await db.doc('invoices/OLD3').set({ number: 'MF-INV-OLD-3', kind: 'invoice', status: 'unpaid', totalPkr: 1,
+  notes: 'Created from quotation MFLY-GONE-9 - not in the system.' });
+r = await call(SALES, '/admin/quotation-backfill', {});
+check('linking older invoices is refused to Sales', r.status === 403);
+r = await call(ACC, '/admin/quotation-backfill', {});
+check('a look first: what would be linked and what is left, nothing written',
+  r.status === 200 && r.body.linked === 0 && r.body.found.length === 1 && r.body.found[0].invoice === 'MF-INV-OLD-1'
+  && r.body.skipped.length === 2 && !(await db.doc('invoices/OLD1').get()).data().quotationNumber, JSON.stringify(r.body));
+r = await call(ACC, '/admin/quotation-backfill', { apply: true });
+check('applied: the link is stored once, the duplicate and the unknown are left alone',
+  r.body.linked === 1 && (await db.doc('invoices/OLD1').get()).data().quotationNumber === 'MFLY-OLD-1'
+  && !(await db.doc('invoices/OLD2').get()).data().quotationNumber
+  && !(await db.doc('invoices/OLD3').get()).data().quotationNumber, JSON.stringify(r.body));
+r = await call(ACC, '/admin/quotation-backfill', { apply: true });
+check('a second press links nothing more', r.body.linked === 0 && r.body.found.length === 0);
+await db.doc('quotations/MFLY-OLD-1').delete();
+for (const id of ['OLD1', 'OLD2', 'OLD3']) await db.doc(`invoices/${id}`).delete();
 r = await call(HR, '/admin/quotation-profit');
 check('a desk with no part in it is refused', r.status === 403);
 r = await call(ACC, '/admin/quotation-profit');
@@ -240,6 +265,22 @@ check('the list holds the confirmed quotations only, with their figures and a to
   r.status === 200 && r.body.rows.length === 1 && r.body.rows[0].number === Q && r.body.rows[0].profitPkr === 200000
   && r.body.rows[0].invoiceNumber === INVNO && r.body.total.invoicedPkr === 500000 && r.body.total.profitPkr === 200000
   && r.body.total.marginPct === 40, JSON.stringify(r.body));
+await db.doc('quotations/MFLY-TKT-9').set({ number: 'MFLY-TKT-9', status: 'Confirmed', customer: 'Bilal Hussain', type: 'TKT',
+  date: '2026-11-20', preparedBy: 'Bilal Aziz', netTotalPkr: 80000, quotation: {} });
+r = await call(ACC, '/admin/quotation-profit');
+check('everyone who has a confirmed quotation is offered as a filter', r.body.rows.length === 2
+  && JSON.stringify(r.body.people) === JSON.stringify(['Bilal Aziz', 'Sana Khalid']), JSON.stringify(r.body.people));
+r = await call(ACC, '/admin/quotation-profit?from=2026-12-01&to=2026-12-31');
+check('the dates narrow the list and the total', r.body.rows.length === 1 && r.body.rows[0].number === Q
+  && r.body.total.invoicedPkr === 500000 && r.body.people.length === 1);
+r = await call(ACC, `/admin/quotation-profit?by=${encodeURIComponent('Bilal Aziz')}`);
+check('a salesperson narrows it, and the others stay on offer', r.body.rows.length === 1 && r.body.rows[0].number === 'MFLY-TKT-9'
+  && r.body.rows[0].state === 'Not invoiced' && r.body.total.invoicedPkr === 0 && r.body.people.length === 2);
+r = await call(ACC, '/admin/quotation-profit?from=2027-01-01');
+check('a period with nothing in it is an empty list, not an error', r.status === 200 && r.body.rows.length === 0
+  && r.body.total.profitPkr === 0 && r.body.total.marginPct === null);
+r = await call(SALES, '/admin/quotation-profit?from=2026-12-01');
+check('a filter does not open the list to Sales', r.status === 403);
 {
   const inv = (totalPkr, costPkr, badge = 'Invoiced') => ({ status: { totalPkr, paidPkr: 0, costPkr, badges: { invoice: badge } } });
   let p = ql.profitSnapshot([inv(100000, 120000)], []);
@@ -262,6 +303,26 @@ check('two identical lines get two different keys', (() => {
   const l = ql.quotationLines([{ category: 'VISA', service: 'Umrah Visa' }, { category: 'VISA', service: 'Umrah Visa' }]);
   return l[0].key !== l[1].key;
 })());
+{
+  const lines = ql.quotationLines([
+    { category: 'HOTEL', service: 'Fajar Badie 5', city: 'Makkah' },
+    { category: 'ZIYARAT', service: 'Makkah Ziyarat' },
+    { category: 'OTHER', service: 'Air Ticket', details: 'Air Blue' },
+    { category: 'OTHER', service: 'Zamzam' }]);
+  check('each line carries the service it is costed as',
+    lines.map((l) => l.service).join() === 'hotels,transport,ticketing,');
+  const v = { id: 'V1', name: 'Vendor' };
+  const cost = (o) => ql.validateCost({ currency: 'PKR', amount: 1000, ...o }, lines, v);
+  check('a hotel line is costed as a hotel without being told',
+    cost({ lineKey: lines[0].key }).value.service === 'hotels');
+  check('a hotel line refuses another service',
+    cost({ lineKey: lines[0].key, service: 'visas' }).ok === false);
+  check('a line with no service of its own asks for one',
+    cost({ lineKey: lines[3].key }).error === 'Choose the service.' &&
+    cost({ lineKey: lines[3].key, service: 'umrah' }).ok === true);
+  check('a cost on no listed line must still name its service',
+    cost({}).error === 'Choose the service.' && cost({ service: 'tours' }).ok === true);
+}
 const acts = (await db.collection('activity').get()).docs.map((d) => d.data()).filter((a) => a.module === 'quotationCosts');
 check('every cost step is in the activity log', acts.length === 4, `${acts.length}`);
 srv.close();

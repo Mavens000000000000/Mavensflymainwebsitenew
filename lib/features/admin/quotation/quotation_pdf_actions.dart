@@ -43,6 +43,7 @@
 ///     quotation's price belongs in the PDF, not in a chat preview.
 library;
 
+import '../../../core/utils/speed_log.dart';
 import '../../../data/document_email.dart';
 import '../widgets/send_email_dialog.dart';
 import 'dart:typed_data';
@@ -242,7 +243,7 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
     setState(() => _busy = true);
     try {
       await runPdfGuarded(() async {
-        final bytes = await render();
+        final bytes = await timed('Quotation PDF', render);
         final title = widget.onDemandTitle ??
             '${widget.number}-${widget.customer}';
         switch (mode) {
@@ -304,7 +305,7 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
     setState(() => _busy = true);
     try {
       await runPdfGuarded(() async {
-        final bytes = await render();
+        final bytes = await timed('Quotation PDF', render);
         final title = widget.onDemandTitle ??
             '${widget.number}-${widget.customer}';
         final result = await sharePdf(bytes, title, text: _textNoLink);

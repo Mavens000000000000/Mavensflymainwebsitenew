@@ -269,7 +269,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
     final emailLive = _health?['email'] as String?;
     final aiLive = _health?['aiExtraction'] as String?;
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
         child: Column(
@@ -291,7 +291,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
             const SizedBox(height: AppSpace.md),
             // ── Live server answer ─────────────────────────────────────
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.lg),
+              padding: const EdgeInsets.all(AppSpace.md),
               child: Row(children: [
                 Icon(
                   _health == null
@@ -324,7 +324,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
             const SizedBox(height: AppSpace.md),
             // ── SMTP vault ─────────────────────────────────────────────
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.lg),
+              padding: const EdgeInsets.all(AppSpace.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -464,7 +464,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
             const SizedBox(height: AppSpace.md),
             // ── Anthropic vault ────────────────────────────────────────
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.lg),
+              padding: const EdgeInsets.all(AppSpace.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -515,7 +515,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
             ),
             const SizedBox(height: AppSpace.md),
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.lg),
+              padding: const EdgeInsets.all(AppSpace.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

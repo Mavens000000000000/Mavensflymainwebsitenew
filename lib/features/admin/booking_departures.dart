@@ -123,6 +123,8 @@ class Departure {
         n(p.noPassport, 'passport number missing', 'passport numbers missing'),
       if (p.passportProblems > 0)
         n(p.passportProblems, 'passport problem', 'passport problems'),
+      if (p.visasRejected > 0)
+        n(p.visasRejected, 'visa rejected', 'visas rejected'),
       if (travellersNeedVisas && p.total - p.visasIssued > 0)
         n(p.total - p.visasIssued, 'visa to issue', 'visas to issue'),
       if (travellersNeedTickets && p.total - p.ticketsIssued > 0)

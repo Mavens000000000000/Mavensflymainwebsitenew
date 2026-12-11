@@ -31,7 +31,7 @@ class PartyStatementsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Padding(
-      padding: EdgeInsets.all(AppSpace.lg),
+      padding: EdgeInsets.all(AppSpace.md),
       child: StatementBody(),
     );
   }
@@ -48,7 +48,7 @@ void showPartyStatementDialog(BuildContext context, Party party) {
         constraints:
             const BoxConstraints(maxWidth: 960, maxHeight: 680),
         child: Padding(
-          padding: const EdgeInsets.all(AppSpace.lg),
+          padding: const EdgeInsets.all(AppSpace.md),
           child: StatementBody(fixedParty: party),
         ),
       ),
@@ -137,6 +137,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     List<int> aging = const [0, 0, 0, 0];
     if (party != null) {
       opening = party.openingPkr;
+      final invoiceByNumber = {
+        for (final d in ref.watch(invoicesProvider).value ?? const [])
+          if (d.kind == 'invoice') d.number: d,
+      };
       final mine = txns
           .where((t) =>
               !t.voided &&
@@ -160,9 +164,13 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           date: t.date,
           voucherLabel: statementVoucherLabel(party, t),
           ref: t.refNo,
-          details: t.description.isEmpty
-              ? statementVoucherLabel(party, t)
-              : t.description,
+          details: [
+            t.description.isEmpty
+                ? statementVoucherLabel(party, t)
+                : t.description,
+            // Every service of the invoice the entry names.
+            ...?invoiceByNumber[t.refNo]?.detailLines,
+          ].join('\n'),
           debit: signed > 0 ? signed : 0,
           credit: signed < 0 ? -signed : 0,
           balance: bal,

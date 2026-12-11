@@ -112,7 +112,7 @@ class _AdminGroupTicketsSectionState
         // Layout restructure (§2.11): controls pinned, list
         // virtualised; KPI tiles become one slim strip.
         return Padding(
-          padding: const EdgeInsets.all(AppSpace.lg),
+          padding: const EdgeInsets.all(AppSpace.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

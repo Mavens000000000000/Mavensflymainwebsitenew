@@ -25,6 +25,7 @@ import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/models/group_ticket.dart';
 import 'package:mavensfly/data/models/hotel_procurement.dart';
+import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/models/margin.dart';
 import 'package:mavensfly/data/models/travel_package.dart';
 import 'package:mavensfly/features/procurement/quote_comparison.dart';
@@ -116,13 +117,46 @@ void main() {
         email: 'ahsan@example.com',
         dept: 'ticketing',
         serviceCategory: 'Air Tickets',
-        items: const [
-          InvoiceItem(
-              title: 'Lahore → Jeddah, Serene Air ER-501, Economy '
-                  '(2 adults)',
-              qty: 2,
-              unitPkr: 187500),
-          InvoiceItem(title: 'Travel insurance (7 days)', qty: 2, unitPkr: 4500),
+        items: [
+          airTicketLine(
+              passenger: 'Muhammad Ahsan Raza',
+              passport: 'ab1234567',
+              airline: 'Qatar Airways (QR)',
+              from: 'LHE Lahore',
+              to: 'DOH Doha',
+              flightNo: 'qr 629',
+              bookingClass: 'Economy',
+              depart: DateTime(2026, 8, 27),
+              onward: [
+                FlightLeg(
+                    from: 'DOH Doha',
+                    to: 'JED Jeddah',
+                    flightNo: 'qr 1184',
+                    depart: DateTime(2026, 8, 27)),
+              ],
+              returnOn: DateTime(2026, 9, 10),
+              pnr: 'qx7m2k',
+              ticketNo: '157-1234567890',
+              baggage: '30 kg + 7 kg cabin',
+              farePkr: 187500),
+          hotelLine(
+              hotel: 'Swissotel Al Maqam',
+              city: 'Makkah',
+              roomType: 'Quad',
+              mealPlan: 'Breakfast',
+              guests: 4,
+              guestNames: 'Muhammad Ahsan Raza · AB1234567\nSana Ahsan · CD7654321',
+              checkIn: DateTime(2026, 8, 27),
+              checkOut: DateTime(2026, 9, 3),
+              ratePerNightPkr: 26000),
+          visaLine(
+              visaType: 'Umrah',
+              country: 'Saudi Arabia',
+              duration: '90 days',
+              travellers: 2,
+              travellerNames: 'Muhammad Ahsan Raza · AB1234567\nSana Ahsan · CD7654321',
+              feePkr: 45000),
+          const InvoiceItem(title: 'Travel insurance (7 days)', qty: 2, unitPkr: 4500),
         ],
         discountPct: 2,
         taxPkr: 6000,
@@ -260,7 +294,7 @@ void main() {
             date: DateTime(2026, 7, 5),
             voucherLabel: 'Invoice',
             ref: 'MF-INV-260705-0012',
-            details: '4x Umrah visa processing',
+            details: 'Visa Department\n2 x Visa - Visa type: Umrah · Country: Saudi Arabia · Duration: 90 days · Traveller 1: Muhammad Ahsan Raza · AB1234567 · Traveller 2: Sana Ahsan · CD7654321',
             debit: 260000,
             credit: 0,
             balance: 380000),

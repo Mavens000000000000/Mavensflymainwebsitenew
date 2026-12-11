@@ -650,8 +650,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         SectionToolbar(
           title: 'Quotations',
           subtitle: _isAdmin
-              ? 'All quotations — ADMIN view'
-              : 'Your quotations — STAFF view',
+              ? 'Every quotation in the company'
+              : 'The quotations you prepared',
           control: widget.tabControl,
           actions: [
             // Status is the SegmentedFilter row under the KPI strip
@@ -878,6 +878,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   id: 'status',
                   label: 'Status',
                   text: (r) => r.status.label,
+                  width: 136,
                   cell: (ctx, r) => _statusChip(r.status),
                 ),
                 // Invoice, payment and posting badges, read from the
@@ -888,7 +889,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                     label: 'Progress',
                     text: (r) =>
                         _badges[r.number]?.badges.values.join(', ') ?? '',
-                    width: 230,
+                    width: 340,
                     cell: (ctx, r) => _badges[r.number] == null
                         ? const SizedBox.shrink()
                         : InkWell(
@@ -896,7 +897,10 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                             onTap: () => _openDetail(r),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(vertical: 2),
-                              child: QuotationBadgeRow(_badges[r.number]!),
+                              child: QuotationBadgeRow(
+                                _badges[r.number]!,
+                                max: 3,
+                              ),
                             ),
                           ),
                   ),
@@ -1045,74 +1049,129 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     final confirmed = count((r) => r.status == QuotationStatus.confirmed);
     final followUp = count((r) => r.status == QuotationStatus.followUp);
 
+    // One tile per figure, each in its status colour with its icon,
+    // so the four read apart at a glance; the tile whose status is the
+    // list's filter is outlined in that colour.
     Widget stat(String label, int value,
-        {String? caption, Color? color, required VoidCallback onTap}) {
-      return InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-              horizontal: AppSpace.xs, vertical: AppSpace.xxs),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(label.toUpperCase(),
-                  style: AppType.eyebrow(color: cc.textTertiary)
-                      .copyWith(fontSize: 10.5, letterSpacing: 1.1)),
-              Text('$value',
-                  style: AppType.h2(color: color).copyWith(
-                      fontSize: 20,
-                      height: 1.1,
-                      fontFeatures: const [
-                        FontFeature.tabularFigures()
-                      ])),
-              if (caption != null)
-                Text(caption,
-                    style: AppType.bodySmall(color: cc.textTertiary)
-                        .copyWith(fontSize: 11)),
-            ],
+        {String? caption,
+        required Color color,
+        required IconData icon,
+        required QuotationStatus status}) {
+      final on = _statusFilter == status;
+      return Material(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: InkWell(
+          onTap: () => setState(() => _statusFilter = status),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.smd, vertical: AppSpace.smd),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(
+                  color: on ? color : cc.line, width: on ? 1.5 : 1),
+              boxShadow: AppShadows.e1,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: Icon(icon, size: 20, color: color),
+                ),
+                const SizedBox(width: AppSpace.smd),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(label.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.eyebrow(color: cc.textSecondary)
+                              .copyWith(
+                                  fontSize: 10.5,
+                                  letterSpacing: 1.1,
+                                  fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 2),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text('$value',
+                              style: AppType.h2(color: cc.textPrimary)
+                                  .copyWith(
+                                      fontSize: 24,
+                                      height: 1.1,
+                                      fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ])),
+                          if (caption != null) ...[
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(caption,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppType.bodySmall(
+                                          color: cc.textTertiary)
+                                      .copyWith(fontSize: 11)),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
     }
 
+    final tiles = [
+      stat('Drafts', drafts,
+          caption: _autosave != null ? 'incl. 1 autosaved draft' : 'not sent',
+          color: cc.textSecondary,
+          icon: Icons.edit_note_outlined,
+          status: QuotationStatus.draft),
+      stat('Sent to customer', sent,
+          caption: 'waiting for reply',
+          color: cc.gold600,
+          icon: Icons.send_outlined,
+          status: QuotationStatus.sent),
+      stat('Confirmed', confirmed,
+          caption: 'bookings created',
+          color: cc.success,
+          icon: Icons.verified_outlined,
+          status: QuotationStatus.confirmed),
+      stat('Follow-up needed', followUp,
+          caption: 'follow up soon',
+          color: cc.warning,
+          icon: Icons.notifications_active_outlined,
+          status: QuotationStatus.followUp),
+    ];
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.smd),
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.md, vertical: AppSpace.smd),
-        decoration: BoxDecoration(
-          color: cc.surface,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: cc.line),
-          boxShadow: AppShadows.e1,
-        ),
-        child: Wrap(
-          spacing: AppSpace.lg,
+      child: LayoutBuilder(builder: (context, c) {
+        final columns = c.maxWidth >= 900
+            ? 4
+            : c.maxWidth >= 460
+                ? 2
+                : 1;
+        final w = (c.maxWidth - (columns - 1) * AppSpace.smd) / columns;
+        return Wrap(
+          key: const ValueKey('quotation-kpi-tiles'),
+          spacing: AppSpace.smd,
           runSpacing: AppSpace.sm,
-          children: [
-            stat('Drafts', drafts,
-                caption:
-                    _autosave != null ? 'incl. 1 autosaved draft' : null,
-                onTap: () =>
-                    setState(() => _statusFilter = QuotationStatus.draft)),
-            stat('Sent to customer', sent,
-                caption: 'waiting for reply',
-                onTap: () =>
-                    setState(() => _statusFilter = QuotationStatus.sent)),
-            stat('Confirmed', confirmed,
-                caption: 'bookings created',
-                onTap: () => setState(
-                    () => _statusFilter = QuotationStatus.confirmed)),
-            stat('Follow-up needed', followUp,
-                caption: 'follow up soon',
-                color: cc.warning,
-                onTap: () => setState(
-                    () => _statusFilter = QuotationStatus.followUp)),
-          ],
-        ),
-      ),
+          children: [for (final t in tiles) SizedBox(width: w, child: t)],
+        );
+      }),
     );
   }
 

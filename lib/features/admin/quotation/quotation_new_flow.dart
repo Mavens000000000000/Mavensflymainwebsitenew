@@ -268,7 +268,7 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
           maxHeight: size.height * .92,
         ),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpace.lg),
+          padding: const EdgeInsets.all(AppSpace.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,

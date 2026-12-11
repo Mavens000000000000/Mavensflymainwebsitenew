@@ -15,6 +15,7 @@
 /// firestore.rules; this screen only ever observes.
 library;
 
+import 'speed_report.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -99,7 +100,7 @@ class _AdminSystemLogsState extends ConsumerState<AdminSystemLogs>
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -109,6 +110,12 @@ class _AdminSystemLogsState extends ConsumerState<AdminSystemLogs>
                 'notification delivery — with the exact failure reason '
                 'when something did not go out.',
             actions: [
+              OutlinedButton.icon(
+                key: const ValueKey('logs-speed-report'),
+                onPressed: () => showSpeedReport(context),
+                icon: const Icon(Icons.speed_outlined, size: 16),
+                label: const Text('Speed report'),
+              ),
               FilterChip(
                 label: const Text('Failures only'),
                 selected: _failedOnly,

@@ -257,7 +257,7 @@ const _frozen = <String, String>{
   'lib/features/admin/booking_providers.dart':
       'f77e1a720d3925530d9b7dcae851757e09c2cd877161c329dc01e650b1e6561a',
   'lib/features/admin/widgets/app_table.dart':
-      'ef941bd445162fa7a0d48520a83e23644a426a19f78c00e3d30ad3911b15fa55',
+      'a3cede7943f51e75df9951871ffbd114cb45474a05f82bc02be9c3ee7e7b64f5',
 };
 
 const _newEvents = {'transfer.noDriver', 'stay.unmarked'};

@@ -62,7 +62,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../../../core/utils/app_messenger.dart';
-import '../../../core/utils/export/pdf_branding.dart' show mfDocSettings;
+import '../../../core/utils/export/pdf_branding.dart' show mfDocSettings, warmDocumentAssets;
 import '../../../data/admin_api.dart';
 import 'admin_quotation_bookings.dart';
 import 'admin_quotation_list.dart';
@@ -1214,6 +1214,13 @@ String _draftJourneyRoute(List<TransportLine> transport) {
   final routes =
       transport.map((t) => t.route).where((r) => r.isNotEmpty).toList();
   return routes.isEmpty ? '' : routes.first;
+}
+
+/// Loads the quotation document's fonts and logos ahead of the first
+/// PDF or print of the session.
+void warmQuotationPdf() {
+  warmDocumentAssets();
+  _ensureListPdfFonts();
 }
 
 bool _listPdfFontsReady = false;

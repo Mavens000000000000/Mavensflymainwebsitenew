@@ -40,6 +40,7 @@
 /// NET; the flat figure lands on it exactly.
 library;
 
+import '../../../data/invoice_service_lines.dart' show serviceDate;
 import '../../../data/models/cms_models.dart';
 import 'admin_quotation_models.dart';
 import 'document/document_wiring.dart';
@@ -186,28 +187,60 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
   final discountInt = pricing.discountPkr.round();
 
   final items = <InvoiceItem>[];
-  void addLine(String title, int pkr) {
+  void addLine(String title, int pkr, [List<(String, String)> facts = const []]) {
     if (pkr <= 0) return;
-    items.add(InvoiceItem(title: title, qty: 1, unitPkr: pkr));
+    items.add(InvoiceItem(title: title, qty: 1, unitPkr: pkr, details: [
+      for (final (l, v) in facts)
+        if (v.trim().isNotEmpty && v.trim() != '0') ItemDetail(l, v.trim()),
+    ]));
   }
 
+  String day(DateTime? d) => d == null ? '' : serviceDate(d);
+
   for (final h in draft.hotels) {
-    addLine(_hotelTitle(h), (hotelLineTotalSar(h) * roe).round());
+    addLine(_hotelTitle(h), (hotelLineTotalSar(h) * roe).round(), [
+      ('Hotel', h.hotel),
+      ('City', h.city),
+      ('Room type', h.roomType),
+      ('Check-in', day(h.checkIn)),
+      ('Check-out', day(h.checkOut)),
+      ('Nights', '${h.nights ?? 0}'),
+      ('Rooms', '${h.rooms}'),
+      ('Guests', '${h.pax}'),
+    ]);
   }
   for (final v in draft.visas) {
-    addLine(_visaTitle(v), (visaLineTotalSar(v) * roe).round());
+    addLine(_visaTitle(v), (visaLineTotalSar(v) * roe).round(), [
+      ('Visa type', v.visaType),
+      ('Category', v.category),
+      ('Duration', v.duration),
+      ('Travellers', '${v.pax}'),
+    ]);
   }
   for (final t in draft.transport) {
     final total = lineTotal(t);
     addLine(
         _transportTitle(t),
-        _isPkr(t.currency) ? total.round() : (total * roe).round());
+        _isPkr(t.currency) ? total.round() : (total * roe).round(),
+        [
+          ('Service', t.service),
+          ('Route', t.route),
+          ('Vehicle', t.vehicle),
+          ('Quantity', '${t.qty}'),
+        ]);
   }
   for (final s in draft.services) {
     final total = serviceLineTotal(s);
     addLine(
         _serviceTitle(s),
-        _isPkr(s.currency) ? total.round() : (total * roe).round());
+        _isPkr(s.currency) ? total.round() : (total * roe).round(),
+        [
+          ('Service', s.service),
+          ('Sector', s.route),
+          ('Details', s.details),
+          ('Class', s.travelClass),
+          ('Quantity', '${s.qty}'),
+        ]);
   }
 
   // Absorb per-line rounding drift into the largest line so the
@@ -228,6 +261,7 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
       final adjusted = items[largest].unitPkr + drift;
       if (adjusted > 0) {
         items[largest] = InvoiceItem(
+          details: items[largest].details,
           title: items[largest].title,
           qty: items[largest].qty,
           unitPkr: adjusted,

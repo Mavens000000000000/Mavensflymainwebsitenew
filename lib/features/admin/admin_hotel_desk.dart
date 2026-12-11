@@ -2511,7 +2511,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       // was the widest screen in the console and the only one that
       // looked unfinished.
       child: Padding(
-        padding: const EdgeInsets.all(AppSpace.lg),
+        padding: const EdgeInsets.all(AppSpace.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

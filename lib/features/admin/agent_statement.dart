@@ -18,6 +18,7 @@ import '../../core/utils/export/statement_pdf.dart';
 import '../../core/utils/format.dart';
 import '../../data/agent_statement.dart';
 import '../../data/document_email.dart';
+import '../../data/models/cms_models.dart' show Department;
 import '../../data/models/finance_models.dart';
 import '../../data/finance_providers.dart' show docSettingsProvider;
 import 'quotation/quotation_pdf_actions.dart' show quotationWhatsAppUrl;
@@ -43,6 +44,14 @@ String statementShareText(AgentStatement s, String from, String to) =>
     'MavensFLY Travel & Tours for $from to $to is attached as a PDF. '
     '${s.balance > 0 ? 'Balance due: ${moneyPkr(s.balance)}.' : s.balance < 0 ? 'Balance in your favour: ${moneyPkr(-s.balance)}.' : 'Nothing is outstanding.'}';
 
+/// A posting department in plain words.
+String statementServiceLabel(String id) {
+  for (final d in Department.values) {
+    if (d.id == id) return d.label;
+  }
+  return id.isEmpty ? 'General' : id;
+}
+
 /// `Rs` on the customer's side: what they owe, or what we owe them.
 String balanceWords(int balance) => balance > 0
     ? 'Owes us ${moneyPkr(balance)}'
@@ -62,6 +71,8 @@ class _State extends ConsumerState<AgentStatementView> {
   StatementAccount? _account;
   AgentStatement? _statement;
   DateTimeRange? _range;
+  String _service = '';
+  List<String> _services = const [];
   bool _busy = false;
   String? _error;
 
@@ -95,7 +106,9 @@ class _State extends ConsumerState<AgentStatementView> {
         _statement = null;
         _statement = await _api.statement(_account!.id,
             from: _range == null ? '' : _d(_range!.start),
-            to: _range == null ? '' : _d(_range!.end));
+            to: _range == null ? '' : _d(_range!.end),
+            service: _service);
+        if (_service.isEmpty) _services = _statement!.services;
       });
 
   List<StatementLine> _pdfLines(AgentStatement s) => [
@@ -104,7 +117,10 @@ class _State extends ConsumerState<AgentStatementView> {
               date: DateTime.parse(l.date),
               voucherLabel: l.type,
               ref: l.ref,
-              details: '',
+              details: [
+                if (l.service.isNotEmpty) statementServiceLabel(l.service),
+                ...l.details,
+              ].join('\n'),
               debit: l.debit,
               credit: l.credit,
               balance: l.balance),
@@ -122,13 +138,16 @@ class _State extends ConsumerState<AgentStatementView> {
       _range?.start ??
       (s.lines.isEmpty ? DateTime.now() : DateTime.parse(s.lines.first.date));
 
+  String get _scope =>
+      _service.isEmpty ? 'All services' : statementServiceLabel(_service);
+
   DateTime _to() => _range?.end ?? DateTime.now();
 
   Future<Uint8List> _pdfBytes(AgentStatement s) => buildPartyStatementPdfBytes(
         party: _party(s),
         from: _from(s),
         to: _to(),
-        scopeLabel: 'All departments',
+        scopeLabel: _scope,
         opening: s.opening,
         lines: _pdfLines(s),
         aging: s.aging,
@@ -204,6 +223,8 @@ class _State extends ConsumerState<AgentStatementView> {
                 onSelected: (a) {
                   if (a == null) return;
                   _account = a;
+                  _service = '';
+                  _services = const [];
                   _load();
                 },
               ),
@@ -228,6 +249,24 @@ class _State extends ConsumerState<AgentStatementView> {
                         _load();
                       },
               ),
+            if (_account != null && _services.length > 1)
+              DropdownButton<String>(
+                key: const ValueKey('statement-service'),
+                value: _service,
+                items: [
+                  const DropdownMenuItem(
+                      value: '', child: Text('All services')),
+                  for (final v in _services)
+                    DropdownMenuItem(
+                        value: v, child: Text(statementServiceLabel(v))),
+                ],
+                onChanged: _busy
+                    ? null
+                    : (v) {
+                        _service = v ?? '';
+                        _load();
+                      },
+              ),
             if (_range != null)
               TextButton(
                 key: const ValueKey('statement-all-dates'),
@@ -241,6 +280,15 @@ class _State extends ConsumerState<AgentStatementView> {
               ),
             if (s != null) ...[
               OutlinedButton.icon(
+                key: const ValueKey('statement-preview'),
+                icon: const Icon(Icons.visibility_outlined, size: 16),
+                label: const Text('Preview'),
+                onPressed: () => runPdfGuarded(
+                    () async => previewPdf(
+                        await _pdfBytes(s), 'statement-${s.account.name}'),
+                    label: 'statement PDF'),
+              ),
+              OutlinedButton.icon(
                 key: const ValueKey('statement-pdf'),
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
                 label: const Text('PDF'),
@@ -249,7 +297,7 @@ class _State extends ConsumerState<AgentStatementView> {
                     party: _party(s),
                     from: _from(s),
                     to: _to(),
-                    scopeLabel: 'All departments',
+                    scopeLabel: _scope,
                     opening: s.opening,
                     lines: _pdfLines(s),
                     aging: s.aging,
@@ -287,16 +335,19 @@ class _State extends ConsumerState<AgentStatementView> {
                 onPressed: () => exportSheet(
                     'statement-${s.account.name}.xlsx',
                     const [
-                      'Date', 'Type', 'Reference', 'Charged', 'Received',
-                      'Balance', //
+                      'Date', 'Type', 'Reference', 'Service', 'Details',
+                      'Charged', 'Received', 'Balance', //
                     ],
                     [
-                      ['', 'Opening balance', '', '', '', '${s.opening}'],
+                      ['', 'Opening balance', '', '', '', '', '', '${s.opening}'],
                       for (final l in s.lines)
                         [
-                          l.date, l.type, l.ref, '${l.debit}', '${l.credit}',
-                          '${l.balance}', //
+                          l.date, l.type, l.ref,
+                          statementServiceLabel(l.service),
+                          l.details.join(' | '), '${l.debit}',
+                          '${l.credit}', '${l.balance}', //
                         ],
+                      ['', 'Closing balance', '', '', '', '', '', '${s.balance}'],
                     ],
                     title: 'Statement of ${s.account.name}'),
               ),
@@ -318,6 +369,16 @@ class _State extends ConsumerState<AgentStatementView> {
               'posted the invoice.',
               key: const ValueKey('statement-none'),
               style: AppType.bodySmall(color: cc.textSecondary)),
+        if (s != null && _service.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpace.xs),
+            child: Text(
+                'Showing ${statementServiceLabel(_service)} only. The '
+                'balance below is for this service; the account\'s opening '
+                'balance is left out.',
+                key: const ValueKey('statement-service-note'),
+                style: AppType.bodySmall(color: cc.textSecondary)),
+          ),
         if (s != null) ...[
           Wrap(spacing: AppSpace.xl, runSpacing: AppSpace.sm, children: [
             fact('Balance', balanceWords(s.balance),
@@ -342,11 +403,11 @@ class _State extends ConsumerState<AgentStatementView> {
                       child: DataTable(
                         headingRowHeight: 36,
                         dataRowMinHeight: 34,
-                        dataRowMaxHeight: 40,
+                        dataRowMaxHeight: double.infinity,
                         columns: [
                           for (final h in const [
-                            'Date', 'Type', 'Reference', 'Charged',
-                            'Received', 'Balance', //
+                            'Date', 'Type', 'Reference', 'Service',
+                            'Details', 'Charged', 'Received', 'Balance', //
                           ])
                             DataColumn(
                                 label: Text(h,
@@ -362,6 +423,18 @@ class _State extends ConsumerState<AgentStatementView> {
                                 l.date,
                                 l.type,
                                 l.ref,
+                                statementServiceLabel(l.service),
+                              ])
+                                DataCell(Text(c,
+                                    style: AppType.bodySmall(
+                                        color: cc.textPrimary))),
+                              DataCell(SizedBox(
+                                width: 360,
+                                child: Text(l.details.join('\n'),
+                                    style: AppType.bodySmall(
+                                        color: cc.textSecondary)),
+                              )),
+                              for (final c in [
                                 l.debit == 0 ? '' : moneyPkr(l.debit),
                                 l.credit == 0 ? '' : moneyPkr(l.credit),
                                 moneyPkr(l.balance),

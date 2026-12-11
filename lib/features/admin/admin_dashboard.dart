@@ -1,3 +1,4 @@
+import '../../core/utils/speed_log.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -48,6 +49,7 @@ import 'ops/transport_dispatch.dart';
 import 'widgets/admin_nav_config.dart';
 import 'service_catalogue.dart';
 import 'widgets/admin_quotation_button.dart';
+import 'quotation/quotation_adapter.dart' show warmQuotationPdf;
 import 'quotation/admin_quotation_builder.dart';
 import 'quotation/quotation_new_flow.dart';
 import 'widgets/admin_sidebar.dart';
@@ -474,6 +476,18 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     // console opens straight after a sign-in; on a reload it comes
     // back from the browser, like the brightness.
     if (portalWorkspace.value == null) loadPortalWorkspace();
+    // Once the console has drawn, fetch what a PDF needs so the first
+    // Print or Download of the session does not wait for it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) warmQuotationPdf();
+    });
+    // A save or print that took five seconds or more is written to
+    // the activity log, so the CEO sees slow spots on any desk.
+    onSlowAction = (e) {
+      if (!mounted) return;
+      ref.read(adminRepoProvider).logSlow(
+          '${e.what} took ${speedLabel(e.ms)}${e.ok ? '' : ' and failed'}');
+    };
   }
 
   @override

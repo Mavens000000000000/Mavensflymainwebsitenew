@@ -195,7 +195,7 @@ class _AdminSheetsSectionState
     final me = ref.watch(staffSelfProvider).value;
     final isSuper = me?.department == Department.superAdmin;
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: AsyncSection<List<SheetConnection>>(
         value: connections,
         what: 'the connected sheets',

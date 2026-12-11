@@ -44,6 +44,8 @@ class AgentStatementLine {
       {required this.date,
       required this.type,
       required this.ref,
+      this.service = '',
+      this.details = const [],
       required this.debit,
       required this.credit,
       required this.balance});
@@ -53,6 +55,10 @@ class AgentStatementLine {
           date: '${m['date'] ?? ''}',
           type: '${m['type'] ?? ''}',
           ref: '${m['ref'] ?? ''}',
+          service: '${m['service'] ?? ''}',
+          details: [
+            for (final d in (m['details'] as List? ?? const [])) '$d',
+          ],
           debit: (m['debit'] as num?)?.toInt() ?? 0,
           credit: (m['credit'] as num?)?.toInt() ?? 0,
           balance: (m['balance'] as num?)?.toInt() ?? 0);
@@ -63,6 +69,13 @@ class AgentStatementLine {
   /// Invoice, Receipt, Refund or Adjustment.
   final String type;
   final String ref;
+
+  /// The department the entry was posted under, or empty.
+  final String service;
+
+  /// What the entry is for: each service with its traveller, passport,
+  /// sector and dates; a receipt's invoice and method.
+  final List<String> details;
   final int debit;
   final int credit;
   final int balance;
@@ -76,7 +89,8 @@ class AgentStatement {
       required this.received,
       required this.balance,
       required this.lines,
-      required this.aging});
+      required this.aging,
+      this.services = const []});
 
   factory AgentStatement.fromMap(Map<String, dynamic> m) => AgentStatement(
         account: StatementAccount.fromMap(
@@ -94,6 +108,9 @@ class AgentStatement {
           for (final a in (m['aging'] as List? ?? const [0, 0, 0, 0]))
             (a as num).toInt(),
         ],
+        services: [
+          for (final v in (m['services'] as List? ?? const [])) '$v',
+        ],
       );
 
   final StatementAccount account;
@@ -107,6 +124,9 @@ class AgentStatement {
 
   /// Outstanding by age: 0–30, 31–60, 61–90, over 90 days.
   final List<int> aging;
+
+  /// The services this account has entries under.
+  final List<String> services;
 }
 
 class AgentStatementFailure implements Exception {
@@ -119,7 +139,7 @@ class AgentStatementFailure implements Exception {
 abstract class AgentStatementApi {
   Future<List<StatementAccount>> accounts();
   Future<AgentStatement> statement(String partyId,
-      {String from = '', String to = ''});
+      {String from = '', String to = '', String service = ''});
 }
 
 class HttpAgentStatementApi implements AgentStatementApi {
@@ -168,11 +188,12 @@ class HttpAgentStatementApi implements AgentStatementApi {
 
   @override
   Future<AgentStatement> statement(String partyId,
-      {String from = '', String to = ''}) async {
+      {String from = '', String to = '', String service = ''}) async {
     final m = await _get('/admin/agent-statement', {
       'party': partyId,
       if (from.isNotEmpty) 'from': from,
       if (to.isNotEmpty) 'to': to,
+      if (service.isNotEmpty) 'service': service,
     });
     return AgentStatement.fromMap(m);
   }

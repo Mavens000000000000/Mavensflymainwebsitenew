@@ -71,7 +71,7 @@ class _AdminVisasScreenState extends ConsumerState<AdminVisasScreen> {
     // tier prices render as chips (label + price) instead of one
     // joined subtitle line; subtitle shortened to one line.
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -120,7 +120,7 @@ class _BankReconcileScreenState
     // balance was actually entered, not that it is non-zero.
     final reconciled = diff == 0 && statementText.isNotEmpty;
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child:
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         // The shared SectionToolbar (§2.18) — the hand-written

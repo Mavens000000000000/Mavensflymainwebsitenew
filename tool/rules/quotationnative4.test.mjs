@@ -107,23 +107,15 @@ const kinds = (report) => report.findings.map((f) => f.kind);
 const errorsOf = (report) =>
   report.findings.filter((f) => f.severity === 'error');
 
-/* ── 1. Flag gate: sheet mode is a no-op for both jobs ── */
+/* ── 1. The old engine flag is ignored: both jobs always run ── */
 {
   const db = memDb();
-  const stale = await saveAt(db, '2026-11-20', { status: 'Sent' });
-  const before = JSON.stringify([...db.store.entries()]);
-
-  const e1 = await runQuotationExpire(db, { now: NOW, env: {} });
-  check('expire: unset flag skips', e1.skipped === true && e1.expired === 0);
-  const e2 = await runQuotationExpire(db,
+  await saveAt(db, '2026-11-20', { status: 'Sent' });
+  const e1 = await runQuotationExpire(db,
     { now: NOW, env: { QUOTATION_ENGINE: 'sheet' } });
-  check('expire: explicit sheet flag skips', e2.skipped === true);
+  check('expire: the sheet flag no longer skips', e1.skipped !== true);
   const i1 = await runQuotationIntegrity(db, { now: NOW, env: {} });
-  check('integrity: unset flag skips', i1.skipped === true);
-  check('sheet mode touched nothing',
-    JSON.stringify([...db.store.entries()]) === before);
-  const doc = await getDoc(db, 'quotations', stale);
-  check('stale Sent doc untouched in sheet mode', doc.status === 'Sent');
+  check('integrity: an unset flag no longer skips', i1.skipped !== true);
 }
 
 /* ── 2. Expire: derived validity (date + 3 days, S1 §27) ── */

@@ -23,6 +23,31 @@ function newCostId() {
   return `QC-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
 }
 
+const SERVICE_LABELS = { ticketing: "Air ticket", hotels: "Hotel",
+  transport: "Transport", visas: "Visa", umrah: "Umrah / Hajj package",
+  tours: "Tour" };
+const CATEGORY_SERVICE = { HOTEL: "hotels", VISA: "visas",
+  TRANSPORT: "transport", ZIYARAT: "transport", FLIGHT: "ticketing",
+  TOUR: "tours" };
+
+/**
+ * The one service a quotation line is costed as: from the category
+ * Sales gave it, else from its wording, else "" (any service).
+ * `costServiceForCategory` in lib/data/invoice_costs.dart mirrors it.
+ */
+function serviceForLine(category, title) {
+  const known = CATEGORY_SERVICE[String(category || "").toUpperCase()];
+  if (known) return known;
+  const t = String(title || "").toLowerCase();
+  if (t.includes("hotel")) return "hotels";
+  if (t.includes("visa")) return "visas";
+  if (t.includes("transport") || t.includes("ziyarat") ||
+      t.includes("transfer")) return "transport";
+  if (t.includes("ticket") || t.includes("flight") ||
+      t.includes("airline")) return "ticketing";
+  return "";
+}
+
 /** The lines of a quotation, without prices: what Operations works on. */
 function quotationLines(services) {
   const seen = {};
@@ -35,7 +60,8 @@ function quotationLines(services) {
       s.checkIn && s.checkOut ? `${s.checkIn} to ${s.checkOut}` : s.checkIn]
       .map((x) => String(x || "").trim()).filter(Boolean).join(", ");
     return { key: seen[base] > 1 ? `${base}-${seen[base]}` : base,
-      category: String(s.category || ""), title: title.slice(0, 200) };
+      category: String(s.category || ""), title: title.slice(0, 200),
+      service: serviceForLine(s.category, title) };
   });
 }
 
@@ -48,7 +74,16 @@ function validateCost(body, lines, vendor) {
     return { ok: false, error: "Choose the line this cost belongs to." };
   }
   if (!vendor) return { ok: false, error: "Choose the vendor." };
-  const service = SERVICES.includes(b.service) ? b.service : "";
+  const asked = SERVICES.includes(b.service) ? b.service : "";
+  // A line that is a hotel is costed as a hotel: the service is the
+  // line's own, never a second choice that can disagree with it.
+  const own = line ? (line.service ||
+    serviceForLine(line.category, line.title)) : "";
+  if (own && asked && asked !== own) {
+    return { ok: false, error: `This line is costed as ${
+      SERVICE_LABELS[own]}. Choose another line for a different service.` };
+  }
+  const service = own || asked;
   if (!service) return { ok: false, error: "Choose the service." };
   const currency = CURRENCIES.includes(b.currency) ? b.currency : "";
   if (!currency) return { ok: false, error: "Choose the currency." };
@@ -291,7 +326,16 @@ function agentBalance(party, txns, signed, liveTxn) {
   return { balancePkr: balance, invoices, lastInvoice: last };
 }
 
-module.exports = { SERVICES, CURRENCIES, GENERAL, clip, newCostId,
+/** The quotation an older invoice says it was made from, or "". */
+function quotationFromNote(notes) {
+  const m = /Created from quotation ([A-Za-z0-9][A-Za-z0-9-]{3,40})/
+    .exec(String(notes || ""));
+  return m ? m[1] : "";
+}
+
+module.exports = {
+  quotationFromNote, SERVICES, CURRENCIES, GENERAL, clip, newCostId,
+  serviceForLine,
   quotationLines, validateCost, billFor, quotationBadges, publicCost,
   vendorSummary, timeline, performance, agentBalance, profitSnapshot,
   profitTotal };

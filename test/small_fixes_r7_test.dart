@@ -132,7 +132,7 @@ void main() {
       expect(find.text(_preparing), findsNothing);
     });
 
-    _bothWays('a download keeps "Saved …" for its own three seconds',
+    _bothWays('a download keeps "Saved …" with Open for its own six seconds',
         (tester) async {
       _downloads(tester, work: true);
       final job = Completer<void>();
@@ -154,7 +154,8 @@ void main() {
       await _wait(tester, const Duration(milliseconds: 1500));
       expect(find.text(saved), findsOneWidget,
           reason: 'the job\'s own message must not be cut short');
-      await _wait(tester, const Duration(seconds: 2));
+      expect(find.text('Open'), findsOneWidget);
+      await _wait(tester, const Duration(seconds: 5));
       expect(find.text(saved), findsNothing);
     });
 

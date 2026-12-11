@@ -171,7 +171,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
           );
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

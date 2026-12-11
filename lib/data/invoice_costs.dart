@@ -19,6 +19,148 @@ const kCostServices = <String, String>{
   'tours': 'Tour',
 };
 
+/// The one service a line names in its wording, or null.
+String? _namedService(String title) {
+  final t = title.toLowerCase();
+  if (t.contains('hotel')) return 'hotels';
+  if (t.contains('visa')) return 'visas';
+  if (t.contains('transport') ||
+      t.contains('ziyarat') ||
+      t.contains('transfer')) {
+    return 'transport';
+  }
+  if (t.contains('ticket') || t.contains('flight') || t.contains('airline')) {
+    return 'ticketing';
+  }
+  return null;
+}
+
+/// The services a package is bought in, each from its own vendor.
+const kPackageParts = ['hotels', 'visas', 'transport', 'ticketing'];
+
+/// What a cost on an invoice line may be entered as.
+///
+/// A line that names its service (a hotel, a visa, transport, a
+/// ticket) takes that service and no other. A package line is costed
+/// service by service: its parts, or the whole package when one vendor
+/// supplied all of it. A line that names nothing takes the invoice's
+/// department ([fallback]); with no department either, any service.
+({List<String> services, bool package}) costChoicesForLine(String title,
+    {String fallback = ''}) {
+  final named = _namedService(title);
+  if (named != null) return (services: [named], package: false);
+  final t = title.toLowerCase();
+  final tour = t.contains('tour') || fallback == 'tours';
+  if (tour ||
+      fallback == 'umrah' ||
+      t.contains('package') ||
+      t.contains('umrah') ||
+      t.contains('hajj')) {
+    return (
+      services: [...kPackageParts, tour ? 'tours' : 'umrah'],
+      package: true,
+    );
+  }
+  if (kCostServices.containsKey(fallback)) {
+    return (services: [fallback], package: false);
+  }
+  return (services: kCostServices.keys.toList(), package: false);
+}
+
+/// The service of a line that takes exactly one, else ''.
+String costServiceForLine(String title, {String fallback = ''}) {
+  final c = costChoicesForLine(title, fallback: fallback);
+  return c.services.length == 1 ? c.services.single : '';
+}
+
+/// How a service reads among a package's parts: the package itself is
+/// the case of one vendor supplying everything.
+String costChoiceLabel(String service, {bool package = false}) =>
+    package && (service == 'umrah' || service == 'tours')
+        ? 'Complete package (one vendor)'
+        : kCostServices[service] ?? service;
+
+/// The service of a quotation line, from the category Sales gave it
+/// (and its wording for an uncategorised line), else ''. Mirrors
+/// `serviceForLine` in functions/quotation-link.js, which enforces it.
+String costServiceForCategory(String category, String title) =>
+    switch (category.toUpperCase()) {
+      'HOTEL' => 'hotels',
+      'VISA' => 'visas',
+      'TRANSPORT' || 'ZIYARAT' => 'transport',
+      'FLIGHT' => 'ticketing',
+      'TOUR' => 'tours',
+      _ => _namedService(title) ?? '',
+    };
+
+/// The service a posted cost was entered as, from its cost account.
+String costServiceOf(FinTxn bill) {
+  for (final s in kCostServices.keys) {
+    if (cosAccountFor(s) == bill.debitAccountId) return s;
+  }
+  return '';
+}
+
+/// What a cost's note starts with when it is for line [index] (from 0)
+/// of the invoice, so the cost can be shown under that line again.
+String costLineTag(int index, String title) => 'Line ${index + 1}: $title';
+
+/// The invoice line (from 0) a posted cost was entered for, or null
+/// for a cost entered against the invoice as a whole.
+int? costLineIndexOf(String description) {
+  final m = RegExp(r' — Line (\d+): ').firstMatch(description);
+  final n = m == null ? null : int.tryParse(m.group(1)!);
+  return n == null || n < 1 ? null : n - 1;
+}
+
+/// The vendors offered for a cost of [service]: those marked as
+/// supplying it. When none is marked yet, or [all] is asked for, every
+/// vendor. [keep] (the vendor already chosen) is never dropped.
+List<T> vendorsForService<T>(List<T> vendors, String service,
+    {required List<String> Function(T) servicesOf,
+    bool all = false,
+    bool Function(T)? keep}) {
+  if (all || service.isEmpty) return vendors;
+  final marked = [
+    for (final v in vendors)
+      if (servicesOf(v).contains(service) || (keep?.call(v) ?? false)) v,
+  ];
+  return marked.any((v) => servicesOf(v).contains(service)) ? marked : vendors;
+}
+
+/// How many lines of [invoice] have a cost still standing, of how many.
+/// A package counts once, as soon as any of its parts is costed.
+({int done, int of}) costProgress(
+    InvoiceDoc invoice, Iterable<FinTxn> standingBills) {
+  final lines = <int>{
+    for (final b in standingBills)
+      if (costLineIndexOf(b.description) case final int i
+          when i < invoice.items.length)
+        i,
+  };
+  return (done: lines.length, of: invoice.items.length);
+}
+
+/// The cost bills still standing (not voided, not reversed), by invoice
+/// number.
+Map<String, List<FinTxn>> standingCostBills(List<FinTxn> txns) {
+  final reversed = {
+    for (final t in txns)
+      if (t.voucher == VoucherType.journal &&
+          !t.voided &&
+          t.refNo.endsWith('-REV'))
+        t.refNo,
+  };
+  final out = <String, List<FinTxn>>{};
+  for (final t in txns) {
+    if (t.voucher != VoucherType.bill || t.voided) continue;
+    final at = t.refNo.lastIndexOf('-COST-');
+    if (at <= 0 || reversed.contains(costReversalRef(t.refNo))) continue;
+    (out[t.refNo.substring(0, at)] ??= []).add(t);
+  }
+  return out;
+}
+
 String costRef(String invoiceNumber, int n) => '$invoiceNumber-COST-$n';
 String costReversalRef(String billRef) => '$billRef-REV';
 

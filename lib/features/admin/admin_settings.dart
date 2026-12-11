@@ -152,7 +152,7 @@ class _CurrencyRatesCardState extends ConsumerState<_CurrencyRatesCard> {
           ),
         );
     return AdminPanel(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -266,7 +266,7 @@ class _PaymentDetailsCardState extends ConsumerState<_PaymentDetailsCard> {
       _loaded = true;
     }
     return AdminPanel(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -583,7 +583,7 @@ class _AdminSettingsSectionState
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: _ratesOpen
           ? CurrencyRatesScreen(
               onBack: _closeRates,
@@ -624,7 +624,7 @@ class _AdminSettingsSectionState
                     KeyedSubtree(
                       key: _sectionKeys[1],
                       child: AdminPanel(
-            padding: const EdgeInsets.all(AppSpace.lg),
+            padding: const EdgeInsets.all(AppSpace.md),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -709,7 +709,7 @@ class _AdminSettingsSectionState
                     KeyedSubtree(
                       key: _sectionKeys[6],
                       child: AdminPanel(
-                        padding: const EdgeInsets.all(AppSpace.lg),
+                        padding: const EdgeInsets.all(AppSpace.md),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -877,7 +877,7 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
       };
     }
     return AdminPanel(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1185,7 +1185,7 @@ class _MarketingTrackingCardState
   @override
   Widget build(BuildContext context) {
     return AdminPanel(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

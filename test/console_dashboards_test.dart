@@ -207,8 +207,8 @@ void main() {
       expect(find.byType(HeroStat), findsNothing);
       expect(find.widgetWithText(StatCard, 'CASH & BANK'), findsOneWidget);
       expect(find.widgetWithText(StatCard, 'NET PROFIT'), findsOneWidget);
-      // A nine-digit balance at the tile's full 24 px, not shrunk.
-      expect(_cashFigure(t, StatCard).height, 24);
+      // A nine-digit balance at the tile's full 28 px, not shrunk.
+      expect(_cashFigure(t, StatCard).height, 28);
       expect(t.takeException(), isNull);
     });
   });
@@ -227,7 +227,7 @@ void main() {
   testWidgets('Operations today is five tiles in one row on a 1280 px '
       'laptop', (t) async {
     // The whole console, so the side menu takes its real 248 px: the
-    // strip is then 984 px wide.
+    // strip is then 1000 px wide.
     _window(t, 1280);
     await t.pumpWidget(_scope(_agent, const AdminDashboard()));
     await _settle(t);
@@ -244,9 +244,9 @@ void main() {
     ];
     for (final r in tiles) {
       expect(r.top, tiles.first.top, reason: 'one row');
-      expect(r.width, closeTo(184, 0.01));
+      expect(r.width, closeTo(187.2, 0.01));
     }
-    expect(tiles.last.right - tiles.first.left, closeTo(984, 0.01));
+    expect(tiles.last.right - tiles.first.left, closeTo(1000, 0.01));
     // And every label is there in full, the longest included.
     for (final l in labels) {
       expect(_cut(t, l), isFalse, reason: l);
@@ -257,7 +257,7 @@ void main() {
   testWidgets('the Procurement pulse under it is five in one row too',
       (t) async {
     // The pane alone, at the 1032 px a 1280 px window leaves beside
-    // the side menu (the strip is then 984 px wide), for a login that
+    // the side menu (the strip is then 1000 px wide), for a login that
     // holds the procurement permission.
     _window(t, 1032);
     await t.pumpWidget(_home(_ceo));
@@ -275,7 +275,7 @@ void main() {
     ];
     for (final r in tiles) {
       expect(r.top, tiles.first.top, reason: 'one row');
-      expect(r.width, closeTo(184, 0.01));
+      expect(r.width, closeTo(187.2, 0.01));
     }
     // The same five columns as Operations today above it.
     final above =
@@ -309,7 +309,7 @@ void main() {
       expect(profit.top, cash.top);
       expect(profit.left, greaterThan(cash.right));
       // Side by side at this width the figure printed at 20 px, under
-      // the 24 px tiles below the band. Stacked, it is the full 30.
+      // the 28 px tiles below the band. Stacked, it is the full 30.
       expect(_cashFigure(t, HeroStat).height, 30);
       expect(t.takeException(), isNull);
     });
@@ -342,9 +342,9 @@ void main() {
       'half times', (t) async {
     addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
     for (final (scale, tile, onBand, label) in [
-      (1.0, 24.0, 30.0, 14.0),
-      (1.3, 31.2, 39.0, 18.2),
-      (2.0, 36.0, 45.0, 21.0),
+      (1.0, 28.0, 30.0, 14.0),
+      (1.3, 36.4, 39.0, 18.2),
+      (2.0, 42.0, 45.0, 21.0),
     ]) {
       t.platformDispatcher.textScaleFactorTestValue = scale;
       await t.pumpWidget(const MaterialApp(

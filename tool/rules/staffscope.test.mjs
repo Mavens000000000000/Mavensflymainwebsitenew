@@ -361,8 +361,13 @@ console.log('── 6. M17: empty-map defaults still resolve (HTTP) ──');
   const salesRes = await postGateway('sales@example.com',
     { action: 'quotationList' });
   check('empty-map sales account passes the gateway (M17 defaults)',
-    salesRes.status === 202, `HTTP ${salesRes.status}`);
-  const salesJob = await waitJob((await salesRes.json()).jobId);
+    salesRes.status === 200, `HTTP ${salesRes.status}`);
+  const salesBody = await salesRes.json();
+  // A quotation action answers in the response itself, and the same
+  // outcome is on the job document for a caller that re-reads it.
+  check('a quotation action carries its outcome in the response',
+    salesBody.job && salesBody.job.status === 'done');
+  const salesJob = await waitJob(salesBody.jobId);
   check('empty-map sales job done with ONLY own rows',
     salesJob && salesJob.status === 'done' &&
     salesJob.result.quotations.length === 1 &&

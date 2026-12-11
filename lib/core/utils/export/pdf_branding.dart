@@ -93,7 +93,23 @@ void _warnDocThemeFallback() {
       error: true);
 }
 
-Future<pw.ThemeData?> mfDocTheme() async {
+/// The one theme load, remembered as a future so a caller arriving
+/// mid-load waits for the fonts instead of printing in Helvetica.
+Future<pw.ThemeData?>? _docThemeLoad;
+
+Future<pw.ThemeData?> mfDocTheme() => _docThemeLoad ??= _loadDocTheme();
+
+/// Fetches what every document needs (fonts, logos, document settings)
+/// ahead of the first PDF, so that one opens without a wait. Safe to
+/// call any number of times; failures are left to the real call.
+void warmDocumentAssets() {
+  mfDocTheme().catchError((_) => null);
+  mfLogoImage().catchError((_) => null);
+  mfLogoImageNavy().catchError((_) => null);
+  mfDocSettings().catchError((_) => null);
+}
+
+Future<pw.ThemeData?> _loadDocTheme() async {
   if (!_docThemeTried) {
     _docThemeTried = true;
     // Each face loads on its own: a missing bold or arrow-fallback

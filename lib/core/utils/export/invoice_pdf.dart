@@ -1,3 +1,4 @@
+import '../speed_log.dart';
 import 'dart:typed_data';
 
 import 'package:intl/intl.dart';
@@ -19,22 +20,52 @@ const _band = PdfColor.fromInt(0xFFE8F2FC);
 /// right (Invoice / Official Receipt — never repeating the company name
 /// beside the logo), one accent rule, airy tables, full B2B/B2C and
 /// discount/margin/tax/paid/balance support.
-Future<void> printInvoicePdf(InvoiceDoc doc,
-    {Map<String, dynamic>? bankDetails,
-    Map<String, dynamic>? docSettings}) async {
-  await deliverPdf(
-      await buildInvoicePdfBytes(doc,
-          bankDetails: bankDetails, docSettings: docSettings),
-      invoicePdfTitle(doc));
+Future<void> printInvoicePdf(
+  InvoiceDoc doc, {
+  Map<String, dynamic>? bankDetails,
+  Map<String, dynamic>? docSettings,
+}) async {
+  await timed(
+    doc.kind == 'receipt' ? 'Receipt PDF' : 'Invoice PDF',
+    () async => deliverPdf(
+      await buildInvoicePdfBytes(
+        doc,
+        bankDetails: bankDetails,
+        docSettings: docSettings,
+      ),
+      invoicePdfTitle(doc),
+    ),
+  );
+}
+
+/// The same document opened in a browser tab, to read before sending.
+Future<void> previewInvoicePdf(
+  InvoiceDoc doc, {
+  Map<String, dynamic>? bankDetails,
+  Map<String, dynamic>? docSettings,
+}) async {
+  await timed(
+    doc.kind == 'receipt' ? 'Receipt preview' : 'Invoice preview',
+    () async => previewPdf(
+      await buildInvoicePdfBytes(
+        doc,
+        bankDetails: bankDetails,
+        docSettings: docSettings,
+      ),
+      invoicePdfTitle(doc),
+    ),
+  );
 }
 
 /// The file title of an invoice or receipt PDF.
 String invoicePdfTitle(InvoiceDoc doc) => '${doc.number}-${doc.customerName}';
 
 /// The same document as bytes, for Print and for Send email.
-Future<Uint8List> buildInvoicePdfBytes(InvoiceDoc doc,
-    {Map<String, dynamic>? bankDetails,
-    Map<String, dynamic>? docSettings}) async {
+Future<Uint8List> buildInvoicePdfBytes(
+  InvoiceDoc doc, {
+  Map<String, dynamic>? bankDetails,
+  Map<String, dynamic>? docSettings,
+}) async {
   final isReceipt = doc.kind == 'receipt';
   final isB2b = doc.isB2b;
   final logo = await mfLogoImage();
@@ -48,159 +79,310 @@ Future<Uint8List> buildInvoicePdfBytes(InvoiceDoc doc,
       ? doc.terms
       : setting('terms', kDefaultTerms);
   final footerLine = setting(
-      isReceipt ? 'receiptFooter' : 'invoiceFooter',
-      isReceipt
-          ? 'JazakAllah for your payment.'
-          : 'This invoice is valid for 7 days.');
-  final signatureLabel =
-      setting('signatureLabel', 'Authorized Signature');
+    isReceipt ? 'receiptFooter' : 'invoiceFooter',
+    isReceipt
+        ? 'JazakAllah for your payment.'
+        : 'This invoice is valid for 7 days.',
+  );
+  final signatureLabel = setting('signatureLabel', 'Authorized Signature');
   final heading = isReceipt ? 'OFFICIAL RECEIPT' : 'INVOICE';
 
-  pw.Widget totalLine(String label, int amount,
-      {bool bold = false, PdfColor? color}) {
+  pw.Widget totalLine(
+    String label,
+    int amount, {
+    bool bold = false,
+    PdfColor? color,
+  }) {
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
       child: pw.Row(
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
-          pw.Text(label,
-              style: pw.TextStyle(
-                  fontSize: bold ? 10 : 9,
-                  color: color ?? (bold ? mfNavy : PdfColors.grey800),
-                  fontWeight:
-                      bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
-          pw.Text('PKR ${_money.format(amount)}',
-              style: pw.TextStyle(
-                  fontSize: bold ? 10.5 : 9,
-                  color: color ?? (bold ? mfNavy : PdfColors.grey800),
-                  fontWeight:
-                      bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+          pw.Text(
+            label,
+            style: pw.TextStyle(
+              fontSize: bold ? 10 : 9,
+              color: color ?? (bold ? mfNavy : PdfColors.grey800),
+              fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+            ),
+          ),
+          pw.Text(
+            'PKR ${_money.format(amount)}',
+            style: pw.TextStyle(
+              fontSize: bold ? 10.5 : 9,
+              color: color ?? (bold ? mfNavy : PdfColors.grey800),
+              fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+            ),
+          ),
         ],
       ),
     );
   }
 
-  final pdf = pw.Document(theme: await mfDocTheme());
-  pdf.addPage(
-    pw.Page(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.all(36),
-      build: (context) => pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
+  const body = pw.TextStyle(fontSize: 9.5);
+  pw.Widget cell(pw.Widget child, int column) => pw.Container(
+    alignment: switch (column) {
+      0 || 2 => pw.Alignment.topCenter,
+      3 || 4 => pw.Alignment.topRight,
+      _ => pw.Alignment.topLeft,
+    },
+    padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+    child: child,
+  );
+
+  // The service in bold, then every fact of it: label and value, two
+  // to a row. A line typed by hand prints as it was typed.
+  pw.Widget itemCell(InvoiceItem item) {
+    final facts = item.details;
+    final rest = facts.isEmpty ? item.detailRows : const <String>[];
+    if (facts.isEmpty && rest.isEmpty) return pw.Text(item.title, style: body);
+    pw.Widget fact(String label, String value) => pw.RichText(
+      text: pw.TextSpan(
         children: [
-          // Shared premium header band: logo + identity left, document
-          // heading + number (and B2B marker) right.
-          mfDocHeader(
-              docType: heading,
-              number: doc.number,
-              tag: isB2b ? 'B2B — TRAVEL TRADE' : '',
-              // Receipts are proof of payment — PAID by nature; the
-              // invoice carries its live payment status.
-              status: isReceipt ? 'PAID' : doc.status,
-              logo: logo),
-          pw.SizedBox(height: 18),
-          // Party + meta row
-          pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Column(
+          pw.TextSpan(
+            text: '$label  ',
+            style: const pw.TextStyle(fontSize: 7.5, color: mfMuted),
+          ),
+          pw.TextSpan(
+            text: value,
+            style: const pw.TextStyle(fontSize: 8.5, color: mfInk),
+          ),
+        ],
+      ),
+    );
+    // A name with a passport, or a whole flight, takes the full width.
+    bool wide(ItemDetail d) =>
+        d.value.length > 30 ||
+        d.label.startsWith('Traveller') ||
+        RegExp(r'^Flight \d').hasMatch(d.label);
+    final rows = <(ItemDetail, ItemDetail?)>[];
+    for (var k = 0; k < facts.length; k++) {
+      final next = k + 1 < facts.length ? facts[k + 1] : null;
+      if (wide(facts[k]) || next == null || wide(next)) {
+        rows.add((facts[k], null));
+      } else {
+        rows.add((facts[k], next));
+        k++;
+      }
+    }
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.Text(
+          item.heading,
+          style: pw.TextStyle(
+            fontSize: 10,
+            fontWeight: pw.FontWeight.bold,
+            color: mfNavy,
+          ),
+        ),
+        pw.SizedBox(height: 3),
+        if (facts.isEmpty)
+          pw.Text(
+            rest.join('  ·  '),
+            style: const pw.TextStyle(fontSize: 8.5, color: mfInk),
+          )
+        else
+          for (final row in rows)
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(bottom: 2),
+              child: pw.Row(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Text(
-                      isReceipt
-                          ? 'RECEIVED FROM'
-                          : (isB2b ? 'AGENT' : 'BILLED TO'),
-                      style: pw.TextStyle(
-                          color: mfAccent,
-                          fontSize: 8,
-                          fontWeight: pw.FontWeight.bold,
-                          letterSpacing: 1.5)),
-                  pw.SizedBox(height: 3),
-                  pw.Text(doc.customerName,
-                      style: pw.TextStyle(
-                          fontSize: 13,
-                          fontWeight: pw.FontWeight.bold,
-                          color: mfNavy)),
-                  if (doc.agencyName.isNotEmpty)
-                    pw.Text(doc.agencyName,
-                        style: const pw.TextStyle(
-                            fontSize: 10, color: mfBlue)),
-                  if (doc.phone.isNotEmpty)
-                    pw.Text(doc.phone,
-                        style: const pw.TextStyle(fontSize: 9.5)),
-                  if (doc.email.isNotEmpty)
-                    pw.Text(doc.email,
-                        style: const pw.TextStyle(fontSize: 9.5)),
+                  pw.Expanded(child: fact(row.$1.label, row.$1.value)),
+                  if (row.$2 != null || !wide(row.$1)) ...[
+                    pw.SizedBox(width: 8),
+                    pw.Expanded(
+                      child: row.$2 == null
+                          ? pw.SizedBox()
+                          : fact(row.$2!.label, row.$2!.value),
+                    ),
+                  ],
                 ],
               ),
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.end,
-                children: [
-                  pw.Text(
-                      'Date: ${_date.format(doc.createdAt ?? DateTime.now())}',
-                      style: const pw.TextStyle(fontSize: 9.5)),
-                  pw.Text(
-                      'Department: ${Department.byId(doc.dept).label}',
-                      style: const pw.TextStyle(fontSize: 9.5)),
-                  if (doc.serviceCategory.isNotEmpty)
-                    pw.Text('Service: ${doc.serviceCategory}',
-                        style: const pw.TextStyle(fontSize: 9.5)),
-                  if (isReceipt && doc.relatedNumber != null)
-                    pw.Text('Against invoice: ${doc.relatedNumber}',
-                        style: const pw.TextStyle(fontSize: 9.5)),
-                  if (doc.paymentMethod != null)
-                    pw.Text('Method: ${doc.paymentMethod}',
-                        style: const pw.TextStyle(fontSize: 9.5)),
-                ],
-              ),
-            ],
-          ),
-          pw.SizedBox(height: 16),
-          // Items table
-          pw.TableHelper.fromTextArray(
-            headers: [
-              '#', 'Description', 'Qty', 'Price (PKR)', 'Total (PKR)'
-            ],
-            data: [
-              for (final (i, item) in doc.items.indexed)
-                [
-                  '${i + 1}',
-                  item.title,
-                  '${item.qty}',
-                  _money.format(item.unitPkr),
-                  _money.format(item.totalPkr),
-                ],
-            ],
-            headerStyle: pw.TextStyle(
-                color: mfNavy, fontSize: 9, fontWeight: pw.FontWeight.bold),
-            headerDecoration: const pw.BoxDecoration(
-              color: _band,
-              border: pw.Border(
-                  bottom: pw.BorderSide(color: mfAccent, width: 0.8)),
             ),
-            cellStyle: const pw.TextStyle(fontSize: 9.5),
-            oddRowDecoration: const pw.BoxDecoration(color: mfPaper),
-            border: null,
-            cellAlignments: {
-              0: pw.Alignment.center,
-              2: pw.Alignment.center,
-              3: pw.Alignment.centerRight,
-              4: pw.Alignment.centerRight,
-            },
-            columnWidths: {
-              0: const pw.FixedColumnWidth(24),
-              1: const pw.FlexColumnWidth(4),
-              2: const pw.FixedColumnWidth(34),
-              3: const pw.FlexColumnWidth(1.4),
-              4: const pw.FlexColumnWidth(1.4),
-            },
-            cellPadding: const pw.EdgeInsets.symmetric(
-                horizontal: 8, vertical: 6),
-          ),
-          pw.SizedBox(height: 12),
-          // Totals block
-          pw.Row(
+      ],
+    );
+  }
+
+  final pdf = pw.Document(theme: await mfDocTheme());
+  pdf.addPage(
+    pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(36),
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      header: (context) => context.pageNumber == 1
+          ? pw.SizedBox()
+          : pw.Padding(
+              padding: const pw.EdgeInsets.only(bottom: 10),
+              child: pw.Text(
+                  '$heading ${doc.number}  ·  ${doc.customerName}  ·  continued',
+                  style: pw.TextStyle(
+                      fontSize: 8.5,
+                      color: mfNavy,
+                      fontWeight: pw.FontWeight.bold)),
+            ),
+      footer: (context) => pw.Column(
+        mainAxisSize: pw.MainAxisSize.min,
+        children: [
+          mfDocFooter(note: footerLine, docSettings: docSettings),
+          if (context.pagesCount > 1)
+            pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: pw.Text(
+                'Page ${context.pageNumber} of ${context.pagesCount}',
+                style: const pw.TextStyle(fontSize: 7, color: mfMuted),
+              ),
+            ),
+        ],
+      ),
+      build: (context) => [
+        // Shared premium header band: logo + identity left, document
+        // heading + number (and B2B marker) right.
+        mfDocHeader(
+          docType: heading,
+          number: doc.number,
+          tag: isB2b ? 'B2B — TRAVEL TRADE' : '',
+          // Receipts are proof of payment — PAID by nature; the
+          // invoice carries its live payment status.
+          status: isReceipt ? 'PAID' : doc.status,
+          logo: logo,
+        ),
+        pw.SizedBox(height: 18),
+        // Party + meta row
+        pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  isReceipt ? 'RECEIVED FROM' : (isB2b ? 'AGENT' : 'BILLED TO'),
+                  style: pw.TextStyle(
+                    color: mfAccent,
+                    fontSize: 8,
+                    fontWeight: pw.FontWeight.bold,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+                pw.SizedBox(height: 3),
+                pw.Text(
+                  doc.customerName,
+                  style: pw.TextStyle(
+                    fontSize: 13,
+                    fontWeight: pw.FontWeight.bold,
+                    color: mfNavy,
+                  ),
+                ),
+                if (doc.agencyName.isNotEmpty)
+                  pw.Text(
+                    doc.agencyName,
+                    style: const pw.TextStyle(fontSize: 10, color: mfBlue),
+                  ),
+                if (doc.phone.isNotEmpty)
+                  pw.Text(doc.phone, style: const pw.TextStyle(fontSize: 9.5)),
+                if (doc.email.isNotEmpty)
+                  pw.Text(doc.email, style: const pw.TextStyle(fontSize: 9.5)),
+              ],
+            ),
+            pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.end,
+              children: [
+                pw.Text(
+                  'Date: ${_date.format(doc.createdAt ?? DateTime.now())}',
+                  style: const pw.TextStyle(fontSize: 9.5),
+                ),
+                pw.Text(
+                  'Department: ${Department.byId(doc.dept).label}',
+                  style: const pw.TextStyle(fontSize: 9.5),
+                ),
+                if (doc.serviceCategory.isNotEmpty)
+                  pw.Text(
+                    'Service: ${doc.serviceCategory}',
+                    style: const pw.TextStyle(fontSize: 9.5),
+                  ),
+                if (isReceipt && doc.relatedNumber != null)
+                  pw.Text(
+                    'Against invoice: ${doc.relatedNumber}',
+                    style: const pw.TextStyle(fontSize: 9.5),
+                  ),
+                if (doc.paymentMethod != null)
+                  pw.Text(
+                    'Method: ${doc.paymentMethod}',
+                    style: const pw.TextStyle(fontSize: 9.5),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        pw.SizedBox(height: 16),
+        // Items table
+        pw.Table(
+          columnWidths: const {
+            0: pw.FixedColumnWidth(24),
+            1: pw.FlexColumnWidth(4.4),
+            2: pw.FixedColumnWidth(34),
+            3: pw.FlexColumnWidth(1.3),
+            4: pw.FlexColumnWidth(1.3),
+          },
+          children: [
+            pw.TableRow(
+              // reduced-motion-exempt: a PDF table header repeated on each
+              // page, not an animation.
+              repeat: true,
+              decoration: const pw.BoxDecoration(
+                color: _band,
+                border: pw.Border(
+                  bottom: pw.BorderSide(color: mfAccent, width: 0.8),
+                ),
+              ),
+              children: [
+                for (final (i, h) in const [
+                  '#', 'Service and details', 'Qty', 'Price (PKR)',
+                  'Total (PKR)', //
+                ].indexed)
+                  cell(
+                    pw.Text(
+                      h,
+                      style: pw.TextStyle(
+                        color: mfNavy,
+                        fontSize: 9,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                    i,
+                  ),
+              ],
+            ),
+            for (final (i, item) in doc.items.indexed)
+              pw.TableRow(
+                decoration: pw.BoxDecoration(
+                  color: i.isOdd ? mfPaper : null,
+                  border: const pw.Border(
+                    bottom: pw.BorderSide(color: mfLine, width: 0.5),
+                  ),
+                ),
+                children: [
+                  cell(pw.Text('${i + 1}', style: body), 0),
+                  cell(itemCell(item), 1),
+                  cell(pw.Text('${item.qty}', style: body), 2),
+                  cell(pw.Text(_money.format(item.unitPkr), style: body), 3),
+                  cell(
+                    pw.Text(
+                      _money.format(item.totalPkr),
+                      style: body.copyWith(fontWeight: pw.FontWeight.bold),
+                    ),
+                    4,
+                  ),
+                ],
+              ),
+          ],
+        ),
+        pw.SizedBox(height: 12),
+        // Totals block
+        pw.Inseparable(
+          child: pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
               pw.Expanded(
@@ -208,51 +390,63 @@ Future<Uint8List> buildInvoicePdfBytes(InvoiceDoc doc,
                     ? pw.SizedBox()
                     : pw.Padding(
                         padding: const pw.EdgeInsets.only(right: 16),
-                        child: pw.Text('Notes: ${doc.notes}',
-                            style: const pw.TextStyle(fontSize: 8.5)),
+                        child: pw.Text(
+                          'Notes: ${doc.notes}',
+                          style: const pw.TextStyle(fontSize: 8.5),
+                        ),
                       ),
               ),
               pw.Container(
                 width: 220,
                 padding: const pw.EdgeInsets.symmetric(
-                    horizontal: 14, vertical: 10),
+                  horizontal: 14,
+                  vertical: 10,
+                ),
                 decoration: pw.BoxDecoration(
                   color: mfPaper,
                   borderRadius: pw.BorderRadius.circular(6),
                   border: pw.Border.all(color: mfAccentSoft, width: 0.8),
                 ),
-                child: pw.Column(children: [
-                  totalLine('Subtotal', doc.subtotalPkr),
-                  if (doc.discountTotalPkr > 0)
-                    totalLine(
+                child: pw.Column(
+                  children: [
+                    totalLine('Subtotal', doc.subtotalPkr),
+                    if (doc.discountTotalPkr > 0)
+                      totalLine(
                         'Discount'
                         '${doc.discountPct > 0 ? ' (${doc.discountPct.toStringAsFixed(doc.discountPct.truncateToDouble() == doc.discountPct ? 0 : 1)}%)' : ''}',
-                        -doc.discountTotalPkr),
-                  if (doc.marginPkr > 0)
-                    totalLine('Service charges', doc.marginPkr),
-                  if (doc.taxPkr > 0)
-                    totalLine('Tax & fees', doc.taxPkr),
-                  pw.Divider(color: mfAccentSoft, thickness: .6),
-                  totalLine(
+                        -doc.discountTotalPkr,
+                      ),
+                    if (doc.marginPkr > 0)
+                      totalLine('Service charges', doc.marginPkr),
+                    if (doc.taxPkr > 0) totalLine('Tax & fees', doc.taxPkr),
+                    pw.Divider(color: mfAccentSoft, thickness: .6),
+                    totalLine(
                       isReceipt ? 'Amount received' : 'Total',
                       doc.totalPkr,
-                      bold: true),
-                  if (!isReceipt && doc.paidPkr > 0) ...[
-                    totalLine('Paid', doc.paidPkr),
-                    totalLine('Balance due', doc.balancePkr,
+                      bold: true,
+                    ),
+                    if (!isReceipt && doc.paidPkr > 0) ...[
+                      totalLine('Paid', doc.paidPkr),
+                      totalLine(
+                        'Balance due',
+                        doc.balancePkr,
                         bold: true,
                         color: doc.balancePkr > 0
-                            ? const PdfColor.fromInt(0xFFB3442E)
-                            : const PdfColor.fromInt(0xFF1E8E5A)),
+                            ? const PdfColor.fromInt(0xFFC62828)
+                            : const PdfColor.fromInt(0xFF1E8E5A),
+                      ),
+                    ],
                   ],
-                ]),
+                ),
               ),
             ],
           ),
-          pw.Spacer(),
-          // Bank + footer
-          if (!isReceipt && bankDetails != null) ...[
-            pw.Container(
+        ),
+        pw.SizedBox(height: 18),
+        // Bank + footer
+        if (!isReceipt && bankDetails != null) ...[
+          pw.Inseparable(
+            child: pw.Container(
               padding: const pw.EdgeInsets.all(10),
               decoration: pw.BoxDecoration(
                 color: mfPaper,
@@ -262,12 +456,15 @@ Future<Uint8List> buildInvoicePdfBytes(InvoiceDoc doc,
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Text('PAYMENT — BANK TRANSFER',
-                      style: pw.TextStyle(
-                          color: mfNavy,
-                          fontSize: 8.5,
-                          fontWeight: pw.FontWeight.bold,
-                          letterSpacing: 1.2)),
+                  pw.Text(
+                    'PAYMENT — BANK TRANSFER',
+                    style: pw.TextStyle(
+                      color: mfNavy,
+                      fontSize: 8.5,
+                      fontWeight: pw.FontWeight.bold,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
                   pw.SizedBox(height: 3),
                   pw.Text(
                     'Bank: ${bankDetails['bankName'] ?? '-'}   ·   '
@@ -278,9 +475,11 @@ Future<Uint8List> buildInvoicePdfBytes(InvoiceDoc doc,
                 ],
               ),
             ),
-            pw.SizedBox(height: 8),
-          ],
-          pw.Container(
+          ),
+          pw.SizedBox(height: 8),
+        ],
+        pw.Inseparable(
+          child: pw.Container(
             padding: const pw.EdgeInsets.all(8),
             decoration: pw.BoxDecoration(
               border: pw.Border.all(color: PdfColors.grey400, width: .5),
@@ -289,40 +488,52 @@ Future<Uint8List> buildInvoicePdfBytes(InvoiceDoc doc,
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                pw.Text('TERMS & CONDITIONS',
-                    style: pw.TextStyle(
-                        color: mfNavy,
-                        fontSize: 7.5,
-                        fontWeight: pw.FontWeight.bold,
-                        letterSpacing: 1.2)),
+                pw.Text(
+                  'TERMS & CONDITIONS',
+                  style: pw.TextStyle(
+                    color: mfNavy,
+                    fontSize: 7.5,
+                    fontWeight: pw.FontWeight.bold,
+                    letterSpacing: 1.2,
+                  ),
+                ),
                 pw.SizedBox(height: 2),
-                pw.Text(terms,
-                    style: const pw.TextStyle(
-                        fontSize: 7.5, color: PdfColors.grey800)),
+                pw.Text(
+                  terms,
+                  style: const pw.TextStyle(
+                    fontSize: 7.5,
+                    color: PdfColors.grey800,
+                  ),
+                ),
               ],
             ),
           ),
-          pw.SizedBox(height: 22),
-          pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.end,
-            children: [
-              pw.Column(children: [
+        ),
+        pw.SizedBox(height: 22),
+        pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.end,
+          children: [
+            pw.Column(
+              children: [
                 pw.Container(
-                    width: 160,
-                    decoration: const pw.BoxDecoration(
-                        border: pw.Border(
-                            top: pw.BorderSide(width: 0.7)))),
+                  width: 160,
+                  decoration: const pw.BoxDecoration(
+                    border: pw.Border(top: pw.BorderSide(width: 0.7)),
+                  ),
+                ),
                 pw.SizedBox(height: 3),
-                pw.Text(signatureLabel,
-                    style: const pw.TextStyle(
-                        fontSize: 8.5, color: PdfColors.grey700)),
-              ]),
-            ],
-          ),
-          pw.SizedBox(height: 8),
-          mfDocFooter(note: footerLine, docSettings: docSettings),
-        ],
-      ),
+                pw.Text(
+                  signatureLabel,
+                  style: const pw.TextStyle(
+                    fontSize: 8.5,
+                    color: PdfColors.grey700,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
     ),
   );
 

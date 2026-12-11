@@ -2139,15 +2139,15 @@ class BaselineStatCard extends StatelessWidget {
             // shrunk straight back.
             SizedBox(
               height: MediaQuery.textScalerOf(context)
-                  .scale(24)
-                  .clamp(0.0, 24 * 1.5),
+                  .scale(28)
+                  .clamp(0.0, 28 * 1.5),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(value,
                     softWrap: false,
                     style: AppType.h2().copyWith(
-                        fontSize: 24,
+                        fontSize: 28,
                         height: 1,
                         fontFeatures: const [
                           FontFeature.tabularFigures()

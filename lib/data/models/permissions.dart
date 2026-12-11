@@ -497,6 +497,30 @@ const kDepartmentDefaults = <Department, List<String>>{
 
 /// The permission map a department starts with, as a plain map ready to
 /// write onto a staff document.
+/// What a new account should hold for its department and role.
+///
+/// Staff get the department's defaults. A Department Admin gets those,
+/// every action in each area the department already works in (an area
+/// it only reads stays read-only), and user management. An Admin
+/// (Manager) is not governed by the map at all; see [staffCan].
+List<String> recommendedPerms(Department d, String roleId) {
+  final base = kDepartmentDefaults[d] ?? const <String>[];
+  if (roleId != StaffRole.deptAdmin.id) return [...base];
+  final out = <String>{...base};
+  for (final m in kPermCatalog) {
+    final held = base.where((p) => p.startsWith('${m.id}.'));
+    if (held.any((p) => p != '${m.id}.view')) {
+      out.addAll([for (final (action, _) in m.actions) '${m.id}.$action']);
+    }
+  }
+  out.addAll(const [
+    'users.view', 'users.create', 'users.edit', 'users.suspend', //
+    'users.resetPassword', 'notifications.view',
+  ]);
+  if (d != Department.accounts) out.removeAll(kCeoOnlyPermissions);
+  return out.toList();
+}
+
 Map<String, bool> defaultPermsFor(Department d) => {
       for (final p in (kDepartmentDefaults[d] ?? const <String>[])) p: true,
     };

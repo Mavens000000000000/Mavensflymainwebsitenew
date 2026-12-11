@@ -8,8 +8,10 @@ library;
 
 enum PilgrimVisa {
   notApplied('notApplied', 'Not applied'),
+  docsReceived('docsReceived', 'Docs received'),
   applied('applied', 'Applied'),
-  issued('issued', 'Issued');
+  issued('issued', 'Issued'),
+  rejected('rejected', 'Rejected');
 
   const PilgrimVisa(this.id, this.label);
   final String id;
@@ -120,6 +122,8 @@ class PilgrimSummary {
   PilgrimSummary(List<Pilgrim> list, {DateTime? travelStart, required DateTime today})
       : total = list.length,
         visasIssued = list.where((p) => p.visa == PilgrimVisa.issued).length,
+        visasRejected =
+            list.where((p) => p.visa == PilgrimVisa.rejected).length,
         ticketsIssued =
             list.where((p) => p.ticket == PilgrimTicket.issued).length,
         noPassport = list.where((p) => p.passportNumber.isEmpty).length,
@@ -132,6 +136,7 @@ class PilgrimSummary {
 
   final int total;
   final int visasIssued;
+  final int visasRejected;
   final int ticketsIssued;
   final int noPassport;
   final int passportProblems;

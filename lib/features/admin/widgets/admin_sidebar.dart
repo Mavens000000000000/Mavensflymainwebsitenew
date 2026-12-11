@@ -59,9 +59,31 @@ Set<String> _readFoldedGroups() {
   }
 }
 
+/// True once this browser has folded or unfolded a group itself.
+bool navFoldsChosen = _foldsSaved();
+
+bool _foldsSaved() {
+  try {
+    return (readLocal(_foldedKey) ?? '').isNotEmpty;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// The groups a long menu (the CEO's, an Admin's) starts with folded
+/// until the browser has made its own choice: the two longest, which
+/// are opened least. A short menu starts fully open.
+const kNavFoldedAtFirst = {'FINANCE', 'CONTENT & SYSTEM'};
+
+Set<String> navFoldsFor(int itemCount, Set<String> saved) =>
+    !navFoldsChosen && itemCount > 24 ? kNavFoldedAtFirst : saved;
+
 /// Folds or unfolds one group and remembers it for the next visit.
-void setNavGroupFolded(String group, bool folded) {
-  final next = {...navFoldedGroups.value};
+/// [from] is what the menu is showing now, which is the first-visit
+/// default until a choice has been made.
+void setNavGroupFolded(String group, bool folded, {Set<String>? from}) {
+  final next = {...(from ?? navFoldedGroups.value)};
+  navFoldsChosen = true;
   if (folded) {
     next.add(group);
   } else {
@@ -165,7 +187,8 @@ class AdminSidebar extends StatelessWidget {
                 // brings its own space above its label.
                 padding: EdgeInsets.fromLTRB(
                     rail ? 8 : 12, rail ? 10 : 0, rail ? 8 : 12, 10),
-                children: _groupedItems(rail, folded),
+                children:
+                    _groupedItems(rail, navFoldsFor(items.length, folded)),
               ),
             ),
           ),
@@ -212,7 +235,12 @@ class AdminSidebar extends StatelessWidget {
               inGroup.any((i) =>
                   items[i].badgeAmber && (items[i].badge ?? 0) > 0),
           onToggle:
-              canFold ? () => setNavGroupFolded(group, !isFolded) : null,
+              canFold
+                  ? () => setNavGroupFolded(group, !isFolded,
+                      // Only the first-visit default is carried over;
+                      // after that the saved set is the truth.
+                      from: navFoldsChosen ? null : folded)
+                  : null,
         ));
       }
       firstGroup = false;
@@ -266,7 +294,7 @@ class _GroupHeadingState extends State<_GroupHeading> {
   @override
   Widget build(BuildContext context) {
     final canFold = widget.onToggle != null;
-    final ink = _hover && canFold ? cc.textSecondary : cc.textTertiary;
+    final ink = _hover && canFold ? cc.textPrimary : cc.textSecondary;
     final row = Container(
       height: 44,
       padding: const EdgeInsets.fromLTRB(12, 0, 10, 8),
@@ -280,7 +308,8 @@ class _GroupHeadingState extends State<_GroupHeading> {
               overflow: TextOverflow.ellipsis,
               style: AppType.eyebrow(color: ink).copyWith(
                 fontSize: 11,
-                letterSpacing: 0.9,
+                letterSpacing: 1.1,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -537,7 +566,7 @@ class _NavRowState extends State<_NavRow> {
     final tag = widget.item.tag;
     final icon = Icon(widget.item.icon,
         size: 19,
-        color: widget.active ? cc.ink500 : cc.textTertiary);
+        color: widget.active ? cc.onAccent : cc.textTertiary);
     final row = AnimatedContainer(
       duration: const Duration(milliseconds: 160),
       curve: Curves.easeOut,
@@ -552,7 +581,7 @@ class _NavRowState extends State<_NavRow> {
         // tint, is what marks the row for an eye that cannot tell
         // the two grounds apart.
         color: widget.active
-            ? cc.ink50
+            ? cc.ink800
             : _hover
                 ? cc.paper
                 : Colors.transparent,
@@ -611,12 +640,12 @@ class _NavRowState extends State<_NavRow> {
                       tag == null ? null : '${widget.item.label}, $tag',
                   style: AppType.bodySmall(
                     color: widget.active
-                        ? cc.ink800
+                        ? cc.onAccent
                         : cc.textSecondary,
                   ).copyWith(
                     fontSize: 13.5,
                     fontWeight: widget.active
-                        ? FontWeight.w600
+                        ? FontWeight.w700
                         : FontWeight.w500,
                   ),
                 ),
@@ -649,7 +678,7 @@ class _NavRowState extends State<_NavRow> {
             width: 3,
             height: 20,
             decoration: BoxDecoration(
-              color: cc.ink500,
+              color: cc.gold500,
               borderRadius: BorderRadius.circular(2),
             ),
           ),

@@ -1,3 +1,4 @@
+import 'dashboard/accounts_queue.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -14,6 +15,7 @@ import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/pdf_deliver.dart';
+import '../../data/invoice_costs.dart' show kCostServices;
 import '../../data/doc_numbers.dart';
 import '../../data/finance_providers.dart';
 import '../../data/import_dedupe.dart';
@@ -21,6 +23,8 @@ import '../../data/models/booking.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
+import 'vendor_spend_report.dart';
+import 'invoice_posting_queue.dart' show canPostLedger;
 import 'finance_statement.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
@@ -140,7 +144,7 @@ class BankCashScreen extends ConsumerWidget {
     final total = cashAccounts.fold(
         0, (s, a) => s + accountDisplayBalance(a, txns));
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -416,6 +420,11 @@ class _OverviewTab extends ConsumerWidget {
                     ),
             );
           }),
+          // What is waiting for Accounts, one press away.
+          if (canPostLedger(ref.watch(staffSelfProvider).value)) ...[
+            const SizedBox(height: AppSpace.md),
+            const AccountsQueue(),
+          ],
           const SizedBox(height: AppSpace.xl),
           // The remaining six figures as the shared StatCard strip
           // (the private _Kpi is deleted). StatCard still carries
@@ -571,7 +580,7 @@ class _PanelCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
         color: cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
@@ -664,7 +673,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
     }
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -941,7 +950,7 @@ Future<void> _viewAttachment(BuildContext context, FinTxn txn) async {
               child: InteractiveViewer(child: Image.memory(bytes)))
         else
           Padding(
-            padding: const EdgeInsets.all(AppSpace.xl),
+            padding: const EdgeInsets.all(AppSpace.md),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(
                   loadFailed
@@ -1232,6 +1241,9 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   DateTime _date = DateTime.now();
   String? _partyId;
   late String _dept = widget.initialDept ?? 'umrah';
+
+  /// A vendor payment only: the service it paid for, '' = not said.
+  String _paidFor = '';
   String _cashAccountId = kCashId;
   String? _debitId;
   String? _creditId;
@@ -1488,6 +1500,25 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                   ],
                   onChanged: (v) =>
                       setState(() => _dept = v ?? 'umrah'),
+                ),
+                const SizedBox(height: AppSpace.md),
+              ],
+              if (type == VoucherType.payment) ...[
+                DropdownButtonFormField<String>(
+                  key: const ValueKey('payment-service'),
+                  initialValue: _paidFor,
+                  decoration: const InputDecoration(
+                      labelText: 'Service paid for',
+                      helperText: 'Shown per service in the Vendor '
+                          'spend report.'),
+                  items: [
+                    const DropdownMenuItem(
+                        value: '', child: Text('Not said')),
+                    for (final e in kCostServices.entries)
+                      DropdownMenuItem(
+                          value: e.key, child: Text(e.value)),
+                  ],
+                  onChanged: (v) => setState(() => _paidFor = v ?? ''),
                 ),
                 const SizedBox(height: AppSpace.md),
               ],
@@ -2017,7 +2048,9 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
         partyId: _partyId,
         dept: (type == VoucherType.sale || type == VoucherType.bill)
             ? _dept
-            : null,
+            : type == VoucherType.payment && _paidFor.isNotEmpty
+                ? _paidFor
+                : null,
         description: _desc.text.trim(),
         refNo: refNo,
         currency: _currency,
@@ -2144,6 +2177,9 @@ class _PartiesTab extends ConsumerStatefulWidget {
 class _PartiesTabState extends ConsumerState<_PartiesTab> {
   String _search = '';
 
+  /// Vendors only: 'all', a cost service id, or 'none' (not marked).
+  String _supplies = 'all';
+
   // One party import at a time: concurrent runs race the seen-set
   // dedupe and double-create parties with their opening balances
   // (audit N-7).
@@ -2177,10 +2213,17 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
               p.email.toLowerCase().contains(q))
           .toList(growable: false);
     }
+    if (_type == 'vendor' && _supplies != 'all') {
+      shown = shown
+          .where((p) => _supplies == 'none'
+              ? p.services.isEmpty
+              : p.services.contains(_supplies))
+          .toList(growable: false);
+    }
     final typeLabel = Party.labelFor(_type);
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2213,6 +2256,14 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                     const Icon(Icons.picture_as_pdf_outlined, size: 20),
               ),
             ],
+            if (_type == 'vendor' &&
+                canPostLedger(ref.watch(staffSelfProvider).value))
+              OutlinedButton.icon(
+                key: const ValueKey('vendors-spend-report'),
+                onPressed: () => showVendorSpend(context),
+                icon: const Icon(Icons.bar_chart_outlined, size: 16),
+                label: const Text('Vendor spend'),
+              ),
             const SizedBox(width: AppSpace.sm),
             if (perms.can('parties'))
               FilledButton.icon(
@@ -2223,15 +2274,35 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
               ),
           ]),
           const SizedBox(height: AppSpace.smd),
-          ToolbarSearch(
-            hint: 'Search ${typeLabel.toLowerCase()}s…',
-            width: 320,
-            onChanged: (v) => setState(() => _search = v),
+          Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ToolbarSearch(
+                hint: 'Search ${typeLabel.toLowerCase()}s…',
+                width: 320,
+                onChanged: (v) => setState(() => _search = v),
+              ),
+              if (_type == 'vendor')
+                FilterDropdown<String>(
+                  key: const ValueKey('vendor-supplies-filter'),
+                  label: 'Supplies',
+                  value: _supplies,
+                  items: ['all', ...kCostServices.keys, 'none'],
+                  display: (v) => switch (v) {
+                    'all' => 'Any',
+                    'none' => 'Not marked yet',
+                    _ => kCostServices[v] ?? v,
+                  },
+                  onChanged: (v) => setState(() => _supplies = v),
+                ),
+            ],
           ),
           const SizedBox(height: AppSpace.md),
           Expanded(
             child: shown.isEmpty
-                ? (_search.trim().isNotEmpty
+                ? (_search.trim().isNotEmpty || _supplies != 'all'
                     ? const EmptyState.noMatch()
                     : EmptyState.noneExist(
                         icon: Icons.people_outline,
@@ -2282,16 +2353,28 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                           title: Text(p.name,
                               style:
                                   AppType.h3().copyWith(fontSize: 14)),
-                          subtitle: Text(
-                              [
-                                if (p.phone.isNotEmpty) p.phone,
-                                if (p.note.isNotEmpty) p.note,
-                                'tap for ledger & aging',
-                              ].join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppType.bodySmall()
-                                  .copyWith(fontSize: 11)),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                  [
+                                    if (p.phone.isNotEmpty) p.phone,
+                                    if (p.note.isNotEmpty) p.note,
+                                    'tap for ledger & aging',
+                                  ].join(' · '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppType.bodySmall()
+                                      .copyWith(fontSize: 11)),
+                              if (_type == 'vendor')
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: _supplyChips(p,
+                                      editable: perms.can('parties')),
+                                ),
+                            ],
+                          ),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -2355,20 +2438,71 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
 }
 
 extension on _PartiesTabState {
+  /// What a vendor supplies, one chip per service: tap to mark or
+  /// unmark without opening the vendor.
+  Widget _supplyChips(Party p, {required bool editable}) => Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text('Supplies:',
+              style: AppType.bodySmall(color: cc.textTertiary)
+                  .copyWith(fontSize: 11)),
+          for (final e in kCostServices.entries)
+            if (editable || p.services.contains(e.key))
+              FilterChip(
+                key: ValueKey('vendor-${p.id}-supplies-${e.key}'),
+                label: Text(e.value,
+                    style: AppType.bodySmall().copyWith(fontSize: 11)),
+                selected: p.services.contains(e.key),
+                showCheckmark: true,
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: EdgeInsets.zero,
+                selectedColor: cc.gold100,
+                onSelected: editable ? (v) => _markSupply(p, e.key, v) : null,
+              ),
+          if (!editable && p.services.isEmpty)
+            Text('not marked yet',
+                style: AppType.bodySmall(color: cc.warning)
+                    .copyWith(fontSize: 11)),
+        ],
+      );
+
+  Future<void> _markSupply(Party p, String service, bool on) async {
+    final next = [
+      for (final k in kCostServices.keys)
+        if (k == service ? on : p.services.contains(k)) k,
+    ];
+    try {
+      await ref.read(adminRepoProvider).saveDoc(
+          'parties', p.id, {'services': next},
+          logAs: 'vendor "${p.name}" supplies ${next.join(', ')}');
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('That was not saved. Try again.')));
+      }
+    }
+  }
+
   Future<void> _exportParties({required bool csv}) async {
     final parties = ref.read(partiesProvider).value ?? const [];
     final txns = ref.read(finTxnsProvider).value ?? const [];
     final shown =
         parties.where((p) => p.type == _type && p.enabled).toList();
-    const headers = [
+    final headers = [
       'name', 'phone', 'email', 'address', 'cnic', 'note',
-      'openingPkr', 'balance' //
+      'openingPkr', 'balance', //
+      if (_type == 'vendor') 'supplies',
     ];
     final rows = [
       for (final p in shown)
         [
           p.name, p.phone, p.email, p.address, p.cnic, p.note,
-          '${p.openingPkr}', '${partyBalance(p, txns)}' //
+          '${p.openingPkr}', '${partyBalance(p, txns)}', //
+          if (_type == 'vendor')
+            p.services.map((s) => kCostServices[s] ?? s).join(', '),
         ]
     ];
     final label = '${Party.labelFor(_type)}s';
@@ -2544,7 +2678,9 @@ extension on _PartiesTabState {
 /// built and then disconnected.
 Future<String?> showPartyDialog(
     BuildContext context, WidgetRef ref, Party? existing,
-    {required String forceType, String? prefillName}) async {
+    {required String forceType,
+    String? prefillName,
+    List<String> prefillServices = const []}) async {
   final name = TextEditingController(text: existing?.name ?? prefillName);
   final phone = TextEditingController(text: existing?.phone);
   final email = TextEditingController(text: existing?.email);
@@ -2561,6 +2697,7 @@ Future<String?> showPartyDialog(
   var saving = false;
   String? nameError;
   String? saveError;
+  final services = <String>{...existing?.services ?? prefillServices};
   // N-12 (close-out): controllers are disposed once the dialog
   // closes — they used to leak on every open.
   try {
@@ -2664,6 +2801,43 @@ Future<String?> showPartyDialog(
                         ),
                       ],
                     ),
+                    if (forceType == 'vendor') ...[
+                      const SizedBox(height: AppSpace.smd),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text('Supplies',
+                            style:
+                                AppType.bodySmall(color: cc.textSecondary)),
+                      ),
+                      const SizedBox(height: 4),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Wrap(spacing: 6, runSpacing: 6, children: [
+                          for (final e in kCostServices.entries)
+                            FilterChip(
+                              key: ValueKey('vendor-supplies-${e.key}'),
+                              label: Text(e.value),
+                              selected: services.contains(e.key),
+                              visualDensity: VisualDensity.compact,
+                              selectedColor: cc.gold100,
+                              onSelected: (v) => setDialogState(() => v
+                                  ? services.add(e.key)
+                                  : services.remove(e.key)),
+                            ),
+                        ]),
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                              'Only vendors marked for a service are '
+                              'offered when its cost is entered.',
+                              style: AppType.bodySmall(
+                                  color: cc.textTertiary)),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: AppSpace.smd),
                     TextField(
                         controller: note,
@@ -2718,6 +2892,10 @@ Future<String?> showPartyDialog(
                     note: note.text.trim(),
                     openingPkr: openingParsed.value ?? 0,
                     enabled: existing?.enabled ?? true,
+                    services: [
+                      for (final k in kCostServices.keys)
+                        if (services.contains(k)) k,
+                    ],
                   ).toMap();
                   final label = '$forceType "${name.text.trim()}"';
                   String? id = existing?.id;
@@ -3226,7 +3404,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     final cost = shown.fold(0, (s, f) => s + f.totalCost);
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -3895,7 +4073,7 @@ class _AccountsTab extends ConsumerWidget {
     final txns = txnsAsync.value!;
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -4334,7 +4512,7 @@ class _ReportsTab extends ConsumerWidget {
     ];
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -4378,7 +4556,7 @@ class _ReportsTab extends ConsumerWidget {
                         borderRadius:
                             BorderRadius.circular(AppRadius.md),
                         child: Padding(
-                          padding: const EdgeInsets.all(AppSpace.lg),
+                          padding: const EdgeInsets.all(AppSpace.md),
                           child: Row(
                             crossAxisAlignment:
                                 CrossAxisAlignment.start,

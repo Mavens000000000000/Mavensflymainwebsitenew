@@ -48,11 +48,18 @@ class QuotationBadges {
   String? operator [](String kind) => badges[kind];
 }
 
+/// A vendor Operations may enter a cost against, with what it supplies.
+typedef QuotationVendor = ({String id, String name, List<String> services});
+
 class QuotationLineRef {
-  const QuotationLineRef(this.key, this.category, this.title);
+  const QuotationLineRef(this.key, this.category, this.title,
+      [this.service = '']);
   final String key;
   final String category;
   final String title;
+
+  /// The one service this line is costed as, when the server names it.
+  final String service;
 }
 
 class QuotationCost {
@@ -228,7 +235,8 @@ class QuotationDetail {
       badges: QuotationBadges.fromMap(_m(m['badges'])),
       lines: [
         for (final l in _l(m['lines']))
-          QuotationLineRef(_s(l['key']), _s(l['category']), _s(l['title'])),
+          QuotationLineRef(_s(l['key']), _s(l['category']), _s(l['title']),
+              _s(l['service'])),
       ],
       invoices: [
         for (final i in _l(m['invoices']))
@@ -464,7 +472,7 @@ class QuotationLinkFailure implements Exception {
 abstract class QuotationLinkApi {
   Future<Map<String, QuotationBadges>> badges(List<String> numbers);
   Future<QuotationDetail> detail(String number);
-  Future<List<({String id, String name})>> vendors();
+  Future<List<QuotationVendor>> vendors();
   Future<String> saveCost({
     required String quotation,
     required String lineKey,
@@ -488,7 +496,13 @@ abstract class QuotationLinkApi {
       {String from = '', String to = ''});
 
   /// Confirmed quotations with what each earned, and the total.
-  Future<({List<QuotationProfitRow> rows, QuotationProfit total})> profit();
+  /// [people] are the salespeople with a quotation in the period.
+  Future<
+      ({
+        List<QuotationProfitRow> rows,
+        QuotationProfit total,
+        List<String> people
+      })> profit({String from = '', String to = '', String by = ''});
 }
 
 class HttpQuotationLinkApi implements QuotationLinkApi {
@@ -529,6 +543,18 @@ class HttpQuotationLinkApi implements QuotationLinkApi {
     });
   }
 
+  /// Older invoices that name their quotation only in the note:
+  /// counts them, and stores the link when [apply] is set.
+  Future<({int found, int linked, int skipped})> linkOlderInvoices(
+      {bool apply = false}) async {
+    final m = await _call('/admin/quotation-backfill', body: {'apply': apply});
+    return (
+      found: (m['found'] as List? ?? const []).length,
+      linked: _i(m['linked']),
+      skipped: (m['skipped'] as List? ?? const []).length,
+    );
+  }
+
   @override
   Future<Map<String, QuotationBadges>> badges(List<String> numbers) async {
     final out = <String, QuotationBadges>{};
@@ -549,9 +575,15 @@ class HttpQuotationLinkApi implements QuotationLinkApi {
           await _call('/admin/quotation-detail', query: {'number': number}));
 
   @override
-  Future<List<({String id, String name})>> vendors() async => [
+  Future<List<QuotationVendor>> vendors() async => [
         for (final v in _l((await _call('/admin/quotation-vendors'))['vendors']))
-          (id: _s(v['id']), name: _s(v['name'])),
+          (
+            id: _s(v['id']),
+            name: _s(v['name']),
+            services: [
+              for (final x in (v['services'] as List?) ?? const []) '$x',
+            ],
+          ),
       ];
 
   @override
@@ -615,9 +647,17 @@ class HttpQuotationLinkApi implements QuotationLinkApi {
   }
 
   @override
-  Future<({List<QuotationProfitRow> rows, QuotationProfit total})>
-      profit() async {
-    final m = await _call('/admin/quotation-profit');
+  Future<
+      ({
+        List<QuotationProfitRow> rows,
+        QuotationProfit total,
+        List<String> people
+      })> profit({String from = '', String to = '', String by = ''}) async {
+    final m = await _call('/admin/quotation-profit', query: {
+      if (from.isNotEmpty) 'from': from,
+      if (to.isNotEmpty) 'to': to,
+      if (by.isNotEmpty) 'by': by,
+    });
     return (
       rows: [
         for (final r in _l(m['rows']))
@@ -631,6 +671,7 @@ class HttpQuotationLinkApi implements QuotationLinkApi {
           ),
       ],
       total: QuotationProfit.fromMap(_m(m['total'])),
+      people: [for (final p in (m['people'] as List? ?? const [])) '$p'],
     );
   }
 }

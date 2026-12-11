@@ -763,6 +763,8 @@ void main() {
     testWidgets('an owner account opens the CEO view: the whole menu, '
         'both departments in one rail', (t) async {
       _wide(t);
+      // The whole menu: a browser that has already unfolded its groups.
+      navFoldsChosen = true;
       _ignoreOverflow();
       await t.pumpWidget(_console(_owner));
       await _settle(t);

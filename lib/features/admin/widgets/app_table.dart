@@ -1090,7 +1090,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
 
   // ── grid ─────────────────────────────────────────────────────────────
 
-  static const _rowH = 38.0;
+  static const _rowH = 42.0;
 
   /// A fixed-width column stays fixed; everything else shares what is
   /// left. A status column has no business growing with the window.
@@ -1109,7 +1109,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
         // menu; the menu is white now, and the band was the one slab
         // of the old look left on every list. The lineStrong rule
         // underneath is what separates header from row.
-        color: cc.paper,
+        color: cc.mist,
         border: Border(bottom: BorderSide(color: cc.lineStrong)),
       ),
       padding: const EdgeInsets.symmetric(vertical: AppSpace.xs2),
@@ -1157,8 +1157,11 @@ class _AppTableState<T> extends State<AppTable<T>> {
                   // Spec §3: 10.5px letterspaced header labels, in
                   // secondary type on the paper band: 9.7:1 by day,
                   // 10.6:1 at night.
-                  style: AppType.labelSmall(color: cc.textSecondary)
-                      .copyWith(fontSize: 10.5, letterSpacing: 1.0)),
+                  style: AppType.labelSmall(color: cc.textPrimary)
+                      .copyWith(
+                          fontSize: 10.5,
+                          letterSpacing: 1.0,
+                          fontWeight: FontWeight.w700)),
             ),
             if (sorted)
               Icon(

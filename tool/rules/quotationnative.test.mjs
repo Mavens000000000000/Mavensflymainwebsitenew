@@ -86,12 +86,12 @@ const auditActions = (db) => [...db.store.entries()]
 
 // ── 1. Engine flag ──────────────────────────────────────────────────────
 console.log('── 1. engine flag: ships dark ──');
-check('unset -> sheet', quotationEngine({}) === 'sheet');
-check('empty -> sheet', quotationEngine({ QUOTATION_ENGINE: '' }) === 'sheet');
-check('sheet -> sheet', quotationEngine({ QUOTATION_ENGINE: 'sheet' }) === 'sheet');
+check('unset -> native', quotationEngine({}) === 'native');
+check('empty -> native', quotationEngine({ QUOTATION_ENGINE: '' }) === 'native');
+check('the sheet can no longer be asked for', quotationEngine({ QUOTATION_ENGINE: 'sheet' }) === 'native');
 check('native -> native', quotationEngine({ QUOTATION_ENGINE: 'native' }) === 'native');
 check('NATIVE -> native', quotationEngine({ QUOTATION_ENGINE: 'NATIVE' }) === 'native');
-check('garbage -> sheet', quotationEngine({ QUOTATION_ENGINE: 'yes' }) === 'sheet');
+check('garbage -> native', quotationEngine({ QUOTATION_ENGINE: 'yes' }) === 'native');
 
 // ── 2. Save success ─────────────────────────────────────────────────────
 console.log('── 2. save success: counter -> full doc -> audit ──');

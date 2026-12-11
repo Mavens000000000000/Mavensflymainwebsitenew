@@ -1,0 +1,128 @@
+/// What is waiting for Accounts, on the dashboard: payments to verify,
+/// vendor costs to post and services with no cost, each one press away.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/design/console_palette.dart';
+import '../../../core/design/tokens.dart';
+import '../../../core/design/typography.dart';
+import '../../../data/finance_providers.dart';
+import '../../../data/payment_submissions.dart';
+import '../../../data/quotation_link.dart';
+import '../admin_providers.dart';
+import '../quotation/quotation_detail.dart' show showQuotationWork;
+import '../transaction_panel.dart' show showPaymentQueue;
+import '../uncosted_report.dart';
+import '../vendor_spend_report.dart';
+
+class AccountsQueue extends ConsumerStatefulWidget {
+  const AccountsQueue({super.key});
+
+  @override
+  ConsumerState<AccountsQueue> createState() => _State();
+}
+
+class _State extends ConsumerState<AccountsQueue> {
+  int? _payments;
+  int? _costs;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final results = await Future.wait<int?>([
+      () async {
+        try {
+          final r = await ref.read(paymentApiProvider).list(open: true);
+          return r.payments.length;
+        } catch (_) {
+          return null;
+        }
+      }(),
+      () async {
+        try {
+          final rows = await ref.read(quotationLinkApiProvider).work();
+          return rows
+              .where((r) => r.badges.badges['vendor'] == 'Cost entered')
+              .length;
+        } catch (_) {
+          return null;
+        }
+      }(),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _payments = results[0];
+      _costs = results[1];
+    });
+  }
+
+  Widget _tile(String key, IconData icon, String label, int? count,
+          VoidCallback onTap) =>
+      OutlinedButton(
+        key: ValueKey('accounts-queue-$key'),
+        onPressed: onTap,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 52),
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.smd, vertical: AppSpace.sm),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 18, color: cc.textSecondary),
+          const SizedBox(width: AppSpace.sm),
+          Text(label, style: AppType.body(color: cc.textPrimary)),
+          if (count != null) ...[
+            const SizedBox(width: AppSpace.sm),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: count == 0 ? cc.paper : cc.error,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+              ),
+              child: Text('$count',
+                  style: AppType.bodySmall(
+                          color: count == 0 ? cc.textSecondary : Colors.white)
+                      .copyWith(fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final invoices = ref.watch(invoicesProvider).value;
+    final txns = ref.watch(finTxnsProvider).value;
+    final uncosted = invoices == null || txns == null
+        ? null
+        : uncostedInvoices(invoices, txns).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('WAITING FOR ACCOUNTS',
+            style: AppType.eyebrow(color: cc.textTertiary)),
+        const SizedBox(height: AppSpace.sm),
+        Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
+          _tile('payments', Icons.verified_outlined, 'Payments to verify',
+              _payments, () async {
+            await showPaymentQueue(context);
+            _load();
+          }),
+          _tile('costs', Icons.local_shipping_outlined,
+              'Vendor costs to post', _costs, () async {
+            await showQuotationWork(context);
+            _load();
+          }),
+          _tile('uncosted', Icons.rule_outlined, 'Invoices not fully costed',
+              uncosted, () => showUncostedReport(context)),
+          _tile('spend', Icons.payments_outlined, 'Vendor spend', null,
+              () => showVendorSpend(context)),
+        ]),
+      ],
+    );
+  }
+}

@@ -212,15 +212,15 @@ class StatCard extends StatelessWidget {
             // shrunk straight back.
             SizedBox(
               height: MediaQuery.textScalerOf(context)
-                  .scale(24)
-                  .clamp(0.0, 24 * 1.5),
+                  .scale(28)
+                  .clamp(0.0, 28 * 1.5),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(value,
                     softWrap: false,
                     style: AppType.h2().copyWith(
-                        fontSize: 24,
+                        fontSize: 28,
                         height: 1,
                         fontFeatures: const [
                           FontFeature.tabularFigures()
@@ -516,7 +516,12 @@ class SectionToolbar extends StatelessWidget {
     // where the Wrap finally has a real width to wrap within.
     return LayoutBuilder(builder: (context, constraints) {
       final narrow = constraints.maxWidth < 640;
+      // Wide: the actions sit against the right edge and wrap from
+      // there, so a second line lines up under the first instead of
+      // starting in the middle of the page.
       final actionsWrap = Wrap(
+          alignment: narrow ? WrapAlignment.start : WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: AppSpace.sm, runSpacing: AppSpace.sm,
           children: actions);
       if (narrow) {
@@ -538,12 +543,17 @@ class SectionToolbar extends StatelessWidget {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: titleBlock),
+          Expanded(flex: 2, child: titleBlock),
+          const SizedBox(width: AppSpace.md),
           if (control != null) ...[
             control!,
             const SizedBox(width: AppSpace.sm),
           ],
-          Flexible(child: actionsWrap),
+          Flexible(
+            flex: 3,
+            child: Align(
+                alignment: Alignment.topRight, child: actionsWrap),
+          ),
         ],
       );
     });
@@ -1009,7 +1019,7 @@ Future<bool> confirmDialog(BuildContext context,
           style: destructive
               ? FilledButton.styleFrom(backgroundColor: cc.error)
               : FilledButton.styleFrom(
-                  backgroundColor: cc.accent,
+                  backgroundColor: cc.ink800,
                   foregroundColor: cc.onAccent),
           onPressed: () => Navigator.pop(context, true),
           child: Text(confirmLabel),

@@ -148,10 +148,15 @@ class _Api implements QuotationLinkApi {
   final bool fail;
   final bool ceo;
 
+  final profitCalls = <String>[];
+
   @override
-  Future<({List<QuotationProfitRow> rows, QuotationProfit total})> profit() async {
+  Future<({List<QuotationProfitRow> rows, QuotationProfit total, List<String> people})> profit(
+      {String from = '', String to = '', String by = ''}) async {
     if (!ceo) throw const QuotationLinkFailure('Your account is not allowed to do this.');
+    profitCalls.add('$from|$to|$by');
     return (
+      people: const ['Bilal Aziz', 'Sana Khalid'],
       rows: const [
         (
           number: 'Q-1',
@@ -205,8 +210,11 @@ class _Api implements QuotationLinkApi {
       QuotationDetail.fromMap(_detail(ops: ops, accounts: accounts || ceo, ceo: ceo));
 
   @override
-  Future<List<({String id, String name})>> vendors() async =>
-      const [(id: 'V1', name: 'Swiss Hotels KSA'), (id: 'V2', name: 'Yukon Transport')];
+  Future<List<QuotationVendor>> vendors() async => const [
+        (id: 'V1', name: 'Swiss Hotels KSA', services: ['hotels']),
+        (id: 'V2', name: 'Yukon Transport', services: <String>[]),
+        (id: 'V3', name: 'Visa Desk', services: ['visas']),
+      ];
 
   @override
   Future<String> saveCost({
@@ -353,24 +361,44 @@ void main() {
     expect(find.textContaining('Swiss Hotels KSA  ·  PKR 300,000'), findsOneWidget);
     expect(find.text('Post to vendor ledger'), findsNothing);
     expect(find.text('Withdraw'), findsOneWidget);
+    // Every service of the quotation is listed with its own button.
+    expect(find.byKey(const ValueKey('quotation-cost-row-h1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('quotation-cost-row-v1')), findsOneWidget);
+    expect(find.textContaining('1 OF 2 COSTED'), findsOneWidget);
+    // A cost on no listed line: any service may be chosen.
+    await t.ensureVisible(find.byKey(const ValueKey('quotation-detail-add-cost')));
     await t.tap(find.byKey(const ValueKey('quotation-detail-add-cost')));
     await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('cost-service')), findsOneWidget);
     // Nothing chosen: the server's words are shown and nothing is saved.
     await t.tap(find.byKey(const ValueKey('cost-save')));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('cost-error')), findsOneWidget);
     expect(api.saved, isEmpty);
-    await t.tap(find.byKey(const ValueKey('cost-line')));
+    await t.tap(find.text('Cancel'));
     await t.pumpAndSettle();
-    await t.tap(find.text('VISA: Umrah Visa, 30 days').last);
+    // The visa line: the service is the line's own, not a choice.
+    await t.ensureVisible(find.byKey(const ValueKey('quotation-cost-line-v1')));
+    await t.tap(find.byKey(const ValueKey('quotation-cost-line-v1')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('cost-service')), findsNothing);
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('cost-service-fixed')),
+            matching: find.text('Visa')),
+        findsOneWidget);
+    // Only the vendors that supply visas are offered, until asked.
+    await t.tap(find.byKey(const ValueKey('cost-vendor')));
+    await t.pumpAndSettle();
+    expect(find.text('Visa Desk'), findsWidgets);
+    expect(find.text('Yukon Transport'), findsNothing);
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('cost-all-vendors')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('cost-vendor')));
     await t.pumpAndSettle();
     await t.tap(find.text('Yukon Transport').last);
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('cost-service')));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Visa').last);
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const ValueKey('cost-amount')), '72000');
     await t.tap(find.byKey(const ValueKey('cost-save')));
@@ -379,7 +407,7 @@ void main() {
       'quotation': 'Q-1', 'lineKey': 'v1', 'vendorId': 'V2', //
       'service': 'visas', 'currency': 'PKR', 'amount': 72000, 'rate': 1.0,
     });
-    expect(find.text('Enter vendor cost'), findsOneWidget); // the dialog closed
+    expect(find.byKey(const ValueKey('cost-save')), findsNothing); // closed
   });
 
   testWidgets('Accounts posts; with no invoice in reach it says why',
@@ -567,7 +595,8 @@ void main() {
     await t.tap(find.widgetWithText(ChoiceChip, 'Loss'));
     await t.pumpAndSettle();
     expect(find.textContaining('Q-1  ·'), findsNothing);
-    expect(find.text('Profit PKR -25,000  (-25%)'), findsOneWidget);
+    expect(find.text('PKR -25,000'), findsOneWidget);
+    expect(find.text('-25%'), findsOneWidget);
     await t.tap(find.widgetWithText(ChoiceChip, 'All'));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('quotation-profit-Q-1')));
@@ -617,7 +646,8 @@ void main() {
       await t.ensureVisible(find.text('Vendor costs'));
       await t.tap(find.text('Vendor costs'));
       await t.pumpAndSettle();
-      await t.tap(find.byKey(const ValueKey('quotation-detail-add-cost')));
+      await t.ensureVisible(find.byKey(const ValueKey('quotation-cost-line-h1')));
+      await t.tap(find.byKey(const ValueKey('quotation-cost-line-h1')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('cost-currency')));
       await t.pumpAndSettle();
@@ -644,4 +674,71 @@ void main() {
       expect(find.text('PKR 275,000'), findsOneWidget);
     });
   }
+
+  testWidgets('the profit list narrows by period and salesperson, and offers both exports', (t) async {
+    t.view.physicalSize = const Size(1500, 1100);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final api = _Api(ceo: true);
+    await t.pumpWidget(_host(const QuotationProfitDialog(), api));
+    await t.pumpAndSettle();
+    expect(api.profitCalls.single, '||');
+    await t.tap(find.byKey(const ValueKey('profit-period-year')));
+    await t.pumpAndSettle();
+    final y = DateTime.now().year;
+    expect(api.profitCalls.last, '$y-01-01|$y-12-31|');
+    await t.tap(find.byKey(const ValueKey('profit-salesperson')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Bilal Aziz').last);
+    await t.pumpAndSettle();
+    expect(api.profitCalls.last, '$y-01-01|$y-12-31|Bilal Aziz');
+    await t.tap(find.byKey(const ValueKey('profit-period-all')));
+    await t.pumpAndSettle();
+    expect(api.profitCalls.last, '||Bilal Aziz');
+    expect(find.byKey(const ValueKey('profit-export-excel')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profit-export-pdf')), findsOneWidget);
+  });
+
+  test('the board page ranks salespeople by profit and lists what is unpaid', () {
+    QuotationProfitRow row(String n, String by, String inv, int sale, int profit, int paid) => (
+          number: n,
+          customer: 'C $n',
+          date: '2026-12-01',
+          preparedBy: by,
+          invoiceNumber: inv,
+          profit: QuotationProfit(invoicedPkr: sale, profitPkr: profit, collectedPkr: paid),
+        );
+    final s = boardSummary([
+      row('Q-1', 'Sana Khalid', 'INV-1', 500000, 100000, 500000),
+      row('Q-2', 'Bilal Aziz', 'INV-2', 300000, 200000, 100000),
+      row('Q-3', 'Sana Khalid', 'INV-3', 400000, 50000, 0),
+      row('Q-4', 'Bilal Aziz', '', 0, 0, 0),
+    ]);
+    expect([for (final p in s.people) '${p.name} ${p.deals} ${p.invoicedPkr} ${p.profitPkr}'],
+        ['Bilal Aziz 2 300000 200000', 'Sana Khalid 2 900000 150000']);
+    expect([for (final u in s.unpaid) '${u.invoice} ${u.duePkr}'], ['INV-3 400000', 'INV-2 200000']);
+    expect(s.unpaidPkr, 600000);
+  });
+
+  test('periods are whole months and years; the export ends in the total', () {
+    expect(profitPeriod('month', DateTime(2026, 12, 11)), (from: '2026-12-01', to: '2026-12-31'));
+    expect(profitPeriod('last', DateTime(2026, 1, 15)), (from: '2025-12-01', to: '2025-12-31'));
+    expect(profitPeriod('month', DateTime(2028, 2, 3)), (from: '2028-02-01', to: '2028-02-29'));
+    expect(profitPeriod('all', DateTime(2026, 12, 11)), (from: '', to: ''));
+    final table = profitExportTable(const [
+      (
+        number: 'Q-1',
+        customer: 'Al Noor Travels',
+        date: '2026-12-01',
+        preparedBy: 'Sana Khalid',
+        invoiceNumber: 'MF-INV-1',
+        profit: QuotationProfit(invoicedPkr: 500000, postedCostPkr: 200000, profitPkr: 300000, marginPct: 60, state: 'Profit'),
+      ),
+    ], const QuotationProfit(invoicedPkr: 500000, postedCostPkr: 200000, profitPkr: 300000, marginPct: 60));
+    expect(table.rows.every((r) => r.length == table.headers.length), isTrue);
+    expect(table.rows.first.sublist(0, 9),
+        ['Q-1', '2026-12-01', 'Al Noor Travels', 'Sana Khalid', 'MF-INV-1', '500000', '200000', '300000', '60.0']);
+    expect(table.rows.last.first, 'TOTAL');
+    expect(table.rows.last[7], '300000');
+  });
 }

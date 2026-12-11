@@ -27,6 +27,7 @@ import '../../data/invoice_payment.dart';
 import '../../data/finance_providers.dart'
     show docSettingsProvider, finTxnsProvider;
 import '../../data/models/cms_models.dart';
+import '../../data/models/finance_models.dart' show FinTxn;
 import '../../data/models/permissions.dart' show staffCan;
 import '../../data/invoice_service_lines.dart';
 import '../../data/models/travel_package.dart';
@@ -40,6 +41,7 @@ import 'quotation/quotation_detail.dart';
 import 'quotation/quotation_profit.dart';
 import 'transaction_panel.dart';
 import 'invoice_service_form.dart';
+import 'uncosted_report.dart';
 import 'invoice_posting_queue.dart';
 import 'sales_performance.dart';
 import 'widgets/admin_responsive.dart';
@@ -162,6 +164,8 @@ class _AdminInvoicesSectionState
         final ledger =
             canPostLedger(me) ? ref.watch(finTxnsProvider).value : null;
         final costStates = ledger == null ? null : costStateByInvoice(ledger);
+        final costBills =
+            ledger == null ? null : standingCostBills(ledger);
         if (_cost != 'all' && costStates != null) {
           docs = docs
               .where((d) => invoiceCostState(d, costStates)?.name == _cost)
@@ -266,6 +270,13 @@ class _AdminInvoicesSectionState
                       onPressed: () => showQuotationWork(context),
                       icon: const Icon(Icons.account_tree_outlined, size: 16),
                       label: const Text('Vendor costs to post'),
+                    ),
+                  if (canPostLedger(me))
+                    OutlinedButton.icon(
+                      key: const ValueKey('invoices-uncosted'),
+                      onPressed: () => showUncostedReport(context),
+                      icon: const Icon(Icons.rule_outlined, size: 16),
+                      label: const Text('Services not costed'),
                     ),
                   if (canSeeQuotationProfit(me))
                     OutlinedButton.icon(
@@ -423,7 +434,7 @@ class _AdminInvoicesSectionState
         final window = ref.read(invoicesWindowProvider);
         final canWiden = all.length >= window;
         return Padding(
-          padding: const EdgeInsets.all(AppSpace.lg),
+          padding: const EdgeInsets.all(AppSpace.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -436,7 +447,8 @@ class _AdminInvoicesSectionState
                   stateKey: 'invoices',
                   rows: docs,
                   rowId: (d) => d.id,
-                  columns: invoiceColumns(costStates: costStates),
+                  columns: invoiceColumns(
+                      costStates: costStates, costBills: costBills),
                   // One search box: the ToolbarSearch above already
                   // filters this list (number, customer, agency,
                   // phone). The table's own would stack a second
@@ -729,7 +741,8 @@ class _AdminInvoicesSectionState
 /// [costStates] is given for Accounts and the CEO only: it adds the
 /// Cost column, which says whether the invoice's cost is in the ledger.
 List<AppColumn<InvoiceDoc>> invoiceColumns(
-        {Map<String, InvoiceCostState>? costStates}) =>
+        {Map<String, InvoiceCostState>? costStates,
+        Map<String, List<FinTxn>>? costBills}) =>
     [
       AppColumn(
         id: 'number',
@@ -831,15 +844,22 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
         AppColumn(
           id: 'cost',
           label: 'Cost',
-          width: 112,
+          width: 150,
           text: (d) => invoiceCostState(d, costStates)?.label ?? '',
           sortKey: (d) => invoiceCostState(d, costStates)?.index ?? -1,
           cell: (context, d) {
             final state = invoiceCostState(d, costStates);
             if (state == null) return const SizedBox.shrink();
+            final p = d.items.isEmpty
+                ? null
+                : costProgress(d, costBills?[d.number] ?? const []);
             return Tooltip(
-              message: state.meaning,
-              child: StatusPill(
+              message: p == null
+                  ? state.meaning
+                  : '${state.meaning}. ${p.done} of ${p.of} services '
+                      'on this invoice have a vendor cost.',
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(child: StatusPill(
                   state.label,
                   switch (state) {
                     InvoiceCostState.posted => StatusTone.good,
@@ -847,7 +867,18 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
                     InvoiceCostState.waiting => StatusTone.waiting,
                   }
                       .color,
-                  key: ValueKey('invoice-cost-${d.number}')),
+                  key: ValueKey('invoice-cost-${d.number}'))),
+                if (p != null) ...[
+                  const SizedBox(width: 6),
+                  Text('${p.done}/${p.of}',
+                      key: ValueKey('invoice-cost-progress-${d.number}'),
+                      style: AppType.bodySmall(
+                              color: p.done >= p.of
+                                  ? cc.success
+                                  : cc.warning)
+                          .copyWith(fontWeight: FontWeight.w700)),
+                ],
+              ]),
             );
           },
         ),
@@ -1042,6 +1073,15 @@ class _InvoiceDetailDialogState
         ),
       ),
       actions: [
+        IconButton(
+          key: const ValueKey('invoice-preview-pdf'),
+          tooltip: 'Preview the PDF',
+          icon: const Icon(Icons.visibility_outlined),
+          onPressed: () => runPdfGuarded(
+              () => previewInvoicePdf(doc,
+                  bankDetails: bank, docSettings: settings),
+              label: 'PDF for ${doc.number}'),
+        ),
         IconButton(
           tooltip: 'Print / download PDF',
           icon: const Icon(Icons.picture_as_pdf_outlined),
@@ -1673,11 +1713,10 @@ Future<void> showInvoiceEditor(
   // Cancelling the dialog after a successful allocation burns that
   // one sequence number (a gap, never a duplicate) — the safe side.
   var docNumber = existing?.number ?? newInvoiceNumber(b2b: isB2b);
-  if (existing == null) {
-    final allocated = await nextInvoiceNumber(b2b: isB2b);
-    if (!context.mounted) return;
-    if (allocated != null) docNumber = allocated;
-  }
+  // Asked for in the background so the form opens at once; the answer
+  // is waited for only when Save is pressed, by which time it is here.
+  final allocating =
+      existing == null ? nextInvoiceNumber(b2b: isB2b) : null;
   var savedId = existing?.id;
   final name =
       TextEditingController(text: existing?.customerName ?? prefillName);
@@ -1708,9 +1747,16 @@ Future<void> showInvoiceEditor(
   final items = <(TextEditingController, TextEditingController,
       TextEditingController)>[];
 
-  void addItem({String? title, int? qty, int? unit}) {
+  // The facts a service form gave for a line, kept while its wording
+  // is as the form wrote it; a line reworded by hand prints as typed.
+  final lineDetails = <TextEditingController, (String, List<ItemDetail>)>{};
+
+  void addItem(
+      {String? title, int? qty, int? unit, List<ItemDetail> details = const []}) {
+    final t = TextEditingController(text: title);
+    if (details.isNotEmpty) lineDetails[t] = (title ?? '', details);
     items.add((
-      TextEditingController(text: title),
+      t,
       TextEditingController(text: '${qty ?? 1}'),
       TextEditingController(text: unit == null ? '' : '$unit'),
     ));
@@ -1718,7 +1764,8 @@ Future<void> showInvoiceEditor(
 
   if (existing != null && existing.items.isNotEmpty) {
     for (final i in existing.items) {
-      addItem(title: i.title, qty: i.qty, unit: i.unitPkr);
+      addItem(
+          title: i.title, qty: i.qty, unit: i.unitPkr, details: i.details);
     }
   } else if (prefillItems != null && prefillItems.isNotEmpty) {
     // H3: full prefilled lines (quotation conversion) — amounts
@@ -1727,7 +1774,10 @@ Future<void> showInvoiceEditor(
     // box stays empty and the save below refuses it by name.
     for (final i in prefillItems) {
       addItem(
-          title: i.title, qty: i.qty, unit: i.unitPkr == 0 ? null : i.unitPkr);
+          title: i.title,
+          qty: i.qty,
+          unit: i.unitPkr == 0 ? null : i.unitPkr,
+          details: i.details);
     }
   } else {
     addItem(title: prefillItem);
@@ -2055,7 +2105,8 @@ Future<void> showInvoiceEditor(
                                 addItem(
                                     title: l.title,
                                     qty: l.qty,
-                                    unit: l.unitPkr);
+                                    unit: l.unitPkr,
+                                    details: l.details);
                               }
                               if (category.text.trim().isEmpty) {
                                 category.text = s.category;
@@ -2274,10 +2325,14 @@ Future<void> showInvoiceEditor(
                       'Line ${i + 1} price: ${priceP.error}'));
                   return;
                 }
+                final kept = lineDetails[row.$1];
                 parsedItems.add(InvoiceItem(
                   title: row.$1.text.trim(),
                   qty: qtyP.value ?? 1,
                   unitPkr: priceP.value!,
+                  details: kept != null && kept.$1.trim() == row.$1.text.trim()
+                      ? kept.$2
+                      : const [],
                 ));
               }
               if (parsedItems.isEmpty) {
@@ -2350,6 +2405,11 @@ Future<void> showInvoiceEditor(
                 saving = true;
                 formError = null;
               });
+              if (allocating != null) {
+                final allocated = await allocating;
+                if (allocated != null) docNumber = allocated;
+                if (!context.mounted) return;
+              }
               final draft = InvoiceDoc(
                 number: docNumber,
                 partyType: isB2b ? 'b2b' : 'b2c',

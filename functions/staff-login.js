@@ -1,0 +1,56 @@
+/**
+ * Who may set a staff member's login password, and for whom.
+ *
+ * The console creates logins with a temporary password. Firestore and
+ * the API only accept a VERIFIED address as a staff identity, and a
+ * password account made in the browser is not verified, so the new
+ * member could sign in and then open nothing; and when the address
+ * already had a login, the temporary password shown on screen was never
+ * set at all. The server sets the password and marks the address
+ * verified instead: the administrator who made the staff record is the
+ * one vouching for it, and overwriting the password takes the login
+ * away from anyone who had registered the address first.
+ */
+"use strict";
+
+const ok = { ok: true };
+const no = (status, error) => ({ ok: false, status, error });
+
+/**
+ * @param {object} a
+ * @param {boolean} a.callerIsSuper
+ * @param {object|null} a.caller  the caller's staff record
+ * @param {boolean} a.callerHolds the caller holds users.create or users.resetPassword
+ * @param {string} a.email        the login being set, lower case
+ * @param {object|null} a.target  that address's staff record
+ * @param {string[]} a.superAdmins
+ * @param {string} a.password
+ */
+function maySetLogin(a) {
+  const email = String(a.email || "");
+  const password = String(a.password || "");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return no(400, "Enter a valid email.");
+  }
+  if (password.length < 8 || password.length > 128) {
+    return no(400, "The temporary password must be 8 characters or more.");
+  }
+  if ((a.superAdmins || []).includes(email)) return no(403, "not authorised");
+  if (!a.target) {
+    return no(404, "Save the staff record first, then set the password.");
+  }
+  if (a.callerIsSuper) return ok;
+  const caller = a.caller || {};
+  if (caller.enabled !== true) return no(403, "not authorised");
+  if (caller.role === "systemAdmin") return ok;
+  if (!a.callerHolds) return no(403, "not authorised");
+  // A department admin stays inside the department, and never sets the
+  // login of an Admin (Manager).
+  if (a.target.role === "systemAdmin" ||
+      String(a.target.department || "") !== String(caller.department || "")) {
+    return no(403, "not authorised");
+  }
+  return ok;
+}
+
+module.exports = { maySetLogin };

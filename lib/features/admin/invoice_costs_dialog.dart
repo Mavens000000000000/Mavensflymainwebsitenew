@@ -61,22 +61,26 @@ class FirestoreInvoiceCostWriter implements InvoiceCostWriter {
         'createdAt': DateTime.now().toUtc().toIso8601String(),
       });
       tx.set(
-          _db.collection('activity').doc(),
-          ActivityEntry(
-                  byEmail: _me?.email ?? '',
-                  dept: _me?.department.id ?? '',
-                  action: 'finance',
-                  summary: logAs)
-              .toMap());
+        _db.collection('activity').doc(),
+        ActivityEntry(
+          byEmail: _me?.email ?? '',
+          dept: _me?.department.id ?? '',
+          action: 'finance',
+          summary: logAs,
+        ).toMap(),
+      );
       return null;
     });
     if (refused != null) throw CostPostRefused(refused);
   }
 }
 
-final invoiceCostWriterProvider = Provider<InvoiceCostWriter>((ref) =>
-    FirestoreInvoiceCostWriter(
-        FirebaseFirestore.instance, ref.watch(staffSelfProvider).value));
+final invoiceCostWriterProvider = Provider<InvoiceCostWriter>(
+  (ref) => FirestoreInvoiceCostWriter(
+    FirebaseFirestore.instance,
+    ref.watch(staffSelfProvider).value,
+  ),
+);
 
 /// A cost already worked out elsewhere (Operations' entry on the
 /// quotation), offered in the form for Accounts to check and post.
@@ -86,15 +90,21 @@ typedef CostPrefill = ({
   String currency,
   int amount,
   double rate,
-  String note
+  String note,
+
+  /// The quotation line the cost was entered for ('' = none), used to
+  /// find the matching line of the invoice.
+  String lineTitle,
 });
 
-Future<void> showInvoiceCosts(BuildContext context, InvoiceDoc invoice,
-        {CostPrefill? prefill}) =>
-    showDialog<void>(
-      context: context,
-      builder: (_) => InvoiceCostsDialog(invoice: invoice, prefill: prefill),
-    );
+Future<void> showInvoiceCosts(
+  BuildContext context,
+  InvoiceDoc invoice, {
+  CostPrefill? prefill,
+}) => showDialog<void>(
+  context: context,
+  builder: (_) => InvoiceCostsDialog(invoice: invoice, prefill: prefill),
+);
 
 class InvoiceCostsDialog extends ConsumerStatefulWidget {
   const InvoiceCostsDialog({super.key, required this.invoice, this.prefill});
@@ -107,14 +117,63 @@ class InvoiceCostsDialog extends ConsumerStatefulWidget {
 
 class _State extends ConsumerState<InvoiceCostsDialog> {
   String _vendorId = '';
-  late String _service =
-      kCostServices.containsKey(widget.invoice.dept) ? widget.invoice.dept : '';
+  late String _service = kCostServices.containsKey(widget.invoice.dept)
+      ? widget.invoice.dept
+      : '';
   String _currency = 'PKR';
   final _amount = TextEditingController();
   final _rate = TextEditingController();
   final _note = TextEditingController();
   bool _busy = false;
   String? _error;
+
+  /// The invoice line the cost in the form is for; null = none.
+  int? _line;
+
+  /// True once the operator asked for every vendor, not the service's.
+  bool _allVendors = false;
+
+  /// True while entering a cost that belongs to no line of the invoice.
+  bool _other = false;
+
+  ({List<String> services, bool package}) _choices(int i) => costChoicesForLine(
+    widget.invoice.items[i].title,
+    fallback: widget.invoice.dept,
+  );
+
+  /// The form is open: a service was chosen, or the invoice lists none.
+  bool get _entering => _line != null || _other || widget.invoice.items.isEmpty;
+
+  void _pick(int i, String service) => setState(() {
+    _line = i;
+    _other = false;
+    _service = service;
+    _error = null;
+  });
+
+  String get _fullNote => [
+    if (_line != null) costLineTag(_line!, widget.invoice.items[_line!].title),
+    if (_note.text.trim().isNotEmpty) _note.text.trim(),
+  ].join(' — ');
+
+  /// The line of the invoice a cost entered on the quotation is for:
+  /// the one line that takes its service, or among several the one
+  /// that carries the quotation line's name.
+  int? _lineFor(String service, String lineTitle) {
+    final items = widget.invoice.items;
+    final takes = [
+      for (var i = 0; i < items.length; i++)
+        if (_choices(i).services.contains(service)) i,
+    ];
+    if (takes.length == 1) return takes.single;
+    final name = lineTitle.split(',').first.trim().toLowerCase();
+    if (name.isEmpty) return null;
+    final named = [
+      for (final i in takes)
+        if (items[i].title.toLowerCase().contains(name)) i,
+    ];
+    return named.length == 1 ? named.single : null;
+  }
 
   @override
   void initState() {
@@ -127,6 +186,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     _amount.text = '${p.amount}';
     if (p.currency != 'PKR') _rate.text = '${p.rate}';
     _note.text = p.note;
+    _line = _lineFor(_service, p.lineTitle);
+    _other = _line == null;
   }
 
   @override
@@ -140,8 +201,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   double _num(TextEditingController c) =>
       double.tryParse(c.text.replaceAll(',', '').trim()) ?? 0;
 
-  int get _pkr =>
-      _currency == 'PKR' ? _whole : pkrFor(_whole, _num(_rate));
+  int get _pkr => _currency == 'PKR' ? _whole : pkrFor(_whole, _num(_rate));
 
   /// The amount box as a whole number (rupees, or whole riyals/dollars).
   int get _whole => _num(_amount).round();
@@ -166,73 +226,231 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   Future<void> _post(List<FinTxn> txns, List<Party> vendors) async {
     final inv = widget.invoice;
     final problem = costLineProblem(
-        invoice: inv,
-        vendorId: _vendorId,
-        service: _service,
-        amountPkr: _pkr,
-        currency: _currency,
-        fxAmount: _whole,
-        fxRate: _num(_rate));
+      invoice: inv,
+      vendorId: _vendorId,
+      service: _service,
+      amountPkr: _pkr,
+      currency: _currency,
+      fxAmount: _whole,
+      fxRate: _num(_rate),
+    );
     if (problem != null) return setState(() => _error = problem);
     final vendor = vendors.firstWhere((v) => v.id == _vendorId);
     final perms = ref.read(finPermsProvider);
     final bill = buildCostBill(
-        invoice: inv,
-        n: nextCostNumber(inv.number, txns),
-        vendorId: vendor.id,
-        vendorName: vendor.name,
-        service: _service,
-        amountPkr: _pkr,
-        by: perms.email,
-        approved: perms.can('approve'),
-        now: DateTime.now(),
-        note: _note.text,
-        currency: _currency,
-        fxAmount: _whole,
-        fxRate: _num(_rate));
+      invoice: inv,
+      n: nextCostNumber(inv.number, txns),
+      vendorId: vendor.id,
+      vendorName: vendor.name,
+      service: _service,
+      amountPkr: _pkr,
+      by: perms.email,
+      approved: perms.can('approve'),
+      now: DateTime.now(),
+      note: _fullNote,
+      currency: _currency,
+      fxAmount: _whole,
+      fxRate: _num(_rate),
+    );
     final foreign = _currency == 'PKR'
         ? ''
         : ' ($_currency ${_amount.text.trim()} at ${_rate.text.trim()})';
-    final sure = await confirmDialog(context,
-        title: 'Post this cost?',
-        message: '${moneyPkr(bill.amountPkr)}$foreign will be owed to '
-            '${vendor.name} for ${kCostServices[_service]} on invoice '
-            '${inv.number}. It goes to the vendor ledger as ${bill.refNo}. '
-            'A posted cost is not edited: a mistake is reversed and '
-            'entered again.',
-        confirmLabel: 'Post cost',
-        destructive: false);
+    final sure = await confirmDialog(
+      context,
+      title: 'Post this cost?',
+      message:
+          '${moneyPkr(bill.amountPkr)}$foreign will be owed to '
+          '${vendor.name} for ${kCostServices[_service]} on invoice '
+          '${inv.number}. It goes to the vendor ledger as ${bill.refNo}. '
+          'A posted cost is not edited: a mistake is reversed and '
+          'entered again.',
+      confirmLabel: 'Post cost',
+      destructive: false,
+    );
     if (!sure || !mounted) return;
     await _guard(
-        () => ref.read(invoiceCostWriterProvider).post(bill,
-            logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
-                '${vendor.name}'),
-        bill.approved
-            ? 'Cost posted to ${vendor.name}.'
-            : 'Cost saved. It counts once a finance approver approves it.');
+      () => ref
+          .read(invoiceCostWriterProvider)
+          .post(
+            bill,
+            logAs:
+                'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
+                '${vendor.name}',
+          ),
+      bill.approved
+          ? 'Cost posted to ${vendor.name}.'
+          : 'Cost saved. It counts once a finance approver approves it.',
+    );
     if (_error == null && mounted) {
       _amount.clear();
       _note.clear();
-      setState(() {});
+      setState(() {
+        _line = null;
+        _other = false;
+      });
     }
   }
 
   Future<void> _reverse(InvoiceCostLine l, String vendorName) async {
     final perms = ref.read(finPermsProvider);
-    final sure = await confirmDialog(context,
-        title: 'Reverse this cost?',
-        message: '${l.bill.refNo}, ${moneyPkr(l.bill.amountPkr)} to '
-            '$vendorName, will be taken back out of the vendor ledger by a '
-            'reversal entry. Both entries stay on record.',
-        confirmLabel: 'Reverse cost');
+    final sure = await confirmDialog(
+      context,
+      title: 'Reverse this cost?',
+      message:
+          '${l.bill.refNo}, ${moneyPkr(l.bill.amountPkr)} to '
+          '$vendorName, will be taken back out of the vendor ledger by a '
+          'reversal entry. Both entries stay on record.',
+      confirmLabel: 'Reverse cost',
+    );
     if (!sure || !mounted) return;
-    final rev = buildCostReversal(l.bill,
-        by: perms.email, approved: perms.can('approve'), now: DateTime.now());
+    final rev = buildCostReversal(
+      l.bill,
+      by: perms.email,
+      approved: perms.can('approve'),
+      now: DateTime.now(),
+    );
     await _guard(
-        () => ref.read(invoiceCostWriterProvider).post(rev,
-            logAs: 'Cost ${l.bill.refNo} reversed: '
-                '${moneyPkr(l.bill.amountPkr)} from $vendorName'),
-        '${l.bill.refNo} reversed.');
+      () => ref
+          .read(invoiceCostWriterProvider)
+          .post(
+            rev,
+            logAs:
+                'Cost ${l.bill.refNo} reversed: '
+                '${moneyPkr(l.bill.amountPkr)} from $vendorName',
+          ),
+      '${l.bill.refNo} reversed.',
+    );
+  }
+
+  /// One line of the invoice with what has been entered against it. A
+  /// line that names its service has one button; a package has one per
+  /// service it is bought in.
+  Widget _lineRow(
+    InvoiceDoc inv,
+    int i,
+    List<InvoiceCostLine> lines,
+    Map<String, String> nameOf,
+  ) {
+    final item = inv.items[i];
+    final c = _choices(i);
+    final own = [
+      for (final l in lines)
+        if (!l.reversed && costLineIndexOf(l.bill.description) == i) l,
+    ];
+    final open = inv.status != 'cancelled';
+    String said(Iterable<InvoiceCostLine> costs) => [
+      for (final l in costs)
+        '${nameOf[l.bill.partyId] ?? 'Vendor removed'} '
+            '${moneyPkr(l.bill.amountPkr)}',
+    ].join('  ·  ');
+    Widget button(String service, bool has) {
+      final picked = _line == i && _service == service;
+      return OutlinedButton(
+        key: ValueKey(c.package ? 'cost-line-$i-$service' : 'cost-line-$i'),
+        onPressed: _busy ? null : () => _pick(i, service),
+        child: Text(
+          picked
+              ? 'Entering'
+              : has
+              ? 'Add another'
+              : 'Add cost',
+        ),
+      );
+    }
+
+    final single = c.services.length == 1;
+    return Container(
+      key: ValueKey('cost-line-row-$i'),
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.smd,
+        vertical: AppSpace.sm,
+      ),
+      decoration: BoxDecoration(
+        color: _line == i ? cc.gold100 : cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: _line == i ? cc.gold600 : cc.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.title,
+                      style: AppType.bodySmall(
+                        color: cc.textPrimary,
+                      ).copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        if (single) costChoiceLabel(c.services.single),
+                        if (c.package) 'Package',
+                        'Sale ${moneyPkr(item.qty * item.unitPkr)}',
+                        if (single)
+                          own.isEmpty ? 'no cost yet' : said(own)
+                        else if (own.isEmpty)
+                          'no cost yet',
+                      ].join('  ·  '),
+                      style: AppType.bodySmall(
+                        color: own.isEmpty ? cc.warning : cc.success,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (single && open) ...[
+                const SizedBox(width: AppSpace.sm),
+                button(c.services.single, own.isNotEmpty),
+              ],
+            ],
+          ),
+          if (!single)
+            for (final s in c.services)
+              Builder(
+                builder: (context) {
+                  final part = [
+                    for (final l in own)
+                      if (costServiceOf(l.bill) == s) l,
+                  ];
+                  return Padding(
+                    key: ValueKey('cost-part-$i-$s'),
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                        flex: 2,
+                        child: Text(
+                          costChoiceLabel(s, package: c.package),
+                          style: AppType.bodySmall(color: cc.textPrimary),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.sm),
+                        Expanded(
+                          flex: 3,
+                        child: Text(
+                            part.isEmpty ? 'Not entered' : said(part),
+                            style: AppType.bodySmall(
+                              color: part.isEmpty
+                                  ? cc.textTertiary
+                                  : cc.success,
+                            ),
+                          ),
+                        ),
+                        if (open) button(s, part.isNotEmpty),
+                      ],
+                    ),
+                  );
+                },
+              ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -245,10 +463,17 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         if (p.type == 'vendor' && p.enabled) p,
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final nameOf = {for (final p in parties) p.id: p.name};
+    // Only the vendors that supply the service being costed.
+    final shown = vendorsForService(vendors, _service,
+        servicesOf: (v) => v.services,
+        all: _allVendors,
+        keep: (v) => v.id == _vendorId);
+    final narrowed = shown.length < vendors.length;
     final lines = invoiceCostLines(inv.number, txns ?? const []);
     final t = InvoiceCostTotals(inv, lines);
     final salePosted = (txns ?? const <FinTxn>[]).any(
-        (x) => x.voucher == VoucherType.sale && x.refNo == inv.number);
+      (x) => x.voucher == VoucherType.sale && x.refNo == inv.number,
+    );
     final rates = ref.watch(rateTableProvider).value;
     Widget fact(String label, String value, {Color? colour, Key? key}) =>
         Column(
@@ -256,10 +481,13 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(label, style: AppType.bodySmall(color: cc.textSecondary)),
-            Text(value,
-                key: key,
-                style: AppType.body(color: colour ?? cc.textPrimary)
-                    .copyWith(fontWeight: FontWeight.w700)),
+            Text(
+              value,
+              key: key,
+              style: AppType.body(
+                color: colour ?? cc.textPrimary,
+              ).copyWith(fontWeight: FontWeight.w700),
+            ),
           ],
         );
     return AlertDialog(
@@ -269,44 +497,98 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         children: [
           Text('Costs and vendors', style: AppType.h2Page()),
           const SizedBox(height: AppSpace.xs),
-          Text('Invoice ${inv.number} · ${inv.customerName}',
-              style: AppType.bodySmall(color: cc.textSecondary)),
+          Text(
+            'Invoice ${inv.number} · ${inv.customerName}',
+            style: AppType.bodySmall(color: cc.textSecondary),
+          ),
         ],
       ),
       content: SizedBox(
-        width: dialogWidth(context, 680),
+        width: dialogWidth(context, 760),
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Wrap(spacing: AppSpace.xl, runSpacing: AppSpace.sm, children: [
-                fact('Sale (without tax)', moneyPkr(t.salePkr)),
-                fact('Actual cost', t.hasCost ? moneyPkr(t.costPkr) : 'Not entered',
+              Wrap(
+                spacing: AppSpace.xl,
+                runSpacing: AppSpace.sm,
+                children: [
+                  fact('Sale (without tax)', moneyPkr(t.salePkr)),
+                  fact(
+                    'Actual cost',
+                    t.hasCost ? moneyPkr(t.costPkr) : 'Not entered',
                     key: const ValueKey('cost-total'),
-                    colour: t.hasCost ? null : cc.warning),
-                fact('Profit', t.hasCost ? moneyPkr(t.profitPkr) : 'Not known yet',
+                    colour: t.hasCost ? null : cc.warning,
+                  ),
+                  fact(
+                    'Profit',
+                    t.hasCost ? moneyPkr(t.profitPkr) : 'Not known yet',
                     key: const ValueKey('cost-profit'),
                     colour: !t.hasCost
                         ? cc.warning
                         : t.profitPkr < 0
-                            ? cc.error
-                            : cc.success),
-                if (t.awaitingPkr > 0)
-                  fact('Waiting for approval', moneyPkr(t.awaitingPkr),
-                      colour: cc.warning),
-              ]),
+                        ? cc.error
+                        : cc.success,
+                  ),
+                  if (inv.items.isNotEmpty)
+                    Builder(builder: (context) {
+                      final p = costProgress(inv, [
+                        for (final l in lines)
+                          if (!l.reversed) l.bill,
+                      ]);
+                      return fact(
+                        'Services costed',
+                        '${p.done} of ${p.of}',
+                        key: const ValueKey('cost-progress'),
+                        colour: p.done >= p.of ? cc.success : cc.warning,
+                      );
+                    }),
+                  if (t.awaitingPkr > 0)
+                    fact(
+                      'Waiting for approval',
+                      moneyPkr(t.awaitingPkr),
+                      colour: cc.warning,
+                    ),
+                ],
+              ),
               if (txns != null && !salePosted)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpace.sm),
                   child: Text(
-                      'This invoice is not in the ledger yet. Post it from '
-                      '"Waiting for Accounts" so the sale and its cost are '
-                      'both in the books.',
-                      key: const ValueKey('cost-sale-missing'),
-                      style: AppType.bodySmall(color: cc.warning)),
+                    'This invoice is not in the ledger yet. Post it from '
+                    '"Waiting for Accounts" so the sale and its cost are '
+                    'both in the books.',
+                    key: const ValueKey('cost-sale-missing'),
+                    style: AppType.bodySmall(color: cc.warning),
+                  ),
                 ),
               const SizedBox(height: AppSpace.md),
+              if (inv.items.isNotEmpty) ...[
+                Text(
+                  'SERVICES ON THIS INVOICE',
+                  style: AppType.eyebrow(color: cc.textTertiary),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'A cost is entered against the service it paid for, '
+                  'each with its own vendor. A package is costed '
+                  'service by service.',
+                  style: AppType.bodySmall(color: cc.textSecondary),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                for (var i = 0; i < inv.items.length; i++)
+                  _lineRow(inv, i, lines, nameOf),
+                const SizedBox(height: AppSpace.sm),
+              ],
+              if (lines.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpace.xs),
+                  child: Text(
+                    'COSTS ENTERED',
+                    style: AppType.eyebrow(color: cc.textTertiary),
+                  ),
+                ),
               for (final l in lines)
                 Padding(
                   padding: const EdgeInsets.only(bottom: AppSpace.sm),
@@ -316,19 +598,21 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                          [
-                            l.bill.refNo,
-                            nameOf[l.bill.partyId] ?? 'Vendor removed',
-                            moneyPkr(l.bill.amountPkr),
-                            if (l.bill.currency != 'PKR')
-                              '${l.bill.currency} ${l.bill.amountFx} at '
-                                  '${l.bill.fxRate}',
-                          ].join(' · '),
-                          style: AppType.bodySmall(color: cc.textPrimary)
-                              .copyWith(
-                                  decoration: l.reversed
-                                      ? TextDecoration.lineThrough
-                                      : null)),
+                        [
+                          l.bill.refNo,
+                          nameOf[l.bill.partyId] ?? 'Vendor removed',
+                          moneyPkr(l.bill.amountPkr),
+                          if (l.bill.currency != 'PKR')
+                            '${l.bill.currency} ${l.bill.amountFx} at '
+                                '${l.bill.fxRate}',
+                        ].join(' · '),
+                        style: AppType.bodySmall(color: cc.textPrimary)
+                            .copyWith(
+                              decoration: l.reversed
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                            ),
+                      ),
                       if (l.reversed)
                         const StatusChip.draft('Reversed')
                       else if (l.awaitingApproval)
@@ -341,165 +625,282 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                           onPressed: _busy
                               ? null
                               : () => _reverse(
-                                  l, nameOf[l.bill.partyId] ?? 'the vendor'),
+                                  l,
+                                  nameOf[l.bill.partyId] ?? 'the vendor',
+                                ),
                           child: const Text('Reverse'),
                         ),
                     ],
                   ),
                 ),
               if (inv.status == 'cancelled')
-                Text('This invoice is cancelled. No cost can be added.',
-                    style: AppType.bodySmall(color: cc.textSecondary))
+                Text(
+                  'This invoice is cancelled. No cost can be added.',
+                  style: AppType.bodySmall(color: cc.textSecondary),
+                )
               else ...[
-                Text('ADD A COST',
-                    style: AppType.eyebrow(color: cc.textTertiary)),
-                const SizedBox(height: AppSpace.sm),
-                Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
-                  SizedBox(
-                    width: 280,
-                    child: DropdownButtonFormField<String>(
-                      key: ValueKey('cost-vendor-${vendors.length}-$_vendorId'),
-                      initialValue: _vendorId.isEmpty ? null : _vendorId,
-                      isDense: true,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                          labelText: 'Vendor *', isDense: true),
-                      items: [
-                        for (final v in vendors)
-                          DropdownMenuItem(
-                              value: v.id,
-                              child: Text(v.name,
-                                  overflow: TextOverflow.ellipsis)),
-                      ],
-                      onChanged: _busy
-                          ? null
-                          : (v) => setState(() => _vendorId = v ?? ''),
-                    ),
-                  ),
-                  TextButton.icon(
-                    key: const ValueKey('cost-new-vendor'),
-                    icon: const Icon(Icons.person_add_alt, size: 16),
-                    label: const Text('New vendor'),
-                    onPressed: _busy
-                        ? null
-                        : () async {
-                            final id = await showPartyDialog(
-                                context, ref, null,
-                                forceType: 'vendor');
-                            if (id != null && mounted) {
-                              setState(() => _vendorId = id);
-                            }
-                          },
-                  ),
-                  SizedBox(
-                    width: 220,
-                    child: DropdownButtonFormField<String>(
-                      key: const ValueKey('cost-service'),
-                      initialValue: _service.isEmpty ? null : _service,
-                      isDense: true,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                          labelText: 'Service *', isDense: true),
-                      items: [
-                        for (final e in kCostServices.entries)
-                          DropdownMenuItem(value: e.key, child: Text(e.value)),
-                      ],
-                      onChanged: _busy
-                          ? null
-                          : (v) => setState(() => _service = v ?? ''),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 150,
-                    child: DropdownButtonFormField<String>(
-                      key: const ValueKey('cost-currency'),
-                      initialValue: _currency,
-                      isDense: true,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                          labelText: 'Billed in', isDense: true),
-                      items: const [
-                        DropdownMenuItem(value: 'PKR', child: Text('PKR')),
-                        DropdownMenuItem(value: 'SAR', child: Text('SAR')),
-                        DropdownMenuItem(value: 'USD', child: Text('USD')),
-                        DropdownMenuItem(value: 'AED', child: Text('AED')),
-                      ],
-                      onChanged: _busy
-                          ? null
-                          : (v) => setState(() {
-                                _currency = v ?? 'PKR';
-                                // Today's rate from the rates screen;
-                                // Accounts can overwrite it.
-                                final r = rates?.rows[_currency]?.market ?? 0;
-                                _rate.text = _currency == 'PKR' || r <= 0
-                                    ? ''
-                                    : '$r';
-                              }),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 200,
-                    child: TextField(
-                      key: const ValueKey('cost-amount'),
-                      controller: _amount,
-                      enabled: !_busy,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[0-9,]')),
-                      ],
-                      decoration: InputDecoration(
-                          labelText: 'Actual cost ($_currency) *',
-                          isDense: true),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  if (_currency != 'PKR')
-                    SizedBox(
-                      width: 200,
-                      child: TextField(
-                        key: const ValueKey('cost-rate'),
-                        controller: _rate,
-                        enabled: !_busy,
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                        ],
-                        decoration: InputDecoration(
-                            labelText: 'Rupees for 1 $_currency *',
-                            isDense: true),
-                        onChanged: (_) => setState(() {}),
+                Text(
+                  'ADD A COST',
+                  style: AppType.eyebrow(color: cc.textTertiary),
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _line != null
+                            ? 'For: ${inv.items[_line!].title}'
+                            : inv.items.isEmpty
+                            ? 'For this invoice.'
+                            : _other
+                            ? 'A cost that belongs to no service '
+                                  'listed on the invoice.'
+                            : 'Choose a service above to enter '
+                                  'what its vendor charged.',
+                        key: const ValueKey('cost-for'),
+                        style:
+                            AppType.bodySmall(
+                              color: _line == null
+                                  ? cc.textSecondary
+                                  : cc.textPrimary,
+                            ).copyWith(
+                              fontWeight: _line == null
+                                  ? FontWeight.w400
+                                  : FontWeight.w700,
+                            ),
                       ),
                     ),
-                  SizedBox(
-                    width: 430,
-                    child: TextField(
-                      key: const ValueKey('cost-note'),
-                      controller: _note,
-                      enabled: !_busy,
-                      decoration: const InputDecoration(
-                          labelText: 'Note (vendor invoice number, traveller)',
-                          isDense: true),
+                    if (inv.items.isNotEmpty && !_other)
+                      TextButton(
+                        key: const ValueKey('cost-other'),
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() {
+                                _line = null;
+                                _other = true;
+                              }),
+                        child: const Text('A cost not listed above'),
+                      ),
+                  ],
+                ),
+                if (_entering) ...[
+                  const SizedBox(height: AppSpace.sm),
+                  Wrap(
+                    spacing: AppSpace.sm,
+                    runSpacing: AppSpace.sm,
+                    children: [
+                      SizedBox(
+                        width: 280,
+                        child: DropdownButtonFormField<String>(
+                          key: ValueKey(
+                            'cost-vendor-${shown.length}-$_vendorId',
+                          ),
+                          initialValue: _vendorId.isEmpty ? null : _vendorId,
+                          isDense: true,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Vendor *',
+                            isDense: true,
+                          ),
+                          items: [
+                            for (final v in shown)
+                              DropdownMenuItem(
+                                value: v.id,
+                                child: Text(
+                                  v.name,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: _busy
+                              ? null
+                              : (v) => setState(() => _vendorId = v ?? ''),
+                        ),
+                      ),
+                      TextButton.icon(
+                        key: const ValueKey('cost-new-vendor'),
+                        icon: const Icon(Icons.person_add_alt, size: 16),
+                        label: const Text('New vendor'),
+                        onPressed: _busy
+                            ? null
+                            : () async {
+                                final id = await showPartyDialog(
+                                  context,
+                                  ref,
+                                  null,
+                                  forceType: 'vendor',
+                                  prefillServices: [
+                                    if (_service.isNotEmpty) _service,
+                                  ],
+                                );
+                                if (id != null && mounted) {
+                                  setState(() => _vendorId = id);
+                                }
+                              },
+                      ),
+                      if (_line != null)
+                        // The service is the line's own: shown, not chosen.
+                        SizedBox(
+                          width: 220,
+                          child: InputDecorator(
+                            key: const ValueKey('cost-service-fixed'),
+                            decoration: const InputDecoration(
+                              labelText: 'Service',
+                              isDense: true,
+                            ),
+                            child: Text(
+                              costChoiceLabel(
+                                _service,
+                                package: _choices(_line!).package,
+                              ),
+                              style: AppType.body(color: cc.textPrimary),
+                            ),
+                          ),
+                        )
+                      else
+                        SizedBox(
+                          width: 220,
+                          child: DropdownButtonFormField<String>(
+                            key: const ValueKey('cost-service'),
+                            initialValue: _service.isEmpty ? null : _service,
+                            isDense: true,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Service *',
+                              isDense: true,
+                            ),
+                            items: [
+                              for (final e in kCostServices.entries)
+                                DropdownMenuItem(
+                                  value: e.key,
+                                  child: Text(e.value),
+                                ),
+                            ],
+                            onChanged: _busy
+                                ? null
+                                : (v) => setState(() => _service = v ?? ''),
+                          ),
+                        ),
+                      SizedBox(
+                        width: 150,
+                        child: DropdownButtonFormField<String>(
+                          key: const ValueKey('cost-currency'),
+                          initialValue: _currency,
+                          isDense: true,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Billed in',
+                            isDense: true,
+                          ),
+                          items: const [
+                            DropdownMenuItem(value: 'PKR', child: Text('PKR')),
+                            DropdownMenuItem(value: 'SAR', child: Text('SAR')),
+                            DropdownMenuItem(value: 'USD', child: Text('USD')),
+                            DropdownMenuItem(value: 'AED', child: Text('AED')),
+                          ],
+                          onChanged: _busy
+                              ? null
+                              : (v) => setState(() {
+                                  _currency = v ?? 'PKR';
+                                  // Today's rate from the rates screen;
+                                  // Accounts can overwrite it.
+                                  final r = rates?.rows[_currency]?.market ?? 0;
+                                  _rate.text = _currency == 'PKR' || r <= 0
+                                      ? ''
+                                      : '$r';
+                                }),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 200,
+                        child: TextField(
+                          key: const ValueKey('cost-amount'),
+                          controller: _amount,
+                          enabled: !_busy,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(
+                              RegExp(r'[0-9,]'),
+                            ),
+                          ],
+                          decoration: InputDecoration(
+                            labelText: 'Actual cost ($_currency) *',
+                            isDense: true,
+                          ),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                      if (_currency != 'PKR')
+                        SizedBox(
+                          width: 200,
+                          child: TextField(
+                            key: const ValueKey('cost-rate'),
+                            controller: _rate,
+                            enabled: !_busy,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[0-9.]'),
+                              ),
+                            ],
+                            decoration: InputDecoration(
+                              labelText: 'Rupees for 1 $_currency *',
+                              isDense: true,
+                            ),
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ),
+                      SizedBox(
+                        width: 430,
+                        child: TextField(
+                          key: const ValueKey('cost-note'),
+                          controller: _note,
+                          enabled: !_busy,
+                          decoration: const InputDecoration(
+                            labelText:
+                                'Note (vendor invoice number, traveller)',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (narrowed)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      key: const ValueKey('cost-all-vendors'),
+                      onPressed: () => setState(() => _allVendors = true),
+                      child: Text(
+                        'Only ${kCostServices[_service]} vendors are shown. '
+                        'Show all vendors',
+                      ),
                     ),
                   ),
-                ]),
                 if (_pkr > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpace.sm),
-                    child: Text(
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpace.sm),
+                      child: Text(
                         'Posts ${moneyPkr(_pkr)} to the vendor. Profit on '
                         'this invoice becomes '
                         '${moneyPkr(t.salePkr - t.costPkr - _pkr)}.',
                         key: const ValueKey('cost-preview'),
-                        style: AppType.bodySmall(color: cc.textPrimary)
-                            .copyWith(fontWeight: FontWeight.w600)),
-                  ),
+                        style: AppType.bodySmall(
+                          color: cc.textPrimary,
+                        ).copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                ],
               ],
               if (_error != null) ...[
                 const SizedBox(height: AppSpace.sm),
-                Text(_error!,
-                    key: const ValueKey('cost-error'),
-                    style: AppType.bodySmall(color: cc.error)),
+                Text(
+                  _error!,
+                  key: const ValueKey('cost-error'),
+                  style: AppType.bodySmall(color: cc.error),
+                ),
               ],
             ],
           ),
@@ -510,7 +911,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           onPressed: _busy ? null : () => Navigator.pop(context),
           child: const Text('Close'),
         ),
-        if (inv.status != 'cancelled')
+        if (inv.status != 'cancelled' && _entering)
           FilledButton(
             key: const ValueKey('cost-post'),
             onPressed: _busy || txns == null

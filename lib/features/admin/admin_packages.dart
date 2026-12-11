@@ -105,7 +105,7 @@ class _AdminPackagesSectionState
         // the list virtualises in its own scroll (ListView.builder)
         // instead of the whole page scrolling with eager tiles.
         return Padding(
-          padding: const EdgeInsets.all(AppSpace.lg),
+          padding: const EdgeInsets.all(AppSpace.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

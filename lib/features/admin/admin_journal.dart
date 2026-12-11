@@ -253,7 +253,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     if (_savedRef != null) {
       return Center(
         child: Container(
-          padding: const EdgeInsets.all(AppSpace.lg),
+          padding: const EdgeInsets.all(AppSpace.md),
           decoration: BoxDecoration(
             color: cc.surface,
             borderRadius: BorderRadius.circular(AppRadius.md),
@@ -276,7 +276,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
               // fill was the one primary in the console that did
               // not use the accent (§2.6).
               style: FilledButton.styleFrom(
-                  backgroundColor: cc.accent,
+                  backgroundColor: cc.ink800,
                   foregroundColor: cc.onAccent),
               icon: const Icon(Icons.add, size: 17),
               label: const Text('New journal entry'),
@@ -301,7 +301,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
         Expanded(
           child: ListView(
               controller: _scroll,
-              padding: const EdgeInsets.all(AppSpace.lg),
+              padding: const EdgeInsets.all(AppSpace.md),
               children: [
                 // Shared SectionToolbar (premium pass) — same
                 // title/subtitle words, console header grammar.
@@ -537,7 +537,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                     // accent grammar); the disabled state is the
                     // theme's, exactly as before.
                     style: FilledButton.styleFrom(
-                        backgroundColor: cc.accent,
+                        backgroundColor: cc.ink800,
                         foregroundColor: cc.onAccent,
                         padding: const EdgeInsets.symmetric(
                             horizontal: 24, vertical: 15)),

@@ -190,7 +190,7 @@ class _AdminWhatsAppTemplatesState
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpace.md),
               child: AdminPanel(
-                padding: const EdgeInsets.all(AppSpace.lg),
+                padding: const EdgeInsets.all(AppSpace.md),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

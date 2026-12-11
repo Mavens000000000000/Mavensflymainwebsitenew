@@ -162,19 +162,30 @@ class DocPdfFonts {
       }
     }
 
-    _serif = await font('fonts/serif.ttf');
-    _serifItalic = await font('fonts/serif-italic.ttf');
-    _serifMedium = await font('fonts/serif-medium.ttf');
-    _sans = await font('fonts/sans.ttf');
-    _sansMedium = await font('fonts/sans-medium.ttf');
-    _simple = await font('fonts/simple.ttf');
-    _simpleBold = await font('fonts/simple-bold.ttf');
-    _simpleItalic = await font('fonts/simple-italic.ttf');
-    _bar = await font('fonts/bar.ttf');
-    _urdu = await font('fonts/urdu.ttf');
-    _urduBold = await font('fonts/urdu-bold.ttf');
-    _logoWhite = await image('images/logo-white.png');
-    _logoNavy = await image('images/logo-navy.png');
+    // All at once, not one after another: thirteen files fetched in a
+    // row was most of the wait before the first PDF of a session.
+    final fonts = await Future.wait([
+      for (final n in const [
+        'serif', 'serif-italic', 'serif-medium', 'sans', 'sans-medium', //
+        'simple', 'simple-bold', 'simple-italic', 'bar', 'urdu', 'urdu-bold',
+      ])
+        font('fonts/$n.ttf'),
+    ]);
+    final logos = await Future.wait(
+        [image('images/logo-white.png'), image('images/logo-navy.png')]);
+    _serif = fonts[0];
+    _serifItalic = fonts[1];
+    _serifMedium = fonts[2];
+    _sans = fonts[3];
+    _sansMedium = fonts[4];
+    _simple = fonts[5];
+    _simpleBold = fonts[6];
+    _simpleItalic = fonts[7];
+    _bar = fonts[8];
+    _urdu = fonts[9];
+    _urduBold = fonts[10];
+    _logoWhite = logos[0];
+    _logoNavy = logos[1];
 
     if (_failedAssets.isNotEmpty) {
       // Recorded, then thrown: callers keep their never-fail-a-save

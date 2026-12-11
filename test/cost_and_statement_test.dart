@@ -16,6 +16,8 @@ import 'package:mavensfly/features/admin/admin_invoices.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/agent_statement.dart';
 import 'package:mavensfly/features/admin/invoice_costs_dialog.dart';
+import 'package:mavensfly/features/admin/uncosted_report.dart';
+import 'package:mavensfly/features/admin/vendor_spend_report.dart';
 import 'package:mavensfly/features/admin/sales_performance.dart';
 
 const _invoice = InvoiceDoc(
@@ -83,8 +85,8 @@ class _FakeStatements implements AgentStatementApi {
 
   @override
   Future<AgentStatement> statement(String partyId,
-      {String from = '', String to = ''}) async {
-    asked.add('$partyId/$from/$to');
+      {String from = '', String to = '', String service = ''}) async {
+    asked.add('$partyId/$from/$to${service.isEmpty ? '' : '/$service'}');
     if (fail != null) throw fail!;
     return const AgentStatement(
         account: StatementAccount(
@@ -109,7 +111,8 @@ class _FakeStatements implements AgentStatementApi {
               credit: 50000,
               balance: 120000),
         ],
-        aging: [0, 0, 120000, 0]);
+        aging: [0, 0, 120000, 0],
+        services: ['ticketing', 'umrah']);
   }
 }
 
@@ -328,7 +331,12 @@ void main() {
         expect(find.textContaining('MF-INV-7-COST-1 · Makkah Hilton'),
             findsOneWidget);
         expect(find.byKey(const ValueKey('cost-sale-missing')), findsNothing);
-        // Nothing chosen yet.
+        // The invoice lists a hotel: no cost can be posted until a
+        // service is chosen. This one is for something not listed.
+        expect(find.byKey(const ValueKey('cost-post')), findsNothing);
+        await t.ensureVisible(find.byKey(const ValueKey('cost-other')));
+        await t.tap(find.byKey(const ValueKey('cost-other')));
+        await _settle(t);
         await t.tap(find.byKey(const ValueKey('cost-post')));
         await _settle(t);
         expect(find.text('Choose the vendor.'), findsOneWidget);
@@ -371,6 +379,318 @@ void main() {
     }
   }
 
+  testWidgets('each service on the invoice takes its own vendor and cost', (t) async {
+    t.view.physicalSize = const Size(1144, 1600);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    const invoice = InvoiceDoc(
+      id: 'inv8',
+      number: 'MF-INV-8',
+      customerName: 'Khalil Awan',
+      phone: '',
+      dept: 'umrah',
+      partyType: 'b2c',
+      items: [
+        InvoiceItem(title: 'Hotel: Fajar Badie 5', unitPkr: 474320),
+        InvoiceItem(title: 'Visa: Umrah Visa 85 Days', unitPkr: 40810),
+        InvoiceItem(title: 'Service: Air Ticket, Air Blue', unitPkr: 195000),
+      ],
+      createdBy: 'sana@example.test',
+    );
+    expect(costServiceForLine('Transport: All Round Sharing'), 'transport');
+    expect(costServiceForLine('Service: Ziyarat Makkah', fallback: 'umrah'),
+        'transport');
+    // A package is costed service by service, never as one lump choice.
+    final pkg = costChoicesForLine('Umrah Package 15 days', fallback: 'umrah');
+    expect(pkg.package, isTrue);
+    expect(pkg.services, ['hotels', 'visas', 'transport', 'ticketing', 'umrah']);
+    expect(costChoiceLabel('umrah', package: true),
+        'Complete package (one vendor)');
+    // A line that names nothing takes the invoice's own department.
+    expect(costChoicesForLine('Makkah block, 10 rooms', fallback: 'hotels').services,
+        ['hotels']);
+    expect(costServiceForCategory('ZIYARAT', ''), 'transport');
+    expect(costServiceForCategory('OTHER', 'Air Ticket, Air Blue'), 'ticketing');
+    expect(costServiceForCategory('OTHER', 'Zamzam'), '');
+    // Vendors: only those marked for the service, once any is marked.
+    const vs = [
+      Party(id: 'A', name: 'A', type: 'vendor', services: ['hotels']),
+      Party(id: 'B', name: 'B', type: 'vendor'),
+    ];
+    List<String> ids(String service, {bool all = false, String keep = ''}) => [
+          for (final v in vendorsForService(vs, service,
+              servicesOf: (v) => v.services,
+              all: all,
+              keep: (v) => v.id == keep))
+            v.id,
+        ];
+    expect(ids('hotels'), ['A']);
+    expect(ids('hotels', keep: 'B'), ['A', 'B']);
+    expect(ids('hotels', all: true), ['A', 'B']);
+    expect(ids('visas'), ['A', 'B']); // nobody marked for visas yet
+    expect(Party.fromMap('A', vs.first.toMap()).services, ['hotels']);
+    final hotelCost = FinTxn(
+        id: 'MF-INV-8-COST-1',
+        voucher: VoucherType.bill,
+        date: _now,
+        debitAccountId: 'cos_hotels',
+        creditAccountId: kAccountsPayableId,
+        amountPkr: 400000,
+        partyId: 'VE2',
+        invoiceId: 'inv8',
+        description: 'Cost of invoice MF-INV-8 — Hotel — Makkah Hilton — '
+            '${costLineTag(0, 'Hotel: Fajar Badie 5')}',
+        refNo: 'MF-INV-8-COST-1',
+        approved: true);
+    expect(costLineIndexOf(hotelCost.description), 0);
+    expect(costLineIndexOf('Cost of invoice X — Hotel — Hilton'), isNull);
+    final writer = _FakeWriter();
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        staffSelfProvider
+            .overrideWith((ref) => Stream.value(_staff(Department.superAdmin))),
+        finTxnsProvider.overrideWith((ref) => Stream.value([hotelCost])),
+        partiesProvider
+            .overrideWith((ref) => Stream.value(const [_saudia, _hilton])),
+        rateTableProvider.overrideWith((ref) => Stream.value(RateTable.fromMap(null))),
+        invoiceCostWriterProvider.overrideWithValue(writer),
+      ],
+      child: MaterialApp(
+        theme: consoleTheme(cc, AppTheme.console),
+        home: const Scaffold(body: InvoiceCostsDialog(invoice: invoice)),
+      ),
+    ));
+    await _settle(t);
+    expect(t.takeException(), isNull);
+    // Every service is listed; the hotel shows its vendor, the others wait.
+    for (var i = 0; i < 3; i++) {
+      expect(find.byKey(ValueKey('cost-line-row-$i')), findsOneWidget);
+    }
+    expect(find.textContaining('Makkah Hilton PKR 400,000'), findsOneWidget);
+    expect(find.textContaining('no cost yet'), findsNWidgets(2));
+    expect(t.widget<Text>(find.byKey(const ValueKey('cost-progress'))).data,
+        '1 of 3');
+    // The air ticket gets its own vendor.
+    await t.tap(find.byKey(const ValueKey('cost-line-2')));
+    await _settle(t);
+    expect(find.text('For: Service: Air Ticket, Air Blue'), findsOneWidget);
+    expect(find.byKey(const ValueKey('cost-service')), findsNothing);
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('cost-service-fixed')),
+            matching: find.text('Air ticket')),
+        findsOneWidget);
+    await t.tap(find.byWidgetPredicate((x) =>
+        x is DropdownButtonFormField<String> &&
+        '${x.key}'.contains('cost-vendor')));
+    await _settle(t);
+    await t.tap(find.text('Saudia').last);
+    await _settle(t);
+    await t.enterText(find.byKey(const ValueKey('cost-amount')), '180000');
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('cost-post')));
+    await _settle(t);
+    await t.tap(find.text('Post cost').last);
+    await _settle(t);
+    final b = writer.posted.single;
+    expect(b.partyId, 'VE1');
+    expect(b.debitAccountId, cosAccountFor('ticketing'));
+    expect(costLineIndexOf(b.description), 2);
+    expect(t.takeException(), isNull);
+  });
+
+  for (final w in [390.0, 1144.0]) {
+  testWidgets('W ${w.toInt()}: a package line is costed part by part, each '
+      'with its vendor', (t) async {
+    t.view.physicalSize = Size(w, 1600);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    const invoice = InvoiceDoc(
+      id: 'inv9',
+      number: 'MF-INV-9',
+      customerName: 'Khalil Awan',
+      phone: '',
+      dept: 'umrah',
+      partyType: 'b2c',
+      items: [InvoiceItem(title: 'Umrah Package 15 days', unitPkr: 700000)],
+      createdBy: 'sana@example.test',
+    );
+    final writer = _FakeWriter();
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        staffSelfProvider
+            .overrideWith((ref) => Stream.value(_staff(Department.superAdmin))),
+        finTxnsProvider.overrideWith((ref) => Stream.value(const <FinTxn>[])),
+        partiesProvider
+            .overrideWith((ref) => Stream.value(const [_saudia, _hilton])),
+        rateTableProvider.overrideWith((ref) => Stream.value(RateTable.fromMap(null))),
+        invoiceCostWriterProvider.overrideWithValue(writer),
+      ],
+      child: MaterialApp(
+        theme: consoleTheme(cc, AppTheme.console),
+        home: const Scaffold(body: InvoiceCostsDialog(invoice: invoice)),
+      ),
+    ));
+    await _settle(t);
+    for (final s in ['hotels', 'visas', 'transport', 'ticketing', 'umrah']) {
+      expect(find.byKey(ValueKey('cost-part-0-$s')), findsOneWidget);
+    }
+    expect(find.byKey(const ValueKey('cost-post')), findsNothing);
+    expect(t.takeException(), isNull);
+    await t.ensureVisible(find.byKey(const ValueKey('cost-line-0-visas')));
+    await t.tap(find.byKey(const ValueKey('cost-line-0-visas')));
+    await _settle(t);
+    expect(find.byKey(const ValueKey('cost-service')), findsNothing);
+    await t.tap(find.byWidgetPredicate((x) =>
+        x is DropdownButtonFormField<String> &&
+        '${x.key}'.contains('cost-vendor')));
+    await _settle(t);
+    await t.tap(find.text('Saudia').last);
+    await _settle(t);
+    await t.enterText(find.byKey(const ValueKey('cost-amount')), '40000');
+    await _settle(t);
+    await t.ensureVisible(find.byKey(const ValueKey('cost-post')));
+    await t.tap(find.byKey(const ValueKey('cost-post')));
+    await _settle(t);
+    await t.tap(find.text('Post cost').last);
+    await _settle(t);
+    final b = writer.posted.single;
+    expect(b.debitAccountId, cosAccountFor('visas'));
+    expect(costServiceOf(b), 'visas');
+    expect(costLineIndexOf(b.description), 0);
+    expect(t.takeException(), isNull);
+  });
+  }
+
+  testWidgets('vendor spend: cost by service and payments, for the month',
+      (t) async {
+    t.view.physicalSize = const Size(1144, 1200);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    final now = DateTime(2026, 12, 15);
+    FinTxn tx(String id, VoucherType v, String service, int amount, DateTime at,
+            {String party = 'VE2', bool voided = false, String ref = ''}) =>
+        FinTxn(
+            id: id,
+            voucher: v,
+            date: at,
+            debitAccountId: v == VoucherType.bill
+                ? cosAccountFor(service)
+                : kAccountsPayableId,
+            creditAccountId:
+                v == VoucherType.bill ? kAccountsPayableId : 'cash',
+            amountPkr: amount,
+            partyId: party,
+            dept: v == VoucherType.payment && service.isNotEmpty ? service : null,
+            description: id,
+            refNo: ref.isEmpty ? id : ref,
+            voided: voided,
+            approved: true);
+    final txns = [
+      tx('b1', VoucherType.bill, 'hotels', 400000, DateTime(2026, 12, 2)),
+      tx('b2', VoucherType.bill, 'transport', 60000, DateTime(2026, 12, 31, 22)),
+      tx('b3', VoucherType.bill, 'hotels', 90000, DateTime(2026, 11, 30)), // last month
+      tx('b4', VoucherType.bill, 'hotels', 70000, DateTime(2026, 12, 3), voided: true),
+      tx('b5', VoucherType.bill, 'visas', 50000, DateTime(2026, 12, 4)), // reversed
+      tx('j5', VoucherType.journal, '', 50000, DateTime(2026, 12, 5), ref: 'b5-REV'),
+      tx('p1', VoucherType.payment, 'hotels', 250000, DateTime(2026, 12, 10)),
+      tx('p2', VoucherType.payment, '', 50000, DateTime(2026, 12, 11)),
+      tx('b6', VoucherType.bill, 'ticketing', 180000, DateTime(2026, 12, 6), party: 'VE1'),
+    ];
+    final rows = vendorSpend(
+        const [_saudia, _hilton], txns, DateTime(2026, 12), DateTime(2026, 12, 31));
+    expect([
+      for (final r in rows)
+        '${r.vendor.name} ${r.bookedPkr} ${r.paidPkr} ${r.byService} ${r.paidByService}'
+    ], [
+      'Makkah Hilton 460000 300000 {hotels: 400000, transport: 60000} {hotels: 250000, : 50000}',
+      'Saudia 180000 0 {ticketing: 180000} {}',
+    ]);
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        partiesProvider
+            .overrideWith((ref) => Stream.value(const [_saudia, _hilton])),
+        finTxnsProvider.overrideWith((ref) => Stream.value(txns)),
+      ],
+      child: MaterialApp(
+        theme: consoleTheme(cc, AppTheme.console),
+        home: Scaffold(body: VendorSpendDialog(now: now)),
+      ),
+    ));
+    await _settle(t);
+    expect(t.takeException(), isNull);
+    expect(t.widget<Text>(find.byKey(const ValueKey('vendor-spend-booked'))).data,
+        'PKR 640,000');
+    expect(t.widget<Text>(find.byKey(const ValueKey('vendor-spend-paid'))).data,
+        'PKR 300,000');
+    expect(find.textContaining('Hotel: cost PKR 400,000, paid PKR 250,000'),
+        findsOneWidget);
+    expect(find.textContaining('Other: cost PKR 0, paid PKR 50,000'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('vendor-spend-last')));
+    await _settle(t);
+    expect(t.widget<Text>(find.byKey(const ValueKey('vendor-spend-booked'))).data,
+        'PKR 90,000');
+    expect(find.byKey(const ValueKey('vendor-spend-row-VE1')), findsNothing);
+  });
+
+  testWidgets('the uncosted report lists the services with no vendor cost',
+      (t) async {
+    t.view.physicalSize = const Size(1144, 1200);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    InvoiceDoc inv(String n, List<InvoiceItem> items, {String status = 'unpaid'}) =>
+        InvoiceDoc(
+            id: n, number: n, customerName: 'C $n', phone: '', dept: 'umrah',
+            status: status, items: items, createdBy: 'x');
+    FinTxn cost(String n, int k, int line, {bool voided = false}) => FinTxn(
+        id: '$n-COST-$k',
+        voucher: VoucherType.bill,
+        date: _now,
+        debitAccountId: 'cos_hotels',
+        creditAccountId: kAccountsPayableId,
+        amountPkr: 1000,
+        partyId: 'VE2',
+        invoiceId: n,
+        description: 'Cost of invoice $n — Hotel — H — ${costLineTag(line, 'x')}',
+        refNo: '$n-COST-$k',
+        voided: voided,
+        approved: true);
+    const hotel = InvoiceItem(title: 'Hotel: Fajar', unitPkr: 400000);
+    const visa = InvoiceItem(title: 'Visa: Umrah', unitPkr: 40000);
+    final invoices = [
+      inv('A', const [hotel, visa]), // hotel costed, visa not
+      inv('B', const [hotel, visa]), // both costed
+      inv('C', const [hotel]), // nothing costed
+      inv('D', const [hotel], status: 'cancelled'),
+      inv('E', const [hotel]), // its only cost was voided
+    ];
+    final txns = [
+      cost('A', 1, 0), cost('B', 1, 0), cost('B', 2, 1), //
+      cost('E', 1, 0, voided: true),
+    ];
+    final rows = uncostedInvoices(invoices, txns);
+    expect([for (final r in rows) '${r.invoice.number} ${r.done}/${r.of} ${r.missingSalePkr}'],
+        ['C 0/1 400000', 'E 0/1 400000', 'A 1/2 40000']);
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        invoicesProvider.overrideWith((ref) => Stream.value(invoices)),
+        finTxnsProvider.overrideWith((ref) => Stream.value(txns)),
+      ],
+      child: MaterialApp(
+        theme: consoleTheme(cc, AppTheme.console),
+        home: const Scaffold(body: UncostedReportDialog()),
+      ),
+    ));
+    await _settle(t);
+    expect(t.takeException(), isNull);
+    expect(find.textContaining('3 invoices, PKR 840,000'), findsOneWidget);
+    expect(find.byKey(const ValueKey('uncosted-A')), findsOneWidget);
+    expect(find.byKey(const ValueKey('uncosted-B')), findsNothing);
+    expect(find.byKey(const ValueKey('uncosted-D')), findsNothing);
+    expect(find.textContaining('• Visa: Umrah'), findsOneWidget);
+    expect(find.byKey(const ValueKey('uncosted-excel')), findsOneWidget);
+  });
+
   testWidgets('no cost yet: profit is "Not known yet"; an unposted invoice is '
       'flagged; a refused post is shown', (t) async {
     t.view.physicalSize = const Size(1144, 1400);
@@ -397,14 +717,15 @@ void main() {
     expect(find.text('Not entered'), findsOneWidget);
     expect(find.text('Not known yet'), findsOneWidget);
     expect(find.byKey(const ValueKey('cost-sale-missing')), findsOneWidget);
+    // The hotel line is costed as a hotel: there is no service to choose.
+    await t.tap(find.byKey(const ValueKey('cost-line-0')));
+    await _settle(t);
+    expect(find.byKey(const ValueKey('cost-service')), findsNothing);
+    expect(find.byKey(const ValueKey('cost-service-fixed')), findsOneWidget);
     await t.tap(find.byWidgetPredicate((x) =>
         x is DropdownButtonFormField<String> && '${x.key}'.contains('cost-vendor')));
     await _settle(t);
     await t.tap(find.text('Saudia').last);
-    await _settle(t);
-    await t.tap(find.byKey(const ValueKey('cost-service')));
-    await _settle(t);
-    await t.tap(find.text('Hotel').last);
     await _settle(t);
     await t.enterText(find.byKey(const ValueKey('cost-amount')), '120000');
     await _settle(t);
@@ -589,6 +910,35 @@ void main() {
         });
       }
     }
+
+    testWidgets('one service: the statement is asked again for it, and says so',
+        (t) async {
+      t.view.physicalSize = const Size(1200, 900);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final api = _FakeStatements();
+      await t.pumpWidget(ProviderScope(
+        overrides: [agentStatementApiProvider.overrideWithValue(api)],
+        child: MaterialApp(
+          theme: consoleTheme(cc, AppTheme.console),
+          home: const Scaffold(body: AgentStatementView()),
+        ),
+      ));
+      await _settle(t);
+      await t.tap(find.byKey(const ValueKey('statement-account')));
+      await _settle(t);
+      await t.tap(find.text('Al Noor Travels · Travel agent').last);
+      await _settle(t);
+      expect(find.byKey(const ValueKey('statement-preview')), findsOneWidget);
+      expect(find.byKey(const ValueKey('statement-service-note')), findsNothing);
+      await t.tap(find.byKey(const ValueKey('statement-service')));
+      await _settle(t);
+      await t.tap(find.text('Ticketing Department').last);
+      await _settle(t);
+      expect(api.asked.last, 'AG1///ticketing');
+      expect(find.byKey(const ValueKey('statement-service-note')), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
 
     testWidgets('an account that is not theirs says so', (t) async {
       final api = _FakeStatements()

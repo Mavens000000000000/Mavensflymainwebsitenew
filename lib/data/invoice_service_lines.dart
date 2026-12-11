@@ -65,8 +65,87 @@ List<Airport> matchingAirports(List<Airport> all, String typed, {int max = 8}) {
   return hits.take(max).toList();
 }
 
+/// The airlines the desk sells most, with their two-letter codes. A
+/// starting list: any other airline can simply be typed.
+const kAirlines = <(String, String)>[
+  ('SV', 'Saudia'), ('PK', 'PIA Pakistan International'), ('PA', 'Airblue'),
+  ('ER', 'SereneAir'), ('PF', 'AirSial'), ('9P', 'Fly Jinnah'),
+  ('XY', 'flynas'), ('F3', 'flyadeal'), ('EK', 'Emirates'),
+  ('FZ', 'flydubai'), ('EY', 'Etihad Airways'), ('G9', 'Air Arabia'),
+  ('QR', 'Qatar Airways'), ('GF', 'Gulf Air'), ('KU', 'Kuwait Airways'),
+  ('J9', 'Jazeera Airways'), ('WY', 'Oman Air'), ('OV', 'SalamAir'),
+  ('TK', 'Turkish Airlines'), ('PC', 'Pegasus Airlines'),
+  ('MS', 'EgyptAir'), ('RJ', 'Royal Jordanian'), ('ME', 'Middle East Airlines'),
+  ('BA', 'British Airways'), ('VS', 'Virgin Atlantic'), ('LH', 'Lufthansa'),
+  ('AF', 'Air France'), ('KL', 'KLM'), ('LX', 'Swiss'),
+  ('AZ', 'ITA Airways'), ('IB', 'Iberia'), ('OS', 'Austrian Airlines'),
+  ('SK', 'SAS Scandinavian'), ('AY', 'Finnair'), ('LO', 'LOT Polish'),
+  ('AA', 'American Airlines'), ('UA', 'United Airlines'),
+  ('DL', 'Delta Air Lines'), ('AC', 'Air Canada'), ('WS', 'WestJet'),
+  ('CX', 'Cathay Pacific'), ('SQ', 'Singapore Airlines'),
+  ('MH', 'Malaysia Airlines'), ('AK', 'AirAsia'), ('OD', 'Batik Air Malaysia'),
+  ('TG', 'Thai Airways'), ('GA', 'Garuda Indonesia'),
+  ('PR', 'Philippine Airlines'), ('VN', 'Vietnam Airlines'),
+  ('CZ', 'China Southern'), ('CA', 'Air China'), ('MU', 'China Eastern'),
+  ('JL', 'Japan Airlines'), ('NH', 'ANA All Nippon'), ('KE', 'Korean Air'),
+  ('OZ', 'Asiana Airlines'), ('QF', 'Qantas'), ('NZ', 'Air New Zealand'),
+  ('UL', 'SriLankan Airlines'), ('BG', 'Biman Bangladesh'),
+  ('AI', 'Air India'), ('6E', 'IndiGo'), ('ET', 'Ethiopian Airlines'),
+  ('KQ', 'Kenya Airways'), ('AT', 'Royal Air Maroc'), ('TU', 'Tunisair'),
+  ('HY', 'Uzbekistan Airways'), ('J2', 'Azerbaijan Airlines'),
+  ('KC', 'Air Astana'), ('W5', 'Mahan Air'), ('IR', 'Iran Air'),
+  ('IA', 'Iraqi Airways'), ('FG', 'Ariana Afghan'), ('RQ', 'Kam Air'),
+];
+
+/// Airlines for what was typed: the code, or any part of the name.
+List<(String, String)> matchingAirlines(String typed, {int max = 6}) {
+  final q = typed.trim().toLowerCase();
+  if (q.isEmpty) return const [];
+  return [
+    for (final a in kAirlines)
+      if (a.$1.toLowerCase() == q || a.$2.toLowerCase().contains(q)) a,
+  ].take(max).toList();
+}
+
 final _day = DateFormat('d MMM yyyy');
 String serviceDate(DateTime d) => _day.format(d);
+
+/// A further flight of the same ticket: a connection or the next city.
+class FlightLeg {
+  const FlightLeg(
+      {required this.from, required this.to, this.depart, this.flightNo = ''});
+  final String from;
+  final String to;
+  final DateTime? depart;
+  final String flightNo;
+
+  bool get isEmpty => from.trim().isEmpty && to.trim().isEmpty;
+
+  String get words => _join([
+        '${from.trim()} › ${to.trim()}',
+        if (flightNo.trim().isNotEmpty)
+          'Flight ${flightNo.trim().toUpperCase()}',
+        if (depart != null) serviceDate(depart!),
+      ]);
+}
+
+const kMealPlans = ['Room only', 'Breakfast', 'Half board', 'Full board'];
+
+/// The facts that have a value, in the order given.
+List<ItemDetail> _facts(List<(String, String)> pairs) => [
+      for (final (l, v) in pairs)
+        if (v.trim().isNotEmpty) ItemDetail(l, v.trim()),
+    ];
+
+/// `Name · passport` rows, one traveller per line as typed.
+List<(String, String)> _travellerFacts(String names) => [
+      for (final (i, n) in names
+          .split('\n')
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .indexed)
+        ('Traveller ${i + 1}', n),
+    ];
 
 String _join(List<String> parts) =>
     [for (final p in parts) if (p.trim().isNotEmpty) p.trim()].join(' · ');
@@ -81,22 +160,81 @@ InvoiceItem airTicketLine({
   DateTime? returnOn,
   String pnr = '',
   String ticketNo = '',
+  String flightNo = '',
+  String bookingClass = '',
+  String baggage = '',
+  List<FlightLeg> onward = const [],
+  String passport = '',
   required int farePkr,
 }) =>
     InvoiceItem(
+      details: _facts([
+        ('Passenger', passenger),
+        ('Passport no.', passport.toUpperCase()),
+        ('Airline', airline),
+        (
+          'Sector',
+          from.trim().isEmpty && to.trim().isEmpty
+              ? ''
+              : '${from.trim()} › ${to.trim()}'
+        ),
+        ('Flight', flightNo.toUpperCase()),
+        ('Class', bookingClass),
+        ('Departure', depart == null ? '' : serviceDate(depart)),
+        for (final (i, l) in onward.where((l) => !l.isEmpty).indexed)
+          ('Flight ${i + 2}', l.words),
+        ('Return', returnOn == null ? '' : serviceDate(returnOn)),
+        ('PNR', pnr.toUpperCase()),
+        ('Ticket no.', ticketNo),
+        ('Baggage', baggage),
+      ]),
       title: _join([
         'Air ticket',
         passenger,
         airline,
         if (from.trim().isNotEmpty || to.trim().isNotEmpty)
           '${from.trim()} › ${to.trim()}',
+        if (flightNo.trim().isNotEmpty)
+          'Flight ${flightNo.trim().toUpperCase()}',
+        if (bookingClass.trim().isNotEmpty) bookingClass.trim(),
         if (depart != null) serviceDate(depart),
+        for (final l in onward)
+          if (!l.isEmpty) 'then ${l.words}',
         if (returnOn != null) 'return ${serviceDate(returnOn)}',
         if (pnr.trim().isNotEmpty) 'PNR ${pnr.trim().toUpperCase()}',
         if (ticketNo.trim().isNotEmpty) 'Ticket ${ticketNo.trim()}',
+        if (baggage.trim().isNotEmpty) 'Baggage ${baggage.trim()}',
       ]),
       unitPkr: farePkr,
     );
+
+/// The baggage allowances offered on a ticket. A starting list only:
+/// airlines differ by fare and route, so the desk may type its own.
+const kBaggagePresets = [
+  '7 kg cabin only',
+  '20 kg + 7 kg cabin',
+  '23 kg + 7 kg cabin',
+  '30 kg + 7 kg cabin',
+  '40 kg + 7 kg cabin',
+  '1 piece (23 kg) + 7 kg cabin',
+  '2 pieces (23 kg each) + 7 kg cabin',
+];
+
+const kBookingClasses = ['Economy', 'Premium Economy', 'Business', 'First'];
+
+/// What a service costs the company and what it is sold for:
+/// cost in the vendor's currency at [rate] rupees, plus charges in
+/// rupees, plus the margin. A PKR cost has a rate of 1.
+({int costPkr, int totalCostPkr, int sellingPkr}) priceFromCost({
+  required double cost,
+  double rate = 1,
+  int chargesPkr = 0,
+  int marginPkr = 0,
+}) {
+  final costPkr = (cost * (rate <= 0 ? 1 : rate)).round();
+  final total = costPkr + chargesPkr;
+  return (costPkr: costPkr, totalCostPkr: total, sellingPkr: total + marginPkr);
+}
 
 /// Nights between two dates, never less than one.
 int hotelNights(DateTime checkIn, DateTime checkOut) {
@@ -114,15 +252,32 @@ InvoiceItem hotelLine({
   required DateTime checkIn,
   required DateTime checkOut,
   int rooms = 1,
+  String mealPlan = '',
+  int guests = 0,
+  String guestNames = '',
   required int ratePerNightPkr,
 }) {
   final nights = hotelNights(checkIn, checkOut);
   final r = rooms < 1 ? 1 : rooms;
   return InvoiceItem(
+    details: _facts([
+      ('Hotel', hotel),
+      ('City', city),
+      ('Room type', roomType),
+      ('Meal plan', mealPlan),
+      ('Guests', guests > 0 ? '$guests' : ''),
+      ('Check-in', serviceDate(checkIn)),
+      ('Check-out', serviceDate(checkOut)),
+      ('Nights', '$nights'),
+      ('Rooms', '$r'),
+      ..._travellerFacts(guestNames),
+    ]),
     title: _join([
       'Hotel',
       [hotel.trim(), city.trim()].where((s) => s.isNotEmpty).join(', '),
       roomType,
+      mealPlan,
+      if (guests > 0) '$guests guest${guests == 1 ? '' : 's'}',
       '${serviceDate(checkIn)} › ${serviceDate(checkOut)}',
       '$nights night${nights == 1 ? '' : 's'} × $r room${r == 1 ? '' : 's'}',
     ]),
@@ -134,11 +289,20 @@ InvoiceItem hotelLine({
 InvoiceItem visaLine({
   required String visaType,
   required String country,
+  String duration = '',
   int travellers = 1,
+  String travellerNames = '',
   required int feePkr,
 }) =>
     InvoiceItem(
-      title: _join(['Visa', visaType, country]),
+      details: _facts([
+        ('Visa type', visaType),
+        ('Country', country),
+        ('Duration', duration),
+        ('Travellers', '${travellers < 1 ? 1 : travellers}'),
+        ..._travellerFacts(travellerNames),
+      ]),
+      title: _join(['Visa', visaType, country, duration]),
       qty: travellers < 1 ? 1 : travellers,
       unitPkr: feePkr,
     );
@@ -148,9 +312,17 @@ InvoiceItem transportLine({
   String vehicle = '',
   DateTime? date,
   int vehicles = 1,
+  String passengers = '',
   required int ratePkr,
 }) =>
     InvoiceItem(
+      details: _facts([
+        ('Route', route),
+        ('Vehicle', vehicle),
+        ('Service date', date == null ? '' : serviceDate(date)),
+        ('Vehicles', '${vehicles < 1 ? 1 : vehicles}'),
+        ('Passengers', passengers),
+      ]),
       title: _join([
         'Transport',
         route,
@@ -168,9 +340,18 @@ InvoiceItem packageLine({
   String makkahHotel = '',
   String madinahHotel = '',
   int travellers = 1,
+  String travellerNames = '',
   required int pricePerPersonPkr,
 }) =>
     InvoiceItem(
+      details: _facts([
+        ('Package', title),
+        ('Nights', nights > 0 ? '$nights' : ''),
+        ('Makkah hotel', makkahHotel),
+        ('Madinah hotel', madinahHotel),
+        ('Travellers', '${travellers < 1 ? 1 : travellers}'),
+        ..._travellerFacts(travellerNames),
+      ]),
       title: _join([
         'Umrah package',
         title,

@@ -197,7 +197,7 @@ class _AdminVendorWaTemplatesState
               const SizedBox(height: AppSpace.md),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(AppSpace.lg),
+                padding: const EdgeInsets.all(AppSpace.md),
                 decoration: BoxDecoration(
                   color: cc.paper,
                   borderRadius: BorderRadius.circular(AppRadius.md),
@@ -628,7 +628,7 @@ class _AdminVendorWaTemplatesState
             '$evLabel · ${e.value}',
     ];
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 860),
         child: Column(
@@ -678,7 +678,7 @@ class _AdminVendorWaTemplatesState
             ),
             const SizedBox(height: AppSpace.md),
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.lg),
+              padding: const EdgeInsets.all(AppSpace.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -730,7 +730,7 @@ class _AdminVendorWaTemplatesState
             ),
             const SizedBox(height: AppSpace.md),
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.lg),
+              padding: const EdgeInsets.all(AppSpace.md),
               child: AdaptiveRow(
                   spacing: AppSpace.sm,
                   crossAxisAlignment: CrossAxisAlignment.center,
@@ -762,7 +762,7 @@ class _AdminVendorWaTemplatesState
             ),
             const SizedBox(height: AppSpace.md),
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.lg),
+              padding: const EdgeInsets.all(AppSpace.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -806,7 +806,7 @@ class _AdminVendorWaTemplatesState
               for (final t in templates)
                 Container(
                   margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(AppSpace.lg),
+                  padding: const EdgeInsets.all(AppSpace.md),
                   decoration: BoxDecoration(
                     color: cc.surface,
                     borderRadius: BorderRadius.circular(AppRadius.md),

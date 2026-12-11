@@ -514,7 +514,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                 ),
             ],
           );
-        const around = EdgeInsets.all(AppSpace.lg);
+        const around = EdgeInsets.all(AppSpace.md);
         return phone
             ? SingleChildScrollView(padding: around, child: page)
             : Padding(padding: around, child: page);

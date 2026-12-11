@@ -189,7 +189,7 @@ class _BookingReportsDialogState
               width: 3,
               height: 18,
               decoration: BoxDecoration(
-                color: on ? cc.gold600 : Colors.transparent,
+                color: on ? cc.ink800 : Colors.transparent,
                 borderRadius: BorderRadius.circular(AppRadius.pill),
               ),
             ),

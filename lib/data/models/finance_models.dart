@@ -122,7 +122,12 @@ class Party {
     this.openingPkr = 0,
     this.order = 0,
     this.enabled = true,
+    this.services = const [],
   });
+
+  /// What a vendor supplies, as cost service ids (hotels, visas,
+  /// transport, ticketing, umrah, tours). Empty = not said yet.
+  final List<String> services;
 
   final String id;
   final String name;
@@ -197,6 +202,7 @@ class Party {
         'openingPkr': openingPkr,
         'order': order,
         'enabled': enabled,
+        'services': services,
       };
 
   factory Party.fromMap(String id, Map<String, dynamic> m) => Party(
@@ -211,6 +217,10 @@ class Party {
         openingPkr: (m['openingPkr'] as num?)?.toInt() ?? 0,
         order: (m['order'] as num?)?.toInt() ?? 0,
         enabled: m['enabled'] as bool? ?? true,
+        services: [
+          for (final s in (m['services'] as List?) ?? const [])
+            if (s is String) s,
+        ],
       );
 }
 

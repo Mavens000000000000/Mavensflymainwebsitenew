@@ -250,6 +250,11 @@ class PilgrimsPanel extends ConsumerWidget {
               Wrap(spacing: AppSpace.md, runSpacing: 2, children: [
                 count('Visas issued', s.visasIssued,
                     bad: s.visasIssued < s.total),
+                if (s.visasRejected > 0)
+                  Text(
+                      '${s.visasRejected} visa${s.visasRejected == 1 ? '' : 's'} rejected',
+                      key: const ValueKey('pilgrims-visa-rejected'),
+                      style: AppType.bodySmall(color: cc.error)),
                 count('Tickets issued', s.ticketsIssued,
                     bad: s.ticketsIssued < s.total),
                 if (s.noPassport > 0)
@@ -430,10 +435,13 @@ class _PilgrimsEditorState extends ConsumerState<PilgrimsEditor> {
           key: key,
           initialValue: value,
           isDense: true,
+          isExpanded: true,
           decoration: InputDecoration(labelText: label, isDense: true),
           items: [
             for (final i in items)
-              DropdownMenuItem(value: i, child: Text(text(i))),
+              DropdownMenuItem(
+                  value: i,
+                  child: Text(text(i), overflow: TextOverflow.ellipsis)),
           ],
           onChanged: _saving ? null : (v) => setState(() => onChanged(v as T)),
         ),

@@ -16,9 +16,12 @@ import 'admin_hotel_desk.dart';
 import 'admin_providers.dart';
 import 'booking_providers.dart';
 import 'booking_quick_add.dart';
+import 'dashboard/accounts_queue.dart';
+import 'invoice_posting_queue.dart' show canPostLedger;
 import 'dashboard/dashboard_panel.dart';
 import 'dashboard/dashboard_progress_bar.dart';
 import 'dashboard/dashboard_section_header.dart';
+import 'dashboard/sales_month.dart';
 import 'quotation/admin_quotation_builder.dart';
 import 'quotation/quotation_new_flow.dart';
 import 'widgets/admin_ui.dart';
@@ -179,9 +182,14 @@ class AdminDashboardHome extends ConsumerWidget {
             ? me!.name.split(' ').first
             : (me?.email.split('@').first ?? '');
         final isSuper = me?.department == Department.superAdmin;
+        // A desk that does not sell (Operations, Accounts) is not shown
+        // lead counts, the sales pipeline or a New quotation button it
+        // could only be refused on: its own day comes first instead.
+        final sells = me == null || staffCan(me, 'quotations.manage');
+        final opsFirst = !sells && staffCan(me, 'bookings.view');
 
         return SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpace.lg),
+          padding: const EdgeInsets.all(AppSpace.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -211,12 +219,16 @@ class AdminDashboardHome extends ConsumerWidget {
                     : (me == null
                         ? 'Your workspace — leads, follow-ups '
                             'and documents in real time.'
-                        : 'Your ${me.department.label} '
-                            'workspace — leads, follow-ups '
-                            'and documents in real time.'),
+                        : sells
+                            ? 'Your ${me.department.label} '
+                                'workspace — leads, follow-ups '
+                                'and documents in real time.'
+                            : 'Your ${me.department.label} '
+                                'workspace — today\'s work and what '
+                                'is waiting for you.'),
                 dateLabel:
                     DateFormat('EEEE, d MMMM yyyy').format(now),
-                metrics: [
+                metrics: !sells ? const [] : [
                   (
                     label: 'Total enquiries',
                     value: '${scoped.length}',
@@ -265,12 +277,24 @@ class AdminDashboardHome extends ConsumerWidget {
                         }
                       }
                     : null,
-                onNewQuotation: me != null
+                onNewQuotation: me != null && sells
                     ? () => _openNewQuotation(context, me,
                         onOpenSection: onOpenSection)
                     : null,
               ),
-              const SizedBox(height: AppSpace.xl),
+              const SizedBox(height: AppSpace.md),
+              if (sells) ...[
+                _MonthTrend(leads: scoped, now: now),
+                const SizedBox(height: AppSpace.md),
+                SalesMonth(now: now),
+                const SizedBox(height: AppSpace.md),
+              ],
+              if (opsFirst) ...[
+                _OperationsToday(
+                    onOpenSection: onOpenSection,
+                    canOpenSection: canOpenSection),
+                const SizedBox(height: AppSpace.lg),
+              ],
               // Redesign B3 (spec §4.1): today's work. Left (wide):
               // the attention queue + sales pipeline. Right: quick
               // actions + collection (accounts-gated, same gate as the
@@ -300,6 +324,7 @@ class AdminDashboardHome extends ConsumerWidget {
                             canOpenSection: canOpenSection,
                           ),
                         ),
+                        if (sells) ...[
                         const SizedBox(height: AppSpace.lg),
                         DashboardPanel(
                           title: 'Sales pipeline',
@@ -336,6 +361,7 @@ class AdminDashboardHome extends ConsumerWidget {
                             ),
                           ]),
                         ),
+                        ],
                       ],
                     ),
                   ),
@@ -345,13 +371,17 @@ class AdminDashboardHome extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        DashboardPanel(
-                          title: 'Quick actions',
-                          child: _QuickActions(
-                              onOpenSection: onOpenSection),
-                        ),
+                        // Only for a login that has an action to take.
+                        if (sells || staffCan(me, 'bookings.update')) ...[
+                          DashboardPanel(
+                            title: 'Quick actions',
+                            child: _QuickActions(
+                                onOpenSection: onOpenSection),
+                          ),
+                          if (canSeeAccounts)
+                            const SizedBox(height: AppSpace.lg),
+                        ],
                         if (canSeeAccounts) ...[
-                          const SizedBox(height: AppSpace.lg),
                           // NOT const (tour fix 2026-12-05): this
                           // card paints from `cc`, and a const
                           // widget is skipped when the console
@@ -382,7 +412,7 @@ class AdminDashboardHome extends ConsumerWidget {
               // the first screen instead of two clicks away. Same
               // gate as the Booking CRM rail entry, and the same lens
               // function its tiles use, so the two can never disagree.
-              if (me != null && staffCan(me, 'bookings.view')) ...[
+              if (!opsFirst && me != null && staffCan(me, 'bookings.view')) ...[
                 const SizedBox(height: AppSpace.xl),
                 _OperationsToday(
                     onOpenSection: onOpenSection,
@@ -397,6 +427,10 @@ class AdminDashboardHome extends ConsumerWidget {
                 _AccountsPulse(
                     onOpenSection: onOpenSection,
                     canOpenSection: canOpenSection),
+                if (canPostLedger(me)) ...[
+                  const SizedBox(height: AppSpace.md),
+                  const AccountsQueue(),
+                ],
               ],
               const SizedBox(height: AppSpace.xl),
               // Secondary zone (slice-09 §2.1): staff/campaign and
@@ -416,7 +450,7 @@ class AdminDashboardHome extends ConsumerWidget {
               const SizedBox(height: AppSpace.md),
               // Staff & campaign performance — the Main Admin's view of
               // who is handling what and which marketing pays off.
-              Flex(
+              if (sells) ...[Flex(
                 direction: _paneWidth(context) > 1000
                     ? Axis.horizontal
                     : Axis.vertical,
@@ -533,6 +567,7 @@ class AdminDashboardHome extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: AppSpace.xl),
+              ],
               Flex(
                 direction: _paneWidth(context) > 1000
                     ? Axis.horizontal
@@ -984,6 +1019,109 @@ class _BandMetrics extends StatelessWidget {
               width: width,
               child: HeroStat(
                   label: m.label, value: m.value, caption: m.caption),
+            ),
+        ],
+      );
+    });
+  }
+}
+
+/// One figure of the month so far against the same days of last month.
+({String delta, KpiDeltaTone tone}) monthTrend(int now, int before) {
+  if (before == 0) {
+    return (
+      delta: now == 0 ? 'Same as last month' : 'None by this day last month',
+      tone: now == 0 ? KpiDeltaTone.flat : KpiDeltaTone.up,
+    );
+  }
+  final pct = ((now - before) * 100 / before).round();
+  if (pct == 0) return (delta: 'Same as last month', tone: KpiDeltaTone.flat);
+  return (
+    delta: '${pct > 0 ? '+' : ''}$pct% vs last month',
+    tone: pct > 0 ? KpiDeltaTone.up : KpiDeltaTone.warn,
+  );
+}
+
+/// This month so far beside the same days of last month, from the
+/// leads the page already holds.
+class _MonthTrend extends StatelessWidget {
+  const _MonthTrend({required this.leads, required this.now});
+
+  final List<Lead> leads;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final start = DateTime(now.year, now.month);
+    final lastStart = DateTime(now.year, now.month - 1);
+    // The same day of last month, or its last day when it is shorter.
+    final lastDays = DateTime(now.year, now.month, 0).day;
+    final lastEnd = DateTime(now.year, now.month - 1,
+        now.day > lastDays ? lastDays : now.day, 23, 59, 59);
+    bool thisMonth(DateTime? t) => t != null && !t.isBefore(start);
+    bool lastMonth(DateTime? t) =>
+        t != null && !t.isBefore(lastStart) && !t.isAfter(lastEnd);
+    DateTime? won(Lead l) =>
+        l.status == LeadStatus.won ? (l.wonAt ?? l.createdAt) : null;
+    final enquiries = leads.where((l) => thisMonth(l.createdAt)).length;
+    final enquiriesBefore =
+        leads.where((l) => lastMonth(l.createdAt)).length;
+    final wins = leads.where((l) => thisMonth(won(l))).length;
+    final winsBefore = leads.where((l) => lastMonth(won(l))).length;
+    int rate(int w, int e) => e == 0 ? 0 : (w * 100 / e).round();
+    final r = rate(wins, enquiries);
+    final rBefore = rate(winsBefore, enquiriesBefore);
+    final e = monthTrend(enquiries, enquiriesBefore);
+    final w = monthTrend(wins, winsBefore);
+    final points = r - rBefore;
+    final tiles = [
+      (
+        label: 'Enquiries this month',
+        value: '$enquiries',
+        delta: e.delta,
+        tone: e.tone,
+        caption: '$enquiriesBefore by this day last month',
+      ),
+      (
+        label: 'Confirmed this month',
+        value: '$wins',
+        delta: w.delta,
+        tone: w.tone,
+        caption: '$winsBefore by this day last month',
+      ),
+      (
+        label: 'Conversion this month',
+        value: '$r%',
+        delta: points == 0
+            ? 'Same as last month'
+            : '${points > 0 ? '+' : ''}$points points vs last month',
+        tone: points == 0
+            ? KpiDeltaTone.flat
+            : points > 0
+                ? KpiDeltaTone.up
+                : KpiDeltaTone.warn,
+        caption: '$rBefore% by this day last month',
+      ),
+    ];
+    return LayoutBuilder(builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 640 ? 3 : 1;
+      final width =
+          ((constraints.maxWidth - (columns - 1) * AppSpace.md) / columns)
+              .clamp(0.0, double.infinity);
+      return Wrap(
+        key: const ValueKey('dashboard-month-trend'),
+        spacing: AppSpace.md,
+        runSpacing: AppSpace.sm,
+        children: [
+          for (final t in tiles)
+            SizedBox(
+              width: width,
+              child: StatCard(
+                  label: t.label,
+                  value: t.value,
+                  delta: t.delta,
+                  deltaTone: t.tone,
+                  caption: t.caption),
             ),
         ],
       );
@@ -1846,7 +1984,7 @@ class _QuickActions extends ConsumerWidget {
     // Demoted: the command band above already carries the screen's
     // one Filled "New quotation" primary — two filled primaries for
     // one action split the accent.
-    final quotationButton = me == null
+    final quotationButton = me == null || !staffCan(me, 'quotations.manage')
         ? null
         : OutlinedButton.icon(
             style: OutlinedButton.styleFrom(

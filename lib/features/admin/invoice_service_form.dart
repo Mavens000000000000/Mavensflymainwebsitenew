@@ -9,6 +9,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/format.dart';
 import '../../data/invoice_service_lines.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/travel_package.dart';
@@ -48,6 +49,7 @@ class _ServiceForm extends StatefulWidget {
 
 class _Passenger {
   final name = TextEditingController();
+  final passport = TextEditingController();
   final ticket = TextEditingController();
   final fare = TextEditingController();
 }
@@ -85,6 +87,7 @@ class _ServiceFormState extends State<_ServiceForm> {
     }
     for (final p in _passengers) {
       p.name.dispose();
+      p.passport.dispose();
       p.ticket.dispose();
       p.fare.dispose();
     }
@@ -179,6 +182,159 @@ class _ServiceFormState extends State<_ServiceForm> {
     );
   }
 
+  /// The airline box, with the known airlines under it while typing.
+  Widget _airline() {
+    final typed = _ctrl('airline').text;
+    final matches = _airportBox == 'airline'
+        ? matchingAirlines(typed)
+        : const <(String, String)>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          key: const ValueKey('svc-airline'),
+          controller: _ctrl('airline'),
+          onChanged: (_) => setState(() => _airportBox = 'airline'),
+          decoration: const InputDecoration(
+              labelText: 'Airline', hintText: 'Type a name or code, e.g. SV'),
+        ),
+        for (final a in matches)
+          InkWell(
+            key: ValueKey('svc-airline-${a.$1}'),
+            onTap: () => setState(() {
+              _ctrl('airline').text = '${a.$2} (${a.$1})';
+              _airportBox = '';
+            }),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+              child: Text('${a.$1}  ${a.$2}',
+                  style: AppType.bodySmall(color: cc.textPrimary)),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Names with passport numbers, one traveller per line.
+  Widget _names(String key, String label) => Padding(
+        padding: const EdgeInsets.only(bottom: AppSpace.sm),
+        child: TextField(
+          key: ValueKey('svc-$key'),
+          controller: _ctrl(key),
+          minLines: 2,
+          maxLines: 6,
+          decoration: InputDecoration(
+              labelText: label,
+              alignLabelWithHint: true,
+              hintText: 'One per line, e.g.  Ayesha Khan · AB1234567'),
+        ),
+      );
+
+  /// A box with a list of usual answers; the desk may type its own.
+  Widget _pick(String key, String label, List<String> options) => TextField(
+        key: ValueKey('svc-$key'),
+        controller: _ctrl(key),
+        onChanged: (_) => setState(() {}),
+        decoration: InputDecoration(
+          labelText: label,
+          suffixIcon: PopupMenuButton<String>(
+            key: ValueKey('svc-$key-list'),
+            tooltip: 'Choose $label',
+            icon: const Icon(Icons.arrow_drop_down),
+            onSelected: (v) => setState(() => _ctrl(key).text = v),
+            itemBuilder: (_) => [
+              for (final o in options) PopupMenuItem(value: o, child: Text(o)),
+            ],
+          ),
+        ),
+      );
+
+  int _legs = 0;
+
+  String _costCurrency = 'SAR';
+
+  /// Works the selling price out of the cost: cost in the vendor's
+  /// currency, the rate, extra charges and the margin. Internal only:
+  /// nothing here is written on the invoice except the price it gives.
+  Widget _pricing(String target, void Function(int sellingPkr) apply) {
+    double? num(String k) =>
+        double.tryParse(_ctrl(k).text.replaceAll(',', '').trim());
+    final cost = num('pCost');
+    final rate = _costCurrency == 'PKR' ? 1.0 : num('pRate');
+    final ready = cost != null && cost > 0 && rate != null && rate > 0;
+    final p = !ready
+        ? null
+        : priceFromCost(
+            cost: cost,
+            rate: rate,
+            chargesPkr: (num('pCharges') ?? 0).round(),
+            marginPkr: (num('pMargin') ?? 0).round());
+    return Container(
+      key: const ValueKey('svc-pricing'),
+      margin: const EdgeInsets.only(bottom: AppSpace.sm),
+      padding: const EdgeInsets.all(AppSpace.smd),
+      decoration: BoxDecoration(
+        color: cc.paper,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: cc.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('COST AND MARGIN  ·  INTERNAL, NOT PRINTED',
+              style: AppType.eyebrow(color: cc.textTertiary)),
+          const SizedBox(height: AppSpace.sm),
+          _row([
+            DropdownButtonFormField<String>(
+              key: const ValueKey('svc-pCurrency'),
+              initialValue: _costCurrency,
+              isDense: true,
+              decoration: const InputDecoration(labelText: 'Cost currency'),
+              items: [
+                for (final c in const ['SAR', 'PKR', 'USD', 'AED', 'GBP', 'EUR'])
+                  DropdownMenuItem(value: c, child: Text(c)),
+              ],
+              onChanged: (v) => setState(() => _costCurrency = v ?? 'SAR'),
+            ),
+            _text('pCost', 'Actual cost', hint: '800', number: true),
+            if (_costCurrency != 'PKR')
+              _text('pRate', 'Rate (PKR per 1 $_costCurrency)',
+                  hint: '77', number: true),
+          ]),
+          _row([
+            _text('pCharges', 'Other charges PKR', hint: '1,400', number: true),
+            _text('pMargin', 'Sales margin PKR', hint: '3,000', number: true),
+          ]),
+          Wrap(
+            spacing: AppSpace.md,
+            runSpacing: AppSpace.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                  p == null
+                      ? 'Enter the cost${_costCurrency == 'PKR' ? '' : ' and the rate'} to work out the selling price.'
+                      : 'Cost ${moneyPkr(p.totalCostPkr)}  ·  '
+                          'Selling ${moneyPkr(p.sellingPkr)}',
+                  key: const ValueKey('svc-pricing-result'),
+                  style: AppType.bodySmall(
+                          color: p == null ? cc.textSecondary : cc.textPrimary)
+                      .copyWith(
+                          fontWeight:
+                              p == null ? FontWeight.w400 : FontWeight.w700)),
+              if (p != null)
+                OutlinedButton(
+                  key: const ValueKey('svc-pricing-apply'),
+                  onPressed: () => setState(() => apply(p.sellingPkr)),
+                  child: Text('Use as $target'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _row(List<Widget> children) => Padding(
         padding: const EdgeInsets.only(bottom: AppSpace.sm),
         child: LayoutBuilder(
@@ -206,10 +362,59 @@ class _ServiceFormState extends State<_ServiceForm> {
 
   List<Widget> _fields() => switch (widget.service) {
         InvoiceService.airTicket => [
-            _row([_text('airline', 'Airline', hint: 'Saudia, PIA…'),
-              _text('pnr', 'PNR')]),
+            _row([_airline(), _text('pnr', 'PNR')]),
             _row([_airport('from', 'From'), _airport('to', 'To')]),
             _row([_date('depart', 'Departure'), _date('return', 'Return')]),
+            _row([
+              _text('flightNo', 'Flight number', hint: 'SV 739'),
+              _pick('class', 'Class', kBookingClasses),
+              _pick('baggage', 'Baggage', kBaggagePresets),
+            ]),
+            for (var i = 1; i <= _legs; i++) ...[
+              Text('FLIGHT ${i + 1}',
+                  style: AppType.eyebrow(color: cc.textTertiary)),
+              const SizedBox(height: AppSpace.xs),
+              _row([_airport('from$i', 'From'), _airport('to$i', 'To')]),
+              _row([
+                _date('depart$i', 'Departure'),
+                _text('flightNo$i', 'Flight number'),
+              ]),
+            ],
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(spacing: AppSpace.sm, children: [
+                TextButton.icon(
+                  key: const ValueKey('svc-add-leg'),
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('Add connecting or onward flight'),
+                  onPressed: _legs >= 5
+                      ? null
+                      : () => setState(() {
+                            _legs++;
+                            // A connection starts where the last one landed.
+                            final last = _legs == 1 ? 'to' : 'to${_legs - 1}';
+                            _ctrl('from$_legs').text = _ctrl(last).text;
+                          }),
+                ),
+                if (_legs > 0)
+                  TextButton(
+                    key: const ValueKey('svc-remove-leg'),
+                    onPressed: () => setState(() {
+                      for (final k in ['from', 'to', 'flightNo']) {
+                        _ctrl('$k$_legs').clear();
+                      }
+                      _dates.remove('depart$_legs');
+                      _legs--;
+                    }),
+                    child: const Text('Remove last flight'),
+                  ),
+              ]),
+            ),
+            _pricing('fare for each passenger', (v) {
+              for (final p in _passengers) {
+                p.fare.text = '$v';
+              }
+            }),
             Text('PASSENGERS', style: AppType.eyebrow(color: cc.textTertiary)),
             const SizedBox(height: AppSpace.xs),
             for (final (i, p) in _passengers.indexed)
@@ -220,6 +425,11 @@ class _ServiceFormState extends State<_ServiceForm> {
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                         labelText: 'Passenger ${i + 1} name')),
+                TextField(
+                    key: ValueKey('svc-passport-$i'),
+                    controller: p.passport,
+                    decoration:
+                        const InputDecoration(labelText: 'Passport number')),
                 TextField(
                     key: ValueKey('svc-ticket-$i'),
                     controller: p.ticket,
@@ -251,14 +461,27 @@ class _ServiceFormState extends State<_ServiceForm> {
             _row([
               _text('roomType', 'Room type', hint: 'Double, Quad…'),
               _text('rooms', 'Rooms', initial: '1', number: true),
-              _moneyBox('rate', 'Rate per night PKR'),
             ]),
+            _row([
+              _pick('mealPlan', 'Meal plan', kMealPlans),
+              _text('guests', 'Guests', number: true),
+            ]),
+            _names('names', 'Guest names and passport numbers (printed)'),
+            _pricing('rate per night', (v) => _ctrl('rate').text = '$v'),
+            _row([_moneyBox('rate', 'Rate per night PKR')]),
+            Text(
+                'More than one hotel? Add this one, then press Add line › '
+                'Hotel again for the next.',
+                style: AppType.bodySmall(color: cc.textSecondary)),
           ],
         InvoiceService.visa => [
             _row([_text('visaType', 'Visa type', hint: 'Umrah, Visit, Work…'),
               _text('country', 'Country', hint: 'Saudi Arabia')]),
-            _row([_text('travellers', 'Travellers', initial: '1', number: true),
-              _moneyBox('fee', 'Fee per traveller PKR')]),
+            _row([_text('duration', 'Duration', hint: '28 days'),
+              _text('travellers', 'Travellers', initial: '1', number: true)]),
+            _names('names', 'Traveller names and passport numbers (printed)'),
+            _pricing('fee per traveller', (v) => _ctrl('fee').text = '$v'),
+            _row([_moneyBox('fee', 'Fee per traveller PKR')]),
           ],
         InvoiceService.transport => [
             _row([_text('route', 'Route', hint: 'Jeddah Airport › Makkah hotel'),
@@ -266,8 +489,10 @@ class _ServiceFormState extends State<_ServiceForm> {
             _row([
               _date('date', 'Service date'),
               _text('vehicles', 'Vehicles', initial: '1', number: true),
-              _moneyBox('rate', 'Rate per vehicle PKR'),
             ]),
+            _row([_text('passengers', 'Passengers', hint: 'Names or how many')]),
+            _pricing('rate per vehicle', (v) => _ctrl('rate').text = '$v'),
+            _row([_moneyBox('rate', 'Rate per vehicle PKR')]),
           ],
         InvoiceService.umrahPackage => [
             if (widget.packages.isEmpty)
@@ -304,6 +529,8 @@ class _ServiceFormState extends State<_ServiceForm> {
               ),
             _row([_text('title', 'Package name'),
               _text('travellers', 'Travellers', initial: '1', number: true)]),
+            _names('names', 'Traveller names and passport numbers (printed)'),
+            _pricing('price per person', (v) => _ctrl('price').text = '$v'),
             _row([_moneyBox('price', 'Price per person PKR')]),
           ],
       };
@@ -317,6 +544,17 @@ class _ServiceFormState extends State<_ServiceForm> {
       case InvoiceService.airTicket:
         if (t('from').isEmpty || t('to').isEmpty) {
           return no('Choose where the flight is from and to.');
+        }
+        final onward = <FlightLeg>[];
+        for (var i = 1; i <= _legs; i++) {
+          if (t('from$i').isEmpty || t('to$i').isEmpty) {
+            return no('Choose where flight ${i + 1} is from and to.');
+          }
+          onward.add(FlightLeg(
+              from: t('from$i'),
+              to: t('to$i'),
+              depart: _dates['depart$i'],
+              flightNo: t('flightNo$i')));
         }
         final lines = <InvoiceItem>[];
         for (final (i, p) in _passengers.indexed) {
@@ -334,6 +572,11 @@ class _ServiceFormState extends State<_ServiceForm> {
               returnOn: _dates['return'],
               pnr: t('pnr'),
               ticketNo: p.ticket.text,
+              passport: p.passport.text,
+              flightNo: t('flightNo'),
+              bookingClass: t('class'),
+              baggage: t('baggage'),
+              onward: onward,
               farePkr: fare));
         }
         return (lines: lines, problem: null);
@@ -356,6 +599,9 @@ class _ServiceFormState extends State<_ServiceForm> {
                 checkIn: inD,
                 checkOut: outD,
                 rooms: _count('rooms'),
+                mealPlan: t('mealPlan'),
+                guests: int.tryParse(t('guests')) ?? 0,
+                guestNames: t('names'),
                 ratePerNightPkr: rate)
           ],
           problem: null
@@ -372,7 +618,9 @@ class _ServiceFormState extends State<_ServiceForm> {
             visaLine(
                 visaType: t('visaType'),
                 country: t('country'),
+                duration: t('duration'),
                 travellers: _count('travellers'),
+                travellerNames: t('names'),
                 feePkr: fee)
           ],
           problem: null
@@ -389,6 +637,7 @@ class _ServiceFormState extends State<_ServiceForm> {
                 vehicle: t('vehicle'),
                 date: _dates['date'],
                 vehicles: _count('vehicles'),
+                passengers: t('passengers'),
                 ratePkr: rate)
           ],
           problem: null
@@ -407,6 +656,7 @@ class _ServiceFormState extends State<_ServiceForm> {
                 makkahHotel: p?.makkahHotel ?? '',
                 madinahHotel: p?.madinahHotel ?? '',
                 travellers: _count('travellers'),
+                travellerNames: t('names'),
                 pricePerPersonPkr: price)
           ],
           problem: null

@@ -1,3 +1,4 @@
+import '../../core/utils/speed_log.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -1188,21 +1189,24 @@ class AdminRepo {
     DateTime? date,
   }) async {
     if (amountPkr <= 0 || refNo.isEmpty) return AutoPostResult.nothingToPost;
-    final dup = await _db
+    // The duplicate look-up and the two account look-ups do not depend
+    // on each other: asked together, one round trip instead of three.
+    final dupAsked = _db
         .collection('finTxns')
         .where('refNo', isEqualTo: refNo)
         .where('voucher', isEqualTo: voucher.name)
         .limit(1)
         .get();
-    final at = date ?? DateTime.now();
-    final debitId = debitAccountId != null
-        ? await _ensureSeededAccount(debitAccountId)
-        : await _ensureAccount(debitAccount, debitType,
+    final debitAsked = debitAccountId != null
+        ? _ensureSeededAccount(debitAccountId)
+        : _ensureAccount(debitAccount, debitType,
             group: debitGroup, isCash: debitIsCash);
-    final creditId = creditAccountId != null
-        ? await _ensureSeededAccount(creditAccountId)
-        : await _ensureAccount(creditAccount, creditType,
-            group: creditGroup);
+    final creditAsked = creditAccountId != null
+        ? _ensureSeededAccount(creditAccountId)
+        : _ensureAccount(creditAccount, creditType, group: creditGroup);
+    final at = date ?? DateTime.now();
+    final (dup, debitId, creditId) =
+        await (dupAsked, debitAsked, creditAsked).wait;
     if (dup.docs.isNotEmpty) {
       // The voucher exists — but the DOCUMENT may have changed since it
       // was posted, and only TWO of its fields used to follow: amount
@@ -1324,6 +1328,14 @@ class AdminRepo {
   /// REPORTED, and a failure is stamped on the document so it can be
   /// found and posted later.
   Future<InvoiceSaveResult> saveInvoice(InvoiceDoc doc,
+          {String? existingId}) =>
+      timed('Save invoice', () => _saveInvoice(doc, existingId: existingId));
+
+  /// A slow action, for the company-wide speed report. Best effort.
+  Future<void> logSlow(String summary) =>
+      _log('slow', summary).catchError((_) {});
+
+  Future<InvoiceSaveResult> _saveInvoice(InvoiceDoc doc,
       {String? existingId}) async {
     final col = _db.collection('invoices');
     final String id;
@@ -1346,12 +1358,15 @@ class AdminRepo {
       await _announceInvoice(doc).catchError((_) {});
       return InvoiceSaveResult(id: id, ledgerPosted: false, reason: why);
     }
-    // Posted (or nothing to post) — clear any earlier failure flag.
-    await col.doc(id).set({
-      'ledgerPending': false,
-      'ledgerError': '',
-    }, SetOptions(merge: true)).catchError((_) {});
-    await _announceInvoice(doc).catchError((_) {});
+    // Posted (or nothing to post) — clear any earlier failure flag,
+    // and announce, side by side: neither waits on the other.
+    await Future.wait([
+      col.doc(id).set({
+        'ledgerPending': false,
+        'ledgerError': '',
+      }, SetOptions(merge: true)).catchError((_) {}),
+      _announceInvoice(doc).catchError((_) {}),
+    ]);
     return InvoiceSaveResult(id: id, ledgerPosted: true);
   }
 

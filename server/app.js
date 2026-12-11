@@ -1779,10 +1779,25 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const txns = await db.collection("finTxns")
         .where("partyId", "==", id).get();
       const pk = new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 10);
+      // The invoices and receipts the entries name, for their details.
+      const refs = [...new Set(txns.docs
+        .map((d) => String((d.data() || {}).refNo || "")).filter(Boolean))];
+      const docs = new Map();
+      for (let i = 0; i < refs.length; i += 30) {
+        // eslint-disable-next-line no-await-in-loop
+        const found = await db.collection("invoices")
+          .where("number", "in", refs.slice(i, i + 30)).get();
+        for (const d of found.docs) {
+          const inv = d.data() || {};
+          docs.set(String(inv.number), inv);
+        }
+      }
       const statement = scope.st.buildStatement(p,
         txns.docs.map((d) => d.data() || {}),
         { from: scope.st.isoDay(req.query.from),
-          to: scope.st.isoDay(req.query.to), today: pk });
+          to: scope.st.isoDay(req.query.to), today: pk,
+          service: String(req.query.service || "").trim().slice(0, 40),
+          docs });
       res.status(200).json({ ok: true,
         account: { id, name: String(p.name || ""),
           type: p.type || "customer", phone: String(p.phone || ""),
@@ -2936,6 +2951,74 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * bills posted. For the CEO, and Accounts with costing; everyone else
    * is refused, since this is the margin.
    */
+  /**
+   * Invoices made from a quotation before the link was stored say so
+   * only in their note. This finds them and, when asked, stores the
+   * link, so profit and progress count them. The CEO, or Accounts
+   * with costing. Never a second invoice on one quotation.
+   */
+  app.post("/admin/quotation-backfill", async (req, res, next) => {
+    try {
+      const who = await linkCaller(req, res, ["accounts.costing"]);
+      if (!who) return;
+      if (!who.see.costs) {
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const ql = require("../functions/quotation-link.js");
+      const all = (await db.collection("invoices").get()).docs
+        .map((d) => ({ id: d.id, ...(d.data() || {}) }));
+      const taken = new Set(all
+        .filter((i) => i.quotationNumber && i.status !== "cancelled" &&
+          (i.kind || "invoice") === "invoice")
+        .map((i) => i.quotationNumber));
+      const found = [];
+      const skipped = [];
+      for (const i of all) {
+        if (i.quotationNumber || (i.kind || "invoice") !== "invoice") continue;
+        const q = ql.quotationFromNote(i.notes);
+        if (!q) continue;
+        const number = String(i.number || i.id);
+        // eslint-disable-next-line no-await-in-loop
+        const exists = (await db.collection("quotations").doc(q).get()).exists;
+        if (!exists) skipped.push({ invoice: number, quotation: q,
+          why: "The quotation is not in the system." });
+        else if (i.status !== "cancelled" && taken.has(q)) {
+          skipped.push({ invoice: number, quotation: q,
+            why: "The quotation already has an invoice." });
+        } else {
+          if (i.status !== "cancelled") taken.add(q);
+          found.push({ id: i.id, invoice: number, quotation: q });
+        }
+      }
+      let linked = 0;
+      if (req.body && req.body.apply === true) {
+        const now = new Date().toISOString();
+        for (let k = 0; k < found.length; k += 200) {
+          const batch = db.batch();
+          for (const f of found.slice(k, k + 200)) {
+            batch.set(db.collection("invoices").doc(f.id),
+              { quotationNumber: f.quotation }, { merge: true });
+            linked += 1;
+          }
+          // eslint-disable-next-line no-await-in-loop
+          await batch.commit();
+        }
+        if (linked) {
+          await db.collection("activity").doc().set({ user: who.email,
+            action: "Older invoices linked to their quotations",
+            detail: `${linked} invoice(s)`, at: now, module: "quotations" });
+        }
+      }
+      res.status(200).json({ ok: true, linked,
+        found: found.map(({ invoice, quotation }) => ({ invoice, quotation })),
+        skipped });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   app.get("/admin/quotation-profit", async (req, res, next) => {
     try {
       const who = await linkCaller(req, res, ["accounts.costing"]);
@@ -2948,8 +3031,21 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const ql = require("../functions/quotation-link.js");
       const snap = await db.collection("quotations").where("status", "in",
         ["Confirmed", "Partially Paid", "Fully Paid", "Paid Closed"]).get();
-      const qs = snap.docs.map((d) => ({ number: d.id, ...(d.data() || {}) }))
+      const from = String(req.query.from || "").slice(0, 10);
+      const to = String(req.query.to || "").slice(0, 10);
+      const by = String(req.query.by || "").trim().slice(0, 120);
+      const inDates = snap.docs
+        .map((d) => ({ number: d.id, ...(d.data() || {}) }))
         .filter((q) => q.isTest !== true)
+        .filter((q) => {
+          const d = String(q.date || "").slice(0, 10);
+          return (!from || d >= from) && (!to || d <= to);
+        });
+      // Everyone with a quotation in the period, whoever is picked.
+      const people = [...new Set(inDates.map((q) =>
+        String(q.preparedBy || "").trim()).filter(Boolean))].sort();
+      const qs = inDates
+        .filter((q) => !by || String(q.preparedBy || "").trim() === by)
         .sort((x, y) => String(y.date || "").localeCompare(String(x.date || "")))
         .slice(0, 200);
       const rows = (await linkedTo(qs.map((q) => q.number), who)).map((l) => ({
@@ -2958,7 +3054,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
         preparedBy: String(l.q.preparedBy || ""),
         invoiceNumber: l.invoices.length ? invNo(l.invoices[0]) : "",
         ...ql.profitSnapshot(l.invoices, l.costs) }));
-      res.status(200).json({ ok: true, rows, total: ql.profitTotal(rows) });
+      res.status(200).json({ ok: true, rows, total: ql.profitTotal(rows),
+        people });
     } catch (e) {
       next(e);
     }
@@ -3086,7 +3183,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
       res.status(200).json({ ok: true, vendors: snap.docs
         .map((d) => ({ id: d.id, ...(d.data() || {}) }))
         .filter((p) => p.enabled !== false && String(p.name || "").trim())
-        .map((p) => ({ id: p.id, name: String(p.name).trim() }))
+        .map((p) => ({ id: p.id, name: String(p.name).trim(),
+          services: Array.isArray(p.services)
+            ? p.services.filter((x) => typeof x === "string") : [] }))
         .sort((a, b) => a.name.localeCompare(b.name)) });
     } catch (e) {
       next(e);
@@ -3158,6 +3257,63 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * vendor bill carrying this entry's number; otherwise the answer is
    * `needsPosting` and the console posts the bill on the invoice first.
    */
+  /**
+   * Set a staff member's temporary password (functions/staff-login.js).
+   * Creates the login when there is none, replaces the password when
+   * there is, marks the address verified and asks for a new password at
+   * the next sign-in.
+   */
+  app.post("/admin/staff-login", async (req, res, next) => {
+    try {
+      const gate = await requireStaffAny(req,
+        ["users.create", "users.resetPassword"]);
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const { maySetLogin } = require("../functions/staff-login.js");
+      const body = req.body || {};
+      const email = String(body.email || "").trim().toLowerCase();
+      const password = String(body.password || "");
+      const staff = db.collection("staff");
+      const [caller, target] = await Promise.all([
+        staff.doc(gate.email).get(),
+        email ? staff.doc(email).get() : null,
+      ]);
+      const may = maySetLogin({
+        callerIsSuper: SUPER_ADMINS.includes(gate.email),
+        caller: caller.exists ? caller.data() : null,
+        callerHolds: true,
+        email,
+        target: target && target.exists ? target.data() : null,
+        superAdmins: SUPER_ADMINS,
+        password,
+      });
+      if (!may.ok) {
+        res.status(may.status).json({ error: may.error });
+        return;
+      }
+      let created = false;
+      try {
+        const user = await auth.getUserByEmail(email);
+        await auth.updateUser(user.uid, { password, emailVerified: true });
+        // Whoever was signed in on the old password is signed out.
+        await auth.revokeRefreshTokens(user.uid);
+      } catch (e) {
+        if (!e || e.code !== "auth/user-not-found") throw e;
+        await auth.createUser({ email, password, emailVerified: true });
+        created = true;
+      }
+      await staff.doc(email).set({ mustChangePassword: true },
+        { merge: true });
+      log.info("staff login set", { by: gate.email, email, created });
+      res.json({ ok: true, created });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   app.post("/admin/quotation-costs/action", async (req, res, next) => {
     try {
       const who = await linkCaller(req, res, ["bookings.update",
@@ -3527,7 +3683,19 @@ function createApp(db, { log, auth = null, FieldValue = null,
         at: new Date().toISOString(),
       });
       if (lockKey) runningGatewayJobs.set(lockKey, jobRef.id);
-      res.status(202).json({ ok: true, jobId: jobRef.id });
+      // A quotation action is a few database calls, not an Apps Script
+      // run: its outcome is sent back in THIS response, so the console
+      // does not wait on a poll. Anything slower than six seconds, and
+      // every other action, is answered 202 and watched as before.
+      const inline = QUOTATION_GATEWAY_ACTIONS.includes(String(action));
+      let answered = false;
+      const answer202 = () => {
+        if (answered) return;
+        answered = true;
+        res.status(202).json({ ok: true, jobId: jobRef.id });
+      };
+      const inlineTimer = inline ? setTimeout(answer202, 6000) : null;
+      if (!inline) answer202();
 
       // The ONLY way an outcome reaches the operator. A swallowed
       // failure here leaves the job reading "running" for ever, and the
@@ -3590,9 +3758,18 @@ function createApp(db, { log, auth = null, FieldValue = null,
             : { ...raw, result: safe };
         }
         const body = { ...result, finishedAt: new Date().toISOString() };
+        // Answered once the outcome is recorded, so a caller that
+        // re-reads the job document after a failure finds it there.
+        const answerNow = () => {
+          if (inlineTimer) clearTimeout(inlineTimer);
+          if (answered) return;
+          answered = true;
+          res.json({ ok: true, jobId: jobRef.id, job: body });
+        };
         for (let attempt = 1; attempt <= 3; attempt++) {
           try {
             await jobRef.set(body, { merge: true });
+            answerNow();
             return;
           } catch (e) {
             if (attempt === 3) {
@@ -3600,6 +3777,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
                 jobId: jobRef.id, action: String(action || ""),
                 status: body.status, error: String(e).slice(0, 200),
               });
+              answerNow();
               return;
             }
             await new Promise((r) => setTimeout(r, attempt * 250));
@@ -4237,17 +4415,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
         // the vendor-only handling below; the finally still releases
         // the per-quotation lock.
         if (QUOTATION_GATEWAY_ACTIONS.includes(String(action))) {
-          // Phase A (web-native programme): QUOTATION_ENGINE selects the
-          // backend behind the adapter. Default (unset) is "sheet" — the
-          // Apps Script web app stays the engine and this branch behaves
-          // exactly as before. "native" routes to the Firestore engine
-          // (functions/quotation-native.js), which ships dark until the
-          // Phase C cutover flips the flag.
-          // eslint-disable-next-line global-require
-          const { quotationEngine } =
-            require("../functions/quotation-native");
+          // Quotations run on this system's own database only. The
+          // Google Sheet engine is no longer reachable from here
+          // (owner decision 2026-12-11).
           let out;
-          if (quotationEngine() === "native") {
+          {
             // eslint-disable-next-line global-require
             const { runNativeQuotationAction } =
               require("../functions/quotation-native");
@@ -4265,13 +4437,6 @@ function createApp(db, { log, auth = null, FieldValue = null,
               // server-side (functions/staff-scope.js); the sheet
               // engine below has no list action and needs none.
               viewer: { email, staff: callerStaff },
-            });
-          } else {
-            // eslint-disable-next-line global-require
-            const { runQuotationAction } =
-              require("../functions/quotation-channel");
-            out = await runQuotationAction({
-              db, log, postGateway, action, params, by: email,
             });
           }
           log.info("admin gateway quotation", {

@@ -122,10 +122,15 @@ const SERIES_COLLECTION = {
   voucher: "voucherLog",
 };
 
-/** The engine flag. Default "sheet" — the native path ships dark. */
+/**
+ * The quotation engine. Always "native": quotations live in this
+ * system's own database and nothing can route them to the Google
+ * Sheet any more (owner decision 2026-12-11). QUOTATION_ENGINE is no
+ * longer read; the variable may be deleted from the host.
+ */
+// eslint-disable-next-line no-unused-vars
 function quotationEngine(env = process.env) {
-  return String((env && env.QUOTATION_ENGINE) || "").toLowerCase() ===
-    "native" ? "native" : "sheet";
+  return "native";
 }
 
 /** Business year (Asia/Karachi — the sheet's own timezone, S1 header). */

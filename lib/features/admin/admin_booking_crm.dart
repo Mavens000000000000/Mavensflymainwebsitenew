@@ -347,7 +347,7 @@ class _AdminBookingCrmSectionState
     });
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SectionToolbar(
           title: 'Booking CRM',
@@ -355,14 +355,22 @@ class _AdminBookingCrmSectionState
               'the customer travels.',
           count: mine.length,
           actions: [
-            // Not on a phone: the toolbar there has no room for one more
-            // control without pushing the rows off the first screen.
+            // On a phone it is the icon alone, like Travellers by account.
             if (MediaQuery.sizeOf(context).width >= 640) ...[
               OutlinedButton.icon(
                 key: const ValueKey('crm-quotation-work'),
                 onPressed: () => showQuotationWork(context),
                 icon: const Icon(Icons.account_tree_outlined, size: 16),
                 label: const Text('Quotations and vendor costs'),
+              ),
+              const SizedBox(width: AppSpace.sm),
+            ] else ...[
+              IconButton.outlined(
+                key: const ValueKey('crm-quotation-work'),
+                tooltip: 'Quotations and vendor costs',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.account_tree_outlined, size: 17),
+                onPressed: () => showQuotationWork(context),
               ),
               const SizedBox(width: AppSpace.sm),
             ],

@@ -182,7 +182,9 @@ void _menuView(WidgetTester t) {
   t.view.physicalSize = const Size(600, 900);
   t.view.devicePixelRatio = 1.0;
   addTearDown(t.view.reset);
-  // Folding is remembered for the session; each test starts unfolded.
+  // Folding is remembered for the session; each test starts unfolded,
+  // as a browser that has already made its own choice.
+  navFoldsChosen = true;
   addTearDown(() => navFoldedGroups.value = const {});
 }
 
@@ -545,6 +547,18 @@ void main() {
           findsNothing);
     });
 
+    test('a long menu starts with its two longest groups folded until the '
+        'browser has chosen; a short one starts open', () {
+      navFoldsChosen = false;
+      addTearDown(() => navFoldsChosen = true);
+      expect(navFoldsFor(40, const {}), {'FINANCE', 'CONTENT & SYSTEM'});
+      expect(navFoldsFor(12, const {}), isEmpty);
+      // Opening one keeps the other folded, and the choice is kept.
+      addTearDown(() => navFoldedGroups.value = const {});
+      setNavGroupFolded('FINANCE', false, from: navFoldsFor(40, const {}));
+      expect(navFoldsFor(40, navFoldedGroups.value), {'CONTENT & SYSTEM'});
+    });
+
     testWidgets('a folded group still says that something in it is '
         'waiting for a person', (t) async {
       _menuView(t);
@@ -600,13 +614,13 @@ void main() {
           (t.getCenter(_activeBar).dy - t.getCenter(find.text('Quotations')).dy)
               .abs(),
           lessThan(2));
-      expect(_barColor(t), AppColors.ink500);
+      expect(_barColor(t), AppColors.gold500);
 
       consoleBrightness.value = true;
       addTearDown(() => consoleBrightness.value = false);
       await t.pumpWidget(_sidebar(selected: 1));
       expect(_activeBar, findsOneWidget);
-      expect(_barColor(t), ConsoleDark.ink500);
+      expect(_barColor(t), ConsoleDark.gold500);
     });
   });
 
@@ -621,10 +635,10 @@ void main() {
       await t.pumpWidget(_table());
 
       final band = _headerBand(t);
-      expect(band.color, AppColors.paper);
+      expect(band.color, AppColors.mist);
       expect(band.border!.bottom.color, AppColors.lineStrong);
       expect(t.widget<Text>(find.text('Customer')).style!.color,
-          AppColors.textSecondary);
+          AppColors.textPrimary);
       // The sort arrow of the ordering column, in the heading ink.
       expect(t.widget<Icon>(find.byIcon(Icons.arrow_upward)).color,
           AppColors.ink800);
@@ -645,10 +659,10 @@ void main() {
       await t.pumpWidget(_table());
 
       final band = _headerBand(t);
-      expect(band.color, ConsoleDark.paper);
+      expect(band.color, ConsoleDark.mist);
       expect(band.border!.bottom.color, ConsoleDark.lineStrong);
       expect(t.widget<Text>(find.text('Customer')).style!.color,
-          ConsoleDark.textSecondary);
+          ConsoleDark.textPrimary);
       expect(t.widget<Icon>(find.byIcon(Icons.arrow_upward)).color,
           ConsoleDark.ink800);
     });

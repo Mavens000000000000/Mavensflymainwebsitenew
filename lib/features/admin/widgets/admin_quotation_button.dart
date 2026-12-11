@@ -116,7 +116,13 @@ class _AdminQuotationModuleState extends State<AdminQuotationModule>
       tabs: const ['Quotations', 'Bookings & vouchers', 'Masters'],
       counts: [_quotationCount, _bookingCount, _mastersCount],
     );
-    return TabBarView(
+    // The same margin every other section of the console has.
+    final side = MediaQuery.sizeOf(context).width < 700
+        ? AppSpace.smd
+        : AppSpace.lg;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(side, side, side, 0),
+      child: TabBarView(
       controller: _tabs,
       children: [
         AdminQuotationList(
@@ -138,6 +144,7 @@ class _AdminQuotationModuleState extends State<AdminQuotationModule>
           onMastersLoaded: _setMastersCount,
         ),
       ],
+      ),
     );
   }
 }

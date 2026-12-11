@@ -330,6 +330,8 @@ const kVisaSpec = BookingSpec(
     BookingField('submittedAt', 'Submitted on', kind: BookingFieldKind.date),
     BookingField('issuedAt', 'Issued on', kind: BookingFieldKind.date),
     BookingField('visaNumber', 'Visa number'),
+    BookingField('visaExpiry', 'Visa valid until',
+        kind: BookingFieldKind.date),
     BookingField('mustEnterBy', 'Must enter by', kind: BookingFieldKind.date,
         hint: 'An Umrah visa is void thirty days after issuance if the '
             'pilgrim has not entered.'),

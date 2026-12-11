@@ -2239,7 +2239,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     final wide = constraints.maxWidth >= 1150;
                     final contentScroll = SingleChildScrollView(
                       controller: _contentScrollCtrl,
-                      padding: const EdgeInsets.all(AppSpace.lg),
+                      padding: const EdgeInsets.all(AppSpace.md),
                       child: Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 960),

@@ -77,7 +77,9 @@ Future<void> deliverPdf(Uint8List bytes, String title) async {
         error: true);
     throw const _DeliverFailed();
   }
-  showRootSnack('Saved $name to your downloads.');
+  // Every document can be read at once: the saved message opens it.
+  showRootSnack('Saved $name to your downloads.',
+      actionLabel: 'Open', onAction: () => openPdfInNewTab(bytes, name));
 }
 
 /// Opens the document in the browser's PDF viewer in a new tab (view first,

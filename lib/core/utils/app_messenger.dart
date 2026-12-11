@@ -14,14 +14,24 @@ final rootMessengerKey = GlobalKey<ScaffoldMessengerState>();
 /// queues: the caller is almost always finishing a job whose "working on it"
 /// message is still showing, and queueing would make the user wait out the
 /// old one before seeing the result.
-void showRootSnack(String message, {bool error = false, Duration? duration}) {
+void showRootSnack(String message,
+    {bool error = false,
+    Duration? duration,
+    String? actionLabel,
+    VoidCallback? onAction}) {
   final messenger = rootMessengerKey.currentState;
   if (messenger == null) return;
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       content: Text(message),
-      duration: duration ?? Duration(seconds: error ? 6 : 3),
-      backgroundColor: error ? const Color(0xFFB3442E) : null,
+      duration: duration ??
+          Duration(seconds: error || actionLabel != null ? 6 : 3),
+      // Runs out by itself even with a screen reader on.
+      persist: false,
+      action: actionLabel == null || onAction == null
+          ? null
+          : SnackBarAction(label: actionLabel, onPressed: onAction),
+      backgroundColor: error ? const Color(0xFFC62828) : null,
     ));
 }

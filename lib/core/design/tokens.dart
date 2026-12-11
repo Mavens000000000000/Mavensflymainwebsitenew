@@ -104,7 +104,7 @@ abstract final class AppColors {
   // textTertiary already carries above.
   // tool/build/check_contrast.mjs holds the line from here.
   static const success = Color(0xFF1A7A4C);
-  static const error = Color(0xFFB3442E);
+  static const error = Color(0xFFC62828);
 
   /// The two states the palette had no colour for, so every screen that
   /// needed one reached for a raw literal or reused `error` — which told

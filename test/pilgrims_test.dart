@@ -167,6 +167,12 @@ void main() {
       expect(PilgrimSummary([_ali], travelStart: _travel, today: _today).ready,
           isTrue);
       expect(PilgrimSummary(const [], today: _today).ready, isFalse);
+      // A rejected visa is counted, and is never "issued".
+      final r = PilgrimSummary(
+          [const Pilgrim(name: 'Zara', visa: PilgrimVisa.rejected)],
+          today: _today);
+      expect([r.visasRejected, r.visasIssued], [1, 0]);
+      expect(PilgrimVisa.byId('docsReceived').label, 'Docs received');
     });
 
     test('the rooming list keeps room mates together, unassigned last', () {

@@ -179,7 +179,7 @@ class PostingCenterScreen extends ConsumerWidget {
     ];
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -365,7 +365,7 @@ class _ServiceCostingScreenState
     }
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -902,7 +902,7 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
     // scroll's bottom under the charges list. The form scrolls;
     // Save stays pinned. Same controllers/handlers.
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1275,7 +1275,7 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
     // was one bare stack of nine fields with Save at the bottom.
     // Same controllers/save — containers only.
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1297,7 +1297,7 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.lg),
+              padding: const EdgeInsets.all(AppSpace.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1332,7 +1332,7 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
             ),
             const SizedBox(height: AppSpace.md),
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.lg),
+              padding: const EdgeInsets.all(AppSpace.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1372,7 +1372,7 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
             ),
             const SizedBox(height: AppSpace.md),
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.lg),
+              padding: const EdgeInsets.all(AppSpace.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1553,7 +1553,7 @@ class _TaxSplitCardState extends ConsumerState<_TaxSplitCard> {
     // AdminPanel (e1, panel padding) instead of a bare flat Card
     // (premium pass) — same content, same buttons.
     return AdminPanel(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1666,7 +1666,7 @@ class FinanceUsersScreen extends ConsumerWidget {
         .toList();
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

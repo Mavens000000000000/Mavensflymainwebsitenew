@@ -435,7 +435,7 @@ class ConsoleTabBar extends StatelessWidget {
             padding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
-              color: selected ? cc.gold600 : Colors.transparent,
+              color: selected ? cc.ink800 : Colors.transparent,
               borderRadius: BorderRadius.circular(AppRadius.pill),
               boxShadow: selected ? AppShadows.e1 : const <BoxShadow>[],
             ),

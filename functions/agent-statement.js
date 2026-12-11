@@ -34,18 +34,60 @@ function isoDay(v) {
   return Number.isNaN(Date.parse(`${s}T00:00:00Z`)) ? "" : s;
 }
 
+/** One invoice line in words: the service, then every fact of it. */
+function itemWords(item) {
+  const title = String((item && item.title) || "").trim();
+  const facts = Array.isArray(item && item.details) ? item.details
+    .filter((d) => d && String(d.v || "").trim())
+    .map((d) => `${String(d.l || "").trim()}: ${String(d.v).trim()}`) : [];
+  const qty = Math.round(Number(item && item.qty) || 1);
+  const head = title.split(" · ")[0];
+  const text = facts.length ? `${head} - ${facts.join(" · ")}` : title;
+  return (qty > 1 ? `${qty} x ${text}` : text).slice(0, 900);
+}
+
+/**
+ * What a statement line is for, from the invoice or receipt it names:
+ * each service with its traveller, passport, sector, dates. Nothing
+ * of cost, vendor or margin is on an invoice line, so none is here.
+ */
+function documentDetails(doc) {
+  if (!doc) return [];
+  if ((doc.kind || "invoice") === "receipt") {
+    return [doc.relatedNumber ? `Against invoice ${doc.relatedNumber}` : "",
+      doc.paymentMethod ? `Method: ${doc.paymentMethod}` : ""]
+      .filter(Boolean);
+  }
+  const traveller = /Traveller: ([^.\n]{1,80})/.exec(String(doc.notes || ""));
+  return [
+    ...(traveller ? [`Traveller: ${traveller[1].trim()}`] : []),
+    ...(Array.isArray(doc.items) ? doc.items : []).slice(0, 40)
+      .map(itemWords).filter(Boolean),
+  ];
+}
+
 /**
  * The statement of [party] over [from]..[to] (both `yyyy-MM-dd`, both
  * optional), as of [today] for the ageing.
  */
-function buildStatement(party, txns, { from = "", to = "", today }) {
-  const mine = txns
+function buildStatement(party, txns, { from = "", to = "", today,
+  service = "", docs = null }) {
+  const every = txns
     .filter((t) => live(t) && signed(t) !== 0)
     .map((t) => ({ date: day(t.date), ref: String(t.refNo || ""),
-      type: label(t), amount: signed(t) }))
+      type: label(t), amount: signed(t),
+      service: String(t.dept || "").slice(0, 40) }))
     .sort((a, b) => a.date.localeCompare(b.date) ||
       a.ref.localeCompare(b.ref));
-  let opening = Math.round(Number(party.openingPkr) || 0);
+  // The services this account has entries under, for the filter.
+  const services = [...new Set(every.map((t) => t.service)
+    .filter(Boolean))].sort();
+  // One service only: its own entries, and no opening balance, because
+  // an opening balance belongs to the whole account, not to a service.
+  const mine = service ? every.filter((t) => t.service === service) : every;
+  const partyOpening = service ? 0
+    : Math.round(Number(party.openingPkr) || 0);
+  let opening = partyOpening;
   let balance = opening;
   let invoiced = 0;
   let received = 0;
@@ -60,6 +102,8 @@ function buildStatement(party, txns, { from = "", to = "", today }) {
     balance += t.amount;
     if (t.amount > 0) invoiced += t.amount; else received += -t.amount;
     lines.push({ date: t.date, type: t.type, ref: t.ref,
+      service: t.service,
+      details: documentDetails(docs && docs.get(t.ref)),
       debit: t.amount > 0 ? t.amount : 0,
       credit: t.amount < 0 ? -t.amount : 0, balance });
   }
@@ -68,7 +112,7 @@ function buildStatement(party, txns, { from = "", to = "", today }) {
   const asOf = to && to < today ? to : today;
   const charges = [];
   let payments = 0;
-  const open0 = Math.round(Number(party.openingPkr) || 0);
+  const open0 = partyOpening;
   if (open0 > 0) charges.push({ date: "2000-01-01", amount: open0 });
   else payments += -open0;
   for (const t of mine) {
@@ -87,7 +131,8 @@ function buildStatement(party, txns, { from = "", to = "", today }) {
       Date.parse(`${c.date}T00:00:00Z`)) / 864e5);
     aging[age <= 30 ? 0 : age <= 60 ? 1 : age <= 90 ? 2 : 3] += left;
   }
-  return { opening, invoiced, received, balance, lines, aging };
+  return { opening, invoiced, received, balance, lines, aging, services,
+    service };
 }
 
 /**
@@ -111,5 +156,5 @@ function allowedPartyIds({ all, department, saleTxnsOfDept, ownInvoiceNumbers,
   return ids;
 }
 
-module.exports = { signed, label, live, isoDay, buildStatement,
+module.exports = { itemWords, documentDetails, signed, label, live, isoDay, buildStatement,
   allowedPartyIds };

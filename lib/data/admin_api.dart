@@ -7,6 +7,7 @@
 /// server/app.js (/admin/gateway) for the whitelist.
 library;
 
+import '../core/utils/speed_log.dart';
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -26,7 +27,21 @@ import 'api_base.dart';
 /// writes the outcome to gatewayJobs/{jobId}; this function watches
 /// that document. If the result has not landed inside 90s the error
 /// says "still running" — it NEVER reports failure for unfinished work.
-Future<Map<String, dynamic>> adminGateway(Map<String, dynamic> body) async {
+/// What a gateway action is called in the speed report.
+String gatewayActionLabel(String action) => switch (action) {
+      'quotationSaveJson' => 'Save quotation',
+      'quotationList' => 'Load quotation list',
+      'quotationGet' => 'Open quotation',
+      'quotationSetStatus' => 'Change quotation status',
+      '' => 'Server action',
+      _ => 'Server action: $action',
+    };
+
+Future<Map<String, dynamic>> adminGateway(Map<String, dynamic> body) =>
+    timed(gatewayActionLabel('${body['action'] ?? ''}'),
+        () => _adminGateway(body));
+
+Future<Map<String, dynamic>> _adminGateway(Map<String, dynamic> body) async {
   final user = FirebaseAuth.instance.currentUser;
   if (user == null) {
     throw Exception('Sign in as staff first.');
@@ -53,6 +68,21 @@ Future<Map<String, dynamic>> adminGateway(Map<String, dynamic> body) async {
     throw Exception(why?.toString() ?? 'API error ${r.statusCode}');
   }
   final jobId = decoded['jobId'] as String?;
+  // The outcome came back in the response itself (quotation actions):
+  // nothing to poll for.
+  final inline = decoded['job'];
+  if (inline is Map && inline['status'] != 'running') {
+    if (inline['status'] == 'failed') {
+      throw GatewayFailure(
+        inline['error']?.toString() ?? 'Gateway action failed',
+        jobId: jobId,
+      );
+    }
+    return {
+      'ok': true,
+      ...Map<String, dynamic>.from(inline['result'] as Map? ?? const {}),
+    };
+  }
   if (jobId == null) {
     // An API still answering the old synchronous contract.
     return Map<String, dynamic>.from(decoded);
@@ -74,6 +104,7 @@ Future<Map<String, dynamic>> adminGateway(Map<String, dynamic> body) async {
   final action = body['action']?.toString() ?? '';
   final deadline = DateTime.now().add(kGatewayWait[action] ??
       const Duration(seconds: 90));
+  var wait = 300;
   while (DateTime.now().isBefore(deadline)) {
     Map<String, dynamic>? job;
     try {
@@ -103,7 +134,10 @@ Future<Map<String, dynamic>> adminGateway(Map<String, dynamic> body) async {
         ...Map<String, dynamic>.from(job['result'] as Map? ?? const {}),
       };
     }
-    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    // Quick at first, for the actions that finish in a moment; then
+    // the unhurried pace a long sheet job needs.
+    await Future<void>.delayed(Duration(milliseconds: wait));
+    if (wait < 1500) wait = (wait * 1.6).round().clamp(300, 1500);
   }
   throw Exception('Still running — the Gateway is taking longer than '
       'usual. It has NOT failed: check again shortly, do not re-click.');

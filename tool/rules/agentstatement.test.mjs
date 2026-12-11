@@ -45,13 +45,38 @@ console.log('\n1. the statement arithmetic');
   check('voided, unapproved and vendor entries are left out',
     !JSON.stringify(s).includes('VOID') && !JSON.stringify(s).includes('UNAPPROVED') && !JSON.stringify(s).includes('COST'));
   check('a line carries date, type, reference and amounts only',
-    s.lines.every((l) => Object.keys(l).sort().join() === 'balance,credit,date,debit,ref,type'));
+    s.lines.every((l) => Object.keys(l).sort().join() === 'balance,credit,date,debit,details,ref,service,type'));
   check('ageing: oldest settled first (opening 20,000 and 35,000 of invoice 1 paid)',
     JSON.stringify(s.aging) === JSON.stringify([90000, 0, 115000, 0]), JSON.stringify(s.aging));
   check('ageing adds up to the balance', s.aging.reduce((a, b) => a + b, 0) === s.balance);
   const p = st.buildStatement({ openingPkr: 20000 }, txns, { from: '2026-12-01', to: '2026-12-02', today: '2026-12-10' });
   check('a period: what came before is the opening balance', p.opening === 120000 && p.lines.length === 2
     && p.balance === 210000 && p.invoiced === 90000 && p.received === 0, JSON.stringify({ ...p, lines: undefined }));
+  const sv = st.buildStatement({ openingPkr: 20000 }, [
+    txn('sale', 'MF-INV-1', 150000, '2026-10-01', { dept: 'umrah' }),
+    txn('receipt', 'MF-RCP-1', 50000, '2026-10-20', { dept: 'umrah' }),
+    txn('sale', 'MF-INV-2', 80000, '2026-12-01', { dept: 'ticketing' }),
+  ], { today: '2026-12-10', service: 'umrah' });
+  check('one service: only its entries, no account opening balance, and the list of services',
+    sv.opening === 0 && sv.lines.length === 2 && sv.balance === 100000
+    && sv.lines.every((l) => l.service === 'umrah')
+    && sv.services.join() === 'ticketing,umrah' && sv.service === 'umrah'
+    && sv.aging.reduce((a, b) => a + b, 0) === 100000, JSON.stringify({ ...sv, lines: undefined }));
+  const withDocs = st.buildStatement({}, [txn('sale', 'MF-INV-1', 150000, '2026-10-01'), txn('receipt', 'MF-RCP-1', 50000, '2026-10-20')],
+    { today: '2026-12-10', docs: new Map([
+      ['MF-INV-1', { kind: 'invoice', notes: 'Created from quotation Q - ROE 1 SAR = PKR 75. Traveller: Ayesha Khan - Agent code: A1.',
+        marginPkr: 5000, items: [
+          { title: 'Air ticket · Ayesha Khan · Saudia', qty: 1, unitPkr: 150000, details: [{ l: 'Passenger', v: 'Ayesha Khan' },
+            { l: 'Passport no.', v: 'AB1234567' }, { l: 'Sector', v: 'LHE Lahore › JED Jeddah' }, { l: 'Baggage', v: '30 kg' }] },
+          { title: 'Visa · Umrah · Saudi Arabia', qty: 2, unitPkr: 1 }] }],
+      ['MF-RCP-1', { kind: 'receipt', relatedNumber: 'MF-INV-1', paymentMethod: 'Bank transfer' }]]) });
+  check('an invoice line says what it is for: traveller, passport, sector, baggage',
+    JSON.stringify(withDocs.lines[0].details) === JSON.stringify(['Traveller: Ayesha Khan - Agent code: A1',
+      'Air ticket - Passenger: Ayesha Khan · Passport no.: AB1234567 · Sector: LHE Lahore › JED Jeddah · Baggage: 30 kg',
+      '2 x Visa · Umrah · Saudi Arabia']), JSON.stringify(withDocs.lines[0].details));
+  check('a receipt names its invoice and method; no rate or margin leaves',
+    withDocs.lines[1].details.join('|') === 'Against invoice MF-INV-1|Method: Bank transfer'
+    && !JSON.stringify(withDocs).includes('ROE') && !JSON.stringify(withDocs).includes('5000,'), JSON.stringify(withDocs.lines[1]));
   check('dates are checked', st.isoDay('2026-12-01') === '2026-12-01' && st.isoDay('01/12/2026') === '' && st.isoDay('') === '');
 }
 

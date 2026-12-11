@@ -74,7 +74,18 @@ List<InvoiceItem> travellerInvoiceLines(String label, List<Pilgrim> travellers,
         {int unitPkr = 0}) =>
     [
       for (final p in travellers)
-        InvoiceItem(title: travellerLineTitle(label, p), unitPkr: unitPkr),
+        InvoiceItem(
+            title: travellerLineTitle(label, p),
+            unitPkr: unitPkr,
+            details: [
+              ItemDetail('Traveller', p.name),
+              if (p.passportNumber.isNotEmpty)
+                ItemDetail('Passport no.', p.passportNumber),
+              if (p.passportExpiry.isNotEmpty)
+                ItemDetail('Passport expiry', p.passportExpiry),
+              ItemDetail('Visa', p.visa.label),
+              if (p.room.isNotEmpty) ItemDetail('Room', p.room),
+            ]),
     ];
 
 /// The invoice a booking is billed on: null when it has none, or its
