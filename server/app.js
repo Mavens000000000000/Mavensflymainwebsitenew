@@ -3129,6 +3129,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           preparedBy: String(q.preparedBy || ""),
           netTotalPkr: who.see.money
             ? Math.round(Number(q.netTotalPkr) || 0) : null,
+          revision: Number(q.revision) || 0,
           totalPax: Number(q.totalPax) || 0,
           agent: String((payload.agent || {}).name || ""),
           agentCode: String((payload.agent || {}).code || ""),

@@ -13,6 +13,8 @@ import '../../core/utils/format.dart';
 import '../../data/invoice_service_lines.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/travel_package.dart';
+import '../../data/traveller_lists.dart';
+import 'traveller_lists.dart';
 import 'widgets/admin_ui.dart' show dialogWidth;
 import 'widgets/console_components.dart';
 
@@ -29,16 +31,26 @@ Future<List<InvoiceItem>?> showInvoiceServiceForm(
   InvoiceService service, {
   List<TravelPackage> packages = const [],
   List<Airport>? airports,
+  String customerName = '',
 }) =>
     showDialog<List<InvoiceItem>>(
       context: context,
       builder: (_) => _ServiceForm(
-          service: service, packages: packages, airports: airports),
+          service: service,
+          packages: packages,
+          airports: airports,
+          customerName: customerName),
     );
 
 class _ServiceForm extends StatefulWidget {
   const _ServiceForm(
-      {required this.service, required this.packages, this.airports});
+      {required this.service,
+      required this.packages,
+      this.airports,
+      this.customerName = ''});
+
+  /// The invoice's customer: the traveller list opens on their account.
+  final String customerName;
   final InvoiceService service;
   final List<TravelPackage> packages;
   final List<Airport>? airports;
@@ -216,6 +228,68 @@ class _ServiceFormState extends State<_ServiceForm> {
     );
   }
 
+  /// The saved traveller lists, to tick names from. Null when closed
+  /// without choosing.
+  Future<List<ListedTraveller>?> _pickTravellers() async {
+    final picked = await showDialog<TravellerPick>(
+      context: context,
+      builder: (_) => TravellerListDialog(
+        canManage: false,
+        pickFor: 'this ${widget.service.label.toLowerCase()}',
+        initialAccountName: widget.customerName,
+      ),
+    );
+    if (picked == null || picked.travellers.isEmpty) return null;
+    return picked.travellers;
+  }
+
+  Widget _pickButton(VoidCallback onPressed) => Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: const ValueKey('svc-pick-travellers'),
+          icon: const Icon(Icons.groups_outlined, size: 16),
+          label: const Text('Choose from traveller list'),
+          onPressed: onPressed,
+        ),
+      );
+
+  /// Ticked travellers become passengers, name and passport filled.
+  Future<void> _pickPassengers() async {
+    final list = await _pickTravellers();
+    if (list == null || !mounted) return;
+    setState(() {
+      final fare = _passengers.last.fare.text;
+      // Rows left empty give way to the chosen names.
+      _passengers.removeWhere((p) => p.name.text.trim().isEmpty);
+      for (final t in list) {
+        _passengers.add(_Passenger()
+          ..name.text = t.name
+          ..passport.text = t.passportNumber
+          ..fare.text = fare);
+      }
+    });
+  }
+
+  /// Ticked travellers are added to the names box, one per line, and
+  /// the head count follows when it was lower.
+  Future<void> _pickNames(String key, {String? countKey}) async {
+    final list = await _pickTravellers();
+    if (list == null || !mounted) return;
+    setState(() {
+      final box = _ctrl(key);
+      final lines = [
+        ...box.text.split('\n').map((s) => s.trim()).where((s) => s.isNotEmpty),
+        for (final t in list)
+          t.passportNumber.isEmpty ? t.name : '${t.name} · ${t.passportNumber}',
+      ];
+      box.text = lines.join('\n');
+      if (countKey != null &&
+          (int.tryParse(_ctrl(countKey).text.trim()) ?? 0) < lines.length) {
+        _ctrl(countKey).text = '${lines.length}';
+      }
+    });
+  }
+
   /// Names with passport numbers, one traveller per line.
   Widget _names(String key, String label) => Padding(
         padding: const EdgeInsets.only(bottom: AppSpace.sm),
@@ -335,7 +409,7 @@ class _ServiceFormState extends State<_ServiceForm> {
     );
   }
 
-  Widget _row(List<Widget> children) => Padding(
+  Widget _row(List<Widget> children, {bool alignBottom = false}) => Padding(
         padding: const EdgeInsets.only(bottom: AppSpace.sm),
         child: LayoutBuilder(
           builder: (context, box) => box.maxWidth < 460
@@ -349,7 +423,11 @@ class _ServiceFormState extends State<_ServiceForm> {
                   ],
                 )
               : Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  // A money box has its label above it: boxes line up
+                  // along the bottom instead.
+                  crossAxisAlignment: alignBottom
+                      ? CrossAxisAlignment.end
+                      : CrossAxisAlignment.start,
                   children: [
                     for (final (i, c) in children.indexed) ...[
                       if (i > 0) const SizedBox(width: AppSpace.sm),
@@ -440,7 +518,7 @@ class _ServiceFormState extends State<_ServiceForm> {
                     label: 'Fare PKR',
                     controller: p.fare,
                     onChanged: (_) => setState(() {})),
-              ]),
+              ], alignBottom: true),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
@@ -453,6 +531,7 @@ class _ServiceFormState extends State<_ServiceForm> {
                 }),
               ),
             ),
+            _pickButton(_pickPassengers),
           ],
         InvoiceService.hotel => [
             _row([_text('hotel', 'Hotel name'),
@@ -467,6 +546,7 @@ class _ServiceFormState extends State<_ServiceForm> {
               _text('guests', 'Guests', number: true),
             ]),
             _names('names', 'Guest names and passport numbers (printed)'),
+            _pickButton(() => _pickNames('names', countKey: 'guests')),
             _pricing('rate per night', (v) => _ctrl('rate').text = '$v'),
             _row([_moneyBox('rate', 'Rate per night PKR')]),
             Text(
@@ -480,6 +560,7 @@ class _ServiceFormState extends State<_ServiceForm> {
             _row([_text('duration', 'Duration', hint: '28 days'),
               _text('travellers', 'Travellers', initial: '1', number: true)]),
             _names('names', 'Traveller names and passport numbers (printed)'),
+            _pickButton(() => _pickNames('names', countKey: 'travellers')),
             _pricing('fee per traveller', (v) => _ctrl('fee').text = '$v'),
             _row([_moneyBox('fee', 'Fee per traveller PKR')]),
           ],
@@ -530,6 +611,7 @@ class _ServiceFormState extends State<_ServiceForm> {
             _row([_text('title', 'Package name'),
               _text('travellers', 'Travellers', initial: '1', number: true)]),
             _names('names', 'Traveller names and passport numbers (printed)'),
+            _pickButton(() => _pickNames('names', countKey: 'travellers')),
             _pricing('price per person', (v) => _ctrl('price').text = '$v'),
             _row([_moneyBox('price', 'Price per person PKR')]),
           ],

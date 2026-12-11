@@ -14,12 +14,25 @@ Future<void> printGroupTicketPdf(GroupTicket t) async {
   final ds = await mfDocSettings();
   final pdf = pw.Document(theme: await mfDocTheme());
   pdf.addPage(
-    pw.Page(
+    pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(36),
-      build: (context) => pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      footer: (context) => pw.Column(
+        mainAxisSize: pw.MainAxisSize.min,
         children: [
+          mfDocFooter(
+              note: 'Seats are subject to availability.', docSettings: ds),
+          if (context.pagesCount > 1)
+            pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: pw.Text(
+                  'Page ${context.pageNumber} of ${context.pagesCount}',
+                  style: const pw.TextStyle(fontSize: 7, color: mfMuted)),
+            ),
+        ],
+      ),
+      build: (context) => [
           mfDocHeader(
               docType: 'GROUP FARE',
               number: '${t.tripType.label} · ${t.cabinClass}',
@@ -34,13 +47,13 @@ Future<void> printGroupTicketPdf(GroupTicket t) async {
           pw.SizedBox(height: 14),
           pw.TableHelper.fromTextArray(
             headers: [
-              'Airline', 'Flight', 'From', 'To', 'Date', 'Departs',
+              '#', 'Airline', 'Flight', 'From', 'To', 'Date', 'Departs',
               'Arrives'
             ],
             data: [
-              for (final s in t.segments)
+              for (final (i, s) in t.segments.indexed)
                 [
-                  s.airline, s.flightNo, s.fromCity, s.toCity,
+                  '${i + 1}', s.airline, s.flightNo, s.fromCity, s.toCity,
                   s.departDate, s.departTime, s.arriveTime
                 ],
             ],
@@ -67,6 +80,10 @@ Future<void> printGroupTicketPdf(GroupTicket t) async {
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
+                    _fact('Trip', t.tripType.label),
+                    _fact('Class', t.cabinClass),
+                    _fact('Flights',
+                        '${t.segments.length} segment${t.segments.length == 1 ? '' : 's'}'),
                     _fact('Baggage', t.baggage),
                     _fact('Seats available',
                         '${t.seatsAvailable} of ${t.seatsTotal}'),
@@ -104,7 +121,7 @@ Future<void> printGroupTicketPdf(GroupTicket t) async {
               ),
             ],
           ),
-          pw.Spacer(),
+          pw.SizedBox(height: 18),
           if (t.terms.isNotEmpty)
             pw.Container(
               padding: const pw.EdgeInsets.all(8),
@@ -129,11 +146,7 @@ Future<void> printGroupTicketPdf(GroupTicket t) async {
                 ],
               ),
             ),
-          pw.SizedBox(height: 8),
-          mfDocFooter(note: 'Seats are subject to availability.',
-              docSettings: ds),
-        ],
-      ),
+      ],
     ),
   );
   await deliverPdf(

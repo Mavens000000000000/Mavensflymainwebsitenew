@@ -30,6 +30,8 @@
 /// locally from the same draft.
 library;
 
+import 'package:intl/intl.dart' show DateFormat;
+import '../../../core/utils/export/umrah_voucher_pdf.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -1534,6 +1536,52 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         }, label: 'voucher'));
   }
 
+  /// The Umrah voucher of what is on this quotation: hotels, transport
+  /// and flights, price-free, opened in a tab to read or save.
+  Future<void> _umrahVoucher() async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (_documentBlocked(messenger)) return;
+    await _runDocument(() => runPdfGuarded(() async {
+          final flights = [
+            for (final s in _services)
+              if (RegExp('flight|ticket|air', caseSensitive: false)
+                  .hasMatch('${s.service} ${s.category}'))
+                UmrahFlightRow(
+                    flight: s.details,
+                    sector: s.route,
+                    departs: s.date == null
+                        ? ''
+                        : DateFormat('dd MMM yyyy').format(s.date!)),
+          ];
+          await previewUmrahVoucherPdf(UmrahVoucherData(
+            bookingNumber: _header.quotationNo.isEmpty
+                ? 'Not saved yet'
+                : _header.quotationNo,
+            customer: _header.customer,
+            adults: _header.adults,
+            children: _header.children,
+            infants: _header.infants,
+            stays: [
+              for (final h in _hotels)
+                UmrahStayRow(
+                    hotel: h.hotel,
+                    city: h.city,
+                    roomType: h.roomType,
+                    checkIn: h.checkIn,
+                    checkOut: h.checkOut,
+                    nights: h.nights ?? 0),
+            ],
+            transport: [
+              for (final t in _transport)
+                UmrahTransportRow(
+                    name: t.route.isNotEmpty ? t.route : t.service,
+                    type: t.vehicle),
+            ],
+            outbound: flights,
+          ));
+        }, label: 'Umrah voucher'));
+  }
+
   /// Print voucher — same price-free preview document, sent to the
   /// print dialog. (Before Phase 1 this button downloaded the file;
   /// the label now says what it does, and Preview covers the
@@ -2524,6 +2572,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             onExportPdf: _exportPdf,
             onPreviewVoucher: _previewVoucher,
             onPrintVoucher: _printVoucher,
+            onUmrahVoucher: _umrahVoucher,
             // H3: shown only once the quotation is saved (has its
             // MFLY number) and the viewer may raise invoices.
             onCreateInvoice: _header.quotationNo.isNotEmpty &&
@@ -2569,6 +2618,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             _previewVoucher();
           case 'printVoucher':
             _printVoucher();
+          case 'umrahVoucher':
+            _umrahVoucher();
         }
       },
       itemBuilder: (_) => const [
@@ -2592,6 +2643,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         PopupMenuItem(
           value: 'printVoucher',
           child: Text('Print voucher'),
+        ),
+        PopupMenuItem(
+          value: 'umrahVoucher',
+          child: Text('Umrah voucher'),
         ),
       ],
     );
@@ -7382,6 +7437,7 @@ class _ActionBar extends StatelessWidget {
     required this.onExportPdf,
     required this.onPreviewVoucher,
     required this.onPrintVoucher,
+    this.onUmrahVoucher,
     this.onCreateInvoice,
   });
 
@@ -7414,6 +7470,7 @@ class _ActionBar extends StatelessWidget {
   final VoidCallback onExportPdf;
   final VoidCallback onPreviewVoucher;
   final VoidCallback onPrintVoucher;
+  final VoidCallback? onUmrahVoucher;
 
   /// H3: open the invoice editor prefilled from this quotation.
   /// Null hides the button (unsaved quotation, or no
@@ -7506,6 +7563,8 @@ class _ActionBar extends StatelessWidget {
                               onPreviewVoucher();
                             case 'printVoucher':
                               onPrintVoucher();
+                            case 'umrahVoucher':
+                              onUmrahVoucher?.call();
                           }
                         },
                         itemBuilder: (_) => [
@@ -7552,6 +7611,15 @@ class _ActionBar extends StatelessWidget {
                               title: Text('Print voucher'),
                             ),
                           ),
+                          if (onUmrahVoucher != null)
+                            const PopupMenuItem(
+                              value: 'umrahVoucher',
+                              child: ListTile(
+                                dense: true,
+                                leading: Icon(Icons.mosque_outlined, size: 18),
+                                title: Text('Umrah voucher'),
+                              ),
+                            ),
                         ],
                         child: Container(
                           height: 52,

@@ -2094,7 +2094,10 @@ Future<void> showInvoiceEditor(
                           onPressed: () async {
                             final lines = await showInvoiceServiceForm(
                                 context, s,
-                                packages: umrahPackages);
+                                packages: umrahPackages,
+                                customerName: agency.text.trim().isNotEmpty
+                                    ? agency.text.trim()
+                                    : name.text.trim());
                             if (lines == null || lines.isEmpty) return;
                             setLocal(() {
                               // The empty first row gives way.

@@ -1123,7 +1123,9 @@ class _VoucherTile extends ConsumerWidget {
                 txn: txn,
                 debit: debit,
                 credit: credit,
-                partyName: partyName),
+                partyName: partyName,
+                details: voucherDetailLines(
+                    txn, ref.watch(invoicesProvider).value ?? const [])),
           if (!txn.approved &&
               !txn.voided &&
               ref.watch(finPermsProvider).can('approve'))
@@ -5066,4 +5068,42 @@ class _ReportTable extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// What a voucher is for, for its PDF: the services of the invoice it
+/// names (a receipt names its invoice), then who entered it and when.
+List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs) {
+  InvoiceDoc? named;
+  for (final d in docs) {
+    if (d.number.isNotEmpty && d.number == txn.refNo) {
+      named = d;
+      break;
+    }
+  }
+  InvoiceDoc? invoice = named;
+  if (named != null && named.kind == 'receipt') {
+    invoice = null;
+    for (final d in docs) {
+      if (d.kind == 'invoice' && d.number == named.relatedNumber) {
+        invoice = d;
+        break;
+      }
+    }
+  }
+  return [
+    if (named != null && named.kind == 'receipt') ...[
+      if ((named.relatedNumber ?? '').isNotEmpty)
+        'Against invoice ${named.relatedNumber}',
+      if ((named.paymentMethod ?? '').isNotEmpty)
+        'Method: ${named.paymentMethod}',
+    ],
+    if (invoice != null) ...[
+      'Customer: ${invoice.customerName}',
+      ...invoice.detailLines,
+    ],
+    if (txn.createdBy.isNotEmpty)
+      'Entered by ${txn.createdBy}'
+          '${txn.createdAt == null ? '' : ' on ${DateFormat('d MMM y, HH:mm').format(txn.createdAt!.toLocal())}'}',
+  ];
 }

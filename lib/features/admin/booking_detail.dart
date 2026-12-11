@@ -36,6 +36,7 @@ import 'traveller_invoice.dart';
 import 'traveller_lists.dart';
 import 'booking_service_form.dart'
     show pickedClockShown, serviceDatesToStore;
+import 'umrah_voucher_action.dart';
 import 'voucher_action.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
@@ -440,16 +441,31 @@ class BookingDetailDialog extends ConsumerWidget {
         padding: const EdgeInsets.all(AppSpace.md),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-          Row(children: [
+          Wrap(
+              spacing: AppSpace.sm,
+              runSpacing: AppSpace.xs,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
             Text('SERVICES',
                 style: AppType.eyebrow(color: cc.textTertiary)),
-            const Spacer(),
+            Row(mainAxisSize: MainAxisSize.min, children: [
+            // One voucher for the whole trip: pilgrims, hotels,
+            // transport and flights. Price-free.
+            if (b.components.isNotEmpty)
+              TextButton.icon(
+                key: const ValueKey('booking-umrah-voucher'),
+                icon: const Icon(Icons.mosque_outlined, size: 15),
+                label: const Text('Umrah voucher'),
+                onPressed: () => showUmrahVoucher(context, b),
+              ),
             if (canManage)
               TextButton.icon(
                 icon: const Icon(Icons.add, size: 15),
                 label: const Text('Add service'),
                 onPressed: () => _editComponent(context, repo, b, null),
               ),
+            ]),
           ]),
           if (b.components.isEmpty)
             Text(
@@ -474,6 +490,7 @@ class BookingDetailDialog extends ConsumerWidget {
                   ? () => importFromTravellerList(context, ref, b,
                       component: c)
                   : null,
+              onUmrahVoucher: () => showUmrahVoucher(context, b, only: c),
               onVoucher: canManage || b.voucherFor(c.id) != null
                   ? () => issueAndOpenVoucher(
                         context,
@@ -763,6 +780,7 @@ class _ComponentTile extends StatelessWidget {
       {required this.component,
       this.onTap,
       this.onVoucher,
+      this.onUmrahVoucher,
       this.onEmailVoucher,
       this.onImportTravellers,
       this.voucher});
@@ -770,6 +788,7 @@ class _ComponentTile extends StatelessWidget {
   final VoidCallback? onImportTravellers;
   final VoidCallback? onTap;
   final VoidCallback? onVoucher;
+  final VoidCallback? onUmrahVoucher;
   final VoidCallback? onEmailVoucher;
 
   /// The voucher already issued for this service, if there is one.
@@ -852,6 +871,14 @@ class _ComponentTile extends StatelessWidget {
             label: Text(
                 voucher == null ? 'Voucher' : voucher!.number,
                 style: const TextStyle(fontSize: 11)),
+          ),
+        if (onUmrahVoucher != null)
+          IconButton(
+            key: ValueKey('umrah-voucher-${component.id}'),
+            tooltip: 'Umrah voucher for this service',
+            visualDensity: VisualDensity.compact,
+            onPressed: onUmrahVoucher,
+            icon: const Icon(Icons.mosque_outlined, size: 16),
           ),
         if (onEmailVoucher != null)
           IconButton(

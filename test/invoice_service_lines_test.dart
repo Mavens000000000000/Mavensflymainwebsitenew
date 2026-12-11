@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mavensfly/data/traveller_lists.dart';
 import 'package:mavensfly/data/models/permissions.dart';
 import 'package:mavensfly/features/admin/invoice_service_form.dart';
 import 'package:mavensfly/features/admin/portal/department_portal.dart';
@@ -345,6 +347,77 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  group('names from the saved traveller list', () {
+    Future<List<InvoiceItem>?> Function() open(
+        WidgetTester t, InvoiceService service) {
+      List<InvoiceItem>? lines;
+      t.view.physicalSize = const Size(1200, 1800);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      return () async {
+        await t.pumpWidget(ProviderScope(
+          overrides: [
+            travellerListApiProvider.overrideWithValue(_Travellers()),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (ctx) => FilledButton(
+                  onPressed: () async => lines = await showInvoiceServiceForm(
+                      ctx, service,
+                      airports: _airports, customerName: 'Al Noor Travels'),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ));
+        await t.tap(find.text('open'));
+        await t.pumpAndSettle();
+        await t.ensureVisible(find.byKey(const ValueKey('svc-pick-travellers')));
+        await t.tap(find.byKey(const ValueKey('svc-pick-travellers')));
+        await t.pumpAndSettle();
+        // Opens on the invoice's own account.
+        await t.tap(find.byKey(const ValueKey('traveller-tick-t1')));
+        await t.tap(find.byKey(const ValueKey('traveller-tick-t2')));
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(const ValueKey('traveller-pick-done')));
+        await t.pumpAndSettle();
+        return lines;
+      };
+    }
+
+    testWidgets('a ticket: passengers and passports are filled', (t) async {
+      await open(t, InvoiceService.airTicket)();
+      String text(String key) => t
+          .widget<TextField>(find.byKey(ValueKey(key)))
+          .controller!
+          .text;
+      expect([text('svc-passenger-0'), text('svc-passport-0')],
+          ['Ali Raza', 'AB1234567']);
+      expect([text('svc-passenger-1'), text('svc-passport-1')],
+          ['Sara Raza', 'CD7654321']);
+      expect(find.byKey(const ValueKey('svc-passenger-2')), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('a visa: the names box and the head count are filled',
+        (t) async {
+      await open(t, InvoiceService.visa)();
+      expect(
+          t.widget<TextField>(find.byKey(const ValueKey('svc-names')))
+              .controller!
+              .text,
+          'Ali Raza · AB1234567\nSara Raza · CD7654321');
+      expect(
+          t.widget<TextField>(find.byKey(const ValueKey('svc-travellers')))
+              .controller!
+              .text,
+          '2');
+      expect(t.takeException(), isNull);
+    });
+  });
+
   group('the Admin (Manager) role', () {
     const admin = StaffMember(
         email: 'manager@example.test',
@@ -366,4 +439,27 @@ void main() {
       expect(canEnterWorkspace(staff, Workspace.admin), isFalse);
     });
   });
+}
+
+
+class _Travellers implements TravellerListApi {
+  @override
+  Future<List<TravellerAccount>> accounts() async => const [
+        TravellerAccount(id: 'cash', name: 'Cash sale', type: 'cash'),
+        TravellerAccount(id: 'AG1', name: 'Al Noor Travels', type: 'agent'),
+      ];
+
+  @override
+  Future<List<ListedTraveller>> travellers(String accountId) async =>
+      accountId != 'AG1'
+          ? const []
+          : const [
+              ListedTraveller(
+                  id: 't1', name: 'Ali Raza', passportNumber: 'AB1234567'),
+              ListedTraveller(
+                  id: 't2', name: 'Sara Raza', passportNumber: 'CD7654321'),
+            ];
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }

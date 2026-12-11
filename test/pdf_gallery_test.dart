@@ -23,6 +23,7 @@ import 'package:mavensfly/core/utils/export/quotation_pdf.dart';
 import 'package:mavensfly/core/utils/export/statement_pdf.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
+import 'package:mavensfly/core/utils/export/voucher_pdf.dart';
 import 'package:mavensfly/data/models/group_ticket.dart';
 import 'package:mavensfly/data/models/hotel_procurement.dart';
 import 'package:mavensfly/data/invoice_service_lines.dart';
@@ -329,6 +330,34 @@ void main() {
     File('$dir/account-statement.pdf').writeAsBytesSync(stmt);
     capture.written.add('$dir/account-statement.pdf');
 
+    // ── Accounting voucher, with what it is for ──────────────────────
+    final vch = await buildVoucherPdfBytes(
+      txn: FinTxn(
+          id: 'v1',
+          voucher: VoucherType.receipt,
+          date: DateTime(2026, 8, 13),
+          debitAccountId: 'bank',
+          creditAccountId: 'ar',
+          amountPkr: 500000,
+          description: 'Receipt against MF-INV-260813-0031',
+          refNo: 'MF-RCP-260813-0017',
+          dept: 'ticketing',
+          createdBy: 'accounts.desk@mavensfly.com'),
+      debitAccount: 'Bank Account',
+      creditAccount: 'Accounts Receivable',
+      partyName: 'Muhammad Ahsan Raza',
+      details: const [
+        'Against invoice MF-INV-260813-0031',
+        'Method: Bank transfer',
+        'Customer: Muhammad Ahsan Raza',
+        'Air ticket - Passenger: Muhammad Ahsan Raza · Passport no.: AB1234567 · Airline: Qatar Airways (QR) · Sector: LHE Lahore › DOH Doha · Flight: QR 629 · Class: Economy · Baggage: 30 kg + 7 kg cabin',
+        'Hotel - Hotel: Swissotel Al Maqam · City: Makkah · Check-in: 27 Aug 2026 · Check-out: 3 Sep 2026 · Nights: 7 · Rooms: 1',
+        'Entered by accounts.desk@mavensfly.com on 13 Aug 2026, 14:20',
+      ],
+    );
+    File('$dir/voucher.pdf').writeAsBytesSync(vch);
+    capture.written.add('$dir/voucher.pdf');
+
     // ── Group ticket sheet ───────────────────────────────────────────
     await printGroupTicketPdf(const GroupTicket(
       id: 'gt1',
@@ -422,9 +451,9 @@ void main() {
           reason: '$path is not a PDF');
       expect(bytes.length, greaterThan(2000), reason: '$path too small');
     }
-    // 11 documents: invoice, receipt, quotation, costing, statement,
+    // 12 documents: invoice, voucher, receipt, quotation, costing, statement,
     // group ticket, package, booking, report, 2 guidebooks.
-    expect(capture.written.length, 11);
+    expect(capture.written.length, 12);
     // And every one of them arrived as a DOWNLOAD, not a print job —
     // the whole point of pdf_deliver.dart. `deliverPdf` also guarantees
     // a filename a filesystem accepts, which the old print-job names

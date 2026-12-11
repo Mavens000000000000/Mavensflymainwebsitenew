@@ -523,6 +523,9 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
               d.agentCode.isEmpty ? d.agent : '${d.agent} (${d.agentCode})',
             ),
           _fact('Prepared by', d.preparedBy),
+          if (d.revision > 0)
+            _fact('Revision',
+                '${d.revision}  ·  earlier versions are kept; see History'),
           _fact('Date', d.date),
           _fact('Travellers', '${d.totalPax}'),
           if (d.showsMoney) _fact('Quoted', moneyPkr(d.netTotalPkr)),

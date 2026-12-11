@@ -412,6 +412,28 @@ void main() {
       expect(text, contains('16 Nov 2026'));
     });
 
+    test('prints what it is for, line by line, when told', () async {
+      final text = _pdfText(await buildVoucherPdfBytes(
+          txn: salaryVoucher(),
+          debitAccount: 'Salaries & Staff',
+          creditAccount: 'Bank Account',
+          details: const [
+            'Customer: Bilal Hussain',
+            'Air ticket - Passenger: Bilal Hussain',
+          ],
+          compress: false));
+      expect(text, contains('Details'));
+      expect(text, contains('Customer: Bilal Hussain'));
+      expect(text, contains('Air ticket - Passenger: Bilal Hussain'));
+      // Without details the section is not printed at all.
+      final plain = _pdfText(await buildVoucherPdfBytes(
+          txn: salaryVoucher(),
+          debitAccount: 'Salaries & Staff',
+          creditAccount: 'Bank Account',
+          compress: false));
+      expect(plain, isNot(contains('Details')));
+    });
+
     test('follows the approved proforma', () async {
       final bytes = await buildVoucherPdfBytes(
           txn: salaryVoucher(),

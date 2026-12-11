@@ -237,13 +237,21 @@ class _State extends ConsumerState<TravellerListDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(_picking ? 'Import from traveller list' : 'Traveller lists',
+          Text(
+              !_picking
+                  ? 'Traveller lists'
+                  : widget.booking.isEmpty
+                      ? 'Choose travellers'
+                      : 'Import from traveller list',
               style: AppType.h2Page()),
           const SizedBox(height: AppSpace.xs),
           Text(
               _picking
-                  ? 'Tick the travellers for ${widget.pickFor}. They are '
-                      'then tagged Posted, with the booking and its invoice.'
+                  ? widget.booking.isEmpty
+                      ? 'Tick the travellers for ${widget.pickFor}. Their '
+                          'names and passport numbers are filled in for you.'
+                      : 'Tick the travellers for ${widget.pickFor}. They are '
+                          'then tagged Posted, with the booking and its invoice.'
                   : 'One list per account: Cash sale, a customer or a '
                       'travel agent. Upload a CSV or Excel once and use the '
                       'names in any booking.',

@@ -197,6 +197,7 @@ class QuotationDetail {
     this.clientType = '',
     this.date = '',
     this.preparedBy = '',
+    this.revision = 0,
     this.netTotalPkr = 0,
     this.totalPax = 0,
     this.agent = '',
@@ -228,6 +229,7 @@ class QuotationDetail {
       clientType: _s(q['clientType']),
       date: _s(q['date']),
       preparedBy: _s(q['preparedBy']),
+      revision: _i(q['revision']),
       netTotalPkr: _i(q['netTotalPkr']),
       totalPax: _i(q['totalPax']),
       agent: _s(q['agent']),
@@ -323,6 +325,10 @@ class QuotationDetail {
   final String clientType;
   final String date;
   final String preparedBy;
+
+  /// How many times it was changed after leaving Draft. Each earlier
+  /// version is kept on the server.
+  final int revision;
   final int netTotalPkr;
   final int totalPax;
   final String agent;

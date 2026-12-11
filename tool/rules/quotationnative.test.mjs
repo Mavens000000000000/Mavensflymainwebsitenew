@@ -226,6 +226,39 @@ console.log('── 5. re-save never blanks pdfUrl/createdAt ──');
   check('createdAt preserved', doc.createdAt === createdAt);
 }
 
+// ── 5b. Revisions ───────────────────────────────────────────────────────
+console.log('── 5b. a sent quotation saved with changes keeps its earlier version ──');
+{
+  const db = memDb();
+  const save = (q, no) => runNativeQuotationAction({
+    db, action: 'quotationSave', now: NOW,
+    params: { quotation: q, theme: 'premium', ...(no ? { quotationNo: no } : {}) },
+  });
+  const first = await save(testQuotation({ status: 'Draft' }));
+  const no = first.result.quotationNo;
+  await save(testQuotation({ status: 'Draft', notes: 'still writing' }), no);
+  check('a Draft re-save is not a revision',
+    !db.store.get(`quotations/${no}`).revision
+    && !db.store.has(`quotationRevisions/${no}__r1`));
+  await save(testQuotation({ status: 'Sent', notes: 'still writing' }), no);
+  await save(testQuotation({ status: 'Sent', notes: 'still writing' }), no);
+  check('the same content saved again is not a revision',
+    !db.store.has(`quotationRevisions/${no}__r1`));
+  await save(testQuotation({ status: 'Sent', notes: 'hotel changed' }), no);
+  const kept = db.store.get(`quotationRevisions/${no}__r1`);
+  check('a changed save after Sent keeps the earlier version whole',
+    db.store.get(`quotations/${no}`).revision === 1 && kept
+    && kept.quotation.notes === 'still writing' && kept.status === 'Sent',
+    JSON.stringify(kept && { ...kept, quotation: undefined }));
+  check('and says so in the audit trail',
+    auditActions(db).includes('Revision 1'));
+  await save(testQuotation({ status: 'Sent', notes: 'visa added' }), no);
+  check('the next change is revision 2, revision 1 untouched',
+    db.store.get(`quotations/${no}`).revision === 2
+    && db.store.get(`quotationRevisions/${no}__r2`).quotation.notes === 'hotel changed'
+    && db.store.get(`quotationRevisions/${no}__r1`).quotation.notes === 'still writing');
+}
+
 // ── 6. Validation ───────────────────────────────────────────────────────
 console.log('── 6. validation: field errors, no number consumed ──');
 {

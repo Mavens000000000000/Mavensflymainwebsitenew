@@ -23,13 +23,14 @@ const _open = Pilgrim(name: 'Sara Raza', passportExpiry: '2027-02-01');
 BookingComponent _c(String id, String kind,
         {ComponentStatus status = ComponentStatus.confirmed,
         String ref = 'REF-1',
-        String driver = ''}) =>
+        String driver = '',
+        Map<String, String> fields = const {}}) =>
     BookingComponent(
         id: id,
         kind: kind,
         status: status,
         supplierRef: ref,
-        fields: {if (driver.isNotEmpty) 'driverName': driver});
+        fields: {if (driver.isNotEmpty) 'driverName': driver, ...fields});
 
 ConfirmedBooking _b(String n, String name, DateTime travel,
         {List<Pilgrim> pilgrims = const [],
@@ -119,6 +120,19 @@ void main() {
         ]),
         _now);
     expect(ticketed.ready, isTrue);
+    final expiring = Departure(
+        _b('MF-BKG-23', 'Expiring', DateTime.utc(2026, 12, 20), components: [
+          _c('c1', 'visa', fields: const {
+            'visaNumber': 'V1',
+            'visaExpiry': '2026-12-10',
+          }),
+          _c('c2', 'visa', fields: const {
+            'visaNumber': 'V2',
+            'visaExpiry': '2027-03-01',
+          }),
+        ]),
+        _now);
+    expect(expiring.gaps, contains('1 visa expires before travel'));
     final mixed = Departure(
         _b('MF-BKG-22', 'Mixed', DateTime.utc(2026, 12, 20), components: [
           _c('c1', 'visa'),

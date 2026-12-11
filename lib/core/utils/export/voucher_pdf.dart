@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../../data/models/cms_models.dart' show Department;
 import '../../../data/models/finance_models.dart';
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
@@ -134,6 +135,15 @@ String _words(int n) {
   return r == 0 ? '$c Crore' : '$c Crore ${_words(r)}';
 }
 
+/// The department in the words the console uses; an id it does not
+/// know prints as stored.
+String _deptLabel(String id) {
+  for (final d in Department.values) {
+    if (d.id == id) return d.label;
+  }
+  return id;
+}
+
 /// An account the register could not resolve arrives as '?' (the
 /// tile's fallback) — the PDF shows a dash instead of a question
 /// mark; a real account name is never a '?'. A plain hyphen, so it
@@ -223,6 +233,7 @@ Future<Uint8List> buildVoucherPdfBytes({
   required String debitAccount,
   required String creditAccount,
   String? partyName,
+  List<String> details = const [],
   bool compress = true,
   pw.ImageProvider? logo,
 }) async {
@@ -287,7 +298,7 @@ Future<Uint8List> buildVoucherPdfBytes({
         ],
         if (txn.dept != null && txn.dept!.isNotEmpty) ...[
           pw.SizedBox(height: 8),
-          _metaRow('Department:', txn.dept!),
+          _metaRow('Department:', _deptLabel(txn.dept!)),
         ],
         if (txn.isForeign) ...[
           pw.SizedBox(height: 8),
@@ -336,6 +347,31 @@ Future<Uint8List> buildVoucherPdfBytes({
               txn.description.isNotEmpty ? txn.description : '-',
               style: const pw.TextStyle(fontSize: 11, color: _dark)),
         ),
+        // ── What it is for: every service of the invoice it names,
+        // who entered it and when. Only what the records carry. ──
+        if (details.isNotEmpty) ...[
+          pw.SizedBox(height: 10),
+          pw.Container(
+            width: double.infinity,
+            color: _navy,
+            padding:
+                const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: pw.Text('Details',
+                style: pw.TextStyle(
+                    fontSize: 11,
+                    color: _white,
+                    fontWeight: pw.FontWeight.bold)),
+          ),
+          for (final (i, d) in details.indexed)
+            pw.Container(
+              width: double.infinity,
+              color: i.isEven ? _light : _white,
+              padding:
+                  const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: pw.Text(d,
+                  style: const pw.TextStyle(fontSize: 9.5, color: _dark)),
+            ),
+        ],
         pw.SizedBox(height: 10),
         // ── Debit / Credit ──
         pw.Row(children: [_dcHead('Debit (Dr)'), _dcHead('Credit (Cr)')]),
@@ -393,11 +429,13 @@ Future<void> printVoucherPdf({
   required String debitAccount,
   required String creditAccount,
   String? partyName,
+  List<String> details = const [],
 }) async {
   final bytes = await buildVoucherPdfBytes(
       txn: txn,
       debitAccount: debitAccount,
       creditAccount: creditAccount,
-      partyName: partyName);
+      partyName: partyName,
+      details: details);
   await deliverPdf(bytes, voucherPdfTitle(txn));
 }

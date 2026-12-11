@@ -91,6 +91,18 @@ class Departure {
   late final int visasIssued = visas
       .where((c) => '${c.fields['visaNumber'] ?? ''}'.trim().isNotEmpty)
       .length;
+
+  /// Visas that run out, or whose entry date passes, before the
+  /// travel day.
+  late final int visasExpiring = visas.where((c) {
+    for (final k in const ['visaExpiry', 'mustEnterBy']) {
+      final d = DateTime.tryParse('${c.fields[k] ?? ''}'.trim());
+      if (d != null && d.isBefore(DateTime(day.year, day.month, day.day))) {
+        return true;
+      }
+    }
+    return false;
+  }).length;
   late final List<BookingComponent> hotels = _live('hotel');
   late final List<BookingComponent> transfers = _live('transport');
   late final int hotelsConfirmed = hotels.where((c) => c.isConfirmed).length;
@@ -125,6 +137,9 @@ class Departure {
         n(p.passportProblems, 'passport problem', 'passport problems'),
       if (p.visasRejected > 0)
         n(p.visasRejected, 'visa rejected', 'visas rejected'),
+      if (visasExpiring > 0)
+        n(visasExpiring, 'visa expires before travel',
+            'visas expire before travel'),
       if (travellersNeedVisas && p.total - p.visasIssued > 0)
         n(p.total - p.visasIssued, 'visa to issue', 'visas to issue'),
       if (travellersNeedTickets && p.total - p.ticketsIssued > 0)

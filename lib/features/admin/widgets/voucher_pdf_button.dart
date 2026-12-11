@@ -24,12 +24,16 @@ class VoucherPdfDownloadButton extends StatelessWidget {
     required this.debit,
     required this.credit,
     this.partyName,
+    this.details = const [],
   });
 
   final FinTxn txn;
   final String debit;
   final String credit;
   final String? partyName;
+
+  /// What the voucher is for, line by line, printed under Particulars.
+  final List<String> details;
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +45,8 @@ class VoucherPdfDownloadButton extends StatelessWidget {
               txn: txn,
               debitAccount: debit,
               creditAccount: credit,
-              partyName: partyName),
+              partyName: partyName,
+              details: details),
           label: 'voucher PDF'),
       icon: Icon(Icons.download, color: cc.ink500),
     );

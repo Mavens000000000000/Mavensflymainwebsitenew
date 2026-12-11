@@ -366,8 +366,37 @@ async function writeQuotation(db, { number, quotation, theme = "premium",
       ? Number(pricing[k]) || 0
       : null;
   }
+  // A quotation that has left Draft and is saved with different
+  // content is a REVISION: what the customer was sent is kept whole,
+  // numbered, and the change is written to the audit trail. A Draft
+  // is still being written, so its saves are not revisions.
+  let revision = Number(prev.revision) || 0;
+  const before = prev.quotation && typeof prev.quotation === "object"
+    ? prev.quotation : null;
+  const same = (a, b) => JSON.stringify(sortKeysDeep({ ...a, status: "" }))
+    === JSON.stringify(sortKeysDeep({ ...b, status: "" }));
+  if (before && prevStatus && prevStatus !== "Draft" &&
+      !same(before, storedQuotation)) {
+    revision += 1;
+    await db.collection("quotationRevisions").doc(`${number}__r${revision}`)
+      .set({ number, revision, replacedAt: now.toISOString(),
+        replacedBy: String(by || ""), status: prevStatus,
+        netTotalPkr: Number(prev.netTotalPkr) || 0,
+        savedAt: String(prev.updatedAt || ""),
+        savedBy: String(prev.updatedBy || prev.createdBy || ""),
+        quotation: before });
+    doc.revision = revision;
+    const rs = (n) => `Rs ${Math.round(Number(n) || 0)
+      .toLocaleString("en-US")}`;
+    await writeQuotationAudit(db, { action: `Revision ${revision}`, number,
+      actor: by, now,
+      detail: (Number(prev.netTotalPkr) || 0) === netTotalPkr
+        ? "Details changed; the total is the same. The earlier version is kept."
+        : `Total changed from ${rs(prev.netTotalPkr)} to ${rs(netTotalPkr)}. ` +
+          "The earlier version is kept." });
+  }
   await ref.set(doc, { merge: true });
-  return { created: !existing.exists, status: effectiveStatus };
+  return { created: !existing.exists, status: effectiveStatus, revision };
 }
 
 /**
