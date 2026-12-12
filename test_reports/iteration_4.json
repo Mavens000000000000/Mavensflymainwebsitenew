@@ -1,0 +1,34 @@
+{
+  "summary": "Frontend-only verification of the unverified-staff-login fix on the preview (https://mavensfly-staff--1w9or5gp.preview.emergentagent.com). All 9 scenarios from the brief PASS. Running the provided /root/preview/e2e_unv.py reproduced the happy path; the new /tmp/test_unv_full.py extends it with the still-unverified Check-again case, Sign out return to the department entrance, verified regressions for Accounts and Sales, and /admin + public home regression checks.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "per_scenario_findings": {
+    "t1_unverified_card_fast": {"result": "PASS", "evidence": "Card 'This login is not verified yet' with buttons Send verification email / Check again / Sign out appeared 2.2s after submit — well under the required <5s and nowhere near the old 30s+ spin. No open console."},
+    "t2_send_verification_email": {"result": "PASS", "evidence": "After clicking Send verification email, aria-label on card updated to 'Email sent to unverified.desk@example.test. Open the link in it, then press Check again.' and identitytoolkit accounts:sendOobCode fired on the network."},
+    "t3_check_again_still_unverified": {"result": "PASS", "evidence": "Pressing Check again while still unverified kept the same card (not-verified title + 3 buttons). No endless spinner."},
+    "t4_verify_then_check_again_opens_finance": {"result": "PASS", "evidence": "After `node seed_unverified.mjs verify` + Check again, UI transitioned to Finance Dashboard (labels: Finance, Finance Dashboard, Invoices & Receipts, Chart of Accounts, Journal Entry, Bank Reconciliation, Customers, Vendors, Statements, ACCOUNTS & FINANCE)."},
+    "t5_sign_out_returns_to_entrance": {"result": "PASS", "evidence": "Sign out from the not-verified card returned to 'Choose your department' with Sign in to Accounts & Finance / Sales / Operations / CEO buttons."},
+    "t6_verified_accounts_regression": {"result": "PASS", "evidence": "accounts.desk@example.test through Accounts & Finance opened Finance dashboard within 0.6s after submit."},
+    "t7_verified_sales_regression": {"result": "PASS", "evidence": "ops.editor@example.test through Sales opened SALES DEPARTMENT console (Dashboard, Quotations, Booking CRM, Transport dispatch, Hotel check-ins) within 2.2s."},
+    "t8_admin_entrance_loads_clean": {"result": "PASS", "evidence": "/admin rendered the four-door 'Choose your department' portal with 0 pageerrors and 0 non-emulator console errors (only emulator CORS/Firestore noise, which is expected for LOCAL emulators as documented in the brief)."},
+    "t9_public_home_loads_clean": {"result": "PASS", "evidence": "/ rendered with 0 pageerrors."}
+  },
+  "test_report_links": [
+    "/root/preview/e2e_unv.py (provided; executed successfully end-to-end)",
+    "/tmp/test_unv_full.py (comprehensive 9-scenario Playwright suite created this iteration)"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Fix is correct and well-scoped. Disabling Riverpod 3 auto-retry on staffSelfProvider stops the 10x refusal re-reads that were masking the not-verified state behind the 'Checking your access…' spinner; StaffAccessError is now surfaced to StaffAccessProblem which renders the card with keyed buttons (staff-access-send, staff-access-retry, staff-access-signout).",
+    "The fix is symptomatic of a broader class of bug: any provider that performs a security-refused read should opt out of Riverpod retry. Worth adding a small helper (e.g., `noRetry()` composition) to prevent regression on future providers that read gated staff records.",
+    "The DeferredRoute 20s auto-retry for DeferredLoadException is covered only by test/fresh_reload_test.dart and is not browser-reproducible without a mid-deploy. Not retestable here; code-review only per the brief."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (frontend only per request)", "frontend": "9/9 scenarios PASS"},
+  "test_credentials": "unverified.desk@example.test / Preview#2026, accounts.desk@example.test / Preview#2026, ops.editor@example.test / Preview#2026 (all from /app/memory/test_credentials.md; emulator only)",
+  "seed_data_creation": "Used `node /root/preview/seed_unverified.mjs` and `node /root/preview/seed_unverified.mjs verify` to toggle the emulator-only unverified staff. Final state restored to unverified at end of run.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Flutter web renders to canvas; must enable semantics via `document.querySelector('flt-semantics-placeholder')?.click()` after the first paint, then read aria-labels off flt-semantics nodes. Reusable harness at /tmp/test_unv_full.py accepts argv 'unv', 'verified', 'home', or 'all'. Preview URL: https://mavensfly-staff--1w9or5gp.preview.emergentagent.com . Always reset emulator state with `node /root/preview/seed_unverified.mjs` after toggling verify.",
+  "rca of the issue": "Resolved and confirmed. Root cause (per E1's note): Riverpod 3 auto-retried staffSelfProvider up to 10 times when Firestore refused the staff/{email} read for an unverified user, keeping AdminScreen on 'Checking your access…' for 40s–minutes. Fix: (1) disable retry on staffSelfProvider and watch signed-in email only; (2) convert refusal into StaffAccessError with a reason; (3) render StaffAccessProblem card (keys staff-access-title/send/retry/signout) at admin_dashboard.dart ~line 580. Verified: card now appears in ~2.2s instead of 30s+; Check again is idempotent while still unverified and promotes to the Finance console only after emulator-side verification; Sign out returns to the department entrance; verified Accounts and Sales regressions still pass."
+}
