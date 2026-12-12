@@ -7,6 +7,18 @@ external JSBoolean _canInstall();
 @JS('mfPwaInstall')
 external JSPromise<JSString> _install();
 
+@JS('mfPwaStandalone')
+external JSBoolean _standalone();
+
+/// True when this page runs as the installed app, in its own window.
+bool pwaStandalone() {
+  try {
+    return _standalone().toDart;
+  } catch (_) {
+    return false;
+  }
+}
+
 bool pwaCanInstall() {
   try {
     return _canInstall().toDart;

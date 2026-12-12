@@ -31,6 +31,7 @@ import '../../../data/models/cms_models.dart';
 import '../../../data/models/permissions.dart';
 import '../admin_providers.dart' show kSuperAdminEmails;
 import '../widgets/console_hero.dart';
+import 'install_console_button.dart';
 
 /// The doors into the console: the two working departments, and the
 /// CEO door for the Super Admin accounts, in the order the owner listed
@@ -517,6 +518,10 @@ class _PortalFrame extends StatelessWidget {
                               // With a Sign out button beside it the clock
                               // needs more room, or large text pushes the
                               // row off a phone.
+                              if (trailing == null && width >= 720) ...[
+                                const InstallConsoleButton(),
+                                const SizedBox(width: AppSpace.md),
+                              ],
                               if (width >= (trailing == null ? 360 : 480))
                                 const _LahoreClock(),
                               if (trailing != null) ...[

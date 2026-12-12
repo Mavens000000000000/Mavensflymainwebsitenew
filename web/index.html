@@ -246,6 +246,59 @@
       border-radius: 2px;
       animation: mf-sweep 1.3s ease-in-out infinite;
     }
+    /* The console's frame, shown before the engine (see the script
+       under the splash). Colours are the console's own. */
+    #mf-splash.mfc {
+      display: flex; flex-direction: row; align-items: stretch;
+      justify-content: flex-start; padding: 0;
+      background: #F7F9FC;
+      --mfc-surface: #fff; --mfc-line: #E3E8F0; --mfc-bone: #E9EEF5;
+      --mfc-text: #6B778C;
+      font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    }
+    #mf-splash.mfc.mfc-dark {
+      background: #0B1220;
+      --mfc-surface: #111A2B; --mfc-line: #1F2A40; --mfc-bone: #1B263A;
+      --mfc-text: #93A1B8;
+    }
+    .mfc i {
+      display: block; border-radius: 6px; background: var(--mfc-bone);
+      background-image: linear-gradient(90deg, transparent,
+        rgba(255,255,255,.55), transparent);
+      background-size: 200% 100%; background-repeat: no-repeat;
+      animation: mfc-shine 1.4s ease-in-out infinite;
+    }
+    .mfc-dark i { background-image: linear-gradient(90deg, transparent,
+      rgba(255,255,255,.07), transparent); }
+    .mfc-rail {
+      width: 248px; flex: none; box-sizing: border-box; padding: 20px 18px;
+      background: var(--mfc-surface); border-right: 1px solid var(--mfc-line);
+      display: flex; flex-direction: column; gap: 18px;
+    }
+    .mfc-rail img { width: 122px; height: auto; margin-bottom: 14px; }
+    .mfc-dark .mfc-rail img { filter: brightness(0) invert(1); }
+    .mfc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .mfc-top {
+      height: 64px; flex: none; box-sizing: border-box; padding: 0 24px;
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--mfc-surface); border-bottom: 1px solid var(--mfc-line);
+      color: var(--mfc-text); font-size: 13px;
+    }
+    .mfc-body { padding: 24px; display: flex; flex-direction: column; gap: 20px; }
+    .mfc-cards { display: grid; gap: 16px;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+    .mfc-card, .mfc-table {
+      background: var(--mfc-surface); border: 1px solid var(--mfc-line);
+      border-radius: 12px; padding: 18px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .mfc-table { gap: 16px; }
+    @media (max-width: 900px) { .mfc-rail { display: none; } }
+    @media (prefers-reduced-motion: reduce) { .mfc i { animation: none; } }
+    @keyframes mfc-shine {
+      0% { background-position: 150% 0; }
+      100% { background-position: -50% 0; }
+    }
     @keyframes mf-float {
       0%, 100% { transform: translateY(0); }
       50% { transform: translateY(-7px); }
@@ -293,6 +346,59 @@
     <!--/mf-boot-copy-->
     <div class="mf-bar"></div>
   </div>
+  <script>
+    // The staff console (admin host or /admin): its own installable app
+    // (manifest-console.json opens /admin in its own window), and its
+    // own first paint. A browser that had the console open last time is
+    // shown the console's frame at once, in the brightness it was left
+    // in, while the engine arrives; anyone else gets staff wording, not
+    // the public site's.
+    (function () {
+      try {
+        var con = /^admin\./.test(location.hostname) ||
+          /^\/admin(\/|$)/.test(location.pathname);
+        if (!con) return;
+        var link = document.querySelector('link[rel="manifest"]');
+        if (link) link.setAttribute('href', '/manifest-console.json');
+        document.title = 'MavensFLY Console';
+        var splash = document.getElementById('mf-splash');
+        if (!splash) return;
+        var was = '', dark = false;
+        try {
+          was = localStorage.getItem('mf.console.workspace') || '';
+          dark = localStorage.getItem('mf.console.dark') === '1';
+        } catch (e) {}
+        if (!was) {
+          var boot = splash.querySelector('.mf-boot');
+          if (boot) boot.innerHTML =
+            '<p class="mf-boot-title">Staff console</p>' +
+            '<p class="mf-boot-sub">Opening the department entrance…</p>';
+          return;
+        }
+        var bar = function (w, h) {
+          return '<i style="width:' + w + ';height:' + (h || 12) + 'px"></i>';
+        };
+        var nav = '';
+        for (var i = 0; i < 11; i++) nav += bar((52 + (i * 37) % 40) + '%', 14);
+        var cards = '';
+        for (var j = 0; j < 4; j++) {
+          cards += '<div class="mfc-card">' + bar('46%') + bar('70%', 26) +
+            bar('34%') + '</div>';
+        }
+        var rows = '';
+        for (var k = 0; k < 7; k++) rows += bar('100%', 16);
+        splash.className = 'mfc' + (dark ? ' mfc-dark' : '');
+        splash.innerHTML =
+          '<div class="mfc-rail"><img src="assets/assets/images/logo.png" alt="MavensFLY">' +
+          nav + '</div>' +
+          '<div class="mfc-main"><div class="mfc-top">' + bar('280px', 34) +
+          '<span>Opening your workspace…</span></div>' +
+          '<div class="mfc-body">' + bar('220px', 24) +
+          '<div class="mfc-cards">' + cards + '</div>' +
+          '<div class="mfc-table">' + rows + '</div></div></div>';
+      } catch (e) {}
+    })();
+  </script>
 
   <script>
     (function () {
@@ -345,6 +451,13 @@
       window.addEventListener('appinstalled', function () {
         window.mfInstallPrompt = null;
       });
+      window.mfPwaStandalone = function () {
+        try {
+          return window.matchMedia('(display-mode: standalone)').matches ||
+            window.matchMedia('(display-mode: window-controls-overlay)').matches ||
+            window.navigator.standalone === true;
+        } catch (e) { return false; }
+      };
       window.mfPwaCanInstall = function () {
         return !!window.mfInstallPrompt;
       };

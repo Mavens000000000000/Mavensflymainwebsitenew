@@ -3,3 +3,6 @@
 bool pwaCanInstall() => false;
 
 Future<String> pwaInstall() async => 'unavailable';
+
+/// Non-web stub: never a browser-installed app.
+bool pwaStandalone() => false;
