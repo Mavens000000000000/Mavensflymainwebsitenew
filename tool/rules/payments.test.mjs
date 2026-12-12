@@ -72,6 +72,12 @@ for (const [name, body] of [
 r = await call(SALES, '/admin/payments/submit', pay);
 check('Sales submits Rs 200,000 with the receipt', r.status === 200 && /^PS-/.test(r.body.id), JSON.stringify(r.body));
 const id = r.body.id;
+{
+  const n = (await db.collection('notifications').get()).docs.map((d) => d.data());
+  check('Accounts are told at once: one notification, to the Accounts department',
+    n.length === 1 && n[0].dept === 'accounts' && n[0].event === 'payment.submitted'
+    && n[0].title === 'Payment waiting to verify' && /200,000/.test(n[0].body), JSON.stringify(n));
+}
 r = await call(SALES, '/admin/payments/submit', pay);
 check('the same reference twice is refused', r.status === 400 && /already/.test(r.body.error));
 r = await call(SALES, '/admin/payments/submit', { ...pay, amountPkr: 300001, reference: 'TRX-1002' });
@@ -178,7 +184,8 @@ await db.doc(`invoices/${INV}`).set({ paidPkr: 250000 }, { merge: true });
 r = await call(ACC, `/admin/transaction-status?invoice=${INV}`);
 check('an invoice figure the ledger does not hold is reported', r.body.status.problems.some((p) => /ledger has/.test(p)));
 {
-  const bells = (await db.collection('notifications').get()).docs.map((d) => d.data());
+  const bells = (await db.collection('notifications').get()).docs.map((d) => d.data())
+    .filter((n) => n.event !== 'payment.submitted');
   check('the salesperson is told of each decision on their payment, and nobody else is',
     bells.length >= 1 && bells.every((n) => n.toEmail && n.toEmail !== ACC && /^Payment |^More evidence/.test(n.title)
       && n.refPath.startsWith('invoices/')), JSON.stringify(bells.map((n) => [n.toEmail, n.title])));

@@ -29,6 +29,9 @@ import 'admin_notify_matrix.dart';
 import 'booking_detail.dart';
 import 'booking_providers.dart';
 import 'admin_providers.dart';
+import 'desktop_alerts.dart';
+import 'desktop_alerts_toggle.dart';
+import 'portal/launch_shortcut.dart';
 import 'service_posting_screen.dart';
 import 'staff_access_problem.dart';
 import 'widgets/admin_ui.dart';
@@ -468,6 +471,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
   }
 
   int _index = 0;
+  final _alerts = DesktopAlerts();
 
   /// The department the trail above belongs to. Indices are positions
   /// in one department's rail, so a switch starts a fresh trail.
@@ -795,6 +799,25 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     ];
     final dueCount =
         notifications.where((n) => !n.readFor(me.email)).length;
+    if (ref.watch(notificationsProvider(me)).hasValue) {
+      _alerts.offer(notifications, me.email);
+    }
+    // The desktop icon's shortcut, once, when the console first opens.
+    final open = takeLaunchShortcut();
+    if (open.isNotEmpty) {
+      final label =
+          shortcutSection(open, [for (final s in visible) s.label]);
+      if (label != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          if (open == 'new-quotation') {
+            _openNewQuotation(context, me, visible, drawer: false);
+          } else {
+            _go(visible.indexWhere((s) => s.label == label));
+          }
+        });
+      }
+    }
 
     // New premium chrome (Agent B). The sidebar renders only the
     // pre-filtered visible list, so it can never leak a gated
@@ -978,6 +1001,7 @@ class _NotificationCentreState extends State<_NotificationCentre> {
     return AlertDialog(
       title: Row(children: [
         const Expanded(child: Text('Notifications')),
+        const DesktopAlertsToggle(),
         IconButton(
           tooltip: 'What I get notified about',
           icon: const Icon(Icons.tune, size: 18),

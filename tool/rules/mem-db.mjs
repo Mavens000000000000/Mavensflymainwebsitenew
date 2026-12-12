@@ -70,7 +70,7 @@ export function memDb() {
           .map(([k, v]) => ({ id: k.slice(col.length + 1), d: v }));
         for (const [f, op, v] of q.filters) {
           rows = rows.filter((r) => {
-            const a = r.d[f];
+            const a = String(f).split('.').reduce((o, k) => (o == null ? undefined : o[k]), r.d);
             switch (op) {
               case '<': return a < v;
               case '<=': return a <= v;

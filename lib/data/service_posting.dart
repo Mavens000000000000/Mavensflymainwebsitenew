@@ -55,6 +55,7 @@ class PostingRow {
     required this.posting,
     required this.payment,
     required this.block,
+    this.reversals = const [],
   });
 
   final String id;
@@ -78,6 +79,9 @@ class PostingRow {
 
   /// Why it cannot be posted yet; '' when it can (or already is).
   final String block;
+
+  /// Earlier postings of this row that were reversed.
+  final List<PostingReversal> reversals;
 
   bool get failed => state != 'imported';
   bool get posted => invoice.isNotEmpty;
@@ -110,8 +114,34 @@ class PostingRow {
       posting: '${s['posting'] ?? ''}',
       payment: '${s['payment'] ?? ''}',
       block: '${m['block'] ?? ''}',
+      reversals: [
+        for (final x in (m['reversals'] as List? ?? const []))
+          PostingReversal.fromJson(Map<String, dynamic>.from(x as Map)),
+      ],
     );
   }
+}
+
+/// One reversed posting: which invoice, who, when and why.
+class PostingReversal {
+  const PostingReversal(this.invoice, this.agent, this.rows, this.totalPkr,
+      this.by, this.at, this.reason);
+  final String invoice;
+  final String agent;
+  final int rows;
+  final int totalPkr;
+  final String by;
+  final String at;
+  final String reason;
+
+  factory PostingReversal.fromJson(Map<String, dynamic> m) => PostingReversal(
+      '${m['invoice'] ?? ''}',
+      '${m['agentName'] ?? ''}',
+      (m['rows'] as num?)?.toInt() ?? 0,
+      (m['totalPkr'] as num?)?.toInt() ?? 0,
+      '${m['byName'] ?? m['by'] ?? ''}',
+      '${m['at'] ?? ''}',
+      '${m['reason'] ?? ''}');
 }
 
 class PostingBatch {
@@ -137,7 +167,9 @@ class PostingBoard {
     required this.services,
     required this.canImport,
     required this.canPost,
+    this.reversals = const [],
   });
+  final List<PostingReversal> reversals;
   final String service;
   final List<PostingField> fields;
   final List<List<String>> template;
@@ -196,6 +228,9 @@ abstract class ServicePostingApi {
   Future<({int done, int skipped})> allocate(List<String> ids, String agentId,
       {bool reject = false});
   Future<({List<PostingDone> postings, int already})> post(List<String> ids);
+
+  /// Reverses the whole posting of [invoice]; returns the rows put back.
+  Future<int> reverse(String invoice, String reason);
 }
 
 int _i(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -273,6 +308,10 @@ class HttpServicePostingApi implements ServicePostingApi {
       services: [for (final s in (m['services'] as List? ?? const [])) '$s'],
       canImport: m['canImport'] == true,
       canPost: m['canPost'] == true,
+      reversals: [
+        for (final x in (m['reversals'] as List? ?? const []))
+          PostingReversal.fromJson(Map<String, dynamic>.from(x as Map)),
+      ],
     );
   }
 
@@ -326,6 +365,13 @@ class HttpServicePostingApi implements ServicePostingApi {
       ],
       already: _i(m['already']),
     );
+  }
+
+  @override
+  Future<int> reverse(String invoice, String reason) async {
+    final m = await _call('/admin/posting/reverse',
+        body: {'invoice': invoice, 'reason': reason});
+    return _i(m['rows']);
   }
 }
 

@@ -344,6 +344,94 @@ class _State extends ConsumerState<ServicePostingScreen> {
     await _load(quiet: true);
   }
 
+  Future<void> _reverse(PostingRow row) async {
+    final b = _board!;
+    final same = [
+      for (final r in b.rows)
+        if (r.invoice == row.invoice) r,
+    ];
+    final total = same.fold<int>(0, (a, r) => a + r.salePkr);
+    final reason = TextEditingController();
+    final why = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+              title: Text('Reverse posting ${row.invoice}?'),
+              content: SizedBox(
+                width: 440,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        '${same.length} row${same.length == 1 ? '' : 's'}, '
+                        '${moneyPkr(total)}, ${row.agentName}. The invoice '
+                        'is cancelled, its sale leaves the agent\'s '
+                        'account, and the rows go back to Allocated so '
+                        'they can be corrected and posted again. Nothing '
+                        'is deleted.',
+                        key: const ValueKey('posting-reverse-summary')),
+                    const SizedBox(height: 12),
+                    TextField(
+                      key: const ValueKey('posting-reverse-reason'),
+                      controller: reason,
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                          isDense: true, labelText: 'Reason *'),
+                      onSubmitted: (v) => v.trim().length >= 4
+                          ? Navigator.pop(context, v.trim())
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancel')),
+                FilledButton(
+                    key: const ValueKey('posting-reverse-confirm'),
+                    onPressed: () => reason.text.trim().length >= 4
+                        ? Navigator.pop(context, reason.text.trim())
+                        : null,
+                    child: const Text('Reverse posting')),
+              ],
+            ));
+    if (why == null || !mounted) return;
+    final n = await _run(() => _api.reverse(row.invoice, why));
+    if (n == null || !mounted) return;
+    _say('Reversed ${row.invoice}: $n row${n == 1 ? '' : 's'} back to '
+        'Allocated.');
+    setState(() => _view = 'allocated');
+    await _load(quiet: true);
+  }
+
+  void _reversalHistory() => showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+            title: const Text('Reversed postings'),
+            content: SizedBox(
+              width: 520,
+              height: 360,
+              child: ListView(children: [
+                for (final r in _board!.reversals)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('${r.invoice} · ${r.agent} · ${r.rows} row'
+                        '${r.rows == 1 ? '' : 's'} · ${moneyPkr(r.totalPkr)}'),
+                    subtitle: Text(
+                        '${(DateTime.tryParse(r.at)?.toLocal().toString() ?? r.at).split('.').first} '
+                        'by ${r.by}. Reason: ${r.reason}'),
+                  ),
+              ]),
+            ),
+            actions: [
+              FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Close')),
+            ],
+          ));
+
   Future<void> _edit(PostingRow row) async {
     final saved = await showDialog<bool>(
         context: context,
@@ -573,8 +661,19 @@ class _State extends ConsumerState<ServicePostingScreen> {
                   onTickAll: _tickAllShown,
                   onEdit: b.canImport ? _edit : null,
                   onPayments: _payments,
+                  onReverse: b.canPost ? _reverse : null,
                 ),
         ),
+        if (b.reversals.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const ValueKey('posting-reversals'),
+              onPressed: _reversalHistory,
+              child: Text('${b.reversals.length} reversed posting'
+                  '${b.reversals.length == 1 ? '' : 's'}: who, when and why'),
+            ),
+          ),
         if (b.batches.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -601,6 +700,7 @@ class _Table extends StatelessWidget {
     required this.onTickAll,
     required this.onEdit,
     required this.onPayments,
+    required this.onReverse,
   });
 
   final PostingBoard board;
@@ -610,6 +710,7 @@ class _Table extends StatelessWidget {
   final VoidCallback onTickAll;
   final void Function(PostingRow)? onEdit;
   final void Function(PostingRow) onPayments;
+  final void Function(PostingRow)? onReverse;
 
   @override
   Widget build(BuildContext context) {
@@ -618,7 +719,7 @@ class _Table extends StatelessWidget {
         if (f.required) f,
     ].take(5).toList();
     const wField = 120.0;
-    final width = 44 + 48 + cols.length * wField + 160 + 100 + 400 + 180 + 48;
+    final width = 44 + 48 + cols.length * wField + 160 + 100 + 400 + 180 + 96;
     Widget cell(double w, Widget child, {bool right = false}) => SizedBox(
         width: w,
         child: Padding(
@@ -663,7 +764,7 @@ class _Table extends StatelessWidget {
                 cell(100, txt('Sale (PKR)', head: true), right: true),
                 cell(400, txt('Status', head: true)),
                 cell(180, txt('Posting reference', head: true)),
-                const SizedBox(width: 48),
+                const SizedBox(width: 96),
               ]),
             ),
             Expanded(
@@ -718,6 +819,17 @@ class _Table extends StatelessWidget {
                                         const SizedBox(width: 6),
                                       ],
                                       postingBadge(r.posting),
+                                      if (!r.posted &&
+                                          r.reversals.isNotEmpty) ...[
+                                        const SizedBox(width: 6),
+                                        Tooltip(
+                                          message: [
+                                            for (final x in r.reversals)
+                                              '${x.invoice} reversed by ${x.by}: ${x.reason}',
+                                          ].join('\n'),
+                                          child: StatusChip.sent('Reversed'),
+                                        ),
+                                      ],
                                       if (r.payment.isNotEmpty) ...[
                                         const SizedBox(width: 6),
                                         postingBadge(r.payment),
@@ -734,14 +846,26 @@ class _Table extends StatelessWidget {
                                     child: txt(r.invoice))
                                 : txt('—')),
                         SizedBox(
-                          width: 48,
+                          width: 96,
                           child: r.posted
-                              ? IconButton(
-                                  key: ValueKey('posting-pay-${r.id}'),
-                                  tooltip: 'Payments on ${r.invoice}',
-                                  icon: const Icon(Icons.payments_outlined,
-                                      size: 18),
-                                  onPressed: () => onPayments(r))
+                              ? Row(children: [
+                                  IconButton(
+                                      key: ValueKey('posting-pay-${r.id}'),
+                                      tooltip: 'Payments on ${r.invoice}',
+                                      icon: const Icon(
+                                          Icons.payments_outlined,
+                                          size: 18),
+                                      onPressed: () => onPayments(r)),
+                                  if (onReverse != null && r.paidPkr == 0)
+                                    IconButton(
+                                        key: ValueKey(
+                                            'posting-reverse-${r.id}'),
+                                        tooltip:
+                                            'Reverse posting ${r.invoice}',
+                                        icon: const Icon(Icons.undo,
+                                            size: 18),
+                                        onPressed: () => onReverse!(r)),
+                                ])
                               : onEdit == null
                                   ? null
                                   : IconButton(

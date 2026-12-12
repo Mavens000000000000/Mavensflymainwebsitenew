@@ -115,6 +115,18 @@ class _FakeApi implements ServicePostingApi {
   }
 
   @override
+  Future<int> reverse(String invoice, String reason) async {
+    calls.add('reverse $invoice $reason');
+    rows = [
+      for (final r in rows)
+        r.invoice == invoice
+            ? _row(r.id, r.text('name'), agent: r.agentName)
+            : r,
+    ];
+    return 2;
+  }
+
+  @override
   Future<({List<PostingDone> postings, int already})> post(
       List<String> ids) async {
     calls.add('post ${ids.join(',')}');
@@ -254,6 +266,44 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pump();
     expect(find.text('0 ticked · PKR 0'), findsOneWidget);
+  });
+
+  testWidgets('a wrong posting is reversed in one press with its reason',
+      (t) async {
+    final api = await _pump(t, [
+      _row('1', 'Ali Raza',
+          agent: 'Al Noor Travels',
+          invoice: 'MF-INV-1',
+          payment: 'Payment Pending'),
+      _row('2', 'Sara Raza',
+          agent: 'Al Noor Travels',
+          invoice: 'MF-INV-1',
+          payment: 'Payment Pending'),
+    ]);
+    await t.tap(find.byKey(const ValueKey('posting-reverse-1')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('2 rows, PKR 90,000, Al Noor Travels'),
+        findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('posting-reverse-confirm')));
+    await t.pumpAndSettle();
+    expect(api.calls.where((c) => c.startsWith('reverse')), isEmpty,
+        reason: 'no reason, no reversal');
+    await t.enterText(
+        find.byKey(const ValueKey('posting-reverse-reason')), 'wrong agent');
+    await t.tap(find.byKey(const ValueKey('posting-reverse-confirm')));
+    await t.pumpAndSettle();
+    expect(api.calls.last, 'reverse MF-INV-1 wrong agent');
+    expect(find.text('Ready for posting 2'), findsOneWidget);
+  });
+
+  testWidgets('a desk has no reverse button', (t) async {
+    await _pump(t, [
+      _row('1', 'Ali Raza',
+          agent: 'Al Noor Travels',
+          invoice: 'MF-INV-1',
+          payment: 'Payment Pending'),
+    ], canPost: false);
+    expect(find.byKey(const ValueKey('posting-reverse-1')), findsNothing);
   });
 
   testWidgets('a desk that cannot post has no Post button', (t) async {

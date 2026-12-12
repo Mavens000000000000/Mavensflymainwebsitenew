@@ -355,6 +355,9 @@ function publicRow(id, d, invoice, submittedPkr) {
       ref: r.posting.ref || "", invoice: r.posting.invoice || "",
       amountPkr: r.posting.amountPkr || 0, by: r.posting.by || "",
       at: r.posting.at || "" } : null,
+    reversals: (Array.isArray(r.reversals) ? r.reversals : []).map((x) => ({
+      invoice: x.invoice || "", by: x.byName || x.by || "", at: x.at || "",
+      reason: x.reason || "" })),
     paidPkr: invoice ? Number(invoice.paidPkr) || 0 : 0,
     invoiceTotalPkr: invoice ? invoiceTotal(invoice) : 0,
     status: statuses(r, invoice, submittedPkr),

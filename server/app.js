@@ -2201,11 +2201,15 @@ function createApp(db, { log, auth = null, FieldValue = null,
       if (!service) return;
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
-      const [rowSnap, agents, batchSnap, subSnap] = await Promise.all([
+      const [rowSnap, agents, batchSnap, subSnap, revSnap] = await Promise.all([
         db.collection("postingRows").where("service", "==", service).get(),
         postingAgents(),
         db.collection("postingBatches").where("service", "==", service).get(),
-        db.collection("paymentSubmissions").get()]);
+        db.collection("paymentSubmissions").get(),
+        db.collection("postingReversals").where("service", "==", service).get()]);
+      const reversals = revSnap.docs.map((d) => d.data() || {})
+        .sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")))
+        .slice(0, 100);
       const numbers = [...new Set(rowSnap.docs
         .map((d) => ((d.data() || {}).posting || {}).invoice || "")
         .filter(Boolean))];
@@ -2235,7 +2239,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       res.status(200).json({ ok: true, service, label: s.label,
         fields: s.fields.map((f) => ({ key: f.key, label: f.label,
           type: f.type, required: f.required })),
-        template: sp.template(service), rows, agents, batches,
+        template: sp.template(service), rows, agents, batches, reversals,
         services: who.services, canImport: who.canImport,
         canPost: who.canPost });
     } catch (e) {
@@ -2561,6 +2565,101 @@ function createApp(db, { log, auth = null, FieldValue = null,
         else already += groupIds.length;
       }
       res.status(200).json({ ok: true, postings, already });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Reverses one posting: the invoice is cancelled, its sale voucher is
+   * voided, and its rows go back to Allocated, each keeping the
+   * reversal (who, when, why) in its history. Refused once money has
+   * been received or is waiting to be verified on the invoice.
+   */
+  app.post("/admin/posting/reverse", async (req, res, next) => {
+    try {
+      const who = await postingCaller(req, res);
+      if (!who) return;
+      if (!who.canPost) {
+        res.status(403).json({ error:
+          "Only Accounts can reverse a posting." });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const sp = require("../functions/service-posting.js");
+      const body = req.body || {};
+      const number = sp.clip(body.invoice, 80);
+      const reason = sp.clip(body.reason, 300);
+      if (reason.length < 4) {
+        res.status(400).json({ error: "Write the reason for the reversal." });
+        return;
+      }
+      const invRef = db.collection("invoices").doc(number || "-");
+      const [invSnap, rowSnap, subSnap] = await Promise.all([
+        invRef.get(),
+        db.collection("postingRows").where("posting.invoice", "==", number).get(),
+        db.collection("paymentSubmissions").where("invoice", "==", number).get()]);
+      if (!invSnap.exists || !rowSnap.docs.length) {
+        res.status(404).json({ error: "No posting was found for that invoice." });
+        return;
+      }
+      if (subSnap.docs.some((d) => ["pending", "evidence"]
+        .includes((d.data() || {}).status))) {
+        res.status(400).json({ error:
+          "A payment on this invoice is waiting to be verified. Verify or reject it first." });
+        return;
+      }
+      const at = new Date().toISOString();
+      const result = await db.runTransaction(async (tx) => {
+        const inv = (await tx.get(invRef)).data() || {};
+        if ((Number(inv.paidPkr) || 0) > 0) return { paid: true };
+        const fresh = [];
+        for (const d of rowSnap.docs) {
+          // eslint-disable-next-line no-await-in-loop
+          const snap = await tx.get(db.collection("postingRows").doc(d.id));
+          const row = snap.exists ? snap.data() || {} : null;
+          if (row && row.posting && row.posting.invoice === number) {
+            fresh.push({ id: d.id, row });
+          }
+        }
+        if (!fresh.length) return { rows: 0 };
+        const txnRef = db.collection("finTxns").doc(`sale_${number}`);
+        const hasTxn = (await tx.get(txnRef)).exists;
+        const first = fresh[0].row;
+        const total = fresh.reduce((a, f) =>
+          a + (Number(f.row.posting.amountPkr) || 0), 0);
+        tx.update(invRef, { status: "cancelled", cancelReason: reason,
+          cancelledBy: who.email, cancelledAt: at });
+        if (hasTxn) {
+          tx.update(txnRef, { voided: true,
+            voidReason: `Posting reversed: ${reason}`,
+            voidedBy: who.email, voidedAt: at });
+        }
+        for (const { id, row } of fresh) {
+          tx.update(db.collection("postingRows").doc(id), { posting: null,
+            reversals: [...(Array.isArray(row.reversals) ? row.reversals : []),
+              { ref: row.posting.ref, invoice: number,
+                amountPkr: row.posting.amountPkr || 0,
+                postedBy: row.posting.by || "", postedAt: row.posting.at || "",
+                by: who.email, byName: who.name, at, reason }] });
+        }
+        tx.set(db.collection("postingReversals").doc(), {
+          service: first.service, ref: first.posting.ref, invoice: number,
+          agentId: first.agentId || "", agentName: first.agentName || "",
+          rows: fresh.length, totalPkr: total, reason,
+          by: who.email, byName: who.name, at });
+        tx.set(db.collection("activity").doc(), { user: who.email,
+          action: "Posting reversed",
+          detail: `${number} (${first.posting.ref}): ${fresh.length} rows, PKR ${total}, ${first.agentName}. Reason: ${reason}`,
+          at, module: "posting" });
+        return { rows: fresh.length, totalPkr: total, ref: first.posting.ref };
+      });
+      if (result.paid) {
+        res.status(400).json({ error:
+          "Money has been received on this invoice. Refund or reverse the receipt first." });
+        return;
+      }
+      res.status(200).json({ ok: true, invoice: number, ...result });
     } catch (e) {
       next(e);
     }
@@ -2984,6 +3083,13 @@ function createApp(db, { log, auth = null, FieldValue = null,
         batch.set(ref.collection("files").doc("receipt"), {
           data: v.receipt.dataUri, name: v.receipt.name, mime: v.receipt.mime });
       }
+      // Accounts hear about it at once (the bell, and a desktop alert).
+      batch.set(db.collection("notifications").doc(), {
+        title: "Payment waiting to verify",
+        body: `PKR ${Number(v.value.amountPkr).toLocaleString("en-PK")} on ${invoice.id} (${String(invoice.customerName || "")}), submitted by ${who.name}.`,
+        type: "payment", event: "payment.submitted", priority: "high",
+        dept: "accounts", toEmail: "", byEmail: who.email, at: now,
+        readBy: [], refPath: `invoices/${invoice.id}` });
       batch.set(db.collection("activity").doc(), { user: who.email,
         action: "Payment submitted for verification",
         detail: `${invoice.id} PKR ${v.value.amountPkr} (${id})`,

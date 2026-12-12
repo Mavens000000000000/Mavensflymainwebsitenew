@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
 import 'core/net/online_status.dart';
+import 'features/admin/portal/launch_shortcut.dart';
 import 'core/widgets/offline_bar.dart';
 import 'core/constants/app_constants.dart';
 import 'core/design/script_font.dart';
@@ -111,6 +112,7 @@ class _MavensFlyAppState extends ConsumerState<MavensFlyApp> {
   void initState() {
     super.initState();
     watchOnlineStatus();
+    captureLaunchShortcut();
     // M13: register the Arabic-script fallback face AFTER the first
     // frame. First paint must never wait on a 200 KB font most
     // visits never use (see ScriptFont). Registration alone does

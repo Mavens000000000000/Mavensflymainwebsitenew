@@ -8,7 +8,10 @@
     "background_color": "#F7F9FC",
     "theme_color": "#102748",
     "description": "The MavensFLY Travel & Tours staff console: quotations, bookings, invoices, posting and accounts.",
-    "categories": ["business", "productivity"],
+    "categories": [
+        "business",
+        "productivity"
+    ],
     "prefer_related_applications": false,
     "icons": [
         {
@@ -41,6 +44,47 @@
             "type": "image/png",
             "form_factor": "wide",
             "label": "Staff portal: choose your department"
+        }
+    ],
+    "shortcuts": [
+        {
+            "name": "New Quotation",
+            "short_name": "Quotation",
+            "description": "Start a new quotation",
+            "url": "/admin?open=new-quotation",
+            "icons": [
+                {
+                    "src": "icons/Icon-192.png",
+                    "sizes": "192x192",
+                    "type": "image/png"
+                }
+            ]
+        },
+        {
+            "name": "Posting Center",
+            "short_name": "Posting",
+            "description": "Import and post to agent accounts",
+            "url": "/admin?open=posting",
+            "icons": [
+                {
+                    "src": "icons/Icon-192.png",
+                    "sizes": "192x192",
+                    "type": "image/png"
+                }
+            ]
+        },
+        {
+            "name": "Invoices & Receipts",
+            "short_name": "Invoices",
+            "description": "Invoices, receipts and payments",
+            "url": "/admin?open=invoices",
+            "icons": [
+                {
+                    "src": "icons/Icon-192.png",
+                    "sizes": "192x192",
+                    "type": "image/png"
+                }
+            ]
         }
     ]
 }

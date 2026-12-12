@@ -152,6 +152,40 @@ console.log('\n2. import, allocate, post, pay');
   check('posting again later posts nothing', third.body.postings.length === 0 && third.body.already === 3
     && docs('finTxns').length === 1 && docs('invoices').length === 1);
 
+  {
+    // a second, wrong posting on another agent, then reversed
+    who = 'visa.desk@example.test';
+    await call('/admin/posting/import', { service: 'visa', source: 'wrong.csv', table: [HEAD,
+      ['Zara Wrong', 'ZZ1234567', 'Pakistani', 'Umrah', 'Madina Tours', '50000']] });
+    who = 'accounts.desk@example.test';
+    let l2 = (await call('/admin/posting/rows?service=visa')).body;
+    const z = l2.rows.find((r) => r.fields.name === 'Zara Wrong');
+    const wrong = (await call('/admin/posting/post', { ids: [z.id] })).body.postings[0];
+    check('reversal needs a reason', (await call('/admin/posting/reverse', { invoice: wrong.invoice, reason: '' })).status === 400);
+    who = 'visa.desk@example.test';
+    check('a desk cannot reverse', (await call('/admin/posting/reverse', { invoice: wrong.invoice, reason: 'wrong agent' })).status === 403);
+    who = 'accounts.desk@example.test';
+    await db.doc('paymentSubmissions/PS-W').set({ invoice: wrong.invoice, amountPkr: 1, status: 'pending' });
+    check('refused while a payment waits to be verified',
+      (await call('/admin/posting/reverse', { invoice: wrong.invoice, reason: 'wrong agent' })).status === 400);
+    await db.doc('paymentSubmissions/PS-W').update({ status: 'rejected' });
+    const rev = await call('/admin/posting/reverse', { invoice: wrong.invoice, reason: 'wrong agent' });
+    check('one press reverses it', rev.status === 200 && rev.body.rows === 1 && rev.body.totalPkr === 50000, JSON.stringify(rev.body));
+    check('the invoice is cancelled and its sale voucher voided, with the reason',
+      doc(`invoices/${wrong.invoice}`).status === 'cancelled'
+      && doc(`finTxns/sale_${wrong.invoice}`).voided === true
+      && /wrong agent/.test(doc(`finTxns/sale_${wrong.invoice}`).voidReason));
+    l2 = (await call('/admin/posting/rows?service=visa')).body;
+    const back = l2.rows.find((r) => r.id === z.id);
+    check('the row is back to Allocated and Not Posted, with the reversal in its history',
+      back.status.posting === 'Not Posted to Agent Account' && back.status.allocation === 'Allocated'
+      && back.reversals.length === 1 && back.reversals[0].reason === 'wrong agent' && back.block === '');
+    check('the reversal is in the history list', l2.reversals.length === 1 && l2.reversals[0].invoice === wrong.invoice
+      && l2.reversals[0].by === 'accounts.desk@example.test');
+    check('reversing again finds nothing', (await call('/admin/posting/reverse', { invoice: wrong.invoice, reason: 'again' })).status === 404);
+    await call('/admin/posting/allocate', { ids: [z.id], reject: true });
+  }
+
   await db.doc('paymentSubmissions/PS-1').set({ invoice: p.invoice, amountPkr: 50000, status: 'pending' });
   list = (await call('/admin/posting/rows?service=visa')).body;
   check('a submitted payment reads Payment Submitted, not paid',
@@ -159,13 +193,16 @@ console.log('\n2. import, allocate, post, pay');
   await db.doc('paymentSubmissions/PS-1').update({ status: 'verified' });
   await db.doc(`invoices/${p.invoice}`).update({ paidPkr: 50000, status: 'partial' });
   list = (await call('/admin/posting/rows?service=visa')).body;
+  check('a posting with money received cannot be reversed',
+    (await call('/admin/posting/reverse', { invoice: p.invoice, reason: 'too late' })).status === 400
+    && doc(`invoices/${p.invoice}`).status === 'partial');
   check('after Accounts verifies part: Partially Paid',
     list.rows.find((x) => x.id === ids[0]).status.payment === 'Partially Paid');
   await db.doc(`invoices/${p.invoice}`).update({ paidPkr: 130000, status: 'paid' });
   list = (await call('/admin/posting/rows?service=visa')).body;
   check('after the rest: Fully Paid', list.rows.find((x) => x.id === ids[0]).status.payment === 'Fully Paid');
   check('the import is in the history with its counts',
-    list.batches.length === 2 && list.batches.some((x) => x.valid === 3 && x.invalid === 3)
+    list.batches.length === 3 && list.batches.some((x) => x.valid === 3 && x.invalid === 3)
     && list.batches.some((x) => x.duplicates === 6));
   const failed = list.rows.find((r) => r.state === 'failed');
   const rej = await call('/admin/posting/allocate', { ids: [failed.id], reject: true });
