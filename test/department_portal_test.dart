@@ -673,12 +673,13 @@ void main() {
       final rail = find.descendant(
           of: find.byType(AdminSidebar),
           matching: find.byType(Scrollable));
-      await t.scrollUntilVisible(find.text('Leads & CRM'), 200,
+      await t.scrollUntilVisible(find.text('Quotations'), 200,
           scrollable: rail.first);
       await t.pump();
       expect(find.text('SALES RECORDS'), findsOneWidget);
       expect(find.text('Quotations'), findsOneWidget);
-      expect(find.text('Leads & CRM'), findsOneWidget);
+      // Owner brief 12 Dec 2026: no other department's work screens.
+      expect(find.text('Leads & CRM'), findsNothing);
       // Not this department's work.
       expect(find.text('New quotation'), findsNothing);
       expect(find.text('Switch department'), findsNothing);
@@ -794,7 +795,7 @@ void main() {
       final rail = find.descendant(
           of: find.byType(AdminSidebar),
           matching: find.byType(Scrollable));
-      await t.scrollUntilVisible(find.text('Leads & CRM'), 200,
+      await t.scrollUntilVisible(find.text('Quotations'), 200,
           scrollable: rail.first);
       expect(find.text('Leads & CRM'), findsOneWidget);
       await t.scrollUntilVisible(find.text('Chart of Accounts'), 200,
@@ -957,7 +958,7 @@ void main() {
       final rail = find.descendant(
           of: find.byType(AdminSidebar),
           matching: find.byType(Scrollable));
-      await t.scrollUntilVisible(find.text('Leads & CRM'), 200,
+      await t.scrollUntilVisible(find.text('Quotations'), 200,
           scrollable: rail.first);
       await t.tap(find.text('Leads & CRM'));
       await _settle(t);

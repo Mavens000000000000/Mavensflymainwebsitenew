@@ -245,6 +245,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
   app.use("/admin/send-document-email", express.json({ limit: "12mb" }));
   // A traveller list upload: up to 500 rows of names and passports.
   app.use("/admin/travellers", express.json({ limit: "1mb" }));
+  // A service sheet: up to 2,000 rows of text cells.
+  app.use("/admin/posting", express.json({ limit: "3mb" }));
   // A catalogue upload: one PDF or picture of at most 700 KB as base64.
   app.use("/admin/catalogue", express.json({ limit: "2mb" }));
   // A payment submission carries its receipt (at most 700 KB).
@@ -2131,6 +2133,434 @@ function createApp(db, { log, auth = null, FieldValue = null,
         posted++;
       }
       res.status(200).json({ ok: true, posted, invoice });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Service imports and bulk posting to an agent's account
+   * (functions/service-posting.js). `postingRows` is opened by no
+   * Firestore rule; these routes are its only door.
+   *
+   * Who: Accounts, the owner and a manager see every service. The four
+   * service desks see their own service. Any other desk that may update
+   * bookings sees all four. Importing and allocating take accounts.post
+   * or bookings.update; POSTING takes accounts.post AND the Accounts
+   * department (or the owner or a manager), like the ledger rules.
+   */
+  const postingCaller = async (req, res) => {
+    const gate = await requireStaffAny(req,
+      ["accounts.post", "bookings.update", "bookings.view"]);
+    if (!gate.ok) {
+      res.status(gate.status).json({ error: gate.error });
+      return null;
+    }
+    const owner = SUPER_ADMINS.includes(gate.email);
+    const staff = owner ? { name: "CEO", department: "super" }
+      : ((await db.collection("staff").doc(gate.email).get()).data() || {});
+    const department = String(staff.department || "");
+    const finance = owner || department === "accounts" ||
+      staff.role === "systemAdmin";
+    const [post, update] = await Promise.all([
+      requireStaff(req, "accounts.post"), requireStaff(req, "bookings.update")]);
+    const desk = { visas: "visa", ticketing: "ticket", hotels: "hotel",
+      transport: "transport" }[department];
+    return { email: gate.email, name: String(staff.name || gate.email),
+      department, finance,
+      services: finance || !desk ? ["visa", "ticket", "hotel", "transport"]
+        : [desk],
+      canImport: post.ok || update.ok,
+      canPost: finance && post.ok };
+  };
+  const postingService = (who, res, id) => {
+    // eslint-disable-next-line global-require
+    const sp = require("../functions/service-posting.js");
+    const service = sp.clip(id, 20);
+    if (!sp.serviceOf(service) || !who.services.includes(service)) {
+      res.status(403).json({ error: "This service is not open to your login." });
+      return null;
+    }
+    return service;
+  };
+  const postingAgents = async () =>
+    (await db.collection("parties").where("type", "==", "agent").get()).docs
+      .map((d) => ({ id: d.id, ...(d.data() || {}) }))
+      .filter((p) => p.enabled !== false && String(p.name || "").trim())
+      .map((p) => ({ id: p.id, name: String(p.name).trim(),
+        phone: String(p.phone || ""), email: String(p.email || ""),
+        company: String(p.company || p.agencyName || "") }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+  /** Every row of one service with its four statuses, and what to pick from. */
+  app.get("/admin/posting/rows", async (req, res, next) => {
+    try {
+      const who = await postingCaller(req, res);
+      if (!who) return;
+      const service = postingService(who, res, req.query.service);
+      if (!service) return;
+      // eslint-disable-next-line global-require
+      const sp = require("../functions/service-posting.js");
+      const [rowSnap, agents, batchSnap, subSnap] = await Promise.all([
+        db.collection("postingRows").where("service", "==", service).get(),
+        postingAgents(),
+        db.collection("postingBatches").where("service", "==", service).get(),
+        db.collection("paymentSubmissions").get()]);
+      const numbers = [...new Set(rowSnap.docs
+        .map((d) => ((d.data() || {}).posting || {}).invoice || "")
+        .filter(Boolean))];
+      const invoices = {};
+      await Promise.all(numbers.map(async (n) => {
+        const s = await db.collection("invoices").doc(n).get();
+        if (s.exists) invoices[n] = s.data() || {};
+      }));
+      const waiting = {};
+      for (const d of subSnap.docs) {
+        const s = d.data() || {};
+        if (s.status === "pending" || s.status === "evidence") {
+          waiting[s.invoice] = (waiting[s.invoice] || 0) +
+            (Number(s.amountPkr) || 0);
+        }
+      }
+      const rows = rowSnap.docs.map((d) => {
+        const inv = ((d.data() || {}).posting || {}).invoice || "";
+        return sp.publicRow(d.id, d.data(), invoices[inv] || null,
+          waiting[inv] || 0);
+      }).sort((a, b) => (b.importedAt || "").localeCompare(a.importedAt || "") ||
+        a.line - b.line);
+      const batches = batchSnap.docs.map((d) => ({ id: d.id, ...(d.data() || {}) }))
+        .sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")))
+        .slice(0, 50);
+      const s = sp.serviceOf(service);
+      res.status(200).json({ ok: true, service, label: s.label,
+        fields: s.fields.map((f) => ({ key: f.key, label: f.label,
+          type: f.type, required: f.required })),
+        template: sp.template(service), rows, agents, batches,
+        services: who.services, canImport: who.canImport,
+        canPost: who.canPost });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Checks a sheet and, unless `dryRun`, stores it. A row that fails
+   * its checks is stored as Failed with its reasons; a row already
+   * imported is not stored twice.
+   */
+  app.post("/admin/posting/import", async (req, res, next) => {
+    try {
+      const who = await postingCaller(req, res);
+      if (!who) return;
+      if (!who.canImport) {
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
+      const body = req.body || {};
+      const service = postingService(who, res, body.service);
+      if (!service) return;
+      // eslint-disable-next-line global-require
+      const sp = require("../functions/service-posting.js");
+      const parsed = sp.parseTable(service, body.table);
+      if (!parsed.ok) {
+        res.status(400).json({ error: parsed.error });
+        return;
+      }
+      const [existing, agents] = await Promise.all([
+        db.collection("postingRows").where("service", "==", service).get(),
+        postingAgents()]);
+      const have = new Map(existing.docs.map((d) => [d.id, d.data() || {}]));
+      const agentByName = new Map(agents.map((a) => [a.name.toLowerCase(), a]));
+      const at = new Date().toISOString();
+      const batch = `B${at.replace(/\D/g, "").slice(0, 14)}${
+        Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      const source = sp.clip(body.source, 120);
+      const preview = [];
+      const writes = [];
+      const count = { total: parsed.rows.length, valid: 0, invalid: 0,
+        duplicates: 0 };
+      for (const r of parsed.rows) {
+        const errors = [...r.errors];
+        if (r.duplicate) errors.push("This row is in the file twice.");
+        let already = "";
+        // A failed row is the same row when the same sheet comes again.
+        const id = r.key && !r.duplicate ? sp.rowId(service, r.key)
+          : sp.rowId(service, `failed|${r.duplicate ? "dup|" : ""}${
+            JSON.stringify(r.fields)}`);
+        if (have.has(id)) {
+          const old = have.get(id);
+          already = old.posting && old.posting.invoice
+            ? `Already imported and posted (${old.posting.invoice}).`
+            : old.state === "imported" ? "Already imported."
+              : "Already imported, and still failed.";
+        }
+        have.set(id, { state: errors.length ? "failed" : "imported" });
+        const agent = agentByName.get(String(r.fields.agent || "").toLowerCase());
+        const state = errors.length ? "failed" : "imported";
+        if (already) count.duplicates++;
+        else if (errors.length) count.invalid++;
+        else count.valid++;
+        preview.push({ line: r.line, fields: r.fields, errors, already,
+          agentName: agent ? agent.name : "" });
+        if (already) continue;
+        writes.push([db.collection("postingRows").doc(id), {
+          service, batch, line: r.line, key: r.key, fields: r.fields,
+          errors, state, source,
+          agentId: agent && state === "imported" ? agent.id : "",
+          agentName: agent && state === "imported" ? agent.name : "",
+          ...(agent && state === "imported"
+            ? { allocatedBy: who.email, allocatedAt: at } : {}),
+          importedBy: who.email, importedAt: at, posting: null }]);
+      }
+      if (body.dryRun === true) {
+        res.status(200).json({ ok: true, dryRun: true, count, rows: preview });
+        return;
+      }
+      for (let i = 0; i < writes.length; i += 400) {
+        const b = db.batch();
+        for (const [ref, data] of writes.slice(i, i + 400)) b.set(ref, data);
+        // eslint-disable-next-line no-await-in-loop
+        await b.commit();
+      }
+      const b = db.batch();
+      b.set(db.collection("postingBatches").doc(batch), { service, source,
+        by: who.email, byName: who.name, at, ...count });
+      b.set(db.collection("activity").doc(), { user: who.email,
+        action: `${sp.serviceOf(service).label} sheet imported`,
+        detail: `${source || "file"}: ${count.valid} valid, ${count.invalid} failed, ${count.duplicates} already imported (${batch})`,
+        at, module: "posting" });
+      await b.commit();
+      res.status(200).json({ ok: true, batch, count, rows: preview });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Corrects one row that is not posted yet; it is checked again. */
+  app.post("/admin/posting/update", async (req, res, next) => {
+    try {
+      const who = await postingCaller(req, res);
+      if (!who) return;
+      if (!who.canImport) {
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const sp = require("../functions/service-posting.js");
+      const body = req.body || {};
+      const ref = db.collection("postingRows").doc(sp.clip(body.id, 40) || "-");
+      const snap = await ref.get();
+      const row = snap.exists ? snap.data() || {} : null;
+      if (!row || !who.services.includes(row.service)) {
+        res.status(404).json({ error: "That row no longer exists." });
+        return;
+      }
+      if (row.posting && row.posting.invoice) {
+        res.status(400).json({ error:
+          `This row is posted (${row.posting.invoice}). Correct the invoice instead.` });
+        return;
+      }
+      const { fields, errors } = sp.cleanRow(row.service,
+        { ...(row.fields || {}), ...(body.fields || {}) });
+      const key = errors.length ? "" : sp.serviceOf(row.service).key(fields);
+      if (key && key !== row.key) {
+        const twin = await db.collection("postingRows")
+          .doc(sp.rowId(row.service, key)).get();
+        if (twin.exists && twin.id !== snap.id) {
+          res.status(400).json({ error:
+            "Another imported row already has these details." });
+          return;
+        }
+      }
+      await ref.update({ fields, errors, key: key || row.key || "",
+        state: errors.length ? "failed" : "imported",
+        ...(errors.length ? { agentId: "", agentName: "" } : {}),
+        editedBy: who.email, editedAt: new Date().toISOString() });
+      res.status(200).json({ ok: true, errors });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Allocates the ticked rows to one agent ('' takes the agent off). */
+  app.post("/admin/posting/allocate", async (req, res, next) => {
+    try {
+      const who = await postingCaller(req, res);
+      if (!who) return;
+      if (!who.canImport) {
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const sp = require("../functions/service-posting.js");
+      const body = req.body || {};
+      const ids = Array.isArray(body.ids)
+        ? [...new Set(body.ids.map((i) => sp.clip(i, 40)).filter(Boolean))] : [];
+      if (!ids.length || ids.length > sp.MAX_ROWS) {
+        res.status(400).json({ error: "Tick at least one row." });
+        return;
+      }
+      const agentId = sp.clip(body.agentId, 80);
+      const agent = agentId
+        ? (await postingAgents()).find((a) => a.id === agentId) : null;
+      if (agentId && !agent) {
+        res.status(400).json({ error: "Choose a travel agent from the list." });
+        return;
+      }
+      const reject = body.reject === true;
+      const at = new Date().toISOString();
+      let done = 0;
+      let skipped = 0;
+      for (let i = 0; i < ids.length; i += 400) {
+        const b = db.batch();
+        const refs = ids.slice(i, i + 400)
+          .map((id) => db.collection("postingRows").doc(id));
+        // eslint-disable-next-line no-await-in-loop
+        const snaps = await Promise.all(refs.map((r) => r.get()));
+        for (const [n, s] of snaps.entries()) {
+          const row = s.exists ? s.data() || {} : null;
+          if (!row || !who.services.includes(row.service) ||
+              (row.posting && row.posting.invoice) ||
+              (!reject && row.state !== "imported")) {
+            skipped++;
+            continue;
+          }
+          b.update(refs[n], reject
+            ? { state: "rejected", agentId: "", agentName: "",
+              rejectedBy: who.email, rejectedAt: at }
+            : { agentId: agent ? agent.id : "",
+              agentName: agent ? agent.name : "",
+              allocatedBy: agent ? who.email : "",
+              allocatedAt: agent ? at : "" });
+          done++;
+        }
+        // eslint-disable-next-line no-await-in-loop
+        await b.commit();
+      }
+      res.status(200).json({ ok: true, done, skipped });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Posts the ticked rows to their agents' accounts: per agent, ONE
+   * invoice with a line per row and its sale voucher (receivable up,
+   * that service's sales up). Rows are read again inside the
+   * transaction, so a row is never posted twice whoever presses what.
+   */
+  app.post("/admin/posting/post", async (req, res, next) => {
+    try {
+      const who = await postingCaller(req, res);
+      if (!who) return;
+      if (!who.canPost) {
+        res.status(403).json({ error:
+          "Only Accounts can post to an agent's account." });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const sp = require("../functions/service-posting.js");
+      // eslint-disable-next-line global-require
+      const { nextDocNumber } = require("../functions/doc-number.js");
+      const body = req.body || {};
+      const ids = Array.isArray(body.ids)
+        ? [...new Set(body.ids.map((i) => sp.clip(i, 40)).filter(Boolean))] : [];
+      if (!ids.length) {
+        res.status(400).json({ error: "Tick at least one row." });
+        return;
+      }
+      if (ids.length > sp.MAX_POST) {
+        res.status(400).json({ error:
+          `At most ${sp.MAX_POST} rows in one posting. Post them in parts.` });
+        return;
+      }
+      const col = db.collection("postingRows");
+      const snaps = await Promise.all(ids.map((id) => col.doc(id).get()));
+      let already = 0;
+      const groups = new Map();
+      for (const s of snaps) {
+        const row = s.exists ? s.data() || {} : null;
+        if (!row) continue;
+        if (row.posting && row.posting.invoice) {
+          already++;
+          continue;
+        }
+        const block = sp.postBlock(row);
+        if (block) {
+          res.status(400).json({ error:
+            `Row ${row.line} (${(row.fields || {}).name || ""}) cannot be posted: ${block}` });
+          return;
+        }
+        const k = `${row.service}|${row.agentId}`;
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(s.id);
+      }
+      const agents = new Map((await postingAgents()).map((a) => [a.id, a]));
+      const postings = [];
+      for (const [k, groupIds] of groups) {
+        const [service, agentId] = k.split("|");
+        const agent = agents.get(agentId);
+        if (!agent) {
+          res.status(400).json({ error:
+            "An allocated agent no longer exists. Allocate those rows again." });
+          return;
+        }
+        const s = sp.serviceOf(service);
+        // eslint-disable-next-line no-await-in-loop
+        const [number, ref] = await Promise.all([
+          nextDocNumber(db, { prefix: "MF-INV", counter: "invoices-b2b" }),
+          nextDocNumber(db, { prefix: "MF-PST", counter: "postings" })]);
+        const at = new Date().toISOString();
+        // eslint-disable-next-line no-await-in-loop
+        const result = await db.runTransaction(async (tx) => {
+          const fresh = [];
+          for (const id of groupIds) {
+            // eslint-disable-next-line no-await-in-loop
+            const snap = await tx.get(col.doc(id));
+            const row = snap.exists ? snap.data() || {} : null;
+            if (row && !(row.posting && row.posting.invoice) &&
+                row.agentId === agentId && !sp.postBlock(row)) {
+              fresh.push({ id, row });
+            }
+          }
+          if (!fresh.length) return null;
+          const items = fresh.map(({ row }) => sp.invoiceItem(service, row));
+          const total = items.reduce((a, i) => a + i.unitPkr, 0);
+          tx.set(db.collection("invoices").doc(number), {
+            number, kind: "invoice", partyType: "b2b",
+            customerName: agent.name, agencyName: agent.company,
+            phone: agent.phone, email: agent.email, dept: s.dept,
+            serviceCategory: s.category, items, discountPkr: 0,
+            discountPct: 0, marginPkr: 0, taxPkr: 0, paidPkr: 0,
+            status: "unpaid",
+            notes: `Bulk ${s.label.toLowerCase()} posting ${ref}: ${fresh.length} ${s.noun}${fresh.length === 1 ? "" : "s"}.`,
+            terms: "", createdBy: who.email, createdAt: at, paidAt: null,
+            paymentMethod: null, relatedNumber: null, postingRef: ref });
+          tx.set(db.collection("finTxns").doc(`sale_${number}`), {
+            voucher: "sale", date: at, debitAccountId: "ar",
+            creditAccountId: `sales_${s.dept}`, amountPkr: total,
+            partyId: agentId, dept: s.dept, invoiceId: number,
+            description: `Invoice ${number} — ${agent.name} (${ref})`,
+            refNo: number, createdBy: who.email, createdAt: at,
+            voided: false, approved: true, reconciled: false,
+            attachmentData: "", attachmentName: "" });
+          for (const { id, row } of fresh) {
+            tx.update(col.doc(id), { posting: { ref, invoice: number,
+              txn: `sale_${number}`,
+              amountPkr: Math.round(Number(row.fields.salePkr) || 0),
+              by: who.email, byName: who.name, at } });
+          }
+          tx.set(db.collection("activity").doc(), { user: who.email,
+            action: `${s.label} rows posted to agent account`,
+            detail: `${fresh.length} to ${agent.name}, PKR ${total}, invoice ${number} (${ref})`,
+            at, module: "posting" });
+          return { ref, invoice: number, agent: agent.name, service,
+            rows: fresh.length, totalPkr: total };
+        });
+        if (result) postings.push(result);
+        else already += groupIds.length;
+      }
+      res.status(200).json({ ok: true, postings, already });
     } catch (e) {
       next(e);
     }

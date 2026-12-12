@@ -139,6 +139,7 @@ export function memDb() {
       const ops = [];
       return {
         set(ref, d, opts) { ops.push(() => ref.set(d, opts)); return this; },
+        update(ref, d) { ops.push(() => ref.update(d)); return this; },
         delete(ref) { ops.push(() => ref.delete()); return this; },
         async commit() {
           for (const op of ops) await op();

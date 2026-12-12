@@ -12,6 +12,8 @@ import '../../data/models/travel_package.dart';
 import '../../data/tax_split.dart';
 import 'admin_finance.dart' show showVoucherDialog;
 import 'admin_providers.dart';
+import 'finance_notes.dart';
+import 'service_posting_screen.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
@@ -60,6 +62,49 @@ class _AdminOnly extends StatelessWidget {
 
 class PostingCenterScreen extends ConsumerWidget {
   const PostingCenterScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final perms = ref.watch(finPermsProvider);
+    if (!perms.can('post')) return const _AdminOnly();
+    return DefaultTabController(
+      length: 2,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(AppSpace.md, AppSpace.md, AppSpace.md, 0),
+            child: SectionToolbar(
+              title: 'Posting Center',
+              subtitle: 'Bulk posting from imported sheets, and single '
+                  'entries. Every posting is a balanced double entry.',
+            ),
+          ),
+          const TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [
+              Tab(key: ValueKey('posting-tab-bulk'), text: 'Bulk import & posting'),
+              Tab(key: ValueKey('posting-tab-single'), text: 'Single entries & notes'),
+            ],
+          ),
+          const Expanded(
+            child: TabBarView(
+              physics: NeverScrollableScrollPhysics(),
+              children: [
+                ServicePostingScreen(embedded: true),
+                _SingleEntries(),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SingleEntries extends ConsumerWidget {
+  const _SingleEntries();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -160,6 +205,25 @@ class PostingCenterScreen extends ConsumerWidget {
         ]
       ),
       (
+        'DEBIT & CREDIT NOTES',
+        [
+          (
+            Icons.remove_circle_outline,
+            'Credit Note',
+            'Lower what a customer or agent owes (return, discount, '
+                'correction), or record a vendor charging more.',
+            () => showNoteDialog(context, credit: true)
+          ),
+          (
+            Icons.add_circle_outline,
+            'Debit Note',
+            'Raise what a customer or agent owes (extra charge), or '
+                'record a vendor allowing a reduction.',
+            () => showNoteDialog(context, credit: false)
+          ),
+        ]
+      ),
+      (
         'GENERAL VOUCHERS',
         [
           (
@@ -183,16 +247,6 @@ class PostingCenterScreen extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Shared SectionToolbar + page padding lg (premium
-          // pass): the screen used md padding and a hand-written
-          // title while sibling finance tabs use lg + toolbar.
-          const SectionToolbar(
-            title: 'Posting Center',
-            subtitle: 'Every posting writes a proper double entry '
-                'and updates ledgers, statements and reports '
-                'instantly.',
-          ),
-          const SizedBox(height: AppSpace.md),
           for (final (title, tiles) in groups) ...[
             Padding(
               padding: const EdgeInsets.only(

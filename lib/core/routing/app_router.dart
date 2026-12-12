@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -542,6 +543,10 @@ class _RouteLoading extends StatelessWidget {
 Future<bool> Function(List<String> extraUrls, {bool force}) freshReloadHook =
     startFreshReload;
 
+/// Whether the error screen may reload by itself; replaced in tests.
+@visibleForTesting
+bool Function() autoRetryHook = takeAutoRetry;
+
 /// Loads one deferred library for a route, with a visible error and a
 /// retry when the load fails.
 ///
@@ -637,7 +642,29 @@ class _DeferredRouteState extends State<DeferredRoute> {
     }
     setState(() => _reloading = true);
     final started = await freshReloadHook(partUrlsIn(error));
-    if (!started && mounted) setState(() => _reloading = false);
+    if (!started && mounted) {
+      setState(() => _reloading = false);
+      _armAuto(error);
+    }
+  }
+
+  Timer? _auto;
+
+  /// A release still being installed serves old and new files together
+  /// for a few minutes. Try again by itself after 20 s, a few times.
+  void _armAuto(Object error) {
+    if (_auto != null || !autoRetryHook()) return;
+    setState(() {});
+    _auto = Timer(const Duration(seconds: 20), () {
+      _auto = null;
+      if (mounted) _retry(error);
+    });
+  }
+
+  @override
+  void dispose() {
+    _auto?.cancel();
+    super.dispose();
   }
 
   /// Try again: for a deferred-load failure, fetch the newest files past
@@ -645,6 +672,8 @@ class _DeferredRouteState extends State<DeferredRoute> {
   /// the two-minute limit). Otherwise, or when no reload can be started,
   /// ask for the library again as before.
   Future<void> _retry(Object error) async {
+    _auto?.cancel();
+    _auto = null;
     if (isDeferredLoadError(error)) {
       setState(() => _reloading = true);
       final started = await freshReloadHook(partUrlsIn(error), force: true);
@@ -679,6 +708,7 @@ class _DeferredRouteState extends State<DeferredRoute> {
           final error = _DeferredLoadError(
             title: widget.errorTitle,
             error: failure,
+            auto: _auto != null,
             onRetry: () => _retry(failure),
           );
           if (widget.outsideShell) {
@@ -711,10 +741,14 @@ class _DeferredLoadError extends StatelessWidget {
     required this.title,
     required this.error,
     required this.onRetry,
+    this.auto = false,
   });
 
   final String title;
   final Object error;
+
+  /// True while the page is about to try again by itself.
+  final bool auto;
   final VoidCallback onRetry;
 
   @override
@@ -728,6 +762,15 @@ class _DeferredLoadError extends StatelessWidget {
             const SizedBox(height: 16),
             Text(title, style: AppType.h3()),
             const SizedBox(height: 8),
+            if (auto) ...[
+              Text(
+                  'A new version may still be installing. This page '
+                  'tries again by itself in a few seconds.',
+                  key: const ValueKey('deferred-auto-retry'),
+                  textAlign: TextAlign.center,
+                  style: AppType.body()),
+              const SizedBox(height: 8),
+            ],
             Text('$error',
                 textAlign: TextAlign.center,
                 style: AppType.bodySmall(color: AppColors.textSecondary)),

@@ -1,0 +1,367 @@
+/**
+ * Service imports and bulk posting to an agent's account.
+ *
+ * A sheet of travellers (visa), tickets, hotel stays or transfers is
+ * imported, each row is allocated to a travel agent, and Accounts posts
+ * the allocated rows: one invoice per agent with a line per row, and its
+ * sale voucher in the ledger. Import, allocation, posting and payment are
+ * four separate facts on a row and are never inferred from one another.
+ *
+ * `postingRows` and `postingBatches` are opened by no Firestore rule:
+ * only the API server reads and writes them.
+ */
+const crypto = require("crypto");
+
+const MAX_ROWS = 2000;
+const MAX_POST = 200;
+
+const clip = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+const norm = (h) => String(h || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** `yyyy-MM-dd` from the ways a sheet writes a date; null when not one. */
+function sheetDate(raw) {
+  const s = clip(raw, 40);
+  if (!s) return "";
+  const ymd = (y, m, d) => {
+    const yy = y < 100 ? 2000 + y : y;
+    const t = new Date(Date.UTC(yy, m - 1, d));
+    return t.getUTCFullYear() === yy && t.getUTCMonth() === m - 1 &&
+      t.getUTCDate() === d
+      ? `${yy}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`
+      : null;
+  };
+  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ].*)?$/.exec(s);
+  if (m) return ymd(+m[1], +m[2], +m[3]);
+  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$/.exec(s);
+  if (m) return ymd(+m[3], +m[2], +m[1]);
+  m = /^(\d{1,2})[-/ ]([A-Za-z]{3})[A-Za-z]*[-/ ,]+(\d{2}|\d{4})$/.exec(s);
+  if (m) {
+    const mo = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep",
+      "oct", "nov", "dec"].indexOf(m[2].toLowerCase());
+    return mo < 0 ? null : ymd(+m[3], mo + 1, +m[1]);
+  }
+  const serial = Number(s);
+  if (Number.isFinite(serial) && serial >= 1 && serial < 110000) {
+    const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000);
+    return ymd(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+  }
+  return null;
+}
+
+/** Whole rupees from "45,000", "Rs 45000.00"; null when not a number. */
+function money(raw) {
+  const s = clip(raw, 30).replace(/(rs\.?|pkr|,|\s)/gi, "");
+  if (!s) return 0;
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 && n < 1e10 ? Math.round(n) : null;
+}
+
+const F = (key, label, type, aliases, required = false) =>
+  ({ key, label, type, required, aliases: [norm(label), ...aliases] });
+
+const AGENT = F("agent", "Agent", "text", ["agentname", "agency", "account",
+  "b2bagent", "party"]);
+const SALE = F("salePkr", "Sale amount (PKR)", "money", ["sale", "saleamount",
+  "amount", "price", "sellingprice", "salepkr", "fare", "total", "rate"]);
+const NOTE = F("note", "Note", "text", ["notes", "remarks", "remark"]);
+
+/** Each service: its ledger department, its columns, what makes a row unique. */
+const SERVICES = {
+  visa: {
+    label: "Visa", dept: "visas", category: "Visa", noun: "traveller",
+    fields: [
+      F("name", "Traveller name", "text", ["name", "fullname", "travelername",
+        "passengername", "pilgrimname", "paxname", "nameasperpassport"], true),
+      F("passportNumber", "Passport number", "passport", ["passport",
+        "passportno", "ppno", "ppnumber"], true),
+      F("nationality", "Nationality", "text", ["country"]),
+      F("dateOfBirth", "Date of birth", "date", ["dob", "birthdate"]),
+      F("passportExpiry", "Passport expiry", "date", ["expiry", "expirydate",
+        "dateofexpiry", "doe"]),
+      F("visaType", "Visa type", "text", ["visa", "type", "visacategory"],
+        true),
+      F("visaNumber", "Visa number", "text", ["visano"]),
+      F("group", "Group", "text", ["groupname", "groupno", "groupnumber"]),
+      AGENT, SALE, NOTE,
+    ],
+    key: (f) => `${f.passportNumber}|${f.visaType.toLowerCase()}`,
+    title: (f) => `${f.visaType} visa — ${f.name}`,
+  },
+  ticket: {
+    label: "Ticket", dept: "ticketing", category: "Air Ticket",
+    noun: "ticket",
+    fields: [
+      F("name", "Passenger name", "text", ["name", "passenger", "paxname",
+        "travelername"], true),
+      F("passportNumber", "Passport number", "passport", ["passport",
+        "passportno", "ppno"]),
+      F("pnr", "PNR", "text", ["bookingreference", "bookingref"], true),
+      F("ticketNumber", "Ticket number", "text", ["ticketno", "eticket",
+        "eticketnumber"]),
+      F("airline", "Airline", "text", ["carrier"], true),
+      F("sector", "Route", "text", ["sector", "segments", "routing",
+        "fromto"], true),
+      F("travelDate", "Travel date", "date", ["departure", "departuredate",
+        "date", "flightdate"], true),
+      F("returnDate", "Return date", "date", ["return", "arrivaldate"]),
+      F("flightNumber", "Flight number", "text", ["flight", "flightno"]),
+      F("baggage", "Baggage", "text", ["luggage"]),
+      AGENT, SALE, NOTE,
+    ],
+    key: (f) => f.ticketNumber
+      ? `t:${f.ticketNumber.replace(/\s/g, "")}`
+      : `${f.pnr.toUpperCase()}|${f.name.toLowerCase()}|${f.travelDate}`,
+    title: (f) => `Air ticket ${f.sector} — ${f.name}`,
+  },
+  hotel: {
+    label: "Hotel", dept: "hotels", category: "Hotel", noun: "booking",
+    fields: [
+      F("name", "Guest name", "text", ["name", "guest", "leadguest",
+        "travelername"], true),
+      F("hotel", "Hotel", "text", ["hotelname", "property"], true),
+      F("city", "City", "text", ["location"], true),
+      F("checkIn", "Check-in", "date", ["checkindate", "arrival", "from"],
+        true),
+      F("checkOut", "Check-out", "date", ["checkoutdate", "departure", "to"],
+        true),
+      F("rooms", "Rooms", "int", ["room", "noofrooms"]),
+      F("guests", "Guests", "int", ["pax", "persons", "noofguests"]),
+      F("roomType", "Room type", "text", ["roomcategory", "sharing"]),
+      F("confirmationNumber", "Confirmation number", "text", ["confirmation",
+        "confirmationno", "hcn", "bookingreference"]),
+      AGENT, SALE, NOTE,
+    ],
+    key: (f) => f.confirmationNumber
+      ? `c:${f.confirmationNumber.toUpperCase()}`
+      : `${f.name.toLowerCase()}|${f.hotel.toLowerCase()}|${f.checkIn}`,
+    title: (f) => `${f.hotel}, ${f.city} — ${f.name}`,
+  },
+  transport: {
+    label: "Transport", dept: "transport", category: "Transport",
+    noun: "transfer",
+    fields: [
+      F("name", "Passenger name", "text", ["name", "leadpassenger", "guest",
+        "travelername"], true),
+      F("pickup", "Pickup", "text", ["from", "pickuppoint", "pickuplocation"],
+        true),
+      F("dropoff", "Drop-off", "text", ["drop", "to", "dropoffpoint",
+        "droplocation"], true),
+      F("vehicle", "Vehicle or service", "text", ["vehicle", "vehicletype",
+        "service", "servicetype"], true),
+      F("date", "Date", "date", ["traveldate", "servicedate", "pickupdate"],
+        true),
+      F("time", "Time", "text", ["pickuptime"]),
+      F("passengers", "Passengers", "int", ["pax", "persons"]),
+      F("supplier", "Supplier", "text", ["vendor", "transporter"]),
+      AGENT, SALE, NOTE,
+    ],
+    key: (f) => [f.name, f.date, f.time, f.pickup, f.dropoff]
+      .map((s) => String(s).toLowerCase()).join("|"),
+    title: (f) => `${f.vehicle} ${f.pickup} to ${f.dropoff} — ${f.name}`,
+  },
+};
+
+const serviceOf = (id) => (Object.prototype.hasOwnProperty.call(SERVICES, id)
+  ? SERVICES[id] : null);
+
+/** The header row and one example row of a service's template. */
+function template(service) {
+  const s = serviceOf(service);
+  const example = { text: "", passport: "AB1234567", date: "2027-01-15",
+    money: "45000", int: "1" };
+  return s ? [s.fields.map((f) => f.label),
+    s.fields.map((f) => example[f.type])] : [];
+}
+
+/** One field cleaned; `error` in plain words when it cannot be. */
+function cleanField(field, raw) {
+  const v = clip(raw, 200);
+  if (!v) {
+    return field.required
+      ? { value: field.type === "money" ? 0 : "", error: `${field.label} is missing.` }
+      : { value: field.type === "money" || field.type === "int" ? 0 : "" };
+  }
+  if (field.type === "date") {
+    const d = sheetDate(v);
+    return d ? { value: d }
+      : { value: v, error: `${field.label} "${v}" is not a date.` };
+  }
+  if (field.type === "money") {
+    const n = money(v);
+    return n == null
+      ? { value: 0, error: `${field.label} "${v}" is not an amount.` }
+      : { value: n };
+  }
+  if (field.type === "int") {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 0 && n < 1000 ? { value: n }
+      : { value: 0, error: `${field.label} "${v}" is not a whole number.` };
+  }
+  if (field.type === "passport") {
+    const p = v.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    return /^[A-Z0-9]{6,12}$/.test(p) ? { value: p }
+      : { value: p, error: `${field.label} "${v}" does not look like a passport number.` };
+  }
+  return { value: v };
+}
+
+/** Cleans one row of named values. Returns { fields, errors }. */
+function cleanRow(service, values) {
+  const s = serviceOf(service);
+  const fields = {};
+  const errors = [];
+  for (const f of s.fields) {
+    const c = cleanField(f, (values || {})[f.key]);
+    fields[f.key] = c.value;
+    if (c.error) errors.push(c.error);
+  }
+  for (const [a, b, what] of [["checkIn", "checkOut", "Check-out"],
+    ["travelDate", "returnDate", "Return date"]]) {
+    if (fields[a] && fields[b] && /^\d{4}-/.test(fields[a]) &&
+        /^\d{4}-/.test(fields[b]) && fields[b] < fields[a]) {
+      errors.push(`${what} is before ${a === "checkIn" ? "check-in" : "the travel date"}.`);
+    }
+  }
+  return { fields, errors };
+}
+
+/**
+ * Reads a sheet (first row = column names) for [service]. Every row
+ * comes back, valid or not, with its sheet row number and its errors;
+ * a row repeated inside the file is marked `duplicate`.
+ */
+function parseTable(service, table) {
+  const s = serviceOf(service);
+  if (!s) return { ok: false, error: "Unknown service." };
+  const t = Array.isArray(table) ? table : [];
+  if (t.length < 2) {
+    return { ok: false, error: "The file has no rows under its heading row." };
+  }
+  if (t.length - 1 > MAX_ROWS) {
+    return { ok: false, error:
+      `At most ${MAX_ROWS} rows in one file. Split the file.` };
+  }
+  const at = {};
+  (Array.isArray(t[0]) ? t[0] : []).forEach((h, i) => {
+    const n = norm(h);
+    for (const f of s.fields) {
+      if (at[f.key] == null && f.aliases.includes(n)) at[f.key] = i;
+    }
+  });
+  const missing = s.fields.filter((f) => f.required && at[f.key] == null);
+  if (missing.length) {
+    return { ok: false, error:
+      `The heading row has no column for: ${missing.map((f) => f.label).join(", ")}. Start from the template.` };
+  }
+  const seen = new Set();
+  const rows = [];
+  for (let r = 1; r < t.length; r++) {
+    const line = Array.isArray(t[r]) ? t[r] : [];
+    if (!line.some((c) => clip(c, 5))) continue;
+    const values = {};
+    for (const f of s.fields) {
+      values[f.key] = at[f.key] == null ? "" : line[at[f.key]];
+    }
+    const { fields, errors } = cleanRow(service, values);
+    const key = errors.length ? "" : s.key(fields);
+    const duplicate = !!key && seen.has(key);
+    if (key) seen.add(key);
+    rows.push({ line: r + 1, fields, errors, key, duplicate });
+  }
+  if (!rows.length) return { ok: false, error: "The file has no rows." };
+  return { ok: true, rows,
+    columns: s.fields.filter((f) => at[f.key] != null).map((f) => f.key) };
+}
+
+const rowId = (service, key) => crypto.createHash("sha1")
+  .update(`${service}|${key}`).digest("hex").slice(0, 32);
+
+/** What the customer owes on an invoice (same sum as the console). */
+function invoiceTotal(inv) {
+  const items = Array.isArray(inv.items) ? inv.items : [];
+  const subtotal = items.reduce((a, i) =>
+    a + (Number(i.qty == null ? 1 : i.qty) || 0) * (Number(i.unitPkr) || 0), 0);
+  const discount = Math.round(subtotal * (Number(inv.discountPct) || 0) / 100) +
+    (Number(inv.discountPkr) || 0);
+  return subtotal - discount + (Number(inv.marginPkr) || 0) +
+    (Number(inv.taxPkr) || 0);
+}
+
+/**
+ * The four facts of a row as badges. [invoice] is the row's invoice
+ * document (or null) and [submittedPkr] what waits there for Accounts.
+ */
+function statuses(row, invoice, submittedPkr) {
+  const failed = row.state === "failed" || row.state === "rejected";
+  const posted = !!(row.posting && row.posting.invoice);
+  let payment = "";
+  if (posted) {
+    const inv = invoice || {};
+    const total = invoiceTotal(inv);
+    const paid = Number(inv.paidPkr) || 0;
+    if (inv.status === "cancelled") payment = "Invoice cancelled";
+    else if (inv.status === "paid" || (total > 0 && paid >= total)) payment = "Fully Paid";
+    else if (paid > 0) payment = "Partially Paid";
+    else if ((Number(submittedPkr) || 0) > 0) payment = "Payment Submitted";
+    else payment = "Payment Pending";
+  }
+  return {
+    import: row.state === "rejected" ? "Rejected"
+      : failed ? "Failed" : "Imported",
+    allocation: failed ? "" : row.agentId ? "Allocated" : "Not Allocated",
+    posting: failed ? "" : posted ? "Posted to Agent Account"
+      : "Not Posted to Agent Account",
+    payment,
+    paymentPosted: payment === "Fully Paid" || payment === "Partially Paid",
+    submitted: posted && (Number(submittedPkr) || 0) > 0,
+  };
+}
+
+/** Why a row cannot be posted yet; "" when it can. */
+function postBlock(row) {
+  if (row.state !== "imported") return "It failed its checks.";
+  if (row.posting && row.posting.invoice) return "";
+  if (!row.agentId) return "No agent is allocated.";
+  if (!(Number(row.fields && row.fields.salePkr) > 0)) {
+    return "The sale amount is missing.";
+  }
+  return "";
+}
+
+/** The invoice line of one row: title, amount and every fact as a detail. */
+function invoiceItem(service, row) {
+  const s = serviceOf(service);
+  const f = row.fields || {};
+  const details = s.fields
+    .filter((x) => !["agent", "salePkr", "note"].includes(x.key))
+    .map((x) => ({ l: x.label, v: String(f[x.key] == null ? "" : f[x.key]) }))
+    .filter((d) => d.v && d.v !== "0");
+  return { title: s.title(f).slice(0, 200), qty: 1,
+    unitPkr: Math.round(Number(f.salePkr) || 0), details };
+}
+
+/** What the console is shown of one stored row. */
+function publicRow(id, d, invoice, submittedPkr) {
+  const r = d || {};
+  return {
+    id, service: r.service || "", batch: r.batch || "", line: r.line || 0,
+    fields: r.fields || {}, errors: Array.isArray(r.errors) ? r.errors : [],
+    state: r.state || "imported", duplicateOf: r.duplicateOf || "",
+    agentId: r.agentId || "", agentName: r.agentName || "",
+    allocatedBy: r.allocatedBy || "", allocatedAt: r.allocatedAt || "",
+    importedBy: r.importedBy || "", importedAt: r.importedAt || "",
+    source: r.source || "",
+    posting: r.posting ? {
+      ref: r.posting.ref || "", invoice: r.posting.invoice || "",
+      amountPkr: r.posting.amountPkr || 0, by: r.posting.by || "",
+      at: r.posting.at || "" } : null,
+    paidPkr: invoice ? Number(invoice.paidPkr) || 0 : 0,
+    invoiceTotalPkr: invoice ? invoiceTotal(invoice) : 0,
+    status: statuses(r, invoice, submittedPkr),
+    block: postBlock(r),
+  };
+}
+
+module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
+  sheetDate, money, cleanRow, parseTable, rowId, statuses, postBlock,
+  invoiceItem, invoiceTotal, publicRow, clip };

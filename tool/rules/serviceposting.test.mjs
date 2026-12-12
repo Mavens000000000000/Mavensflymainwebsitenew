@@ -1,0 +1,178 @@
+/**
+ * Service imports and bulk posting to an agent's account.
+ *
+ *   NODE_PATH=$PWD/server/node_modules node tool/rules/serviceposting.test.mjs
+ */
+import { createRequire } from 'node:module';
+import { memDb } from './mem-db.mjs';
+
+const require = createRequire(import.meta.url);
+const sp = require('../../functions/service-posting.js');
+const st = require('../../functions/agent-statement.js');
+const { createApp } = require('../../server/app.js');
+
+let pass = 0, fail = 0;
+let DB;
+const docs = (col) => [...DB.store.entries()].filter(([k]) => k.startsWith(`${col}/`)).map(([, v]) => v);
+const doc = (path) => DB.store.get(path);
+const check = (name, cond, detail = '') => {
+  if (cond) { console.log(`  ok    ${name}`); pass++; }
+  else { console.log(`  FAIL  ${name}${detail ? `\n        ${detail}` : ''}`); fail++; }
+};
+
+const HEAD = ['Traveller name', 'Passport No', 'Nationality', 'Visa type', 'Agent', 'Sale amount (PKR)'];
+const SHEET = [HEAD,
+  ['Ali Raza', 'ab1234567', 'Pakistani', 'Umrah', 'Al Noor Travels', '45,000'],
+  ['Sara Raza', 'AB1234568', 'Pakistani', 'Umrah', '', '45000'],
+  ['Bilal Khan', 'AB1234569', 'Pakistani', 'Umrah', '', ''],
+  ['No Passport', '', 'Pakistani', 'Umrah', '', '45000'],
+  ['Ali Again', 'AB1234567', 'Pakistani', 'umrah', '', '45000'],
+  ['Bad Money', 'AB1234570', 'Pakistani', 'Umrah', '', 'forty'],
+];
+
+console.log('\n1. a sheet is checked row by row');
+{
+  const p = sp.parseTable('visa', SHEET);
+  check('every row comes back', p.ok && p.rows.length === 6);
+  check('passport upper-cased, amount read with its comma',
+    p.rows[0].fields.passportNumber === 'AB1234567' && p.rows[0].fields.salePkr === 45000);
+  check('a missing passport is an error in words', /Passport number is missing/.test(p.rows[3].errors[0]));
+  check('the same passport and visa twice is a duplicate', p.rows[4].duplicate === true);
+  check('an amount that is not a number is an error', /not an amount/.test(p.rows[5].errors[0]));
+  check('a sheet without a required column is refused',
+    sp.parseTable('visa', [['Name'], ['A']]).ok === false);
+  check('dates in three spellings', sp.sheetDate('15/01/2027') === '2027-01-15'
+    && sp.sheetDate('15-Jan-2027') === '2027-01-15' && sp.sheetDate('2027-02-30') === null);
+  for (const s of ['visa', 'ticket', 'hotel', 'transport']) {
+    const t = sp.template(s);
+    check(`${s} template reads back through its own parser`,
+      sp.parseTable(s, [t[0], t[0].map((_, i) => t[1][i] || 'x')]).ok === true);
+  }
+  const hotel = sp.parseTable('hotel', [['Guest name', 'Hotel', 'City', 'Check-in', 'Check-out'],
+    ['A', 'Swissotel', 'Makkah', '2027-01-10', '2027-01-05']]);
+  check('check-out before check-in is an error', /before check-in/.test(hotel.rows[0].errors.join()));
+}
+
+console.log('\n2. import, allocate, post, pay');
+{
+  const db = memDb(); DB = db;
+  const log = { info() {}, warn() {}, error() {} };
+  let who = 'accounts.desk@example.test';
+  const app = createApp(db, { log,
+    auth: { verifyIdToken: async () => ({ email: who, email_verified: true }) } });
+  const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const call = async (path, body) => {
+    const headers = { Authorization: 'Bearer x' };
+    const r = await fetch(`${base}${path}`, body === undefined ? { headers } : { method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    return { status: r.status, body: await r.json().catch(() => ({})) };
+  };
+  const staff = (email, department, perms) => db.doc(`staff/${email}`).set({ name: email, department,
+    enabled: true, permsConfigured: true, perms: Object.fromEntries(perms.map((p) => [p, true])) });
+  await staff('accounts.desk@example.test', 'accounts', ['accounts.view', 'accounts.post']);
+  await staff('visa.desk@example.test', 'visas', ['bookings.view', 'bookings.update']);
+  await staff('sales.desk@example.test', 'sales', ['bookings.view', 'bookings.update', 'accounts.post']);
+  await staff('hr.desk@example.test', 'hr', ['users.view']);
+  await db.doc('parties/AG1').set({ name: 'Al Noor Travels', type: 'agent', phone: '0300', enabled: true });
+  await db.doc('parties/AG2').set({ name: 'Madina Tours', type: 'agent', enabled: true });
+
+  who = 'hr.desk@example.test';
+  check('a login without the permission is refused', (await call('/admin/posting/rows?service=visa')).status === 403);
+  who = 'visa.desk@example.test';
+  check('the visa desk cannot open tickets', (await call('/admin/posting/rows?service=ticket')).status === 403);
+
+  const dry = await call('/admin/posting/import', { service: 'visa', source: 'group.xlsx', table: SHEET, dryRun: true });
+  check('a dry run counts 3 valid, 3 failed and stores nothing',
+    dry.body.count.valid === 3 && dry.body.count.invalid === 3 && docs('postingRows').length === 0, JSON.stringify(dry.body.count));
+  const imp = await call('/admin/posting/import', { service: 'visa', source: 'group.xlsx', table: SHEET });
+  check('the import stores every row', imp.status === 200 && imp.body.count.valid === 3);
+  const again = await call('/admin/posting/import', { service: 'visa', source: 'group.xlsx', table: SHEET });
+  check('the same sheet again adds nothing at all', again.body.count.valid === 0 && again.body.count.invalid === 0
+    && again.body.count.duplicates === 6 && docs('postingRows').length === 6,
+    JSON.stringify(again.body.count));
+
+  let list = (await call('/admin/posting/rows?service=visa')).body;
+  const by = (name) => list.rows.find((r) => r.fields.name === name && r.state === 'imported');
+  check('the agent named in the sheet is allocated', by('Ali Raza').status.allocation === 'Allocated');
+  check('a row without an agent is Not Allocated and Not Posted',
+    by('Sara Raza').status.allocation === 'Not Allocated'
+    && by('Sara Raza').status.posting === 'Not Posted to Agent Account');
+  check('failed rows are kept with their reasons',
+    list.rows.filter((r) => r.state === 'failed').length >= 3);
+  check('the visa desk may import but not post', list.canImport === true && list.canPost === false);
+
+  const alloc = await call('/admin/posting/allocate', { ids: [by('Sara Raza').id, by('Bilal Khan').id], agentId: 'AG1' });
+  check('two rows allocated together', alloc.body.done === 2);
+  check('the visa desk is refused the posting',
+    (await call('/admin/posting/post', { ids: [by('Ali Raza').id] })).status === 403);
+  who = 'sales.desk@example.test';
+  check('accounts.post outside the Accounts department is refused too',
+    (await call('/admin/posting/post', { ids: [by('Ali Raza').id] })).status === 403);
+
+  who = 'accounts.desk@example.test';
+  list = (await call('/admin/posting/rows?service=visa')).body;
+  const ids = ['Ali Raza', 'Sara Raza', 'Bilal Khan'].map((n) => by(n).id);
+  const blocked = await call('/admin/posting/post', { ids });
+  check('a row without an amount stops the posting, in words',
+    blocked.status === 400 && /sale amount is missing/.test(blocked.body.error), blocked.body.error);
+  check('and nothing was posted', docs('finTxns').length === 0);
+  const fix = await call('/admin/posting/update', { id: by('Bilal Khan').id, fields: { salePkr: '40000' } });
+  check('the amount is corrected inline', fix.status === 200 && fix.body.errors.length === 0);
+
+  const [a, b] = await Promise.all([call('/admin/posting/post', { ids }), call('/admin/posting/post', { ids })]);
+  const made = [...a.body.postings, ...b.body.postings];
+  check('pressed twice at once: ONE posting', made.length === 1 && a.body.already + b.body.already === 3,
+    JSON.stringify([a.body, b.body]));
+  const p = made[0];
+  check('one invoice for the agent with three lines', p.rows === 3 && p.totalPkr === 130000 && /^MF-INV-\d{8}-\d{4}$/.test(p.invoice));
+  const inv = doc(`invoices/${p.invoice}`);
+  check('the invoice is a B2B invoice of the visa department with traveller details',
+    inv.partyType === 'b2b' && inv.customerName === 'Al Noor Travels' && inv.dept === 'visas'
+    && inv.items.length === 3 && inv.items[0].details.some((d) => d.l === 'Passport number'));
+  const txns = docs('finTxns');
+  check('one sale voucher: receivable up, visa sales up, on the agent',
+    txns.length === 1 && txns[0].voucher === 'sale' && txns[0].debitAccountId === 'ar'
+    && txns[0].creditAccountId === 'sales_visas' && txns[0].partyId === 'AG1'
+    && txns[0].amountPkr === 130000 && txns[0].refNo === p.invoice);
+  const stmt = st.buildStatement({ name: 'Al Noor Travels', openingPkr: 0 }, txns, { today: '2026-12-12' });
+  check('the agent statement closes at what was posted', JSON.stringify(stmt).includes('130000'));
+
+  list = (await call('/admin/posting/rows?service=visa')).body;
+  check('the rows now read Posted to Agent Account, Payment Pending, with the reference',
+    ids.every((id) => { const r = list.rows.find((x) => x.id === id);
+      return r.status.posting === 'Posted to Agent Account' && r.status.payment === 'Payment Pending'
+        && r.posting.invoice === p.invoice && /^MF-PST-/.test(r.posting.ref) && r.posting.by; }));
+  check('no posted row is left ready for posting',
+    list.rows.filter((r) => r.state === 'imported' && !r.posting).length === 0);
+  check('a posted row cannot be edited or re-allocated',
+    (await call('/admin/posting/update', { id: ids[0], fields: { salePkr: '1' } })).status === 400
+    && (await call('/admin/posting/allocate', { ids: [ids[0]], agentId: 'AG2' })).body.done === 0);
+  const third = await call('/admin/posting/post', { ids });
+  check('posting again later posts nothing', third.body.postings.length === 0 && third.body.already === 3
+    && docs('finTxns').length === 1 && docs('invoices').length === 1);
+
+  await db.doc('paymentSubmissions/PS-1').set({ invoice: p.invoice, amountPkr: 50000, status: 'pending' });
+  list = (await call('/admin/posting/rows?service=visa')).body;
+  check('a submitted payment reads Payment Submitted, not paid',
+    list.rows.find((x) => x.id === ids[0]).status.payment === 'Payment Submitted');
+  await db.doc('paymentSubmissions/PS-1').update({ status: 'verified' });
+  await db.doc(`invoices/${p.invoice}`).update({ paidPkr: 50000, status: 'partial' });
+  list = (await call('/admin/posting/rows?service=visa')).body;
+  check('after Accounts verifies part: Partially Paid',
+    list.rows.find((x) => x.id === ids[0]).status.payment === 'Partially Paid');
+  await db.doc(`invoices/${p.invoice}`).update({ paidPkr: 130000, status: 'paid' });
+  list = (await call('/admin/posting/rows?service=visa')).body;
+  check('after the rest: Fully Paid', list.rows.find((x) => x.id === ids[0]).status.payment === 'Fully Paid');
+  check('the import is in the history with its counts',
+    list.batches.length === 2 && list.batches.some((x) => x.valid === 3 && x.invalid === 3)
+    && list.batches.some((x) => x.duplicates === 6));
+  const failed = list.rows.find((r) => r.state === 'failed');
+  const rej = await call('/admin/posting/allocate', { ids: [failed.id], reject: true });
+  check('a failed row can be set aside as Rejected, not deleted',
+    rej.body.done === 1 && doc(`postingRows/${failed.id}`).state === 'rejected');
+  srv.close();
+}
+
+console.log(`\n# tests ${pass + fail}\n# pass ${pass}\n# fail ${fail}`);
+process.exit(fail ? 1 : 0);

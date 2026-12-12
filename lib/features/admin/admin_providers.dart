@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../core/utils/speed_log.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -45,15 +47,18 @@ final authStateProvider = StreamProvider<User?>((ref) {
 /// is unresolved this now emits NOTHING and stays in the loading state,
 /// and re-runs when auth answers.
 final staffSelfProvider = StreamProvider<StaffMember?>((ref) {
-  final auth = ref.watch(authStateProvider);
+  // Watch the signed-in ADDRESS, not the user object: the sign-in
+  // service re-announces the same user whenever its token or profile
+  // is renewed, and restarting on each of those kept the waiting
+  // screen up while the record was asked for again and again.
+  final waiting = ref.watch(
+      authStateProvider.select((a) => a.isLoading && !a.hasValue));
+  final email = ref.watch(authStateProvider.select((a) => a.value?.email));
   if (!FirebaseBootstrap.initialized) return Stream.value(null);
   // Auth has not answered yet. An empty stream never emits, so the
   // provider stays AsyncLoading — the honest state — until the watch
   // above re-runs this with a real answer.
-  if (auth.isLoading && !auth.hasValue) {
-    return const Stream<StaffMember?>.empty();
-  }
-  final email = auth.value?.email;
+  if (waiting) return const Stream<StaffMember?>.empty();
   if (email == null) return Stream.value(null);
   if (kSuperAdminEmails.contains(email)) {
     return Stream.value(StaffMember(
@@ -64,24 +69,73 @@ final staffSelfProvider = StreamProvider<StaffMember?>((ref) {
         department: Department.superAdmin));
   }
   return _staffRecordStream(email);
-});
+},
+    // No automatic retry by the framework: it re-ran a refused read ten
+    // more times, with the waiting screen up throughout (about 40 s, and
+    // minutes before 12 Dec 2026). The stream above already retries what
+    // is worth retrying.
+    retry: (_, _) => null);
+
+/// Why the staff record could not be read, in words the screen can use.
+class StaffAccessError implements Exception {
+  const StaffAccessError(this.kind, [this.detail = '']);
+
+  /// 'unverified': the login's email address is not verified, which the
+  /// database requires of every staff login. 'timeout': no answer came.
+  /// 'other': anything else; [detail] carries the code.
+  final String kind;
+  final String detail;
+
+  @override
+  String toString() => 'StaffAccessError($kind${detail.isEmpty ? '' : ', $detail'})';
+}
+
+bool _refused(Object e) =>
+    e is FirebaseException && e.code == 'permission-denied';
+
+/// Asks the sign-in service afresh whether this login's email is
+/// verified, and renews the token so the database sees the same answer.
+Future<bool> _verifiedNow() async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) return false;
+  await user.reload();
+  final fresh = FirebaseAuth.instance.currentUser;
+  await fresh?.getIdToken(true);
+  return fresh?.emailVerified ?? false;
+}
+
+Stream<StaffMember?> _staffRecordStream(String email) => staffRecordStream(
+      email,
+      open: () => FirebaseFirestore.instance
+          .doc('staff/$email')
+          .snapshots()
+          .map((d) => d.data()),
+      verifiedNow: _verifiedNow,
+    );
 
 /// The staff document, resubscribing with backoff rather than failing.
 ///
-/// A dropped listener on this one document empties the console. Firestore
-/// retries transient trouble itself, so anything that reaches here has
-/// already survived that — but "already survived that" still includes a
-/// laptop lid closing on a train, and the cost of one more round of
-/// patience is a spinner while the cost of giving up is a lockout screen.
-/// After five attempts the error is real and is surfaced.
-Stream<StaffMember?> _staffRecordStream(String email) async* {
+/// A refusal is never retried blindly. The database refuses a staff
+/// read for two reasons: the login's email is not verified, or the
+/// login is not an enabled staff member. The first is reported as
+/// [StaffAccessError] 'unverified'; the second is the confirmed "no"
+/// (null). A token issued before the address was verified is renewed
+/// once and the read repeated. Silence for [firstAnswer] is an error
+/// too, so the waiting screen always ends.
+@visibleForTesting
+Stream<StaffMember?> staffRecordStream(
+  String email, {
+  required Stream<Map<String, dynamic>?> Function() open,
+  required Future<bool> Function() verifiedNow,
+  Duration firstAnswer = const Duration(seconds: 15),
+  Duration backoff = const Duration(milliseconds: 400),
+}) async* {
   var attempt = 0;
+  var renewed = false;
   while (true) {
     try {
-      await for (final d
-          in FirebaseFirestore.instance.doc('staff/$email').snapshots()) {
+      await for (final data in _firstEventWithin(open(), firstAnswer)) {
         attempt = 0;
-        final data = d.data();
         // A document that is genuinely absent, or present and disabled,
         // IS a confirmed no. That null is load-bearing and correct.
         yield data == null || data['enabled'] != true
@@ -90,12 +144,62 @@ Stream<StaffMember?> _staffRecordStream(String email) async* {
       }
       return;
     } catch (e) {
+      if (_refused(e)) {
+        bool verified;
+        try {
+          verified = await verifiedNow();
+        } catch (_) {
+          throw const StaffAccessError('other', 'permission-denied');
+        }
+        if (!verified) throw const StaffAccessError('unverified');
+        if (renewed) {
+          yield null;
+          return;
+        }
+        renewed = true;
+        continue;
+      }
       attempt++;
-      if (attempt >= 5) rethrow;
-      await Future<void>.delayed(
-          Duration(milliseconds: 400 * (1 << (attempt - 1))));
+      if (attempt >= 5) {
+        if (e is TimeoutException) throw const StaffAccessError('timeout');
+        throw StaffAccessError(
+            'other', e is FirebaseException ? e.code : e.runtimeType.toString());
+      }
+      await Future<void>.delayed(backoff * (1 << (attempt - 1)));
     }
   }
+}
+
+/// [source], failing with a [TimeoutException] when its first event
+/// takes longer than [limit]. Later events may be any time apart.
+Stream<T> _firstEventWithin<T>(Stream<T> source, Duration limit) {
+  late StreamController<T> out;
+  StreamSubscription<T>? sub;
+  Timer? timer;
+  out = StreamController<T>(
+    onListen: () {
+      timer = Timer(limit, () {
+        sub?.cancel();
+        out.addError(TimeoutException('No answer', limit));
+        out.close();
+      });
+      sub = source.listen((v) {
+        timer?.cancel();
+        out.add(v);
+      }, onError: (Object e, StackTrace s) {
+        timer?.cancel();
+        out.addError(e, s);
+      }, onDone: () {
+        timer?.cancel();
+        out.close();
+      });
+    },
+    onCancel: () {
+      timer?.cancel();
+      return sub?.cancel();
+    },
+  );
+  return out.stream;
 }
 
 bool canAccessDept(StaffMember? me, String dept) =>

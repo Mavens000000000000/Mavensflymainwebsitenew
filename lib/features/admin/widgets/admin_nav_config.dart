@@ -213,6 +213,12 @@ const kAdminNavItems = <AdminNavItem>[
       permissionKey: 'visaDept',
       group: 'OPERATIONS'),
   AdminNavItem(
+      icon: Icons.upload_file_outlined,
+      label: 'Import & Posting',
+      builderKey: 'importPosting',
+      permissionKey: 'bookings.update',
+      group: 'OPERATIONS'),
+  AdminNavItem(
       icon: Icons.hotel_outlined,
       label: 'Procurement Desk',
       builderKey: 'procurementDesk',

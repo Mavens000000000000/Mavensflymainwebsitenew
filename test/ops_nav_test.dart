@@ -335,27 +335,19 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('an Accounts login holding bookings.view gets them under '
-      'SALES RECORDS, like Booking CRM', (t) async {
+  testWidgets('an Accounts login holding bookings.view keeps Booking CRM as a '
+      'reference under SALES RECORDS, without the operations boards',
+      (t) async {
     _window(t);
     await t.pumpWidget(_console(opsAccounts));
     await _settle(t);
 
-    final labels = _labels(t);
-    final crm = labels.indexOf('Booking CRM');
-    expect(crm, greaterThanOrEqualTo(0));
-    expect(labels.sublist(crm, crm + 3),
-        ['Booking CRM', 'Transport dispatch', 'Hotel check-ins']);
-    for (final label in ['Booking CRM', ..._boards]) {
-      expect(_item(t, label).group, 'SALES RECORDS', reason: label);
-      expect(_inMenu(label), findsOneWidget, reason: label);
-    }
+    expect(_item(t, 'Booking CRM').group, 'SALES RECORDS');
     expect(_inMenu('SALES RECORDS'), findsOneWidget);
-
-    await t.tap(_inMenu('Hotel check-ins'));
-    await _settle(t);
-    expect(_inTopBar('Hotel check-ins'), findsOneWidget);
-    expect(find.byType(HotelCheckinsSection), findsOneWidget);
+    // Owner brief 12 Dec 2026: Accounts is not a copy of Operations.
+    for (final label in _boards) {
+      expect(_inMenu(label), findsNothing, reason: label);
+    }
     expect(t.takeException(), isNull);
   });
 

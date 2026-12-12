@@ -8,3 +8,6 @@ Future<bool> startFreshReload(
 
 /// Non-web stub: there is no page script to tell.
 void markFreshReloadGuard() {}
+
+/// Non-web stub: no automatic retry.
+bool takeAutoRetry() => false;

@@ -1,5 +1,7 @@
 import 'dart:js_interop';
 
+import 'package:web/web.dart' as web;
+
 /// Bridges to window.mfFreshReload in web/index.html.
 @JS('mfFreshReload')
 external JSPromise<JSBoolean>? _freshReload(
@@ -39,4 +41,24 @@ void markFreshReloadGuard() {
   try {
     _staleGuard = true.toJS;
   } catch (_) {}
+}
+
+/// True when the error screen may reload by itself once more: at most
+/// four times in ten minutes per tab, so a release that is still being
+/// installed heals without a press and a broken one does not loop.
+bool takeAutoRetry() {
+  try {
+    const key = 'mfAutoRetry';
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final parts = (web.window.sessionStorage.getItem(key) ?? '').split('|');
+    var count = int.tryParse(parts.first) ?? 0;
+    final since = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
+    if (now - since > 600000) count = 0;
+    if (count >= 4) return false;
+    web.window.sessionStorage
+        .setItem(key, '${count + 1}|${count == 0 ? now : since}');
+    return true;
+  } catch (_) {
+    return false;
+  }
 }

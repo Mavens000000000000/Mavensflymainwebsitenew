@@ -29,6 +29,8 @@ import 'admin_notify_matrix.dart';
 import 'booking_detail.dart';
 import 'booking_providers.dart';
 import 'admin_providers.dart';
+import 'service_posting_screen.dart';
+import 'staff_access_problem.dart';
 import 'widgets/admin_ui.dart';
 import 'admin_services_cms.dart';
 import 'admin_settings.dart';
@@ -87,7 +89,7 @@ const kSalesRail = <(String, List<String>)>[
 /// the supplier side and the rates Operations uploads.
 const kOperationsRail = <(String, List<String>)>[
   ('OVERVIEW', ['Dashboard']),
-  ('OPERATIONS', ['Booking CRM', 'Hotel check-ins', 'Transport dispatch', 'Visas']),
+  ('OPERATIONS', ['Booking CRM', 'Hotel check-ins', 'Transport dispatch', 'Visas', 'Import & Posting']),
   ('SUPPLIERS', ['Procurement Desk', 'Group Tickets']),
   ('RATES & SERVICES', ['Service Catalogue', 'Packages & Services', 'Services & Rates']),
 ];
@@ -154,7 +156,7 @@ List<_Section> _sectionsForWorkspace(
       for (final s in all)
         if (s.group != 'FINANCE' &&
             s.group != 'CONTENT & SYSTEM' &&
-            s.label != 'Invoices & Receipts')
+            kAccountsReference.contains(s.label))
           s.inGroup('SALES RECORDS'),
     for (final s in all)
       if (s.group == 'CONTENT & SYSTEM') s,
@@ -216,6 +218,15 @@ bool _accountsDept(StaffMember m) =>
     _superOnly(m) ||
     (m.department == Department.accounts && staffCan(m, 'accounts.view'));
 
+/// A desk that may update bookings and is not Accounts (who have the
+/// same screen inside the Posting Center).
+bool _importDesk(StaffMember m) =>
+    !_accountsDept(m) && staffCan(m, 'bookings.update');
+
+/// What the Accounts & Finance rail keeps of the other departments:
+/// the references accounting needs, nothing of their working screens.
+const kAccountsReference = ['Dashboard', 'Quotations', 'Booking CRM'];
+
 final _sections = <_Section>[
   _Section(Icons.dashboard_outlined, 'Dashboard',
       () => const AdminDashboardHome(), _any,
@@ -274,6 +285,11 @@ final _sections = <_Section>[
       group: 'OPERATIONS'),
   _Section(Icons.approval_outlined, 'Visas',
       () => const AdminVisasScreen(), _visaDept,
+      group: 'OPERATIONS'),
+  // Service sheets (visa, ticket, hotel, transport): a desk imports and
+  // allocates here; Accounts posts from the Posting Center.
+  _Section(Icons.upload_file_outlined, 'Import & Posting',
+      () => const ServicePostingScreen(), _importDesk,
       group: 'OPERATIONS'),
   _Section(Icons.hotel_outlined, 'Procurement Desk',
       () => const AdminHotelDesk(), _perm('procurement.view'),
@@ -579,46 +595,10 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     // recoverable, so say so and offer the retry rather than presenting
     // a dead end.
     if (me == null && self.hasError) {
-      return Scaffold(
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpace.xl),  // density: generous
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.cloud_off_outlined,
-                        color: cc.gold600, size: 40),
-                    const SizedBox(height: AppSpace.md),
-                    Text('Could not check your access',
-                        style: AppType.h2()),  // density: generous
-                    const SizedBox(height: AppSpace.sm),
-                    // Plain copy only — this used to append the raw
-                    // exception string, the same "crash page" defect
-                    // the dashboard home's AsyncSection exists to
-                    // avoid. The retry below is the operator's move;
-                    // the exception text helped nobody act.
-                    Text(
-                      'This is a connection problem, not a permission '
-                      'one — your access is unchanged. Check your '
-                      'connection and try again.',
-                      textAlign: TextAlign.center,
-                      style: AppType.bodySmall(),
-                    ),
-                    const SizedBox(height: AppSpace.lg),
-                    FilledButton(
-                      onPressed: () =>
-                          ref.invalidate(staffSelfProvider),
-                      child: const Text('Try again'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
+      return StaffAccessProblem(
+        error: self.error!,
+        email: ref.read(authStateProvider).value?.email ?? 'This login',
+        onRetry: () => ref.invalidate(staffSelfProvider),
       );
     }
     if (me == null) {
@@ -639,13 +619,14 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
                     Text('Awaiting access', style: AppType.h2()),  // density: generous
                     const SizedBox(height: AppSpace.sm),
                     Text(
-                      'Your account exists but hasn\'t been assigned a '
-                      'department yet. Ask the Super Admin to add '
+                      'This login is not an active staff member: it '
+                      'has not been added, or it is switched off. Ask '
+                      'the CEO to add or switch on '
                       // currentUser can be null mid-sign-out; the
                       // interpolation used to print the word "null"
                       // as the address to add.
                       '${FirebaseAuth.instance.currentUser?.email ?? 'your account'} '
-                      'under Staff.',
+                      'in User Management.',
                       textAlign: TextAlign.center,
                       style: AppType.bodySmall(),
                     ),

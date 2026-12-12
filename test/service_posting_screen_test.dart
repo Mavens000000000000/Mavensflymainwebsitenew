@@ -1,0 +1,298 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/data/finance_providers.dart';
+import 'package:mavensfly/data/service_posting.dart';
+import 'package:mavensfly/features/admin/finance_notes.dart';
+import 'package:mavensfly/features/admin/service_posting_screen.dart';
+import 'package:mavensfly/features/admin/widgets/console_components.dart';
+import 'package:mavensfly/features/admin/traveller_lists.dart'
+    show travellerFilePickerProvider;
+
+PostingRow _row(String id, String name,
+        {String agent = '', int sale = 45000, String invoice = '',
+        String state = 'imported', String payment = ''}) =>
+    PostingRow(
+      id: id,
+      line: int.parse(id),
+      fields: {
+        'name': name,
+        'passportNumber': 'AB123456$id',
+        'visaType': 'Umrah',
+        'salePkr': sale,
+      },
+      errors: state == 'failed' ? ['Passport number is missing.'] : [],
+      state: state,
+      agentId: agent.isEmpty ? '' : 'AG1',
+      agentName: agent,
+      importedAt: '2026-12-12T08:00:00Z',
+      source: 'group.xlsx',
+      postingRef: invoice.isEmpty ? '' : 'MF-PST-20261212-0001',
+      invoice: invoice,
+      postedBy: invoice.isEmpty ? '' : 'accounts@x',
+      postedAt: invoice.isEmpty ? '' : '2026-12-12T09:00:00Z',
+      paidPkr: 0,
+      importStatus: state == 'failed' ? 'Failed' : 'Imported',
+      allocation: state == 'failed'
+          ? ''
+          : agent.isEmpty
+              ? 'Not Allocated'
+              : 'Allocated',
+      posting: state == 'failed'
+          ? ''
+          : invoice.isEmpty
+              ? 'Not Posted to Agent Account'
+              : 'Posted to Agent Account',
+      payment: payment,
+      block: state == 'failed'
+          ? 'It failed its checks.'
+          : agent.isEmpty
+              ? 'No agent is allocated.'
+              : sale <= 0
+                  ? 'The sale amount is missing.'
+                  : '',
+    );
+
+class _FakeApi implements ServicePostingApi {
+  _FakeApi(this.rows, {this.canPost = true});
+  List<PostingRow> rows;
+  final bool canPost;
+  final calls = <String>[];
+
+  @override
+  Future<PostingBoard> board(String service) async => PostingBoard(
+        service: service,
+        fields: const [
+          PostingField('name', 'Traveller name', 'text', true),
+          PostingField('passportNumber', 'Passport number', 'passport', true),
+          PostingField('visaType', 'Visa type', 'text', true),
+          PostingField('agent', 'Agent', 'text', false),
+          PostingField('salePkr', 'Sale amount (PKR)', 'money', false),
+        ],
+        template: const [
+          ['Traveller name'],
+          ['']
+        ],
+        rows: rows,
+        agents: const [PostingAgent('AG1', 'Al Noor Travels')],
+        batches: const [
+          PostingBatch('group.xlsx', 'Nida', '2026-12-12T08:00:00Z', 4, 3, 1, 0)
+        ],
+        services: const ['visa', 'ticket', 'hotel', 'transport'],
+        canImport: true,
+        canPost: canPost,
+      );
+
+  @override
+  Future<ImportResult> import(String service, String source,
+      List<List<String>> table,
+      {required bool dryRun}) async {
+    calls.add('import dry=$dryRun rows=${table.length - 1}');
+    return ImportResult(table.length - 1, table.length - 1, 0, 0, [
+      for (var i = 1; i < table.length; i++)
+        PreviewRow(i + 1, {'name': table[i].first}, const [], '', ''),
+    ]);
+  }
+
+  @override
+  Future<List<String>> update(String id, Map<String, String> fields) async {
+    calls.add('update $id ${fields['salePkr']}');
+    return const [];
+  }
+
+  @override
+  Future<({int done, int skipped})> allocate(List<String> ids, String agentId,
+      {bool reject = false}) async {
+    calls.add('allocate ${ids.join(',')} $agentId reject=$reject');
+    rows = [
+      for (final r in rows)
+        ids.contains(r.id) ? _row(r.id, r.text('name'), agent: 'Al Noor Travels') : r,
+    ];
+    return (done: ids.length, skipped: 0);
+  }
+
+  @override
+  Future<({List<PostingDone> postings, int already})> post(
+      List<String> ids) async {
+    calls.add('post ${ids.join(',')}');
+    rows = [
+      for (final r in rows)
+        ids.contains(r.id)
+            ? _row(r.id, r.text('name'),
+                agent: r.agentName,
+                invoice: 'MF-INV-20261212-0001',
+                payment: 'Payment Pending')
+            : r,
+    ];
+    return (
+      postings: [
+        PostingDone('MF-PST-20261212-0001', 'MF-INV-20261212-0001',
+            'Al Noor Travels', ids.length, ids.length * 45000),
+      ],
+      already: 0
+    );
+  }
+}
+
+Future<_FakeApi> _pump(WidgetTester t, List<PostingRow> rows,
+    {bool canPost = true}) async {
+  t.view.physicalSize = const Size(1800, 1000);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  final api = _FakeApi(rows, canPost: canPost);
+  await t.pumpWidget(ProviderScope(
+    overrides: [
+      servicePostingApiProvider.overrideWithValue(api),
+      travellerFilePickerProvider.overrideWithValue(() async => (
+            name: 'group.csv',
+            bytes: Uint8List.fromList(utf8.encode(
+                'Traveller name,Passport number,Visa type\nAli,AB1234567,Umrah\nSara,AB1234568,Umrah\n')),
+          )),
+    ],
+    child: const MaterialApp(home: Scaffold(body: ServicePostingScreen())),
+  ));
+  await t.pumpAndSettle();
+  return api;
+}
+
+Finder _chip(String s) =>
+    find.byWidgetPredicate((w) => w is StatusChip && w.text == s);
+
+void main() {
+  final rows = [
+    _row('1', 'Ali Raza', agent: 'Al Noor Travels'),
+    _row('2', 'Sara Raza'),
+    _row('3', 'Bilal Khan'),
+    _row('4', 'No Passport', state: 'failed'),
+  ];
+
+  testWidgets('each row shows its separate statuses and the views count',
+      (t) async {
+    await _pump(t, rows);
+    expect(_chip('Allocated'), findsOneWidget);
+    expect(_chip('Not Allocated'), findsNWidgets(2));
+    expect(_chip('Not Posted to Agent Account'), findsNWidgets(3));
+    expect(_chip('Failed'), findsOneWidget);
+    expect(find.text('Ready for posting 1'), findsOneWidget);
+    expect(find.text('Not allocated 2'), findsOneWidget);
+    expect(find.text('Failed or rejected 1'), findsOneWidget);
+    expect(find.byKey(const ValueKey('posting-history')), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('posting-view-unallocated')));
+    await t.pump();
+    expect(find.text('Ali Raza'), findsNothing);
+    expect(find.text('Sara Raza'), findsOneWidget);
+  });
+
+  testWidgets('tick many, allocate to one agent, post together', (t) async {
+    final api = await _pump(t, rows);
+    await t.tap(find.text('Sara Raza'));
+    await t.tap(find.text('Bilal Khan'));
+    await t.pump();
+    expect(find.text('2 ticked · PKR 90,000'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('posting-agent')));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(MenuItemButton, 'Al Noor Travels').last);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('posting-allocate')));
+    await t.pumpAndSettle();
+    expect(api.calls, contains('allocate 2,3 AG1 reject=false'));
+    expect(find.text('Ready for posting 3'), findsOneWidget);
+
+    await t.tap(find.byKey(const ValueKey('posting-tick-all')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('posting-post')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('post-confirm-Al Noor Travels')),
+        findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('post-confirm')));
+    await t.pumpAndSettle();
+    expect(api.calls.last, 'post 1,2,3');
+    expect(_chip('Posted to Agent Account'), findsNWidgets(3));
+    expect(_chip('Payment Pending'), findsNWidgets(3));
+    expect(find.text('MF-INV-20261212-0001'), findsNWidgets(3));
+    expect(find.text('Ready for posting 0'), findsOneWidget);
+  });
+
+  testWidgets('a row that is not ready stops the posting with its reason',
+      (t) async {
+    final api = await _pump(t, rows);
+    await t.tap(find.text('Sara Raza'));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('posting-post')));
+    await t.pump();
+    expect(find.textContaining('No agent is allocated.'), findsOneWidget);
+    expect(api.calls.where((c) => c.startsWith('post')), isEmpty);
+  });
+
+  testWidgets('keys: Ctrl+A ticks what can be posted, Ctrl+Enter posts, Esc '
+      'clears', (t) async {
+    final api = await _pump(t, [
+      _row('1', 'Ali Raza', agent: 'Al Noor Travels'),
+      _row('2', 'Sara Raza', agent: 'Al Noor Travels'),
+      _row('4', 'No Passport', state: 'failed'),
+    ]);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await t.pump();
+    expect(find.text('2 ticked · PKR 90,000'), findsOneWidget,
+        reason: 'the failed row is not ticked');
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('post-confirm')), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('post-confirm')));
+    await t.pumpAndSettle();
+    expect(api.calls.last, 'post 1,2');
+    await t.tap(find.byKey(const ValueKey('posting-view-failed')));
+    await t.pump();
+    await t.tap(find.text('No Passport'));
+    await t.pump();
+    expect(find.text('1 ticked · PKR 45,000'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    expect(find.text('0 ticked · PKR 0'), findsOneWidget);
+  });
+
+  testWidgets('a desk that cannot post has no Post button', (t) async {
+    await _pump(t, rows, canPost: false);
+    expect(find.byKey(const ValueKey('posting-post')), findsNothing);
+    expect(find.text('Accounts posts allocated rows.'), findsOneWidget);
+  });
+
+  testWidgets('import shows the check first, then stores', (t) async {
+    final api = await _pump(t, rows);
+    await t.tap(find.byKey(const ValueKey('posting-import')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('posting-preview-count')), findsOneWidget);
+    expect(api.calls, ['import dry=true rows=2']);
+    await t.tap(find.byKey(const ValueKey('posting-preview-import')));
+    await t.pumpAndSettle();
+    expect(api.calls.last, 'import dry=false rows=2');
+  });
+
+  testWidgets('the pencil corrects a row', (t) async {
+    final api = await _pump(t, rows);
+    await t.tap(find.byKey(const ValueKey('posting-edit-3')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('posting-edit-salePkr')), '40000');
+    await t.tap(find.byKey(const ValueKey('posting-edit-save')));
+    await t.pumpAndSettle();
+    expect(api.calls.last, 'update 3 40000');
+  });
+
+  test('a note is a balanced pair on the right accounts', () {
+    expect(noteAccounts(credit: true, vendor: false, dept: 'visas'),
+        (debit: 'sales_visas', credit: kAccountsReceivableId));
+    expect(noteAccounts(credit: false, vendor: false, dept: 'visas'),
+        (debit: kAccountsReceivableId, credit: 'sales_visas'));
+    expect(noteAccounts(credit: false, vendor: true, dept: 'hotels'),
+        (debit: kAccountsPayableId, credit: 'cos_hotels'));
+    expect(noteAccounts(credit: true, vendor: true, dept: 'hotels'),
+        (debit: 'cos_hotels', credit: kAccountsPayableId));
+    expect(noteNumber(true, DateTime(2026, 12, 12, 9, 30, 15)),
+        'MF-CN-261212-093015');
+  });
+}

@@ -118,6 +118,22 @@ void main() {
           reason: 'the page is reloading');
     });
 
+    testWidgets('error left on screen tries again by itself after 20 s',
+        (t) async {
+      autoRetryHook = () => true;
+      addTearDown(() => autoRetryHook = takeAutoRetry);
+      await pump(t, () => DeferredLoadException(_owner));
+      answer.complete(false);
+      await t.pump();
+      await t.pump();
+      expect(find.byKey(const ValueKey('deferred-auto-retry')), findsOneWidget);
+      await t.pump(const Duration(seconds: 21));
+      expect(calls, hasLength(2));
+      expect(calls.last.$2, isTrue, reason: 'past the two-minute limit');
+      answer.complete(true);
+      await t.pump();
+    });
+
     testWidgets('when the reload cannot start, the error and Try again show',
         (t) async {
       await pump(t, () => DeferredLoadException(_owner));
