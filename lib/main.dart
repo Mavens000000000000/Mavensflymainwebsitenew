@@ -4,6 +4,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
+import 'core/net/online_status.dart';
+import 'core/widgets/offline_bar.dart';
 import 'core/constants/app_constants.dart';
 import 'core/design/script_font.dart';
 import 'core/pixel/meta_pixel.dart';
@@ -108,6 +110,7 @@ class _MavensFlyAppState extends ConsumerState<MavensFlyApp> {
   @override
   void initState() {
     super.initState();
+    watchOnlineStatus();
     // M13: register the Arabic-script fallback face AFTER the first
     // frame. First paint must never wait on a 200 KB font most
     // visits never use (see ScriptFont). Registration alone does
@@ -128,6 +131,8 @@ class _MavensFlyAppState extends ConsumerState<MavensFlyApp> {
       scaffoldMessengerKey: rootMessengerKey,
       theme: AppTheme.light,
       routerConfig: appRouter,
+      builder: (context, child) =>
+          OfflineBarHost(child: child ?? const SizedBox.shrink()),
       locale: Locale(lang.name),
       supportedLocales: const [
         Locale('en'), Locale('ur'), Locale('ar'), Locale('tr'),
