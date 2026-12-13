@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/features/admin/widgets/search_picker.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/agent_statement.dart';
@@ -341,8 +342,7 @@ void main() {
         await _settle(t);
         expect(find.text('Choose the vendor.'), findsOneWidget);
         await t.tap(find.byWidgetPredicate((x) =>
-            x is DropdownButtonFormField<String> &&
-            '${x.key}'.contains('cost-vendor')));
+            x is SearchPickerField && '${x.key}'.contains('cost-vendor')));
         await _settle(t);
         await t.tap(find.text('Saudia').last);
         await _settle(t);
@@ -481,8 +481,7 @@ void main() {
             matching: find.text('Air ticket')),
         findsOneWidget);
     await t.tap(find.byWidgetPredicate((x) =>
-        x is DropdownButtonFormField<String> &&
-        '${x.key}'.contains('cost-vendor')));
+        x is SearchPickerField && '${x.key}'.contains('cost-vendor')));
     await _settle(t);
     await t.tap(find.text('Saudia').last);
     await _settle(t);
@@ -542,8 +541,7 @@ void main() {
     await _settle(t);
     expect(find.byKey(const ValueKey('cost-service')), findsNothing);
     await t.tap(find.byWidgetPredicate((x) =>
-        x is DropdownButtonFormField<String> &&
-        '${x.key}'.contains('cost-vendor')));
+        x is SearchPickerField && '${x.key}'.contains('cost-vendor')));
     await _settle(t);
     await t.tap(find.text('Saudia').last);
     await _settle(t);
@@ -723,7 +721,7 @@ void main() {
     expect(find.byKey(const ValueKey('cost-service')), findsNothing);
     expect(find.byKey(const ValueKey('cost-service-fixed')), findsOneWidget);
     await t.tap(find.byWidgetPredicate((x) =>
-        x is DropdownButtonFormField<String> && '${x.key}'.contains('cost-vendor')));
+        x is SearchPickerField && '${x.key}'.contains('cost-vendor')));
     await _settle(t);
     await t.tap(find.text('Saudia').last);
     await _settle(t);

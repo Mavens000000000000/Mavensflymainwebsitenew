@@ -23,6 +23,7 @@ import 'admin_providers.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
+import 'widgets/search_picker.dart';
 
 /// Who may allocate costs: a login that can post to the ledger and has
 /// been given costing (the CEO always).
@@ -691,30 +692,21 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                     children: [
                       SizedBox(
                         width: 280,
-                        child: DropdownButtonFormField<String>(
+                        child: SearchPickerField(
                           key: ValueKey(
                             'cost-vendor-${shown.length}-$_vendorId',
                           ),
-                          initialValue: _vendorId.isEmpty ? null : _vendorId,
-                          isDense: true,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Vendor *',
-                            isDense: true,
-                          ),
-                          items: [
+                          label: 'Vendor *',
+                          hint: 'Search and choose the vendor',
+                          icon: Icons.storefront_outlined,
+                          value: _vendorId,
+                          options: [
                             for (final v in shown)
-                              DropdownMenuItem(
-                                value: v.id,
-                                child: Text(
-                                  v.name,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
+                              PickOption(v.id, v.name, subtitle: v.phone),
                           ],
                           onChanged: _busy
                               ? null
-                              : (v) => setState(() => _vendorId = v ?? ''),
+                              : (v) => setState(() => _vendorId = v),
                         ),
                       ),
                       TextButton.icon(

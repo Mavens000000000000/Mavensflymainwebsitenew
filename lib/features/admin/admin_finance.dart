@@ -34,7 +34,9 @@ import 'widgets/admin_ui.dart';
 import 'widgets/entry_shell.dart';
 import 'widgets/console_components.dart';
 import 'widgets/console_hero.dart';
+import '../../core/utils/export/report_pdf.dart';
 import 'widgets/account_picker.dart';
+import 'widgets/pdf_menu_button.dart';
 import 'widgets/posting_ui.dart';
 import 'widgets/voucher_pdf_button.dart';
 
@@ -4628,6 +4630,64 @@ class _AccountsTab extends ConsumerWidget {
             title: 'Chart of Accounts',
             count: accounts.where((a) => a.enabled).length,
             actions: [
+              PdfMenuButton(
+                key: const ValueKey('coa-pdf'),
+                title: 'Chart of Accounts',
+                solid: false,
+                enabled: accounts.any((a) => a.enabled),
+                bytes: () {
+                  final rows = <ReportPdfRow>[];
+                  for (final type in AccountType.values) {
+                    final list = [
+                      for (final a in accounts)
+                        if (a.type == type && a.enabled) a,
+                    ];
+                    if (list.isEmpty) continue;
+                    rows.add(ReportPdfRow(
+                        [type.label.toUpperCase()], ReportRowKind.group));
+                    var sum = 0;
+                    for (final a in list) {
+                      final bal = accountDisplayBalance(a, txns);
+                      sum += bal;
+                      rows.add(ReportPdfRow([
+                        a.name,
+                        a.id,
+                        a.group,
+                        a.isCash ? 'Cash or bank' : '',
+                        bal < 0 ? '(${_n.format(-bal)})' : _n.format(bal),
+                      ]));
+                    }
+                    rows.add(ReportPdfRow([
+                      'Total ${type.label.toLowerCase()}',
+                      '',
+                      '',
+                      '',
+                      sum < 0 ? '(${_n.format(-sum)})' : _n.format(sum),
+                    ], ReportRowKind.total));
+                  }
+                  return buildReportPdfBytes(
+                      title: 'Chart of Accounts',
+                      subtitle: 'Every active account with its balance today',
+                      facts: [
+                        ('Accounts',
+                            '${accounts.where((a) => a.enabled).length}'),
+                        ('Currency', 'PKR'),
+                      ],
+                      headers: const [
+                        'Account',
+                        'Code',
+                        'Group',
+                        'Kind',
+                        'Balance'
+                      ],
+                      rows: rows,
+                      note: 'Balances are shown in the normal direction of '
+                          'each account; brackets mean the opposite side.',
+                      printedBy:
+                          ref.read(staffSelfProvider).value?.name ?? '');
+                },
+              ),
+              const SizedBox(width: 8),
               FilledButton.icon(
                 onPressed: () => _showAccountDialog(context, ref, null),
                 icon: const Icon(Icons.add, size: 18),
@@ -5191,7 +5251,60 @@ class _ReportsTab extends ConsumerWidget {
         const ['Account', 'Type', 'Debit', 'Credit'], rows,
         note: totalDr == totalCr
             ? 'Balanced (Dr ${_rs(totalDr)} = Cr ${_rs(totalCr)})'
-            : 'OUT OF BALANCE — check opening balances');
+            : 'OUT OF BALANCE — check opening balances',
+        pdf: () {
+          final out = <ReportPdfRow>[];
+          for (final type in AccountType.values) {
+            final list = [
+              for (final r in rowsData)
+                if (r.account.type == type) r,
+            ];
+            if (list.isEmpty) continue;
+            out.add(ReportPdfRow(
+                [type.label.toUpperCase()], ReportRowKind.group));
+            for (final r in list) {
+              out.add(ReportPdfRow([
+                r.account.name,
+                r.account.id,
+                r.debit == 0 ? '' : _n.format(r.debit),
+                r.credit == 0 ? '' : _n.format(r.credit),
+              ]));
+            }
+            out.add(ReportPdfRow([
+              'Total ${type.label.toLowerCase()}',
+              '',
+              _n.format(list.fold(0, (s, r) => s + r.debit)),
+              _n.format(list.fold(0, (s, r) => s + r.credit)),
+            ], ReportRowKind.total));
+          }
+          out.add(ReportPdfRow(
+              ['GRAND TOTAL', '', _n.format(totalDr), _n.format(totalCr)],
+              ReportRowKind.total));
+          return buildReportPdfBytes(
+              title: 'Trial Balance',
+              subtitle:
+                  'As at ${DateFormat('dd MMM yyyy').format(DateTime.now())}',
+              facts: [
+                ('Accounts with a balance', '${rowsData.length}'),
+                ('Currency', 'PKR'),
+              ],
+              summary: [
+                ('Total debits', 'PKR ${_n.format(totalDr)}'),
+                ('Total credits', 'PKR ${_n.format(totalCr)}'),
+                (
+                  'Difference',
+                  totalDr == totalCr
+                      ? 'Nil. Balanced'
+                      : 'PKR ${_n.format((totalDr - totalCr).abs())}'
+                ),
+              ],
+              headers: const ['Account', 'Code', 'Debit', 'Credit'],
+              rows: out,
+              note: totalDr == totalCr
+                  ? 'The books balance: total debits equal total credits.'
+                  : 'OUT OF BALANCE. Check opening balances.',
+              printedBy: ref.read(staffSelfProvider).value?.name ?? '');
+        });
   }
 
   Future<void> _pnl(BuildContext context, WidgetRef ref) async {
@@ -5509,7 +5622,7 @@ class _ReportsTab extends ConsumerWidget {
 
   void _showReport(BuildContext context, String title,
       List<String> headers, List<List<String>> rows,
-      {String? note}) {
+      {String? note, Future<Uint8List> Function()? pdf}) {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -5539,11 +5652,20 @@ class _ReportsTab extends ConsumerWidget {
             icon: const Icon(Icons.grid_on_outlined, size: 16),
             label: const Text('Excel'),
           ),
-          TextButton.icon(
-            onPressed: () => runPdfGuarded(
-                () => exportPdf(title, headers, rows, note: note)),
-            icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
-            label: const Text('PDF'),
+          // Every statement prints on the same branded sheet, with
+          // download, open and print.
+          PdfMenuButton(
+            key: const ValueKey('report-pdf'),
+            title: title,
+            solid: false,
+            enabled: rows.isNotEmpty,
+            bytes: pdf ??
+                () => buildReportPdfBytes(
+                    title: title,
+                    facts: [('Lines', '${rows.length}')],
+                    headers: headers,
+                    rows: reportRowsOf(rows),
+                    note: note ?? ''),
           ),
           TextButton(
               onPressed: () => Navigator.pop(context),

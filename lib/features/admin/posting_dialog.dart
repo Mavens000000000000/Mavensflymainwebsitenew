@@ -350,6 +350,8 @@ class _State extends State<PostToAccountDialog> {
                               key: ValueKey(
                                   'post-vendor-${r.id}-${_vendor[r.id]}'),
                               width: 190,
+                              enableFilter: true,
+                              requestFocusOnTap: true,
                               initialSelection: (_vendor[r.id] ?? '').isEmpty
                                   ? null
                                   : _vendor[r.id],

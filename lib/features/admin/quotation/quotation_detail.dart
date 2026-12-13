@@ -23,6 +23,7 @@ import '../invoice_costs_dialog.dart';
 import '../transaction_panel.dart';
 import '../widgets/admin_ui.dart';
 import '../widgets/console_components.dart';
+import '../widgets/search_picker.dart';
 
 /// Opens the record of quotation [number]. [onCreateInvoice] is offered
 /// when the quotation has no invoice and the login may raise one.
@@ -1513,14 +1514,13 @@ class _CostEntryState extends State<CostEntryDialog> {
                 }),
               ),
               gap,
-              DropdownButtonFormField<String>(
+              SearchPickerField(
                 key: const ValueKey('cost-vendor'),
-                initialValue: _vendor.isEmpty ? null : _vendor,
-                isExpanded: true,
-                decoration: dec(
-                  _vendors == null ? 'Loading vendors…' : 'Vendor',
-                ),
-                items: [
+                label: _vendors == null ? 'Loading vendors…' : 'Vendor',
+                hint: 'Search and choose the vendor',
+                icon: Icons.storefront_outlined,
+                value: _vendor,
+                options: [
                   for (final v in vendorsForService(
                     _vendors ?? const <QuotationVendor>[],
                     _service,
@@ -1528,9 +1528,9 @@ class _CostEntryState extends State<CostEntryDialog> {
                     all: _allVendors,
                     keep: (v) => v.id == _vendor,
                   ))
-                    DropdownMenuItem(value: v.id, child: Text(v.name)),
+                    PickOption(v.id, v.name),
                 ],
-                onChanged: (v) => setState(() => _vendor = v ?? ''),
+                onChanged: (v) => setState(() => _vendor = v),
               ),
               if (_narrowed)
                 Align(

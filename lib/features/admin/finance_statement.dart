@@ -19,6 +19,7 @@ import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
 import 'widgets/console_components.dart';
+import 'widgets/search_picker.dart';
 import 'widgets/send_email_dialog.dart';
 
 /// Posts a vendor's exchange difference as one journal entry: a loss
@@ -541,21 +542,17 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               ),
               SizedBox(
                 width: 260,
-                child: DropdownButtonFormField<String>(
-                  initialValue: _partyId,
-                  isExpanded: true,
-                  hint: Text(
-                      'Select ${_type == 'agent' ? 'agent' : 'customer'}…'),
-                  items: [
+                child: SearchPickerField(
+                  key: const ValueKey('statement-party'),
+                  label: _type == 'agent' ? 'Agent' : 'Customer',
+                  hint: 'Search and choose '
+                      '${_type == 'agent' ? 'an agent' : 'a customer'}',
+                  value: _partyId,
+                  options: [
                     for (final p in parties)
-                      DropdownMenuItem(
-                          value: p.id, child: Text(p.name)),
+                      PickOption(p.id, p.name, subtitle: p.phone),
                   ],
                   onChanged: (v) => setState(() => _partyId = v),
-                  decoration: const InputDecoration(
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 10)),
                 ),
               ),
             ],
