@@ -14,6 +14,7 @@ import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
+import 'widgets/account_picker.dart';
 import 'widgets/posting_ui.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
@@ -311,20 +312,11 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             foregroundColor: WidgetStateProperty.resolveWith((states) =>
                 states.contains(WidgetState.selected) ? Colors.white : null)),
       );
-      final account = DropdownButtonFormField<String>(
-        initialValue: l.accountId,
-        isExpanded: true,
-        hint: const Text('Choose the account'),
-        decoration: const InputDecoration(isDense: true),
-        items: [
-          for (final a in accounts)
-            DropdownMenuItem(
-                value: a.id,
-                child: Text('${a.name} (${a.type.label})',
-                    overflow: TextOverflow.ellipsis,
-                    style: AppType.body(color: cc.ink900)
-                        .copyWith(fontSize: 13.5))),
-        ],
+      final account = AccountPickerField(
+        key: ValueKey('journal-account-$i'),
+        accounts: accounts,
+        value: l.accountId,
+        hint: 'Search and choose the account',
         onChanged: (v) => setState(() => l.accountId = v),
       );
       // The shared money field (spec §3): commas are fine, a bad

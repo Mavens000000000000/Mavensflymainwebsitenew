@@ -34,6 +34,7 @@ import 'widgets/admin_ui.dart';
 import 'widgets/entry_shell.dart';
 import 'widgets/console_components.dart';
 import 'widgets/console_hero.dart';
+import 'widgets/account_picker.dart';
 import 'widgets/posting_ui.dart';
 import 'widgets/voucher_pdf_button.dart';
 
@@ -2013,14 +2014,12 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                 const SizedBox(height: AppSpace.md),
               ],
               if (type == VoucherType.expense) ...[
-                DropdownButtonFormField<String>(
-                  initialValue: _debitId,
-                  decoration: const InputDecoration(
-                      labelText: 'Expense account *'),
-                  items: [
-                    for (final a in expenseAccounts)
-                      DropdownMenuItem(value: a.id, child: Text(a.name)),
-                  ],
+                AccountPickerField(
+                  key: const ValueKey('voucher-expense-account'),
+                  accounts: expenseAccounts,
+                  value: _debitId,
+                  label: 'Expense account *',
+                  hint: 'Search and choose the expense account',
                   onChanged: (v) => setState(() => _debitId = v),
                 ),
                 const SizedBox(height: AppSpace.md),

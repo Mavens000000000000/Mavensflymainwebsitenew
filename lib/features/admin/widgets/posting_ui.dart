@@ -124,7 +124,7 @@ class KpiStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final cols = box.maxWidth >= 1040
+        final cols = box.maxWidth >= 880
             ? tiles.length
             : box.maxWidth >= 560
                 ? 2
