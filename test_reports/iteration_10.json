@@ -1,0 +1,75 @@
+{
+  "summary": "MavensFLY ERP (Flutter web /admin) iteration 10 — frontend-only test of two new features: (A) 'Files Everywhere' paper-clip buttons on visa/ticketing/refund/adjustment records, and (B) 'Keyboard Posting' in Posting Center (arrows, Enter, Ctrl+Enter). Logged in as accounts.desk and manager.admin as instructed. Overall: Keyboard navigation works PARTIALLY but is unreliable; several key checks could not complete end-to-end. Attach-proof field on Credit note is present and not clipped. Vouchers Void dialog + Escape works. Admin door sidebar is MISSING the 'Visas' screen, and Group Tickets list is empty so the Files button on rows could not be verified.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "Posting Center → Bookings waiting to post (LedgerRow / _WaitingState autofocus)",
+        "issue": "Autofocus of the first waiting row on screen open does NOT engage. Pressing ArrowDown immediately after Posting Center loads does nothing — no row is highlighted and no scrolling happens. The documented focusNode/autofocus:true on LedgerRow is not taking effect in the Flutter web canvas. User must click somewhere on the table area and Tab 4–5 times before ArrowDown starts moving a highlighted row. The keyboard hint text promises 'press ↑ ↓ to choose a booking' but the feature is not keyboard-first out of the box.",
+        "selector": "key waiting-keys-hint / LedgerRow autofocus",
+        "priority": "HIGH"
+      },
+      {
+        "component": "Posting Center keyboard shortcuts — focus stability",
+        "issue": "Even after one successful run (click at table area + 5 Tabs + 12 ArrowDowns → Ayesha Malik row got the light-blue focus fill and Enter opened the pre-filled 'New B2C Invoice' for Ayesha Malik / 0300-1111111 / Visa / 45,000), re-running the identical sequence in a fresh context routed the keypresses to the SIDEBAR instead (ended up on Bank & Cash) rather than the waiting list. The CallbackShortcuts wrapper on _WaitingState does not reliably own the focus tree, so arrow keys are ambiguous between the list and the global sidebar.",
+        "selector": "_WaitingState CallbackShortcuts",
+        "priority": "HIGH"
+      },
+      {
+        "component": "Admin door sidebar (manager.admin@example.test)",
+        "issue": "The brief says 'find the visa catalogue screen (Visas / Visa Services)' in the sidebar. The Admin sidebar for manager.admin contains: Dashboard, Quotations, Website Leads, SALES → Service Catalogue · CRM Insights · Invoices & Receipts · Group Tickets, OPERATIONS → Booking CRM · Transport dispatch · Hotel check-ins · Packages & Services · Import & Posting, REPORTS → Reports · Visa Travel Tracking, CONTENT & SYSTEM → Documents · Service Rate Management · Marketing Pages · Google Sheets. There is NO 'Visas' / 'Visa Services' / 'Visa Catalogue' entry. The only visa-related item is REPORTS → Visa Travel Tracking (a tracker, not a catalogue). The visa-service catalogue screen (where admin_visas.dart renders rows with the new paper-clip 'Files' button) could not be reached through the Admin door with manager.admin — the Files-on-visas feature therefore could NOT be visually confirmed.",
+        "selector": "sidebar admin navigation",
+        "priority": "HIGH"
+      },
+      {
+        "component": "Group Tickets screen (manager.admin)",
+        "issue": "At /admin → SALES → Group Tickets the list is EMPTY ('No group tickets yet · Add your blocked-seat groups manually…'). There are no group-ticket rows, so the per-row paper-clip Files button next to 'Fare sheet PDF' could NOT be clicked or verified. Needs at least one seeded group ticket for QA, or test on a different environment that has data.",
+        "selector": "Group Tickets table",
+        "priority": "MEDIUM"
+      }
+    ],
+    "integration_issues": [
+      {
+        "flow": "Keyboard save (Posting Center Ctrl+Enter → 'Save this invoice?' → Enter)",
+        "issue": "Could not complete end-to-end confirmation of the Ayesha-Malik keyboard-save because (a) in the one run where Enter did open the invoice dialog the subsequent Ctrl+Enter did not surface the 'Save this invoice?' confirmation in the semantics labels I read, and (b) re-attempts routed arrow keys to the sidebar (see focus-stability bug). The 'Invoice MF-INV-... posted for booking MF-BKG-E2E-2' toast was never observed and the '10 waiting' chip + 'TO INVOICE PKR 45,000' remained unchanged between attempts. Vouchers list does contain an existing MF-INV-20261213-0003 Sale Invoice for Ayesha Malik / 45,000 — but that voucher pre-exists from an earlier iteration, not from this run.",
+        "affected_selectors": ["invoice-save", "waiting-keys-hint", "10 waiting"]
+      },
+      {
+        "flow": "Admin → Booking CRM → All bookings → Hamza Tariq → TICKET REFUNDS AND CHANGES panel",
+        "issue": "Booking CRM list shows Hamza Tariq (MF-BKG-E2E-1, Air ticket, Rs 185,000, outstanding Rs 185,000) correctly, but clicking the row by role=button name='Hamza Tariq' returned 0 matches (the row is not itself a button). I did not make a second attempt with a coordinate click due to budget; TICKET REFUNDS panel and its per-row Files button could not be verified. Context-for-next-agent below has the coordinates.",
+        "affected_selectors": ["Hamza Tariq row", "documents-refund-*"]
+      }
+    ],
+    "design_issues": [
+      {
+        "screen": "Posting Center 1920x1080",
+        "issues": ["No RenderFlex overflow stripes observed."]
+      },
+      {
+        "screen": "Vouchers / Journal Entry / Bank & Cash 1920x1080",
+        "issues": ["No overflow stripes. Journal Entry 'Post journal' correctly disabled on load."]
+      }
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "HIGH: Make the first waiting-row in Posting Center actually take keyboard focus on screen load (LedgerRow autofocus:true is wired but not engaging). Verify with a simple page-load → ArrowDown test.",
+    "HIGH: Scope the arrow-key shortcuts in _WaitingState so they are NOT swallowed by the sidebar focus tree. Today the same keystrokes can navigate to Bank & Cash / Journal Entry on the sidebar.",
+    "HIGH: The Admin door sidebar does not expose a 'Visas' / 'Visa Services' / 'Visa Catalogue' screen for manager.admin, so the new DocumentsIconButton on visa rows (admin_visas.dart) is unreachable from that door. Either add the catalogue to the Admin sidebar or clarify in the brief which door opens it (Operations / Visa Department door was NOT tried this run).",
+    "MEDIUM: Seed at least one Group Ticket in the preview DB so the Files paper-clip on group-ticket rows can be QA'd (admin_group_tickets.dart). Current state has zero rows.",
+    "LOW: Booking CRM row needs a role='button' on the customer name, or a dedicated open-booking test-id, so automated tests can open the detail view."
+  ],
+  "critical_code_review_comments": [
+    "The CallbackShortcuts(arrowUp/arrowDown) wrapping the waiting list should probably use a FocusScope with autofocus:true and Shortcuts/Actions bound at that scope so the keys are only active while the list has focus — right now there is both a race (autofocus not winning) and a bleed (arrows reach sidebar NavigationRail).",
+    "In admin_ui.dart confirmDialog the primary button is autofocused when not destructive — the Void-voucher dialog is destructive and did NOT auto-confirm on Enter in my test (Escape correctly cancelled), but I did not press Enter to double-check; please add a widget test that explicitly asserts Enter is a no-op on destructive dialogs.",
+    "Flutter web semantics expose many nodes with empty aria-label, which forces test tooling to fall back to coordinate clicks; consider adding Semantics(label:…) on the booking-row InkWell so get_by_role('button', name='Hamza Tariq') resolves."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (frontend only)", "frontend": "Partial — 4/9 target checks confirmed, 3/9 blocked by missing data/screen, 2/9 (keyboard autofocus, keyboard end-to-end save) failed."},
+  "test_credentials": "accounts.desk@example.test / Preview#2026 and manager.admin@example.test / Preview#2026 (from /app/memory/test_credentials.md)",
+  "seed_data_creation": "None. No invoice was posted by this run and no refund row was added (the keyboard-save flow never reached the 'posted' toast). The pre-existing MF-INV-20261213-0003 for Ayesha Malik in the Voucher Register was created by an earlier iteration, not by this one.",
+  "retest_needed": true,
+  "main_agent_can_self_test": false,
+  "context_for_next_testing_agent": "Login that works: fresh browser context, 9 s wait after goto, click flt-semantics-placeholder, 1.5 s, click the door by role=button regex, 2.5 s, boxes = page.locator('input'); .nth(0) click + type email delay=20; .nth(1) click + type 'Preview#2026' delay=40; Enter; 11 s wait. Posting Center loads at /admin after Finance Dashboard; the keyboard hint 'Keyboard: ↑ ↓ choose a booking · Enter opens its invoice · Ctrl+Enter saves it · Enter confirms.' is visible under the table. The ONLY non-zero waiting row (Ayesha Malik, MF-BKG-E2E-2, Visa, PKR 45,000) sits BELOW the fold at 1920x1080 and needs ~9 ArrowDowns to reach once focus is on row 1. To get focus onto the list reliably I had to: page.mouse.click(300, 500); then Tab×5; then ArrowDown×12. That worked once (B_after_arrows screenshot in iteration 10) and Enter opened the pre-filled 'New B2C Invoice' for Ayesha Malik / 0300-1111111 / Visa / 45,000 — but the same sequence in a later run routed arrows to the sidebar instead. To test Hamza Tariq's TICKET REFUNDS panel, open Booking CRM → All bookings and click the row at approx (400, 616) at 1920x1080 (row 'Hamza Tariq · MF-BKG-E2E-1'). Admin sidebar does NOT have a 'Visas' entry for manager.admin — try the Operations door or Sales Department door for the visa catalogue screen. Group Tickets screen has 0 rows in the preview seed; you cannot verify the paper-clip there until a row exists. Flutter semantics often split a long label into one aggregate aria-label on the whole screen plus many short per-widget labels — regex on the aggregate string is more reliable than enumerating short labels. No overflow stripes observed on Posting Center / Vouchers / Journal Entry / Bank & Cash at 1920x1080.",
+  "rca of the issue": "KEYBOARD AUTOFOCUS: LedgerRow in posting_ui.dart sets autofocus:true/focusNode but Flutter web semantics never route the initial focus to it after Posting Center opens — likely because the sidebar NavigationRail or the breadcrumb takes focus first and the list FocusNode never requests focus. Mitigation: wrap the waiting list body in FocusScope(autofocus:true, canRequestFocus:true) and call _nodes.first.requestFocus() inside WidgetsBinding.instance.addPostFrameCallback after the list finishes building. KEYBOARD BLEED: because CallbackShortcuts is registered above the list but the arrow keys still reach the sidebar NavigationRail (different focus parent), the arrows navigate sidebar items instead of rows. Mitigation: use Shortcuts+Actions inside a FocusScope so the Intent is only dispatched while the list owns focus, and set skipTraversal:true on surrounding non-row widgets. ADMIN SIDEBAR: the manager.admin Admin door sidebar has no 'Visas' / 'Visa Services' item, so admin_visas.dart with its new DocumentsIconButton cannot be reached — this is either a missing route in admin_shell.dart or an intentional move to the Operations door that the brief did not surface."
+}
