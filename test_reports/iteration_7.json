@@ -1,0 +1,45 @@
+{
+  "summary": "Retest of iteration 6 findings for MavensFLY ERP (Flutter web /admin). Login works on first attempt per browser context; subsequent logins in same context intermittently fail because Playwright keyboard.type drops characters from the 12-char password 'Preview#2026' (seen 10 chars in password field → 'Email or password is incorrect'). With a successful Accounts login, the Accounts Reports page at Alt+R is NOW CORRECT per the brief (all 5 tiles present including COLLECTED THIS MONTH and OUTSTANDING RECEIVABLES, plus Invoice Register / Collections / Outstanding Receivables cards). Posting Center 'Bookings waiting to post' panel still DOES NOT show Hamza Tariq (MF-BKG-E2E-1) or Ayesha Malik (MF-BKG-E2E-2) seeded bookings — the Finance Dashboard WAITING panel is 'Payments to verify 0 · Vendor costs to post 0 · Unposted entries 0 · Invoices not fully costed 3' with no booking rows. Sales CRM default view, Sales Reports MY UNPAID INVOICES tile, and Admin 'All bookings' visibility could NOT be verified end-to-end because the second and third logins in the same session failed due to password-typing flakiness (recommended retest after owner adds data-testids on dialog inputs, see action item).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "Flutter runtime (all pages)", "issue": "Browser still fires Firestore streams directly to http://127.0.0.1:8780/google.firestore.v1.Firestore/{Listen,Write}/channel; CORS blocks every request (persisted from iter 6). Noisy console but UI renders."},
+      {"endpoint": "Unknown (3x HTTP 400)", "issue": "3 non-Firestore 'Failed to load resource: 400' errors appear in Accounts console after login. URL not surfaced; worth checking backend logs."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Posting Center → 'Bookings waiting to post'", "issue": "Seeded bookings 'Hamza Tariq MF-BKG-E2E-1 PKR 185,000' and 'Ayesha Malik MF-BKG-E2E-2 PKR 45,000' are NOT present. The Finance Dashboard 'WAITING FOR ACCOUNTS' row shows only 'Payments to verify 0 · Vendor costs to post 0 · Unposted entries 0 · Invoices not fully costed 3'. No 'Bookings waiting to post' panel / N-waiting count / Post button pair for those bookings can be found — identical outcome to iteration 6. 'New sale entry' button is correctly absent.", "selector": "waiting-bookings / waiting-count / waiting-post-<n>", "priority": "HIGH"},
+      {"component": "Dialog inputs (Work email / Password)", "issue": "Email and password <input> elements inside the sign-in dialog lack data-testids. keyboard.type on the password at delay=60..180ms drops the '#' character of 'Preview#2026' on repeat logins in the same session (observed 10/12 chars, dialog shows 'Email or password is incorrect'). Not a user-visible defect but blocks automated multi-role flows.", "selector": "input[type='password'] inside .sign-in-dialog", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Posting Center → Post → invoice editor prefill → save → row disappears", "issue": "BLOCKED: without any 'Bookings waiting to post' rows, the end-to-end Post→prefill→save→count-decrement flow cannot be exercised.", "affected_selectors": ["waiting-bookings","waiting-post-0","waiting-post-1","waiting-count"]},
+      {"flow": "Sales (sales.invoicer) Booking CRM default view", "issue": "BLOCKED: second login in session failed with 'Email or password is incorrect' (password character drop). Could not verify whether the default landing is now 'All bookings' instead of the empty 'Needs attention' tab reported in iter 6.", "affected_selectors": []},
+      {"flow": "Sales Reports MY UNPAID INVOICES tile", "issue": "BLOCKED by same login failure. Could not verify the renaming/scoping of the receivables tile to 'MY UNPAID INVOICES'. Iter 6 captured the OUTSTANDING RECEIVABLES leak and that change could not be confirmed this pass.", "affected_selectors": ["chart-stat-receivables"]},
+      {"flow": "Admin (manager.admin) Booking CRM All bookings visibility", "issue": "BLOCKED: third login in session failed identically. Cannot confirm that BOTH Hamza Tariq and Ayesha Malik are visible to Admin.", "affected_selectors": []}
+    ],
+    "design_issues": [
+      {"screen": "Finance Dashboard", "issues": ["RECEIVABLE tile shows '(Rs 50,000)' (bracketed = negative accounting notation) under 'customers owe us'. Negative receivable is confusing for end users; label plus value sign inconsistent with Reports page that shows receivables as PKR 940,000 positive."]},
+      {"screen": "Accounts Reports (Alt+R)", "issues": ["Clean 5-tile layout, RECEIVABLES BY AGE / CONFIRMED BY SERVICE / TOP AGENTS panels and 2-column card sections render without overflow stripes."]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Seed (or confirm persistence of) the two documented bookings 'Hamza Tariq MF-BKG-E2E-1 PKR 185,000' and 'Ayesha Malik MF-BKG-E2E-2 PKR 45,000' into a status such that they appear in Posting Center → Bookings & payments → 'Bookings waiting to post' with a Post button each. This blocks three brief items and has carried over from iteration 6.",
+    "Add data-testid attributes to the sign-in dialog: data-testid='signin-email', 'signin-password', 'signin-submit', and to sidebar nav items: data-testid='nav-posting-center', 'nav-booking-crm', 'nav-reports', 'nav-reports-statements'. This unblocks reliable multi-role regression.",
+    "Route the Firestore client (both Listen and Write channels) through the public /__fs/ reverse proxy rather than http://127.0.0.1:8780 — carry-over from iter 6, still happening.",
+    "Investigate the three non-Firestore HTTP 400 errors logged after Accounts login (hidden URL)."
+  ],
+  "critical_code_review_comments": [
+    "Posting Center waiting-bookings seed pipeline is still brittle — a single posting flag flip empties the list silently. Add a visible zero-state explainer listing the status filter in use.",
+    "The two Reports widgets (Sales vs Accounts) should be a single data-driven map keyed by role (confirmed OK for Accounts tiles this run), to prevent regressions like the Sales A/R leak reported in iter 6."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (frontend-only)", "frontend": "Verified: 1/5 (Accounts Reports tiles & cards). Blocked/Failed: 4/5 (Posting Center waiting bookings still missing; Sales CRM default; Sales Reports MY UNPAID INVOICES; Admin All bookings visibility)."},
+  "test_credentials": "accounts.desk@example.test, sales.invoicer@example.test, manager.admin@example.test — all with Preview#2026. Read from /app/memory/test_credentials.md.",
+  "seed_data_creation": "none",
+  "retest_needed": true,
+  "main_agent_can_self_test": false,
+  "context_for_next_testing_agent": "Accounts login works first time per fresh browser context; multi-role in one session is flaky because Playwright keyboard.type drops '#' from 'Preview#2026' on second/third login (observed 10/12). Use a fresh browser_automation call per login, or fill email via keyboard.type and password via page.evaluate(() => document.querySelector('input[type=password]').value = 'Preview#2026') + dispatchEvent('input'). Accounts Reports is reached via Alt+R and shows all 5 tiles correctly (CONFIRMED / QUOTED / CONVERSION THIS MONTH, COLLECTED THIS MONTH PKR 50,000, OUTSTANDING RECEIVABLES PKR 940,000). To open the Outstanding Receivables detail, click the card under the 'OUTSTANDING REPORTS' heading (not the stat tile) — nth(1) by text 'Outstanding Receivables' works only if you don't use exact=True because the card's visible label is wrapped. Posting Center still empty of waiting bookings; sidebar does show 'Posting Center' but it lives under FINANCE; verify URL changes to /admin/.../posting-center after click. Admin door is the small 'Company manager: open the Admin door' pill below the 4 cards. The sidebar items are HTML <a> with icon spans, not role=link, so page.locator('nav a').filter(has_text='Posting Center').first.click() is reliable.",
+  "rca of the issue": "Finding A (waiting bookings empty): the two seeded bookings MF-BKG-E2E-1 (Hamza, 185,000) and MF-BKG-E2E-2 (Ayesha, 45,000) are present in the system (iter 6 saw them in Recent Sales / 1,990,000 total) but are NOT in the Firestore collection or status that posting_waiting_bookings.dart queries; result is a persistent empty waiting panel in Posting Center AND the absence of the dedicated 'Bookings waiting to post' panel on the Finance Dashboard (which only shows the generic 'Payments to verify / Vendor costs to post / Unposted entries / Invoices not fully costed' quartet). Owner needs to either flip these two bookings into the waiting state or confirm that the seed path creates them in the expected state before iteration 8. Finding B (login retry flakiness): Flutter's password field intercepts key events and the '#' keystroke (Shift+3) sometimes races the Flutter engine on repeat focus, producing a 10- or 11-char password. Mitigation above."
+}
