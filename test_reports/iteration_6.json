@@ -1,0 +1,49 @@
+{
+  "summary": "Retest after owner's fix (stray port-3000 process removed, supervisor 'frontend' now RUNNING steady). The two infrastructure bugs reported in iteration 5 are FIXED: /connect-drive now returns 302 on 20/20 attempts (3s apart) with the correct redirect_uri=/oauth/drive/callback and login_hint=mavensflytravelandtours@gmail.com; the Firebase Auth signInWithPassword proxy now returns 200 on 10/10 attempts for accounts.desk@example.test with the SAME localId (PEW1alyQGzo757rtFkUwZyHBMSJm). Flutter sign-in is now stable. Reached Posting Center / Agent sheet import / Vouchers / Sales Booking CRM / Sales Reports / Accounts Reports via the UI. Google 'redirect_uri_mismatch' after the 302 is still waiting on the owner to register the URI (expected per brief, not retested). NEW findings below.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "Flutter runtime", "issue": "The Flutter web app fires direct requests to http://127.0.0.1:8780/google.firestore.v1.Firestore/{Listen,Write}/channel from the browser on every page, producing recurring CORS 'Access to resource ... blocked' and net::ERR_FAILED console errors. These calls should go through the /__fs/ reverse proxy on the public host. The app still renders because other read paths fall back, but logs are noisy and some streams likely never connect. Visible in every /admin console."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Posting Center → Bookings & payments tab → 'Bookings waiting to post' panel", "issue": "Panel shows '0 waiting · PKR 0' and has no rows. The two seeded bookings required by the brief are missing: 'Hamza Tariq' (MF-BKG-E2E-1, PKR 185,000) and 'Ayesha Malik' (MF-BKG-E2E-2, PKR 45,000). Could not exercise the 'Post' button that should open a prefilled invoice editor. (The 'RECENT SALES' area under the same screen does show '4 entries · PKR 1,990,000', so bookings exist in the DB, they are just not in the waiting-to-post queue.) 'New sale entry' is correctly absent.", "selector": "waiting-bookings / waiting-count / waiting-post-0", "priority": "HIGH"},
+      {"component": "Accounts & Finance → Reports & Statements", "issue": "The page opens a 'Finance Reports' catalog of report cards (Profit & Loss, Balance Sheet, Trial Balance, Cash Book, Bank Book, Daily Sales Report, …, Outstanding Receivables, Outstanding Payables). It does NOT display the stat tiles 'COLLECTED THIS MONTH' or 'OUTSTANDING RECEIVABLES' at the top the brief expects. Also could not find a 'Quotation Register' entry on this screen within the Accounts door (it is there for Sales).", "selector": "chart-stat-collections / chart-stat-receivables", "priority": "HIGH"},
+      {"component": "Sales Department → Reports", "issue": "In addition to the expected CONFIRMED / QUOTED / CONVERSION THIS MONTH tiles (verified, no COLLECTED tile), the page prominently shows an 'OUTSTANDING RECEIVABLES · PKR 940,000 · 2 unpaid invoices' tile. The brief lists this as an Accounts-only tile. This is likely a role-visibility leak: a salesperson can see the firm's total unpaid A/R.", "selector": "chart-stat-receivables", "priority": "HIGH"},
+      {"component": "Sales Booking CRM default view", "issue": "After clicking 'Booking CRM' (badge '1'), the page lands on tab 'Needs attention' which shows 'Nothing needs attention · 0 rows · 0 of 0'. The one row the sales user can see (Hamza Tariq per the badge and 'Payment outstanding 1' tab) is not on screen until the user switches tabs. Expected: the default tab should surface the sales user's visible bookings so visibility rules can be judged at a glance. (Search for 'Ayesha' correctly returns 'Nothing matches', confirming Ayesha Malik is NOT visible to sales.invoicer, as intended.)", "selector": "List / tab 'All' not default", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Posting Center waiting-bookings", "issue": "Rows for MF-BKG-E2E-1 / MF-BKG-E2E-2 not present even though the two bookings exist in the system (visible in 'Recent sales' totals). Either the seed data for these two was never created, or they are already in a posted state and should not be referenced by the brief. Blocked: cannot verify the Post→invoice-editor-prefill flow.", "affected_selectors": ["waiting-bookings", "waiting-post-0", "waiting-post-1"]},
+      {"flow": "Booking CRM role visibility (Admin door)", "issue": "Could not complete the manager.admin@example.test sign-in in the same browser session (timed out locating the Admin door button after the Sales session). The cross-role check (Admin should see BOTH Hamza and Ayesha) is therefore unverified in this pass. Accounts door was tested but Booking CRM is not in the Accounts sidebar, so Hamza/Ayesha visibility from Accounts was not checked either.", "affected_selectors": []}
+    ],
+    "design_issues": [
+      {"screen": "Posting Center (both tabs)", "issues": ["Clean layout, no overflow stripes."]},
+      {"screen": "Vouchers", "issues": ["Totals strip RECEIVED Rs 50,000 / PAID OUT Rs 0 / VENDOR BILLS Rs 30,000 / AWAITING APPROVAL 0 is clearly visible. Files paper-clip icon present on each row and opens a document panel."]},
+      {"screen": "Sales Dashboard & Reports", "issues": ["Layout clean. Tile grid aligns."]},
+      {"screen": "Flutter inputs", "issues": ["Text input into Flutter work_email/password fields is unreliable with Playwright's keyboard.insert_text (events dropped → empty field) and sometimes drops a shift-char with keyboard.type (saw password end up 11/12 chars on some attempts). Had to use Control+A/Delete + type with 120ms delay + retry loop. Not a user-visible bug, but worth adding data-testid attributes on the two input fields and on the two sign-in buttons to make the dialog automatable."]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Seed (or verify) the two documented bookings 'Hamza Tariq MF-BKG-E2E-1 PKR 185,000' and 'Ayesha Malik MF-BKG-E2E-2 PKR 45,000' in a 'waiting to post' state so the Posting Center panel is non-empty and the Post button can be exercised.",
+    "Hide 'OUTSTANDING RECEIVABLES' (and any other collections tile) from the Sales Department Reports page — Sales should not see firm-wide A/R.",
+    "Add 'COLLECTED THIS MONTH' and 'OUTSTANDING RECEIVABLES' stat tiles to the Accounts & Finance Reports & Statements page (currently just a card catalog) to match the brief and the rbac promise.",
+    "Fix the Flutter client config so that Firestore streams go through https://<preview>/__fs/… instead of http://127.0.0.1:8780 directly from the browser; the direct URL is blocked by CORS and ERR_FAILED on every page.",
+    "Make Sales Booking CRM default to an 'All / my bookings' tab that includes the one Hamza row, not the empty 'Needs attention' tab, so role-based visibility is immediately visible.",
+    "Still open from iteration 5 (owner action): register https://mavensfly-staff--1w9or5gp.preview.emergentagent.com/oauth/drive/callback as an authorized redirect URI on OAuth client 273850367248-… so the 302 can actually complete at Google."
+  ],
+  "critical_code_review_comments": [
+    "Firestore endpoint should be driven by env (REACT_APP_… equivalent) and routed through the public proxy path, not a hard-coded 127.0.0.1:8780 that only works in a dev loopback.",
+    "The 'Reports' screens for Sales vs Accounts are implemented as two different widgets with hand-picked tiles; move the role-filtered tile list into a single data-driven map keyed by role so there is no chance of leaking an Accounts tile into the Sales screen.",
+    "Posting Center 'Bookings waiting to post' seed/migration path is brittle — a single posted-flag flip empties the list silently. Consider adding a visible 'Why is this empty?' explainer on zero state, listing the status filter used."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (connect-drive 20/20, signInWithPassword 10/10)", "frontend": "~55% (sign-in / Posting Center layout / Agent sheet steps / Vouchers totals OK; waiting-bookings seed, Accounts Reports tiles, Sales RBAC leak failed)"},
+  "test_credentials": "Used accounts.desk@example.test, sales.invoicer@example.test, Preview#2026 (from /app/memory/test_credentials.md). manager.admin@example.test unused (dialog retry loop ran out).",
+  "seed_data_creation": "none",
+  "retest_needed": true,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Infra is stable now. For Flutter login use keyboard.type(delay=120) for the password Preview#2026 (insert_text drops the whole field; fast type drops '#'). Login retry: click first input → Ctrl+A/Delete → type email → click second input → Ctrl+A/Delete → type password → click any button whose aria-label starts with 'Sign in to '. Sidebar items are role=button; match by prefix because of trailing count badges (e.g. 'Booking CRM 1'). After a logged-in session, reloading /admin may dump back to the entrance — in that case just repeat do_login rather than hunting for a Sign-out menu. Firestore direct-to-127.0.0.1 CORS noise in console is non-fatal but should be logged.",
+  "rca of the issue": "Owner's 'link not opening' bug (iteration 5) was caused by a second preview web server crash-looping on port 3000, which made the supervisor-managed frontend restart and reseed the emulators mid-request. After the stray process was killed, /connect-drive is 302 on 20/20 and auth is 200 on 10/10 — bug fixed at the infrastructure layer. However, the end-to-end Drive connect still cannot complete because the OAuth redirect URI is not registered on the Google client (owner action item from iteration 5, still open). Separately, the UI tests surface new product bugs unrelated to the port issue: missing waiting-to-post seed rows, an A/R tile leaking into the Sales Reports screen, and the Accounts Reports page lacking the two stat tiles the brief requires."
+}
