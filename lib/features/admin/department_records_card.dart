@@ -159,7 +159,7 @@ class _CardState extends ConsumerState<DepartmentRecordsCard> {
                       placed
                           ? '${x.kind} ${x.number}'
                               '${x.name.isEmpty ? '' : ' · ${x.name}'}'
-                              '  →  ${_deptLabel(x.dept)} (from ${x.from})'
+                              '  ›  ${_deptLabel(x.dept)} (from ${x.from})'
                           : '${x.kind} ${x.number}'
                               '${x.name.isEmpty ? '' : ' · ${x.name}'}',
                       style: AppType.bodySmall(color: cc.textPrimary)),

@@ -311,7 +311,7 @@ void main() {
                     onOpenSection: (_) {}, canOpenSection: (_) => true)))));
     await t.pumpAndSettle();
     expect(find.text('PKR 650,000'), findsOneWidget);
-    expect(find.text('▲ 100% vs last month'), findsOneWidget);
+    expect(find.text('Up 100% vs last month'), findsOneWidget);
     expect(find.text('66.7%'), findsOneWidget);
     // Finance figures were not sent: not drawn.
     expect(find.byKey(const ValueKey('chart-stat-collections')), findsNothing);

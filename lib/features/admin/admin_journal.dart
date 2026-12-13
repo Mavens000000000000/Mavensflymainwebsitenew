@@ -552,7 +552,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             final side = box.maxWidth >= 1080;
             return ListView(
                 controller: _scroll,
-                padding: const EdgeInsets.all(AppSpace.lg),
+                padding: const EdgeInsets.all(AppSpace.md),
                 children: [
                   const SectionToolbar(
                     title: 'Compound Journal Entry',

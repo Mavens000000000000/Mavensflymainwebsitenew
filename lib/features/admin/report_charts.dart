@@ -129,7 +129,7 @@ class _Stat extends StatelessWidget {
     if (now != null && before != null) {
       if (before! > 0) {
         final pct = ((now! - before!) * 100 / before!).round();
-        trend = '${pct >= 0 ? '▲' : '▼'} ${pct.abs()}% vs last month';
+        trend = '${pct >= 0 ? 'Up' : 'Down'} ${pct.abs()}% vs last month';
         color = pct >= 0 ? cc.success : cc.error;
       } else {
         trend = 'Nothing last month';

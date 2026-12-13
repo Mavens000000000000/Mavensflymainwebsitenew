@@ -273,7 +273,7 @@ class _SingleEntries extends ConsumerWidget {
     );
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

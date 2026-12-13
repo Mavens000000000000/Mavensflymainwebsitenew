@@ -303,7 +303,7 @@ class _WaitingState extends ConsumerState<WaitingBookingsPanel> {
             if (table) const LedgerHeader(_cols) else Divider(height: 1, color: cc.line),
             if (shown.isEmpty)
               Padding(
-                padding: const EdgeInsets.all(AppSpace.lg),
+                padding: const EdgeInsets.all(AppSpace.md),
                 child: Text('Nothing matches "$_q".',
                     style: AppType.bodySmall(color: cc.textSecondary)),
               ),
@@ -400,7 +400,7 @@ class _WaitingState extends ConsumerState<WaitingBookingsPanel> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
                 child: Text(
-                    'Keyboard: ↑ ↓ choose a booking · Enter opens its '
+                    'Keyboard: Up and Down arrows choose a booking · Enter opens its '
                     'invoice · Ctrl+Enter saves it · Enter confirms.',
                     key: const ValueKey('waiting-keys-hint'),
                     style: AppType.bodySmall(color: cc.textTertiary)

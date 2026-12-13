@@ -125,7 +125,7 @@ The website already sends 4 signals to Google Analytics every time a visitor act
    - `phone_call`
    - `generate_lead`
    - `booking_submit`
-4. To check it works: open **mavensflytravel.com**, tap a WhatsApp button, then in GA4 go **Reports → Realtime** — you'll see it appear within seconds.
+4. To check it works: open **mavensflytravel.com**, tap a WhatsApp button, then in GA4 open its Reports menu and choose Realtime — you'll see it appear within seconds.
 
 ---
 

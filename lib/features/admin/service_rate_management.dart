@@ -292,7 +292,7 @@ class _RatesState extends ConsumerState<ServiceRateManagementScreen> {
                       Text(
                           'Line ${x['line']}: ${x['name']}'
                           '${x['why'] == null ? '' : ' — ${x['why']}'}'
-                          '${x['before'] == null || '${x['before']}'.isEmpty ? '' : ' — ${x['before']} → ${x['after']}'}',
+                          '${x['before'] == null || '${x['before']}'.isEmpty ? '' : ' — ${x['before']} › ${x['after']}'}',
                           style: AppType.bodySmall(color: color)),
                   ];
               final missing = (p?['missing'] as List? ?? const []);

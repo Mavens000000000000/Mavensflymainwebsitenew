@@ -531,7 +531,12 @@ class _DocumentsPanelState extends ConsumerState<DocumentsPanel> {
               icon: const Icon(Icons.close)),
         ]),
         const SizedBox(height: AppSpace.smd),
-        Row(children: [
+        Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.sm,
+            children: [
           if (widget.canAdd)
             FilledButton.icon(
               key: const ValueKey('doc-add'),
@@ -539,7 +544,6 @@ class _DocumentsPanelState extends ConsumerState<DocumentsPanel> {
               icon: const Icon(Icons.upload_file_outlined, size: 16),
               label: const Text('Upload files'),
             ),
-          const Spacer(),
           TextButton.icon(
             onPressed: () => setState(() => _history = !_history),
             icon: Icon(_history ? Icons.visibility_off_outlined : Icons.history,
@@ -570,7 +574,7 @@ class _DocumentsPanelState extends ConsumerState<DocumentsPanel> {
           Text(_error, style: AppType.bodySmall(color: cc.error))
         else if (docs == null)
           const Padding(
-              padding: EdgeInsets.all(AppSpace.lg),
+              padding: EdgeInsets.all(AppSpace.md),
               child: Center(child: CircularProgressIndicator()))
         else if (shown.isEmpty)
           Padding(

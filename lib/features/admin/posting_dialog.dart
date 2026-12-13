@@ -170,7 +170,7 @@ class _State extends State<PostToAccountDialog> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1080, maxHeight: 760),
         child: Padding(
-          padding: const EdgeInsets.all(AppSpace.lg),
+          padding: const EdgeInsets.all(AppSpace.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -388,7 +388,13 @@ class _State extends State<PostToAccountDialog> {
                 ),
               ),
               const SizedBox(height: AppSpace.md),
-              Row(children: [
+              Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                Wrap(runSpacing: 8, children: [
                 stat('Selected', '${rows.length}'),
                 stat('Ready', '${ok.length}',
                     color: cc.success, k: 'post-ready'),
@@ -402,7 +408,8 @@ class _State extends State<PostToAccountDialog> {
                   stat('Profit', moneyPkr(total - cost),
                       color: total - cost < 0 ? cc.error : cc.success),
                 ],
-                const Spacer(),
+                ]),
+                Row(mainAxisSize: MainAxisSize.min, children: [
                 TextButton(
                     onPressed: () => Navigator.pop(context),
                     child: const Text('Cancel')),
@@ -415,6 +422,7 @@ class _State extends State<PostToAccountDialog> {
                       ? 'Post ${ok.length} to agent account'
                       : 'Post the ${ok.length} ready'),
                 ),
+                ]),
               ]),
             ],
           ),

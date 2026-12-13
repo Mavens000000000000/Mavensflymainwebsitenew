@@ -97,7 +97,13 @@ class BookingCostingPanel extends ConsumerWidget {
         child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(children: [
+              Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpace.sm,
+                  runSpacing: 4,
+                  children: [
+                Row(mainAxisSize: MainAxisSize.min, children: [
                 Text('COSTING & PROFIT',
                     style: AppType.eyebrow(color: cc.textTertiary)),
                 const SizedBox(width: 6),
@@ -106,7 +112,7 @@ class BookingCostingPanel extends ConsumerWidget {
                     'panel at all. Nothing here posts to the ledger — the '
                     'invoice does that. These figures decide the margin '
                     'the owner reads, not the books.'),
-                const Spacer(),
+                ]),
                 if (canPost)
                   TextButton.icon(
                     key: const ValueKey('booking-post-cost'),

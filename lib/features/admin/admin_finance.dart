@@ -216,7 +216,7 @@ class BankCashScreen extends ConsumerWidget {
     final hero = Container(
       key: const ValueKey('bank-cash-header'),
       width: double.infinity,
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.lg), // density: generous
       decoration: BoxDecoration(
         gradient: AppColors.inkGradient,
         borderRadius: BorderRadius.circular(AppRadius.md),
@@ -415,7 +415,7 @@ class BankCashScreen extends ConsumerWidget {
     ];
 
     return ListView(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       children: [
         const SectionToolbar(
           title: 'Bank & Cash Accounts',
@@ -458,7 +458,7 @@ class BankCashScreen extends ConsumerWidget {
             bodyPadding: EdgeInsets.zero,
             child: recent.isEmpty
                 ? Padding(
-                    padding: const EdgeInsets.all(AppSpace.lg),
+                    padding: const EdgeInsets.all(AppSpace.md),
                     child: Text('No money has moved yet.',
                         style: AppType.bodySmall(color: cc.textSecondary)),
                   )
@@ -471,7 +471,7 @@ class BankCashScreen extends ConsumerWidget {
                           final dr = cashIds.contains(t.debitAccountId);
                           final cr = cashIds.contains(t.creditAccountId);
                           final account = dr && cr
-                              ? '${nameById[t.creditAccountId]} → '
+                              ? '${nameById[t.creditAccountId]} to '
                                   '${nameById[t.debitAccountId]}'
                               : nameById[
                                       dr ? t.debitAccountId : t.creditAccountId] ??
@@ -956,7 +956,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
     }
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -4372,7 +4372,7 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
                             hintText: 'Vendor', isDense: true));
                     // MoneyField (close-out): parser is already
                     // parseMoneyInput, so the swap is display-safe;
-                    // the column widens 110 → 170 for the
+                    // the column widens 110 to 170 for the
                     // "Will be saved as" preview. Same controller,
                     // same totals folds.
                     final amount = MoneyField(
