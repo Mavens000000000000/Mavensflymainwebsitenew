@@ -22,7 +22,6 @@ import '../../../core/design/typography.dart';
 import '../../../data/models/cms_models.dart';
 import '../quotation/admin_quotation_bookings.dart';
 import '../quotation/admin_quotation_list.dart';
-import '../quotation/admin_quotation_masters.dart';
 import '../quotation/quotation_adapter.dart';
 import 'console_components.dart';
 
@@ -51,7 +50,8 @@ class AdminQuotationModule extends StatefulWidget {
   final StaffMember viewer;
   final QuotationAdapter adapter;
 
-  /// 0 = Quotations, 1 = Bookings & vouchers, 2 = Masters.
+  /// 0 = Quotations, 1 = Bookings & vouchers. Rates are Admin's:
+  /// Service Rate Management.
   final int initialTab;
 
   @override
@@ -65,13 +65,12 @@ class _AdminQuotationModuleState extends State<AdminQuotationModule>
   /// Reported by the tabs after their own loads; null hides the count.
   int? _quotationCount;
   int? _bookingCount;
-  int? _mastersCount;
 
   @override
   void initState() {
     super.initState();
     _tabs = TabController(
-        length: 3, vsync: this, initialIndex: widget.initialTab);
+        length: 2, vsync: this, initialIndex: widget.initialTab.clamp(0, 1));
     // Bookings count on first landing: prime the register through
     // the same adapter call the bookings tab makes (cache warmed,
     // one small gateway read) instead of waiting for the tab to
@@ -103,18 +102,13 @@ class _AdminQuotationModuleState extends State<AdminQuotationModule>
     }
   }
 
-  void _setMastersCount(int n) {
-    if (mounted && _mastersCount != n) {
-      setState(() => _mastersCount = n);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
     final control = ConsoleTabBar(
       controller: _tabs,
-      tabs: const ['Quotations', 'Bookings & vouchers', 'Masters'],
-      counts: [_quotationCount, _bookingCount, _mastersCount],
+      tabs: const ['Quotations', 'Bookings & vouchers'],
+      counts: [_quotationCount, _bookingCount],
     );
     // The same margin every other section of the console has.
     final side = MediaQuery.sizeOf(context).width < 700
@@ -136,12 +130,6 @@ class _AdminQuotationModuleState extends State<AdminQuotationModule>
           adapter: widget.adapter,
           tabControl: control,
           onBookingsLoaded: _setBookingCount,
-        ),
-        AdminQuotationMasters(
-          viewer: widget.viewer,
-          adapter: widget.adapter,
-          tabControl: control,
-          onMastersLoaded: _setMastersCount,
         ),
       ],
       ),

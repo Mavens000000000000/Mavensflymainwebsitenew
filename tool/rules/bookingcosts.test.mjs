@@ -185,8 +185,8 @@ console.log('\n3. the routes');
       && Object.keys(r.body.costs['BK-1']).sort().join() === 'components,otherCosts', JSON.stringify(r.body));
   who = 'sys@example.test';
   r = await get();
-  check('the Admin (Manager) role does not: costs and profit are the CEO\'s',
-    r.status === 403 && !JSON.stringify(r.body).includes('250000'));
+  check('the Admin (Manager) role reads them too (owner decision 2026-12-13)',
+    r.status === 200 && r.body.costs['BK-1'].components.c1 === 250000);
   await staff('sysacc@example.test', 'accounts', {}, { role: 'systemAdmin' });
   who = 'sysacc@example.test';
   check('an Admin who works in Accounts does', (await get()).status === 200);

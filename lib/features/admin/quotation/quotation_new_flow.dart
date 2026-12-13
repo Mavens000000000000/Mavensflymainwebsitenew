@@ -44,6 +44,9 @@ Future<NewQuotationChoice?> showNewQuotationFlow(
 const _serviceBlurb = <QuotationType, String>{
   QuotationType.umrahFullPackage:
       'Hotels, visa, transport & ziyarat in one package.',
+  QuotationType.hajjPackage:
+      'Hajj package: hotels, visa, transport & services.',
+  QuotationType.groupTicket: 'Group seats: sector, date, fare per seat.',
   QuotationType.hotel: 'Makkah / Madinah hotels only, per room & night.',
   QuotationType.umrahVisa: 'Visa only, priced per traveller by duration.',
   QuotationType.transportZiyarat:
@@ -56,6 +59,8 @@ const _serviceBlurb = <QuotationType, String>{
 
 const _serviceIcon = <QuotationType, IconData>{
   QuotationType.umrahFullPackage: Icons.nightlight_outlined,
+  QuotationType.hajjPackage: Icons.mosque_outlined,
+  QuotationType.groupTicket: Icons.groups_outlined,
   QuotationType.hotel: Icons.apartment_outlined,
   QuotationType.umrahVisa: Icons.badge_outlined,
   QuotationType.transportZiyarat: Icons.directions_bus_outlined,
@@ -157,9 +162,11 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
           !_agents!.any((a) =>
               a.name.toLowerCase() == _nameCtrl.text.trim().toLowerCase());
       final words = _agentsFailed
-          ? 'The agent list could not be loaded. Type the agent\'s name.'
+          ? 'The agent list could not be loaded. Type the name; choose '
+              'the agent account in the builder before saving.'
           : none
-              ? 'No agent account with this name. It will be used as typed.'
+              ? 'No agent account with this name. Add the agent in Agent '
+                  'Management first, then choose it here.'
               : null;
       return words == null
           ? const SizedBox.shrink()
@@ -229,8 +236,11 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
     super.dispose();
   }
 
+  // A B2B quotation is saved against an agent account: a typed name
+  // with no account behind it would only be refused at save.
   bool get _canCreate =>
       _nameCtrl.text.trim().isNotEmpty &&
+      (!_b2b || _agent != null || _agentsFailed) &&
       (_adults + _children + _infants) > 0;
 
   void _create() {
@@ -250,6 +260,7 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
         remarks: _notesCtrl.text.trim(),
         agentOrAgency: _b2b && _agent != null ? _agent!.name : '',
         agentCode: _b2b && _agent != null ? _agent!.code : '',
+        agentId: _b2b && _agent != null ? _agent!.id : '',
       ),
     ));
   }

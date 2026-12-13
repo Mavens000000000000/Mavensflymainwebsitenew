@@ -19,7 +19,16 @@ class StatementLine {
     required this.debit,
     required this.credit,
     required this.balance,
+    this.fx,
+    this.fxBalance,
+    this.fxRate = 0,
+    this.fxDiff,
+    this.fxPosting = false,
   });
+
+  /// An exchange gain or loss posted to the ledger: rupees only by
+  /// nature, so it is not counted as an entry missing its riyals.
+  final bool fxPosting;
 
   final DateTime date;
   final String voucherLabel;
@@ -28,6 +37,101 @@ class StatementLine {
   final int debit; // charges (owed to us / by us) — 0 when credit line
   final int credit; // receipts/payments — 0 when debit line
   final int balance; // running balance after this line
+
+  /// A vendor's statement in the currency they bill in (Saudi riyals):
+  /// this entry in that currency, signed like debit/credit (a bill adds,
+  /// a payment takes away). Null when the entry was recorded in rupees
+  /// only; it is then in no riyal figure.
+  final int? fx;
+
+  /// The running riyal balance after this line; null when no riyal
+  /// column is shown.
+  final int? fxBalance;
+
+  /// Rupees per one riyal on this entry, 0 when [fx] is null.
+  final double fxRate;
+
+  /// Rupees gained (+) or lost (−) because this entry settled riyals at
+  /// a different rate than they were billed at; null when it settled
+  /// none. For our own reading: never printed on the vendor's PDF.
+  final int? fxDiff;
+}
+
+/// Works out the exchange gain or loss on a vendor account, entry by
+/// entry, at the average rate of what is outstanding.
+///
+/// Riyals billed and not yet paid are carried at the rupees they were
+/// billed for. A payment settles them at their average billed rate; if
+/// it cost fewer rupees than that, the difference is a gain, if more, a
+/// loss. A payment made before the bill is carried the same way and
+/// settled when the bill arrives. Nothing here is posted to the ledger.
+class FxCarry {
+  int _owedFx = 0, _advFx = 0;
+  double _owedPkr = 0, _advPkr = 0;
+
+  /// [fx] signed as on the statement (bill +, payment −), [pkr] the
+  /// rupees of the same entry. Returns the gain (+) or loss (−).
+  int? apply(int fx, int pkr) {
+    if (fx == 0) return null;
+    final billed = fx > 0;
+    var units = fx.abs();
+    final perUnit = pkr / units;
+    double? diff;
+    // First against what stands on the other side.
+    final poolFx = billed ? _advFx : _owedFx;
+    if (poolFx > 0) {
+      final part = units < poolFx ? units : poolFx;
+      final poolPkr = billed ? _advPkr : _owedPkr;
+      final carried = poolPkr * part / poolFx;
+      // Billed value less what was paid for those riyals.
+      diff = billed ? perUnit * part - carried : carried - perUnit * part;
+      if (billed) {
+        _advFx -= part;
+        _advPkr -= carried;
+      } else {
+        _owedFx -= part;
+        _owedPkr -= carried;
+      }
+      units -= part;
+    }
+    if (units > 0) {
+      if (billed) {
+        _owedFx += units;
+        _owedPkr += perUnit * units;
+      } else {
+        _advFx += units;
+        _advPkr += perUnit * units;
+      }
+    }
+    return diff?.round();
+  }
+}
+
+/// The riyal side of a vendor statement: what the vendor billed and
+/// what was paid, as recorded in that currency on each entry.
+class FxStatement {
+  FxStatement(this.currency, this.opening, List<StatementLine> lines) {
+    for (final l in lines) {
+      final v = l.fx;
+      if (l.fxPosting) continue;
+      if (v == null) {
+        pkrOnly++;
+        pkrOnlyPkr += l.debit + l.credit;
+      } else if (v > 0) {
+        billed += v;
+      } else {
+        paid += -v;
+      }
+      gain += l.fxDiff ?? 0;
+    }
+  }
+
+  /// Exchange gain (+) or loss (−) on what was settled in the period.
+  int gain = 0;
+  final String currency;
+  final int opening;
+  int billed = 0, paid = 0, pkrOnly = 0, pkrOnlyPkr = 0;
+  int get closing => opening + billed - paid;
 }
 
 // Statement-only extras on top of the shared mf* palette.
@@ -51,6 +155,7 @@ Future<void> downloadPartyStatementPdf({
   required List<StatementLine> lines,
   required List<int> aging,
   Map<String, dynamic>? docSettings,
+  FxStatement? fx,
 }) async {
   final bytes = await buildPartyStatementPdfBytes(
       party: party,
@@ -60,6 +165,7 @@ Future<void> downloadPartyStatementPdf({
       opening: opening,
       lines: lines,
       aging: aging,
+      fx: fx,
       docSettings: docSettings);
   await deliverPdf(bytes, 'statement-${party.name}');
 }
@@ -75,6 +181,7 @@ Future<void> openPartyStatementPdfInTab({
   required List<StatementLine> lines,
   required List<int> aging,
   Map<String, dynamic>? docSettings,
+  FxStatement? fx,
 }) async {
   final bytes = await buildPartyStatementPdfBytes(
       party: party,
@@ -84,6 +191,7 @@ Future<void> openPartyStatementPdfInTab({
       opening: opening,
       lines: lines,
       aging: aging,
+      fx: fx,
       docSettings: docSettings);
   await previewPdf(bytes, 'statement-${party.name}');
 }
@@ -97,6 +205,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
   required List<StatementLine> lines,
   required List<int> aging, // 0-30 / 31-60 / 61-90 / 90+
   Map<String, dynamic>? docSettings,
+  FxStatement? fx,
 }) async {
   final logo = await mfLogoImage();
   docSettings ??= await mfDocSettings();
@@ -256,6 +365,29 @@ Future<Uint8List> buildPartyStatementPdfBytes({
         summaryBox('Closing balance', 'Rs ${_rs(closing)}',
             highlight: true),
       ]),
+      if (fx != null) ...[
+        pw.SizedBox(height: 6),
+        pw.Row(children: [
+          summaryBox('Opening in ${fx.currency}',
+              '${fx.currency} ${_rs(fx.opening)}'),
+          summaryBox('Billed in ${fx.currency}',
+              '${fx.currency} ${_rs(fx.billed)}'),
+          summaryBox(
+              'Paid in ${fx.currency}', '${fx.currency} ${_rs(fx.paid)}'),
+          summaryBox('Closing in ${fx.currency}',
+              '${fx.currency} ${_rs(fx.closing)}',
+              highlight: true),
+        ]),
+        if (fx.pkrOnly > 0) ...[
+          pw.SizedBox(height: 4),
+          pw.Text(
+              '${fx.pkrOnly} ${fx.pkrOnly == 1 ? 'entry was' : 'entries were'} '
+              'recorded in rupees only (Rs ${_rs(fx.pkrOnlyPkr)}) and '
+              '${fx.pkrOnly == 1 ? 'is' : 'are'} not in the '
+              '${fx.currency} figures.',
+              style: pw.TextStyle(fontSize: 7.5, color: _grey)),
+        ],
+      ],
       pw.SizedBox(height: 14),
       // Lines table.
       pw.TableHelper.fromTextArray(
@@ -268,6 +400,8 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           'Debit (Rs)',
           'Credit (Rs)',
           'Balance (Rs)',
+          if (fx != null) fx.currency,
+          if (fx != null) 'Balance (${fx.currency})',
         ],
         data: [
           [
@@ -279,6 +413,8 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             '',
             '',
             _rs(opening),
+            if (fx != null) '',
+            if (fx != null) _rs(fx.opening),
           ],
           for (final (i, l) in lines.indexed)
             [
@@ -290,6 +426,8 @@ Future<Uint8List> buildPartyStatementPdfBytes({
               l.debit == 0 ? '' : _rs(l.debit),
               l.credit == 0 ? '' : _rs(l.credit),
               _rs(l.balance),
+              if (fx != null) l.fx == null ? 'Rs only' : _rs(l.fx!),
+              if (fx != null) l.fxBalance == null ? '' : _rs(l.fxBalance!),
             ],
         ],
         headerStyle: pw.TextStyle(
@@ -315,11 +453,15 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           5: const pw.FixedColumnWidth(52),
           6: const pw.FixedColumnWidth(52),
           7: const pw.FixedColumnWidth(56),
+          if (fx != null) 8: const pw.FixedColumnWidth(44),
+          if (fx != null) 9: const pw.FixedColumnWidth(50),
         },
         cellAlignments: {
           5: pw.Alignment.centerRight,
           6: pw.Alignment.centerRight,
           7: pw.Alignment.centerRight,
+          8: pw.Alignment.centerRight,
+          9: pw.Alignment.centerRight,
         },
       ),
       // Totals strip.
@@ -348,6 +490,14 @@ Future<Uint8List> buildPartyStatementPdfBytes({
               width: 58,
               child:
                   money(_rs(closing), bold: true, color: mfBlue)),
+          if (fx != null) ...[
+            pw.SizedBox(
+                width: 44,
+                child: money(_rs(fx.billed - fx.paid), bold: true)),
+            pw.SizedBox(
+                width: 50,
+                child: money(_rs(fx.closing), bold: true, color: mfBlue)),
+          ],
         ]),
       ),
       pw.SizedBox(height: 14),

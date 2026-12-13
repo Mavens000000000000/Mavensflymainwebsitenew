@@ -20,10 +20,12 @@ import '../../data/traveller_lists.dart'
     show travellerFileTable, TravellerListFailure;
 import 'transaction_panel.dart' show TransactionDialog;
 import 'traveller_lists.dart' show travellerFilePickerProvider;
+import 'posting_dialog.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
 const _views = <String, String>{
+  'unposted': 'Unposted entries',
   'all': 'All imported',
   'ready': 'Ready for posting',
   'unallocated': 'Not allocated',
@@ -34,7 +36,96 @@ const _views = <String, String>{
   'failed': 'Failed or rejected',
 };
 
+class _Step {
+  const _Step(this.view, this.name, this.title, this.help);
+  final String view, name, title, help;
+}
+
+const _steps = [
+  _Step('all', 'IMPORT', 'Step 1 · Import the sheet',
+      'Download the template, fill it in, then import it. Rows already '
+          'imported are skipped.'),
+  _Step('failed', 'FIX', 'Step 2 · Fix what failed',
+      'These rows have a problem. Use the pencil to correct a row, or tick '
+          'it and set it aside.'),
+  _Step('unallocated', 'ALLOCATE', 'Step 3 · Choose the agent',
+      'Tick the rows of one agent, pick the travel agent, then press '
+          'Allocate.'),
+  _Step('ready', 'POST', 'Step 4 · Post to the agent account',
+      'These rows have an agent and a rate. Tick them and post; each '
+          'becomes an invoice on the agent\'s account.'),
+  _Step('posted', 'DONE', 'Step 5 · Posted',
+      'Posted rows with their invoice and payment status. A posting can be '
+          'reversed with a reason.'),
+];
+
+class _StepCard extends StatelessWidget {
+  const _StepCard(
+      {super.key,
+      required this.number,
+      required this.name,
+      required this.label,
+      required this.selected,
+      required this.attention,
+      required this.onTap});
+  final int number;
+  final String name, label;
+  final bool selected, attention;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = selected ? Colors.white : cc.textPrimary;
+    return Material(
+      color: selected ? cc.ink800 : cc.surface,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(
+                  color: selected
+                      ? cc.ink800
+                      : (attention ? cc.error : cc.line))),
+          child: Row(children: [
+            Container(
+              width: 26,
+              height: 26,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selected ? Colors.white : cc.mist),
+              child: Text('$number',
+                  style: AppType.bodySmall(color: cc.ink800)
+                      .copyWith(fontWeight: FontWeight.w700)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name,
+                        style: AppType.eyebrow(
+                            color: selected ? Colors.white70 : cc.textTertiary)),
+                    Text(label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.bodySmall(color: fg)
+                            .copyWith(fontWeight: FontWeight.w600)),
+                  ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 bool _inView(String view, PostingRow r) => switch (view) {
+      'unposted' => !r.posted && r.state != 'rejected',
       'ready' => r.ready,
       'unallocated' => !r.failed && !r.posted && r.agentId.isEmpty,
       'allocated' => !r.failed && !r.posted && r.agentId.isNotEmpty,
@@ -50,6 +141,14 @@ Widget postingBadge(String text) {
   if (text.isEmpty) return const SizedBox.shrink();
   return switch (text) {
     'Posted to Agent Account' || 'Fully Paid' => StatusChip.confirmed(text),
+    'Ready for posting' => StatusChip.sent(text),
+    'Rate required' ||
+    'Agent not selected' ||
+    'Vendor missing' ||
+    'Cost missing' =>
+      StatusChip.followUp(text),
+    'Validation required' ||
+    'Posting failed' ||
     'Not Posted to Agent Account' ||
     'Not Allocated' ||
     'Failed' ||
@@ -76,7 +175,8 @@ class ServicePostingScreen extends ConsumerStatefulWidget {
 
 class _State extends ConsumerState<ServicePostingScreen> {
   String _service = 'visa';
-  String _view = 'all';
+  String _view = 'unposted';
+  PostingSummary? _summary;
   String _query = '';
   String _agentFilter = '';
   PostingBoard? _board;
@@ -134,7 +234,16 @@ class _State extends ConsumerState<ServicePostingScreen> {
     if (!quiet) setState(() => _loading = true);
     try {
       final b = await _api.board(_service);
+      // The counters across services; the list still shows without them.
+      PostingSummary? sum;
+      try {
+        sum = await _api.summary();
+      } on PostingFailure {
+        sum = _summary;
+      }
       if (!mounted) return;
+      ref.invalidate(postingSummaryProvider);
+      _summary = sum;
       setState(() {
         _board = b;
         _error = null;
@@ -283,63 +392,38 @@ class _State extends ConsumerState<ServicePostingScreen> {
         if (!r.posted) r,
     ];
     if (rows.isEmpty) return _say('Tick the rows to post first.');
-    final stuck = rows.where((r) => !r.ready).toList();
-    if (stuck.isNotEmpty) {
-      return _say('${stuck.length} ticked row'
-          '${stuck.length == 1 ? ' is' : 's are'} not ready. First: row '
-          '${stuck.first.line}, ${stuck.first.block}');
-    }
-    final byAgent = <String, (int, int)>{};
-    for (final r in rows) {
-      final was = byAgent[r.agentName] ?? (0, 0);
-      byAgent[r.agentName] = (was.$1 + 1, was.$2 + r.salePkr);
-    }
-    final ok = await showDialog<bool>(
+    // Agent, rates and vendor costs are entered and checked here.
+    final ask = await showDialog<PostingRequest>(
         context: context,
-        builder: (context) => AlertDialog(
-              title: const Text('Post to agent account?'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final e in byAgent.entries)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Text(
-                          '${e.key}: ${e.value.$1} row'
-                          '${e.value.$1 == 1 ? '' : 's'}, '
-                          '${moneyPkr(e.value.$2)}',
-                          key: ValueKey('post-confirm-${e.key}')),
-                    ),
-                  const SizedBox(height: 8),
-                  const Text('Each agent gets one invoice with a line per '
-                      'row, and the sale is entered in the ledger. This '
-                      'cannot be undone here.'),
-                ],
-              ),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(context, false),
-                    child: const Text('Cancel')),
-                FilledButton(
-                    key: const ValueKey('post-confirm'),
-                    autofocus: true,
-                    onPressed: () => Navigator.pop(context, true),
-                    child: const Text('Post')),
-              ],
-            ));
-    if (ok != true) return;
-    final r = await _run(() => _api.post([for (final x in rows) x.id]));
+        barrierDismissible: false,
+        builder: (_) => PostToAccountDialog(board: _board!, rows: rows));
+    if (ask == null || !mounted) return;
+    final r = await _run(() => _api.post(ask.ids,
+        agentId: ask.agentId,
+        rates: ask.rates,
+        costs: ask.costs,
+        departure: ask.departure,
+        returnDate: ask.returnDate));
     if (r == null || !mounted) return;
-    _say(r.postings.isEmpty
-        ? 'Nothing new was posted: these rows were already posted.'
-        : 'Posted: ${[
-            for (final p in r.postings)
-              '${p.rows} to ${p.agent} on ${p.invoice}',
-          ].join('; ')}.');
+    final held = rows.length - ask.ids.length + r.blocked.length;
+    _say([
+      if (r.postings.isNotEmpty)
+        'Posted: ${[
+          for (final p in r.postings)
+            '${p.rows} to ${p.agent} on ${p.invoice}',
+        ].join('; ')}.',
+      if (r.postings.isEmpty && r.failed.isEmpty && r.blocked.isEmpty)
+        'Nothing new was posted: these rows were already posted.',
+      if (held > 0)
+        '$held held back and still unposted'
+            '${r.blocked.isEmpty ? '' : ' (${r.blocked.first.name}: ${r.blocked.first.reason})'}.',
+      if (r.failed.isNotEmpty)
+        '${r.failed.length} failed and stay unposted: ${r.failed.first}',
+    ].join(' '));
     setState(() {
       _picked.clear();
-      _view = 'posted';
+      // Stay on what is still unposted; show the posted when none is.
+      if (held == 0 && r.failed.isEmpty) _view = 'posted';
     });
     await _load(quiet: true);
   }
@@ -465,17 +549,30 @@ class _State extends ConsumerState<ServicePostingScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (!widget.embedded)
-                const SectionToolbar(
-                  title: 'Import & Posting',
-                  subtitle: 'Import a sheet, allocate the rows to a travel '
-                      'agent, and Accounts posts them to the agent\'s '
-                      'account.',
+                SectionToolbar(
+                  title: 'Unposted Entries Center',
+                  subtitle: 'Import the basic sheet, complete each entry '
+                      'here, then post it to the agent\'s account with its '
+                      'rate. An entry stays here until its posting succeeds.',
+                  actions: [
+                    if (Navigator.of(context).canPop())
+                      IconButton(
+                          tooltip: 'Close',
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: const Icon(Icons.close)),
+                  ],
                 ),
-              Wrap(spacing: 8, runSpacing: 8, children: [
+              Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                Text('SERVICE',
+                    style: AppType.eyebrow(color: cc.textTertiary)),
                 for (final s in services)
                   ChoiceChip(
                     key: ValueKey('posting-service-$s'),
-                    label: Text('${kPostingServices[s]} posting'),
+                    label: Text('${kPostingServices[s]}'),
                     selected: _service == s,
                     onSelected: (_) {
                       setState(() {
@@ -513,23 +610,109 @@ class _State extends ConsumerState<ServicePostingScreen> {
     );
   }
 
+  /// The step's own action is the filled one; the rest stay to hand.
+  Widget _stepButton(
+          {required Key key,
+          required bool primary,
+          required VoidCallback? onPressed,
+          required IconData icon,
+          required String label}) =>
+      primary
+          ? FilledButton.icon(
+              key: key,
+              onPressed: onPressed,
+              icon: Icon(icon, size: 18),
+              label: Text(label))
+          : OutlinedButton.icon(
+              key: key,
+              onPressed: onPressed,
+              icon: Icon(icon, size: 18),
+              label: Text(label));
+
   Widget _body(PostingBoard b) {
     final shown = _shown;
     final picked = _pickedRows;
     final pickedTotal = picked.fold<int>(0, (a, r) => a + r.salePkr);
     int count(String v) => b.rows.where((r) => _inView(v, r)).length;
+    _Step? step;
+    for (final st in _steps) {
+      if (st.view == _view) step = st;
+    }
+    // Where the work is waiting: the first step with rows in it.
+    final (String nextView, String nextLabel) = b.rows.isEmpty
+        ? ('all', 'Start: import a sheet')
+        : count('failed') > 0
+            ? ('failed', 'Next: fix ${count('failed')} failed')
+            : count('unallocated') > 0
+                ? ('unallocated',
+                    'Next: allocate ${count('unallocated')} rows')
+                : count('ready') > 0
+                    ? ('ready', 'Next: post ${count('ready')} ready')
+                    : ('posted', 'All done: see posted');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final v in _views.entries)
-            FilterChip(
-              key: ValueKey('posting-view-${v.key}'),
-              label: Text('${v.value} ${count(v.key)}'),
-              selected: _view == v.key,
-              onSelected: (_) => setState(() => _view = v.key),
-            ),
-        ]),
+        if (_summary != null) ...[
+          UnpostedCounters(
+              compact: true,
+              summary: _summary!,
+              selected: _service,
+              onOpen: (s) {
+                setState(() {
+                  _service = s;
+                  _view = 'unposted';
+                  _picked.clear();
+                });
+                _load();
+              }),
+          const SizedBox(height: AppSpace.sm),
+        ],
+        // The work, in the order it is done. A step is a view of the
+        // rows plus the one thing to do with them.
+        LayoutBuilder(builder: (context, box) {
+          final cards = [
+            for (var n = 0; n < _steps.length; n++)
+              _StepCard(
+                key: ValueKey('posting-view-${_steps[n].view}'),
+                number: n + 1,
+                name: _steps[n].name,
+                label: '${_views[_steps[n].view]} ${count(_steps[n].view)}',
+                selected: _view == _steps[n].view,
+                attention: _steps[n].view == 'failed' && count('failed') > 0,
+                onTap: () => setState(() => _view = _steps[n].view),
+              ),
+          ];
+          return box.maxWidth >= 900
+              ? Row(children: [
+                  for (var n = 0; n < cards.length; n++) ...[
+                    if (n > 0)
+                      Icon(Icons.chevron_right,
+                          size: 18, color: cc.textTertiary),
+                    Expanded(child: cards[n]),
+                  ],
+                ])
+              : Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final c in cards) SizedBox(width: 200, child: c),
+                ]);
+        }),
+        const SizedBox(height: AppSpace.sm),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('MORE VIEWS', style: AppType.eyebrow(color: cc.textTertiary)),
+            for (final v in _views.entries)
+              if (!_steps.any((st) => st.view == v.key))
+                FilterChip(
+                  key: ValueKey('posting-view-${v.key}'),
+                  visualDensity: VisualDensity.compact,
+                  label: Text('${v.value} ${count(v.key)}'),
+                  selected: _view == v.key,
+                  onSelected: (_) => setState(() => _view = v.key),
+                ),
+          ],
+        ),
         const SizedBox(height: AppSpace.sm),
         Wrap(
           spacing: 8,
@@ -537,7 +720,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             SizedBox(
-              width: 240,
+              width: 300,
               child: TextField(
                 key: const ValueKey('posting-search'),
                 focusNode: _search,
@@ -560,87 +743,135 @@ class _State extends ConsumerState<ServicePostingScreen> {
                   DropdownMenuEntry(value: a.id, label: a.name),
               ],
             ),
-            if (b.canImport) ...[
-              OutlinedButton.icon(
-                key: const ValueKey('posting-template'),
-                onPressed: _template,
-                icon: const Icon(Icons.download_outlined, size: 18),
-                label: const Text('Template'),
-              ),
-              FilledButton.icon(
-                key: const ValueKey('posting-import'),
-                onPressed: _busy ? null : _import,
-                icon: const Icon(Icons.upload_file_outlined, size: 18),
-                label: const Text('Import Excel or CSV'),
-              ),
-            ],
+            Tooltip(
+              message: '/ search · Ctrl+A tick all shown · Ctrl+Enter post · '
+                  'Esc clear ticks. Click a row to tick it; the pencil '
+                  'corrects it.',
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.keyboard_outlined,
+                    size: 16, color: cc.textTertiary),
+                const SizedBox(width: 4),
+                Text('Shortcuts',
+                    style: AppType.bodySmall(color: cc.textTertiary)),
+              ]),
+            ),
           ],
         ),
         const SizedBox(height: AppSpace.sm),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          width: double.infinity,
+          padding: const EdgeInsets.all(AppSpace.smd),
           decoration: BoxDecoration(
-            color: cc.mist,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
+            color: cc.surface,
+            borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(color: cc.line),
           ),
-          child: Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                  '${picked.length} ticked · ${moneyPkr(pickedTotal)}',
-                  key: const ValueKey('posting-picked'),
-                  style: AppType.body().copyWith(fontWeight: FontWeight.w600)),
-              if (b.canImport) ...[
-                DropdownMenu<String>(
-                  key: const ValueKey('posting-agent'),
-                  controller: _agent,
-                  width: 240,
-                  enableFilter: true,
-                  requestFocusOnTap: true,
-                  label: const Text('Travel agent'),
-                  onSelected: (v) => setState(() => _agentId = v ?? ''),
-                  dropdownMenuEntries: [
-                    for (final a in b.agents)
-                      DropdownMenuEntry(value: a.id, label: a.name),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(step?.title ?? _views[_view] ?? '',
+                          key: const ValueKey('posting-step-title'),
+                          style: AppType.h3(color: cc.textPrimary)),
+                      const SizedBox(height: 2),
+                      Text(
+                          step?.help ??
+                              'Tick rows, then allocate or post them.',
+                          style: AppType.bodySmall(color: cc.textSecondary)),
+                    ],
+                  ),
+                ),
+                if (_busy)
+                  const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2)),
+                if (nextView != _view)
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('posting-next-step'),
+                    onPressed: () => setState(() => _view = nextView),
+                    icon: const Icon(Icons.arrow_forward, size: 16),
+                    label: Text(nextLabel),
+                  ),
+              ]),
+              const SizedBox(height: AppSpace.smd),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    decoration: BoxDecoration(
+                        color: cc.mist,
+                        borderRadius: BorderRadius.circular(AppRadius.sm)),
+                    child: Text(
+                        '${picked.length} ticked · ${moneyPkr(pickedTotal)}',
+                        key: const ValueKey('posting-picked'),
+                        style: AppType.body()
+                            .copyWith(fontWeight: FontWeight.w600)),
+                  ),
+                  if (b.canImport) ...[
+                    OutlinedButton.icon(
+                      key: const ValueKey('posting-template'),
+                      onPressed: _template,
+                      icon: const Icon(Icons.download_outlined, size: 18),
+                      label: const Text('Template'),
+                    ),
+                    _stepButton(
+                      key: const ValueKey('posting-import'),
+                      primary: _view == 'all' || b.rows.isEmpty,
+                      onPressed: _busy ? null : _import,
+                      icon: Icons.upload_file_outlined,
+                      label: 'Import Excel or CSV',
+                    ),
+                    DropdownMenu<String>(
+                      key: const ValueKey('posting-agent'),
+                      controller: _agent,
+                      width: 240,
+                      enableFilter: true,
+                      requestFocusOnTap: true,
+                      label: const Text('Travel agent'),
+                      onSelected: (v) => setState(() => _agentId = v ?? ''),
+                      dropdownMenuEntries: [
+                        for (final a in b.agents)
+                          DropdownMenuEntry(value: a.id, label: a.name),
+                      ],
+                    ),
+                    _stepButton(
+                      key: const ValueKey('posting-allocate'),
+                      primary: _view == 'unallocated',
+                      onPressed: _busy ? null : _allocate,
+                      icon: Icons.person_add_alt_outlined,
+                      label: 'Allocate',
+                    ),
+                    TextButton(
+                      key: const ValueKey('posting-reject'),
+                      onPressed: _busy ? null : _reject,
+                      child: const Text('Set aside'),
+                    ),
                   ],
-                ),
-                OutlinedButton(
-                  key: const ValueKey('posting-allocate'),
-                  onPressed: _busy ? null : _allocate,
-                  child: const Text('Allocate'),
-                ),
-                TextButton(
-                  key: const ValueKey('posting-reject'),
-                  onPressed: _busy ? null : _reject,
-                  child: const Text('Set aside'),
-                ),
-              ],
-              if (b.canPost)
-                FilledButton.icon(
-                  key: const ValueKey('posting-post'),
-                  onPressed: _busy ? null : _post,
-                  icon: const Icon(Icons.point_of_sale_outlined, size: 18),
-                  label: const Text('Post to agent account'),
-                )
-              else
-                Text('Accounts posts allocated rows.',
-                    style: AppType.bodySmall(color: cc.textSecondary)),
-              if (_busy)
-                const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2)),
+                  if (b.canPost)
+                    _stepButton(
+                      key: const ValueKey('posting-post'),
+                      primary: _view != 'all' && _view != 'unallocated',
+                      onPressed: _busy ? null : _post,
+                      icon: Icons.point_of_sale_outlined,
+                      label: 'Post to agent account',
+                    )
+                  else
+                    Text('Accounts posts allocated rows.',
+                        style: AppType.bodySmall(color: cc.textSecondary)),
+                ],
+              ),
             ],
           ),
         ),
-        const SizedBox(height: 4),
-        Text(
-            'Keys: / search · Ctrl+A tick all shown · Ctrl+Enter post · '
-            'Esc clear ticks. Click a row to tick it; the pencil corrects it.',
-            style: AppType.bodySmall(color: cc.textTertiary)),
         const SizedBox(height: AppSpace.sm),
         Expanded(
           child: shown.isEmpty
@@ -719,7 +950,7 @@ class _Table extends StatelessWidget {
         if (f.required) f,
     ].take(5).toList();
     const wField = 120.0;
-    final width = 44 + 48 + cols.length * wField + 160 + 100 + 400 + 180 + 96;
+    final width = 44 + 48 + cols.length * wField + 160 + 100 + 260 + 400 + 180 + 96;
     Widget cell(double w, Widget child, {bool right = false}) => SizedBox(
         width: w,
         child: Padding(
@@ -762,6 +993,7 @@ class _Table extends StatelessWidget {
                 for (final f in cols) cell(wField, txt(f.label, head: true)),
                 cell(160, txt('Agent', head: true)),
                 cell(100, txt('Sale (PKR)', head: true), right: true),
+                cell(260, txt('Reason for not posting', head: true)),
                 cell(400, txt('Status', head: true)),
                 cell(180, txt('Posting reference', head: true)),
                 const SizedBox(width: 96),
@@ -798,6 +1030,33 @@ class _Table extends StatelessWidget {
                         cell(100,
                             txt(r.salePkr > 0 ? money(r.salePkr) : '—'),
                             right: true),
+                        cell(
+                            260,
+                            r.posted
+                                ? const SizedBox.shrink()
+                                : Tooltip(
+                                    message: [
+                                      ...r.reasons,
+                                      if (r.postError.isNotEmpty) r.postError,
+                                      ...r.errors,
+                                    ].join('\n'),
+                                    child: SingleChildScrollView(
+                                      scrollDirection: Axis.horizontal,
+                                      child: Row(children: [
+                                        if (r.postError.isNotEmpty) ...[
+                                          postingBadge('Posting failed'),
+                                          const SizedBox(width: 4),
+                                        ],
+                                        if (r.reasons.isEmpty)
+                                          postingBadge('Ready for posting'),
+                                        for (final x in r.reasons) ...[
+                                          x.startsWith('Details missing')
+                                              ? StatusChip.followUp(x)
+                                              : postingBadge(x),
+                                          const SizedBox(width: 4),
+                                        ],
+                                      ]),
+                                    ))),
                         cell(
                             400,
                             r.failed
@@ -1048,7 +1307,7 @@ class _EditDialogState extends State<_EditDialog> {
                       decoration: InputDecoration(
                           isDense: true,
                           labelText:
-                              '${f.label}${f.required ? ' *' : ''}${f.type == 'date' ? ' (year-month-day)' : ''}'),
+                              '${f.label}${f.required ? ' *' : f.need ? ' (needed to post)' : ''}${f.type == 'date' ? ' (year-month-day)' : ''}'),
                       onSubmitted: f.key == widget.fields.last.key
                           ? (_) => _save()
                           : null,

@@ -52,7 +52,9 @@ class AdminTopBar extends StatelessWidget {
     required this.isDark,
     required this.onToggleBrightness,
     required this.onViewWebsite,
+    this.showWebsite = true,
     required this.onSignOut,
+    this.onHelp,
   });
 
   final String title;
@@ -82,7 +84,14 @@ class AdminTopBar extends StatelessWidget {
   final bool isDark;
   final VoidCallback onToggleBrightness;
   final VoidCallback onViewWebsite;
+
+  /// False in the installed app: it is the business console, with no
+  /// way out to the public website.
+  final bool showWebsite;
   final VoidCallback onSignOut;
+
+  /// Keyboard shortcuts and the update check.
+  final VoidCallback? onHelp;
 
   /// A rail heading ("CONTENT & SYSTEM") as a person writes it
   /// ("Content & system").
@@ -300,7 +309,7 @@ class AdminTopBar extends StatelessWidget {
           // (S-6) it lives only in the account menu, where it already
           // existed — the bar keeps menu + title + bell + brightness
           // + avatar.
-          if (!compact)
+          if (!compact && showWebsite)
             IconButton(
               tooltip: 'View website',
               onPressed: onViewWebsite,
@@ -316,7 +325,9 @@ class AdminTopBar extends StatelessWidget {
             onBack: onBack,
             onForward: onForward,
             onViewWebsite: onViewWebsite,
+            showWebsite: showWebsite,
             onSignOut: onSignOut,
+            onHelp: onHelp,
           ),
         ],
       ),
@@ -429,7 +440,9 @@ class _AccountMenu extends StatelessWidget {
     required this.onBack,
     required this.onForward,
     required this.onViewWebsite,
+    this.showWebsite = true,
     required this.onSignOut,
+    this.onHelp,
   });
 
   final StaffMember me;
@@ -446,7 +459,14 @@ class _AccountMenu extends StatelessWidget {
   final VoidCallback? onBack;
   final VoidCallback? onForward;
   final VoidCallback onViewWebsite;
+
+  /// False in the installed app: it is the business console, with no
+  /// way out to the public website.
+  final bool showWebsite;
   final VoidCallback onSignOut;
+
+  /// Keyboard shortcuts and the update check.
+  final VoidCallback? onHelp;
 
   @override
   Widget build(BuildContext context) {
@@ -466,6 +486,7 @@ class _AccountMenu extends StatelessWidget {
         if (v == 'back') onBack?.call();
         if (v == 'forward') onForward?.call();
         if (v == 'website') onViewWebsite();
+        if (v == 'help') onHelp?.call();
         if (v == 'signout') onSignOut();
       },
       itemBuilder: (_) => [
@@ -512,7 +533,8 @@ class _AccountMenu extends StatelessWidget {
             ]),
           ),
         ],
-        PopupMenuItem<String>(
+        if (showWebsite)
+          PopupMenuItem<String>(
           value: 'website',
           child: Row(children: [
             Icon(Icons.storefront_outlined,
@@ -522,6 +544,17 @@ class _AccountMenu extends StatelessWidget {
                 style: AppType.bodySmall(color: cc.ink800)),
           ]),
         ),
+        if (onHelp != null)
+          PopupMenuItem<String>(
+            value: 'help',
+            child: Row(children: [
+              Icon(Icons.keyboard_outlined,
+                  size: 18, color: cc.textSecondary),
+              const SizedBox(width: 10),
+              Text('Shortcuts & updates',
+                  style: AppType.bodySmall(color: cc.ink800)),
+            ]),
+          ),
         PopupMenuItem<String>(
           value: 'signout',
           child: Row(children: [
@@ -585,7 +618,7 @@ class _AccountMenu extends StatelessWidget {
                       // card and the dashboard band: one spelling.
                       isSuper
                           ? 'CEO · SUPER ADMIN'
-                          : me.department.label.toUpperCase(),
+                          : staffBadgeLabel(me).toUpperCase(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppType.eyebrow(color: cc.textTertiary)

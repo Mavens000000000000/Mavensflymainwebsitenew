@@ -22,6 +22,9 @@ import '../../core/utils/export/pdf_deliver.dart';
 import '../../data/finance_providers.dart' show docSettingsProvider;
 import '../../data/models/cms_models.dart';
 import '../../data/service_catalogue.dart';
+import '../../data/brochure_library.dart' show canUploadBrochures;
+import 'admin_providers.dart' show staffSelfProvider;
+import 'brochure_library.dart';
 import 'catalogue_editor.dart';
 import 'quotation/admin_quotation_builder.dart';
 import 'quotation/quotation_new_flow.dart';
@@ -56,6 +59,9 @@ class _State extends ConsumerState<ServiceCatalogueSection> {
   final _compare = <String>{};
 
   CatalogueApi get _api => ref.read(catalogueApiProvider);
+
+  /// Showing the brochure library instead of the services.
+  bool _brochures = false;
 
   @override
   void initState() {
@@ -204,7 +210,36 @@ class _State extends ConsumerState<ServiceCatalogueSection> {
             subtitle: 'Approved rates and services of every department, '
                 'ready to sell.',
             actions: [
-              if (cat != null && cat.isDesk)
+              SegmentedButton<bool>(
+                key: const ValueKey('catalogue-brochures-toggle'),
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                      value: false,
+                      icon: Icon(Icons.sell_outlined, size: 18),
+                      label: Text('Services')),
+                  ButtonSegment(
+                      value: true,
+                      icon: Icon(Icons.collections_bookmark_outlined,
+                          size: 18),
+                      label: Text('Brochures & posters')),
+                ],
+                selected: {_brochures},
+                onSelectionChanged: (s) =>
+                    setState(() => _brochures = s.first),
+              ),
+              if (!_brochures &&
+                  canUploadBrochures(ref.watch(staffSelfProvider).value))
+                OutlinedButton.icon(
+                  key: const ValueKey('catalogue-upload-brochure'),
+                  onPressed: () async {
+                    final added = await showAddBrochure(context);
+                    if (added && mounted) setState(() => _brochures = true);
+                  },
+                  icon: const Icon(Icons.upload_file_outlined, size: 18),
+                  label: const Text('Upload brochures or PDFs'),
+                ),
+              if (cat != null && cat.isDesk && !_brochures)
                 SegmentedButton<bool>(
                   showSelectedIcon: false,
                   segments: [
@@ -225,7 +260,7 @@ class _State extends ConsumerState<ServiceCatalogueSection> {
                   tooltip: 'Refresh',
                   onPressed: _busy ? null : _load,
                   icon: const Icon(Icons.refresh)),
-              if (cat != null && cat.allowed('rates.add'))
+              if (cat != null && cat.allowed('rates.add') && !_brochures)
                 FilledButton.icon(
                     key: const ValueKey('catalogue-add'),
                     onPressed: _busy ? null : () => _edit(),
@@ -235,7 +270,9 @@ class _State extends ConsumerState<ServiceCatalogueSection> {
           ),
           if (_busy) const LinearProgressIndicator(minHeight: 2),
           const SizedBox(height: AppSpace.md),
-          if (_error != null)
+          if (_brochures)
+            const Expanded(child: BrochureLibrary())
+          else if (_error != null)
             AdminPanel(
               padding: const EdgeInsets.all(AppSpace.md),
               child: Row(children: [

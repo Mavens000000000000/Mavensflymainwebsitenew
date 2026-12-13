@@ -1,0 +1,139 @@
+// Import basic data, complete it in the console, post with rates and vendor costs: every service.
+import { createRequire } from 'node:module';
+import { memDb } from './mem-db.mjs';
+const require = createRequire(import.meta.url);
+const sp = require('../../functions/service-posting.js');
+const { createApp } = require('../../server/app.js');
+let pass = 0, fail = 0;
+const check = (name, cond, detail = '') => { if (cond) { pass++; console.log(`  ok    ${name}`); } else { fail++; console.log(`  FAIL  ${name} ${detail}`); } };
+
+const db = memDb();
+const docs = (col) => [...db.store.entries()].filter(([k]) => k.startsWith(`${col}/`)).map(([, v]) => v);
+let who = 'accounts.desk@example.test';
+const app = createApp(db, { log: { info() {}, warn() {}, error() {} },
+  auth: { verifyIdToken: async () => ({ email: who, email_verified: true }) } });
+const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+const call = async (path, body) => {
+  const headers = { Authorization: 'Bearer x' };
+  const r = await fetch(`http://127.0.0.1:${srv.address().port}${path}`, body === undefined ? { headers } : { method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+};
+const staff = (email, department, perms) => db.doc(`staff/${email}`).set({ name: email, department,
+  enabled: true, permsConfigured: true, perms: Object.fromEntries(perms.map((p) => [p, true])) });
+await staff('accounts.desk@example.test', 'accounts', ['accounts.view', 'accounts.post']);
+await staff('visa.desk@example.test', 'visas', ['bookings.view', 'bookings.update']);
+await db.doc('parties/AG1').set({ name: 'Al Noor Travels', type: 'agent', enabled: true });
+await db.doc('parties/V1').set({ name: 'Saudi Visa Centre', type: 'vendor', enabled: true });
+await db.doc('parties/V2').set({ name: 'Makkah Towers', type: 'vendor', enabled: true });
+
+console.log('\n1. templates carry only what identifies the record');
+check('visa: three columns', JSON.stringify(sp.template('visa')[0]) === JSON.stringify(['Passenger name', 'Passport number', 'Visa type']));
+for (const s of Object.keys(sp.SERVICES)) {
+  const t = sp.template(s);
+  check(`${s}: no agent, rate or note column, and it reads back`, !t[0].some((h) => /agent|sale|amount|note/i.test(h))
+    && sp.parseTable(s, [t[0], t[0].map((_, i) => t[1][i] || 'x')]).ok === true, t[0].join());
+}
+check('an older sheet with every column is still read', sp.parseTable('visa', [['Traveller name', 'Passport No', 'Nationality', 'Visa type', 'Agent', 'Sale amount (PKR)'],
+  ['Ali', 'AB1234567', 'Pakistani', 'Umrah', 'Al Noor Travels', '45,000']]).rows[0].fields.salePkr === 45000);
+
+console.log('\n2. visa: import three columns, rate in the console, post');
+who = 'visa.desk@example.test';
+const VISA = [['Passenger name', 'Passport number', 'Visa type'],
+  ['Ali Raza', 'AB1000001', 'Umrah'], ['Sara Raza', 'AB1000002', 'Umrah'], ['Bilal Khan', 'AB1000003', 'Visit'],
+  ['Hina Shah', 'AB1000004', 'Umrah'], ['Bad Passport', '12', 'Umrah'], ['Ali Raza', 'AB1000001', 'umrah']];
+let r = await call('/admin/posting/import', { service: 'visa', source: 'v.xlsx', table: VISA, dryRun: true });
+check('preview: 4 valid, 1 invalid, the repeat marked, nothing stored', r.body.count.valid === 4 && r.body.count.invalid >= 1 && docs('postingRows').length === 0, JSON.stringify(r.body.count));
+r = await call('/admin/posting/import', { service: 'visa', source: 'v.xlsx', table: VISA });
+check('imported without nationality, agent or amount', r.status === 200 && r.body.count.valid === 4);
+let sum = (await call('/admin/posting/summary')).body;
+check('the visa desk sees only visa counters', Object.keys(sum.services).join() === 'visa' && sum.canPost === false);
+check('counters: 6 unposted, none ready, 4 need agent and rate, 2 invalid (bad passport, repeat)', sum.all.unposted === 6 && sum.all.ready === 0 && sum.all.noAgent === 4 && sum.all.noRate === 4 && sum.all.invalid === 2 && sum.all.posted === 0, JSON.stringify(sum.all));
+let list = (await call('/admin/posting/rows?service=visa')).body;
+const by = (name) => list.rows.find((x) => x.fields.name === name);
+check('each unposted row says why', by('Ali Raza').reasons.join('|') === 'Agent not selected|Rate required' && by('Bad Passport').reasons.join() === 'Validation required');
+check('the desk is not shown vendors or costs', list.vendors.length === 0);
+const ids = ['Ali Raza', 'Sara Raza', 'Bilal Khan', 'Hina Shah'].map((n) => by(n).id);
+check('the desk cannot post', (await call('/admin/posting/post', { ids, agentId: 'AG1', rates: { [ids[0]]: 1 } })).status === 403);
+
+who = 'accounts.desk@example.test';
+r = await call('/admin/posting/post', { ids, agentId: 'AG1' });
+check('no rate: nothing posts, every row named with its reason', r.status === 200 && r.body.postings.length === 0 && r.body.blocked.length === 4
+  && r.body.blocked.every((b) => b.reason === 'Rate required') && docs('finTxns').length === 0 && docs('invoices').length === 0, JSON.stringify(r.body));
+check('and the refused posting left the rows as they were', !docs('postingRows').some((x) => x.agentId || x.posting));
+r = await call('/admin/posting/post', { ids, agentId: 'AG1',
+  rates: { [ids[0]]: 45000, [ids[1]]: 45000, [ids[2]]: 52000, [ids[3]]: 0 },
+  costs: { [ids[0]]: { vendorId: 'V1', costPkr: 38000, billRef: 'SVC-77' }, [ids[1]]: { vendorId: 'V1', costPkr: 0 } } });
+check('three post on one invoice at their own rates; the zero rate and the vendor with no cost are named',
+  r.body.postings.length === 1 && r.body.postings[0].rows === 2 && r.body.postings[0].totalPkr === 97000
+  && r.body.blocked.length === 2 && r.body.blocked.some((b) => b.name === 'Hina Shah' && /Rate required/.test(b.reason))
+  && r.body.blocked.some((b) => b.name === 'Sara Raza' && /Cost missing/.test(b.reason)), JSON.stringify(r.body));
+const inv = r.body.postings[0].invoice;
+const sale = db.store.get(`finTxns/sale_${inv}`);
+check('one sale: receivable up, visa sales up, on the agent', sale.debitAccountId === 'ar' && sale.creditAccountId === 'sales_visas' && sale.amountPkr === 97000 && sale.partyId === 'AG1');
+const bill = db.store.get(`finTxns/${inv}-COST-1`);
+check('the vendor bill: visa cost up, payable to the vendor up, tied to the invoice line',
+  bill && bill.voucher === 'bill' && bill.debitAccountId === 'cos_visas' && bill.creditAccountId === 'ap' && bill.amountPkr === 38000
+  && bill.partyId === 'V1' && bill.invoiceId === inv && / — Line 1: /.test(bill.description) && /SVC-77/.test(bill.description), JSON.stringify(bill));
+check('only two ledger entries exist', docs('finTxns').length === 2);
+list = (await call('/admin/posting/rows?service=visa')).body;
+const ali = by('Ali Raza');
+check('the row reads Posted to Agent Account with agent, rate, reference, who and when',
+  ali.status.posting === 'Posted to Agent Account' && ali.agentName === 'Al Noor Travels' && ali.posting.amountPkr === 45000
+  && /^MF-PST-/.test(ali.posting.ref) && ali.posting.by === 'accounts.desk@example.test' && !!ali.posting.at && ali.reasons.length === 0 && ali.cost.costPkr === 38000);
+check('the unposted stay unposted and untouched', by('Hina Shah').posting === null && by('Hina Shah').agentId === '' && by('Sara Raza').posting === null);
+check('a visa posted without travel dates carries none', db.store.get(`postingRows/${ids[0]}`).travel === undefined);
+r = await call('/admin/posting/post', { ids, agentId: 'AG1', rates: { [ids[3]]: 41000 }, travel: { departure: '2026-12-15', return: '2026-12-01' } });
+check('travel dates the wrong way round stop the posting', r.status === 400 && /return date/.test(r.body.error) && db.store.get(`postingRows/${ids[3]}`).posting == null);
+r = await call('/admin/posting/post', { ids, agentId: 'AG1', rates: { [ids[0]]: 99999, [ids[1]]: 45000, [ids[3]]: 41000 }, travel: { departure: '2026-12-15', return: '2027-01-05' } });
+{
+  const t = db.store.get(`postingRows/${ids[3]}`).travel;
+  check('optional travel dates are saved on the visas posted with them', t && t.departure === '2026-12-15' && t.return === '2027-01-05'
+    && t.history.length === 1 && t.updatedBy === 'accounts.desk@example.test', JSON.stringify(t));
+  check('and not on the ones posted earlier', db.store.get(`postingRows/${ids[0]}`).travel === undefined);
+  const rep = await call('/admin/visa-travel');
+  const line = rep.body.rows.find((x) => x.id === ids[3]);
+  check('the travel report shows them against their agent and posting', rep.status === 200 && rep.body.rows.length === 4 && line.plannedDays === 21
+    && line.agentName === 'Al Noor Travels' && /^MF-PST-/.test(line.ref) && rep.body.rows.filter((x) => x.status === 'none').length === 2, JSON.stringify(rep.body.summary));
+}
+check('posting again: the posted are not posted twice, the completed two post', r.body.already === 2 && r.body.postings.length === 1 && r.body.postings[0].rows === 2
+  && r.body.postings[0].totalPkr === 86000 && docs('finTxns').filter((t) => t.voucher === 'sale').length === 2, JSON.stringify(r.body));
+check('and a posted row keeps the rate it was posted at', db.store.get(`postingRows/${ids[0]}`).fields.salePkr === 45000);
+sum = (await call('/admin/posting/summary')).body;
+check('counters follow: 4 posted, the 2 invalid still unposted', sum.all.posted === 4 && sum.all.unposted === 2 && sum.all.invalid === 2, JSON.stringify(sum.all));
+r = await call('/admin/posting/reverse', { invoice: inv, reason: 'test' });
+check('reversing takes the sale and its vendor bill out, and the rows are unposted again',
+  r.status === 200 && db.store.get(`finTxns/sale_${inv}`).voided === true && db.store.get(`finTxns/${inv}-COST-1`).voided === true
+  && (await call('/admin/posting/summary')).body.all.unposted === 4);
+
+console.log('\n3. the other services: basic import, completed in the console, then posted');
+const cases = {
+  ticket: { sheet: [['Passenger name', 'PNR'], ['Omar Farooq', 'XY12AB']], missing: /Airline, Route, Travel date/, fill: { airline: 'Saudia', sector: 'LHE-JED', travelDate: '2027-01-15' }, acct: 'ticketing' },
+  hotel: { sheet: [['Guest name', 'Hotel'], ['Omar Farooq', 'Swissotel']], missing: /City, Check-in, Check-out/, fill: { city: 'Makkah', checkIn: '2027-01-10', checkOut: '2027-01-15' }, acct: 'hotels' },
+  transport: { sheet: [['Passenger name'], ['Omar Group']], missing: /Pickup, Drop-off, Vehicle or service, Date/, fill: { pickup: 'JED airport', dropoff: 'Makkah', vehicle: 'GMC', date: '2027-01-10' }, acct: 'transport' },
+  umrah: { sheet: [['Pilgrim name', 'Passport number', 'Package'], ['Omar Farooq', 'AB2000001', 'Economy 15 days']], missing: /Travel date/, fill: { travelDate: '2027-01-15' }, acct: 'umrah' },
+  tour: { sheet: [['Traveller name', 'Destination'], ['Omar Farooq', 'Turkey']], missing: /Travel date/, fill: { travelDate: '2027-02-01' }, acct: 'tours' },
+};
+for (const [service, c] of Object.entries(cases)) {
+  r = await call('/admin/posting/import', { service, source: 's.csv', table: c.sheet });
+  check(`${service}: the basic sheet imports`, r.status === 200 && r.body.count.valid === 1, JSON.stringify(r.body));
+  let row = (await call(`/admin/posting/rows?service=${service}`)).body.rows[0];
+  check(`${service}: it says what is still missing`, c.missing.test(row.reasons.join('|')), row.reasons.join('|'));
+  r = await call('/admin/posting/post', { ids: [row.id], agentId: 'AG1', rates: { [row.id]: 100000 } });
+  check(`${service}: posting is blocked until completed`, r.body.postings.length === 0 && /Details missing/.test(r.body.blocked[0].reason));
+  r = await call('/admin/posting/update', { id: row.id, fields: c.fill });
+  check(`${service}: completed in the console`, r.status === 200 && r.body.errors.length === 0, JSON.stringify(r.body));
+  r = await call('/admin/posting/post', { ids: [row.id], agentId: 'AG1', rates: { [row.id]: 100000 }, costs: { [row.id]: { vendorId: 'V2', costPkr: 80000 } } });
+  const n = r.body.postings[0] && r.body.postings[0].invoice;
+  check(`${service}: posted to the agent and the vendor, to its own accounts`, !!n
+    && db.store.get(`finTxns/sale_${n}`).creditAccountId === `sales_${c.acct}`
+    && db.store.get(`finTxns/${n}-COST-1`).debitAccountId === `cos_${c.acct}` && db.store.get(`finTxns/${n}-COST-1`).partyId === 'V2', JSON.stringify(r.body));
+}
+sum = (await call('/admin/posting/summary')).body;
+check('Accounts sees every service counted', Object.keys(sum.services).sort().join() === 'hotel,ticket,tour,transport,umrah,visa' && sum.services.hotel.posted === 1);
+const live = docs('finTxns').filter((t) => !t.voided);
+const dr = live.reduce((a, t) => a + t.amountPkr, 0);
+check('every entry is one debit and one credit of the same amount', live.every((t) => t.debitAccountId && t.creditAccountId && t.amountPkr > 0) && dr > 0);
+srv.close();
+console.log(`\nunpostedcenter: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

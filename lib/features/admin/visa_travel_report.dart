@@ -1,0 +1,780 @@
+/// Visa Travel & Return Tracking: every visa posted to an agent's
+/// account with its travel dates, the days left until the return as of
+/// today, and whether the return has been confirmed.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/design/console_palette.dart';
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../core/utils/export/csv_download_stub.dart'
+    if (dart.library.js_interop) '../../core/utils/export/csv_download_web.dart';
+import '../../core/utils/export/exporter.dart';
+import '../../data/document_vault.dart';
+import '../../data/visa_travel.dart';
+import 'documents/document_widgets.dart';
+import 'travel_dates_editor.dart';
+import 'widgets/admin_ui.dart';
+
+Color travelStatusColor(String status) => switch (status) {
+      'upcoming' => StatusTone.waiting.color,
+      'travelling' => StatusTone.working.color,
+      'returningToday' => StatusTone.needsReview.color,
+      'overdue' => StatusTone.bad.color,
+      'returned' => StatusTone.good.color,
+      _ => cc.textTertiary,
+    };
+
+class VisaTravelReportScreen extends ConsumerStatefulWidget {
+  const VisaTravelReportScreen({super.key, this.onOpenSection});
+
+  /// Opens another section of the console (the visa entry, the agent's
+  /// posting); null where the login cannot.
+  final void Function(String label)? onOpenSection;
+
+  @override
+  ConsumerState<VisaTravelReportScreen> createState() => _State();
+}
+
+class _State extends ConsumerState<VisaTravelReportScreen> {
+  VisaTravelReport? _report;
+  String? _error;
+  bool _loading = true;
+  String _bucket = 'all';
+  String _search = '';
+  String? _agent;
+  String? _visaType;
+  String? _status;
+  String? _postedBy;
+  int? _maxRemaining;
+  DateTimeRange? _departures;
+  DateTimeRange? _returns;
+  DateTimeRange? _postings;
+
+  VisaTravelApi get _api => ref.read(visaTravelApiProvider);
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final r = await _api.report();
+      if (mounted) {
+        setState(() {
+          _report = r;
+          _error = null;
+          _loading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = '$e';
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  bool _inRange(String ymd, DateTimeRange? range) {
+    if (range == null) return true;
+    final d = ymdDate(ymd.length >= 10 ? ymd.substring(0, 10) : '');
+    return d != null && !d.isBefore(range.start) && !d.isAfter(range.end);
+  }
+
+  /// Everything but the quick filter: the cards count from this.
+  List<VisaTraveller> _filtered(List<VisaTraveller> all) {
+    final q = _search.trim().toLowerCase();
+    return [
+      for (final r in all)
+        if ((q.isEmpty ||
+                r.name.toLowerCase().contains(q) ||
+                r.passportNumber.toLowerCase().contains(q) ||
+                r.agentName.toLowerCase().contains(q) ||
+                r.ref.toLowerCase().contains(q) ||
+                r.invoice.toLowerCase().contains(q)) &&
+            (_agent == null || r.agentName == _agent) &&
+            (_visaType == null || r.visaType == _visaType) &&
+            (_status == null || r.status == _status) &&
+            (_postedBy == null || r.postedBy == _postedBy) &&
+            (_maxRemaining == null ||
+                (r.remainingDays != null &&
+                    !r.returned &&
+                    r.remainingDays! <= _maxRemaining!)) &&
+            _inRange(r.departure, _departures) &&
+            _inRange(r.returnDate, _returns) &&
+            _inRange(r.postedAt, _postings))
+          r,
+    ];
+  }
+
+  String _filtersInWords() {
+    String range(DateTimeRange r) =>
+        '${travelDate(ymdOf(r.start))} to ${travelDate(ymdOf(r.end))}';
+    final parts = [
+      if (_bucket != 'all') kTravelBuckets[_bucket] ?? _bucket,
+      if (_search.trim().isNotEmpty) 'search "${_search.trim()}"',
+      if (_agent != null) 'agent $_agent',
+      if (_visaType != null) 'visa type $_visaType',
+      if (_status != null) 'status $_status',
+      if (_postedBy != null) 'posted by $_postedBy',
+      if (_maxRemaining != null) 'at most $_maxRemaining days remaining',
+      if (_departures != null) 'departure ${range(_departures!)}',
+      if (_returns != null) 'return ${range(_returns!)}',
+      if (_postings != null) 'posted ${range(_postings!)}',
+    ];
+    return parts.isEmpty ? 'All records' : parts.join('; ');
+  }
+
+  static const _headers = [
+    'S.No', 'Posting Reference', 'Agent', 'Passenger', 'Passport No.',
+    'Visa Type', 'Departure', 'Return', 'Planned Stay', 'Days Remaining',
+    'Travel Status', 'Posting Date', 'Posted By',
+  ];
+
+  List<List<String>> _table(List<VisaTraveller> rows) => [
+        for (var i = 0; i < rows.length; i++)
+          [
+            '${i + 1}', rows[i].ref, rows[i].agentName, rows[i].name,
+            rows[i].passportNumber, rows[i].visaType,
+            travelDate(rows[i].departure), travelDate(rows[i].returnDate),
+            rows[i].stayLabel, rows[i].remaining, rows[i].statusLabel,
+            rows[i].postedDay, rows[i].postedBy,
+          ],
+      ];
+
+  String _summaryLine(List<VisaTraveller> rows) {
+    int n(String b) => rows.where((r) => inTravelBucket(r, b)).length;
+    return '${rows.length} records · ${n('travelling')} travelling · '
+        '${n('overdue')} overdue · ${n('returned')} returned · '
+        '${n('missing')} without complete dates';
+  }
+
+  Future<void> _export(String kind, List<VisaTraveller> rows) async {
+    final stamp = DateTime.now().toString().substring(0, 16);
+    final note = 'MavensFLY Travel & Tours · generated $stamp · as of '
+        '${travelDate(_report!.today)} · filters: ${_filtersInWords()} · '
+        '${_summaryLine(rows)}';
+    final name = 'mavensfly-visa-travel-tracking-${_report!.today}';
+    final table = _table(rows);
+    try {
+      if (kind == 'xlsx') {
+        await exportSheet(name, _headers, table,
+            title: 'Visa Travel & Return Tracking — $note');
+      } else if (kind == 'csv') {
+        String cell(String v) => '"${v.replaceAll('"', '""')}"';
+        final csv = [
+          cell('Visa Travel & Return Tracking — $note'),
+          _headers.map(cell).join(','),
+          for (final r in table) r.map(cell).join(','),
+        ].join('\r\n');
+        await downloadTextFile('$name.csv', csv, 'text/csv');
+      } else {
+        await exportPdf('Visa Travel & Return Tracking', _headers, table,
+            note: note);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _pickRange(
+      DateTimeRange? current, void Function(DateTimeRange?) set) async {
+    final picked = await showDateRangePicker(
+        context: context,
+        firstDate: DateTime(2020),
+        lastDate: DateTime(2100),
+        initialDateRange: current);
+    if (mounted) setState(() => set(picked));
+  }
+
+  void _replace(VisaTraveller row) {
+    final r = _report!;
+    setState(() => _report = VisaTravelReport(
+        rows: [for (final x in r.rows) x.id == row.id ? row : x],
+        today: r.today,
+        generatedAt: r.generatedAt,
+        canEdit: r.canEdit,
+        canSeePosting: r.canSeePosting));
+  }
+
+  Future<void> _open(VisaTraveller row) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _TravellerDialog(
+        row: row,
+        report: _report!,
+        api: _api,
+        onChanged: _replace,
+        onOpenSection: widget.onOpenSection,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final report = _report;
+    if (report == null) {
+      return Center(
+          child: _loading
+              ? const CircularProgressIndicator()
+              : Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(_error ?? 'Could not load the report.',
+                      style: AppType.body(color: cc.error)),
+                  const SizedBox(height: AppSpace.sm),
+                  OutlinedButton(
+                      onPressed: _load, child: const Text('Try again')),
+                ]));
+    }
+    final base = _filtered(report.rows);
+    final rows = [
+      for (final r in base)
+        if (inTravelBucket(r, _bucket)) r,
+    ];
+    int count(String b) => base.where((r) => inTravelBucket(r, b)).length;
+    List<String> distinct(String Function(VisaTraveller) f) =>
+        ({for (final r in report.rows) f(r)}..remove('')).toList()..sort();
+
+    Widget card(String key, String label, {Color? color}) {
+      final on = _bucket == key;
+      return InkWell(
+        key: ValueKey('travel-card-$key'),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: () => setState(() => _bucket = on ? 'all' : key),
+        child: Container(
+          width: 148,
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.smd, vertical: AppSpace.sm),
+          decoration: BoxDecoration(
+            color: cc.surface,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(
+                color: on ? cc.ink500 : cc.line, width: on ? 1.6 : 1),
+          ),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('${count(key)}',
+                    style: AppType.h2(color: color ?? cc.textPrimary).copyWith(
+                        fontSize: 22,
+                        height: 1.1,
+                        fontFeatures: const [FontFeature.tabularFigures()])),
+                const SizedBox(height: 2),
+                Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.bodySmall(color: cc.textTertiary)
+                        .copyWith(fontSize: 11.5)),
+              ]),
+        ),
+      );
+    }
+
+    Widget drop(String label, String? value, List<String> items,
+            void Function(String?) set,
+            {String Function(String)? show}) =>
+        FilterDropdown<String?>(
+            label: label,
+            value: value,
+            items: [null, ...items],
+            display: (v) => v == null ? 'All' : (show ?? (x) => x)(v),
+            onChanged: (v) => setState(() => set(v)));
+    Widget rangeChip(String label, DateTimeRange? r,
+            void Function(DateTimeRange?) set) =>
+        InputChip(
+          label: Text(r == null
+              ? label
+              : '$label: ${travelDate(ymdOf(r.start))} – '
+                  '${travelDate(ymdOf(r.end))}'),
+          onPressed: () => _pickRange(r, set),
+          onDeleted: r == null ? null : () => setState(() => set(null)),
+        );
+
+    return Padding(
+      padding: const EdgeInsets.all(AppSpace.md),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SectionToolbar(
+          title: 'Visa Travel & Return Tracking',
+          subtitle: 'Visas posted to an agent\'s account · as of '
+              '${travelDate(report.today)} (Pakistan time)',
+          count: rows.length,
+          actions: [
+            IconButton(
+                tooltip: 'Refresh',
+                onPressed: _loading ? null : _load,
+                icon: const Icon(Icons.refresh, size: 18)),
+            OutlinedButton.icon(
+                key: const ValueKey('travel-xlsx'),
+                onPressed: () => _export('xlsx', rows),
+                icon: const Icon(Icons.grid_on, size: 16),
+                label: const Text('Excel')),
+            OutlinedButton.icon(
+                key: const ValueKey('travel-csv'),
+                onPressed: () => _export('csv', rows),
+                icon: const Icon(Icons.table_rows_outlined, size: 16),
+                label: const Text('CSV')),
+            OutlinedButton.icon(
+                key: const ValueKey('travel-pdf'),
+                onPressed: () => _export('pdf', rows),
+                icon: const Icon(Icons.print_outlined, size: 16),
+                label: const Text('PDF / Print')),
+          ],
+        ),
+        const SizedBox(height: AppSpace.smd),
+        Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
+          card('total', 'Total visa travellers'),
+          card('upcoming', 'Upcoming departures',
+              color: travelStatusColor('upcoming')),
+          card('travelling', 'Currently travelling',
+              color: travelStatusColor('travelling')),
+          card('within7', 'Returning within 7 days'),
+          card('within15', 'Returning within 15 days'),
+          card('within30', 'Returning within 30 days'),
+          card('overdue', 'Return overdue', color: travelStatusColor('overdue')),
+          card('returned', 'Returned', color: travelStatusColor('returned')),
+        ]),
+        const SizedBox(height: AppSpace.smd),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final e in kTravelBuckets.entries)
+            ChoiceChip(
+              key: ValueKey('travel-quick-${e.key}'),
+              label: Text(e.value),
+              selected: _bucket == e.key,
+              onSelected: (_) => setState(() => _bucket = e.key),
+            ),
+        ]),
+        const SizedBox(height: AppSpace.smd),
+        Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ToolbarSearch(
+                  hint: 'Passenger, passport, agent or posting ref…',
+                  width: 290,
+                  onChanged: (v) => setState(() => _search = v)),
+              drop('Agent', _agent, distinct((r) => r.agentName),
+                  (v) => _agent = v),
+              drop('Visa type', _visaType, distinct((r) => r.visaType),
+                  (v) => _visaType = v),
+              drop(
+                  'Status',
+                  _status,
+                  const [
+                    'upcoming', 'travelling', 'returningToday', 'overdue',
+                    'returned', 'incomplete', 'none', 'reversed',
+                  ],
+                  (v) => _status = v,
+                  show: (s) => const {
+                        'upcoming': 'Upcoming',
+                        'travelling': 'Travel Started',
+                        'returningToday': 'Returning Today',
+                        'overdue': 'Return Overdue',
+                        'returned': 'Returned',
+                        'incomplete': 'Dates Incomplete',
+                        'none': 'No Travel Dates',
+                        'reversed': 'Posting Reversed',
+                      }[s]!),
+              drop('Posted by', _postedBy, distinct((r) => r.postedBy),
+                  (v) => _postedBy = v),
+              FilterDropdown<int?>(
+                  label: 'Remaining',
+                  value: _maxRemaining,
+                  items: const [null, 0, 3, 7, 15, 30, 60],
+                  display: (v) => v == null
+                      ? 'Any'
+                      : v == 0
+                          ? 'Today or overdue'
+                          : '≤ $v days',
+                  onChanged: (v) => setState(() => _maxRemaining = v)),
+              rangeChip('Departure', _departures, (r) => _departures = r),
+              rangeChip('Return', _returns, (r) => _returns = r),
+              rangeChip('Posted', _postings, (r) => _postings = r),
+            ]),
+        const SizedBox(height: AppSpace.smd),
+        Expanded(
+          child: Container(
+            decoration: BoxDecoration(
+                color: cc.surface,
+                border: Border.all(color: cc.line),
+                borderRadius: BorderRadius.circular(AppRadius.md)),
+            child: rows.isEmpty
+                ? Center(
+                    child: Text(
+                        report.rows.isEmpty
+                            ? 'No visa has been posted to an agent\'s '
+                                'account yet.'
+                            : 'No traveller matches these filters.',
+                        style: AppType.body(color: cc.textTertiary)))
+                : _Table(rows: rows, onOpen: _open),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _Table extends StatelessWidget {
+  const _Table({required this.rows, required this.onOpen});
+  final List<VisaTraveller> rows;
+  final void Function(VisaTraveller) onOpen;
+
+  static const _w = <double>[
+    44, 118, 170, 180, 112, 100, 104, 104, 86, 136, 140, 104, 120
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final width = _w.fold<double>(0, (a, b) => a + b) + 24;
+    Widget cell(int i, Widget child) => SizedBox(
+        width: _w[i],
+        child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: child));
+    Widget text(int i, String v, {bool strong = false, Color? color}) => cell(
+        i,
+        Text(v.isEmpty ? '—' : v,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.body(color: color ?? cc.textPrimary).copyWith(
+                fontSize: 12.5,
+                fontWeight: strong ? FontWeight.w700 : FontWeight.w400)));
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: SizedBox(
+          width: width < box.maxWidth ? box.maxWidth : width,
+          child: Column(children: [
+            Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                  color: cc.mist,
+                  border: Border(bottom: BorderSide(color: cc.line))),
+              child: Row(children: [
+                for (var i = 0; i < _State._headers.length; i++)
+                  cell(
+                      i,
+                      Text(_State._headers[i].toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.bodySmall(color: cc.textSecondary)
+                              .copyWith(
+                                  fontSize: 10.5,
+                                  letterSpacing: 0.5,
+                                  fontWeight: FontWeight.w700))),
+              ]),
+            ),
+            Expanded(
+              // Built as it scrolls: thousands of travellers cost a
+              // screenful of rows.
+              child: ListView.builder(
+                itemCount: rows.length,
+                itemExtent: 40,
+                itemBuilder: (context, i) {
+                  final r = rows[i];
+                  return InkWell(
+                    key: ValueKey('travel-row-${r.id}'),
+                    onTap: () => onOpen(r),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                          border: Border(
+                              bottom: BorderSide(
+                                  color: cc.line.withValues(alpha: .6)))),
+                      child: Row(children: [
+                        text(0, '${i + 1}', color: cc.textTertiary),
+                        text(1, r.ref),
+                        text(2, r.agentName),
+                        text(3, r.name, strong: true),
+                        text(4, r.passportNumber),
+                        text(5, r.visaType),
+                        text(6, travelDate(r.departure)),
+                        text(7, travelDate(r.returnDate)),
+                        text(8, r.stayLabel),
+                        text(9, r.remaining,
+                            strong: true,
+                            color: r.status == 'overdue'
+                                ? cc.error
+                                : cc.textPrimary),
+                        cell(
+                            10,
+                            Align(
+                                alignment: Alignment.centerLeft,
+                                child: StatusPill(r.statusLabel,
+                                    travelStatusColor(r.status)))),
+                        text(11, r.postedDay),
+                        text(12, r.postedBy),
+                      ]),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _TravellerDialog extends StatefulWidget {
+  const _TravellerDialog({
+    required this.row,
+    required this.report,
+    required this.api,
+    required this.onChanged,
+    this.onOpenSection,
+  });
+  final VisaTraveller row;
+  final VisaTravelReport report;
+  final VisaTravelApi api;
+  final void Function(VisaTraveller) onChanged;
+  final void Function(String label)? onOpenSection;
+
+  @override
+  State<_TravellerDialog> createState() => _TravellerDialogState();
+}
+
+class _TravellerDialogState extends State<_TravellerDialog> {
+  late VisaTraveller _row = widget.row;
+  bool _editing = false;
+  bool _busy = false;
+  late String _departure = _row.departure;
+  late String _return = _row.returnDate;
+
+  Future<void> _run(Future<VisaTraveller> Function() op, String done) async {
+    setState(() => _busy = true);
+    VisaTraveller? next;
+    final ok = await runGuarded(context, () async => next = await op(),
+        success: done);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (ok && next != null) {
+        _row = next!;
+        _editing = false;
+        _departure = _row.departure;
+        _return = _row.returnDate;
+      }
+    });
+    if (ok && next != null) widget.onChanged(next!);
+  }
+
+  Future<void> _confirmReturned() async {
+    final today = ymdDate(widget.report.today) ?? DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: today,
+      firstDate: ymdDate(_row.departure) ?? DateTime(2020),
+      lastDate: today,
+      helpText: 'Date the passenger actually returned',
+      confirmText: 'Confirm returned',
+    );
+    if (picked == null || !mounted) return;
+    await _run(() => widget.api.confirmReturned(_row.id, ymdOf(picked)),
+        'Return confirmed.');
+  }
+
+  Future<void> _undoReturned() async {
+    final reason = TextEditingController();
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Correct the confirmed return?'),
+        content: SizedBox(
+          width: dialogWidth(context, 420),
+          child: TextField(
+            key: const ValueKey('travel-undo-reason'),
+            controller: reason,
+            autofocus: true,
+            decoration: const InputDecoration(
+                labelText: 'Why is the confirmation wrong',
+                helperText: 'The earlier confirmation stays in the history.'),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Withdraw confirmation')),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
+    await _run(() => widget.api.undoReturned(_row.id, reason.text.trim()),
+        'Confirmation withdrawn.');
+  }
+
+  void _go(String label) {
+    Navigator.pop(context);
+    widget.onOpenSection?.call(label);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = _row;
+    final canEdit = widget.report.canEdit;
+    final wrong = TravelDatesEditor.problem(_departure, _return);
+    String when(String iso) => iso.length < 16
+        ? ''
+        : '${travelDate(iso.substring(0, 10))} '
+            '${DateTime.tryParse(iso)?.toLocal().toString().substring(11, 16) ?? ''}';
+    return AlertDialog(
+      title: Row(children: [
+        Expanded(child: Text(r.name.isEmpty ? 'Passenger' : r.name)),
+        StatusPill(r.statusLabel, travelStatusColor(r.status)),
+      ]),
+      content: SizedBox(
+        width: dialogWidth(context, 620),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DetailRow('Passport number', r.passportNumber),
+              DetailRow('Agent', r.agentName),
+              DetailRow('Visa type', r.visaType),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: DocumentsButton(
+                      link: DocLink('passenger', r.id,
+                          '${r.name} · ${r.passportNumber}'),
+                      category: 'visa',
+                      title: 'Visa & passport files · ${r.name}',
+                      partyId: r.agentId,
+                      partyName: r.agentName),
+                ),
+              ),
+              DetailRow('Posting reference',
+                  [r.ref, r.invoice].where((v) => v.isNotEmpty).join(' · ')),
+              DetailRow('Posting date', r.postedDay),
+              DetailRow('Posted by', r.postedBy),
+              if (!r.posted)
+                DetailRow('Posting reversed',
+                    r.reversedReason.isEmpty ? 'Yes' : r.reversedReason),
+              const Divider(height: AppSpace.lg * 1.5),
+              if (_editing) ...[
+                TravelDatesEditor(
+                  departure: _departure,
+                  returnDate: _return,
+                  onChanged: (d, x) => setState(() {
+                    _departure = d;
+                    _return = x;
+                  }),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Row(children: [
+                  FilledButton(
+                    key: const ValueKey('travel-save'),
+                    onPressed: _busy || wrong != null
+                        ? null
+                        : () => _run(
+                            () => widget.api.setDates(r.id,
+                                departure: _departure, returnDate: _return),
+                            'Travel dates saved.'),
+                    child: Text(_busy ? 'Saving…' : 'Save travel dates'),
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                                _editing = false;
+                                _departure = r.departure;
+                                _return = r.returnDate;
+                              }),
+                      child: const Text('Cancel')),
+                ]),
+              ] else ...[
+                DetailRow('Departure date',
+                    r.departure.isEmpty ? 'Not set' : travelDate(r.departure)),
+                DetailRow('Return date',
+                    r.returnDate.isEmpty ? 'Not set' : travelDate(r.returnDate)),
+                DetailRow('Total planned stay',
+                    r.stayLabel.isEmpty ? 'Not counted' : r.stayLabel),
+                DetailRow('Days remaining',
+                    r.remaining.isEmpty ? '—' : r.remaining),
+                if (r.returned) ...[
+                  DetailRow('Actually returned', travelDate(r.returnedActual)),
+                  DetailRow('Confirmed',
+                      '${when(r.returnedAt)} by ${r.returnedBy}'),
+                ],
+                DetailRow(
+                    'Last updated',
+                    r.updatedAt.isEmpty
+                        ? ''
+                        : '${when(r.updatedAt)} by ${r.updatedBy}'),
+              ],
+              const SizedBox(height: AppSpace.sm),
+              Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
+                if (canEdit && !_editing)
+                  OutlinedButton.icon(
+                    key: const ValueKey('travel-edit'),
+                    icon: const Icon(Icons.edit_calendar_outlined, size: 16),
+                    label: Text(r.departure.isEmpty && r.returnDate.isEmpty
+                        ? 'Add Travel Dates'
+                        : 'Edit Travel Dates'),
+                    onPressed: _busy ? null : () => setState(() => _editing = true),
+                  ),
+                if (canEdit && r.posted && !r.returned && !_editing)
+                  FilledButton.icon(
+                    key: const ValueKey('travel-returned'),
+                    icon: const Icon(Icons.flight_land, size: 16),
+                    label: const Text('Confirm Passenger Returned'),
+                    onPressed: _busy ? null : _confirmReturned,
+                  ),
+                if (canEdit && r.returned)
+                  OutlinedButton.icon(
+                    key: const ValueKey('travel-undo'),
+                    icon: const Icon(Icons.undo, size: 16),
+                    label: const Text('Correct Confirmed Return'),
+                    onPressed: _busy ? null : _undoReturned,
+                  ),
+                if (widget.onOpenSection != null)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.badge_outlined, size: 16),
+                    label: const Text('View Visa Entry'),
+                    onPressed: () => _go('Import & Posting'),
+                  ),
+                if (widget.onOpenSection != null && widget.report.canSeePosting)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.receipt_long_outlined, size: 16),
+                    label: const Text('View Agent Account Posting'),
+                    onPressed: () => _go('Statements'),
+                  ),
+              ]),
+              const Divider(height: AppSpace.lg * 1.5),
+              Text('ACTIVITY HISTORY',
+                  style: AppType.eyebrow(color: cc.textTertiary)),
+              const SizedBox(height: AppSpace.xs),
+              if (r.history.isEmpty)
+                Text('No travel information has been recorded yet.',
+                    style: AppType.bodySmall(color: cc.textTertiary)),
+              for (final h in r.history.reversed)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Text('${when(h.at)} · ${h.by} — ${h.text}',
+                      style: AppType.bodySmall()),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close')),
+      ],
+    );
+  }
+}

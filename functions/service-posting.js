@@ -70,8 +70,8 @@ const SERVICES = {
   visa: {
     label: "Visa", dept: "visas", category: "Visa", noun: "traveller",
     fields: [
-      F("name", "Traveller name", "text", ["name", "fullname", "travelername",
-        "passengername", "pilgrimname", "paxname", "nameasperpassport"], true),
+      F("name", "Passenger name", "text", ["name", "fullname", "travelername",
+        "travellername", "pilgrimname", "paxname", "nameasperpassport"], true),
       F("passportNumber", "Passport number", "passport", ["passport",
         "passportno", "ppno", "ppnumber"], true),
       F("nationality", "Nationality", "text", ["country"]),
@@ -84,6 +84,7 @@ const SERVICES = {
       F("group", "Group", "text", ["groupname", "groupno", "groupnumber"]),
       AGENT, SALE, NOTE,
     ],
+    template: ["name", "passportNumber", "visaType"], need: [],
     key: (f) => `${f.passportNumber}|${f.visaType.toLowerCase()}`,
     title: (f) => `${f.visaType} visa — ${f.name}`,
   },
@@ -95,19 +96,21 @@ const SERVICES = {
         "travelername"], true),
       F("passportNumber", "Passport number", "passport", ["passport",
         "passportno", "ppno"]),
-      F("pnr", "PNR", "text", ["bookingreference", "bookingref"], true),
+      F("pnr", "PNR", "text", ["bookingreference", "bookingref"]),
       F("ticketNumber", "Ticket number", "text", ["ticketno", "eticket",
         "eticketnumber"]),
-      F("airline", "Airline", "text", ["carrier"], true),
+      F("airline", "Airline", "text", ["carrier"]),
       F("sector", "Route", "text", ["sector", "segments", "routing",
-        "fromto"], true),
+        "fromto"]),
       F("travelDate", "Travel date", "date", ["departure", "departuredate",
-        "date", "flightdate"], true),
+        "date", "flightdate"]),
       F("returnDate", "Return date", "date", ["return", "arrivaldate"]),
       F("flightNumber", "Flight number", "text", ["flight", "flightno"]),
       F("baggage", "Baggage", "text", ["luggage"]),
       AGENT, SALE, NOTE,
     ],
+    template: ["name", "passportNumber", "pnr", "ticketNumber", "sector"],
+    need: ["pnr", "airline", "sector", "travelDate"],
     key: (f) => f.ticketNumber
       ? `t:${f.ticketNumber.replace(/\s/g, "")}`
       : `${f.pnr.toUpperCase()}|${f.name.toLowerCase()}|${f.travelDate}`,
@@ -119,11 +122,9 @@ const SERVICES = {
       F("name", "Guest name", "text", ["name", "guest", "leadguest",
         "travelername"], true),
       F("hotel", "Hotel", "text", ["hotelname", "property"], true),
-      F("city", "City", "text", ["location"], true),
-      F("checkIn", "Check-in", "date", ["checkindate", "arrival", "from"],
-        true),
-      F("checkOut", "Check-out", "date", ["checkoutdate", "departure", "to"],
-        true),
+      F("city", "City", "text", ["location"]),
+      F("checkIn", "Check-in", "date", ["checkindate", "arrival", "from"]),
+      F("checkOut", "Check-out", "date", ["checkoutdate", "departure", "to"]),
       F("rooms", "Rooms", "int", ["room", "noofrooms"]),
       F("guests", "Guests", "int", ["pax", "persons", "noofguests"]),
       F("roomType", "Room type", "text", ["roomcategory", "sharing"]),
@@ -131,6 +132,8 @@ const SERVICES = {
         "confirmationno", "hcn", "bookingreference"]),
       AGENT, SALE, NOTE,
     ],
+    template: ["name", "hotel", "checkIn", "checkOut", "confirmationNumber"],
+    need: ["city", "checkIn", "checkOut"],
     key: (f) => f.confirmationNumber
       ? `c:${f.confirmationNumber.toUpperCase()}`
       : `${f.name.toLowerCase()}|${f.hotel.toLowerCase()}|${f.checkIn}`,
@@ -142,35 +145,95 @@ const SERVICES = {
     fields: [
       F("name", "Passenger name", "text", ["name", "leadpassenger", "guest",
         "travelername"], true),
-      F("pickup", "Pickup", "text", ["from", "pickuppoint", "pickuplocation"],
-        true),
+      F("pickup", "Pickup", "text", ["from", "pickuppoint", "pickuplocation"]),
       F("dropoff", "Drop-off", "text", ["drop", "to", "dropoffpoint",
-        "droplocation"], true),
+        "droplocation"]),
       F("vehicle", "Vehicle or service", "text", ["vehicle", "vehicletype",
-        "service", "servicetype"], true),
-      F("date", "Date", "date", ["traveldate", "servicedate", "pickupdate"],
-        true),
+        "service", "servicetype"]),
+      F("date", "Date", "date", ["traveldate", "servicedate", "pickupdate"]),
       F("time", "Time", "text", ["pickuptime"]),
       F("passengers", "Passengers", "int", ["pax", "persons"]),
       F("supplier", "Supplier", "text", ["vendor", "transporter"]),
       AGENT, SALE, NOTE,
     ],
+    template: ["name", "pickup", "dropoff", "date"],
+    need: ["pickup", "dropoff", "vehicle", "date"],
     key: (f) => [f.name, f.date, f.time, f.pickup, f.dropoff]
       .map((s) => String(s).toLowerCase()).join("|"),
     title: (f) => `${f.vehicle} ${f.pickup} to ${f.dropoff} — ${f.name}`,
+  },
+  umrah: {
+    label: "Umrah & Hajj", dept: "umrah", category: "Umrah & Hajj",
+    noun: "pilgrim",
+    fields: [
+      F("name", "Pilgrim name", "text", ["name", "fullname", "travelername",
+        "passengername", "paxname", "nameasperpassport"], true),
+      F("passportNumber", "Passport number", "passport", ["passport",
+        "passportno", "ppno", "ppnumber"], true),
+      F("package", "Package", "text", ["packagename", "umrahpackage",
+        "hajjpackage", "group"], true),
+      F("travelDate", "Travel date", "date", ["departure", "departuredate",
+        "date"]),
+      F("nights", "Nights", "int", ["days", "duration"]),
+      F("makkahHotel", "Makkah hotel", "text", ["makkah", "hotelmakkah"]),
+      F("madinahHotel", "Madinah hotel", "text", ["madinah", "madina",
+        "hotelmadinah"]),
+      F("roomType", "Room type", "text", ["room", "sharing"]),
+      F("supplier", "Supplier", "text", ["vendor"]),
+      AGENT, SALE, NOTE,
+    ],
+    template: ["name", "passportNumber", "package"], need: ["travelDate"],
+    key: (f) => `${String(f.passportNumber).toUpperCase()}|${f.travelDate}`,
+    title: (f) => `${f.package} — ${f.name}`,
+  },
+  tour: {
+    label: "Tour", dept: "tours", category: "Tour", noun: "traveller",
+    fields: [
+      F("name", "Traveller name", "text", ["name", "fullname",
+        "passengername", "paxname", "leadpassenger"], true),
+      F("destination", "Destination", "text", ["country", "tour",
+        "tourname", "package"], true),
+      F("travelDate", "Travel date", "date", ["departure", "departuredate",
+        "date", "startdate"]),
+      F("returnDate", "Return date", "date", ["return", "enddate"]),
+      F("passengers", "Passengers", "int", ["pax", "persons"]),
+      F("passportNumber", "Passport number", "passport", ["passport",
+        "passportno", "ppno"]),
+      F("supplier", "Supplier", "text", ["vendor"]),
+      AGENT, SALE, NOTE,
+    ],
+    template: ["name", "passportNumber", "destination"],
+    need: ["travelDate"],
+    key: (f) => [f.name, f.destination, f.travelDate]
+      .map((x) => String(x).toLowerCase()).join("|"),
+    title: (f) => `${f.destination} tour — ${f.name}`,
   },
 };
 
 const serviceOf = (id) => (Object.prototype.hasOwnProperty.call(SERVICES, id)
   ? SERVICES[id] : null);
 
-/** The header row and one example row of a service's template. */
+/**
+ * The header row and one example row of a service's template: only
+ * what identifies the record. Rates, agents, vendors and the rest are
+ * completed in the console before posting; a sheet that carries more
+ * columns is still read.
+ */
 function template(service) {
   const s = serviceOf(service);
+  if (!s) return [];
   const example = { text: "", passport: "AB1234567", date: "2027-01-15",
     money: "45000", int: "1" };
-  return s ? [s.fields.map((f) => f.label),
-    s.fields.map((f) => example[f.type])] : [];
+  const cols = s.template.map((k) => s.fields.find((f) => f.key === k));
+  return [cols.map((f) => f.label), cols.map((f) => example[f.type])];
+}
+
+/** Labels of what must still be filled in before a row can be posted. */
+function missingOf(service, fields) {
+  const s = serviceOf(service);
+  const f = fields || {};
+  return s ? s.need.filter((k) => !String(f[k] == null ? "" : f[k]).trim())
+    .map((k) => s.fields.find((x) => x.key === k).label) : [];
 }
 
 /** One field cleaned; `error` in plain words when it cannot be. */
@@ -317,15 +380,71 @@ function statuses(row, invoice, submittedPkr) {
   };
 }
 
+/**
+ * Every reason a row is not posted yet, in the words of the Unposted
+ * Entries badges; empty when it can be posted (or is posted).
+ */
+function postReasons(row) {
+  if (row.posting && row.posting.invoice) return [];
+  if (row.state === "rejected") return ["Set aside"];
+  if (row.state !== "imported") return ["Validation required"];
+  const out = [];
+  const missing = missingOf(row.service, row.fields);
+  if (missing.length) out.push(`Details missing: ${missing.join(", ")}`);
+  if (!row.agentId) out.push("Agent not selected");
+  if (!(Number(row.fields && row.fields.salePkr) > 0)) out.push("Rate required");
+  const c = row.cost || {};
+  if ((Number(c.costPkr) > 0) !== !!c.vendorId) {
+    out.push(c.vendorId ? "Cost missing" : "Vendor missing");
+  }
+  return out;
+}
+
 /** Why a row cannot be posted yet; "" when it can. */
 function postBlock(row) {
-  if (row.state !== "imported") return "It failed its checks.";
-  if (row.posting && row.posting.invoice) return "";
-  if (!row.agentId) return "No agent is allocated.";
-  if (!(Number(row.fields && row.fields.salePkr) > 0)) {
-    return "The sale amount is missing.";
+  return postReasons(row).join(". ");
+}
+
+/** One row as it would be posted with what the posting screen entered. */
+function withOverrides(row, { agent, ratePkr, cost } = {}) {
+  const out = { ...row, fields: { ...(row.fields || {}) } };
+  if (agent) {
+    out.agentId = agent.id;
+    out.agentName = agent.name;
   }
-  return "";
+  if (ratePkr !== undefined) out.fields.salePkr = ratePkr;
+  if (cost !== undefined) out.cost = cost;
+  return out;
+}
+
+/** Counts for the Unposted Entries Center, from the stored rows. */
+function summarise(rows) {
+  const z = () => ({ total: 0, posted: 0, unposted: 0, ready: 0,
+    incomplete: 0, noAgent: 0, noRate: 0, noVendor: 0, invalid: 0,
+    failed: 0 });
+  const by = {};
+  const all = z();
+  for (const r of rows) {
+    if (r.state === "rejected" || !serviceOf(r.service)) continue;
+    const c = by[r.service] || (by[r.service] = z());
+    for (const t of [c, all]) {
+      t.total++;
+      if (r.posting && r.posting.invoice) {
+        t.posted++;
+        continue;
+      }
+      t.unposted++;
+      const why = postReasons(r);
+      if (!why.length) t.ready++;
+      if (r.state !== "imported") t.invalid++;
+      if (why.some((w) => w.startsWith("Details missing"))) t.incomplete++;
+      if (why.includes("Agent not selected")) t.noAgent++;
+      if (why.includes("Rate required")) t.noRate++;
+      if (!(r.cost && r.cost.vendorId)) t.noVendor++;
+      if (r.postError && r.postError.reason) t.failed++;
+    }
+  }
+  return { all, services: by };
 }
 
 /** The invoice line of one row: title, amount and every fact as a detail. */
@@ -353,11 +472,18 @@ function publicRow(id, d, invoice, submittedPkr) {
     source: r.source || "",
     posting: r.posting ? {
       ref: r.posting.ref || "", invoice: r.posting.invoice || "",
-      amountPkr: r.posting.amountPkr || 0, by: r.posting.by || "",
+      amountPkr: r.posting.amountPkr || 0,
+      by: r.posting.byName || r.posting.by || "",
       at: r.posting.at || "" } : null,
     reversals: (Array.isArray(r.reversals) ? r.reversals : []).map((x) => ({
       invoice: x.invoice || "", by: x.byName || x.by || "", at: x.at || "",
       reason: x.reason || "" })),
+    missing: missingOf(r.service, r.fields), reasons: postReasons(r),
+    postError: r.postError && !(r.posting && r.posting.invoice)
+      ? String(r.postError.reason || "") : "",
+    cost: r.cost && r.cost.vendorId ? {
+      vendorId: r.cost.vendorId, vendorName: r.cost.vendorName || "",
+      costPkr: Number(r.cost.costPkr) || 0, bill: r.cost.bill || "" } : null,
     paidPkr: invoice ? Number(invoice.paidPkr) || 0 : 0,
     invoiceTotalPkr: invoice ? invoiceTotal(invoice) : 0,
     status: statuses(r, invoice, submittedPkr),
@@ -367,4 +493,5 @@ function publicRow(id, d, invoice, submittedPkr) {
 
 module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
   sheetDate, money, cleanRow, parseTable, rowId, statuses, postBlock,
-  invoiceItem, invoiceTotal, publicRow, clip };
+  invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
+  withOverrides, summarise };

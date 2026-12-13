@@ -53,9 +53,7 @@ QuotationStepState customerStepState({
   if (header.takeOff == null || header.returnDate == null) {
     return _incomplete('travel dates missing');
   }
-  if (clientType == QuotationClientType.b2b &&
-      (header.agentOrAgency.trim().isEmpty ||
-          header.agentCode.trim().isEmpty)) {
+  if (clientType == QuotationClientType.b2b && !quotationAgentReady(header)) {
     return _incomplete('agent details missing');
   }
   return _valid;

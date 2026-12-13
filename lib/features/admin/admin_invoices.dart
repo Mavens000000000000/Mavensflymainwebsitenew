@@ -5,10 +5,13 @@
 /// PDF, edit and status actions.
 library;
 
+import '../../data/document_vault.dart';
+import 'documents/document_widgets.dart';
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -23,7 +26,6 @@ import '../../data/doc_numbers.dart';
 import '../../data/document_email.dart';
 import '../../data/invoice_cancel.dart';
 import '../../data/invoice_costs.dart';
-import '../../data/invoice_payment.dart';
 import '../../data/finance_providers.dart'
     show docSettingsProvider, finTxnsProvider;
 import '../../data/models/cms_models.dart';
@@ -38,6 +40,7 @@ import 'admin_providers.dart';
 import 'agent_statement.dart';
 import 'invoice_costs_dialog.dart';
 import 'quotation/quotation_detail.dart';
+import 'receive_payment_dialog.dart';
 import 'quotation/quotation_profit.dart';
 import 'transaction_panel.dart';
 import 'invoice_service_form.dart';
@@ -448,7 +451,13 @@ class _AdminInvoicesSectionState
                   rows: docs,
                   rowId: (d) => d.id,
                   columns: invoiceColumns(
-                      costStates: costStates, costBills: costBills),
+                      costStates: costStates,
+                      costBills: costBills,
+                      // One request for the newest receipts on show.
+                      receiptIds: [
+                        for (final d in docs)
+                          if (d.kind == 'receipt') d.number,
+                      ].take(100).toList()),
                   // One search box: the ToolbarSearch above already
                   // filters this list (number, customer, agency,
                   // phone). The table's own would stack a second
@@ -742,7 +751,11 @@ class _AdminInvoicesSectionState
 /// Cost column, which says whether the invoice's cost is in the ledger.
 List<AppColumn<InvoiceDoc>> invoiceColumns(
         {Map<String, InvoiceCostState>? costStates,
-        Map<String, List<FinTxn>>? costBills}) =>
+        Map<String, List<FinTxn>>? costBills,
+
+        /// The receipts on show; when given, each one's file status is
+        /// a column (Receipt Not Attached, Receipt Uploaded, …).
+        List<String> receiptIds = const []}) =>
     [
       AppColumn(
         id: 'number',
@@ -902,6 +915,17 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
         hiddenByDefault: true,
         text: (d) => d.paymentMethod ?? '',
       ),
+      if (receiptIds.isNotEmpty)
+      AppColumn(
+        id: 'file',
+        label: 'Receipt file',
+        width: 170,
+        searchable: false,
+        text: (d) => '',
+        cell: (context, d) => d.kind != 'receipt'
+            ? const SizedBox.shrink()
+            : DocStatusCell(linkType: 'receipt', id: d.number, ids: receiptIds),
+      ),
       AppColumn(
         id: 'related',
         label: 'Related',
@@ -1016,6 +1040,15 @@ class _InvoiceDetailDialogState
                 const SizedBox(height: AppSpace.sm),
                 DetailRow('Notes', doc.notes),
               ],
+              const SizedBox(height: AppSpace.sm),
+              // The file status is its own: a receipt posted with no
+              // file reads "Receipt Not Attached" and is still posted.
+              DocumentsButton(
+                  link: DocLink(isReceipt ? 'receipt' : 'invoice', doc.number,
+                      '${doc.number} · ${doc.customerName}'),
+                  category: isReceipt ? 'receipt' : 'invoice',
+                  title: isReceipt ? 'Receipt files' : 'Invoice files',
+                  partyName: doc.customerName),
               if (doc.terms.isNotEmpty) DetailRow('Terms', doc.terms),
               if (doc.status != 'cancelled' &&
                   (staffCan(me, 'invoices.print') ||
@@ -1241,6 +1274,7 @@ class _InvoiceDetailDialogState
                           method: payment.method,
                           paidAt: payment.paidAt,
                           reference: payment.reference,
+                          accountId: payment.accountId,
                         );
                       } catch (e) {
                         messenger.showSnackBar(SnackBar(
@@ -1249,6 +1283,18 @@ class _InvoiceDetailDialogState
                                 '${e is StateError ? e.message : e}'),
                             backgroundColor: cc.error));
                         return;
+                      }
+                      if (payment.attachments.isNotEmpty && context.mounted) {
+                        final said = await attachReceiptFiles(
+                            context,
+                            ProviderScope.containerOf(context)
+                                .read(documentVaultProvider),
+                            payment.attachments,
+                            receipt,
+                            doc);
+                        messenger.showSnackBar(SnackBar(
+                            duration: const Duration(seconds: 8),
+                            content: Text('Receipt ${receipt.number}: $said')));
                       }
                       // The money is posted at this point. The
                       // receipt PDF is attempted BEFORE the dialog
@@ -1519,142 +1565,55 @@ class _InvoiceDetailDialogState
     );
   }
 
-  /// One instalment: amount, date, method, reference (audit M9).
-  /// The amount is judged by the same parser and the same refusals
-  /// as the editor and Mark paid — a comma-typed figure parses, an
-  /// amount over the outstanding balance is refused with the figures
-  /// named, and nothing posts from this dialog itself.
-  Future<({int amountPkr, String method, DateTime paidAt, String reference})?>
-      _askPayment(BuildContext context, InvoiceDoc doc) async {
-    final amount = TextEditingController();
-    final reference = TextEditingController();
-    var method = 'Bank Transfer';
-    var paidAt = DateTime.now();
-    String? error;
-    final outstanding = doc.totalPkr - doc.paidPkr;
-    final result = await showDialog<
-        ({int amountPkr, String method, DateTime paidAt, String reference})>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setLocal) => AlertDialog(
-          title: Text('Record payment — ${doc.number}'),
-          content: SizedBox(
-            width: dialogWidth(context, 420),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(
-                  'Outstanding ${formatPkr(outstanding)} of '
-                  '${formatPkr(doc.totalPkr)}. The payment is receipted '
-                  'on its own dated receipt; the invoice balance drops '
-                  'by exactly this amount.',
-                  style: AppType.bodySmall()),
-              const SizedBox(height: AppSpace.md),
-              MoneyField(
-                label: 'Amount received (PKR)',
-                controller: amount,
-                hintText: 'e.g. 40,000',
-              ),
-              const SizedBox(height: AppSpace.sm),
-              DropdownButtonFormField<String>(
-                initialValue: method,
-                decoration: const InputDecoration(
-                    labelText: 'Received via', isDense: true),
-                items: [
-                  for (final m in ['Bank Transfer', 'Cash', 'Card'])
-                    DropdownMenuItem(value: m, child: Text(m)),
-                ],
-                onChanged: (v) =>
-                    setLocal(() => method = v ?? 'Bank Transfer'),
-              ),
-              const SizedBox(height: AppSpace.sm),
-              Row(children: [
-                Expanded(
-                  child: Text('Date received: ${_fmt.format(paidAt)}',
-                      style: AppType.bodySmall()),
-                ),
-                TextButton(
-                  onPressed: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: paidAt,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime.now(),
-                    );
-                    if (picked != null) {
-                      setLocal(() => paidAt = picked);
-                    }
-                  },
-                  child: const Text('Change'),
-                ),
-              ]),
-              TextField(
-                controller: reference,
-                decoration: const InputDecoration(
-                    labelText: 'Reference (optional)',
-                    hintText: 'e.g. bank ref / cheque no.',
-                    isDense: true),
-              ),
-              if (error != null)
-                Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.only(top: AppSpace.sm),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpace.sm, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: cc.error.withValues(alpha: .08),
-                    border: Border.all(
-                        color: cc.error.withValues(alpha: .45)),
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                  ),
-                  child: Row(children: [
-                    Icon(Icons.error_outline, size: 16, color: cc.error),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(error!,
-                          style: AppType.bodySmall(color: cc.error)
-                              .copyWith(fontWeight: FontWeight.w700)),
-                    ),
-                  ]),
-                ),
-            ]),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () {
-                final p = parseMoneyInput(amount.text);
-                if (!p.isValid) {
-                  setLocal(() => error = 'Amount received: ${p.error}');
-                  return;
-                }
-                final amountPkr = p.value ?? 0;
-                final refusal = paymentAmountError(
-                  amountPkr: amountPkr,
-                  totalPkr: doc.totalPkr,
-                  paidPkr: doc.paidPkr,
-                  status: doc.status,
-                );
-                if (refusal != null) {
-                  setLocal(() => error = refusal);
-                  return;
-                }
-                Navigator.pop(context, (
-                  amountPkr: amountPkr,
-                  method: method,
-                  paidAt: paidAt,
-                  reference: reference.text.trim(),
-                ));
-              },
-              child: const Text('Record payment'),
-            ),
-          ],
-        ),
-      ),
-    );
-    amount.dispose();
-    reference.dispose();
-    return result;
+  Future<InvoicePayment?> _askPayment(
+          BuildContext context, InvoiceDoc doc) =>
+      askInvoicePayment(context, doc);
+}
+
+/// Sends the receipt files picked with a payment, once the payment is
+/// posted. Answers what to say; '' when no file was picked.
+Future<String> attachReceiptFiles(BuildContext context, DocumentVaultApi api,
+        List<PickedDoc> files, InvoiceDoc receipt, InvoiceDoc invoice) =>
+    uploadDocumentsFor(context, api, files,
+        category: 'receipt',
+        link: DocLink('receipt', receipt.number,
+            '${receipt.number} · ${invoice.customerName}'),
+        bookingId: invoice.number,
+        partyName: invoice.customerName,
+        paymentId: receipt.number);
+
+/// Receives one payment against [doc]: asks the amount, posts the
+/// receipt through the one receipt path, and says what happened.
+Future<void> receivePaymentOn(
+    BuildContext context, WidgetRef ref, InvoiceDoc doc) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final payment = await askInvoicePayment(context, doc);
+  if (payment == null) return;
+  try {
+    final receipt = await ref.read(adminRepoProvider).recordInvoicePayment(
+          doc,
+          amountPkr: payment.amountPkr,
+          method: payment.method,
+          paidAt: payment.paidAt,
+          reference: payment.reference,
+                          accountId: payment.accountId,
+        );
+    // The payment is posted. Its receipt file is a separate matter: a
+    // file that cannot be sent leaves the payment exactly as it is.
+    final files = context.mounted
+        ? await attachReceiptFiles(context, ref.read(documentVaultProvider),
+            payment.attachments, receipt, doc)
+        : '';
+    messenger.showSnackBar(SnackBar(
+        duration: Duration(seconds: files.isEmpty ? 4 : 8),
+        content: Text('${formatPkr(payment.amountPkr)} received on '
+            '${doc.number} into ${payment.accountName}. Receipt '
+            '${receipt.number}.${files.isEmpty ? '' : ' $files'}')));
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(
+        content: Text('${doc.number}: payment not recorded — '
+            '${e is StateError ? e.message : e}'),
+        backgroundColor: cc.error));
   }
 }
 
@@ -1872,10 +1831,21 @@ Future<void> showInvoiceEditor(
         );
       });
 
+  // Ctrl+Enter presses Save from anywhere in the editor.
+  VoidCallback? saveNow;
   return showDialog(
     context: context,
     builder: (context) => StatefulBuilder(
-      builder: (context, setLocal) => AlertDialog(
+      builder: (context, setLocal) => CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.enter, control: true):
+              () => saveNow?.call(),
+          const SingleActivator(LogicalKeyboardKey.enter, meta: true): () =>
+              saveNow?.call(),
+        },
+        child: Focus(
+        autofocus: true,
+        child: AlertDialog(
         title: Row(children: [
           Expanded(
             child: Text(existing == null
@@ -2285,7 +2255,8 @@ Future<void> showInvoiceEditor(
                   saving ? null : () => Navigator.pop(context),
               child: const Text('Cancel')),
           FilledButton(
-            onPressed: saving ? null : () async {
+            key: const ValueKey('invoice-save'),
+            onPressed: saveNow = saving ? null : () async {
               // Every amount goes through the one money parser. A
               // comma-typed price ("250,000") now saves as 250000;
               // an amount that cannot be read BLOCKS the save with
@@ -2506,9 +2477,13 @@ Future<void> showInvoiceEditor(
                 ));
               }
             },
-            child: Text(saving ? 'Saving…' : 'Save invoice'),
+            child: Tooltip(
+                message: 'Ctrl+Enter',
+                child: Text(saving ? 'Saving…' : 'Save invoice')),
           ),
         ],
+      ),
+      ),
       ),
     ),
   );

@@ -179,7 +179,10 @@ void main() {
             workspacesFor(m),
             d == Department.operations
                 ? [Workspace.operations]
-                : kOperationsDesks.contains(d)
+                : d == Department.digitalMarketing
+                    // The website team has its own door, and no other.
+                    ? [Workspace.website]
+                    : kOperationsDesks.contains(d)
                     ? [Workspace.sales, Workspace.operations]
                     : [Workspace.sales],
             reason: d.id);
@@ -193,8 +196,22 @@ void main() {
             Workspace.finance,
             Workspace.sales,
             Workspace.operations,
+            Workspace.website,
             Workspace.ceo
           ]);
+    });
+
+    test('Accounts never enters the Website door on its defaults; a login '
+        'given website editing by name does', () {
+      const acc = StaffMember(
+          email: 'a@example.test', name: 'A', department: Department.accounts);
+      expect(canEnterWorkspace(acc, Workspace.website), isFalse);
+      const named = StaffMember(
+          email: 'b@example.test',
+          name: 'B',
+          department: Department.operations,
+          perms: {'bookings.view': true, 'content.view': true, 'content.edit': true});
+      expect(canEnterWorkspace(named, Workspace.website), isTrue);
     });
 
     test('the CEO door admits the Super Admin department and nobody '
@@ -223,8 +240,12 @@ void main() {
       );
       expect(canEnterWorkspace(claimed, Workspace.ceo), isFalse);
       // It keeps the two departments it could already open.
-      expect(workspacesFor(claimed),
-          [Workspace.finance, Workspace.sales, Workspace.operations]);
+      expect(workspacesFor(claimed), [
+        Workspace.finance,
+        Workspace.sales,
+        Workspace.operations,
+        Workspace.website
+      ]);
     });
 
     test('a System Admin outside Accounts is not offered the books: the '
@@ -679,7 +700,7 @@ void main() {
       expect(find.text('SALES RECORDS'), findsOneWidget);
       expect(find.text('Quotations'), findsOneWidget);
       // Owner brief 12 Dec 2026: no other department's work screens.
-      expect(find.text('Leads & CRM'), findsNothing);
+      expect(find.text('Website Leads'), findsNothing);
       // Not this department's work.
       expect(find.text('New quotation'), findsNothing);
       expect(find.text('Switch department'), findsNothing);
@@ -693,7 +714,7 @@ void main() {
       await _settle(t);
 
       expect(find.text('SALES DEPARTMENT'), findsWidgets);
-      expect(find.text('Leads & CRM'), findsOneWidget);
+      expect(find.text('Website Leads'), findsOneWidget);
       expect(find.text('FINANCE'), findsNothing);
       expect(find.text('Finance Dashboard'), findsNothing);
       expect(find.text('Switch department'), findsNothing);
@@ -758,7 +779,7 @@ void main() {
       await _settle(t);
       expect(find.text('SALES DEPARTMENT'), findsWidgets);
       expect(find.text('Chart of Accounts'), findsNothing);
-      expect(find.text('Leads & CRM'), findsOneWidget);
+      expect(find.text('Website Leads'), findsOneWidget);
     });
 
     testWidgets('an owner account opens the CEO view: the whole menu, '
@@ -797,7 +818,7 @@ void main() {
           matching: find.byType(Scrollable));
       await t.scrollUntilVisible(find.text('Quotations'), 200,
           scrollable: rail.first);
-      expect(find.text('Leads & CRM'), findsOneWidget);
+      expect(find.text('Website Leads'), findsOneWidget);
       await t.scrollUntilVisible(find.text('Chart of Accounts'), 200,
           scrollable: rail.first);
       expect(find.text('Chart of Accounts'), findsOneWidget);
@@ -859,8 +880,8 @@ void main() {
       expect(find.text('This is not a Super Admin account'), findsNothing);
       expect(
           find.text('This account can open Accounts & Finance and Sales '
-              'Department and Operations Department. The CEO view was '
-              'not opened.'),
+              'Department and Operations Department and Website & Digital '
+              'Content. The CEO view was not opened.'),
           findsOneWidget);
       expect(find.text('Signed in as Sana'), findsOneWidget);
       expect(find.text('Open Accounts & Finance'), findsOneWidget);
@@ -960,10 +981,10 @@ void main() {
           matching: find.byType(Scrollable));
       await t.scrollUntilVisible(find.text('Quotations'), 200,
           scrollable: rail.first);
-      await t.tap(find.text('Leads & CRM'));
+      await t.tap(find.text('Website Leads'));
       await _settle(t);
       // Away from the first section, with a trail behind.
-      expect(find.descendant(of: bar, matching: find.text('Leads & CRM')),
+      expect(find.descendant(of: bar, matching: find.text('Website Leads')),
           findsOneWidget);
       expect(find.byTooltip('Back'), findsWidgets);
 
@@ -980,7 +1001,7 @@ void main() {
       expect(
           find.descendant(of: bar, matching: find.text('Finance Dashboard')),
           findsOneWidget);
-      expect(find.descendant(of: bar, matching: find.text('Leads & CRM')),
+      expect(find.descendant(of: bar, matching: find.text('Website Leads')),
           findsNothing);
       expect(find.byTooltip('Back'), findsNothing);
       expect(find.byTooltip('Nothing to go back to'), findsWidgets);

@@ -527,6 +527,16 @@ const kDefaultAccounts = <String, FinAccount>{
       type: AccountType.expense,
       group: 'Operating Expenses',
       order: 11),
+  kFxGainId: FinAccount(
+      name: 'Exchange Gain',
+      type: AccountType.income,
+      group: 'Other Income',
+      order: 9),
+  kFxLossId: FinAccount(
+      name: 'Exchange Loss',
+      type: AccountType.expense,
+      group: 'Operating Expenses',
+      order: 14),
   'bank_charges': FinAccount(
       name: 'Bank Charges',
       type: AccountType.expense,
@@ -565,6 +575,13 @@ String salesAccountFor(String dept) => switch (dept) {
       'transport' => 'sales_transport',
       _ => 'other_income',
     };
+
+/// Where a vendor's exchange difference is posted.
+const kFxGainId = 'fx_gain';
+const kFxLossId = 'fx_loss';
+
+/// The reference of an exchange-difference entry on a vendor account.
+const kFxDiffPrefix = 'FXD-';
 
 String cosAccountFor(String dept) => switch (dept) {
       'umrah' => 'cos_umrah',

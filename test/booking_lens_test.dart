@@ -9,6 +9,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/features/admin/posting_waiting_bookings.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/features/admin/admin_booking_crm.dart';
 import 'package:mavensfly/features/admin/booking_providers.dart';
@@ -214,6 +215,27 @@ void main() {
 
     test('a department sees its own', () {
       expect(visibleBookings(all, ticketing).single.number, 'tick');
+    });
+
+    test('a salesperson sees their own bookings, not a colleague\'s', () {
+      const sana = StaffMember(
+          email: 's@x.dev', name: 'S', department: Department.sales);
+      final sales = [
+        b(number: 'colleague', dept: 'sales'),
+        b(number: 'given', dept: 'sales', assignedTo: 's@x.dev'),
+      ];
+      expect(visibleBookings(sales, sana).single.number, 'given');
+      expect(visibleBookings(sales, accounts).length, 2);
+      expect(visibleBookings(sales, owner).length, 2);
+    });
+
+    test('a booking waits to be posted until it has its invoice', () {
+      final list = [
+        b(number: 'posted'),
+        b(number: 'waiting', invoice: ''),
+        b(number: 'cancelled', invoice: '', stage: BookingStage.cancelled),
+      ];
+      expect(bookingsWaitingToPost(list).single.number, 'waiting');
     });
 
     test('accounts see every department, because they work the money',

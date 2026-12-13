@@ -202,6 +202,8 @@ const TYPE_LABEL_BY_CODE = {
   TUR: "Tour Package",
   VIS: "Visit Visa",
   TKT: "Air Ticket",
+  HAJ: "Hajj Package",
+  GRP: "Group Ticket",
   OTH: "Custom / Other Service",
 };
 

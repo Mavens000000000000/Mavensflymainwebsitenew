@@ -254,6 +254,13 @@ class QuotationDraft {
         'nationality': header.nationality,
         'city': header.city,
       },
+      if (clientType == QuotationClientType.b2b &&
+          (header.agentId.isNotEmpty || header.agentOrAgency.isNotEmpty))
+        'agent': {
+          'accountId': header.agentId,
+          'name': header.agentOrAgency,
+          'code': header.agentCode,
+        },
       'trip': {
         'adults': header.adults,
         'children': header.children,
@@ -409,6 +416,9 @@ class QuotationDraft {
           (s) => s.label == _jsonString(json['status']),
           orElse: () => QuotationStatus.draft,
         ),
+        agentId: _jsonString(_jsonMap(json['agent'])['accountId']),
+        agentOrAgency: _jsonString(_jsonMap(json['agent'])['name']),
+        agentCode: _jsonString(_jsonMap(json['agent'])['code']),
         customer: _jsonString(customer['name']),
         contact: _jsonString(customer['contact']),
         whatsapp: _jsonString(customer['whatsapp']),
@@ -859,7 +869,7 @@ class LiveQuotationMastersSource implements QuotationMastersSource {
       stars: '${r['stars'] ?? ''}',
       roomType: '${r['roomType'] ?? ''}',
       duration: '${r['duration'] ?? ''}',
-      route: '${r['route'] ?? ''}',
+      route: '${r['route'] ?? r['destination'] ?? ''}',
       vehicle: '${r['vehicle'] ?? ''}',
       category: '${r['category'] ?? ''}',
       rateB2CAdult: asDouble(r['b2cAdult']),
@@ -1189,6 +1199,7 @@ QuotationDocument buildQuotationDocumentFromDraft(
       transport: draft.transport,
       services: draft.services,
       roe: draft.roe,
+      type: draft.type,
     ),
     terms: terms,
     included: included,

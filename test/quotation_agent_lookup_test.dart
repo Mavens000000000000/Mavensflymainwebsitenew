@@ -157,7 +157,7 @@ void main() {
         'In credit PKR 1,500, 1 invoice, last 2026-11-01');
   });
 
-  testWidgets('B2B: a new agent can still be typed, and a failed list says so',
+  testWidgets('B2B: a name with no agent account cannot start a quotation',
       (t) async {
     await _open(t, () async => _agents)();
     await t.tap(find.text('B2B — Travel agent'));
@@ -165,14 +165,16 @@ void main() {
     await t.enterText(
         find.widgetWithText(TextField, 'Name, agent code, company or phone'), 'Zamzam Tours');
     await t.pumpAndSettle();
-    expect(find.text('No agent account with this name. It will be used as typed.'),
+    expect(
+        find.text('No agent account with this name. Add the agent in Agent '
+            'Management first, then choose it here.'),
         findsOneWidget);
     expect(
         t
             .widget<GradientPrimaryButton>(find.widgetWithText(
                 GradientPrimaryButton, 'Create draft & open builder'))
             .onPressed,
-        isNotNull);
+        isNull);
   });
 
   testWidgets('B2B: when the list cannot be loaded the form says so', (t) async {
@@ -180,7 +182,8 @@ void main() {
     await t.tap(find.text('B2B — Travel agent'));
     await t.pumpAndSettle();
     expect(
-        find.text("The agent list could not be loaded. Type the agent's name."),
+        find.text('The agent list could not be loaded. Type the name; choose '
+            'the agent account in the builder before saving.'),
         findsOneWidget);
   });
 }

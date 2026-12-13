@@ -131,8 +131,8 @@ const _menu = <AdminNavItem>[
       group: 'OVERVIEW'),
   AdminNavItem(
       icon: Icons.people_outline,
-      label: 'Leads & CRM',
-      builderKey: 'Leads & CRM',
+      label: 'Website Leads',
+      builderKey: 'Website Leads',
       permissionKey: '',
       group: 'SALES',
       badge: 3,
@@ -460,7 +460,7 @@ void main() {
       expect(find.text('Journal'), findsNothing);
       // The heading stays, and the other groups are untouched.
       expect(find.text('FINANCE'), findsOneWidget);
-      expect(find.text('Leads & CRM'), findsOneWidget);
+      expect(find.text('Website Leads'), findsOneWidget);
       expect(navFoldedGroups.value, {'FINANCE'});
 
       await t.tap(find.text('FINANCE'));
@@ -568,7 +568,7 @@ void main() {
       // SALES holds Leads & CRM with an amber count of 3.
       await t.tap(find.text('SALES'));
       await t.pump();
-      expect(find.text('Leads & CRM'), findsNothing);
+      expect(find.text('Website Leads'), findsNothing);
       expect(_attentionDot, findsOneWidget);
 
       // FINANCE has no count: no dot.

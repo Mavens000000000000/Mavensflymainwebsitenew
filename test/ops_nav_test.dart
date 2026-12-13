@@ -44,8 +44,6 @@ const _hr = StaffMember(
 );
 
 const _boards = ['Transport dispatch', 'Hotel check-ins'];
-const _hotelTip =
-    'The board counts each hotel stay. This panel counts bookings.';
 
 /// The whole console for [me]. [window] replaces the bookings stream
 /// (a stream that never answers keeps the dashboard loading).
@@ -87,6 +85,15 @@ Widget _console(StaffMember me, {Stream<List<ConfirmedBooking>>? window}) {
     child: const MaterialApp(home: AdminDashboard()),
   );
 }
+
+/// An Operations Department login that may view and update bookings.
+const _opsDesk = StaffMember(
+  email: 'ops.desk@example.test',
+  name: 'Omar Farooq',
+  department: Department.operations,
+  perms: {'bookings.view': true, 'bookings.update': true},
+  permsConfigured: true,
+);
 
 void _window(WidgetTester t) {
   t.view.physicalSize = const Size(1440, 2600);
@@ -262,19 +269,20 @@ void main() {
     }
   });
 
-  testWidgets('a sales login with bookings.view and bookings.update finds '
+  testWidgets('behind the Operations door, bookings.view and bookings.update find '
       'the two boards right after Booking CRM, tagged while new', (t) async {
     _window(t);
+    // The boards are the Operations team's (owner decision 2026-12-12).
     final tagShown =
         DateTime.now().toUtc().isBefore(kOpsNewTagUntil) ? 'New' : null;
-    await t.pumpWidget(_console(opsEditor));
+    await t.pumpWidget(_console(_opsDesk));
     await _settle(t);
 
     final labels = _labels(t);
     final crm = labels.indexOf('Booking CRM');
     expect(crm, greaterThanOrEqualTo(0));
     expect(labels.sublist(crm, crm + 3),
-        ['Booking CRM', 'Transport dispatch', 'Hotel check-ins']);
+        ['Booking CRM', 'Hotel check-ins', 'Transport dispatch']);
     expect(_item(t, 'Transport dispatch').group, 'OPERATIONS');
     expect(_item(t, 'Hotel check-ins').group, 'OPERATIONS');
     expect(_item(t, 'Transport dispatch').icon, Icons.directions_bus_outlined);
@@ -299,7 +307,8 @@ void main() {
 
   testWidgets('tapping a board in the menu opens it', (t) async {
     _window(t);
-    await t.pumpWidget(_console(opsEditor));
+    // The boards are the Operations team's (owner decision 2026-12-12).
+    await t.pumpWidget(_console(_opsDesk));
     await _settle(t);
     expect(find.byType(TransportDispatchSection), findsNothing);
 
@@ -351,99 +360,19 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  group('Operations today', () {
-    Finder button(String label) =>
-        find.widgetWithText(TextButton, label);
-
-    testWidgets('offers both boards under the tiles, keeps its one Open '
-        'Booking CRM, and says which counts what', (t) async {
-      _window(t);
-      await t.pumpWidget(_console(opsEditor));
-      await _settle(t);
-
-      expect(find.text('Operations today'), findsOneWidget);
-      expect(find.text('Open Booking CRM'), findsOneWidget);
-      expect(button('Open Transport dispatch'), findsOneWidget);
-      expect(button('Open Hotel check-ins'), findsOneWidget);
-      expect(
-          find.descendant(
-              of: button('Open Transport dispatch'),
-              matching: find.byIcon(Icons.directions_bus_outlined)),
-          findsOneWidget);
-      expect(
-          find.descendant(
-              of: button('Open Hotel check-ins'),
-              matching: find.byIcon(Icons.bed_outlined)),
-          findsOneWidget);
-
-      // Under the tiles, one beside the other.
-      final tile = find.text('OVERDUE TASKS');
-      expect(t.getTopLeft(find.text('Open Transport dispatch')).dy,
-          greaterThan(t.getBottomLeft(tile).dy));
-      expect(find.ancestor(
-              of: button('Open Transport dispatch'),
-              matching: find.byType(Wrap)),
-          findsWidgets);
-
-      // The tooltip on the hotel board's button only (S17).
-      final tips = [
-        for (final w in t.widgetList<Tooltip>(find.ancestor(
-            of: button('Open Hotel check-ins'),
-            matching: find.byType(Tooltip))))
-          w.message,
-      ];
-      expect(tips, contains(_hotelTip));
-      expect(
-          t
-              .widgetList<Tooltip>(find.ancestor(
-                  of: button('Open Transport dispatch'),
-                  matching: find.byType(Tooltip)))
-              .map((w) => w.message),
-          isNot(contains(_hotelTip)));
-      expect(t.takeException(), isNull);
-    });
-
-    testWidgets('"Open Transport dispatch" goes there', (t) async {
-      _window(t);
-      await t.pumpWidget(_console(opsEditor));
-      await _settle(t);
-
-      await t.tap(button('Open Transport dispatch'));
-      await _settle(t);
-      expect(find.text('Operations today'), findsNothing);
-      expect(_inTopBar('Transport dispatch'), findsOneWidget);
-      expect(find.byType(TransportDispatchSection), findsOneWidget);
-      expect(t.takeException(), isNull);
-    });
-
-    testWidgets('"Open Hotel check-ins" goes there', (t) async {
-      _window(t);
-      await t.pumpWidget(_console(opsEditor));
-      await _settle(t);
-
-      await t.tap(button('Open Hotel check-ins'));
-      await _settle(t);
-      expect(find.text('Operations today'), findsNothing);
-      expect(_inTopBar('Hotel check-ins'), findsOneWidget);
-      expect(find.byType(HotelCheckinsSection), findsOneWidget);
-      expect(t.takeException(), isNull);
-    });
-
-    testWidgets('the buttons are there while the bookings load, too',
-        (t) async {
-      _window(t);
-      final never = StreamController<List<ConfirmedBooking>>();
-      addTearDown(never.close);
-      await t.pumpWidget(_console(opsEditor, window: never.stream));
-      await _settle(t);
-
-      expect(find.text('Loading the bookings…'), findsOneWidget);
-      expect(find.text('Open Booking CRM'), findsOneWidget);
-      expect(button('Open Transport dispatch'), findsOneWidget);
-      expect(button('Open Hotel check-ins'), findsOneWidget);
-      expect(t.getTopLeft(find.text('Open Hotel check-ins')).dy,
-          greaterThan(t.getBottomLeft(find.text('Loading the bookings…')).dy));
-      expect(t.takeException(), isNull);
-    });
+  testWidgets('the Sales door has Booking CRM and neither operations board',
+      (t) async {
+    _window(t);
+    portalWorkspace.value = Workspace.sales;
+    await t.pumpWidget(_console(opsEditor));
+    await _settle(t);
+    final labels = _labels(t);
+    expect(labels, contains('Booking CRM'));
+    for (final board in _boards) {
+      expect(labels, isNot(contains(board)), reason: board);
+    }
+    expect(find.text('Open Transport dispatch'), findsNothing);
+    expect(find.text('Open Hotel check-ins'), findsNothing);
+    expect(t.takeException(), isNull);
   });
 }

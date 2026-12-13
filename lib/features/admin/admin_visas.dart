@@ -1,3 +1,5 @@
+import '../../data/document_vault.dart' show DocLink;
+import 'documents/document_widgets.dart' show DocumentsIconButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -268,12 +270,23 @@ class _AdminVisasScreenState extends ConsumerState<AdminVisasScreen> {
                                 ],
                               ),
                             ),
-                            trailing: IconButton(
-                              tooltip: 'Edit',
-                              icon: const Icon(Icons.edit_outlined,
-                                  size: 19),
-                              onPressed: () => _edit(v, visas),
-                            ),
+                            trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  // Embassy forms, requirement sheets,
+                                  // sample approvals for this visa.
+                                  DocumentsIconButton(
+                                      link: DocLink('visaService', v.slug,
+                                          '${v.country} · ${v.visaType}'),
+                                      category: 'visa',
+                                      title: 'Files · ${v.country} visa'),
+                                  IconButton(
+                                    tooltip: 'Edit',
+                                    icon: const Icon(Icons.edit_outlined,
+                                        size: 19),
+                                    onPressed: () => _edit(v, visas),
+                                  ),
+                                ]),
                             onTap: () => _edit(v, visas),
                           ),
                         ),

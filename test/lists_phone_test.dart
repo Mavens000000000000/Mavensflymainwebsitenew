@@ -757,6 +757,13 @@ void main() {
         (t) async {
       await _pumpBookingCrm(t, 360, 640, bookings: _bookings(3));
       expect(t.takeException(), isNull);
+      // With nothing needing attention the screen opens on All bookings;
+      // the empty view is one tap away.
+      expect(find.text('Nothing needs attention'), findsNothing);
+      final tile = find.textContaining('Needs attention').first;
+      await t.ensureVisible(tile);
+      await t.tap(tile);
+      await t.pumpAndSettle();
       final title = find.text('Nothing needs attention');
       expect(title, findsOneWidget);
 
@@ -1036,7 +1043,8 @@ void main() {
         // Six filters and the Columns control: four rows, the last
         // with one cell.
         const rows = [
-          ['Status: All', 'Dept: All'],
+          ['Status: All', 'Employee: All'],
+          ['Pipeline: All', 'Dept: All'],
           ['Source: All', 'Campaign: All'],
           ['Payment: All', 'Type: All'],
         ];
@@ -1164,7 +1172,7 @@ void main() {
         // The filters are the FilterDropdowns they were, at their own
         // widths and heights, and the search box is 230 px.
         expect(find.byWidgetPredicate((w) => w is FilterDropdown),
-            findsNWidgets(6));
+            findsNWidgets(8));
         final status = t.getSize(
             find.byWidgetPredicate((w) => w is FilterDropdown<LeadStatus?>));
         final type = t.getSize(

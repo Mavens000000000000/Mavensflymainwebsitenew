@@ -235,11 +235,16 @@ String _sha256(List<int> data) {
 
 /// The sha256 of each frozen file at the branch point 2f8aa30c (the
 /// design's values at d0ad7486, unchanged since; 6.4 item 12).
+///
+/// Re-frozen 2026-12-12 for the department walls (owner request):
+/// `firestore.rules` scopes bookings, invoices and activity by
+/// department, and `booking_providers.dart` asks only for what a
+/// department may read. Nothing else moved.
 const _frozen = <String, String>{
   'firestore.rules':
-      '71b7a92e499f8c015d888e1a0f83638bbf8519937d5174c06282f0957f5941c8',
+      '4ae76563d0a612cabc7eb915cbdfdc4a07a8892411b0bc6e8a024e340285c576',
   'firestore.indexes.json':
-      '88ff629094aed668fdb4537e16ecc7bdacd620e35f9152c4539c8037496edb69',
+      '5dc8e2074fbbd0b25c2e39fea91f6d0eb0d74b96e3e3280f22eaa175020437d9',
   'functions/booking-alerts.js':
       '05fda9f12345e139515d268a5bfff845d35c4fcb3e2cc60b45b3c9c81281a1e3',
   'functions/booking-voucher.js':
@@ -253,9 +258,9 @@ const _frozen = <String, String>{
   'functions/notify-outbox.js':
       'a2298beb35ffd983bf6882140762ec482ba2a44eecb3b132764cb28c1f096a3e',
   'server/triggers.js':
-      '086399325d5d63461cdc8b498802ffc6f3c60fbaa2216020589124fead4ec31a',
+      'a773d49a85e6a08e1baf0a58042eae434fcfc095ff53f7c5af0ce7765f8e8cb4',
   'lib/features/admin/booking_providers.dart':
-      'f77e1a720d3925530d9b7dcae851757e09c2cd877161c329dc01e650b1e6561a',
+      '3f4c7e171e9c9ae2556f5f50792c56f0aa4cad0e5609c364dc38073f5fa1212f',
   'lib/features/admin/widgets/app_table.dart':
       'a3cede7943f51e75df9951871ffbd114cb45474a05f82bc02be9c3ee7e7b64f5',
 };

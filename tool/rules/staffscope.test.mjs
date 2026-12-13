@@ -30,7 +30,7 @@ import { memDb } from './mem-db.mjs';
 const require = createRequire(import.meta.url);
 const {
   viewerScope, loadViewerScope, canSeeQuotation, filterQuotationRows,
-  canSeeLead, filterLeadDocs,
+  canSeeLead, canSeeBooking, filterLeadDocs,
 } = require('../../functions/staff-scope.js');
 const { runNativeQuotationAction, QUOTATION_LIST_FIELDS } =
   require('../../functions/quotation-native.js');
@@ -165,8 +165,12 @@ console.log('── 3. canSeeLead / filterLeadDocs ──');
   check('filter keeps dept queue + mine, order preserved',
     filtered.map((l) => l.id).join(',') === 'L1,L3',
     filtered.map((l) => l.id).join(','));
-  check('accounts overseer sees all leads',
-    filterLeadDocs(accounts, leads).length === 4);
+  // Since lead ownership (2026-12-14) Accounts is not a lead manager:
+  // it gets what any desk gets, and a manager gets everything.
+  check('accounts no longer reads every lead',
+    filterLeadDocs(accounts, leads).length < 4);
+  check('a lead manager sees all leads',
+    filterLeadDocs({ ...accounts, isLeadManager: true }, leads).length === 4);
   check('no-identity caller stays unfiltered (internal path)',
     filterLeadDocs(null, leads).length === 4);
 }
@@ -411,14 +415,35 @@ console.log('── 7. firestore.rules: aligned get-scope ──');
       "allow get: if (hasPerm('crm.view') && canSeeLeadDoc()) || ownsEmail();"));
   check('bookings get is staff-scoped (customer ownsEmail kept)',
     rules.includes(
-      "allow get: if (hasPerm('bookings.view') && canSeeLeadDoc())"));
-  check('list stays on the permission alone (rules are not filters)',
-    rules.includes("allow list: if hasPerm('quotations.view');") &&
-    rules.includes("allow list: if hasPerm('crm.view') || ownsEmail();") &&
-    rules.includes("allow list: if hasPerm('bookings.view') || ownsEmail();"));
+      "allow get: if (hasPerm('bookings.view')\n          && (isLeadOverseer() || canSeeBookingLeadDoc()))"));
+  // Department walls (2026-12-12): a list is walled like a get, so a
+  // query for everything is refused and a department asks for its own.
+  check('lists are walled like single reads (department walls)',
+    rules.includes("allow list: if hasPerm('quotations.view') && canSeeQuotationDoc();") &&
+    rules.includes("allow list: if (hasPerm('crm.view') && canSeeLeadDoc())") &&
+    rules.includes("allow list: if (hasPerm('bookings.view')\n          && (isLeadOverseer() || canSeeBookingLeadDoc()))") &&
+    !rules.includes("allow list: if hasPerm('quotations.view');"));
   check('M17 deptDefaultPerm clause untouched',
     rules.includes('function deptDefaultPerm(p)') &&
     rules.includes('deptDefaultPerm(p)'));
+}
+
+console.log('── canSeeBooking: the department wall on confirmed bookings ──');
+{
+  const who = (email, department, role = 'staff') =>
+    viewerScope({ email, staff: { name: email, department, role } });
+  const umrah = who('u@example.com', 'umrah');
+  const tours = { dept: 'tours', assignedTo: 'x@example.com', createdBy: 'y@example.com' };
+  check('own department', canSeeBooking(umrah, { dept: 'umrah' }) === true);
+  check('another department is refused', canSeeBooking(umrah, tours) === false);
+  check('assigned to me', canSeeBooking(umrah, { ...tours, assignedTo: 'U@example.com' }) === true);
+  check('created by me', canSeeBooking(umrah, { ...tours, createdBy: 'u@example.com' }) === true);
+  check('no department on the booking is nobody\'s', canSeeBooking(umrah, {}) === false);
+  check('the hotel desk serves every department', canSeeBooking(who('h@example.com', 'hotels'), tours) === true);
+  check('the transport desk too', canSeeBooking(who('t@example.com', 'transport'), tours) === true);
+  check('Accounts sees all', canSeeBooking(who('a@example.com', 'accounts'), tours) === true);
+  check('a System Admin sees all', canSeeBooking(who('s@example.com', 'sales', 'systemAdmin'), tours) === true);
+  check('sales does not', canSeeBooking(who('s@example.com', 'sales'), tours) === false);
 }
 
 console.log(`\nstaffscope: ${pass} passed, ${fail} failed`);

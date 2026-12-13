@@ -128,8 +128,11 @@ console.log('\nposting — a B2C sale offers customers, not agents');
 
 {
   const tiles = SAAS.match(/showVoucherDialog\([^;]*?VoucherType\.sale,[^;]*?\)/gs) || [];
-  check('every sale tile exists to be checked', tiles.length === 6,
-    `${tiles.length} sale tiles found`);
+  // The bare sale door was removed (2026-12-12): a sale is entered once,
+  // as an invoice, so it cannot be counted twice. Should a tile return,
+  // it must scope its picker (next check).
+  check('no screen opens a bare sale voucher: a sale is entered once, as an invoice',
+    tiles.length === 0, `${tiles.length} sale tiles found`);
   check('and every one scopes its picker to customers',
     tiles.every((t) => /partyType: 'customer'/.test(t)),
     `${tiles.filter((t) => !/partyType: 'customer'/.test(t)).length} still unscoped`);

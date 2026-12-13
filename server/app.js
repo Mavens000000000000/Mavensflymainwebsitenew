@@ -224,7 +224,7 @@ const NON_GATEWAY_ACTIONS = [
 ];
 
 function createApp(db, { log, auth = null, FieldValue = null,
-  mailTransport = null }) {
+  mailTransport = null, driveFetch = fetch, docEnv = process.env }) {
   const app = express();
   app.disable("x-powered-by");
   // One proxy hop (Coolify's Traefik) sits in front of this app, so
@@ -247,6 +247,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
   app.use("/admin/travellers", express.json({ limit: "1mb" }));
   // A service sheet: up to 2,000 rows of text cells.
   app.use("/admin/posting", express.json({ limit: "3mb" }));
+  app.use("/admin/entry-types", express.json({ limit: "64kb" }));
   // A catalogue upload: one PDF or picture of at most 700 KB as base64.
   app.use("/admin/catalogue", express.json({ limit: "2mb" }));
   // A payment submission carries its receipt (at most 700 KB).
@@ -1199,7 +1200,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
 
       const snap = await ref.get();
       const data = snap.data();
-      if (!data) {
+      // Another department's booking is "not found", as in the rules.
+      const scope = require("../functions/staff-scope.js");
+      if (!data || !scope.canSeeBooking(
+        await scope.loadViewerScope(db, gate.email), data)) {
         res.status(404).json({ error: "booking not found" });
         return;
       }
@@ -1395,7 +1399,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const number = String(req.params.number || "");
       const snap = await db.collection("quotations").doc(number).get();
       const data = snap.data();
-      if (!data) {
+      // Another desk's quotation is "not found", as in the rules.
+      // eslint-disable-next-line global-require
+      const qscope = require("../functions/staff-scope.js");
+      if (!data || !qscope.canSeeQuotation(
+        await qscope.loadViewerScope(db, gate.email), data.preparedBy)) {
         res.status(404).json({ error: "quotation not found" });
         return;
       }
@@ -1574,9 +1582,12 @@ function createApp(db, { log, auth = null, FieldValue = null,
         return;
       }
       let staffName = "";
+      let staffDept = "";
       try {
-        staffName = String(((await db.collection("staff").doc(gate.email)
-          .get()).data() || {}).name || "");
+        const sender = (await db.collection("staff").doc(gate.email)
+          .get()).data() || {};
+        staffName = String(sender.name || "");
+        staffDept = String(sender.department || "");
       } catch { /* the signature falls back to the company name */ }
       const mail = de.composeDocumentEmail(v, { name: staffName });
       // eslint-disable-next-line global-require
@@ -1611,7 +1622,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       try {
         await db.collection("documentEmails").add({
           kind: v.kind, number: v.number, to: v.to, cc: v.cc,
-          by: gate.email, byName: staffName, mailbox: v.mailbox,
+          by: gate.email, byName: staffName, dept: staffDept,
+          mailbox: v.mailbox,
           subject: mail.subject, at: new Date().toISOString(),
         });
       } catch (e) {
@@ -1630,6 +1642,18 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * Who emailed one document, to whom and when: the newest 20 sends.
    * Same gate as sending that kind of document.
    */
+  // Department wall: the owner, a System Admin and Accounts read every
+  // send; anyone else reads the sends of their own department and
+  // their own. A send from before the department was kept is its
+  // sender's only.
+  const docEmailSeen = async (email) => {
+    // eslint-disable-next-line global-require
+    const scope = await require("../functions/staff-scope.js")
+      .loadViewerScope(db, email);
+    return (d) => scope.isLeadOverseer ||
+      String(d.by || "").toLowerCase() === scope.email ||
+      (scope.department !== "" && String(d.dept || "") === scope.department);
+  };
   app.get("/admin/document-emails", async (req, res, next) => {
     try {
       // eslint-disable-next-line global-require
@@ -1649,8 +1673,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       const snap = await db.collection("documentEmails")
         .where("number", "==", number).get();
+      const seen = await docEmailSeen(gate.email);
       const sends = snap.docs.map((d) => d.data())
-        .filter((d) => d.kind === kind)
+        .filter((d) => d.kind === kind && seen(d))
         .sort((a, b) => String(b.at).localeCompare(String(a.at)))
         .slice(0, 20)
         .map((d) => ({ to: d.to || "", cc: d.cc || [], by: d.by || "",
@@ -1685,7 +1710,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       const snap = await db.collection("documentEmails")
         .where("kind", "==", kind).get();
+      const seen = await docEmailSeen(gate.email);
       const numbers = [...new Set(snap.docs
+        .filter((d) => seen(d.data() || {}))
         .map((d) => String((d.data() || {}).number || ""))
         .filter(Boolean))].sort();
       res.status(200).json({ ok: true, numbers });
@@ -1717,7 +1744,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const staff = SUPER_ADMINS.includes(gate.email) ? null
       : (await db.collection("staff").doc(gate.email).get()).data() || {};
     const all = !staff || staff.role === "systemAdmin" ||
-      staff.department === "accounts" || staff.department === "superAdmin";
+      staff.department === "accounts" ||
+      ["super", "superAdmin"].includes(staff.department);
     if (all) return { st, allowed: null };
     const department = String(staff.department || "");
     const [ofDept, own] = await Promise.all([
@@ -1846,10 +1874,13 @@ function createApp(db, { log, auth = null, FieldValue = null,
     // set up does not see costs unless it is Accounts.
     const perms = staff.perms || {};
     const ok = staff.department === "accounts" ||
-      staff.department === "superAdmin" ||
-      (staff.role !== "systemAdmin" && (Object.keys(perms).length > 0
+      ["super", "superAdmin"].includes(staff.department) ||
+      // Owner decision 2026-12-13: the Admin (Manager) role sees
+      // booking cost and margin, the same as Accounts.
+      staff.role === "systemAdmin" ||
+      (Object.keys(perms).length > 0
         ? perms["accounts.costing"] === true
-        : deptDefaultHolds(staff, "accounts.costing")));
+        : deptDefaultHolds(staff, "accounts.costing"));
     if (!ok) log.warn("staff action denied", { email,
       permission: "accounts.costing" });
     return ok ? { ok: true, email } : denied;
@@ -1918,6 +1949,36 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const gate = await requireStaff(req, permission);
     if (!gate.ok) res.status(gate.status).json({ error: gate.error });
     return gate;
+  };
+  /**
+   * Department wall on traveller lists (names and passports). Accounts,
+   * the CEO and a System Admin read every list, and the hotel and
+   * transport desks serve every department's travellers, as with
+   * bookings. Anyone else reads the travellers their own department
+   * added (`depts`) and the ones they added. A traveller saved before
+   * `depts` was kept belongs to the department of whoever added it.
+   */
+  const travellerWall = async (email) => {
+    // eslint-disable-next-line global-require
+    const scope = await require("../functions/staff-scope.js")
+      .loadViewerScope(db, email);
+    const all = scope.isLeadOverseer ||
+      ["hotels", "transport"].includes(scope.department);
+    let staffDept = null;
+    const deptsOf = async (t) => {
+      if (Array.isArray(t.depts) && t.depts.length) return t.depts;
+      if (!staffDept) {
+        staffDept = new Map((await db.collection("staff").get()).docs.map(
+          (d) => [d.id.toLowerCase(), String((d.data() || {}).department || "")]));
+      }
+      const d = staffDept.get(String(t.addedBy || "").toLowerCase());
+      return d ? [d] : [];
+    };
+    const sees = async (t) => all ||
+      String(t.addedBy || "").toLowerCase() === scope.email ||
+      (scope.department !== "" &&
+        (await deptsOf(t)).includes(scope.department));
+    return { all, department: scope.department, deptsOf, sees };
   };
 
   /**
@@ -2031,9 +2092,15 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       const snap = await db.collection("accountTravellers")
         .where("accountId", "==", account.id).get();
-      const travellers = snap.docs
-        .map((d) => tl.publicTraveller(d.id, d.data()))
-        .sort((a, b) => a.name.localeCompare(b.name));
+      const wall = await travellerWall(gate.email);
+      const travellers = [];
+      for (const d of snap.docs) {
+        // eslint-disable-next-line no-await-in-loop
+        if (await wall.sees(d.data() || {})) {
+          travellers.push(tl.publicTraveller(d.id, d.data()));
+        }
+      }
+      travellers.sort((a, b) => a.name.localeCompare(b.name));
       res.status(200).json({ ok: true, account, travellers });
     } catch (e) {
       next(e);
@@ -2060,7 +2127,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       const existing = await db.collection("accountTravellers")
         .where("accountId", "==", account.id).get();
-      const have = new Set(existing.docs.map((d) => d.id));
+      const have = new Map(existing.docs.map((d) => [d.id, d.data() || {}]));
+      const wall = await travellerWall(gate.email);
       const at = new Date().toISOString();
       let added = 0;
       let skipped = 0;
@@ -2068,13 +2136,28 @@ function createApp(db, { log, auth = null, FieldValue = null,
       for (const row of v.rows) {
         const id = tl.travellerId(account.id, tl.travellerKey(row));
         if (have.has(id)) {
-          skipped++;
+          const old = have.get(id);
+          // eslint-disable-next-line no-await-in-loop
+          if (old === true || await wall.sees(old) || !wall.department) {
+            skipped++;
+            continue;
+          }
+          // Another department's traveller, uploaded here too: shared
+          // with this department, and nothing on it is changed.
+          // eslint-disable-next-line no-await-in-loop
+          const depts = [...new Set([...(await wall.deptsOf(old)),
+            wall.department])];
+          have.set(id, true);
+          writes.push([db.collection("accountTravellers").doc(id),
+            { ...old, depts }]);
+          added++;
           continue;
         }
-        have.add(id);
+        have.set(id, true);
         writes.push([db.collection("accountTravellers").doc(id), {
           ...row, accountId: account.id, accountName: account.name,
           accountType: account.type, source: v.source,
+          depts: wall.department ? [wall.department] : [],
           addedBy: gate.email, addedAt: at, posted: [],
         }]);
         added++;
@@ -2109,18 +2192,23 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const v = checked.value;
       const bSnap = await db.collection("confirmedBookings")
         .doc(v.booking).get();
-      if (!bSnap.exists) {
+      // Another department's booking is "not there", as in the rules.
+      const sscope = require("../functions/staff-scope.js");
+      if (!bSnap.exists || !sscope.canSeeBooking(
+        await sscope.loadViewerScope(db, gate.email), bSnap.data())) {
         res.status(400).json({ error: "That booking no longer exists." });
         return;
       }
       const invoice = String((bSnap.data() || {}).invoiceNumber || "");
       const at = new Date().toISOString();
+      const wall = await travellerWall(gate.email);
       let posted = 0;
       for (const id of v.ids) {
         const ref = db.collection("accountTravellers").doc(id);
         // eslint-disable-next-line no-await-in-loop
         const snap = await ref.get();
-        if (!snap.exists) continue;
+        // eslint-disable-next-line no-await-in-loop
+        if (!snap.exists || !(await wall.sees(snap.data() || {}))) continue;
         const list = Array.isArray((snap.data() || {}).posted)
           ? snap.data().posted : [];
         if (!list.some((p) => p.booking === v.booking &&
@@ -2165,10 +2253,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const [post, update] = await Promise.all([
       requireStaff(req, "accounts.post"), requireStaff(req, "bookings.update")]);
     const desk = { visas: "visa", ticketing: "ticket", hotels: "hotel",
-      transport: "transport" }[department];
+      transport: "transport", umrah: "umrah", tours: "tour" }[department];
     return { email: gate.email, name: String(staff.name || gate.email),
       department, finance,
-      services: finance || !desk ? ["visa", "ticket", "hotel", "transport"]
+      services: finance || !desk
+        ? ["visa", "ticket", "hotel", "transport", "umrah", "tour"]
         : [desk],
       canImport: post.ok || update.ok,
       canPost: finance && post.ok };
@@ -2192,6 +2281,36 @@ function createApp(db, { log, auth = null, FieldValue = null,
         company: String(p.company || p.agencyName || "") }))
       .sort((a, b) => a.name.localeCompare(b.name));
 
+  const postingVendors = async () =>
+    (await db.collection("parties").where("type", "==", "vendor").get()).docs
+      .map((d) => ({ id: d.id, ...(d.data() || {}) }))
+      .filter((p) => p.enabled !== false && String(p.name || "").trim())
+      .map((p) => ({ id: p.id, name: String(p.name).trim() }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+  /**
+   * The Unposted Entries Center's counters, per service this login may
+   * open, counted from the stored rows.
+   */
+  app.get("/admin/posting/summary", async (req, res, next) => {
+    try {
+      const who = await postingCaller(req, res);
+      if (!who) return;
+      // eslint-disable-next-line global-require
+      const sp = require("../functions/service-posting.js");
+      const rows = (await db.collection("postingRows").get()).docs
+        .map((d) => d.data() || {})
+        .filter((r) => who.services.includes(r.service));
+      const sum = sp.summarise(rows);
+      res.status(200).json({ ok: true, ...sum,
+        labels: Object.fromEntries(who.services.map(
+          (k) => [k, sp.serviceOf(k).label])),
+        canPost: who.canPost });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   /** Every row of one service with its four statuses, and what to pick from. */
   app.get("/admin/posting/rows", async (req, res, next) => {
     try {
@@ -2201,9 +2320,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
       if (!service) return;
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
-      const [rowSnap, agents, batchSnap, subSnap, revSnap] = await Promise.all([
+      const [rowSnap, agents, vendors, batchSnap, subSnap, revSnap] = await Promise.all([
         db.collection("postingRows").where("service", "==", service).get(),
         postingAgents(),
+        // Vendor and cost are Accounts' to see and enter.
+        who.canPost ? postingVendors() : Promise.resolve([]),
         db.collection("postingBatches").where("service", "==", service).get(),
         db.collection("paymentSubmissions").get(),
         db.collection("postingReversals").where("service", "==", service).get()]);
@@ -2228,8 +2349,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       const rows = rowSnap.docs.map((d) => {
         const inv = ((d.data() || {}).posting || {}).invoice || "";
-        return sp.publicRow(d.id, d.data(), invoices[inv] || null,
+        const pub = sp.publicRow(d.id, d.data(), invoices[inv] || null,
           waiting[inv] || 0);
+        if (!who.canPost) pub.cost = null;
+        return pub;
       }).sort((a, b) => (b.importedAt || "").localeCompare(a.importedAt || "") ||
         a.line - b.line);
       const batches = batchSnap.docs.map((d) => ({ id: d.id, ...(d.data() || {}) }))
@@ -2238,10 +2361,129 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const s = sp.serviceOf(service);
       res.status(200).json({ ok: true, service, label: s.label,
         fields: s.fields.map((f) => ({ key: f.key, label: f.label,
-          type: f.type, required: f.required })),
-        template: sp.template(service), rows, agents, batches, reversals,
+          type: f.type, required: f.required,
+          need: s.need.includes(f.key) })),
+        template: sp.template(service), rows, agents, vendors, batches,
+        reversals, summary: sp.summarise(rowSnap.docs.map((d) => d.data() || {})).all,
         services: who.services, canImport: who.canImport,
         canPost: who.canPost });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // Document Management: files in the company Google Drive, their
+  // records and the audit trail (server/documents.js).
+  // eslint-disable-next-line global-require
+  const documents = require("./documents.js").mountDocuments(app, {
+    express, db, log, requireStaffAny, SUPER_ADMINS, driveFetch,
+    env: docEnv });
+  app.locals.flushDocumentSpool = documents.flushSpool;
+  // Service Rate Management: Admin's rate catalogue, the only source
+  // of quotation rates (server/service-rates.js).
+  // eslint-disable-next-line global-require
+  require("./service-rates.js").mountServiceRates(app, {
+    express, db, log, requireStaffAny, SUPER_ADMINS });
+  // Management reports: filtered on the server, saved views, and the
+  // scheduled email of a view (server/reports.js).
+  // eslint-disable-next-line global-require
+  const reports = require("./reports.js").mountReports(app, {
+    express, db, log, requireStaffAny, SUPER_ADMINS,
+    // The company mailbox, as invoices are sent from.
+    sendEmail: (d, settings, message) =>
+      // eslint-disable-next-line global-require
+      require("../functions/email-channel").sendEmail(d, settings, message, {
+        mailbox: "company", smtpOnly: true,
+        ...(mailTransport ? { transport: mailTransport } : {}),
+        meta: { kind: "scheduledReport" } }) });
+  app.locals.runScheduledReports = reports.runScheduled;
+
+  /**
+   * Visa Travel & Return Tracking: every visa that was posted to an
+   * agent's account, with its travel dates and where the traveller
+   * stands today. Read by whoever may open the visa service; the dates
+   * and the return are changed by the desks and managers that may
+   * update bookings, not by an Accounts-only login.
+   */
+  const visaTravelCaller = async (req, res) => {
+    const who = await postingCaller(req, res);
+    if (!who) return null;
+    if (!who.services.includes("visa")) {
+      res.status(403).json({ error: "Visa records are not open to your login." });
+      return null;
+    }
+    const update = await requireStaff(req, "bookings.update");
+    const owner = SUPER_ADMINS.includes(who.email);
+    return { ...who, canEdit: owner || update.ok };
+  };
+  app.use("/admin/visa-travel", express.json({ limit: "100kb" }));
+  app.get("/admin/visa-travel", async (req, res, next) => {
+    try {
+      const who = await visaTravelCaller(req, res);
+      if (!who) return;
+      // eslint-disable-next-line global-require
+      const vt = require("../functions/visa-travel.js");
+      const today = vt.companyToday();
+      const snap = await db.collection("postingRows")
+        .where("service", "==", "visa").get();
+      const rows = snap.docs.map((d) => vt.reportRow(d.id, d.data(), today))
+        .filter(Boolean)
+        .sort((a, b) => String(b.postedAt).localeCompare(String(a.postedAt)));
+      res.status(200).json({ ok: true, today, timezone: vt.COMPANY_TZ,
+        generatedAt: new Date().toISOString(), rows,
+        summary: vt.summarise(rows), canEdit: who.canEdit,
+        canSeePosting: who.finance });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.post("/admin/visa-travel", async (req, res, next) => {
+    try {
+      const who = await visaTravelCaller(req, res);
+      if (!who) return;
+      if (!who.canEdit) {
+        res.status(403).json({ error:
+          "Your login can read travel tracking but not change it." });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const vt = require("../functions/visa-travel.js");
+      // eslint-disable-next-line global-require
+      const sp = require("../functions/service-posting.js");
+      const body = req.body || {};
+      const ref = db.collection("postingRows").doc(sp.clip(body.id, 40) || "-");
+      const at = new Date().toISOString();
+      const today = vt.companyToday();
+      const out = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        const row = snap.exists ? snap.data() || {} : null;
+        if (!row || row.service !== "visa") {
+          return { status: 404, error: "visa entry not found" };
+        }
+        if (body.op !== "dates" && !(row.posting && row.posting.invoice)) {
+          return { status: 400, error:
+            "This visa's posting was reversed. Post it again first." };
+        }
+        const r = vt.applyTravelOp(row.travel, body, who, { at, today });
+        if (!r.ok) return { status: 400, error: r.error };
+        if (r.next) {
+          // Only `travel`: the posting, the agent and the amounts on the
+          // row are not written here.
+          tx.update(ref, { travel: r.next });
+          const h = r.next.history[r.next.history.length - 1];
+          tx.set(db.collection("activity").doc(), { user: who.email,
+            action: "Visa travel tracking", module: "visaTravel", at,
+            detail: `${(row.fields || {}).name || ref.id} ` +
+              `(${(row.fields || {}).passportNumber || ""}): ${h.text}` });
+        }
+        return { status: 200,
+          row: vt.reportRow(ref.id, { ...row, travel: r.next || row.travel }, today) };
+      });
+      if (out.status !== 200) {
+        res.status(out.status).json({ error: out.error });
+        return;
+      }
+      res.status(200).json({ ok: true, row: out.row });
     } catch (e) {
       next(e);
     }
@@ -2478,93 +2720,248 @@ function createApp(db, { log, auth = null, FieldValue = null,
           `At most ${sp.MAX_POST} rows in one posting. Post them in parts.` });
         return;
       }
+      // What the posting screen entered: one agent for the ticked rows,
+      // a rate per row and, where there is one, a vendor and cost per
+      // row. They are saved on the row in the same transaction that
+      // posts it, so a row never carries a rate it was not posted at.
+      const allAgents = await postingAgents();
+      const agents = new Map(allAgents.map((a) => [a.id, a]));
+      const pickAgent = body.agentId ? agents.get(sp.clip(body.agentId, 80)) : null;
+      if (body.agentId && !pickAgent) {
+        res.status(400).json({ error: "Choose a travel agent from the list." });
+        return;
+      }
+      // Optional going and coming-back dates for the ticked visas
+      // (functions/visa-travel.js). Posting never waits on them.
+      // eslint-disable-next-line global-require
+      const vt = require("../functions/visa-travel.js");
+      const travelIn = body.travel && typeof body.travel === "object" &&
+        (body.travel.departure || body.travel.return) ? body.travel : null;
+      if (travelIn) {
+        const c = vt.checkDates(travelIn);
+        if (!c.ok) {
+          res.status(400).json({ error: c.error });
+          return;
+        }
+      }
+      const vendors = new Map((await postingVendors()).map((v) => [v.id, v]));
+      const rates = body.rates && typeof body.rates === "object" ? body.rates : {};
+      const costs = body.costs && typeof body.costs === "object" ? body.costs : {};
+      const overridesOf = (id) => {
+        const o = { agent: pickAgent || undefined };
+        if (rates[id] !== undefined) {
+          const n = sp.money(rates[id]);
+          o.ratePkr = n == null ? 0 : n;
+        }
+        if (costs[id] !== undefined) {
+          const c = costs[id] || {};
+          const v = vendors.get(sp.clip(c.vendorId, 80));
+          const n = sp.money(c.costPkr);
+          o.cost = v || n ? { vendorId: v ? v.id : "",
+            vendorName: v ? v.name : "", costPkr: n == null ? 0 : n,
+            billRef: sp.clip(c.billRef, 60) } : null;
+        }
+        return o;
+      };
       const col = db.collection("postingRows");
       const snaps = await Promise.all(ids.map((id) => col.doc(id).get()));
       let already = 0;
+      const blocked = [];
+      const failed = [];
       const groups = new Map();
       for (const s of snaps) {
-        const row = s.exists ? s.data() || {} : null;
-        if (!row) continue;
-        if (row.posting && row.posting.invoice) {
+        const stored = s.exists ? s.data() || {} : null;
+        if (!stored || !who.services.includes(stored.service)) continue;
+        if (stored.posting && stored.posting.invoice) {
           already++;
           continue;
         }
+        const row = sp.withOverrides(stored, overridesOf(s.id));
         const block = sp.postBlock(row);
         if (block) {
-          res.status(400).json({ error:
-            `Row ${row.line} (${(row.fields || {}).name || ""}) cannot be posted: ${block}` });
-          return;
+          // Named, never skipped in silence; the rest still post.
+          blocked.push({ id: s.id, line: row.line,
+            name: String((row.fields || {}).name || ""), reason: block });
+          continue;
         }
         const k = `${row.service}|${row.agentId}`;
         if (!groups.has(k)) groups.set(k, []);
         groups.get(k).push(s.id);
       }
-      const agents = new Map((await postingAgents()).map((a) => [a.id, a]));
       const postings = [];
       for (const [k, groupIds] of groups) {
         const [service, agentId] = k.split("|");
         const agent = agents.get(agentId);
         if (!agent) {
-          res.status(400).json({ error:
-            "An allocated agent no longer exists. Allocate those rows again." });
-          return;
+          for (const id of groupIds) {
+            blocked.push({ id, line: 0, name: "", reason:
+              "The allocated agent no longer exists. Choose the agent again." });
+          }
+          continue;
         }
         const s = sp.serviceOf(service);
-        // eslint-disable-next-line no-await-in-loop
-        const [number, ref] = await Promise.all([
-          nextDocNumber(db, { prefix: "MF-INV", counter: "invoices-b2b" }),
-          nextDocNumber(db, { prefix: "MF-PST", counter: "postings" })]);
         const at = new Date().toISOString();
-        // eslint-disable-next-line no-await-in-loop
-        const result = await db.runTransaction(async (tx) => {
-          const fresh = [];
-          for (const id of groupIds) {
-            // eslint-disable-next-line no-await-in-loop
-            const snap = await tx.get(col.doc(id));
-            const row = snap.exists ? snap.data() || {} : null;
-            if (row && !(row.posting && row.posting.invoice) &&
-                row.agentId === agentId && !sp.postBlock(row)) {
-              fresh.push({ id, row });
+        try {
+          // eslint-disable-next-line no-await-in-loop
+          const [number, ref] = await Promise.all([
+            nextDocNumber(db, { prefix: "MF-INV", counter: "invoices-b2b" }),
+            nextDocNumber(db, { prefix: "MF-PST", counter: "postings" })]);
+          // eslint-disable-next-line no-await-in-loop
+          const result = await db.runTransaction(async (tx) => {
+            const fresh = [];
+            for (const id of groupIds) {
+              // eslint-disable-next-line no-await-in-loop
+              const snap = await tx.get(col.doc(id));
+              const stored = snap.exists ? snap.data() || {} : null;
+              if (!stored || (stored.posting && stored.posting.invoice)) continue;
+              const row = sp.withOverrides(stored, overridesOf(id));
+              if (row.agentId === agentId && !sp.postBlock(row)) {
+                fresh.push({ id, row });
+              }
             }
+            if (!fresh.length) return null;
+            const items = fresh.map(({ row }) => sp.invoiceItem(service, row));
+            const total = items.reduce((a, i) => a + i.unitPkr, 0);
+            tx.set(db.collection("invoices").doc(number), {
+              number, kind: "invoice", partyType: "b2b",
+              customerName: agent.name, agencyName: agent.company,
+              phone: agent.phone, email: agent.email, dept: s.dept,
+              serviceCategory: s.category, items, discountPkr: 0,
+              discountPct: 0, marginPkr: 0, taxPkr: 0, paidPkr: 0,
+              status: "unpaid",
+              notes: `Bulk ${s.label.toLowerCase()} posting ${ref}: ${fresh.length} ${s.noun}${fresh.length === 1 ? "" : "s"}.`,
+              terms: "", createdBy: who.email, createdAt: at, paidAt: null,
+              paymentMethod: null, relatedNumber: null, postingRef: ref });
+            tx.set(db.collection("finTxns").doc(`sale_${number}`), {
+              voucher: "sale", date: at, debitAccountId: "ar",
+              creditAccountId: `sales_${s.dept}`, amountPkr: total,
+              partyId: agentId, dept: s.dept, invoiceId: number,
+              description: `Invoice ${number} — ${agent.name} (${ref})`,
+              refNo: number, createdBy: who.email, createdAt: at,
+              voided: false, approved: true, reconciled: false,
+              attachmentData: "", attachmentName: "" });
+            let costPkr = 0;
+            let costRows = 0;
+            for (const [n, { id, row }] of fresh.entries()) {
+              const c = row.cost && row.cost.vendorId ? row.cost : null;
+              const bill = c ? `${number}-COST-${n + 1}` : "";
+              if (c) {
+                // The vendor's bill for this line: cost of sales up,
+                // payable to the vendor up. Named as the console names
+                // a cost line, so profit and "no vendor cost" read it.
+                tx.set(db.collection("finTxns").doc(bill), {
+                  voucher: "bill", date: at,
+                  debitAccountId: `cos_${s.dept}`, creditAccountId: "ap",
+                  amountPkr: c.costPkr, partyId: c.vendorId, dept: s.dept,
+                  invoiceId: number,
+                  description: `Cost of invoice ${number} — Line ${n + 1}: ${items[n].title} — ${c.vendorName}${c.billRef ? ` — Bill ${c.billRef}` : ""}`,
+                  refNo: bill, currency: "PKR", fxRate: 1, amountFx: 0,
+                  createdBy: who.email, createdAt: at, voided: false,
+                  approved: true, reconciled: false, attachmentData: "",
+                  attachmentName: "" });
+                costPkr += c.costPkr;
+                costRows++;
+              }
+              tx.update(col.doc(id), {
+                agentId: row.agentId, agentName: row.agentName,
+                ...(row.allocatedAt ? {} : { allocatedBy: who.email,
+                  allocatedAt: at }),
+                fields: row.fields,
+                cost: c ? { ...c, bill } : null, postError: null,
+                ...(travelIn && service === "visa" ? (() => {
+                  const t = vt.applyTravelOp(row.travel,
+                    { op: "dates", ...travelIn }, who,
+                    { at, today: vt.companyToday() });
+                  return t.ok && t.next ? { travel: t.next } : {};
+                })() : {}),
+                posting: { ref, invoice: number, txn: `sale_${number}`,
+                  amountPkr: Math.round(Number(row.fields.salePkr) || 0),
+                  by: who.email, byName: who.name, at } });
+            }
+            tx.set(db.collection("activity").doc(), { user: who.email,
+              action: `${s.label} rows posted to agent account`,
+              detail: `${fresh.length} to ${agent.name}, PKR ${total}, invoice ${number} (${ref})${costRows ? `; ${costRows} vendor cost(s), PKR ${costPkr}` : ""}`,
+              at, module: "posting" });
+            return { ref, invoice: number, agent: agent.name, service,
+              rows: fresh.length, totalPkr: total, costPkr, costRows };
+          });
+          if (result) postings.push(result);
+          else already += groupIds.length;
+        } catch (e) {
+          // Nothing of this group was written (one transaction). The
+          // rows stay unposted and say why.
+          const reason = `Posting failed: ${String((e && e.message) || e).slice(0, 160)}`;
+          for (const id of groupIds) {
+            failed.push({ id, reason });
+            // eslint-disable-next-line no-await-in-loop
+            await col.doc(id).update({ postError: { reason, at,
+              by: who.email } }).catch(() => {});
           }
-          if (!fresh.length) return null;
-          const items = fresh.map(({ row }) => sp.invoiceItem(service, row));
-          const total = items.reduce((a, i) => a + i.unitPkr, 0);
-          tx.set(db.collection("invoices").doc(number), {
-            number, kind: "invoice", partyType: "b2b",
-            customerName: agent.name, agencyName: agent.company,
-            phone: agent.phone, email: agent.email, dept: s.dept,
-            serviceCategory: s.category, items, discountPkr: 0,
-            discountPct: 0, marginPkr: 0, taxPkr: 0, paidPkr: 0,
-            status: "unpaid",
-            notes: `Bulk ${s.label.toLowerCase()} posting ${ref}: ${fresh.length} ${s.noun}${fresh.length === 1 ? "" : "s"}.`,
-            terms: "", createdBy: who.email, createdAt: at, paidAt: null,
-            paymentMethod: null, relatedNumber: null, postingRef: ref });
-          tx.set(db.collection("finTxns").doc(`sale_${number}`), {
-            voucher: "sale", date: at, debitAccountId: "ar",
-            creditAccountId: `sales_${s.dept}`, amountPkr: total,
-            partyId: agentId, dept: s.dept, invoiceId: number,
-            description: `Invoice ${number} — ${agent.name} (${ref})`,
-            refNo: number, createdBy: who.email, createdAt: at,
-            voided: false, approved: true, reconciled: false,
-            attachmentData: "", attachmentName: "" });
-          for (const { id, row } of fresh) {
-            tx.update(col.doc(id), { posting: { ref, invoice: number,
-              txn: `sale_${number}`,
-              amountPkr: Math.round(Number(row.fields.salePkr) || 0),
-              by: who.email, byName: who.name, at } });
-          }
-          tx.set(db.collection("activity").doc(), { user: who.email,
-            action: `${s.label} rows posted to agent account`,
-            detail: `${fresh.length} to ${agent.name}, PKR ${total}, invoice ${number} (${ref})`,
-            at, module: "posting" });
-          return { ref, invoice: number, agent: agent.name, service,
-            rows: fresh.length, totalPkr: total };
-        });
-        if (result) postings.push(result);
-        else already += groupIds.length;
+        }
       }
-      res.status(200).json({ ok: true, postings, already });
+      res.status(200).json({ ok: true, postings, already, blocked, failed });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Staff-made service types and visa types for Posting Center › Add
+   * entry, kept in settings/serviceEntryTypes (readable by staff; only
+   * this route writes it). Anyone who may post entries may add one.
+   */
+  app.post("/admin/entry-types", async (req, res, next) => {
+    try {
+      const gate = await requireStaff(req, "accounts.post");
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      const clip = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+      const body = req.body || {};
+      const ref = db.collection("settings").doc("serviceEntryTypes");
+      const cur = (await ref.get()).data() || {};
+      const types = Array.isArray(cur.types) ? cur.types : [];
+      const visaTypes = Array.isArray(cur.visaTypes) ? cur.visaTypes : [];
+      const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+      if (body.visaType !== undefined) {
+        const v = clip(body.visaType, 60);
+        if (v.length < 2) {
+          res.status(400).json({ error: "Write the visa type." });
+          return;
+        }
+        if (!visaTypes.some((x) => same(x, v))) visaTypes.push(v);
+      }
+      if (body.type !== undefined) {
+        const t = body.type || {};
+        const label = clip(t.label, 60);
+        const dept = ["umrah", "tours", "visas", "ticketing", "hotels",
+          "transport", ""].includes(t.dept) ? t.dept : "";
+        const fields = (Array.isArray(t.fields) ? t.fields : [])
+          .map((f) => ({ label: clip(f && f.label, 40),
+            type: ["text", "date", "int", "airport"].includes(f && f.type)
+              ? f.type : "text" }))
+          .filter((f) => f.label).slice(0, 12)
+          .map((f, i) => ({ key: `f${i + 1}`, ...f }));
+        if (label.length < 2 || !fields.length) {
+          res.status(400).json({ error:
+            "A service type needs a name and at least one field." });
+          return;
+        }
+        if (types.some((x) => same(String(x.label || ""), label))) {
+          res.status(400).json({ error:
+            "A service type with this name already exists." });
+          return;
+        }
+        if (types.length >= 60) {
+          res.status(400).json({ error: "There are already 60 service types." });
+          return;
+        }
+        types.push({ id: `c${Date.now().toString(36)}`, label, dept, fields,
+          by: gate.email, at: new Date().toISOString() });
+      }
+      await ref.set({ types, visaTypes }, { merge: true });
+      res.status(200).json({ ok: true, types, visaTypes });
     } catch (e) {
       next(e);
     }
@@ -2635,8 +3032,17 @@ function createApp(db, { log, auth = null, FieldValue = null,
             voidReason: `Posting reversed: ${reason}`,
             voidedBy: who.email, voidedAt: at });
         }
+        for (const { row } of fresh) {
+          // The vendor bill posted with the row goes with it.
+          if (row.cost && row.cost.bill) {
+            tx.update(db.collection("finTxns").doc(row.cost.bill), {
+              voided: true, voidReason: `Posting reversed: ${reason}`,
+              voidedBy: who.email, voidedAt: at });
+          }
+        }
         for (const { id, row } of fresh) {
           tx.update(db.collection("postingRows").doc(id), { posting: null,
+            ...(row.cost ? { cost: { ...row.cost, bill: "" } } : {}),
             reversals: [...(Array.isArray(row.reversals) ? row.reversals : []),
               { ref: row.posting.ref, invoice: number,
                 amountPkr: row.posting.amountPkr || 0,
@@ -2674,13 +3080,26 @@ function createApp(db, { log, auth = null, FieldValue = null,
         ? req.body.ids.map((i) => String(i).slice(0, 40)).slice(0, 500) : [];
       let removed = 0;
       let kept = 0;
+      const wall = await travellerWall(gate.email);
       for (const id of ids) {
         const ref = db.collection("accountTravellers").doc(id);
         // eslint-disable-next-line no-await-in-loop
         const snap = await ref.get();
-        if (!snap.exists) continue;
+        // eslint-disable-next-line no-await-in-loop
+        if (!snap.exists || !(await wall.sees(snap.data() || {}))) continue;
         if (((snap.data() || {}).posted || []).length) {
           kept++;
+          continue;
+        }
+        // Shared with another department: it leaves this one's list only.
+        // eslint-disable-next-line no-await-in-loop
+        const depts = await wall.deptsOf(snap.data() || {});
+        if (!wall.all && depts.length > 1 &&
+            depts.includes(wall.department)) {
+          // eslint-disable-next-line no-await-in-loop
+          await ref.update({
+            depts: depts.filter((d) => d !== wall.department) });
+          removed++;
           continue;
         }
         // eslint-disable-next-line no-await-in-loop
@@ -2974,6 +3393,290 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
+  /** The CEO's one press: stamp a department on every lead without one. */
+  app.post("/admin/leads/stamp-departments", async (req, res, next) => {
+    try {
+      const gate = await requireStaffAny(req, ["crm.view", "bookings.view"]);
+      if (!gate.ok || !SUPER_ADMINS.includes(gate.email)) {
+        res.status(gate.ok ? 403 : gate.status).json({
+          error: gate.ok ? "not authorised" : gate.error });
+        return;
+      }
+      const { stampLeadDepartments } = require("../functions/lead-dept.js");
+      res.status(200).json({ ok: true, ...(await stampLeadDepartments(db)) });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Lead ownership: claim, release, reassign. One owner at a time,
+   * decided in a transaction (functions/lead-ownership.js).
+   */
+  app.post("/admin/leads/ownership", async (req, res, next) => {
+    try {
+      const b = req.body || {};
+      const collection = String(b.collection || "");
+      const gate = await requireStaff(req,
+        collection === "bookings" ? "bookings.update" : "crm.edit");
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      const lo = require("../functions/lead-ownership.js");
+      const staff = (await db.collection("staff").doc(gate.email).get())
+        .data() || null;
+      const who = lo.leadCaller(gate.email, staff);
+      const args = { collection, id: String(b.id || ""), who };
+      let out;
+      if (b.action === "claim") out = await lo.claimLead(db, args);
+      else if (b.action === "release") {
+        out = await lo.releaseLead(db, { ...args, reason: b.reason });
+      } else if (b.action === "reassign") {
+        out = await lo.reassignLead(db,
+          { ...args, to: b.to, reason: b.reason });
+      } else out = { ok: false, status: 400, error: "unknown action" };
+      if (!out.ok) {
+        res.status(out.status).json({ error: out.error });
+        return;
+      }
+      res.status(200).json(out);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * A full copy of the database for the CEO to keep before a change:
+   * every top-level collection, document by document, as one JSON
+   * file, with the count of each collection so the copy can be checked
+   * against `?counts=1` afterwards. Read-only; nothing is written but
+   * the activity line. Voucher attachments (finTxns/{id}/blob) are
+   * included under "finTxns.blob".
+   */
+  app.get("/admin/backup", async (req, res, next) => {
+    try {
+      const gate = await requireStaff(req, "users.manage");
+      if (!gate.ok || !SUPER_ADMINS.includes(gate.email)) {
+        res.status(gate.ok ? 403 : gate.status).json({
+          error: gate.ok ? "not authorised" : gate.error });
+        return;
+      }
+      const KNOWN = ["staff", "parties", "invoices", "finTxns", "finAccounts",
+        "quotations", "quotationCosts", "confirmedBookings", "bookingCosts",
+        "inquiries", "bookings", "postingRows", "postingBatches",
+        "postingReversals", "paymentSubmissions", "accountTravellers",
+        "vouchers", "packages", "services", "settings", "notifications",
+        "activity", "documentEmails", "counters", "brochures", "financeUsers"];
+      const names = typeof db.listCollections === "function"
+        ? (await db.listCollections()).map((c) => c.id).sort() : KNOWN;
+      const at = new Date().toISOString();
+      const countsOnly = req.query.counts === "1";
+      const counts = {};
+      if (countsOnly) {
+        for (const n of names) {
+          // eslint-disable-next-line no-await-in-loop
+          counts[n] = (await db.collection(n).get()).docs.length;
+        }
+        res.status(200).json({ ok: true, at, counts,
+          total: Object.values(counts).reduce((a, b) => a + b, 0) });
+        return;
+      }
+      res.status(200);
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Content-Disposition",
+        `attachment; filename="mavensfly-backup-${at.slice(0, 10)}.json"`);
+      res.write(`{"meta":${JSON.stringify({ at, by: gate.email,
+        format: "mavensfly-backup-1" })},"data":{`);
+      let first = true;
+      const put = (name, docs) => {
+        counts[name] = docs.length;
+        res.write(`${first ? "" : ","}${JSON.stringify(name)}:{`);
+        first = false;
+        docs.forEach((d, i) => res.write(
+          `${i ? "," : ""}${JSON.stringify(d.path || d.id)}:${JSON.stringify(d.data)}`));
+        res.write("}");
+      };
+      for (const n of names) {
+        // eslint-disable-next-line no-await-in-loop
+        const snap = await db.collection(n).get();
+        put(n, snap.docs.map((d) => ({ id: d.id, data: d.data() || {} })));
+      }
+      if (typeof db.collectionGroup === "function") {
+        const blobs = await db.collectionGroup("blob").get();
+        put("finTxns.blob", blobs.docs.map((d) => ({ id: d.id,
+          path: d.ref.path, data: d.data() || {} })));
+      }
+      res.write(`},"counts":${JSON.stringify(counts)}}`);
+      res.end();
+      await db.collection("activity").doc().set({ user: gate.email,
+        action: "Full backup downloaded",
+        detail: `${Object.values(counts).reduce((a, b) => a + b, 0)} documents in ${Object.keys(counts).length} collections`,
+        at, module: "settings" });
+    } catch (e) {
+      if (res.headersSent) res.end();
+      else next(e);
+    }
+  });
+
+  /**
+   * Invoices and confirmed bookings saved before the department walls
+   * may carry no department (functions/record-dept.js). The CEO reads
+   * what would be set, then asks for it; only a missing department is
+   * written.
+   */
+  app.post("/admin/records/stamp-departments", async (req, res, next) => {
+    try {
+      const gate = await requireStaffAny(req, ["users.manage", "bookings.view"]);
+      if (!gate.ok || !SUPER_ADMINS.includes(gate.email)) {
+        res.status(gate.ok ? 403 : gate.status).json({
+          error: gate.ok ? "not authorised" : gate.error });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const rd = require("../functions/record-dept.js");
+      const plan = await rd.planRecordDepartments(db);
+      let stamped = 0;
+      if (req.body && req.body.apply === true) {
+        stamped = await rd.applyRecordDepartments(db, plan);
+        if (stamped) {
+          await db.collection("activity").doc().set({ user: gate.email,
+            action: "Older invoices and bookings given their department",
+            detail: `${stamped} record(s)`, at: new Date().toISOString(),
+            module: "settings" });
+        }
+      }
+      res.status(200).json({ ok: true, stamped, looked: plan.looked,
+        set: plan.set.slice(0, 300), setCount: plan.set.length,
+        left: plan.left.slice(0, 300), leftCount: plan.left.length });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // ── Brochure library: PDFs and posters Sales sends to customers ──
+  const brochureCaller = async (req, res) => {
+    const who = await rateCaller(req, res);
+    if (!who) return null;
+    const bl = require("../functions/brochure-library.js");
+    const owner = SUPER_ADMINS.includes(who.email);
+    const staff = owner ? null
+      : ((await db.collection("staff").doc(who.email).get()).data() || {});
+    who.bl = bl;
+    who.canUpload = bl.canUpload({ owner, staff });
+    return who;
+  };
+
+  /** Every brochure, newest first, for any desk that opens the catalogue. */
+  app.get("/admin/catalogue/brochures", async (req, res, next) => {
+    try {
+      const who = await brochureCaller(req, res);
+      if (!who) return;
+      const snap = await db.collection("catalogueBrochures")
+        .where("complete", "==", true).get();
+      const items = snap.docs
+        .map((d) => who.bl.publicBrochure(d.id, d.data()))
+        .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+      res.status(200).json({ ok: true, items, canUpload: who.canUpload,
+        categories: who.bl.CATEGORIES, maxBytes: who.bl.MAX_BYTES,
+        partChars: who.bl.PART_CHARS });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** One part of a brochure's bytes. */
+  app.get("/admin/catalogue/brochures/part", async (req, res, next) => {
+    try {
+      const who = await brochureCaller(req, res);
+      if (!who) return;
+      const id = String(req.query.id || "").slice(0, 40);
+      const n = Number(req.query.n);
+      const ref = db.collection("catalogueBrochures").doc(id || "-");
+      const doc = (await ref.get()).data();
+      const part = doc && doc.complete && Number.isInteger(n)
+        ? (await ref.collection("parts").doc(String(n)).get()).data() : null;
+      if (!part) {
+        res.status(404).json({ error: "Not found." });
+        return;
+      }
+      res.status(200).json({ ok: true, data: part.data });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Adds a brochure (start, then its parts) or removes one. */
+  app.post("/admin/catalogue/brochures", async (req, res, next) => {
+    try {
+      const who = await brochureCaller(req, res);
+      if (!who) return;
+      if (!who.canUpload) {
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
+      const body = req.body || {};
+      const action = String(body.action || "");
+      const col = db.collection("catalogueBrochures");
+      const now = new Date().toISOString();
+      const log = (what, name) => db.collection("activity").doc().set({
+        user: who.email, action: `Brochure library: ${what}`, detail: name,
+        at: now, module: "rates" });
+      if (action === "start") {
+        const v = who.bl.validateStart(body);
+        if (!v.ok) {
+          res.status(400).json({ error: v.error });
+          return;
+        }
+        await col.doc(v.id).set({ ...v.record, uploadedBy: who.name,
+          uploadedByEmail: who.email, uploadedDept: who.department,
+          uploadedAt: now });
+        res.status(200).json({ ok: true, id: v.id, parts: v.record.parts });
+        return;
+      }
+      const id = String(body.id || "").slice(0, 40);
+      const ref = col.doc(id || "-");
+      const doc = (await ref.get()).data();
+      if (action === "part") {
+        const v = who.bl.validatePart(doc, body);
+        if (!v.ok) {
+          res.status(400).json({ error: v.error });
+          return;
+        }
+        await ref.collection("parts").doc(String(v.n)).set({ data: v.data });
+        if (v.last) {
+          const have = (await ref.collection("parts").get()).size;
+          if (have !== doc.parts) {
+            res.status(400).json({
+              error: "The upload was interrupted. Try again." });
+            return;
+          }
+          await ref.set({ complete: true }, { merge: true });
+          await log("added", doc.title);
+        }
+        res.status(200).json({ ok: true, complete: v.last });
+        return;
+      }
+      if (action === "remove") {
+        if (!doc) {
+          res.status(404).json({ error: "Not found." });
+          return;
+        }
+        const parts = await ref.collection("parts").get();
+        const batch = db.batch();
+        parts.docs.forEach((d) => batch.delete(d.ref));
+        batch.delete(ref);
+        await batch.commit();
+        await log("removed", doc.title);
+        res.status(200).json({ ok: true });
+        return;
+      }
+      res.status(400).json({ error: "Unknown action." });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   /** The bytes of one attached file. */
   app.get("/admin/catalogue/file", async (req, res, next) => {
     try {
@@ -3040,6 +3743,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
   const txnsOf = async (invoiceId) =>
     (await db.collection("finTxns").where("invoiceId", "==", invoiceId).get())
       .docs.map((d) => d.data() || {});
+  // An invoice is its department's and its maker's, as in the rules
+  // (canSeeInvoiceDoc); Accounts, the CEO and a manager see every one.
+  const seesInvoice = (who, i) => !!i && (who.see.finance ||
+    (!!i.dept && i.dept === who.department) ||
+    String(i.createdBy || "").toLowerCase() === who.email);
   // A selling desk sees its own submissions and its department's.
   const mine = (who, s) => who.see.finance || s.submittedBy === who.email ||
     (!!s.dept && s.dept === who.department);
@@ -3052,7 +3760,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
       if (!who) return;
       // eslint-disable-next-line global-require
       const ps = require("../functions/payment-submissions.js");
-      const invoice = await invoiceByNumber((req.body || {}).invoice);
+      const found = await invoiceByNumber((req.body || {}).invoice);
+      // Another department's invoice is "not there".
+      const invoice = seesInvoice(who, found) ? found : null;
       const subs = invoice ? await subsOf(invoice.id) : [];
       const pendingPkr = subs
         .filter((s) => s.status === "pending" || s.status === "evidence")
@@ -3263,7 +3973,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       // eslint-disable-next-line global-require
       const ps = require("../functions/payment-submissions.js");
       const invoice = await invoiceByNumber(req.query.invoice);
-      if (!invoice || invoice.kind === "receipt") {
+      if (!seesInvoice(who, invoice) || invoice.kind === "receipt") {
         res.status(404).json({ error: "Not found." });
         return;
       }
@@ -3361,6 +4071,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
     if (!who) return null;
     who.opsDesk = OPS_DESKS.includes(who.department);
     who.see.ops = who.see.finance || who.opsDesk;
+    // What a vendor charges us is entered and read by Accounts and
+    // the CEO only (owner decision 2026-12-12); Operations desks keep
+    // the work list, without the costs.
+    who.see.vendorCost = who.accounts === true || who.manager === true;
     // What the customer pays is not an Operations figure: a booking
     // carries no amounts, and neither does this for a desk that may
     // not read invoices.
@@ -3404,7 +4118,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const s = await db.collection("transactionRecon").doc(id).get();
         return s.exists ? { invoice: id, ...(s.data() || {}) } : null;
       })),
-      who.see.ops ? whereIn("quotationCosts", "quotation", mine) : [],
+      who.see.vendorCost ? whereIn("quotationCosts", "quotation", mine) : [],
       whereIn("quotationBookings", "quotationNo", mine),
     ]);
     return quotes.map((q) => {
@@ -3712,9 +4426,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
         invoices,
         payments: payments.map((s) => ps.publicSubmission(s.id, s))
           .sort((x, y) => y.submittedAt.localeCompare(x.submittedAt)),
-        costs: who.see.ops ? l.costs.map((c) => ql.publicCost(c.id, c))
+        costs: who.see.vendorCost ? l.costs.map((c) => ql.publicCost(c.id, c))
           .sort((x, y) => x.enteredAt.localeCompare(y.enteredAt)) : null,
-        vendors: who.see.ops ? ql.vendorSummary(l.costs) : null,
+        vendors: who.see.vendorCost ? ql.vendorSummary(l.costs) : null,
         // Sale against cost: the CEO, and Accounts with costing.
         profit: who.see.costs ? ql.profitSnapshot(l.invoices, l.costs) : null,
         booking: b ? { number: String(b.number || ""),
@@ -3734,7 +4448,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           to: String(e.to || ""), by: String(e.byName || e.by || "") }))
           .sort((x, y) => y.at.localeCompare(x.at)),
         timeline: events,
-        can: { enterCost: who.see.ops, postCost: who.accounts,
+        can: { enterCost: who.see.vendorCost, postCost: who.accounts,
           verify: who.accounts, money: who.see.money,
           invoice: !who.opsDesk || who.see.finance } });
     } catch (e) {
@@ -3748,7 +4462,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const who = await linkCaller(req, res, ["bookings.update",
         "accounts.post", "procurement.vendors"]);
       if (!who) return;
-      if (!who.see.ops) {
+      if (!who.see.vendorCost) {
         res.status(403).json({ error: "not authorised" });
         return;
       }
@@ -3766,13 +4480,13 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
-  /** Operations enters what a line costs and whom it is owed to. */
+  /** Accounts enters what a line costs and whom it is owed to. */
   app.post("/admin/quotation-costs/save", async (req, res, next) => {
     try {
       const who = await linkCaller(req, res, ["bookings.update",
         "accounts.post"]);
       if (!who) return;
-      if (!who.see.ops) {
+      if (!who.see.vendorCost) {
         res.status(403).json({ error: "not authorised" });
         return;
       }
@@ -3899,7 +4613,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const id = String(body.id || "").slice(0, 40);
       const action = String(body.action || "");
       if (!["withdraw", "posted"].includes(action) ||
-          (action === "posted" ? !who.accounts : !who.see.ops)) {
+          (action === "posted" ? !who.accounts : !who.see.vendorCost)) {
         res.status(403).json({ error: "not authorised" });
         return;
       }

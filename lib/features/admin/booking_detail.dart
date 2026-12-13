@@ -116,7 +116,8 @@ class BookingDetailDialog extends ConsumerWidget {
     final b = showCosts ? watchCostedBooking(ref, stored) : stored;
     final money = ref.watch(bookingMoneyProvider(b));
     final now = DateTime.now().toUtc();
-    final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
+    final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '',
+        me?.department.id ?? '');
 
     return AlertDialog(
       titlePadding: const EdgeInsets.fromLTRB(

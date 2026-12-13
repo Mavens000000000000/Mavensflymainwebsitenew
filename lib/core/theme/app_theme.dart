@@ -136,6 +136,9 @@ abstract final class AppTheme {
         space: 1,
       ),
       inputDecorationTheme: InputDecorationTheme(
+        // A helper line wraps; it is never cut off with dots.
+        helperMaxLines: 3,
+        errorMaxLines: 3,
         filled: true,
         fillColor: Colors.white,
         hintStyle: AppType.body(color: AppColors.textTertiary),

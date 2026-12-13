@@ -17,10 +17,16 @@ const kPostingServices = <String, String>{
   'ticket': 'Ticket',
   'hotel': 'Hotel',
   'transport': 'Transport',
+  'umrah': 'Umrah & Hajj',
+  'tour': 'Tour',
 };
 
 class PostingField {
-  const PostingField(this.key, this.label, this.type, this.required);
+  const PostingField(this.key, this.label, this.type, this.required,
+      {this.need = false});
+
+  /// Not asked for at import, but needed before the row can be posted.
+  final bool need;
   final String key;
   final String label;
   final String type;
@@ -56,7 +62,23 @@ class PostingRow {
     required this.payment,
     required this.block,
     this.reversals = const [],
+    this.reasons = const [],
+    this.postError = '',
+    this.costVendorId = '',
+    this.costVendor = '',
+    this.costPkr = 0,
+    this.importedBy = '',
   });
+
+  /// Every reason it is not posted yet, as the badges word them.
+  final List<String> reasons;
+
+  /// Why the last posting attempt failed on the server; '' when none.
+  final String postError;
+  final String costVendorId;
+  final String costVendor;
+  final int costPkr;
+  final String importedBy;
 
   final String id;
   final int line;
@@ -114,6 +136,14 @@ class PostingRow {
       posting: '${s['posting'] ?? ''}',
       payment: '${s['payment'] ?? ''}',
       block: '${m['block'] ?? ''}',
+      reasons: [for (final e in (m['reasons'] as List? ?? const [])) '$e'],
+      postError: '${m['postError'] ?? ''}',
+      costVendorId: m['cost'] is Map ? '${m['cost']['vendorId'] ?? ''}' : '',
+      costVendor: m['cost'] is Map ? '${m['cost']['vendorName'] ?? ''}' : '',
+      costPkr: m['cost'] is Map
+          ? (m['cost']['costPkr'] as num?)?.toInt() ?? 0
+          : 0,
+      importedBy: '${m['importedBy'] ?? ''}',
       reversals: [
         for (final x in (m['reversals'] as List? ?? const []))
           PostingReversal.fromJson(Map<String, dynamic>.from(x as Map)),
@@ -168,7 +198,11 @@ class PostingBoard {
     required this.canImport,
     required this.canPost,
     this.reversals = const [],
+    this.vendors = const [],
   });
+
+  /// Vendors to cost against; empty for a login that may not post.
+  final List<PostingAgent> vendors;
   final List<PostingReversal> reversals;
   final String service;
   final List<PostingField> fields;
@@ -212,6 +246,65 @@ class PostingDone {
   final int totalPkr;
 }
 
+/// What one press of Post did: what posted, what was already posted,
+/// what was held back and why, and what failed on the server.
+class PostingOutcome {
+  const PostingOutcome(
+      {required this.postings,
+      required this.already,
+      this.blocked = const [],
+      this.failed = const []});
+  final List<PostingDone> postings;
+  final int already;
+  final List<({String name, String reason})> blocked;
+  final List<String> failed;
+}
+
+/// Counts of imported rows, for one service or for all of them.
+class PostingCount {
+  const PostingCount(
+      {this.total = 0,
+      this.posted = 0,
+      this.unposted = 0,
+      this.ready = 0,
+      this.incomplete = 0,
+      this.noAgent = 0,
+      this.noRate = 0,
+      this.noVendor = 0,
+      this.invalid = 0,
+      this.failed = 0});
+  final int total, posted, unposted, ready, incomplete;
+  final int noAgent, noRate, noVendor, invalid, failed;
+
+  factory PostingCount.fromJson(Object? v) {
+    final m = v is Map ? v : const {};
+    int i(String k) => (m[k] as num?)?.toInt() ?? 0;
+    return PostingCount(
+        total: i('total'),
+        posted: i('posted'),
+        unposted: i('unposted'),
+        ready: i('ready'),
+        incomplete: i('incomplete'),
+        noAgent: i('noAgent'),
+        noRate: i('noRate'),
+        noVendor: i('noVendor'),
+        invalid: i('invalid'),
+        failed: i('failed'));
+  }
+}
+
+class PostingSummary {
+  const PostingSummary(
+      {required this.all, required this.services, required this.labels});
+  final PostingCount all;
+  final Map<String, PostingCount> services;
+  final Map<String, String> labels;
+}
+
+/// Live counters for dashboards; refreshed by invalidating.
+final postingSummaryProvider = FutureProvider.autoDispose<PostingSummary>(
+    (ref) => ref.watch(servicePostingApiProvider).summary());
+
 class PostingFailure implements Exception {
   const PostingFailure(this.message);
   final String message;
@@ -227,7 +320,15 @@ abstract class ServicePostingApi {
   Future<List<String>> update(String id, Map<String, String> fields);
   Future<({int done, int skipped})> allocate(List<String> ids, String agentId,
       {bool reject = false});
-  Future<({List<PostingDone> postings, int already})> post(List<String> ids);
+  Future<PostingOutcome> post(List<String> ids,
+      {String agentId = '',
+      Map<String, int> rates = const {},
+      Map<String, ({String vendorId, int costPkr})> costs = const {},
+      String departure = '',
+      String returnDate = ''});
+
+  /// The Unposted Entries Center's counters.
+  Future<PostingSummary> summary();
 
   /// Reverses the whole posting of [invoice]; returns the rows put back.
   Future<int> reverse(String invoice, String reason);
@@ -285,7 +386,8 @@ class HttpServicePostingApi implements ServicePostingApi {
       fields: [
         for (final f in (m['fields'] as List? ?? const []))
           PostingField('${f['key']}', '${f['label']}', '${f['type']}',
-              f['required'] == true),
+              f['required'] == true,
+              need: f['need'] == true),
       ],
       template: [
         for (final r in (m['template'] as List? ?? const []))
@@ -308,6 +410,10 @@ class HttpServicePostingApi implements ServicePostingApi {
       services: [for (final s in (m['services'] as List? ?? const [])) '$s'],
       canImport: m['canImport'] == true,
       canPost: m['canPost'] == true,
+      vendors: [
+        for (final a in (m['vendors'] as List? ?? const []))
+          PostingAgent('${a['id']}', '${a['name']}'),
+      ],
       reversals: [
         for (final x in (m['reversals'] as List? ?? const []))
           PostingReversal.fromJson(Map<String, dynamic>.from(x as Map)),
@@ -354,16 +460,54 @@ class HttpServicePostingApi implements ServicePostingApi {
   }
 
   @override
-  Future<({List<PostingDone> postings, int already})> post(
-      List<String> ids) async {
-    final m = await _call('/admin/posting/post', body: {'ids': ids});
-    return (
+  Future<PostingOutcome> post(List<String> ids,
+      {String agentId = '',
+      Map<String, int> rates = const {},
+      Map<String, ({String vendorId, int costPkr})> costs = const {},
+      String departure = '',
+      String returnDate = ''}) async {
+    final m = await _call('/admin/posting/post', body: {
+      'ids': ids,
+      if (departure.isNotEmpty || returnDate.isNotEmpty)
+        'travel': {'departure': departure, 'return': returnDate},
+      if (agentId.isNotEmpty) 'agentId': agentId,
+      if (rates.isNotEmpty) 'rates': rates,
+      if (costs.isNotEmpty)
+        'costs': {
+          for (final e in costs.entries)
+            e.key: {'vendorId': e.value.vendorId, 'costPkr': e.value.costPkr},
+        },
+    });
+    return PostingOutcome(
       postings: [
         for (final p in (m['postings'] as List? ?? const []))
           PostingDone('${p['ref']}', '${p['invoice']}', '${p['agent']}',
               _i(p['rows']), _i(p['totalPkr'])),
       ],
       already: _i(m['already']),
+      blocked: [
+        for (final b in (m['blocked'] as List? ?? const []))
+          (name: '${b['name'] ?? ''}', reason: '${b['reason'] ?? ''}'),
+      ],
+      failed: [
+        for (final b in (m['failed'] as List? ?? const [])) '${b['reason']}',
+      ],
+    );
+  }
+
+  @override
+  Future<PostingSummary> summary() async {
+    final m = await _call('/admin/posting/summary');
+    final labels = Map<String, dynamic>.from(m['labels'] as Map? ?? const {});
+    final services =
+        Map<String, dynamic>.from(m['services'] as Map? ?? const {});
+    return PostingSummary(
+      all: PostingCount.fromJson(m['all']),
+      services: {
+        for (final k in labels.keys)
+          k: PostingCount.fromJson(services[k]),
+      },
+      labels: {for (final e in labels.entries) e.key: '${e.value}'},
     );
   }
 

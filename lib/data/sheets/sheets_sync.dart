@@ -392,6 +392,8 @@ class SheetsSyncService {
       }
 
       batch.set(_db.collection('inquiries').doc(), {
+        'handledBy': '',
+        'handledByName': '',
         // Bulk-written, so the vendor fan-out must skip it.
         //
         // functions/index.js registers an onCreate trigger over

@@ -6,6 +6,8 @@
 /// PDF per ticket.
 library;
 
+import '../../data/document_vault.dart' show DocLink;
+import 'documents/document_widgets.dart' show DocumentsIconButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -398,6 +400,11 @@ class _AdminGroupTicketsSectionState
             ],
           ),
           const SizedBox(width: AppSpace.sm),
+          // The airline's block confirmation, PNR sheet, deposit proof.
+          DocumentsIconButton(
+              link: DocLink('groupTicket', t.id, t.routeLabel),
+              category: 'ticket',
+              title: 'Files · ${t.routeLabel}'),
           IconButton(
             tooltip: 'Fare sheet PDF',
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),

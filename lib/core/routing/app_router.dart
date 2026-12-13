@@ -543,6 +543,10 @@ class _RouteLoading extends StatelessWidget {
 Future<bool> Function(List<String> extraUrls, {bool force}) freshReloadHook =
     startFreshReload;
 
+/// Downloads the newest release past the browser cache and reloads into
+/// it; false when no reload will happen.
+Future<bool> loadNewestVersion() => freshReloadHook(const [], force: true);
+
 /// Whether the error screen may reload by itself; replaced in tests.
 @visibleForTesting
 bool Function() autoRetryHook = takeAutoRetry;

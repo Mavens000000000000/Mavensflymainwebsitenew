@@ -10,6 +10,8 @@ import '../../data/finance_providers.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/invoice_cancel.dart';
 import '../../data/invoice_payment.dart';
+import '../../data/dept_scope.dart';
+import '../../data/lead_ownership.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/notifications.dart';
 import '../../data/models/booking.dart';
@@ -262,30 +264,75 @@ final adminPackagesProvider = StreamProvider<List<TravelPackage>>((ref) {
           .toList(growable: false));
 });
 
+/// A department's newest [limit] leads: booking documents carry receipt
+/// images inline, so a department must not download its whole history.
+Stream<QuerySnapshot<Map<String, dynamic>>> _newestLeads(
+        Query<Map<String, dynamic>> own, int limit) =>
+    orElseLive(
+        own.orderBy('createdAt', descending: true).limit(limit).snapshots(),
+        own.snapshots);
+
+/// The lead documents this login may ask the database for.
+///
+/// A lead manager reads the newest [window] of all of them. Everybody
+/// else asks two questions and nothing wider (the server refuses it):
+/// the leads this login holds, and the ones still available to it —
+/// every available lead for Sales, the department's own otherwise. A
+/// lead a colleague holds is in neither answer.
+Stream<List<(String, Map<String, dynamic>)>> _leadDocs(
+    String collection, StaffMember me, int window) {
+  final col = FirebaseFirestore.instance.collection(collection);
+  List<(String, Map<String, dynamic>)> read(
+          QuerySnapshot<Map<String, dynamic>> s) =>
+      s.docs.map((d) => (d.id, d.data())).toList(growable: false);
+  final everything = isLeadManager(me) ||
+      // Accounts verifies the payment on a website booking.
+      (collection == 'bookings' && me.department == Department.accounts);
+  if (everything) {
+    return col
+        .orderBy('createdAt', descending: true)
+        .limit(window)
+        .snapshots()
+        .map(read);
+  }
+  var pool = col.where('handledBy', isEqualTo: '').where(
+      collection == 'bookings' ? 'crmStatus' : 'status',
+      whereIn: kOpenLeadStatuses);
+  if (me.department != Department.sales) {
+    pool = pool.where('dept', isEqualTo: me.department.id);
+  }
+  return joinLive<(String, Map<String, dynamic>)>(
+    [
+      _newestLeads(
+              col.where('handledBy',
+                  isEqualTo: me.email.trim().toLowerCase()),
+              window)
+          .map(read),
+      _newestLeads(pool, window).map(read),
+    ],
+    id: (l) => l.$1,
+    sort: (a, b) => 0,
+  );
+}
+
 final inquiriesProvider = StreamProvider<List<Inquiry>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
-  return FirebaseFirestore.instance
-      .collection('inquiries')
-      .orderBy('createdAt', descending: true)
-      // Same window rationale as leadsWindowProvider: the dashboard's
-      // recent-activity cards need the newest slice, not the archive.
-      .limit(250)
-      .snapshots()
-      .map((s) => s.docs
-          .map((d) => Inquiry.fromMap(d.id, d.data()))
-          .toList(growable: false));
+  final me = ref.watch(staffSelfProvider).value;
+  if (me == null) return const Stream.empty();
+  return _leadDocs('inquiries', me, 250).map((docs) => [
+        for (final (id, m) in docs) Inquiry.fromMap(id, m),
+      ]..sort((a, b) => (b.createdAt ?? DateTime(2000))
+          .compareTo(a.createdAt ?? DateTime(2000))));
 });
 
 final bookingsProvider = StreamProvider<List<Booking>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
-  return FirebaseFirestore.instance
-      .collection('bookings')
-      .orderBy('createdAt', descending: true)
-      .limit(250)
-      .snapshots()
-      .map((s) => s.docs
-          .map((d) => Booking.fromMap(d.id, d.data()))
-          .toList(growable: false));
+  final me = ref.watch(staffSelfProvider).value;
+  if (me == null) return const Stream.empty();
+  return _leadDocs('bookings', me, 250).map((docs) => [
+        for (final (id, m) in docs) Booking.fromMap(id, m),
+      ]..sort((a, b) => (b.createdAt ?? DateTime(2000))
+          .compareTo(a.createdAt ?? DateTime(2000))));
 });
 
 /// Raw docs (with CRM fields) for the unified lead pipeline.
@@ -320,27 +367,17 @@ final leadsWindowProvider = NotifierProvider<LeadsWindow, int>(LeadsWindow.new);
 final _rawInquiriesProvider =
     StreamProvider<List<(String, Map<String, dynamic>)>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
-  final window = ref.watch(leadsWindowProvider);
-  return FirebaseFirestore.instance
-      .collection('inquiries')
-      .orderBy('createdAt', descending: true)
-      .limit(window)
-      .snapshots()
-      .map((s) =>
-          s.docs.map((d) => (d.id, d.data())).toList(growable: false));
+  final me = ref.watch(staffSelfProvider).value;
+  if (me == null) return const Stream.empty();
+  return _leadDocs('inquiries', me, ref.watch(leadsWindowProvider));
 });
 
 final _rawBookingsProvider =
     StreamProvider<List<(String, Map<String, dynamic>)>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
-  final window = ref.watch(leadsWindowProvider);
-  return FirebaseFirestore.instance
-      .collection('bookings')
-      .orderBy('createdAt', descending: true)
-      .limit(window)
-      .snapshots()
-      .map((s) =>
-          s.docs.map((d) => (d.id, d.data())).toList(growable: false));
+  final me = ref.watch(staffSelfProvider).value;
+  if (me == null) return const Stream.empty();
+  return _leadDocs('bookings', me, ref.watch(leadsWindowProvider));
 });
 
 /// Firestore dates arrive in three shapes (Timestamp, ISO string,
@@ -493,6 +530,9 @@ final leadsProvider = Provider<AsyncValue<List<Lead>>>((ref) {
       debugPrint('leadsProvider: skipping malformed booking $id: $e');
     }
   }
+  // The same enquiry sent again is a line on the first lead's timeline,
+  // not a second row.
+  leads.removeWhere((l) => l.isDuplicate);
   leads.sort((a, b) => (b.createdAt ?? DateTime(2000))
       .compareTo(a.createdAt ?? DateTime(2000)));
   return AsyncValue.data(leads);
@@ -529,32 +569,66 @@ final invoicesWindowProvider =
     NotifierProvider<InvoicesWindow, int>(InvoicesWindow.new);
 
 /// Invoices & receipts (staff-only per rules), newest first.
+/// Who the signed-in login may read; null until the staff record is in.
+final viewScopeProvider = Provider<ViewScope?>(
+    (ref) => viewScopeOf(ref.watch(staffSelfProvider).value));
+
 final invoicesProvider = StreamProvider<List<InvoiceDoc>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  final scope = ref.watch(viewScopeProvider);
+  if (scope == null) return const Stream.empty();
+  final col = FirebaseFirestore.instance.collection('invoices');
+  List<InvoiceDoc> read(QuerySnapshot<Map<String, dynamic>> s) =>
+      List<InvoiceDoc>.unmodifiable(
+          s.docs.map((d) => InvoiceDoc.fromMap(d.id, d.data())));
+  if (!scope.all) {
+    // A department: its own invoices and the ones this login raised.
+    return joinLive<InvoiceDoc>(
+      [
+        col.where('dept', isEqualTo: scope.dept).snapshots().map(read),
+        col.where('createdBy', isEqualTo: scope.email).snapshots().map(read),
+      ],
+      id: (d) => d.id,
+      sort: (a, b) => (b.createdAt ?? DateTime(2000))
+          .compareTo(a.createdAt ?? DateTime(2000)),
+    );
+  }
   final window = ref.watch(invoicesWindowProvider);
-  return FirebaseFirestore.instance
-      .collection('invoices')
+  return col
       .orderBy('createdAt', descending: true)
       .limit(window)
       .snapshots()
-      .map((s) => List<InvoiceDoc>.unmodifiable(
-          s.docs.map((d) => InvoiceDoc.fromMap(d.id, d.data()))));
+      .map(read);
 });
 
-/// Team activity feed (newest first, capped).
 final activityProvider = StreamProvider<List<ActivityEntry>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
-  return FirebaseFirestore.instance
-      .collection('activity')
-      .orderBy('at', descending: true)
-      .limit(80)
-      .snapshots()
-      .map((s) => s.docs
-          .map((d) => ActivityEntry.fromMap(d.id, d.data()))
-          .toList(growable: false));
+  final scope = ref.watch(viewScopeProvider);
+  if (scope == null) return const Stream.empty();
+  final col = FirebaseFirestore.instance.collection('activity');
+  List<ActivityEntry> read(QuerySnapshot<Map<String, dynamic>> s) => s.docs
+      .map((d) => ActivityEntry.fromMap(d.id, d.data()))
+      .toList(growable: false);
+  if (!scope.all) {
+    // A department: its own entries of today and yesterday.
+    final now = DateTime.now();
+    return joinLive<ActivityEntry>(
+      [
+        for (final day in [now, now.subtract(const Duration(days: 1))])
+          col
+              .where('dept', isEqualTo: scope.dept)
+              .where('day', isEqualTo: activityDay(day))
+              .snapshots()
+              .map(read),
+      ],
+      id: (e) => e.id,
+      sort: (a, b) =>
+          (b.at ?? DateTime(2000)).compareTo(a.at ?? DateTime(2000)),
+    );
+  }
+  return col.orderBy('at', descending: true).limit(80).snapshots().map(read);
 });
 
-/// settings/branding document.
 final brandingProvider = StreamProvider<Map<String, dynamic>?>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(null);
   return FirebaseFirestore.instance
@@ -944,7 +1018,18 @@ class AdminRepo {
 
   /// Manual CRM lead entry (walk-in, phone call, Meta campaign…).
   Future<void> createManualLead(Map<String, dynamic> data) async {
-    await _db.collection('inquiries').add(data);
+    // A lead an employee typed in is theirs; one a manager typed in is
+    // available to claim.
+    final me = _me;
+    final mine = me != null && !isLeadManager(me);
+    final now = DateTime.now().toUtc().toIso8601String();
+    await _db.collection('inquiries').add({
+      ...data,
+      'handledBy': mine ? me.email.trim().toLowerCase() : '',
+      'handledByName': mine ? me.name : '',
+      if (mine) 'handledAt': now,
+      if (mine) 'firstClaimedAt': now,
+    });
     await _log('lead', 'Manual lead "${data['name']}" added');
     await pushNotification(
       title: 'New lead: ${data['name']}',
@@ -981,6 +1066,8 @@ class AdminRepo {
               .doc('excel_${h.toRadixString(36)}_'
                   '${key.length.toRadixString(36)}'), {
         ...d,
+        'handledBy': '',
+        'handledByName': '',
         // Same reason as the sheet importer: the Cloud Function fans every
         // new `inquiries` document out to every matching vendor, and its
         // only guard is this field. An Excel file of 300 historical leads
@@ -1010,6 +1097,11 @@ class AdminRepo {
       batch.update(_db.collection(lead.collection).doc(lead.id), {
         'dept': ?dept,
         'assignedTo': ?staffEmail,
+        // The owner: a lead a manager hands out is that person's alone.
+        'handledBy': ?staffEmail?.trim().toLowerCase(),
+        'handledByName': ?staffEmail,
+        if (staffEmail != null)
+          'handledAt': DateTime.now().toUtc().toIso8601String(),
         'assignedAt': DateTime.now().toUtc().toIso8601String(),
         'assignedBy': _me?.email ?? '',
       });
@@ -1102,6 +1194,83 @@ class AdminRepo {
         .collection('notes')
         .add(LeadNote(text: text, byEmail: me?.email ?? '?').toMap());
     await _log('note', 'Note on ${lead.name}');
+  }
+
+  /// A call, a WhatsApp, an email or a note on the lead's timeline.
+  /// The first contact is stamped once (the response time is measured
+  /// to it) and moves a new lead to Contacted.
+  Future<void> logLeadInteraction(Lead lead, String kind, String text) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    final contact = kind != 'note';
+    final ref = _db.collection(lead.collection).doc(lead.id);
+    final batch = _db.batch()
+      ..set(
+          ref.collection('notes').doc(),
+          LeadNote(text: text, byEmail: _me?.email ?? '?', kind: kind)
+              .toMap())
+      ..update(ref, {
+        'lastActivityAt': now,
+        if (contact) 'contactCount': FieldValue.increment(1),
+        if (contact && lead.firstContactAt == null) 'firstContactAt': now,
+        if (contact && lead.status == LeadStatus.fresh)
+          lead.statusField: LeadStatus.contacted.id,
+      });
+    await batch.commit();
+    await _logBestEffort(kind, 'Lead ${lead.requestRef} · $kind logged');
+  }
+
+  /// The follow-up was done; [next] books the one after it.
+  Future<void> completeFollowUp(Lead lead, {DateTime? next}) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    final ref = _db.collection(lead.collection).doc(lead.id);
+    final batch = _db.batch()
+      ..set(
+          ref.collection('notes').doc(),
+          LeadNote(
+                  text: next == null
+                      ? 'Follow-up completed'
+                      : 'Follow-up completed · next '
+                          '${next.toString().substring(0, 16)}',
+                  byEmail: _me?.email ?? '?',
+                  kind: 'followup')
+              .toMap())
+      ..update(ref, {
+        'followUpAt': next?.toUtc().toIso8601String(),
+        'followUpsDone': FieldValue.increment(1),
+        'lastActivityAt': now,
+      });
+    await batch.commit();
+    await _logBestEffort('followup', 'Lead ${lead.requestRef} follow-up done');
+  }
+
+  /// Ends a lead that did not convert: [lost] to a competitor or a no,
+  /// otherwise closed (duplicate, wrong number, not a real enquiry). The
+  /// reason stays on the lead.
+  Future<void> closeLead(Lead lead,
+      {required bool lost, required String reason}) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    final ref = _db.collection(lead.collection).doc(lead.id);
+    final batch = _db.batch()
+      ..set(
+          ref.collection('notes').doc(),
+          LeadNote(
+                  text: '${lost ? 'Marked lost' : 'Closed'} — $reason',
+                  byEmail: _me?.email ?? '?',
+                  kind: lost ? 'lost' : 'closed')
+              .toMap())
+      ..update(ref, {
+        lead.statusField: LeadStatus.lost.id,
+        if (lead.kind == LeadKind.inquiry) 'handled': true,
+        'closure': lost ? 'lost' : 'closed',
+        'closeReason': reason,
+        'closedAt': now,
+        'closedBy': _me?.email ?? '',
+        'followUpAt': null,
+        'lastActivityAt': now,
+      });
+    await batch.commit();
+    await _logBestEffort(
+        'status', 'Lead ${lead.requestRef} ${lost ? 'lost' : 'closed'}');
   }
 
   Future<void> deleteLead(Lead lead) async {
@@ -2073,6 +2242,10 @@ class AdminRepo {
     required String method,
     required DateTime paidAt,
     String reference = '',
+
+    /// The cash/bank account the money went into; null = the till for
+    /// cash and the main bank account for everything else.
+    String? accountId,
   }) async {
     final error = paymentAmountError(
       amountPkr: amountPkr,
@@ -2120,7 +2293,11 @@ class AdminRepo {
       voucher: VoucherType.receipt,
       refNo: receipt.number,
       amountPkr: amountPkr,
-      debitAccountId: cashName == 'Bank Account' ? kBankId : kCashId,
+      debitAccountId: accountId != null && accountId.isNotEmpty
+          ? accountId
+          : cashName == 'Bank Account'
+              ? kBankId
+              : kCashId,
       creditAccountId: kAccountsReceivableId,
       description:
           'Payment ${invoice.number} — ${invoice.customerName} via $method'

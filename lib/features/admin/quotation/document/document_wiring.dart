@@ -178,12 +178,11 @@ List<({String label, bool ok})> quotationReadinessChecks({
     ),
     (
       label: clientType == QuotationClientType.b2b
-          ? 'Agent / Agency + Agent Code (B2B)'
+          ? 'Agent chosen from Agent Management (B2B)'
           : 'Client type B2C',
       ok:
           clientType == QuotationClientType.b2c ||
-          (header.agentOrAgency.trim().isNotEmpty &&
-              header.agentCode.trim().isNotEmpty),
+          quotationAgentReady(header),
     ),
   ];
 }
@@ -196,8 +195,18 @@ List<DocumentSection> buildQuotationSections({
   required List<TransportLine> transport,
   required List<ServiceLine> services,
   required double roe,
+  QuotationType? type,
 }) {
   final sections = <DocumentSection>[];
+  // The services section is named for what is being sold.
+  final (svcKicker, svcTitle, svcColumn) = switch (type) {
+    QuotationType.airTicket => ('FLIGHTS', 'Flights', 'CLASS'),
+    QuotationType.groupTicket => ('GROUP TICKETS', 'Group Tickets', 'CLASS'),
+    QuotationType.tourPackage => ('TOURS', 'Tours', 'TOUR'),
+    QuotationType.hajjPackage => ('HAJJ PACKAGE', 'Hajj Package', 'SERVICE'),
+    _ => ('SERVICES', 'Services', 'SERVICE'),
+  };
+  final flight = type?.isFlight ?? false;
   var n = 0;
   String num() => (++n).toString().padLeft(2, '0');
 
@@ -219,9 +228,28 @@ List<DocumentSection> buildQuotationSections({
           columns: [h.roomType, '$nights', '${h.rooms}'],
           rateLabel: 'SAR ${_fmt(h.rateSar)}',
           amountSar: total,
+          cardNote: [
+            h.city,
+            h.stars,
+            if (h.metersFromHaram.isNotEmpty) '${h.metersFromHaram} from Haram',
+          ].where((x) => x.isNotEmpty).join(' · '),
+          facts: [
+            ('CHECK-IN', _date(h.checkIn)),
+            ('CHECK-OUT', _date(h.checkOut)),
+            ('NIGHTS', '$nights'),
+            ('ROOM', h.rooms > 1 ? '${h.roomType} × ${h.rooms}' : h.roomType),
+          ],
         ),
       );
     }
+    // Nights in each city, in the order the stay runs.
+    final stay = <String, int>{};
+    for (final h in hotels) {
+      final city = h.city.trim().toUpperCase();
+      if (city.isEmpty || (h.nights ?? 0) <= 0) continue;
+      stay[city] = (stay[city] ?? 0) + h.nights!;
+    }
+    final allNights = stay.values.fold(0, (a, b) => a + b);
     sections.add(
       DocumentSection(
         number: num(),
@@ -231,6 +259,11 @@ List<DocumentSection> buildQuotationSections({
         lines: lines,
         subtotalSar: sub,
         subtotalLabel: 'ACCOMMODATION SUBTOTAL',
+        layout: 'cards',
+        highlights: [
+          for (final e in stay.entries) '${e.key} · ${e.value} NIGHTS',
+          if (stay.length > 1) '$allNights NIGHTS TOTAL',
+        ],
       ),
     );
   }
@@ -312,8 +345,9 @@ List<DocumentSection> buildQuotationSections({
           : total.toDouble();
       sub += sar;
       final detailBits = [
+        if (s.date != null) _date(s.date),
         if (s.details.isNotEmpty) s.details,
-        if (s.travelClass.isNotEmpty) s.travelClass,
+        if (!flight && s.travelClass.isNotEmpty) s.travelClass,
       ].join(' · ');
       lines.add(
         DocumentLine(
@@ -321,7 +355,9 @@ List<DocumentSection> buildQuotationSections({
           subtitle: s.route,
           detail: detailBits,
           columns: [
-            s.type.isEmpty ? 'Service' : s.type,
+            flight
+                ? (s.travelClass.isEmpty ? 'Economy' : s.travelClass)
+                : (s.type.isEmpty ? svcTitle : s.type),
             s.basis.label,
             '${s.qty}',
           ],
@@ -330,18 +366,47 @@ List<DocumentSection> buildQuotationSections({
               : '${s.currency} ${_fmt(total)}',
           amountNote: pkr ? 'SAR ${_fmt(sar)}' : '',
           amountSar: sar,
+          cardNote: flight
+              ? s.service
+              : [s.route, s.details].where((x) => x.isNotEmpty).join(' · '),
+          facts: flight
+              ? [
+                  ('DEPARTURE', _date(s.date)),
+                  ('CLASS', s.travelClass.isEmpty ? 'Economy' : s.travelClass),
+                  ('SEATS', '${s.qty}'),
+                  ('FARE / SEAT', '${s.currency} ${_fmt(s.rate)}'),
+                ]
+              : type == QuotationType.tourPackage
+                  ? [
+                      ('START DATE', _date(s.date)),
+                      ('TRAVELLERS', '${s.qty}'),
+                      ('PRICE', '${s.currency} ${_fmt(s.rate)}'),
+                      ('BASIS', s.basis.label),
+                    ]
+                  : const [],
         ),
       );
     }
+    final seats = services.fold(0, (a, s) => a + s.qty);
     sections.add(
       DocumentSection(
         number: num(),
-        kicker: 'SERVICES',
-        title: 'Services',
-        columns: const ['SERVICE', 'BASIS', 'QTY'],
+        layout: flight
+            ? 'flightCards'
+            : (type == QuotationType.tourPackage ? 'cards' : 'table'),
+        highlights: [
+          if (flight) '$seats SEATS',
+          if (type == QuotationType.groupTicket) 'GROUP FARE',
+        ],
+        footnotes: flight
+            ? const ['Seats and fares are confirmed only when tickets are issued.']
+            : const [],
+        kicker: svcKicker,
+        title: svcTitle,
+        columns: [svcColumn, 'BASIS', flight ? 'SEATS' : 'QTY'],
         lines: lines,
         subtotalSar: sub,
-        subtotalLabel: 'SERVICES SUBTOTAL',
+        subtotalLabel: '$svcKicker SUBTOTAL',
       ),
     );
   }

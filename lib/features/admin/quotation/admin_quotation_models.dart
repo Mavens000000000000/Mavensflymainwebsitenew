@@ -26,12 +26,14 @@ library;
 /// workbook, not here.
 enum QuotationType {
   umrahFullPackage('UMR', 'Umrah Full Package', 'HVTO'),
+  hajjPackage('HAJ', 'Hajj Package', 'HVTO'),
   hotel('HTL', 'Hotel', 'H'),
   umrahVisa('VSA', 'Umrah Visa', 'V'),
   transportZiyarat('TRN', 'Transport+Ziyarat', 'T'),
   tourPackage('TUR', 'Tour Package', 'O'),
   visitVisa('VIS', 'Visit Visa', 'V'),
   airTicket('TKT', 'Air Ticket', 'O'),
+  groupTicket('GRP', 'Group Ticket', 'O'),
   customOther('OTH', 'Custom/Other', 'HVTO');
 
   const QuotationType(this.code, this.label, this.sections);
@@ -49,6 +51,21 @@ enum QuotationType {
   bool get showsVisas => sections.contains('V');
   bool get showsTransport => sections.contains('T');
   bool get showsOther => sections.contains('O');
+
+  /// The Service Rate Management category this type's service lines are
+  /// picked from; empty = every service rate.
+  String get serviceCategory => switch (this) {
+        QuotationType.umrahFullPackage => 'Umrah Package',
+        QuotationType.hajjPackage => 'Hajj Package',
+        QuotationType.tourPackage => 'Tour',
+        QuotationType.airTicket => 'Ticketing',
+        QuotationType.groupTicket => 'Group Ticket',
+        _ => '',
+      };
+
+  /// True when the service lines are flights (sector, class, date).
+  bool get isFlight =>
+      this == QuotationType.airTicket || this == QuotationType.groupTicket;
 }
 
 /// Client types on the quotation header.
@@ -201,6 +218,7 @@ class QuotationHeader {
     this.remarks = '',
     this.agentOrAgency = '',
     this.agentCode = '',
+    this.agentId = '',
   });
 
   final QuotationClientType clientType;
@@ -234,6 +252,10 @@ class QuotationHeader {
   final String agentOrAgency;
   final String agentCode;
 
+  /// The agent's account in Agent Management (B2B). The relationship
+  /// is this id, never the typed name.
+  final String agentId;
+
   int get totalPax => adults + children + infants;
 
   int? get tripDays => takeOff != null && returnDate != null
@@ -262,6 +284,7 @@ class QuotationHeader {
     String? remarks,
     String? agentOrAgency,
     String? agentCode,
+    String? agentId,
   }) {
     return QuotationHeader(
       clientType: clientType ?? this.clientType,
@@ -284,6 +307,7 @@ class QuotationHeader {
       remarks: remarks ?? this.remarks,
       agentOrAgency: agentOrAgency ?? this.agentOrAgency,
       agentCode: agentCode ?? this.agentCode,
+      agentId: agentId ?? this.agentId,
     );
   }
 }
@@ -726,3 +750,12 @@ class QuotationMasters {
     'Child/Infant Rule',
   ];
 }
+
+/// Does a B2B quotation name its agent? An agent chosen from Agent
+/// Management is enough: an agent code is not required (most agent
+/// accounts have none). A quotation saved before agents were chosen
+/// from the list is still good with its typed agency and code.
+bool quotationAgentReady(QuotationHeader header) =>
+    header.agentId.trim().isNotEmpty ||
+    (header.agentOrAgency.trim().isNotEmpty &&
+        header.agentCode.trim().isNotEmpty);

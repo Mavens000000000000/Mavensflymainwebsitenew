@@ -58,7 +58,9 @@ import 'document/document_models.dart';
 import 'document/document_pdf.dart';
 import 'document/document_pdf_fonts.dart';
 import 'document/document_wiring.dart';
+import '../../../data/quotation_agents.dart';
 import 'quotation_adapter.dart';
+import 'quotation_agent_picker.dart';
 import 'quotation_draft_store.dart';
 import 'quotation_pdf_actions.dart';
 import 'quotation_step_validity.dart';
@@ -98,8 +100,12 @@ class AdminQuotationBuilder extends StatefulWidget {
     this.initialStep = 0,
     this.onSaved,
     this.draftStore,
+    this.loadAgents = fetchQuotationAgents,
     super.key,
   }) : adapter = adapter ?? LiveQuotationAdapter();
+
+  /// The agent accounts of Agent Management, for a B2B quotation.
+  final Future<List<QuotationAgent>> Function() loadAgents;
 
   final StaffMember viewer;
   final QuotationHeader header;
@@ -502,7 +508,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       return (
         kind,
         null,
-        'Could not load the rate masters. You can still type each line by hand.'
+        'Could not load the service rates. You can still type each line by hand.'
       );
     }
   }
@@ -1363,6 +1369,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       transport: _transport,
       services: _services,
       roe: _roe,
+      type: _type,
     );
     final pricing = buildQuotationPricing(
       hotels: _hotels,
@@ -1600,6 +1607,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   VoucherScope _voucherScope() {
     switch (_type) {
       case QuotationType.umrahFullPackage:
+      case QuotationType.hajjPackage:
       case QuotationType.tourPackage:
       case QuotationType.customOther:
         return VoucherScope.full;
@@ -1611,6 +1619,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       case QuotationType.transportZiyarat:
         return VoucherScope.transport;
       case QuotationType.airTicket:
+      case QuotationType.groupTicket:
         return VoucherScope.flight;
     }
   }
@@ -2721,14 +2730,50 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         ),
         _helperText(
           _clientType == QuotationClientType.b2b
-              ? 'Agent booking — B2B rates apply. Agent details are needed below.'
+              ? 'Agent booking — B2B rates apply. Choose the agent account.'
               : 'Direct customer — B2C rates apply.',
         ),
+        if (_clientType == QuotationClientType.b2b) ...[
+          const SizedBox(height: 16),
+          _sectionHeader(Icons.storefront_outlined, 'Agent *',
+              subtitle: 'From Agent Management. Needed to save.'),
+          QuotationAgentPicker(
+            agentId: _header.agentId,
+            agentName: _header.agentOrAgency,
+            agentCode: _header.agentCode,
+            loadAgents: widget.loadAgents,
+            onPicked: (a) => setState(() {
+              _header = _header.copyWith(
+                agentId: a.id,
+                agentOrAgency: a.name,
+                agentCode: a.code,
+                // The agent is who the price is for, until a traveller's
+                // name is typed over it.
+                customer: _header.customer.trim().isEmpty
+                    ? a.name
+                    : _header.customer,
+                whatsapp: _header.whatsapp.trim().isEmpty
+                    ? a.phone
+                    : _header.whatsapp,
+                email: _header.email.trim().isEmpty ? a.email : _header.email,
+              );
+              _agentCtrl.text = a.name;
+              _agentCodeCtrl.text = a.code;
+              _customerCtrl.text = _header.customer;
+              _whatsappCtrl.text = _header.whatsapp;
+              _emailCtrl.text = _header.email;
+            }),
+            onCleared: () => setState(() =>
+                _header = _header.copyWith(agentId: '', agentCode: '')),
+          ),
+        ],
         const SizedBox(height: 16),
         _sectionHeader(Icons.person_outline, 'Customer',
             subtitle: 'Who this price is for'),
         _textField(
-          label: 'Customer name',
+          label: _clientType == QuotationClientType.b2b
+              ? 'Customer / traveller name'
+              : 'Customer name',
           controller: _customerCtrl,
           onChanged: (v) =>
               setState(() => _header = _header.copyWith(customer: v)),
@@ -2825,26 +2870,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               setState(() => _header = _header.copyWith(remarks: v)),
           helper: 'Anything the desk should remember. Optional.',
         ),
-        if (_clientType == QuotationClientType.b2b) ...[
-          _sectionHeader(Icons.storefront_outlined, 'B2B agent',
-              subtitle: 'The agency this quotation is for'),
-          _fieldRow([
-            _textField(
-              label: 'Agent / Agency',
-              controller: _agentCtrl,
-              onChanged: (v) =>
-                  setState(() => _header = _header.copyWith(agentOrAgency: v)),
-              helper: 'Agency name for this B2B quotation.',
-            ),
-            _textField(
-              label: 'Agent code',
-              controller: _agentCodeCtrl,
-              onChanged: (v) =>
-                  setState(() => _header = _header.copyWith(agentCode: v)),
-              helper: 'Required for B2B quotations.',
-            ),
-          ]),
-        ],
       ],
     );
   }
@@ -2871,7 +2896,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         _blockTitle('Hotel lines'),
         _blockNote(
           'Tap a line to edit it. When adding: type the hotel name — '
-          'matching masters appear; no match, the typed name is used.',
+          'matching rates appear; no match, the typed name is used.',
         ),
         _mastersNote(),
         if (_hotels.isEmpty)
@@ -3190,7 +3215,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         _blockTitle('Visa lines'),
         _blockNote(
           'One line per group: Adult, Child, or Infant. Tap a line to '
-          'edit it — type the visa type and matching masters appear.',
+          'edit it — type the visa type and matching rates appear.',
         ),
         _mastersNote(),
         if (_visas.isEmpty)
@@ -3395,7 +3420,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         _blockTitle('Transport & Ziyarat lines'),
         _blockNote(
           'Tap a line to edit it. Type the service name — matching '
-          'masters appear; no match, the typed name is used.',
+          'rates appear; no match, the typed name is used.',
         ),
         _mastersNote(),
         if (_transport.isEmpty)
@@ -3588,17 +3613,17 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               _fieldRow([
                 _dlgIntField(
                   fieldKey: 'trn-$k-qty',
-                  label: 'Quantity',
+                  label: _type.isFlight ? 'Seats' : 'Quantity',
                   initialValue: draft.qty,
                   invalid: dlgInvalid,
                   setDlg: setDlg,
                   onChanged: (v) => draft = draft.copyWith(qty: v),
-                  helper: 'How many.',
+                  helper: _type.isFlight ? 'Seats on this fare.' : 'How many.',
                 ),
                 _dlgNumField(
                   fieldKey: 'trn-$k-rate',
                   epoch: pickEpoch,
-                  label: 'Rate',
+                  label: _type.isFlight ? 'Fare per seat' : 'Rate',
                   initialValue: draft.rate,
                   invalid: dlgInvalid,
                   setDlg: setDlg,
@@ -3625,28 +3650,95 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     nameCtrl.dispose();
   }
 
+  /// The service block's wording for the chosen service: a flight is a
+  /// sector and a fare, a tour a destination and a date.
+  ({String title, String noun, String name, String route, String routeHelp,
+      String date, String note, IconData icon}) get _svcWords =>
+      switch (_type) {
+        QuotationType.airTicket => (
+            title: 'Flights',
+            noun: 'flight',
+            name: 'Airline / fare',
+            route: 'Sector',
+            routeHelp: 'e.g. LHE › JED › LHE.',
+            date: 'Departure date',
+            note: 'One line per fare: sector, class, date and fare per seat.',
+            icon: Icons.flight_outlined,
+          ),
+        QuotationType.groupTicket => (
+            title: 'Group tickets',
+            noun: 'group fare',
+            name: 'Group / airline',
+            route: 'Sector',
+            routeHelp: 'e.g. LHE › JED › LHE.',
+            date: 'Departure date',
+            note: 'One line per group: sector, date, seats and fare per seat.',
+            icon: Icons.groups_outlined,
+          ),
+        QuotationType.tourPackage => (
+            title: 'Tours',
+            noun: 'tour',
+            name: 'Tour / package',
+            route: 'Destination',
+            routeHelp: 'e.g. Istanbul, Baku.',
+            date: 'Start date',
+            note: 'One line per tour: destination, start date and price.',
+            icon: Icons.tour_outlined,
+          ),
+        QuotationType.hajjPackage => (
+            title: 'Hajj package & services',
+            noun: 'service',
+            name: 'Package / service',
+            route: 'Route / details',
+            routeHelp: 'e.g. LHE › JED.',
+            date: 'Date',
+            note: 'The Hajj package itself, flights and any extra service.',
+            icon: Icons.mosque_outlined,
+          ),
+        _ => (
+            title: 'Flights, tours & other services',
+            noun: 'service',
+            name: 'Service',
+            route: 'Route',
+            routeHelp: 'e.g. LHE › JED.',
+            date: 'Travel date',
+            note: 'Tap a line to edit it. Type the service name — matching '
+                'catalog entries appear; no match, the typed name is used.',
+            icon: Icons.flight_outlined,
+          ),
+      };
+
+  /// The service rates this type picks from (all of them when the type
+  /// names no category, or when Admin has filed none under it yet).
+  List<MasterRow> _serviceRatesForType() {
+    final all = _masters[MasterKind.service] ?? const <MasterRow>[];
+    final cat = _type.serviceCategory.toLowerCase();
+    if (cat.isEmpty) return all;
+    final own =
+        all.where((m) => m.category.trim().toLowerCase() == cat).toList();
+    return own.isEmpty ? all : own;
+  }
+
   Widget _serviceBlock() {
+    final w = _svcWords;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _blockTitle('Flights, tours & other services'),
-        _blockNote(
-          'Tap a line to edit it. Type the service name — matching '
-          'catalog entries appear; no match, the typed name is used.',
-        ),
+        _blockTitle(w.title),
+        _blockNote(w.note),
         _mastersNote(),
         if (_services.isEmpty)
           _emptyState(
-            icon: Icons.flight_outlined,
-            line: 'No service lines yet',
-            sub: 'Add the first flight, tour, or other service.',
-            actionLabel: 'Add service line',
+            icon: w.icon,
+            line: 'No ${w.noun} lines yet',
+            sub: 'Add the first ${w.noun}.',
+            actionLabel: 'Add ${w.noun} line',
             onAction: () => _editServiceLine(null),
           ),
         for (var i = 0; i < _services.length; i++)
           _serviceSummaryRow(_services[i], i),
         if (_services.isNotEmpty)
-          _addLineButton('Add service line', () => _editServiceLine(null)),
+          _addLineButton('Add ${w.noun} line', () => _editServiceLine(null)),
       ],
     );
   }
@@ -3659,9 +3751,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       if (s.date != null) _fmtDate(s.date),
     ].join(' · ');
     return _lineSummaryRow(
-      icon: Icons.flight_outlined,
+      icon: _svcWords.icon,
       title:
-          '${i + 1}. ${s.service.trim().isEmpty ? 'New service line' : s.service.trim()}',
+          '${i + 1}. ${s.service.trim().isEmpty ? 'New ${_svcWords.noun} line' : s.service.trim()}',
       digest: digest,
       totalText: '${s.currency} ${_grouped(total)}',
       priced: serviceLineIsPriced(s),
@@ -3686,7 +3778,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     var draft = isNew ? const ServiceLine(qty: 1) : _services[idx];
     final nameCtrl = TextEditingController(text: draft.service);
     final dlgInvalid = <String>{};
-    var moreOpen = false;
+    final w = _svcWords;
+    // A flight or a tour is its sector/destination and date: those are
+    // asked up front, not folded under "more".
+    var moreOpen = _type.serviceCategory.isNotEmpty;
     var showOptions = false;
     String? pickedName;
     var pickEpoch = 0;
@@ -3698,6 +3793,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           route: m.route,
           rate: _masterRate(m),
           currency: m.currency,
+          type: m.category.isNotEmpty ? m.category : null,
         );
         pickEpoch++;
         nameCtrl.text = m.name;
@@ -3728,8 +3824,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           ].join(' · ');
           return _lineDialogShell(
             dlgCtx: dlgCtx,
-            title: isNew ? 'Add service line' : 'Edit service line',
-            icon: Icons.flight_outlined,
+            title: isNew ? 'Add ${w.noun} line' : 'Edit ${w.noun} line',
+            icon: w.icon,
             totalText: '${draft.currency} ${_grouped(total)}',
             digest: digest,
             canSave: dlgInvalid.isEmpty,
@@ -3747,8 +3843,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             },
             fields: [
               _masterTypeAhead(
-                label: 'Service',
+                label: w.name,
                 kind: MasterKind.service,
+                rows: _serviceRatesForType(),
                 controller: nameCtrl,
                 showOptions: showOptions,
                 picked: pickedName != null,
@@ -3762,7 +3859,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 }),
                 onPick: (m) => applyPick(m, setDlg),
                 onBrowse: () async {
-                  final m = await _browseMasters(MasterKind.service);
+                  final m = await _browseMasters(MasterKind.service,
+                      rows: _serviceRatesForType());
                   if (m != null) applyPick(m, setDlg);
                 },
               ),
@@ -3776,11 +3874,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   _keyedTextField(
                     fieldKey: 'svc-$k-route',
                     epoch: pickEpoch,
-                    label: 'Route',
+                    label: w.route,
                     initialValue: draft.route,
                     onChanged: (v) =>
                         setDlg(() => draft = draft.copyWith(route: v)),
-                    helper: 'e.g. LHE › JED.',
+                    helper: w.routeHelp,
                   ),
                   _keyedTextField(
                     fieldKey: 'svc-$k-details',
@@ -3811,7 +3909,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 ]),
                 _fieldRow([
                   _dateButton(
-                    label: 'Travel date',
+                    label: w.date,
                     value: draft.date,
                     onPick: (d) =>
                         setDlg(() => draft = draft.copyWith(date: d)),
@@ -4256,6 +4354,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Widget _masterTypeAhead({
     required String label,
     required MasterKind kind,
+    List<MasterRow>? rows,
     required TextEditingController controller,
     required bool showOptions,
     required bool picked,
@@ -4265,7 +4364,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     required VoidCallback onBrowse,
   }) {
     final query = controller.text.trim().toLowerCase();
-    final all = _masters[kind] ?? const <MasterRow>[];
+    final all = rows ?? _masters[kind] ?? const <MasterRow>[];
     final matches = query.isEmpty
         ? const <MasterRow>[]
         : all
@@ -4310,7 +4409,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   ),
                   SizedBox(width: 8),
-                  Text('Loading masters…'),
+                  Text('Loading rates…'),
                 ],
               ),
             )
@@ -4343,12 +4442,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               ),
             ),
           if (picked)
-            _helperText('Filled from masters — edit any value below if needed.')
+            _helperText('Filled from Service Rates — edit any value below if needed.')
           else
-            _helperText('Type to search masters, or just type the name.'),
+            _helperText('Type to search the service rates, or just type the name.'),
           if (widget.adapter.mastersIsMock)
             _helperText(
-                'Sample masters shown until the live rate masters are connected.'),
+                'Sample rates shown until the live service rates are connected.'),
         ],
       ),
     );
@@ -4415,14 +4514,16 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// kind, searchable, tap to pick. Returns the picked row (or
   /// null on cancel) — the editor applies it exactly like a
   /// type-ahead pick.
-  Future<MasterRow?> _browseMasters(MasterKind kind) async {
+  Future<MasterRow?> _browseMasters(MasterKind kind,
+      {List<MasterRow>? rows}) async {
+    final scoped = rows;
     final searchCtrl = TextEditingController();
     var query = '';
     final result = await showDialog<MasterRow>(
       context: context,
       builder: (dlgCtx) => StatefulBuilder(
         builder: (dlgCtx, setDlg) {
-          final all = _masters[kind] ?? const <MasterRow>[];
+          final all = scoped ?? _masters[kind] ?? const <MasterRow>[];
           final q = query.trim().toLowerCase();
           final rows = q.isEmpty
               ? all
@@ -4450,7 +4551,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       children: [
                         Expanded(
                           child: Text(
-                            '${_kindLabel(kind)} — all masters',
+                            '${_kindLabel(kind)} — all rates',
                             style: AppType.h2(color: cc.textPrimary),
                           ),
                         ),
@@ -4486,7 +4587,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                                 padding: const EdgeInsets.all(24),
                                 child: Text(
                                   all.isEmpty
-                                      ? 'No masters loaded for this kind yet.'
+                                      ? 'No rates for this kind yet. Admin adds them in Service Rate Management.'
                                       : 'No match — try another spelling.',
                                   style: AppType.body(
                                       color: cc.textSecondary),
@@ -6147,7 +6248,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         border: Border.all(color: cc.line),
       ),
       child: Text(
-        'Masters could not load ($_mastersError). You can still type '
+        'The service rates could not load ($_mastersError). You can still type '
         'each line by hand.',
         style: AppType.bodySmall(color: cc.ink700),
       ),
@@ -6370,6 +6471,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         QuotationType.tourPackage => Icons.tour_outlined,
         QuotationType.visitVisa => Icons.public_outlined,
         QuotationType.airTicket => Icons.confirmation_number_outlined,
+        QuotationType.groupTicket => Icons.groups_outlined,
+        QuotationType.hajjPackage => Icons.mosque_outlined,
         QuotationType.customOther => Icons.category_outlined,
       };
 
@@ -7000,7 +7103,7 @@ String _railGuidance(String reason) => switch (reason) {
       'customer name missing' => 'Add customer name',
       'travellers missing' => 'Add travellers',
       'travel dates missing' => 'Add travel dates',
-      'agent details missing' => 'Add agent + code',
+      'agent details missing' => 'Choose the agent',
       'stay dates missing' => 'Add stay dates',
       'check-out must be after check-in' => 'Fix stay dates',
       'hotel line: check-out must be after check-in missing' =>
@@ -7011,7 +7114,8 @@ String _railGuidance(String reason) => switch (reason) {
       'adults/children/infants pax missing' => 'Add travellers',
       'take-off and return dates missing' => 'Add travel dates',
       'at least one priced line missing' => 'Price a line first',
-      'agent / agency + agent code (b2b) missing' => 'Add agent + code',
+      'agent chosen from agent management (b2b) missing' =>
+        'Choose the agent',
       'valid numbers (fix highlighted fields) missing' =>
         'Fix highlighted fields',
       'saved quotation finished loading missing' => 'Wait for loading',

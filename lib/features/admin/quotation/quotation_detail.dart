@@ -4,6 +4,8 @@
 /// login is shown (`functions/quotation-link.js`).
 library;
 
+import '../../../data/document_vault.dart';
+import '../documents/document_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -34,7 +36,7 @@ Future<void> showQuotationDetail(
       QuotationDetailDialog(number: number, onCreateInvoice: onCreateInvoice),
 );
 
-/// The confirmed quotations, for Operations to enter vendor costs and
+/// The confirmed quotations, for Accounts to enter vendor costs and
 /// Accounts to post them.
 Future<void> showQuotationWork(BuildContext context) => showDialog<void>(
   context: context,
@@ -392,7 +394,7 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
       ),
     );
     if (saved == true) {
-      showRootSnack('Vendor cost entered. Accounts posts it to the vendor.');
+      showRootSnack('Vendor cost entered. Post it to the vendor ledger next.');
       await _load();
     }
   }
@@ -524,8 +526,10 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
             ),
           _fact('Prepared by', d.preparedBy),
           if (d.revision > 0)
-            _fact('Revision',
-                '${d.revision}  ·  earlier versions are kept; see History'),
+            _fact(
+              'Revision',
+              '${d.revision}  ·  earlier versions are kept; see History',
+            ),
           _fact('Date', d.date),
           _fact('Travellers', '${d.totalPax}'),
           if (d.showsMoney) _fact('Quoted', moneyPkr(d.netTotalPkr)),
@@ -793,7 +797,9 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
                         OutlinedButton(
                           key: ValueKey('quotation-cost-line-${l.key}'),
                           onPressed: _busy ? null : () => _addCost(l.key),
-                          child: Text(own.isEmpty ? 'Enter cost' : 'Add another'),
+                          child: Text(
+                            own.isEmpty ? 'Enter cost' : 'Add another',
+                          ),
                         ),
                     ],
                   ),
@@ -1008,6 +1014,20 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
           padding: const EdgeInsets.only(top: AppSpace.sm),
           child: _fact('Booking voucher', d.booking!.lastVoucherNo),
         ),
+      _h('FILES'),
+      DocumentsButton(
+          link: DocLink('quotation', d.number, d.number),
+          category: 'quotation',
+          title: 'Files · ${d.number}'),
+      if (d.booking != null && d.booking!.number.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpace.sm),
+          child: DocumentsButton(
+              link: DocLink('booking', d.booking!.number, d.booking!.number),
+              category: 'passenger',
+              title: 'Booking files · ${d.booking!.number}',
+              bookingId: d.booking!.number),
+        ),
       _h('SENT BY EMAIL'),
       if (d.emails.isEmpty)
         _empty('Nothing has been emailed from the company mailbox.')
@@ -1136,7 +1156,7 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
                 ? 'Nothing is invoiced on this quotation, so there is no '
                       'profit to show yet.'
                 : 'Profit is what was invoiced less the vendor bills '
-                      'Accounts has posted. A cost Operations entered counts '
+                      'Accounts has posted. A cost that is entered counts '
                       'only once it is posted.',
             style: AppType.bodySmall(color: cc.textSecondary),
           ),
@@ -1352,10 +1372,12 @@ class _CostEntryState extends State<CostEntryDialog> {
   bool get _narrowed {
     final all = _vendors ?? const <QuotationVendor>[];
     return !_allVendors &&
-        vendorsForService(all, _service,
-                servicesOf: (v) => v.services,
-                keep: (v) => v.id == _vendor)
-            .length <
+        vendorsForService(
+              all,
+              _service,
+              servicesOf: (v) => v.services,
+              keep: (v) => v.id == _vendor,
+            ).length <
             all.length;
   }
 
@@ -1670,6 +1692,9 @@ class _WorkState extends ConsumerState<QuotationWorkDialog> {
       for (final r in all)
         if (_show.isEmpty || r.badges['vendor'] == _show) r,
     ];
+    // Vendor costs are for Accounts and the CEO: the gateway sends the
+    // cost badge to nobody else, and without it this is a plain list.
+    final costs = all.any((r) => r.badges['vendor'] != null);
     final phone = isPhoneWidth(context);
     return quotationDialogShell(
       context,
@@ -1679,10 +1704,14 @@ class _WorkState extends ConsumerState<QuotationWorkDialog> {
         children: [
           QuotationDialogHeader(
             icon: Icons.account_tree_outlined,
-            title: 'Confirmed quotations and vendor costs',
-            subtitle:
-                'Operations enters what each service costs and the vendor '
-                'it is owed to. Accounts posts it to the vendor ledger.',
+            title: costs
+                ? 'Confirmed quotations and vendor costs'
+                : 'Confirmed quotations',
+            subtitle: costs
+                ? 'Accounts enters what each service costs and the vendor '
+                      'it is owed to, then posts it to the vendor ledger.'
+                : 'Every confirmed quotation with its invoice, booking '
+                      'and voucher status.',
             trailing: [
               IconButton(
                 tooltip: 'Refresh',
@@ -1697,22 +1726,23 @@ class _WorkState extends ConsumerState<QuotationWorkDialog> {
             ],
           ),
           const SizedBox(height: AppSpace.sm),
-          Wrap(
-            spacing: AppSpace.xs,
-            children: [
-              for (final f in const [
-                ('', 'All'),
-                ('No cost entered', 'No cost entered'),
-                ('Cost entered', 'To post'),
-                ('Cost posted', 'Posted'),
-              ])
-                ChoiceChip(
-                  label: Text(f.$2),
-                  selected: _show == f.$1,
-                  onSelected: (_) => setState(() => _show = f.$1),
-                ),
-            ],
-          ),
+          if (costs)
+            Wrap(
+              spacing: AppSpace.xs,
+              children: [
+                for (final f in const [
+                  ('', 'All'),
+                  ('No cost entered', 'No cost entered'),
+                  ('Cost entered', 'To post'),
+                  ('Cost posted', 'Posted'),
+                ])
+                  ChoiceChip(
+                    label: Text(f.$2),
+                    selected: _show == f.$1,
+                    onSelected: (_) => setState(() => _show = f.$1),
+                  ),
+              ],
+            ),
           const SizedBox(height: AppSpace.sm),
           if (_error != null)
             Text(_error!, style: AppType.body(color: cc.error))

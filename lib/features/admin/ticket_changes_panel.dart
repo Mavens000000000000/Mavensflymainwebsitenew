@@ -13,6 +13,8 @@ import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
 import '../../data/models/booking_crm.dart';
 import '../../data/models/ticket_changes.dart';
+import '../../data/document_vault.dart' show DocLink;
+import 'documents/document_widgets.dart' show DocumentsIconButton;
 import 'admin_providers.dart';
 import 'booking_repo.dart' show BookingSaveRefused, bookingTimelineEvent;
 import 'widgets/admin_ui.dart';
@@ -241,6 +243,16 @@ class TicketChangesPanel extends ConsumerWidget {
                 ? StatusChip.confirmed(doneWord)
                 : StatusChip.followUp(
                     c.isRefund ? 'Refund to pay' : 'To collect'),
+            // The airline's refund or reissue advice, the customer's
+            // request, the proof the refund was paid.
+            DocumentsIconButton(
+                link: DocLink(c.isRefund ? 'refund' : 'adjustment',
+                    '${booking.number}-${c.id}',
+                    '${booking.number} · ${c.kind.label} · ${c.passenger}'),
+                category: 'ticket',
+                title: 'Files · ${c.kind.label} · ${c.passenger}',
+                bookingId: booking.number,
+                partyName: booking.customerName),
           ],
         ),
         Text(

@@ -353,6 +353,8 @@ ThemeData consoleTheme(ConsolePalette p, ThemeData base) {
     // palette. Stated plainly — typography.dart imports this
     // file, so no AppType here (same reason as chipTheme above).
     inputDecorationTheme: InputDecorationTheme(
+      helperMaxLines: 3,
+      errorMaxLines: 3,
       filled: true,
       fillColor: p.surface,
       isDense: true,

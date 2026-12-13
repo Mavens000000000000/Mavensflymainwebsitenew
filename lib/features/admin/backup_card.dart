@@ -1,0 +1,148 @@
+/// Settings, CEO only: download a full copy of the database before a
+/// change, and see how many records each collection held so the file
+/// can be checked. Read-only.
+library;
+
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+
+import '../../core/design/console_palette.dart';
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../core/utils/export/csv_download_stub.dart'
+    if (dart.library.js_interop) '../../core/utils/export/csv_download_web.dart';
+import '../../data/api_base.dart';
+import '../../data/models/cms_models.dart' show Department;
+import 'admin_providers.dart';
+import 'widgets/admin_ui.dart';
+
+/// Fetches the backup; returns the file's bytes.
+typedef BackupFetch = Future<List<int>> Function();
+
+final backupFetchProvider = Provider<BackupFetch>((ref) => () async {
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken() ?? '';
+      final r = await http.get(Uri.parse('$kApiBase/admin/backup'),
+          headers: {'Authorization': 'Bearer $token'}).timeout(
+          const Duration(minutes: 10));
+      if (r.statusCode != 200) throw Exception('refused');
+      return r.bodyBytes;
+    });
+
+/// Saves the file to this computer.
+final backupSaveProvider =
+    Provider<Future<void> Function(String, Uint8List)>((ref) =>
+        (name, bytes) => downloadBytesFile(name, bytes, 'application/json'));
+
+class BackupCard extends ConsumerStatefulWidget {
+  const BackupCard({super.key});
+
+  @override
+  ConsumerState<BackupCard> createState() => _State();
+}
+
+class _State extends ConsumerState<BackupCard> {
+  bool _busy = false;
+  String? _error;
+  Map<String, int>? _counts;
+  String _file = '';
+
+  Future<void> _run() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final bytes = await ref.read(backupFetchProvider)();
+      // Read it back before saving: a file that does not parse, or
+      // whose counts disagree with its contents, is not a backup.
+      final m = json.decode(utf8.decode(bytes)) as Map;
+      final data = Map<String, dynamic>.from(m['data'] as Map);
+      final counts = {
+        for (final e in Map<String, dynamic>.from(m['counts'] as Map).entries)
+          e.key: (e.value as num).toInt(),
+      };
+      for (final e in counts.entries) {
+        if ((data[e.key] as Map?)?.length != e.value) {
+          throw const FormatException('counts disagree');
+        }
+      }
+      final name =
+          'mavensfly-backup-${DateTime.now().toIso8601String().substring(0, 16).replaceAll(':', '')}.json';
+      await ref.read(backupSaveProvider)(
+          name, bytes is Uint8List ? bytes : Uint8List.fromList(bytes));
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _counts = counts;
+        _file = name;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'The backup could not be made or did not check out. '
+            'Nothing was saved; try again before changing anything.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = ref.watch(staffSelfProvider).value;
+    if (me?.department != Department.superAdmin) {
+      return const SizedBox.shrink();
+    }
+    final c = _counts;
+    return AdminPanel(
+      padding: const EdgeInsets.all(AppSpace.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Full backup', style: AppType.h3().copyWith(fontSize: 18)),
+          const SizedBox(height: AppSpace.sm),
+          Text(
+              'Downloads one file with every record: staff, agents and '
+              'vendors, quotations, invoices, ledger entries, bookings, '
+              'travellers and imports. Take one before any large change '
+              'and keep it somewhere safe. Nothing is changed by it.',
+              style: AppType.bodySmall(color: cc.textSecondary)),
+          const SizedBox(height: AppSpace.md),
+          FilledButton.icon(
+            key: const ValueKey('backup-download'),
+            icon: const Icon(Icons.cloud_download_outlined, size: 18),
+            label: Text(_busy ? 'Preparing…' : 'Download full backup'),
+            onPressed: _busy ? null : _run,
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: AppSpace.sm),
+            Text(_error!,
+                key: const ValueKey('backup-error'),
+                style: AppType.bodySmall(color: cc.error)),
+          ],
+          if (c != null) ...[
+            const SizedBox(height: AppSpace.sm),
+            Text(
+                'Saved and checked: $_file. '
+                '${c.values.fold<int>(0, (a, b) => a + b)} records in '
+                '${c.length} collections.',
+                key: const ValueKey('backup-done'),
+                style: AppType.bodySmall(color: cc.success)
+                    .copyWith(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Text(
+                [
+                  for (final e in c.entries)
+                    if (e.value > 0) '${e.key} ${e.value}',
+                ].join(' · '),
+                style: AppType.bodySmall(color: cc.textSecondary)),
+          ],
+        ],
+      ),
+    );
+  }
+}

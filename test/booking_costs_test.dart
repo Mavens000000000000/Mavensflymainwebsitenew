@@ -50,11 +50,12 @@ void main() {
       expect(canSeeBookingCosts(who(Department.superAdmin)), isTrue);
     });
 
-    test('a company manager outside Accounts does not see costs', () {
+    test('the Admin (Manager) role sees costs (owner decision 2026-12-13)',
+        () {
       expect(
           canSeeBookingCosts(
               who(Department.sales, role: 'systemAdmin')),
-          isFalse);
+          isTrue);
     });
 
     test('every selling department is refused', () {

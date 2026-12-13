@@ -27,7 +27,7 @@ enum PdfShareResult { shared, cancelled, unsupported }
 /// same route the download fallback above already takes. [text]
 /// cannot ride along on this route, so it is accepted and ignored.
 Future<PdfShareResult> sharePdfBytes(Uint8List bytes, String filename,
-    {String? text}) async {
+    {String? text, String mime = 'application/pdf'}) async {
   try {
     await Printing.sharePdf(bytes: bytes, filename: filename);
     return PdfShareResult.shared;

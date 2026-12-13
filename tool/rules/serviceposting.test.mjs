@@ -113,9 +113,10 @@ console.log('\n2. import, allocate, post, pay');
   who = 'accounts.desk@example.test';
   list = (await call('/admin/posting/rows?service=visa')).body;
   const ids = ['Ali Raza', 'Sara Raza', 'Bilal Khan'].map((n) => by(n).id);
-  const blocked = await call('/admin/posting/post', { ids });
+  const blocked = await call('/admin/posting/post', { ids: [by('Bilal Khan').id] });
   check('a row without an amount stops the posting, in words',
-    blocked.status === 400 && /sale amount is missing/.test(blocked.body.error), blocked.body.error);
+    blocked.status === 200 && blocked.body.postings.length === 0 && blocked.body.blocked.length === 1
+    && /Rate required/.test(blocked.body.blocked[0].reason) && blocked.body.blocked[0].name === 'Bilal Khan', JSON.stringify(blocked.body));
   check('and nothing was posted', docs('finTxns').length === 0);
   const fix = await call('/admin/posting/update', { id: by('Bilal Khan').id, fields: { salePkr: '40000' } });
   check('the amount is corrected inline', fix.status === 200 && fix.body.errors.length === 0);
@@ -208,7 +209,43 @@ console.log('\n2. import, allocate, post, pay');
   const rej = await call('/admin/posting/allocate', { ids: [failed.id], reject: true });
   check('a failed row can be set aside as Rejected, not deleted',
     rej.body.done === 1 && doc(`postingRows/${failed.id}`).state === 'rejected');
+  {
+    who = 'visa.desk@example.test';
+    check('a desk that cannot post cannot add a service type',
+      (await call('/admin/entry-types', { visaType: 'Medical visa' })).status === 403);
+    who = 'accounts.desk@example.test';
+    let r = await call('/admin/entry-types', { visaType: 'Medical visa' });
+    check('a new visa type is added once', r.status === 200 && r.body.visaTypes.length === 1
+      && (await call('/admin/entry-types', { visaType: 'medical VISA' })).body.visaTypes.length === 1);
+    r = await call('/admin/entry-types', { type: { label: 'Travel insurance', dept: 'nonsense',
+      fields: [{ label: 'Policy number' }, { label: 'Start date', type: 'date' }, { label: '' }] } });
+    check('a new service type keeps its fields, with keys and safe values',
+      r.status === 200 && r.body.types.length === 1 && r.body.types[0].dept === ''
+      && r.body.types[0].fields.length === 2 && r.body.types[0].fields[1].type === 'date'
+      && r.body.types[0].fields[0].key === 'f1' && r.body.visaTypes.length === 1);
+    check('the same name twice, or no fields, is refused in words',
+      (await call('/admin/entry-types', { type: { label: 'travel INSURANCE', fields: [{ label: 'x' }] } })).status === 400
+      && (await call('/admin/entry-types', { type: { label: 'Empty', fields: [] } })).status === 400);
+  }
   srv.close();
+}
+
+{
+  // The two services the import lacked: Umrah & Hajj packages and tours.
+  const u = sp.parseTable('umrah', [
+    ['Pilgrim name', 'Passport no', 'Package', 'Departure', 'Agent', 'Sale'],
+    ['Ali Raza', 'ab1234567', 'Economy Umrah 15 days', '2027-01-15', 'Al Noor Travels', '245,000'],
+    ['No Package', 'CD7654321', '', '2027-01-15', 'Al Noor Travels', '1'],
+  ]);
+  const good = (u.rows || []).filter((r) => !(r.errors || []).length);
+  check('an Umrah sheet is read: one good pilgrim, one refused for no package',
+    good.length === 1 && (u.rows || []).length === 2, JSON.stringify(u).slice(0, 300));
+  const t = sp.parseTable('tour', [sp.template('tour')[0],
+    ['Sana Rauf', 'Turkey', '2027-02-01', '2027-02-08', '2', '', '', 'Al Noor Travels', '380000', '']]);
+  check('a tour row under the template headings reads with no error',
+    (t.rows || []).length === 1 && !((t.rows[0].errors || []).length), JSON.stringify(t).slice(0, 300));
+  check('both post to their own sales account',
+    sp.SERVICES.umrah.dept === 'umrah' && sp.SERVICES.tour.dept === 'tours');
 }
 
 console.log(`\n# tests ${pass + fail}\n# pass ${pass}\n# fail ${fail}`);

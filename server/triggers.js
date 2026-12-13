@@ -310,6 +310,26 @@ function startListeners(db, { messaging = null, FieldValue, log,
             continue;
           }
 
+          // A lead's first sight: its owner field, status, department
+          // and duplicate check (functions/lead-ownership.js), and a
+          // supplier request's lead. Each is marked on the document, so
+          // a replayed snapshot does nothing.
+          if (primary && change.type === "added") {
+            if (collection === "hotelRequests" && !data.leadMirror) {
+              withGuard(`leadmirror:${doc.id}`, () =>
+                require("../functions/lead-ownership.js")
+                  .mirrorRequestLead(db, doc.id, data)
+                  .catch((e) => log.error("lead mirror failed", {
+                    id: doc.id, error: String(e) })));
+            } else if (collection !== "hotelRequests" && !data.intakeAt) {
+              withGuard(`leadintake:${collection}:${doc.id}`, () =>
+                require("../functions/lead-ownership.js")
+                  .intakeLead(db, collection, doc.id, data)
+                  .catch((e) => log.error("lead intake failed", {
+                    id: doc.id, error: String(e) })));
+            }
+          }
+
           // Row repair: rewrite the grey request columns in the
           // supplier's sheet and tell NOBODY. A resend would re-WhatsApp
           // every supplier, which to correct a mislabelled cell is worse

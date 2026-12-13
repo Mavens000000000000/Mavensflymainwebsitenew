@@ -33,7 +33,9 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/inquiry.dart';
 import '../../data/models/permissions.dart';
 import 'admin_invoices.dart';
+import '../../data/lead_ownership.dart';
 import 'admin_providers.dart';
+import 'lead_ownership_widgets.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
@@ -54,10 +56,9 @@ Color _statusColor(LeadStatus s) => switch (s) {
     }
         .color;
 
-bool _isOverseer(StaffMember? me) =>
-    me != null &&
-    (me.department == Department.superAdmin ||
-        me.department == Department.accounts);
+/// Sees every lead whoever holds it; everybody else is sent only the
+/// leads they hold and the ones still available to them.
+bool _isOverseer(StaffMember? me) => isLeadManager(me);
 
 class AdminLeadsSection extends ConsumerStatefulWidget {
   const AdminLeadsSection({super.key});
@@ -76,7 +77,9 @@ class AdminLeadsSection extends ConsumerStatefulWidget {
 /// else is one tick away in Columns and is searched whether shown or
 /// not. The old list had no columns at all, so nothing here is being
 /// taken away — this is the first time any of it is sortable.
-List<AppColumn<Lead>> leadColumns(DateTime now) {
+List<AppColumn<Lead>> leadColumns(DateTime now, {bool manager = true}) {
+  // An available lead's contact details are for whoever claims it.
+  bool masked(Lead l) => !manager && l.owner.isEmpty;
   bool overdue(Lead l) =>
       l.followUpAt != null &&
       l.followUpAt!.isBefore(now) &&
@@ -97,7 +100,17 @@ List<AppColumn<Lead>> leadColumns(DateTime now) {
           l.createdAt?.millisecondsSinceEpoch ?? -(1 << 62),
     ),
     AppColumn(id: 'name', label: 'Name', flex: 3, text: (l) => l.name),
-    AppColumn(id: 'phone', label: 'Phone', flex: 2, text: (l) => l.phone),
+    AppColumn(
+      id: 'phone',
+      label: 'Phone',
+      flex: 2,
+      text: (l) => masked(l) ? '' : l.phone,
+      cell: (context, l) => Text(masked(l) ? 'Claim to view' : l.phone,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: AppType.body(
+              color: masked(l) ? cc.textTertiary : cc.textPrimary)),
+    ),
     AppColumn(
       id: 'service',
       label: 'Service',
@@ -135,12 +148,12 @@ List<AppColumn<Lead>> leadColumns(DateTime now) {
       // the red `due` pill side by side (~145px with gap + cell
       // padding), which clipped inside 118 (audit D3).
       width: 150,
-      text: (l) => l.status.label,
+      text: (l) => l.stage.label,
       cell: (context, l) => Row(mainAxisSize: MainAxisSize.min, children: [
         // Flexible: at a larger browser text size the status shortens
         // with an ellipsis and the red `due` pill stays whole, instead
         // of the pair painting over the next column.
-        Flexible(child: StatusPill(l.status.label, _statusColor(l.status))),
+        Flexible(child: StatusPill(l.stage.label, leadStageColor(l.stage))),
         if (overdue(l)) ...[
           const SizedBox(width: 4),
           StatusPill('due', cc.error),
@@ -155,9 +168,9 @@ List<AppColumn<Lead>> leadColumns(DateTime now) {
     ),
     AppColumn(
       id: 'assigned',
-      label: 'Assigned',
+      label: 'Owner',
       flex: 2,
-      text: (l) => l.assignedTo,
+      text: (l) => l.owner.isEmpty ? 'Available' : l.ownerName,
     ),
     AppColumn(
       id: 'followUp',
@@ -171,8 +184,15 @@ List<AppColumn<Lead>> leadColumns(DateTime now) {
       sortKey: (l) => l.followUpAt?.millisecondsSinceEpoch ?? 1 << 62,
     ),
     AppColumn(
+      id: 'lastActivity',
+      label: 'Last activity',
+      width: 118,
+      text: (l) => _when(l.lastActivityAt),
+      sortKey: (l) => l.lastActivityAt?.millisecondsSinceEpoch ?? 0,
+    ),
+    AppColumn(
       id: 'ref',
-      label: 'Reference',
+      label: 'Lead ID',
       flex: 2,
       hiddenByDefault: true,
       text: (l) => l.requestRef,
@@ -182,7 +202,14 @@ List<AppColumn<Lead>> leadColumns(DateTime now) {
       label: 'Email',
       flex: 2,
       hiddenByDefault: true,
-      text: (l) => l.email,
+      text: (l) => masked(l) ? '' : l.email,
+    ),
+    AppColumn(
+      id: 'whatsapp',
+      label: 'WhatsApp',
+      flex: 2,
+      hiddenByDefault: true,
+      text: (l) => masked(l) ? '' : l.whatsapp,
     ),
     AppColumn(
       id: 'city',
@@ -233,6 +260,29 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
   String? _source;
   String? _campaign;
   String? _payment;
+  LeadStage? _stage;
+  String? _owner;
+  DateTimeRange? _dates;
+
+  /// A dashboard counter was tapped: 'available', 'overdue', …
+  String _bucket = 'all';
+
+  bool _inBucket(Lead l, DateTime now) => switch (_bucket) {
+        'new' => l.isAvailable && l.status == LeadStatus.fresh,
+        'available' => l.isAvailable,
+        'assigned' => l.owner.isNotEmpty && l.isOpen,
+        'handling' =>
+          l.owner.isNotEmpty && l.isOpen && l.status != LeadStatus.fresh,
+        'due' => l.isOpen &&
+            l.followUpAt != null &&
+            !l.followUpAt!.isBefore(now) &&
+            l.followUpAt!.isBefore(now.add(const Duration(days: 1))),
+        'overdue' => l.followUpOverdue(now),
+        'converted' => l.stage == LeadStage.converted,
+        'lost' => l.stage == LeadStage.lost,
+        'closed' => l.stage == LeadStage.closed,
+        _ => true,
+      };
 
   // Selection lives in AppTable (header select-all + bulk bar) —
   // the screen's old parallel selection set is gone (layout
@@ -264,10 +314,18 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
 
   List<Lead> _filter(List<Lead> all, StaffMember? me) {
     Iterable<Lead> out = all;
-    if (!_isOverseer(me)) {
-      out = out.where((l) => l.dept == me?.department.id);
-    } else if (_dept != null) {
-      out = out.where((l) => l.dept == _dept);
+    if (_dept != null) out = out.where((l) => l.dept == _dept);
+    final now = DateTime.now();
+    if (_bucket != 'all') out = out.where((l) => _inBucket(l, now));
+    if (_stage != null) out = out.where((l) => l.stage == _stage);
+    if (_owner != null) out = out.where((l) => l.owner == _owner);
+    if (_dates != null) {
+      final from = _dates!.start;
+      final to = _dates!.end.add(const Duration(days: 1));
+      out = out.where((l) =>
+          l.createdAt != null &&
+          !l.createdAt!.isBefore(from) &&
+          l.createdAt!.isBefore(to));
     }
     if (_status != null) out = out.where((l) => l.status == _status);
     if (_kind != null) out = out.where((l) => l.kind == _kind);
@@ -313,11 +371,8 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
       what: 'the leads',
       onRetry: () => ref.invalidate(leadsProvider),
       builder: (all) {
-        final scoped = _isOverseer(me)
-            ? all
-            : all
-                .where((l) => l.dept == me?.department.id)
-                .toList(growable: false);
+        // The database already sent only what this login may read.
+        final scoped = all;
         final leads = _filter(all, me);
         // ── The window truncates BEFORE the department filter ────────
         //
@@ -355,13 +410,22 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
         // eagerly — and "Load older" made that WORSE with each press.
         final headerChildren = <Widget>[
                   SectionToolbar(
-                    title: 'Leads & CRM',
+                    title: 'Website Leads',
                     subtitle: _isOverseer(me)
-                        ? 'All departments — select leads to assign '
-                            'them to a department or staff member.'
-                        : '${me?.department.label ?? ''} pipeline',
+                        ? 'Every lead and who holds it — assign, '
+                            'reassign and review the team.'
+                        : 'Available leads and the ones you hold. '
+                            'Claim a lead to work it.',
                     count: leads.length,
                     actions: [
+                      if (_isOverseer(me))
+                        OutlinedButton.icon(
+                          key: const ValueKey('lead-performance'),
+                          onPressed: () => showLeadPerformance(context, all),
+                          icon: const Icon(Icons.leaderboard_outlined,
+                              size: 16),
+                          label: const Text('Team performance'),
+                        ),
                       // Actions the user's PERMISSIONS actually allow —
                       // showing a crm.view-only account an Import
                       // button whose write the server will deny is a
@@ -398,14 +462,38 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                     ],
                   ),
                   const SizedBox(height: AppSpace.smd),
-                  _kpiRow(scoped),
+                  LeadCountsStrip(
+                    counts: LeadCounts(scoped, DateTime.now()),
+                    manager: _isOverseer(me),
+                    onPick: (k) => setState(
+                        () => _bucket = _bucket == k ? 'all' : k),
+                  ),
+                  if (_bucket != 'all')
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpace.sm),
+                      child: InputChip(
+                        label: Text('Showing: ${switch (_bucket) {
+                          'new' => 'New / unassigned',
+                          'available' => 'Available',
+                          'assigned' => 'Assigned',
+                          'handling' => 'Being handled',
+                          'due' => 'Follow-ups due',
+                          'overdue' => 'Overdue follow-ups',
+                          'converted' => 'Converted',
+                          'lost' => 'Lost',
+                          _ => 'Closed',
+                        }}'),
+                        onDeleted: () => setState(() => _bucket = 'all'),
+                      ),
+                    ),
                   const SizedBox(height: AppSpace.smd),
                   // The debounced search stays pinned here (it
                   // pre-filters the rows); the selects move into
                   // the table's own toolbar (layout restructure
                   // §2.16). Select-all lives in the table header +
                   // bulk bar — the old second selection row is gone.
-                  ToolbarSearch(
+                  Row(children: [
+                    Flexible(child: ToolbarSearch(
                     hint: 'Search name / phone / campaign…',
                     // The full width on a phone; 230 everywhere else,
                     // as it was.
@@ -421,7 +509,16 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                         if (mounted) setState(() => _search = v);
                       });
                     },
-                  ),
+                  )),
+                    if (!phone) ...[
+                      const SizedBox(width: AppSpace.sm),
+                      _dateButton(),
+                    ],
+                  ]),
+                  if (phone) ...[
+                    const SizedBox(height: AppSpace.sm),
+                    _dateButton(),
+                  ],
                   const SizedBox(height: AppSpace.smd),
         ];
         final canWiden = all.length >= ref.watch(leadsWindowProvider);
@@ -452,7 +549,8 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                         stateKey: 'leads',
                         rows: leads,
                         rowId: _key,
-                        columns: leadColumns(DateTime.now()),
+                        columns: leadColumns(DateTime.now(),
+                            manager: _isOverseer(me)),
                         // One search box: the pinned ToolbarSearch
                         // above pre-filters the rows, so the table's
                         // built-in field stays hidden.
@@ -482,11 +580,9 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                         // were added because their absence made the
                         // export useless. Two export buttons that
                         // produce different files is worse than one.
-                        onOpen: (l) => showDialog<void>(
-                          context: context,
-                          builder: (context) => LeadDetailDialog(lead: l),
-                        ),
-                        quickView: (context, l) => _leadPeek(l),
+                        onOpen: (l) => _open(l, me),
+                        quickView: (context, l) =>
+                            _leadPeek(l, _isOverseer(me)),
                         // Bulk is an OVERSEER capability, exactly as it
                         // was: an empty list means the table renders no
                         // checkbox column at all.
@@ -578,8 +674,38 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
         false;
   }
 
+  /// Opens a lead. One nobody holds is claimed first, unless this
+  /// login manages leads: the details are for whoever takes it.
+  Future<void> _open(Lead l, StaffMember? me) async {
+    if (!_isOverseer(me) && l.owner.isEmpty) {
+      if (!l.isOpen) return;
+      final mine = await showLeadClaimDialog(context, ref, l);
+      if (!mine || !mounted) return;
+      l = Lead(
+          id: l.id,
+          kind: l.kind,
+          name: l.name,
+          phone: l.phone,
+          summary: l.summary,
+          dept: l.dept,
+          status: l.status,
+          followUpAt: l.followUpAt,
+          createdAt: l.createdAt,
+          raw: {
+            ...l.raw,
+            'handledBy': me?.email.toLowerCase() ?? '',
+            'handledByName': me?.name ?? '',
+          });
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => LeadDetailDialog(lead: l),
+    );
+  }
+
   /// The peek: enough to decide whether to open the lead.
-  Widget _leadPeek(Lead l) => Column(
+  Widget _leadPeek(Lead l, bool manager) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -588,22 +714,26 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
             Text(l.requestRef, style: AppType.labelSmall()),
           const SizedBox(height: AppSpace.sm),
           Wrap(spacing: 4, runSpacing: 4, children: [
-            StatusPill(l.status.label, _statusColor(l.status)),
+            StatusPill(l.stage.label, leadStageColor(l.stage)),
             StatusPill(
                 Department.byId(l.dept).label, cc.textTertiary),
             if (l.campaign.isNotEmpty)
               StatusPill(l.campaign, cc.ink500),
           ]),
           const SizedBox(height: AppSpace.sm),
-          DetailRow('Phone', l.phone.isEmpty ? '—' : l.phone),
-          DetailRow('Email', l.email.isEmpty ? '—' : l.email),
+          if (!manager && l.owner.isEmpty)
+            const DetailRow('Contact', 'Claim the lead to view')
+          else ...[
+            DetailRow('Phone', l.phone.isEmpty ? '—' : l.phone),
+            DetailRow('Email', l.email.isEmpty ? '—' : l.email),
+          ],
           DetailRow('City', l.city.isEmpty ? '—' : l.city),
           DetailRow('Service', l.service.isEmpty ? '—' : l.service),
           DetailRow('Value',
               l.valuePkr == 0 ? '—' : rs(l.valuePkr)),
-          DetailRow('Assigned', l.assignedTo.isEmpty ? '—' : l.assignedTo),
+          DetailRow('Owner', l.owner.isEmpty ? 'Available' : l.ownerName),
           DetailRow('Follow-up', _when(l.followUpAt)),
-          if (l.summary.isNotEmpty) ...[
+          if (l.summary.isNotEmpty && (manager || l.owner.isNotEmpty)) ...[
             const SizedBox(height: AppSpace.sm),
             Text(l.summary, style: AppType.bodyDense()),
           ],
@@ -733,65 +863,23 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
   /// Slim KPI strip (layout restructure §2.16): the six StatCards
   /// become one bar of tabular numbers — same counts, no card
   /// chrome per number.
-  Widget _kpiRow(List<Lead> scoped) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    bool isToday(DateTime? d) => d != null && !d.isBefore(today);
-    final open = scoped.where((l) =>
-        l.status != LeadStatus.won && l.status != LeadStatus.lost);
-    final followupsDue = open.where((l) =>
-        l.followUpAt != null &&
-        l.followUpAt!.isBefore(now.add(const Duration(days: 1))));
-
-    Widget stat(String label, int value, {Color? color}) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label.toUpperCase(),
-                style: AppType.eyebrow(color: cc.textTertiary)
-                    .copyWith(fontSize: 10.5, letterSpacing: 1.1)),
-            Text('$value',
-                style: AppType.h2(color: color).copyWith(
-                    fontSize: 20,
-                    height: 1.1,
-                    fontFeatures: const [
-                      FontFeature.tabularFigures()
-                    ])),
-          ],
+  Widget _dateButton() => OutlinedButton.icon(
+          key: const ValueKey('lead-dates'),
+          icon: const Icon(Icons.date_range_outlined, size: 16),
+          label: Text(_dates == null
+              ? 'Any date'
+              : '${DateFormat('d MMM').format(_dates!.start)} – '
+                  '${DateFormat('d MMM').format(_dates!.end)}'),
+          onPressed: () async {
+            final now = DateTime.now();
+            final picked = await showDateRangePicker(
+                context: context,
+                firstDate: DateTime(2020),
+                lastDate: DateTime(now.year + 1),
+                initialDateRange: _dates);
+            if (mounted) setState(() => _dates = picked);
+          },
         );
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.md, vertical: AppSpace.smd),
-      decoration: BoxDecoration(
-        color: cc.surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: cc.line),
-        boxShadow: AppShadows.e1,
-      ),
-      child: Wrap(
-        spacing: AppSpace.lg,
-        runSpacing: AppSpace.sm,
-        children: [
-          stat("Today's leads",
-              scoped.where((l) => isToday(l.createdAt)).length),
-          stat('New / untouched',
-              scoped.where((l) => l.status == LeadStatus.fresh).length,
-              color: cc.gold600),
-          stat('Follow-ups due', followupsDue.length, color: cc.error),
-          stat('Converted',
-              scoped.where((l) => l.status == LeadStatus.won).length,
-              color: cc.success),
-          stat('Lost',
-              scoped.where((l) => l.status == LeadStatus.lost).length,
-              color: cc.textTertiary),
-          stat('Payment pending',
-              scoped.where((l) => l.paymentPending).length,
-              color: cc.ink500),
-        ],
-      ),
-    );
-  }
 
   /// The table-toolbar selects (layout restructure §2.16). The
   /// debounced search stays pinned in the header — it pre-filters
@@ -827,9 +915,30 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
         if (l.campaign.isNotEmpty) l.campaign
     }.toList()
       ..sort();
+    final owners = <String, String>{
+      for (final l in all)
+        if (l.owner.isNotEmpty) l.owner: l.ownerName,
+    };
+    final ownerIds = owners.keys.toList()
+      ..sort((a, b) => owners[a]!.compareTo(owners[b]!));
     return [
-        filter<LeadStatus?>(
+        filter<LeadStage?>(
           label: 'Status',
+          value: _stage,
+          items: [null, ...LeadStage.values],
+          display: (s) => s?.label ?? 'All',
+          onChanged: (v) => setState(() => _stage = v),
+        ),
+        if (_isOverseer(me))
+          filter<String?>(
+            label: 'Employee',
+            value: _owner,
+            items: [null, ...ownerIds],
+            display: (e) => e == null ? 'All' : owners[e] ?? e,
+            onChanged: (v) => setState(() => _owner = v),
+          ),
+        filter<LeadStatus?>(
+          label: 'Pipeline',
           value: _status,
           items: [null, ...LeadStatus.values],
           display: (s) => s?.label ?? 'All',
@@ -1320,10 +1429,20 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              LeadOwnershipBar(
+                  lead: lead, onChanged: () => Navigator.pop(context)),
+              if (canWorkLead(me, lead)) ...[
+                const SizedBox(height: AppSpace.sm),
+                LeadWorkBar(
+                    lead: lead, onClosed: () => Navigator.pop(context)),
+              ],
+              const SizedBox(height: AppSpace.md),
               Text('CONTACT & CAMPAIGN',
                   style: AppType.eyebrow(color: cc.textTertiary)),
               const SizedBox(height: AppSpace.sm),
+              DetailRow('Lead ID', lead.requestRef),
               DetailRow('Phone', lead.phone),
+              DetailRow('WhatsApp', lead.whatsapp),
               DetailRow('Email', lead.email),
               DetailRow('City', lead.city),
               DetailRow('Service required', lead.service),
@@ -1331,7 +1450,11 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
               DetailRow('Source', sourceLabel(lead.source)),
               DetailRow('Google Sheet', lead.sheetSource),
               DetailRow('Submitted', _when(lead.createdAt)),
-              DetailRow('Assigned staff', lead.assignedTo),
+              DetailRow('Owner',
+                  lead.owner.isEmpty ? 'Available' : lead.ownerName),
+              DetailRow('Claimed', _when(lead.claimedAt)),
+              DetailRow('Last activity', _when(lead.lastActivityAt)),
+              DetailRow('Closed because', lead.closeReason),
               DetailRow('Message', lead.summary),
               // WHERE THIS LEAD CAME FROM, in words.
               //
@@ -1568,45 +1691,6 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                       onPressed: () =>
                           _showBookingDocuments(context, lead.id),
                     ),
-                  Builder(builder: (context) {
-                    final staff =
-                        ref.watch(staffListProvider).value ?? const [];
-                    final known = staff
-                        .where((s) => s.enabled)
-                        .map((s) => s.email)
-                        .toSet();
-                    return SizedBox(
-                      width: 250,
-                      child: DropdownButtonFormField<String>(
-                        initialValue: known.contains(lead.assignedTo)
-                            ? lead.assignedTo
-                            : '',
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                            labelText: 'Assign', isDense: true),
-                        items: [
-                          const DropdownMenuItem(
-                              value: '', child: Text('nobody')),
-                          for (final s
-                              in staff.where((s) => s.enabled))
-                            DropdownMenuItem(
-                                value: s.email,
-                                child: Text(s.email,
-                                    overflow:
-                                        TextOverflow.ellipsis)),
-                        ],
-                      onChanged: (v) async {
-                        // S1-02: awaited + guarded, pop only on
-                        // success.
-                        final done = await runGuarded(
-                            context, () => repo.assignLead(lead, v));
-                        if (done && context.mounted) {
-                          Navigator.pop(context);
-                        }
-                      },
-                      ),
-                    );
-                  }),
                   OutlinedButton.icon(
                     icon: Icon(
                         lead.paymentStatus == 'received'
@@ -1730,7 +1814,7 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                 },
               ),
               const Divider(height: AppSpace.lg * 2),
-              Text('HISTORY & NOTES',
+              Text('ACTIVITY TIMELINE',
                   style: AppType.eyebrow(color: cc.textTertiary)),
               const SizedBox(height: AppSpace.sm),
               Row(children: [
@@ -1807,10 +1891,8 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                       ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        leading: Icon(
-                            Icons.history_outlined,
-                            size: 16,
-                            color: cc.gold600),
+                        leading: Icon(leadNoteIcon(n.kind),
+                            size: 16, color: cc.gold600),
                         title: Text(n.text, style: AppType.bodySmall()),
                         subtitle: Text('${n.byEmail} · ${_when(n.at)}',
                             style: AppType.bodySmall(
@@ -2097,7 +2179,8 @@ Future<void> _convertToBooking(
             'permission.')));
     return;
   }
-  final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
+  final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '',
+        me?.department.id ?? '');
 
   // Already converted? Say so and stop, rather than making a second.
   // S1-03: a failed check must say so too — pressing on blind could

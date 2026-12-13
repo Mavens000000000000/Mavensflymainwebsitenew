@@ -21,6 +21,9 @@ import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_notify_matrix.dart';
 import 'admin_providers.dart';
 import 'currency_rates_screen.dart';
+import 'backup_card.dart';
+import 'lead_ownership_widgets.dart';
+import 'department_records_card.dart';
 import 'erase_data_card.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
@@ -706,6 +709,12 @@ class _AdminSettingsSectionState
                     KeyedSubtree(
                         key: _sectionKeys[5],
                         child: const _MarketingTrackingCard()),
+                    const SizedBox(height: AppSpace.xl),
+                    const BackupCard(),
+                    const SizedBox(height: AppSpace.xl),
+                    const LeadLockCard(),
+                    const SizedBox(height: AppSpace.xl),
+                    const DepartmentRecordsCard(),
                     const SizedBox(height: AppSpace.xl),
                     const EraseDataCard(),
                     const SizedBox(height: AppSpace.xl),

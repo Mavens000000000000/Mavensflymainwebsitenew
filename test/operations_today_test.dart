@@ -42,6 +42,7 @@ ConfirmedBooking _booking(
     number: number,
     stage: BookingStage.confirmed,
     dept: 'sales',
+    createdBy: 'sales@example.test',
     invoiceNumber: 'MF-INV-1',
     components: [
       BookingComponent(

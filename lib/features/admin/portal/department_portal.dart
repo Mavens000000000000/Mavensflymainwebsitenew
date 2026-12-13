@@ -59,6 +59,17 @@ enum Workspace {
     Icons.travel_explore_outlined,
   ),
 
+  /// Website & Digital Content: everything that is published on the
+  /// public website, and nothing else. Its own door, so no other
+  /// department carries website tools in its menu.
+  website(
+    'website',
+    'Website & Digital Content',
+    'Website pages and packages, brochures and media, marketing pages '
+        'and website enquiries.',
+    Icons.language_outlined,
+  ),
+
   /// The manager's door: every operation of the company, for a login
   /// with the Admin role. Profit, costs and financial reports are not
   /// behind it; they stay with the CEO.
@@ -155,7 +166,14 @@ bool canEnterWorkspace(StaffMember m, Workspace w) {
     Workspace.finance => owner || m.department == Department.accounts,
     Workspace.sales => owner ||
         (m.department != Department.accounts &&
-            m.department != Department.operations),
+            m.department != Department.operations &&
+            m.department != Department.digitalMarketing),
+    // The website team (today's Digital Marketing staff), and anyone
+    // the CEO has given website editing to by name.
+    Workspace.website => owner ||
+        m.department == Department.digitalMarketing ||
+        (m.perms.isNotEmpty &&
+            (staffCan(m, 'content.edit') || staffCan(m, 'marketing.manage'))),
     Workspace.operations => owner || kOperationsDesks.contains(m.department),
     Workspace.admin => !owner && m.role == StaffRole.systemAdmin.id,
     Workspace.ceo => owner && kSuperAdminEmails.contains(m.email),
@@ -710,6 +728,11 @@ class _DepartmentCardState extends State<_DepartmentCard> {
       'Customer and supplier ledgers',
       'Receipts, payments, bank and cash',
       'Statements and reports',
+    ],
+    Workspace.website: [
+      'Website pages, packages and marketing pages',
+      'Brochures, PDFs and media',
+      'Website enquiries',
     ],
     Workspace.admin: [
       'All sales and operations of every department',

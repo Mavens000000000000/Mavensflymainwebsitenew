@@ -6,11 +6,15 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
 import '../../data/models/finance_models.dart';
+import '../../data/document_vault.dart';
+import 'documents/document_widgets.dart';
 import 'admin_providers.dart';
+import 'widgets/entry_shell.dart';
 
 const kNoteDepartments = <String, String>{
   'visas': 'Visa',
@@ -57,6 +61,7 @@ class NoteDialog extends ConsumerStatefulWidget {
 class _NoteState extends ConsumerState<NoteDialog> {
   final _amount = TextEditingController();
   final _reason = TextEditingController();
+  final _against = TextEditingController();
   late final _ref =
       TextEditingController(text: noteNumber(widget.credit, DateTime.now()));
   Party? _party;
@@ -64,11 +69,13 @@ class _NoteState extends ConsumerState<NoteDialog> {
   DateTime _date = DateTime.now();
   String _error = '';
   bool _saving = false;
+  final _files = <PickedDoc>[];
 
   @override
   void dispose() {
     _amount.dispose();
     _reason.dispose();
+    _against.dispose();
     _ref.dispose();
     super.dispose();
   }
@@ -103,7 +110,8 @@ class _NoteState extends ConsumerState<NoteDialog> {
             amountPkr: amount,
             debitAccountId: a.debit,
             creditAccountId: a.credit,
-            description: '$kind $ref0 — ${party.name}: $reason',
+            description: '$kind $ref0 — ${party.name}: $reason'
+                '${_against.text.trim().isEmpty ? '' : ' · Ref: ${_against.text.trim()}'}',
             dept: _dept,
             partyId: party.id,
             date: _date,
@@ -116,10 +124,20 @@ class _NoteState extends ConsumerState<NoteDialog> {
               'number.';
         });
       }
-      Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      // The note is posted. Its proof is a separate matter: a file
+      // that cannot be sent leaves the note exactly as it is.
+      final messenger = ScaffoldMessenger.of(context);
+      final sent = await uploadDocumentsFor(
+          context, ref.read(documentVaultProvider), _files,
+          category: 'invoice',
+          link: DocLink('adjustment', ref0, '$kind $ref0 · ${party.name}'),
+          partyId: party.id,
+          partyName: party.name);
+      if (mounted) Navigator.pop(context);
+      messenger.showSnackBar(SnackBar(
+          duration: Duration(seconds: sent.isEmpty ? 4 : 8),
           content: Text('$kind $ref0 posted: ${moneyPkr(amount)} on '
-              '${party.name}.')));
+              '${party.name}.${sent.isEmpty ? '' : ' $sent'}')));
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -145,107 +163,173 @@ class _NoteState extends ConsumerState<NoteDialog> {
             : widget.credit
                 ? '${_party!.name} will owe us less.'
                 : '${_party!.name} will owe us more.';
-    return AlertDialog(
-      title: Text(widget.credit ? 'Add credit note' : 'Add debit note'),
-      content: SizedBox(
-        width: 440,
-        child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            DropdownMenu<Party>(
-              key: const ValueKey('note-party'),
-              width: 440,
-              enableFilter: true,
-              requestFocusOnTap: true,
-              label: const Text('Customer, agent or vendor *'),
-              onSelected: (p) => setState(() => _party = p),
-              dropdownMenuEntries: [
-                for (final p in parties)
-                  DropdownMenuEntry(
-                      value: p, label: '${p.name} (${p.type})'),
-              ],
-            ),
-            const SizedBox(height: 10),
-            DropdownMenu<String>(
-              key: const ValueKey('note-dept'),
-              width: 440,
-              label: const Text('Service'),
-              initialSelection: _dept,
-              onSelected: (v) => setState(() => _dept = v ?? _dept),
-              dropdownMenuEntries: [
-                for (final d in kNoteDepartments.entries)
-                  DropdownMenuEntry(value: d.key, label: d.value),
-              ],
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const ValueKey('note-amount'),
-              controller: _amount,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                  isDense: true, labelText: 'Amount (PKR) *'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const ValueKey('note-reason'),
-              controller: _reason,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                  isDense: true,
-                  labelText: 'Reason and the invoice it is against *'),
-            ),
-            const SizedBox(height: 10),
-            Row(children: [
-              Expanded(
-                child: TextField(
-                  key: const ValueKey('note-ref'),
-                  controller: _ref,
-                  decoration: const InputDecoration(
-                      isDense: true, labelText: 'Note number'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              OutlinedButton.icon(
-                key: const ValueKey('note-date'),
-                icon: const Icon(Icons.event_outlined, size: 18),
-                label: Text(_date.toIso8601String().substring(0, 10)),
-                onPressed: () async {
-                  final d = await showDatePicker(
-                      context: context,
-                      initialDate: _date,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime.now());
-                  if (d != null) setState(() => _date = d);
-                },
-              ),
-            ]),
-            if (effect.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Text(effect,
-                    key: const ValueKey('note-effect'),
-                    style: AppType.bodySmall()),
-              ),
-            if (_error.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Text(_error,
-                    key: const ValueKey('note-error'),
-                    style: AppType.bodySmall(
-                        color: Theme.of(context).colorScheme.error)),
-              ),
-          ]),
-        ),
+    final typed =
+        int.tryParse(_amount.text.replaceAll(RegExp(r'[,\s]'), '')) ?? 0;
+    return EntryDialogShell(
+      icon: widget.credit
+          ? Icons.remove_circle_outline
+          : Icons.add_circle_outline,
+      title: widget.credit ? 'New credit note' : 'New debit note',
+      subtitle: widget.credit
+          ? 'Lowers what a customer owes us: a refund or a discount.'
+          : 'Raises what a customer owes us: an extra charge.',
+      maxWidth: 580,
+      error: _error,
+      canClose: !_saving,
+      info: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(effect.isEmpty ? 'Choose the account' : effect,
+              key: const ValueKey('note-effect'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.bodySmall(color: cc.textSecondary)),
+          Text(typed > 0 ? moneyPkr(typed) : 'PKR —',
+              style: AppType.body().copyWith(
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()])),
+        ],
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: _saving ? null : () => Navigator.pop(context),
             child: const Text('Cancel')),
-        FilledButton(
+        FilledButton.icon(
             key: const ValueKey('note-post'),
             onPressed: _saving ? null : _save,
-            child: Text(_saving ? 'Posting…' : 'Post note')),
+            icon: const Icon(Icons.check, size: 18),
+            label: Text(_saving ? 'Posting…' : 'Post note')),
       ],
+      body: Theme(
+        data: Theme.of(context).copyWith(
+            visualDensity: VisualDensity.standard,
+            inputDecorationTheme:
+                Theme.of(context).inputDecorationTheme.copyWith(
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 14),
+                      constraints:
+                          const BoxConstraints(minHeight: 48, maxHeight: 48),
+                    )),
+        child: SingleChildScrollView(
+          child: LayoutBuilder(builder: (context, box) {
+            const gap = 14.0;
+            final inner = box.maxWidth - 34;
+            final w = inner >= 440 ? (inner - gap) / 2 : inner;
+            Widget cell(Widget child) => SizedBox(width: w, child: child);
+            return Column(children: [
+              EntrySection(
+                'ACCOUNT',
+                Icons.person_outline,
+                Wrap(spacing: gap, runSpacing: gap, children: [
+                  cell(DropdownMenu<Party>(
+                    key: const ValueKey('note-party'),
+                    width: w,
+                    menuHeight: 260,
+                    enableFilter: true,
+                    requestFocusOnTap: true,
+                    label: const Text('Account *'),
+                    hintText: 'Customer, agent or vendor',
+                    onSelected: (p) => setState(() {
+                      _party = p;
+                      _error = '';
+                    }),
+                    dropdownMenuEntries: [
+                      for (final p in parties)
+                        DropdownMenuEntry(
+                            value: p,
+                            label: p.name,
+                            trailingIcon: Text(p.type)),
+                    ],
+                  )),
+                  cell(DropdownMenu<String>(
+                    key: const ValueKey('note-dept'),
+                    width: w,
+                    label: const Text('Service'),
+                    initialSelection: _dept,
+                    onSelected: (v) => setState(() => _dept = v ?? _dept),
+                    dropdownMenuEntries: [
+                      for (final d in kNoteDepartments.entries)
+                        DropdownMenuEntry(value: d.key, label: d.value),
+                    ],
+                  )),
+                ]),
+              ),
+              EntrySection(
+                'AMOUNT',
+                Icons.payments_outlined,
+                Wrap(spacing: gap, runSpacing: gap, children: [
+                  cell(TextField(
+                    key: const ValueKey('note-amount'),
+                    controller: _amount,
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.next,
+                    onChanged: (_) => setState(() => _error = ''),
+                    decoration: const InputDecoration(
+                        labelText: 'Amount *', prefixText: 'PKR  '),
+                  )),
+                  cell(InkWell(
+                    key: const ValueKey('note-date'),
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () async {
+                      final d = await showDatePicker(
+                          context: context,
+                          initialDate: _date,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime.now());
+                      if (d != null) setState(() => _date = d);
+                    },
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                          labelText: 'Date *',
+                          suffixIcon: Icon(Icons.event_outlined, size: 18)),
+                      child: Text(_date.toIso8601String().substring(0, 10),
+                          style: AppType.body()),
+                    ),
+                  )),
+                ]),
+              ),
+              EntrySection(
+                'REFERENCE',
+                Icons.tag,
+                Wrap(spacing: gap, runSpacing: gap, children: [
+                  cell(TextField(
+                    key: const ValueKey('note-ref'),
+                    controller: _ref,
+                    decoration:
+                        const InputDecoration(labelText: 'Note number *'),
+                  )),
+                  cell(TextField(
+                    key: const ValueKey('note-against'),
+                    controller: _against,
+                    decoration: const InputDecoration(
+                        labelText: 'Against invoice or reference number',
+                        hintText: 'MF-INV-… or the bank reference'),
+                  )),
+                  SizedBox(
+                    width: inner,
+                    child: TextField(
+                      key: const ValueKey('note-reason'),
+                      controller: _reason,
+                      onChanged: (_) => setState(() => _error = ''),
+                      decoration:
+                          const InputDecoration(labelText: 'Reason *'),
+                    ),
+                  ),
+                  SizedBox(
+                    width: inner,
+                    child: AttachDocumentsField(
+                        key: const ValueKey('note-files'),
+                        files: _files,
+                        label: 'Attach proof (optional)'),
+                  ),
+                ]),
+              ),
+            ]);
+          }),
+        ),
+      ),
     );
   }
 }

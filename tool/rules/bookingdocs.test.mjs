@@ -60,7 +60,8 @@ await env.withSecurityRulesDisabled(async (ctx) => {
     perms: { 'marketing.view': true, 'crm.view': true },
     permsConfigured: true,
   });
-  await setDoc(doc(db, BOOKING), { number: 'MF-BKG-260822-0001' });
+  // dept: bookings are department-walled since 2026-12-12.
+  await setDoc(doc(db, BOOKING), { number: 'MF-BKG-260822-0001', dept: 'umrah' });
   await setDoc(doc(db, DOCUMENT), { slot: 'passport', fileName: 'p.jpg' });
   await setDoc(doc(db, BLOB), { data: 'data:image/jpeg;base64,AAAA' });
 });
@@ -143,7 +144,7 @@ console.log('\n── cancelling takes its own permission ──');
 const BK = 'confirmedBookings/MF-BKG-260822-0002';
 await env.withSecurityRulesDisabled(async (ctx) => {
   const db = ctx.firestore();
-  await setDoc(doc(db, BK), { number: 'MF-BKG-260822-0002',
+  await setDoc(doc(db, BK), { number: 'MF-BKG-260822-0002', dept: 'umrah',
     stage: 'confirmed', customerName: 'Ayesha Khan' });
   // A desk user who may work bookings but may not end them.
   await setDoc(doc(db, 'staff/junior@mavensfly.dev'), {

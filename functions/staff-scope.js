@@ -86,6 +86,9 @@ function viewerScope({ email = "", staff = null } = {}) {
     // Leads only: accounts work every department's money (Dart
     // `_isOverseer` in admin_leads.dart).
     isLeadOverseer: isAdmin || department === "accounts",
+    // Sees every lead whoever holds it: the owner, an Admin, and anyone
+    // given `leads.manage`.
+    isLeadManager: isAdmin || (s.perms || {})["leads.manage"] === true,
     hasIdentity: mail !== "",
   };
 }
@@ -125,17 +128,34 @@ function filterQuotationRows(scope, rows) {
  * stores the staff doc id verbatim; department ids are exact. */
 function canSeeLead(scope, doc) {
   if (!scope || !scope.hasIdentity) return true; // internal callers
+  if (scope.isLeadManager) return true;
+  const d = doc || {};
+  // A lead somebody holds is theirs alone (firestore.rules, canSeeLead).
+  const owner = String(d.handledBy || d.assignedTo || "").toLowerCase();
+  if (owner !== "") return owner === scope.email;
+  const status = d.crmStatus !== undefined ? d.crmStatus : d.status;
+  return ["new", "contacted", "quoted"].includes(String(status || "new")) &&
+    (scope.department === "sales" ||
+      (scope.department !== "" && String(d.dept || "") === scope.department));
+}
+
+function canSeeBooking(scope, doc) {
+  if (!scope || !scope.hasIdentity) return true; // internal callers
   if (scope.isLeadOverseer) return true;
+  if (["hotels", "transport"].includes(scope.department)) return true;
   const d = doc || {};
   if (scope.department !== "" &&
       String(d.dept || "") === scope.department) return true;
-  const assignee = String(d.assignedTo || "").toLowerCase();
-  return assignee !== "" && assignee === scope.email;
+  for (const field of ["assignedTo", "createdBy"]) {
+    const who = String(d[field] || "").toLowerCase();
+    if (who !== "" && who === scope.email) return true;
+  }
+  return false;
 }
 
 /** Filters lead documents, preserving order and shape. */
 function filterLeadDocs(scope, docs) {
-  if (!scope || !scope.hasIdentity || scope.isLeadOverseer) return docs;
+  if (!scope || !scope.hasIdentity || scope.isLeadManager) return docs;
   return docs.filter((d) => canSeeLead(scope, d));
 }
 
@@ -146,5 +166,6 @@ module.exports = {
   canSeeQuotation,
   filterQuotationRows,
   canSeeLead,
+  canSeeBooking,
   filterLeadDocs,
 };

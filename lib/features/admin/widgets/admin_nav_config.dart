@@ -40,6 +40,18 @@ library;
 import 'package:flutter/material.dart';
 
 /// One destination in the console navigation.
+/// The Procurement Desk is archived (2026-12-14): off every menu, rail,
+/// dashboard card and quick action, replaced by Website Leads. Its
+/// screens, data (`hotelRequests`, `hotelVendors`, `requestFanout`),
+/// rules and server pipeline are all still in place; setting this to
+/// false puts the desk back exactly as it was. See
+/// docs/ARCHIVED_MODULES.md.
+const kProcurementDeskArchived = true;
+
+/// The Finance Users screen: off the menu, users are managed in User
+/// Management. Saved finance roles still apply.
+const kFinanceUsersMenu = false;
+
 @immutable
 class AdminNavItem {
   const AdminNavItem({
@@ -109,6 +121,11 @@ const kAdminNavGroups = <String>[
   // Accounts login may read, filed under one heading (see
   // _sectionsForWorkspace in admin_dashboard.dart).
   'SALES RECORDS',
+  // Website & Digital Content door only (kWebsiteRail).
+  'WEBSITE CONTENT',
+  'BROCHURES & MEDIA',
+  'WEBSITE ENQUIRIES',
+  'REPORTS',
   'CONTENT & SYSTEM',
 ];
 
@@ -144,7 +161,7 @@ const kAdminNavItems = <AdminNavItem>[
   // BOOKINGS & VOUCHERS tab. Same module, same 'any' gate.
   AdminNavItem(
       icon: Icons.people_alt_outlined,
-      label: 'Leads & CRM',
+      label: 'Website Leads',
       builderKey: 'leads',
       permissionKey: 'crm.view',
       group: 'OVERVIEW'),
@@ -218,12 +235,13 @@ const kAdminNavItems = <AdminNavItem>[
       builderKey: 'importPosting',
       permissionKey: 'bookings.update',
       group: 'OPERATIONS'),
-  AdminNavItem(
-      icon: Icons.hotel_outlined,
-      label: 'Procurement Desk',
-      builderKey: 'procurementDesk',
-      permissionKey: 'procurement.view',
-      group: 'OPERATIONS'),
+  if (!kProcurementDeskArchived)
+    AdminNavItem(
+        icon: Icons.hotel_outlined,
+        label: 'Procurement Desk',
+        builderKey: 'procurementDesk',
+        permissionKey: 'procurement.view',
+        group: 'OPERATIONS'),
   // ── FINANCE ────────────────────────────────────────────────────────
   AdminNavItem(
       icon: Icons.speed_outlined,
@@ -235,6 +253,12 @@ const kAdminNavItems = <AdminNavItem>[
       icon: Icons.account_tree_outlined,
       label: 'Chart of Accounts',
       builderKey: 'chartOfAccounts',
+      permissionKey: 'accountsDept',
+      group: 'FINANCE'),
+  AdminNavItem(
+      icon: Icons.menu_book_outlined,
+      label: 'General Ledger',
+      builderKey: 'generalLedger',
       permissionKey: 'accountsDept',
       group: 'FINANCE'),
   AdminNavItem(
@@ -309,7 +333,8 @@ const kAdminNavItems = <AdminNavItem>[
       builderKey: 'docBranding',
       permissionKey: 'accountsDept',
       group: 'FINANCE'),
-  AdminNavItem(
+  if (kFinanceUsersMenu)
+    AdminNavItem(
       icon: Icons.manage_accounts_outlined,
       label: 'Finance Users',
       builderKey: 'financeUsers',

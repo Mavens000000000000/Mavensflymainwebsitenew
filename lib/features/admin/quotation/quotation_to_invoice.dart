@@ -121,6 +121,8 @@ String _deptFor(QuotationType type) => switch (type) {
       QuotationType.tourPackage => 'tours',
       QuotationType.visitVisa => 'visas',
       QuotationType.airTicket => 'ticketing',
+      QuotationType.groupTicket => 'ticketing',
+      QuotationType.hajjPackage => 'umrah',
       QuotationType.customOther => 'umrah',
     };
 

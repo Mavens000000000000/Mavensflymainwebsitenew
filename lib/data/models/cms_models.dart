@@ -142,6 +142,15 @@ DateTime? _dt(dynamic v) {
 String _s(dynamic v) => v is String ? v : '';
 String? _sn(dynamic v) => v is String ? v : null;
 
+/// What a login is called on its badge: an Admin (Manager) is "Admin"
+/// whichever department its staff record was filed under, so the Admin
+/// door does not read as that department's.
+String staffBadgeLabel(StaffMember me) =>
+    me.role == 'systemAdmin' &&
+            me.department != Department.superAdmin
+        ? 'Admin'
+        : me.department.label;
+
 class StaffMember {
   const StaffMember({
     required this.email,
@@ -1104,6 +1113,7 @@ class LeadNote {
     required this.text,
     required this.byEmail,
     this.at,
+    this.kind = 'note',
   });
 
   final String id;
@@ -1111,9 +1121,14 @@ class LeadNote {
   final String byEmail;
   final DateTime? at;
 
+  /// What this line of the timeline is: note, call, whatsapp, email,
+  /// followup, claim, release, reassign, lost, closed, resubmit.
+  final String kind;
+
   Map<String, dynamic> toMap() => {
         'text': text,
         'byEmail': byEmail,
+        'kind': kind,
         'at': at?.toUtc().toIso8601String() ??
             DateTime.now().toUtc().toIso8601String(),
       };
@@ -1123,6 +1138,7 @@ class LeadNote {
         text: m['text'] as String? ?? '',
         byEmail: m['byEmail'] as String? ?? '',
         at: _dt(m['at']),
+        kind: m['kind'] as String? ?? 'note',
       );
 }
 
@@ -1173,8 +1189,9 @@ class ActivityEntry {
         if (field.isNotEmpty) 'field': field,
         if (previousValue.isNotEmpty) 'previousValue': previousValue,
         if (newValue.isNotEmpty) 'newValue': newValue,
-        'at': at?.toUtc().toIso8601String() ??
-            DateTime.now().toUtc().toIso8601String(),
+        'at': (at ?? DateTime.now()).toUtc().toIso8601String(),
+        // The day alone, so a department can read its recent entries.
+        'day': (at ?? DateTime.now()).toUtc().toIso8601String().substring(0, 10),
       };
 
   factory ActivityEntry.fromMap(String id, Map<String, dynamic> m) =>

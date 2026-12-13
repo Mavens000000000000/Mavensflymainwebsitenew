@@ -1,0 +1,113 @@
+/// The two optional travel dates of a visa: going and coming back, with
+/// the planned stay counted as they are picked.
+library;
+
+import 'package:flutter/material.dart';
+
+import '../../core/design/console_palette.dart';
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../data/visa_travel.dart';
+
+class TravelDatesEditor extends StatelessWidget {
+  const TravelDatesEditor({
+    super.key,
+    required this.departure,
+    required this.returnDate,
+    required this.onChanged,
+  });
+
+  /// `YYYY-MM-DD` or ''.
+  final String departure;
+  final String returnDate;
+  final void Function(String departure, String returnDate) onChanged;
+
+  /// Why these two cannot be saved, or null.
+  static String? problem(String departure, String returnDate) {
+    final a = ymdDate(departure), b = ymdDate(returnDate);
+    if (a != null && b != null && b.isBefore(a)) {
+      return 'The return date cannot be before the departure date.';
+    }
+    return null;
+  }
+
+  Future<void> _pick(BuildContext context, bool going) async {
+    final current = ymdDate(going ? departure : returnDate);
+    final other = ymdDate(going ? returnDate : departure);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current ?? other ?? DateTime.now(),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+      helpText: going ? 'Departure date' : 'Return date',
+    );
+    if (picked == null) return;
+    going
+        ? onChanged(ymdOf(picked), returnDate)
+        : onChanged(departure, ymdOf(picked));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stay = plannedStay(departure, returnDate);
+    final wrong = problem(departure, returnDate);
+    final half = departure.isEmpty != returnDate.isEmpty;
+    Widget field(String key, String label, String value, bool going) =>
+        SizedBox(
+          width: 210,
+          child: InkWell(
+            key: ValueKey(key),
+            onTap: () => _pick(context, going),
+            child: InputDecorator(
+              decoration: InputDecoration(
+                isDense: true,
+                labelText: label,
+                suffixIcon: value.isEmpty
+                    ? const Icon(Icons.calendar_today_outlined, size: 16)
+                    : IconButton(
+                        tooltip: 'Clear',
+                        icon: const Icon(Icons.close, size: 16),
+                        onPressed: () => going
+                            ? onChanged('', returnDate)
+                            : onChanged(departure, ''),
+                      ),
+              ),
+              child: Text(value.isEmpty ? 'Not set' : travelDate(value),
+                  style: AppType.body(
+                      color:
+                          value.isEmpty ? cc.textTertiary : cc.textPrimary)),
+            ),
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Wrap(
+            spacing: AppSpace.md,
+            runSpacing: AppSpace.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              field('travel-departure', 'Departure date', departure, true),
+              field('travel-return', 'Return date', returnDate, false),
+              if (stay != null)
+                Text('Planned stay: $stay Day${stay == 1 ? '' : 's'}',
+                    key: const ValueKey('travel-stay'),
+                    style: AppType.body(color: cc.textPrimary)
+                        .copyWith(fontWeight: FontWeight.w700)),
+            ]),
+        if (wrong != null || half)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpace.xs),
+            child: Text(
+                wrong ??
+                    'Travel information is incomplete: the stay is counted '
+                        'once both dates are in.',
+                key: const ValueKey('travel-note'),
+                style: AppType.bodySmall(
+                    color: wrong != null ? cc.error : cc.textTertiary)),
+          ),
+      ],
+    );
+  }
+}

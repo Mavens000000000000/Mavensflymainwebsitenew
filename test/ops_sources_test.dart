@@ -260,7 +260,7 @@ void main() {
         final seen = opsVisibleBookings(_all, opsEditor, desk: desk);
         expect(_numbers(seen),
             ['MF-BKG-261208-123450', 'MF-BKG-261208-123454']);
-        expect(_numbers(seen), _numbers(visibleBookings(_all, opsEditor)));
+        expect(_numbers(seen), _numbers(visibleBookings(_all, opsEditor, salesOwnOnly: false)));
       }
     });
 

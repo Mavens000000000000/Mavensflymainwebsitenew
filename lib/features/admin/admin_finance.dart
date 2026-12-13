@@ -17,6 +17,8 @@ import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/pdf_deliver.dart';
 import '../../data/invoice_costs.dart' show kCostServices;
 import '../../data/doc_numbers.dart';
+import '../../data/document_vault.dart';
+import 'documents/document_widgets.dart';
 import '../../data/finance_providers.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/models/booking.dart';
@@ -26,10 +28,13 @@ import 'admin_providers.dart';
 import 'vendor_spend_report.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
 import 'finance_statement.dart';
+import 'service_entry_dialog.dart' show showReceivePayment;
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/entry_shell.dart';
 import 'widgets/console_components.dart';
 import 'widgets/console_hero.dart';
+import 'widgets/posting_ui.dart';
 import 'widgets/voucher_pdf_button.dart';
 
 /// Accounts department: full travel-agency accounting — chart of
@@ -143,110 +148,388 @@ class BankCashScreen extends ConsumerWidget {
         accounts.where((a) => a.isCash && a.enabled).toList();
     final total = cashAccounts.fold(
         0, (s, a) => s + accountDisplayBalance(a, txns));
-    return Padding(
-      padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Shared SectionToolbar (premium pass): the hand-written
-          // title + total + button Wrap drifted from every other
-          // console header. Total rides as a bold tabular figure in
-          // the actions; Transfer stays the one Filled primary.
-          SectionToolbar(
-            title: 'Bank & Cash Accounts',
-            subtitle: 'Add more bank or cash accounts from Chart of '
-                'Accounts (mark them "Cash or bank account").',
-            count: cashAccounts.length,
-            actions: [
-              Text('Total ${_rs(total)}',
-                  style: AppType.h3().copyWith(
-                      fontSize: 16,
-                      fontFeatures: const [
-                        FontFeature.tabularFigures()
-                      ])),
-              if (perms.can('post'))
-                FilledButton.icon(
-                  onPressed: () => showDialog<void>(
-                      context: context,
-                      builder: (_) =>
-                          const _VoucherDialog(type: VoucherType.transfer)),
-                  icon: const Icon(Icons.swap_horiz, size: 18),
-                  label: const Text('Transfer'),
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpace.md),
-          Expanded(
-            child: cashAccounts.isEmpty
-                ? const EmptyState.noneExist(
-                    icon: Icons.account_balance_outlined,
-                    title: 'No cash or bank accounts yet',
-                    message: 'Mark an account as "Cash or bank '
-                        'account" in Chart of Accounts and its '
-                        'balance will appear here.',
-                  )
-                : ListView.separated(
-              itemCount: cashAccounts.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 6),
-              itemBuilder: (context, i) {
-                final a = cashAccounts[i];
-                final bal = accountDisplayBalance(a, txns);
-                // e1 container (close-out): bare Card → surface +
-                // line + AppShadows.e1; Material keeps the
-                // ListTile ink exactly as before.
-                return Container(
-                  decoration: BoxDecoration(
-                    color: cc.surface,
-                    borderRadius:
-                        BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: cc.line),
-                    boxShadow: AppShadows.e1,
-                  ),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: ListTile(
-                    onTap: () => showDialog<void>(
+    final now = DateTime.now();
+    final cashIds = {for (final a in cashAccounts) a.id};
+    final nameById = {for (final a in accounts) a.id: a.name};
+    // This month's movement, per account and across all of them. A
+    // transfer between two own accounts is neither money in nor out.
+    final monthIn = <String, int>{}, monthOut = <String, int>{};
+    var allIn = 0, allOut = 0;
+    for (final t in txns) {
+      if (t.voided || t.date.year != now.year || t.date.month != now.month) {
+        continue;
+      }
+      final dr = cashIds.contains(t.debitAccountId);
+      final cr = cashIds.contains(t.creditAccountId);
+      if (dr) {
+        monthIn[t.debitAccountId] =
+            (monthIn[t.debitAccountId] ?? 0) + t.amountPkr;
+      }
+      if (cr) {
+        monthOut[t.creditAccountId] =
+            (monthOut[t.creditAccountId] ?? 0) + t.amountPkr;
+      }
+      if (dr && !cr) allIn += t.amountPkr;
+      if (cr && !dr) allOut += t.amountPkr;
+    }
+    final recent = [
+      for (final t in txns)
+        if (!t.voided &&
+            (cashIds.contains(t.debitAccountId) ||
+                cashIds.contains(t.creditAccountId)))
+          t,
+    ]..sort((a, b) => b.date.compareTo(a.date));
+
+    Widget heroButton(String key, IconData icon, String label,
+            VoidCallback onTap, {bool solid = false}) =>
+        solid
+            ? FilledButton.icon(
+                key: ValueKey(key),
+                onPressed: onTap,
+                style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppColors.ink800),
+                icon: Icon(icon, size: 17),
+                label: Text(label))
+            : OutlinedButton.icon(
+                key: ValueKey(key),
+                onPressed: onTap,
+                style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: AppColors.heroTileLine)),
+                icon: Icon(icon, size: 17),
+                label: Text(label));
+
+    Widget heroFigure(String label, String value, IconData icon) => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: AppColors.heroAccent),
+              const SizedBox(width: 6),
+              Text('$label  ',
+                  style: AppType.bodySmall(color: AppColors.textOnDarkFaint)
+                      .copyWith(fontSize: 12)),
+              Text(value,
+                  style: moneyStyle(
+                      color: Colors.white, size: 13, weight: FontWeight.w700)),
+            ]);
+
+    final hero = Container(
+      key: const ValueKey('bank-cash-header'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpace.lg),
+      decoration: BoxDecoration(
+        gradient: AppColors.inkGradient,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        boxShadow: AppShadows.e2,
+      ),
+      child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpace.lg,
+          runSpacing: AppSpace.md,
+          children: [
+            Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('TOTAL IN CASH AND BANK',
+                      style: AppType.eyebrow(color: AppColors.textOnDarkFaint)
+                          .copyWith(fontSize: 10.5)),
+                  const SizedBox(height: 6),
+                  Text('Total ${_rs(total)}',
+                      key: const ValueKey('bank-total'),
+                      style: moneyStyle(
+                          color: Colors.white,
+                          size: 30,
+                          weight: FontWeight.w700)),
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 20, runSpacing: 6, children: [
+                    heroFigure('In this month', _rs(allIn), Icons.south_west),
+                    heroFigure(
+                        'Out this month', _rs(allOut), Icons.north_east),
+                    heroFigure(
+                        'Accounts', '${cashAccounts.length}',
+                        Icons.account_balance_outlined),
+                  ]),
+                ]),
+            if (perms.can('post'))
+              Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
+                heroButton('bank-receive', Icons.south_west, 'Receive money',
+                    () => showReceivePayment(context),
+                    solid: true),
+                heroButton(
+                    'bank-pay',
+                    Icons.north_east,
+                    'Pay out',
+                    () => showDialog<void>(
                         context: context,
-                        builder: (_) => _LedgerDialog(account: a)),
-                    leading: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        gradient: AppColors.inkGradient,
-                        borderRadius:
-                            BorderRadius.circular(AppRadius.sm),
+                        builder: (_) =>
+                            const _VoucherDialog(type: VoucherType.payment))),
+                heroButton(
+                    'bank-transfer',
+                    Icons.swap_horiz,
+                    'Transfer',
+                    () => showDialog<void>(
+                        context: context,
+                        builder: (_) =>
+                            const _VoucherDialog(type: VoucherType.transfer))),
+              ]),
+          ]),
+    );
+
+    Widget accountCard(FinAccount a, double width) {
+      final bal = accountDisplayBalance(a, txns);
+      final moneyIn = monthIn[a.id] ?? 0, moneyOut = monthOut[a.id] ?? 0;
+      final share = total > 0 && bal > 0 ? (bal / total).clamp(0.0, 1.0) : 0.0;
+      final isBank = !(a.id == kCashId ||
+          a.name.toLowerCase().contains('cash'));
+      return SizedBox(
+        width: width,
+        child: Material(
+          color: cc.surface,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: InkWell(
+            key: ValueKey('bank-account-${a.id}'),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            onTap: () => showDialog<void>(
+                context: context, builder: (_) => _LedgerDialog(account: a)),
+            child: Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(color: cc.line),
+                boxShadow: AppShadows.e1,
+              ),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          gradient: AppColors.inkGradient,
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                        ),
+                        child: Icon(
+                            isBank
+                                ? Icons.account_balance_outlined
+                                : Icons.payments_outlined,
+                            color: cc.gold300,
+                            size: 20),
                       ),
-                      child: Icon(
-                          a.name.toLowerCase().contains('bank')
-                              ? Icons.account_balance_outlined
-                              : Icons.payments_outlined,
-                          color: cc.gold300,
-                          size: 20),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(a.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style:
+                                      AppType.h3().copyWith(fontSize: 15)),
+                              Text(isBank ? 'Bank account' : 'Cash in hand',
+                                  style: AppType.bodySmall(
+                                          color: cc.textTertiary)
+                                      .copyWith(fontSize: 11.5)),
+                            ]),
+                      ),
+                      Icon(Icons.chevron_right,
+                          size: 18, color: cc.textTertiary),
+                    ]),
+                    const SizedBox(height: 16),
+                    Text(_rs(bal),
+                        style: moneyStyle(
+                            color: bal >= 0 ? cc.textPrimary : cc.error,
+                            size: 22,
+                            weight: FontWeight.w700)),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                      child: LinearProgressIndicator(
+                        value: share,
+                        minHeight: 4,
+                        backgroundColor: cc.mist,
+                        color: cc.gold600,
+                      ),
                     ),
-                    title: Text(a.name,
-                        style: AppType.h3().copyWith(fontSize: 15)),
-                    subtitle: Text(
-                        '${a.currency} · tap for full ledger',
-                        style:
-                            AppType.bodySmall().copyWith(fontSize: 11)),
-                    trailing: Text(_rs(bal),
-                        softWrap: false,
-                        style: AppType.h3().copyWith(
-                            fontSize: 16,
-                            color: bal >= 0
-                                ? cc.textPrimary
-                                : cc.error,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures()
-                            ])),
+                    const SizedBox(height: 4),
+                    Text(
+                        total > 0
+                            ? '${(share * 100).round()}% of all cash and bank'
+                            : 'Tap for the full ledger',
+                        style: AppType.bodySmall(color: cc.textTertiary)
+                            .copyWith(fontSize: 11)),
+                    const SizedBox(height: 12),
+                    Container(
+                      key: ValueKey('bank-month-${a.id}'),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: cc.mist.withValues(alpha: .6),
+                        borderRadius: BorderRadius.circular(AppRadius.xs),
+                      ),
+                      child: Row(children: [
+                        Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('IN THIS MONTH',
+                                    style: AppType.eyebrow(
+                                            color: cc.textTertiary)
+                                        .copyWith(fontSize: 9.5)),
+                                Text(_rs(moneyIn),
+                                    style: moneyStyle(
+                                        color: cc.success, size: 13)),
+                              ]),
+                        ),
+                        Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('OUT THIS MONTH',
+                                    style: AppType.eyebrow(
+                                            color: cc.textTertiary)
+                                        .copyWith(fontSize: 9.5)),
+                                Text(_rs(moneyOut),
+                                    style: moneyStyle(
+                                        color: cc.error, size: 13)),
+                              ]),
+                        ),
+                      ]),
                     ),
-                  ),
-                );
-              },
+                  ]),
             ),
           ),
+        ),
+      );
+    }
+
+    const moveCols = [
+      LedgerCol('Date', width: 88),
+      LedgerCol('Voucher #', width: 184),
+      LedgerCol('Narration', flex: 6),
+      LedgerCol('Account', flex: 4),
+      LedgerCol('Money in', width: 120, right: true),
+      LedgerCol('Money out', width: 120, right: true),
+    ];
+
+    return ListView(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      children: [
+        const SectionToolbar(
+          title: 'Bank & Cash Accounts',
+          subtitle: 'Add more bank or cash accounts from Chart of '
+              'Accounts (mark them "Cash or bank account").',
+        ),
+        const SizedBox(height: AppSpace.md),
+        hero,
+        const SizedBox(height: AppSpace.md),
+        if (cashAccounts.isEmpty)
+          const SizedBox(
+            height: 320,
+            child: EmptyState.noneExist(
+              icon: Icons.account_balance_outlined,
+              title: 'No cash or bank accounts yet',
+              message: 'Mark an account as "Cash or bank '
+                  'account" in Chart of Accounts and its '
+                  'balance will appear here.',
+            ),
+          )
+        else ...[
+          LayoutBuilder(builder: (context, box) {
+            final cols = box.maxWidth >= 1100
+                ? 3
+                : box.maxWidth >= 700
+                    ? 2
+                    : 1;
+            final w = (box.maxWidth - (cols - 1) * AppSpace.md) / cols;
+            return Wrap(
+                spacing: AppSpace.md,
+                runSpacing: AppSpace.md,
+                children: [for (final a in cashAccounts) accountCard(a, w)]);
+          }),
+          const SizedBox(height: AppSpace.lg),
+          WorkPanel(
+            key: const ValueKey('bank-recent'),
+            title: 'Recent movements',
+            subtitle: 'The latest money in and out across every cash '
+                'and bank account.',
+            bodyPadding: EdgeInsets.zero,
+            child: recent.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(AppSpace.lg),
+                    child: Text('No money has moved yet.',
+                        style: AppType.bodySmall(color: cc.textSecondary)),
+                  )
+                : LayoutBuilder(builder: (context, box) {
+                    final table = box.maxWidth >= 820;
+                    return Column(children: [
+                      if (table) const LedgerHeader(moveCols),
+                      for (final t in recent.take(15))
+                        () {
+                          final dr = cashIds.contains(t.debitAccountId);
+                          final cr = cashIds.contains(t.creditAccountId);
+                          final account = dr && cr
+                              ? '${nameById[t.creditAccountId]} → '
+                                  '${nameById[t.debitAccountId]}'
+                              : nameById[
+                                      dr ? t.debitAccountId : t.creditAccountId] ??
+                                  '';
+                          final narration =
+                              t.description.isEmpty ? t.voucher.label : t.description;
+                          if (!table) {
+                            return ListTile(
+                              dense: true,
+                              title: Text(narration,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
+                              subtitle: Text('${_d(t.date)} · $account',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
+                              trailing: Text(
+                                  dr && cr
+                                      ? _rs(t.amountPkr)
+                                      : dr
+                                          ? '+ ${_rs(t.amountPkr)}'
+                                          : '− ${_rs(t.amountPkr)}',
+                                  style: moneyStyle(
+                                      color: dr && cr
+                                          ? null
+                                          : dr
+                                              ? cc.success
+                                              : cc.error,
+                                      size: 13)),
+                            );
+                          }
+                          Text small(String v, {Color? c}) => Text(v,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.bodySmall(
+                                      color: c ?? cc.textSecondary)
+                                  .copyWith(fontSize: 12.5));
+                          return LedgerRow(cols: moveCols, cells: [
+                            small(_d(t.date), c: cc.textPrimary),
+                            Text(t.refNo,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: moneyStyle(
+                                    color: cc.textSecondary,
+                                    size: 12,
+                                    weight: FontWeight.w500)),
+                            small(narration, c: cc.textPrimary),
+                            small(account),
+                            Text(dr ? _n.format(t.amountPkr) : '',
+                                style: moneyStyle(color: cc.success)),
+                            Text(cr ? _n.format(t.amountPkr) : '',
+                                style: moneyStyle(color: cc.error)),
+                          ]);
+                        }(),
+                    ]);
+                  }),
+          ),
         ],
-      ),
+      ],
     );
   }
 }
@@ -673,7 +956,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
     }
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -685,6 +968,8 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
             title: widget.only == null
                 ? 'Voucher Register'
                 : '${widget.only!.label} Vouchers',
+            subtitle: 'Every sale, receipt, bill, payment, expense, '
+                'transfer and journal, newest first.',
             count: shown.length,
             actions: [
             if (perms.can('post'))
@@ -766,11 +1051,8 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
               width: 320,
               onChanged: (v) => setState(() => _search = v),
             ),
-            IconButton(
-              tooltip: _range == null
-                  ? 'Filter by date range'
-                  : '${_d(_range!.start)} – ${_d(_range!.end)} (tap to '
-                      'change, long-press to clear)',
+            OutlinedButton.icon(
+              key: const ValueKey('voucher-date-range'),
               onPressed: () async {
                 final r = await showDateRangePicker(
                   context: context,
@@ -780,11 +1062,10 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
                 );
                 if (r != null) setState(() => _range = r);
               },
-              icon: Icon(Icons.date_range,
-                  size: 20,
-                  color: _range == null
-                      ? cc.textSecondary
-                      : cc.gold600),
+              icon: const Icon(Icons.date_range, size: 16),
+              label: Text(_range == null
+                  ? 'Any date'
+                  : '${_d(_range!.start)} – ${_d(_range!.end)}'),
             ),
             if (_range != null)
               IconButton(
@@ -819,20 +1100,91 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
                             'receipts, bills, payments and expenses.',
                       )
                     : const EmptyState.noMatch())
-                : ListView.separated(
-                    itemCount: shown.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 6),
-                    itemBuilder: (context, i) {
+                : LayoutBuilder(builder: (context, box) {
+                    final table = box.maxWidth >= 900;
+                    final compact = box.maxWidth < 1160;
+                    int sum(bool Function(FinTxn) test) => shown
+                        .where((t) => !t.voided && test(t))
+                        .fold(0, (a, t) => a + t.amountPkr);
+                    final waitingApproval =
+                        shown.where((t) => !t.approved && !t.voided).length;
+                    // What the vouchers on screen add up to; voided
+                    // ones count for nothing.
+                    final totals = TotalsBar(
+                      key: const ValueKey('voucher-totals'),
+                      lead: '${shown.length} '
+                          '${shown.length == 1 ? 'voucher' : 'vouchers'}',
+                      items: [
+                        (
+                          'RECEIVED',
+                          _rs(sum((t) => t.voucher == VoucherType.receipt)),
+                          cc.success
+                        ),
+                        (
+                          'PAID OUT',
+                          _rs(sum((t) => t.voucher == VoucherType.payment)),
+                          cc.error
+                        ),
+                        (
+                          'VENDOR BILLS',
+                          _rs(sum((t) => t.voucher == VoucherType.bill)),
+                          null
+                        ),
+                        (
+                          'AWAITING APPROVAL',
+                          '$waitingApproval',
+                          waitingApproval == 0 ? cc.success : cc.warning
+                        ),
+                      ],
+                    );
+                    Widget row(int i) {
                       final t = shown[i];
                       final party =
                           t.partyId == null ? null : partyById[t.partyId];
                       return _VoucherTile(
                           txn: t,
+                          table: table,
+                          compact: compact,
                           debit: byId[t.debitAccountId]?.name ?? '?',
                           credit: byId[t.creditAccountId]?.name ?? '?',
                           partyName: party?.name);
-                    },
-                  ),
+                    }
+
+                    if (!table) {
+                      return Column(children: [
+                        Expanded(
+                          child: ListView.separated(
+                            itemCount: shown.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 6),
+                            itemBuilder: (context, i) => row(i),
+                          ),
+                        ),
+                        totals,
+                      ]);
+                    }
+                    return Container(
+                      key: const ValueKey('voucher-table'),
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: cc.surface,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        border: Border.all(color: cc.line),
+                        boxShadow: AppShadows.e1,
+                      ),
+                      child: Column(children: [
+                        LedgerHeader(
+                            compact ? kVoucherColsCompact : kVoucherCols),
+                        Expanded(
+                          child: ListView.builder(
+                            itemCount: shown.length,
+                            itemBuilder: (context, i) => row(i),
+                          ),
+                        ),
+                        totals,
+                      ]),
+                    );
+                  }),
           ),
         ],
       ),
@@ -1015,66 +1367,55 @@ Color _voucherColor(VoucherType t) => switch (t) {
       VoucherType.journal => cc.textTertiary,
     };
 
+const kVoucherCols = [
+  LedgerCol('Date', width: 88),
+  LedgerCol('Voucher #', width: 184),
+  LedgerCol('Type', width: 132),
+  LedgerCol('Party / narration', flex: 6),
+  LedgerCol('Debit', flex: 4),
+  LedgerCol('Credit', flex: 4),
+  LedgerCol('Amount (PKR)', width: 116, right: true),
+  LedgerCol('Status', width: 86),
+  LedgerCol('', width: 168, right: true),
+];
+
+/// The same register on a narrower desk: the two accounts ride under
+/// the narration instead of taking a column each.
+const kVoucherColsCompact = [
+  LedgerCol('Date', width: 84),
+  LedgerCol('Voucher #', width: 168),
+  LedgerCol('Type', width: 124),
+  LedgerCol('Party / narration', flex: 6),
+  LedgerCol('Amount (PKR)', width: 108, right: true),
+  LedgerCol('Status', width: 86),
+  LedgerCol('', width: 128, right: true),
+];
+
 class _VoucherTile extends ConsumerWidget {
   const _VoucherTile(
       {required this.txn,
       required this.debit,
       required this.credit,
-      this.partyName});
+      this.partyName,
+      this.table = false,
+      this.compact = false});
 
   final FinTxn txn;
   final String debit;
   final String credit;
   final String? partyName;
 
+  /// A row of the register table rather than a card.
+  final bool table;
+
+  /// Table mode without the debit and credit columns.
+  final bool compact;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final color = _voucherColor(txn.voucher);
-    return Container(
-                  decoration: BoxDecoration(
-                    color: cc.surface,
-                    borderRadius:
-                        BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: cc.line),
-                    boxShadow: AppShadows.e1,
-                  ),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: ListTile(
-        dense: true,
-        leading: Container(
-          padding:
-              const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: .1),
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-          ),
-          child: Text(txn.voucher.label.toUpperCase(),
-              style: AppType.eyebrow(color: color)
-                  .copyWith(fontSize: 10, letterSpacing: 0.6)),
-        ),
-        title: Text(
-          [
-            ?partyName,
-            if (txn.description.isNotEmpty) txn.description,
-            if (partyName == null && txn.description.isEmpty)
-              '$debit ‹ $credit',
-          ].join(' · '),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppType.h3().copyWith(
-              fontSize: 14,
-              decoration:
-                  txn.voided ? TextDecoration.lineThrough : null),
-        ),
-        subtitle: Text(
-            '${_d(txn.date)} · ${txn.refNo} · Dr $debit / Cr $credit'
-            '${txn.dept == null ? '' : ' · ${txn.dept}'}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppType.bodySmall().copyWith(fontSize: 11)),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (!txn.approved && !txn.voided)
+    final actions = <Widget>[
+          if (!table && !txn.approved && !txn.voided)
             Padding(
               padding: const EdgeInsets.only(right: 6),
               child: Container(
@@ -1100,7 +1441,8 @@ class _VoucherTile extends ConsumerWidget {
               icon: Icon(Icons.attach_file,
                   color: cc.ink500),
             ),
-          Text(_rs(txn.amountPkr),
+          if (!table)
+            Text(_rs(txn.amountPkr),
               softWrap: false,
               style: AppType.h3().copyWith(
                   fontSize: 15,
@@ -1126,6 +1468,30 @@ class _VoucherTile extends ConsumerWidget {
                 partyName: partyName,
                 details: voucherDetailLines(
                     txn, ref.watch(invoicesProvider).value ?? const [])),
+          DocumentsIconButton(
+              link: DocLink(
+                  switch (txn.voucher) {
+                    // A refund and a credit / debit note are filed as such.
+                    _ when txn.refNo.endsWith('-REFUND') => 'refund',
+                    _ when txn.description.startsWith('Credit note ') ||
+                          txn.description.startsWith('Debit note ') =>
+                      'adjustment',
+                    VoucherType.receipt => 'receipt',
+                    VoucherType.bill => 'vendorBill',
+                    VoucherType.payment => 'payment',
+                    _ => 'journal',
+                  },
+                  txn.refNo,
+                  '${txn.refNo} · $partyName'),
+              category: switch (txn.voucher) {
+                VoucherType.receipt => 'receipt',
+                VoucherType.bill => 'supplierInvoice',
+                VoucherType.payment => 'paymentProof',
+                _ => 'other',
+              },
+              title: 'Files · ${txn.refNo}',
+              partyId: txn.partyId ?? '',
+              partyName: partyName ?? ''),
           if (!txn.approved &&
               !txn.voided &&
               ref.watch(finPermsProvider).can('approve'))
@@ -1190,13 +1556,112 @@ class _VoucherTile extends ConsumerWidget {
               ),
               icon: Icon(Icons.block, color: cc.error),
             ),
-        ]),
+    ];
+    if (table) {
+      final strike = txn.voided ? TextDecoration.lineThrough : null;
+      Text cell(String v, {Color? c, int lines = 1}) => Text(v,
+          maxLines: lines,
+          overflow: TextOverflow.ellipsis,
+          style: AppType.bodySmall(color: c ?? cc.textSecondary)
+              .copyWith(fontSize: 12.5));
+      return LedgerRow(
+        cols: compact ? kVoucherColsCompact : kVoucherCols,
+        faded: txn.voided,
+        cells: [
+          cell(_d(txn.date), c: cc.textPrimary),
+          Text(txn.refNo,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: moneyStyle(
+                  color: cc.textSecondary, size: 12, weight: FontWeight.w500)),
+          TypeTag(txn.voucher.label, color),
+          Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                    partyName ??
+                        (txn.description.isEmpty ? '—' : txn.description),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.body().copyWith(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        decoration: strike)),
+                if (partyName != null && txn.description.isNotEmpty)
+                  cell(txn.description, c: cc.textTertiary),
+                if (compact) cell('Dr $debit / Cr $credit', c: cc.textTertiary),
+              ]),
+          if (!compact) cell(debit, lines: 2),
+          if (!compact) cell(credit, lines: 2),
+          Text(_n.format(txn.amountPkr),
+              style: moneyStyle(
+                      color: txn.voided ? cc.textTertiary : cc.textPrimary,
+                      weight: FontWeight.w700)
+                  .copyWith(decoration: strike)),
+          txn.voided
+              ? const StatusChip.cancelled('VOID')
+              : txn.approved
+                  ? const StatusChip.confirmed('POSTED')
+                  : const StatusChip.followUp('PENDING'),
+          FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Row(mainAxisSize: MainAxisSize.min, children: actions)),
+        ],
+      );
+    }
+    return Container(
+                  decoration: BoxDecoration(
+                    color: cc.surface,
+                    borderRadius:
+                        BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: cc.line),
+                    boxShadow: AppShadows.e1,
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: ListTile(
+        dense: true,
+        leading: Container(
+          padding:
+              const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: .1),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+          ),
+          child: Text(txn.voucher.label.toUpperCase(),
+              style: AppType.eyebrow(color: color)
+                  .copyWith(fontSize: 10, letterSpacing: 0.6)),
+        ),
+        title: Text(
+          [
+            ?partyName,
+            if (txn.description.isNotEmpty) txn.description,
+            if (partyName == null && txn.description.isEmpty)
+              '$debit ‹ $credit',
+          ].join(' · '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppType.h3().copyWith(
+              fontSize: 14,
+              decoration:
+                  txn.voided ? TextDecoration.lineThrough : null),
+        ),
+        subtitle: Text(
+            '${_d(txn.date)} · ${txn.refNo} · Dr $debit / Cr $credit'
+            '${txn.dept == null ? '' : ' · ${txn.dept}'}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.bodySmall().copyWith(fontSize: 11)),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: actions),
       ),
     
                     ),
                   );
   }
 }
+
 
 /// Opens the posting dialog for [type], optionally preset to a
 /// department (ticketing/visa/umrah… postings) and a party type
@@ -1239,6 +1704,8 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   // grow two more boxes to fill in.
   final _fxAmount = TextEditingController();
   final _fxRate = TextEditingController();
+  final _reference = TextEditingController();
+  String _method = 'Cash';
   String _currency = 'PKR';
   DateTime _date = DateTime.now();
   String? _partyId;
@@ -1267,6 +1734,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     _desc.dispose();
     _fxAmount.dispose();
     _fxRate.dispose();
+    _reference.dispose();
     super.dispose();
   }
 
@@ -1303,10 +1771,28 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     // so a half-posted voucher can never be abandoned silently.
     return PopScope(
       canPop: !_saving,
-      child: AlertDialog(
-      title: Text('New ${type.label}'),
-      content: SizedBox(
-        width: dialogWidth(context, 460),
+      child: EntryDialogShell(
+      icon: switch (type) {
+        VoucherType.receipt => Icons.payments_outlined,
+        VoucherType.payment => Icons.account_balance_wallet_outlined,
+        VoucherType.bill => Icons.receipt_long_outlined,
+        VoucherType.expense => Icons.request_quote_outlined,
+        VoucherType.transfer => Icons.swap_horiz,
+        _ => Icons.edit_note_outlined,
+      },
+      title: 'New ${type.label}',
+      subtitle: type.hint,
+      maxWidth: 580,
+      canClose: !_saving,
+      body: Theme(
+        data: Theme.of(context).copyWith(
+            visualDensity: VisualDensity.standard,
+            inputDecorationTheme:
+                Theme.of(context).inputDecorationTheme.copyWith(
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 14),
+                    )),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1337,31 +1823,33 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(type.hint, style: AppType.bodySmall()),
-              const SizedBox(height: AppSpace.md),
               // Sectioned form (premium pass): Details / Amount /
               // Notes eyebrows break the bare stack so the eye
               // finds the money block without reading every label.
               // Display only — fields, parsers and save untouched.
-              Text('DETAILS',
-                  style: AppType.eyebrow(color: cc.textTertiary)),
-              const SizedBox(height: AppSpace.sm),
-              // Date
-              OutlinedButton.icon(
-                onPressed: () async {
+              EntrySection('DETAILS', Icons.assignment_outlined, Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+              InkWell(
+                key: const ValueKey('voucher-date'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: () async {
                   final d = await showDatePicker(
                     context: context,
                     initialDate: _date,
                     firstDate: DateTime(2020),
                     // A deposit taken now against a departure next month
-                    // is routinely dated forward. `now + 1 day` made that
-                    // impossible to enter at all.
+                    // is routinely dated forward.
                     lastDate: DateTime(DateTime.now().year + 2),
                   );
                   if (d != null) setState(() => _date = d);
                 },
-                icon: const Icon(Icons.event, size: 16),
-                label: Text(_d(_date)),
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                      labelText: 'Date *',
+                      suffixIcon: Icon(Icons.event_outlined, size: 18)),
+                  child: Text(_d(_date), style: AppType.body()),
+                ),
               ),
               const SizedBox(height: AppSpace.md),
               if (_needsCustomer || _needsVendor) ...[
@@ -1524,25 +2012,6 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                 ),
                 const SizedBox(height: AppSpace.md),
               ],
-              if (_needsCash) ...[
-                DropdownButtonFormField<String>(
-                  initialValue: cashAccounts
-                          .any((a) => a.id == _cashAccountId)
-                      ? _cashAccountId
-                      : (cashAccounts.isEmpty
-                          ? null
-                          : cashAccounts.first.id),
-                  decoration: const InputDecoration(
-                      labelText: 'Cash / bank account'),
-                  items: [
-                    for (final a in cashAccounts)
-                      DropdownMenuItem(value: a.id, child: Text(a.name)),
-                  ],
-                  onChanged: (v) =>
-                      setState(() => _cashAccountId = v ?? kCashId),
-                ),
-                const SizedBox(height: AppSpace.md),
-              ],
               if (type == VoucherType.expense) ...[
                 DropdownButtonFormField<String>(
                   initialValue: _debitId,
@@ -1614,9 +2083,12 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                 ),
                 const SizedBox(height: AppSpace.md),
               ],
-              Text('AMOUNT',
-                  style: AppType.eyebrow(color: cc.textTertiary)),
-              const SizedBox(height: AppSpace.sm),
+              ])),
+              EntrySection(
+                  _needsCash ? 'AMOUNT & PAYMENT' : 'AMOUNT',
+                  Icons.payments_outlined, Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
               // Deliberately still a plain TextField (NOT MoneyField):
               // _pkrTypedValue rounds decimals where parseMoneyInput
               // rejects them — swapping would change which vouchers
@@ -1706,9 +2178,70 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                 ),
               ],
               const SizedBox(height: AppSpace.md),
-              Text('NOTES & ATTACHMENT',
-                  style: AppType.eyebrow(color: cc.textTertiary)),
-              const SizedBox(height: AppSpace.sm),
+              if (_needsCash) ...[
+                LayoutBuilder(builder: (context, box) {
+                  final account = CashAccountField(
+                    value: _cashAccountId,
+                    label: type == VoucherType.receipt
+                        ? 'Deposited in *'
+                        : 'Paid from *',
+                    onChanged: (id) => setState(() {
+                      _cashAccountId = id;
+                      // The till is cash; a bank is not.
+                      _method = id == kCashId
+                          ? 'Cash'
+                          : _method == 'Cash'
+                              ? 'Bank Transfer'
+                              : _method;
+                    }),
+                  );
+                  final method = DropdownButtonFormField<String>(
+                    key: ValueKey('voucher-method-$_method'),
+                    initialValue: _method,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                        labelText: type == VoucherType.receipt
+                            ? 'Received by'
+                            : 'Paid by'),
+                    items: [
+                      for (final m in kPaymentMethods)
+                        DropdownMenuItem(value: m, child: Text(m)),
+                    ],
+                    onChanged: (v) =>
+                        setState(() => _method = v ?? _method),
+                  );
+                  return box.maxWidth >= 440
+                      ? Row(children: [
+                          Expanded(child: account),
+                          const SizedBox(width: 14),
+                          Expanded(child: method),
+                        ])
+                      : Column(children: [
+                          account,
+                          const SizedBox(height: AppSpace.md),
+                          method,
+                        ]);
+                }),
+                const SizedBox(height: AppSpace.md),
+              ],
+              TextField(
+                key: const ValueKey('voucher-reference'),
+                controller: _reference,
+                decoration: InputDecoration(
+                    labelText: type == VoucherType.bill
+                        ? 'Vendor bill or invoice number'
+                        : _needsCash && _method == 'Cheque'
+                            ? 'Cheque number'
+                            : 'Reference number',
+                    hintText: type == VoucherType.bill
+                        ? 'The number on the supplier\'s bill'
+                        : 'Bank reference, transaction ID or cheque '
+                            'number'),
+              ),
+              ])),
+              EntrySection('NOTES & ATTACHMENT', Icons.notes_outlined, Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
               TextField(
                 controller: _desc,
                 maxLines: 2,
@@ -1777,6 +2310,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                     style: AppType.bodySmall(color: cc.error)
                         .copyWith(fontSize: 11)),
               ],
+              ])),
                 ],
               ),
             ),
@@ -1839,9 +2373,11 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
             onPressed:
                 _saving ? null : () => Navigator.pop(context),
             child: const Text('Cancel')),
-        FilledButton(
+        FilledButton.icon(
+          key: const ValueKey('voucher-save'),
           onPressed: _saving ? null : () => _save(context),
-          child: Text(_saving ? 'Saving…' : 'Save Voucher'),
+          icon: const Icon(Icons.check, size: 18),
+          label: Text(_saving ? 'Saving…' : 'Save entry'),
         ),
       ],
       ),
@@ -1978,6 +2514,9 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     // (journal totals, invoice save). The number is minted
     // BEFORE the confirm so it can be read back; minting once
     // per dialog is unchanged.
+    // The form is now valid: an earlier refusal must not sit on screen
+    // behind the read-back.
+    if (_error != null) setState(() => _error = null);
     final refNo = _refNo ??= docNumber('MF-VCH');
     final partyName = _partyId == null
         ? null
@@ -2053,7 +2592,12 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
             : type == VoucherType.payment && _paidFor.isNotEmpty
                 ? _paidFor
                 : null,
-        description: _desc.text.trim(),
+        description: [
+          if (_desc.text.trim().isNotEmpty) _desc.text.trim(),
+          if (_needsCash) 'via $_method',
+          if (_reference.text.trim().isNotEmpty)
+            'Ref: ${_reference.text.trim()}',
+        ].join(' · '),
         refNo: refNo,
         currency: _currency,
         fxRate: _currency == 'PKR' ? 1 : (_fxRateValue ?? 1),

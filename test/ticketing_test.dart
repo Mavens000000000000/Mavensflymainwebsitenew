@@ -480,6 +480,12 @@ void main() {
         expect(find.text('Refunds to pay PKR 155,000'), findsOneWidget);
         expect(find.text('To collect PKR 0'), findsOneWidget);
         expect(find.textContaining('new travel date 2027-01-15'), findsOneWidget);
+        // Each entry carries its own files: a refund as a refund, a
+        // date change as an adjustment.
+        expect(find.byKey(const ValueKey('documents-refund-MF-BKG-1-r1')),
+            findsOneWidget);
+        expect(find.byKey(const ValueKey('documents-adjustment-MF-BKG-1-d1')),
+            findsOneWidget);
         // The collected date change has no buttons left.
         expect(find.byKey(const ValueKey('ticket-change-settle-d1')), findsNothing);
         await t.tap(find.byKey(const ValueKey('ticket-change-settle-r1')));

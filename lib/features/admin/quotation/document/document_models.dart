@@ -126,7 +126,15 @@ class DocumentLine {
     this.amountSar,
     this.rateLabel = '',
     this.amountNote = '',
+    this.facts = const <(String, String)>[],
+    this.cardNote,
   });
+
+  /// The line under a card's heading; the facts already carry the dates.
+  final String? cardNote;
+
+  /// Labelled facts for the card layout (CHECK-IN → 10 Feb 2027 …).
+  final List<(String, String)> facts;
 
   /// Primary label (hotel name, service name, visa type…).
   final String title;
@@ -162,7 +170,17 @@ class DocumentSection {
     this.subtotalSar,
     this.subtotalLabel = '',
     this.footnotes = const <String>[],
+    this.layout = 'table',
+    this.highlights = const <String>[],
   });
+
+  /// 'table', 'cards' (one card a line) or 'flightCards' (the sector
+  /// leads). Cards are drawn for up to three lines; more fall back to
+  /// the table, which is the denser of the two.
+  final String layout;
+
+  /// Short chips above the lines (MAKKAH · 5 NIGHTS, 20 SEATS …).
+  final List<String> highlights;
 
   /// '01', '02', … — a genuine sequence of the quotation's own sections.
   final String number;

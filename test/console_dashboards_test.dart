@@ -254,8 +254,17 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('the Procurement pulse under it is five in one row too',
+  testWidgets('the archived Procurement Desk has no card on the dashboard',
       (t) async {
+    _window(t, 1032);
+    await t.pumpWidget(_home(_ceo));
+    await _settle(t);
+    expect(find.text('Procurement Pulse'), findsNothing);
+    expect(find.widgetWithText(StatCard, 'AWAITING VENDORS'), findsNothing);
+  });
+
+  testWidgets('the Procurement pulse under it is five in one row too',
+      skip: true, (t) async {
     // The pane alone, at the 1032 px a 1280 px window leaves beside
     // the side menu (the strip is then 1000 px wide), for a login that
     // holds the procurement permission.

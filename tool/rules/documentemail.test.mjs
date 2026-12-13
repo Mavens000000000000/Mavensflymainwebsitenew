@@ -228,6 +228,59 @@ console.log('\n4. the route');
   check('the open email log still holds only masked addresses',
     (await db.collection('emailLog').get()).docs.every((d) => !/^(customer|second)@/.test(d.data().to)));
 
+  // Department walls on the history and on the share link.
+  const P = { 'invoices.view': true, 'invoices.create': true, 'quotations.view': true };
+  await db.doc('staff/sales.two@example.test').set({ name: 'Bilal Sales', department: 'sales', enabled: true, permsConfigured: true, perms: P });
+  await db.doc('staff/visa.desk@example.test').set({ name: 'Hina Visa', department: 'visas', enabled: true, permsConfigured: true, perms: P });
+  await db.doc('staff/acc.desk@example.test').set({ name: 'Asad Accounts', department: 'accounts', enabled: true, permsConfigured: true, perms: P });
+  who = 'sales.two@example.test';
+  h = await hist('kind=invoice&number=MF-INV-20261209-0001');
+  check('a colleague in the same department reads the department\'s sends',
+    h.status === 200 && h.body.sends.length === 2, JSON.stringify(h.body));
+  who = 'visa.desk@example.test';
+  h = await hist('kind=invoice&number=MF-INV-20261209-0001');
+  check('another department reads none of them, with no address',
+    h.status === 200 && h.body.sends.length === 0 && !JSON.stringify(h.body).includes('@'), JSON.stringify(h.body));
+  h = await sentOf('invoice');
+  check('and its emailed list holds none of their numbers', h.status === 200 && h.body.numbers.length === 0, JSON.stringify(h.body));
+  await post(good({ number: 'MF-INV-VISA-1', to: 'visa.client@example.test' }));
+  h = await sentOf('invoice');
+  check('its own send is on its own list', JSON.stringify(h.body.numbers) === JSON.stringify(['MF-INV-VISA-1']), JSON.stringify(h.body));
+  who = 'sales.two@example.test';
+  h = await sentOf('invoice');
+  check('and not on the other department\'s', !h.body.numbers.includes('MF-INV-VISA-1') && h.body.numbers.length === 2, JSON.stringify(h.body));
+  who = 'acc.desk@example.test';
+  h = await sentOf('invoice');
+  check('Accounts reads every department\'s', h.status === 200 && h.body.numbers.length === 3, JSON.stringify(h.body));
+  who = 'm.mukhtar.ali445@gmail.com';
+  h = await hist('kind=invoice&number=MF-INV-VISA-1');
+  check('and the CEO', h.status === 200 && h.body.sends.length === 1 && h.body.sends[0].to === 'visa.client@example.test');
+  const legacy = (await db.collection('documentEmails').get()).docs.find((d) => d.data().number === 'MF-INV-20261209-0002');
+  await legacy.ref.set({ ...legacy.data(), dept: '' });
+  who = 'sales.two@example.test';
+  h = await sentOf('invoice');
+  check('a send kept before departments were is its sender\'s only', !h.body.numbers.includes('MF-INV-20261209-0002'), JSON.stringify(h.body));
+  who = 'sales.invoicer@example.test';
+  h = await sentOf('invoice');
+  check('the sender still has it', h.body.numbers.includes('MF-INV-20261209-0002'), JSON.stringify(h.body));
+
+  const share = async (n) => {
+    const x = await fetch(`${base}/admin/quotation-share/${n}`, { method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer x' }, body: '{}' });
+    return { status: x.status, body: await x.json().catch(() => ({})) };
+  };
+  await db.doc('staff/sales.invoicer@example.test').set({ name: 'Sana Khalid', department: 'sales',
+    enabled: true, permsConfigured: true, perms: P });
+  await db.doc('quotations/MFLY-Q-1').set({ number: 'MFLY-Q-1', status: 'Sent', customer: 'TEST', preparedBy: 'Sana Khalid' });
+  let sh = await share('MFLY-Q-1');
+  check('the desk that prepared a quotation copies its link', sh.status === 200 && /\?k=[a-f0-9]{32}$/.test(sh.body.url || ''), JSON.stringify(sh.body));
+  who = 'visa.desk@example.test';
+  sh = await share('MFLY-Q-1');
+  check('another desk gets "not found" and no link', sh.status === 404 && !sh.body.url, JSON.stringify(sh.body));
+  who = 'm.mukhtar.ali445@gmail.com';
+  sh = await share('MFLY-Q-1');
+  check('the CEO copies any quotation\'s link', sh.status === 200 && !!sh.body.url);
+
   fails = true;
   const before = mails.length;
   r = await post(good());

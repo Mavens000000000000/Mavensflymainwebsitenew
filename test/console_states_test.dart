@@ -209,7 +209,7 @@ void _navigation() {
       // The identity card at the foot of the rail names the signed-in
       // user's department, so "there is nothing here" can never be
       // mistaken for "this is not mine".
-      expect(nav.contains('me.department.label'), isTrue);
+      expect(nav.contains('staffBadgeLabel(me)'), isTrue);
     });
 
     test('the rail renders only what the dashboard lets through, and '

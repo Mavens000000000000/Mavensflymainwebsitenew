@@ -91,21 +91,25 @@ check('Accounts sees every quotation, with posting, vendor and reconciliation',
   b[Q2] && b[Q].posting === 'Accounts posted' && b[Q].vendor === 'No cost entered' && b[Q].reconciliation === 'Pending',
   JSON.stringify(b[Q]));
 r = await call(OPS, `/admin/quotation-badges?numbers=${Q}`);
-check('Operations sees the vendor badge and not the posting one',
-  r.body.badges[Q].vendor === 'No cost entered' && !('posting' in r.body.badges[Q]));
+check('Operations sees neither the vendor badge nor the posting one',
+  !('vendor' in r.body.badges[Q]) && !('posting' in r.body.badges[Q]));
 
-console.log('\n2. Operations enters vendor costs per line');
+console.log('\n2. Accounts enters vendor costs per line; Operations cannot');
 r = await call(OPS, `/admin/quotation-detail?number=${Q}`);
 const lines = r.body.lines || [];
 check('the detail lists the quotation lines without prices', lines.length === 3 && lines.every((l) => l.key && l.title)
   && !JSON.stringify(lines).includes('rate'), JSON.stringify(lines));
 const hotel = lines.find((l) => l.category === 'HOTEL');
-r = await call(OPS, '/admin/quotation-vendors');
+r = await call(ACC, '/admin/quotation-vendors');
 check('the vendor list is open vendors only', r.status === 200 && r.body.vendors.map((v) => v.id).join() === 'V1,V2');
+r = await call(OPS, '/admin/quotation-vendors');
+check('Operations cannot read the vendor list (Accounts and the CEO only)', r.status === 403);
 r = await call(SALES, '/admin/quotation-vendors');
 check('Sales cannot read the vendor list', r.status === 403);
 const cost = { quotation: Q, lineKey: hotel.key, vendorId: 'V1', service: 'hotels', currency: 'SAR', amount: 4000, rate: 75,
   reference: 'HCN-88', note: 'Quad, 7 nights' };
+r = await call(OPS, '/admin/quotation-costs/save', cost);
+check('Operations cannot enter a vendor cost', r.status === 403);
 r = await call(SALES, '/admin/quotation-costs/save', cost);
 check('Sales cannot enter a vendor cost', r.status === 403);
 for (const [name, body] of [
@@ -117,25 +121,29 @@ for (const [name, body] of [
   ['no amount', { ...cost, amount: 0 }],
   ['a foreign amount with no rate', { ...cost, rate: 0 }],
 ]) {
-  r = await call(OPS, '/admin/quotation-costs/save', body);
+  r = await call(ACC, '/admin/quotation-costs/save', body);
   check(`${name} is refused in plain words`, r.status === 400 && /[A-Z].*\.$/.test(r.body.error), JSON.stringify(r.body));
 }
-r = await call(OPS, '/admin/quotation-costs/save', { ...cost, quotation: 'NOPE' });
+r = await call(ACC, '/admin/quotation-costs/save', { ...cost, quotation: 'NOPE' });
 check('an unknown quotation is not found', r.status === 404);
-r = await call(OPS, '/admin/quotation-costs/save', cost);
+r = await call(ACC, '/admin/quotation-costs/save', cost);
 const C1 = r.body.id;
 check('a good cost is saved under a QC number', r.status === 200 && /^QC-[0-9A-F]{10}$/.test(C1));
-r = await call(OPS, '/admin/quotation-costs/save', { ...cost, lineKey: 'general', vendorId: 'V2', service: 'transport',
+r = await call(ACC, '/admin/quotation-costs/save', { ...cost, lineKey: 'general', vendorId: 'V2', service: 'transport',
   currency: 'PKR', amount: 60000, rate: 0 });
 const C2 = r.body.id;
 check('a second vendor on the same quotation is accepted', r.status === 200);
 check('entering a cost posts nothing to the ledger',
   (await db.collection('finTxns').get()).docs.every((d) => d.data().voucher !== 'bill'));
-r = await call(OPS, `/admin/quotation-detail?number=${Q}`);
+r = await call(ACC, `/admin/quotation-detail?number=${Q}`);
 check('the detail shows both costs, in rupees, vendor by vendor',
   r.body.costs.length === 2 && r.body.costs[0].amountPkr === 300000 && r.body.costs[0].lineTitle.includes('Swissotel')
   && r.body.vendors.length === 2 && r.body.vendors[0].enteredPkr === 300000 && r.body.vendors[0].postedPkr === 0
   && r.body.badges.vendor === 'Cost entered', JSON.stringify(r.body.vendors));
+r = await call(OPS, `/admin/quotation-detail?number=${Q}`);
+check('Operations is shown no vendor cost at all',
+  r.status === 200 && r.body.costs === null && r.body.vendors === null && !('vendor' in r.body.badges)
+  && r.body.can.enterCost === false && !JSON.stringify(r.body).includes('Swiss Hotels KSA') && !JSON.stringify(r.body).includes(C1), '');
 check('Operations is not shown what the customer pays: no quoted total, no invoice amounts, no payments',
   r.body.quotation.netTotalPkr === null && r.body.invoices[0].status.totalPkr === undefined
   && r.body.invoices[0].status.badges.payment === 'Partially paid' && r.body.payments.length === 0
@@ -151,8 +159,8 @@ r = await call(SALES2, `/admin/quotation-detail?number=${Q}`);
 check('a colleague\'s quotation is not available', r.status === 404);
 
 r = await call(OPS, '/admin/quotation-work');
-check('Operations lists the confirmed quotations with their badges, drafts and sent ones left out',
-  r.status === 200 && r.body.rows.length === 1 && r.body.rows[0].number === Q && r.body.rows[0].badges.vendor === 'Cost entered'
+check('Operations lists the confirmed quotations with their badges and no cost, drafts and sent ones left out',
+  r.status === 200 && r.body.rows.length === 1 && r.body.rows[0].number === Q && !('vendor' in r.body.rows[0].badges)
   && r.body.rows[0].invoiceNumber === INVNO && !('posting' in r.body.rows[0].badges), JSON.stringify(r.body));
 r = await call(SALES, '/admin/quotation-work');
 check('a selling desk is refused that list', r.status === 403);
@@ -171,9 +179,11 @@ check('once the bill carries the entry number it is marked posted with the bill 
 r = await call(ACC, '/admin/quotation-costs/action', { id: C1, action: 'posted' });
 check('asking again changes nothing', r.status === 200 && r.body.posted === true
   && (await db.doc(`quotationCosts/${C1}`).get()).data().history.length === 2);
-r = await call(OPS, '/admin/quotation-costs/action', { id: C1, action: 'withdraw' });
-check('a posted cost cannot be withdrawn', r.status === 400);
 r = await call(OPS, '/admin/quotation-costs/action', { id: C2, action: 'withdraw' });
+check('Operations cannot withdraw a cost', r.status === 403);
+r = await call(ACC, '/admin/quotation-costs/action', { id: C1, action: 'withdraw' });
+check('a posted cost cannot be withdrawn', r.status === 400);
+r = await call(ACC, '/admin/quotation-costs/action', { id: C2, action: 'withdraw' });
 check('an unposted cost can be withdrawn', r.status === 200);
 r = await call(ACC, `/admin/quotation-detail?number=${Q}`);
 check('Accounts sees the vendor summary, the bill and the profit',
@@ -325,6 +335,14 @@ check('two identical lines get two different keys', (() => {
 }
 const acts = (await db.collection('activity').get()).docs.map((d) => d.data()).filter((a) => a.module === 'quotationCosts');
 check('every cost step is in the activity log', acts.length === 4, `${acts.length}`);
+console.log('\nAn Admin (Manager) and vendor costs');
+r = await call(MGR, '/admin/quotation-vendors');
+check('the manager reads the vendor list', r.status === 200);
+r = await call(MGR, `/admin/quotation-detail?number=${Q}`);
+check('the manager is shown the costs and may enter one', r.status === 200 && r.body.costs !== null && r.body.can.enterCost === true);
+r = await call(MGR, '/admin/quotation-costs/action', { id: 'nope', action: 'posted' });
+check('the manager cannot mark a cost posted (Accounts only)', r.status === 403);
+
 srv.close();
 
 console.log(`\nquotationlink: ${pass} passed, ${fail} failed`);

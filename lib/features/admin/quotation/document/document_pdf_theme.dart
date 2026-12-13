@@ -525,7 +525,119 @@ pw.Widget serviceTable(
     children: rows,
   );
 
-  final parts = <pw.Widget>[table];
+  // Card layout: one bordered card a line, its facts labelled. Kept to
+  // three lines, where it is no taller than the table it replaces.
+  final asCards = !dense &&
+      !priceFree &&
+      section.layout != 'table' &&
+      section.lines.isNotEmpty &&
+      section.lines.length <= 3 &&
+      section.lines.every((ln) => ln.facts.isNotEmpty);
+  pw.Widget card(DocumentLine ln) {
+    final sectorLeads =
+        section.layout == 'flightCards' && ln.subtitle.isNotEmpty;
+    final head = sectorLeads ? ln.subtitle : ln.title;
+    final under = ln.cardNote ??
+        [sectorLeads ? ln.title : ln.subtitle, ln.detail]
+            .where((x) => x.isNotEmpty)
+            .join(' · ');
+    return pw.Container(
+      margin: const pw.EdgeInsets.only(bottom: 4),
+      decoration: pw.BoxDecoration(
+        color: DocPdfColors.paperLight,
+        border: pw.Border.all(color: DocPdfColors.hairline, width: 0.5),
+      ),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.center,
+        children: maybeFlip([
+          pw.Container(width: 3, height: 34, color: DocPdfColors.gold),
+          pw.Expanded(
+            flex: 30,
+            child: pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+              child: pw.Column(
+                crossAxisAlignment: crossLead,
+                children: [
+                  l.para(head,
+                      textAlign: alignLead,
+                      style: l.t(10.5, DocPdfColors.navy, bold: true)),
+                  if (under.isNotEmpty)
+                    l.para(under,
+                        textAlign: alignLead,
+                        style: tx(7, DocPdfColors.muted)),
+                ],
+              ),
+            ),
+          ),
+          for (final f in ln.facts)
+            pw.Expanded(
+              flex: 13,
+              child: pw.Column(
+                children: [
+                  pw.Text(l.kicker(f.$1),
+                      textAlign: pw.TextAlign.center,
+                      style: tx(5.5, DocPdfColors.muted, b: true, ls: 0.6)),
+                  pw.SizedBox(height: 2),
+                  pw.Text(f.$2.isEmpty ? '—' : f.$2,
+                      textAlign: pw.TextAlign.center,
+                      style: tx(7.8, DocPdfColors.ink, b: true)),
+                ],
+              ),
+            ),
+          pw.Expanded(
+            flex: 18,
+            child: pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 7),
+              child: pw.Column(
+                crossAxisAlignment: l.rtl
+                    ? pw.CrossAxisAlignment.start
+                    : pw.CrossAxisAlignment.end,
+                children: [
+                  l.para(l.moneySarText(ln.amountSar ?? 0),
+                      textAlign: alignAmt,
+                      style: tx(9, DocPdfColors.navy, b: true)),
+                  if (ln.amountNote.isNotEmpty || ln.rateLabel.isNotEmpty)
+                    pw.Text(
+                        ln.rateLabel,
+                        textAlign: alignAmt,
+                        style: tx(6, DocPdfColors.muted)),
+                ],
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  final parts = <pw.Widget>[
+    if (!dense && !priceFree && section.highlights.isNotEmpty)
+      pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 5),
+        child: pw.Row(
+          mainAxisAlignment:
+              l.rtl ? pw.MainAxisAlignment.end : pw.MainAxisAlignment.start,
+          children: [
+            for (final h in section.highlights)
+              pw.Container(
+                margin: const pw.EdgeInsets.only(right: 5),
+                padding:
+                    const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                decoration: pw.BoxDecoration(
+                  color: DocPdfColors.navy,
+                  borderRadius: pw.BorderRadius.circular(7),
+                ),
+                child: pw.Text(l.urdu ? l.rsAuto(h) : h,
+                    style: tx(6, PdfColors.white, b: true, ls: 0.8)),
+              ),
+          ],
+        ),
+      ),
+    if (asCards)
+      pw.Column(children: [for (final ln in section.lines) card(ln)])
+    else
+      table,
+  ];
 
   // Subtotal.
   if (!priceFree && section.subtotalSar != null) {

@@ -1,3 +1,5 @@
+import 'documents/document_library.dart';
+import 'service_rate_management.dart';
 import '../../core/utils/speed_log.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -47,10 +49,16 @@ import 'admin_whatsapp_templates.dart';
 import 'admin_hotel_desk.dart';
 import 'admin_journal.dart';
 import 'admin_reconcile.dart';
+import 'general_ledger.dart';
+import 'uncosted_report.dart';
 import 'admin_visas.dart';
 import 'finance_statement.dart';
 import 'ops/hotel_checkins.dart';
 import 'ops/transport_dispatch.dart';
+import '../../core/pwa/pwa_install.dart';
+import 'console_help.dart';
+import 'reports_hub.dart';
+import 'visa_travel_report.dart';
 import 'widgets/admin_nav_config.dart';
 import 'service_catalogue.dart';
 import 'widgets/admin_quotation_button.dart';
@@ -82,10 +90,12 @@ class _Section {
 /// path from enquiry to invoice, then the booking's progress.
 const kSalesRail = <(String, List<String>)>[
   ('OVERVIEW', ['Dashboard']),
-  ('SALES', ['Service Catalogue', 'Leads & CRM', 'Quotations', 'CRM Insights']),
-  ('BOOKINGS & BILLING', ['Invoices & Receipts', 'Group Tickets']),
-  // Read by Sales to answer a customer: where the booking stands.
-  ('OPERATIONS', ['Booking CRM', 'Transport dispatch', 'Hotel check-ins']),
+  ('SALES', ['Service Catalogue', 'Website Leads', 'Quotations', 'CRM Insights']),
+  // Sales reads where its own bookings stand. The transport and hotel
+  // boards are the Operations team's and live behind its door only
+  // (owner decision 2026-12-12).
+  ('BOOKINGS & BILLING', ['Booking CRM', 'Invoices & Receipts', 'Group Tickets']),
+  ('REPORTS', ['Reports']),
 ];
 
 /// The Operations rail: confirmed bookings and their execution, then
@@ -93,9 +103,28 @@ const kSalesRail = <(String, List<String>)>[
 const kOperationsRail = <(String, List<String>)>[
   ('OVERVIEW', ['Dashboard']),
   ('OPERATIONS', ['Booking CRM', 'Hotel check-ins', 'Transport dispatch', 'Visas', 'Import & Posting']),
-  ('SUPPLIERS', ['Procurement Desk', 'Group Tickets']),
+  // 'Procurement Desk' sat here until it was archived
+  // (kProcurementDeskArchived).
+  ('SUPPLIERS', ['Group Tickets']),
   ('RATES & SERVICES', ['Service Catalogue', 'Packages & Services', 'Services & Rates']),
+  ('REPORTS', ['Reports', 'Visa Travel Tracking']),
 ];
+
+/// The Website & Digital Content rail: what is published, the files
+/// it publishes, and the enquiries the website brings in.
+const kWebsiteRail = <(String, List<String>)>[
+  ('OVERVIEW', ['Dashboard']),
+  ('WEBSITE CONTENT', ['Website Content', 'Marketing Pages', 'Packages & Services']),
+  ('BROCHURES & MEDIA', ['Service Catalogue']),
+  ('WEBSITE ENQUIRIES', ['Website Leads', 'CRM Insights']),
+];
+
+/// The only "Content & System" tools a working department keeps in
+/// its own menu. Website and marketing tools live behind the Website
+/// door, staff accounts and settings behind Admin and CEO. This is
+/// what put Marketing Pages and Website Content in an Accounts menu:
+/// every door used to append the whole group.
+const kDeskSystemTools = {'Google Sheets', 'User Management', 'Documents'};
 
 /// The sections a department's rail offers, from the full list.
 ///
@@ -125,8 +154,14 @@ List<_Section> _sectionsForWorkspace(
   }
   // Sales sells; Operations executes. Each door files the same
   // sections under its own headings, in the order of its day.
-  if (ws == Workspace.sales || ws == Workspace.operations) {
-    final plan = ws == Workspace.sales ? kSalesRail : kOperationsRail;
+  if (ws == Workspace.sales ||
+      ws == Workspace.operations ||
+      ws == Workspace.website) {
+    final plan = ws == Workspace.sales
+        ? kSalesRail
+        : ws == Workspace.operations
+            ? kOperationsRail
+            : kWebsiteRail;
     _Section? named(String label) {
       for (final s in all) {
         if (s.label == label) return s;
@@ -138,8 +173,11 @@ List<_Section> _sectionsForWorkspace(
       for (final (group, labels) in plan)
         for (final l in labels)
           if (named(l) != null) named(l)!.inGroup(group),
-      for (final s in all)
-        if (s.group == 'CONTENT & SYSTEM') s,
+      if (ws != Workspace.website)
+        for (final s in all)
+          if (s.group == 'CONTENT & SYSTEM' &&
+              kDeskSystemTools.contains(s.label))
+            s,
     ];
   }
   final finance = [
@@ -155,14 +193,18 @@ List<_Section> _sectionsForWorkspace(
     if (finance.isNotEmpty) finance.first,
     ...invoices,
     ...finance.skip(1),
+    for (final s in all)
+      if (s.group == 'REPORTS') s,
     if (!owner)
       for (final s in all)
         if (s.group != 'FINANCE' &&
             s.group != 'CONTENT & SYSTEM' &&
             kAccountsReference.contains(s.label))
           s.inGroup('SALES RECORDS'),
+    // Accounts carries no website, marketing or staff-account tools;
+    // receipts and payment proofs are its documents.
     for (final s in all)
-      if (s.group == 'CONTENT & SYSTEM') s,
+      if (s.label == 'Documents') s,
   ];
 }
 
@@ -228,13 +270,16 @@ bool _importDesk(StaffMember m) =>
 
 /// What the Accounts & Finance rail keeps of the other departments:
 /// the references accounting needs, nothing of their working screens.
-const kAccountsReference = ['Dashboard', 'Quotations', 'Booking CRM'];
+// Service Catalogue: the Accounts manager uploads brochures there.
+const kAccountsReference = [
+  'Dashboard', 'Quotations', 'Booking CRM', 'Service Catalogue',
+];
 
 final _sections = <_Section>[
   _Section(Icons.dashboard_outlined, 'Dashboard',
       () => const AdminDashboardHome(), _any,
       group: 'OVERVIEW'),
-  _Section(Icons.people_alt_outlined, 'Leads & CRM',
+  _Section(Icons.people_alt_outlined, 'Website Leads',
       () => const AdminLeadsSection(), _perm('crm.view'),
       group: 'OVERVIEW'),
   _Section(Icons.insights_outlined, 'CRM Insights',
@@ -294,15 +339,19 @@ final _sections = <_Section>[
   _Section(Icons.upload_file_outlined, 'Import & Posting',
       () => const ServicePostingScreen(), _importDesk,
       group: 'OPERATIONS'),
-  _Section(Icons.hotel_outlined, 'Procurement Desk',
-      () => const AdminHotelDesk(), _perm('procurement.view'),
-      group: 'OPERATIONS'),
+  if (!kProcurementDeskArchived)
+    _Section(Icons.hotel_outlined, 'Procurement Desk',
+        () => const AdminHotelDesk(), _perm('procurement.view'),
+        group: 'OPERATIONS'),
   // ── Finance: full SaaS finance module, one button per section ──
   _Section(Icons.speed_outlined, 'Finance Dashboard',
       () => const FinanceDashboardScreen(), _accountsDept,
       group: 'FINANCE'),
   _Section(Icons.account_tree_outlined, 'Chart of Accounts',
       () => const ChartOfAccountsScreen(), _accountsDept,
+      group: 'FINANCE'),
+  _Section(Icons.menu_book_outlined, 'General Ledger',
+      () => const GeneralLedgerScreen(), _accountsDept,
       group: 'FINANCE'),
   _Section(Icons.edit_note_outlined, 'Journal Entry',
       () => const JournalEntryScreen(), _accountsDept,
@@ -354,9 +403,14 @@ final _sections = <_Section>[
   _Section(Icons.branding_watermark_outlined, 'Document Branding',
       () => const DocBrandingScreen(), _accountsDept,
       group: 'FINANCE'),
-  _Section(Icons.manage_accounts_outlined, 'Finance Users',
-      () => const FinanceUsersScreen(), _accountsDept,
-      group: 'FINANCE'),
+  // Off the menu (2026-12-14): accounts are created in User Management,
+  // and a second "users" screen read as a duplicate. The finance roles
+  // already saved in `financeUsers` still apply; kFinanceUsersMenu puts
+  // the screen back.
+  if (kFinanceUsersMenu)
+    _Section(Icons.manage_accounts_outlined, 'Finance Users',
+        () => const FinanceUsersScreen(), _accountsDept,
+        group: 'FINANCE'),
   // ── Content & system ──
   // Was _superOnly, while firestore.rules' canEditContent() has always
   // allowed a content editor — so the permission was real on the server
@@ -369,7 +423,8 @@ final _sections = <_Section>[
   _Section(Icons.chat_outlined, 'WhatsApp Templates',
       () => const AdminWhatsAppTemplates(), _superOnly,
       group: 'CONTENT & SYSTEM'),
-  _Section(Icons.sms_outlined, 'Vendor WA Templates',
+  if (!kProcurementDeskArchived)
+    _Section(Icons.sms_outlined, 'Vendor WA Templates',
       () => const AdminVendorWaTemplates(), _perm('procurement.manage'),
       group: 'CONTENT & SYSTEM'),
   _Section(Icons.forum_outlined, 'Twilio / WhatsApp Setup',
@@ -717,6 +772,36 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
                 canOpenSection: canOpenSection,
               ), _any,
           group: 'OVERVIEW'),
+      // Reports: the hub of every report this login can open, and the
+      // visa travellers' report (it opens the visa entry from a row).
+      _Section(Icons.assessment_outlined, 'Reports',
+          () => ReportsHubScreen(
+              onOpenSection: openSection, canOpenSection: canOpenSection),
+          _any,
+          group: 'REPORTS'),
+      _Section(Icons.flight_takeoff_outlined, 'Visa Travel Tracking',
+          () => VisaTravelReportScreen(onOpenSection: (l) {
+                if (canOpenSection(l)) openSection(l);
+              }),
+          (m) =>
+              _superOnly(m) ||
+              m.role == StaffRole.systemAdmin.id ||
+              m.department == Department.visas ||
+              m.department == Department.accounts,
+          group: 'REPORTS'),
+      // Files in the company Google Drive, for every desk; what a
+      // login may open is decided by the server.
+      _Section(Icons.folder_copy_outlined, 'Documents',
+          () => const DocumentLibraryScreen(), _any,
+          group: 'CONTENT & SYSTEM'),
+      // The rates quotations are priced from: Admin's, never Accounts'.
+      _Section(Icons.price_change_outlined, 'Service Rate Management',
+          () => const ServiceRateManagementScreen(),
+          (m) =>
+              _superOnly(m) ||
+              (m.role == StaffRole.systemAdmin.id &&
+                  m.department != Department.accounts),
+          group: 'CONTENT & SYSTEM'),
       _Section(Icons.request_quote_outlined, 'Quotations',
           () => AdminQuotationModule(
               key: const ValueKey('quotations-module'), viewer: me), _any,
@@ -837,15 +922,35 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
           // quiet work-in-progress count. Bookings & Vouchers has
           // no provider count (adapter-loaded), so no badge there.
           badge: switch (s.label) {
-            'Leads & CRM' => newLeadsBadge,
+            'Website Leads' => newLeadsBadge,
             'Quotations' => quotationsBadge,
             'Booking CRM' => bookingsBadge,
             _ => null,
           },
           badgeAmber:
-              s.label == 'Leads & CRM' || s.label == 'Quotations',
+              s.label == 'Website Leads' || s.label == 'Quotations',
           tag: navTagFor(s.label, DateTime.now().toUtc()),
         ),
+    ];
+    // Alt+letter jumps, offered only for screens this login has.
+    final shortcuts = <ConsoleShortcut>[
+      for (final (key, letter, label) in const [
+        (LogicalKeyboardKey.keyD, 'D', 'Dashboard'),
+        (LogicalKeyboardKey.keyQ, 'Q', 'Quotations'),
+        (LogicalKeyboardKey.keyB, 'B', 'Booking CRM'),
+        (LogicalKeyboardKey.keyI, 'I', 'Invoices & Receipts'),
+        (LogicalKeyboardKey.keyR, 'R', 'Reports'),
+        (LogicalKeyboardKey.keyF, 'F', 'Documents'),
+      ])
+        if (canOpenSection(label))
+          ConsoleShortcut(SingleActivator(key, alt: true), 'Alt + $letter',
+              'Open $label', () => openSection(label)),
+      if (quotationsIndex >= 0)
+        ConsoleShortcut(
+            const SingleActivator(LogicalKeyboardKey.keyN, alt: true),
+            'Alt + N',
+            'New quotation',
+            () => _openNewQuotation(context, me, visible, drawer: false)),
     ];
     AdminSidebar buildSideNav({required bool drawer}) => AdminSidebar(
           items: navItems,
@@ -898,14 +1003,17 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
         // Search lands on Quotations, so it is offered only on a rail
         // that has Quotations: a pill that goes nowhere is a dead
         // control (the owner's Accounts & Finance view has none).
-        bindings: quotationsIndex >= 0
-            ? {
-                const SingleActivator(LogicalKeyboardKey.keyK,
-                    control: true): openSearch,
-                const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
-                    openSearch,
-              }
-            : const {},
+        bindings: {
+          if (quotationsIndex >= 0) ...{
+            const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+                openSearch,
+            const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
+                openSearch,
+          },
+          for (final s in shortcuts) s.keys: s.run,
+          const SingleActivator(LogicalKeyboardKey.slash, control: true): () =>
+              showConsoleHelp(context, shortcuts),
+        },
         child: Focus(
           autofocus: true,
           child: Row(
@@ -942,7 +1050,9 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
                       onToggleBrightness: () =>
                           setConsoleBrightness(!cc.dark),
                       onViewWebsite: () => context.go('/'),
+                      showWebsite: !pwaStandalone(),
                       onSignOut: signOutOfConsole,
+                      onHelp: () => showConsoleHelp(context, shortcuts),
                     ),
                     const Divider(height: 1),
                     Expanded(child: visible[index].builder()),
@@ -1098,6 +1208,10 @@ class _NotificationCentreState extends State<_NotificationCentre> {
         if (opens.isNotEmpty) {
           Navigator.pop(context);
           showBookingDetail(context, opens);
+        } else if (n.refPath == 'reports/uncosted') {
+          // The daily reminder for Accounts opens the list it counts.
+          Navigator.pop(context);
+          showUncostedReport(context);
         }
       },
       leading: Icon(
@@ -1144,7 +1258,8 @@ class _NotificationCentreState extends State<_NotificationCentre> {
             if (n.body.isNotEmpty) n.body,
             if (n.dept.isNotEmpty) Department.byId(n.dept).label,
             if (n.at != null) momentOf(n.at),
-            if (opens.isNotEmpty) 'tap to open',
+            if (opens.isNotEmpty || n.refPath == 'reports/uncosted')
+              'tap to open',
           ].join(' · '),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,

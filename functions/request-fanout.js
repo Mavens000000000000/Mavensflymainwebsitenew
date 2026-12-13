@@ -2024,11 +2024,11 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
       // posting a second copy of the same news.
       key: `request_${collection}_${id}`,
       title: `New ${req.service} request — ${req.number}`,
+      // No name, phone or email: this goes to a whole department, and
+      // a lead's contact details belong to whoever claims it.
       body: [
-        req.customer.name,
-        req.customer.phone,
         req.title,
-        `${vendors.length} vendor(s) notified`,
+        "open Leads to claim it",
       ].filter(Boolean).join(" · "),
       // The catalogue row: a procurement document is a REQUEST
       // (request.new), a CRM inquiry a lead (lead.new). Both carried

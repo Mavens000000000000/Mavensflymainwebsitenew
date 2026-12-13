@@ -327,7 +327,8 @@ Future<void> linkInvoiceToBooking(BuildContext context, WidgetRef ref,
   final messenger = ScaffoldMessenger.of(context);
   final me = ref.read(staffSelfProvider).value;
   try {
-    await BookingRepo(FirebaseFirestore.instance, me?.email ?? '').saveFresh(
+    await BookingRepo(FirebaseFirestore.instance, me?.email ?? '',
+        me?.department.id ?? '').saveFresh(
         b.number,
         (fresh) =>
             withInvoiceLinked(fresh, number, replacing: b.invoiceNumber),
@@ -368,7 +369,8 @@ Future<void> billTravellers(
     builder: (_) => BillTravellersDialog(booking: b, invoice: invoice),
   );
   if (pick == null || !context.mounted) return;
-  final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
+  final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '',
+        me?.department.id ?? '');
   final replacing = invoice == null ? b.invoiceNumber : '';
   Future<void> onSaved(InvoiceDoc saved) async {
     final n = pick.lines.length;

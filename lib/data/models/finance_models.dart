@@ -266,6 +266,9 @@ class FinTxn {
     this.reconciled = false,
     this.attachmentData,
     this.attachmentName = '',
+    this.service = '',
+    this.serviceLabel = '',
+    this.details = const [],
   });
 
   final String id;
@@ -293,6 +296,13 @@ class FinTxn {
   /// existed; the rule only checks when it is present.
   final String? invoiceId;
   final String description;
+  /// A service entry (Posting Center › Add entry): the service type's
+  /// id and name, and its details as label and value. Empty on every
+  /// other voucher, and on vouchers saved before 12 Dec 2026.
+  final String service;
+  final String serviceLabel;
+  final List<({String l, String v})> details;
+
   final String refNo;
 
   /// The currency the DOCUMENT behind this voucher was actually issued
@@ -372,6 +382,12 @@ class FinTxn {
         'reconciled': reconciled,
         'attachmentData': attachmentData,
         'attachmentName': attachmentName,
+        if (service.isNotEmpty) 'service': service,
+        if (service.isNotEmpty) 'serviceLabel': serviceLabel,
+        if (service.isNotEmpty)
+          'details': [
+            for (final d in details) {'l': d.l, 'v': d.v},
+          ],
       };
 
   factory FinTxn.fromMap(String id, Map<String, dynamic> m) => FinTxn(
@@ -396,6 +412,12 @@ class FinTxn {
         reconciled: m['reconciled'] as bool? ?? false,
         attachmentData: m['attachmentData'] as String?,
         attachmentName: m['attachmentName'] as String? ?? '',
+        service: m['service'] as String? ?? '',
+        serviceLabel: m['serviceLabel'] as String? ?? '',
+        details: [
+          for (final d in (m['details'] as List? ?? const []))
+            if (d is Map) (l: '${d['l'] ?? ''}', v: '${d['v'] ?? ''}'),
+        ],
       );
 }
 

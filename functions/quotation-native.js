@@ -95,7 +95,8 @@ const {
 } = require("./quotation-channel");
 
 /** The 8 quotation type codes (S1 §36 — data rows in the workbook). */
-const TYPE_CODES = ["UMR", "HTL", "VSA", "TRN", "TUR", "VIS", "TKT", "OTH"];
+const TYPE_CODES = ["UMR", "HAJ", "HTL", "VSA", "TRN", "TUR", "VIS", "TKT",
+  "GRP", "OTH"];
 
 /** Client types as the Dart payload sends them (`clientType.label`). */
 const CLIENT_TYPES = ["B2B", "B2C"];
@@ -541,7 +542,15 @@ async function readMasters(db, kind, { includeInactive = false } = {}) {
   const snap = await db.collection("quotationMasters").doc(kind).get();
   const rows = ((snap.exists && snap.data()) || {}).rows || [];
   const list = Array.isArray(rows) ? rows : [];
-  return includeInactive ? list : list.filter((r) => r && r.active !== false);
+  if (includeInactive) return list;
+  // The desk is offered only what is on offer today: switched on, not
+  // archived, inside its validity dates; and nothing internal (who
+  // changed it and when, supplier, notes).
+  // eslint-disable-next-line global-require
+  const sr = require("./service-rates.js");
+  const today = karachiDate(new Date());
+  return list.filter((r) => sr.isCurrent(r, today))
+    .map((r) => sr.publicRow(kind, r));
 }
 
 /** Recursively key-sorted copy, for a deterministic fingerprint. */
@@ -956,6 +965,10 @@ function buildBooking({ number, quotationDoc, status, now = new Date(),
     agentCode: isB2B
       ? (String(qa.code || "") || String((prev && prev.agentCode) || ""))
       : "",
+    // The agent's account in Agent Management (the ledger party).
+    agentAccountId: isB2B
+      ? (String(qa.accountId || "") ||
+        String((prev && prev.agentAccountId) || "")) : "",
     passengerNames: keepPrev(prev, "passengerNames", ""),
     adults: Number(trip.adults || 0),
     children: Number(trip.children || 0),
@@ -1098,7 +1111,8 @@ function buildVoucherViewModel({ quotationDoc, booking = null, scope }) {
   const isUmrah = typeCode === "UMR" || services.some((s) =>
     /umrah/i.test(String((s || {}).service || "")));
   const title = scope === "FULL"
-    ? (isUmrah ? "UMRAH PACKAGE VOUCHER" : "SERVICE VOUCHER")
+    ? (typeCode === "HAJ" ? "HAJJ PACKAGE VOUCHER"
+      : isUmrah ? "UMRAH PACKAGE VOUCHER" : "SERVICE VOUCHER")
     : (BK_SCOPE_TITLES[scope] || "SERVICE VOUCHER");
   const hotels = services.filter((s) =>
     String((s || {}).category || "").toUpperCase() === "HOTEL");
@@ -1235,6 +1249,27 @@ async function runNativeQuotationAction({ db, log = null, postGateway,
         return failed("invalid_quotation", invalid.message, null,
           invalid.field);
       }
+      // A B2B quotation names its agent by the account in Agent
+      // Management, not by a typed name: `accountId` must be a live agent
+      // account, and the stored name is the account's.
+      const agentRef = quotation.agent || {};
+      if (/b2b/i.test(String(quotation.clientType || "")) &&
+          agentRef.accountId) {
+        const snap = await db.collection("parties")
+          .doc(String(agentRef.accountId).slice(0, 120)).get();
+        const party = snap.exists ? snap.data() || {} : null;
+        if (!party || party.type !== "agent" || party.enabled === false) {
+          return failed("invalid_quotation",
+            "The selected agent account was not found in Agent " +
+            "Management. Choose the agent again.", null, "agent");
+        }
+        // `agent.id` stays the agent-portal register id (bookings key
+        // on it); the ledger account is `accountId`.
+        quotation.agent = { ...agentRef,
+          accountId: String(agentRef.accountId),
+          name: String(party.name || agentRef.name || "").trim(),
+          code: String(agentRef.code || party.code || "") };
+      }
       // Retry reuses the issued number — a second issue for the same
       // quotation would orphan the first (the sheet lesson).
       let number = String(params.quotationNo || "");
@@ -1309,9 +1344,14 @@ async function runNativeQuotationAction({ db, log = null, postGateway,
           `Unknown master kind "${kind.slice(0, 30)}" — use one of: ` +
           `${MASTER_KINDS.join(", ")}.`, null, "kind");
       }
-      const rows = await readMasters(db, kind, {
+      // The whole catalogue, with its internal fields, is read through
+      // Service Rate Management (Admin). Here even the inactive rows
+      // carry nothing internal.
+      // eslint-disable-next-line global-require
+      const srates = require("./service-rates.js");
+      const rows = (await readMasters(db, kind, {
         includeInactive: params.includeInactive === true,
-      });
+      })).map((r) => srates.publicRow(kind, r));
       return done({ kind, rows });
     }
 

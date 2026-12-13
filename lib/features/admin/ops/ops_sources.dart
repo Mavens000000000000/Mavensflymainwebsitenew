@@ -19,6 +19,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../data/dept_scope.dart';
 import '../../../data/firebase/firebase_bootstrap.dart';
 import '../../../data/models/booking_crm.dart';
 import '../../../data/models/cms_models.dart';
@@ -108,6 +109,12 @@ final opsRangeBookingsProvider =
   if (!FirebaseBootstrap.initialized) {
     return Stream.value(const OpsRangeResult([])).map(remember);
   }
+  // A department's window already holds every booking it may read, so
+  // it has no wider range to ask for (and the server would refuse it).
+  final scope = ref.watch(viewScopeProvider);
+  if (scope == null || !readsEveryBooking(scope)) {
+    return Stream.value(const OpsRangeResult([])).map(remember);
+  }
   return FirebaseFirestore.instance
       .collection('confirmedBookings')
       .where('travelEndAt', isGreaterThanOrEqualTo: rangeLowerBoundIso(key))
@@ -176,7 +183,9 @@ bool isOwnerLogin(StaffMember? me) =>
 List<ConfirmedBooking> opsVisibleBookings(
         List<ConfirmedBooking> all, StaffMember? me,
         {required Department desk}) =>
-    me?.department == desk ? all : visibleBookings(all, me);
+    me?.department == desk
+        ? all
+        : visibleBookings(all, me, salesOwnOnly: false);
 
 /// What a board reads.
 @immutable

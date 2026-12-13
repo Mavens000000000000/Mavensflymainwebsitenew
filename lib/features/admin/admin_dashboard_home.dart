@@ -6,10 +6,12 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/finance_providers.dart';
+import 'dashboard/ceo_overview.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/models/permissions.dart';
 import '../../data/models/procurement.dart';
+import 'widgets/admin_nav_config.dart' show kProcurementDeskArchived;
 import '../../data/seed_frontend_data.dart';
 import 'admin_booking_crm.dart' show BookingLens, applyLens;
 import 'admin_hotel_desk.dart';
@@ -120,8 +122,9 @@ class AdminDashboardHome extends ConsumerWidget {
                 me.role == StaffRole.systemAdmin.id ||
                 (me.department == Department.accounts &&
                     staffCan(me, 'accounts.view')));
-        final canSeeProcurement =
-            me != null && staffCan(me, 'procurement.view');
+        final canSeeProcurement = !kProcurementDeskArchived &&
+            me != null &&
+            staffCan(me, 'procurement.view');
 
         // Staff-wise performance from lead assignments.
         final byStaff = <String, ({int total, int won, int open})>{};
@@ -206,7 +209,7 @@ class AdminDashboardHome extends ConsumerWidget {
                 greeting: greeting,
                 firstName: firstName,
                 isSuper: isSuper,
-                departmentLabel: me?.department.label ?? '',
+                departmentLabel: me == null ? '' : staffBadgeLabel(me),
                 roleLine: isSuper
                     ? 'You have full authority across the '
                         'entire portal — real-time '
@@ -220,10 +223,10 @@ class AdminDashboardHome extends ConsumerWidget {
                         ? 'Your workspace — leads, follow-ups '
                             'and documents in real time.'
                         : sells
-                            ? 'Your ${me.department.label} '
+                            ? 'Your ${staffBadgeLabel(me)} '
                                 'workspace — leads, follow-ups '
                                 'and documents in real time.'
-                            : 'Your ${me.department.label} '
+                            : 'Your ${staffBadgeLabel(me)} '
                                 'workspace — today\'s work and what '
                                 'is waiting for you.'),
                 dateLabel:
@@ -282,6 +285,7 @@ class AdminDashboardHome extends ConsumerWidget {
                         onOpenSection: onOpenSection)
                     : null,
               ),
+              if (isSuper) CeoOverview(onOpenSection: onOpenSection),
               const SizedBox(height: AppSpace.md),
               if (sells) ...[
                 _MonthTrend(leads: scoped, now: now),
@@ -606,9 +610,9 @@ class AdminDashboardHome extends ConsumerWidget {
                                   onTap: (onOpenSection != null &&
                                           (canOpenSection == null ||
                                               canOpenSection!(
-                                                  'Leads & CRM')))
+                                                  'Website Leads')))
                                       ? () => onOpenSection!(
-                                          'Leads & CRM')
+                                          'Website Leads')
                                       : null,
                                   leading: Icon(Icons.alarm,
                                       size: 16, color: cc.error),
@@ -1786,7 +1790,7 @@ class _AttentionQueue extends StatelessWidget {
           color: cc.warning,
           title: '$quotedCount quotes awaiting decision',
           subtitle: 'Customers have the price — chase the reply',
-          onReview: _review('Leads & CRM'),
+          onReview: _review('Website Leads'),
         ),
       if (freshCount > 0)
         _AttentionRow(
@@ -1796,7 +1800,7 @@ class _AttentionQueue extends StatelessWidget {
           subtitle: unassignedFresh > 0
               ? '$unassignedFresh unassigned — assign an owner'
               : 'All assigned — first touch pending',
-          onReview: _review('Leads & CRM'),
+          onReview: _review('Website Leads'),
         ),
       if (followUpsDue > 0)
         _AttentionRow(
@@ -1804,7 +1808,7 @@ class _AttentionQueue extends StatelessWidget {
           color: cc.error,
           title: '$followUpsDue follow-ups due',
           subtitle: 'Due today or overdue — see the list below',
-          onReview: _review('Leads & CRM'),
+          onReview: _review('Website Leads'),
         ),
       if (paymentPending > 0)
         _AttentionRow(
@@ -1812,7 +1816,7 @@ class _AttentionQueue extends StatelessWidget {
           color: cc.error,
           title: '$paymentPending payments pending',
           subtitle: 'Won leads with money still to receive',
-          onReview: _review('Leads & CRM'),
+          onReview: _review('Website Leads'),
         ),
     ];
     return Column(

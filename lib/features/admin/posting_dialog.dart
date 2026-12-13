@@ -1,0 +1,540 @@
+/// Post to agent account: the agent, the rate of every ticked row and,
+/// where there is one, its vendor and cost are entered here, checked,
+/// totalled, and sent in one posting. A row that is not complete is
+/// named with its reason and held back; the others post.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/design/console_palette.dart';
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../data/service_posting.dart';
+import '../../core/utils/format.dart';
+import 'travel_dates_editor.dart';
+
+/// What the dialog hands back to be posted.
+class PostingRequest {
+  const PostingRequest(this.ids, this.agentId, this.rates, this.costs,
+      {this.departure = '', this.returnDate = ''});
+
+  /// Optional travel dates for the ticked visas, `YYYY-MM-DD` or ''.
+  final String departure;
+  final String returnDate;
+  final List<String> ids;
+  final String agentId;
+  final Map<String, int> rates;
+  final Map<String, ({String vendorId, int costPkr})> costs;
+}
+
+int _pkr(String v) =>
+    int.tryParse(v.replaceAll(RegExp(r'[,\s]|rs\.?|pkr', caseSensitive: false), '')) ??
+    0;
+
+class PostToAccountDialog extends StatefulWidget {
+  const PostToAccountDialog(
+      {super.key, required this.board, required this.rows});
+  final PostingBoard board;
+  final List<PostingRow> rows;
+
+  @override
+  State<PostToAccountDialog> createState() => _State();
+}
+
+class _State extends State<PostToAccountDialog> {
+  late final Map<String, TextEditingController> _rate = {
+    for (final r in widget.rows)
+      r.id: TextEditingController(text: r.salePkr > 0 ? '${r.salePkr}' : ''),
+  };
+  late final Map<String, TextEditingController> _cost = {
+    for (final r in widget.rows)
+      r.id: TextEditingController(text: r.costPkr > 0 ? '${r.costPkr}' : ''),
+  };
+  late final Map<String, String> _vendor = {
+    for (final r in widget.rows) r.id: r.costVendorId,
+  };
+  // Optional, visas only: posting never waits on them.
+  bool _travelOpen = false;
+  String _departure = '';
+  String _return = '';
+  final _allRate = TextEditingController();
+  final _allCost = TextEditingController();
+  String _agentId = '';
+  String _allVendor = '';
+  bool _tried = false;
+
+  bool get _costs => widget.board.vendors.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    // One agent already allocated to all of them: start on that agent.
+    final agents = {for (final r in widget.rows) r.agentId};
+    if (agents.length == 1) _agentId = agents.first;
+  }
+
+  @override
+  void dispose() {
+    for (final c in [..._rate.values, ..._cost.values, _allRate, _allCost]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  String _agentOf(PostingRow r) => _agentId.isNotEmpty ? _agentId : r.agentId;
+
+  /// Why this row would be held back; '' when it can post.
+  String _why(PostingRow r) {
+    final out = <String>[
+      if (r.failed) 'Validation required',
+      for (final x in r.reasons)
+        if (x.startsWith('Details missing')) x,
+      if (_agentOf(r).isEmpty) 'Agent not selected',
+      if (_pkr(_rate[r.id]!.text) <= 0) 'Rate required',
+      if (_costs &&
+          (_pkr(_cost[r.id]!.text) > 0) != (_vendor[r.id] ?? '').isNotEmpty)
+        (_vendor[r.id] ?? '').isEmpty ? 'Vendor missing' : 'Cost missing',
+    ];
+    return out.join(' · ');
+  }
+
+  void _applyAll() => setState(() {
+        for (final r in widget.rows) {
+          if (_allRate.text.trim().isNotEmpty) _rate[r.id]!.text = _allRate.text;
+          if (_allCost.text.trim().isNotEmpty) _cost[r.id]!.text = _allCost.text;
+          if (_allVendor.isNotEmpty) _vendor[r.id] = _allVendor;
+        }
+      });
+
+  void _submit(List<PostingRow> ok) {
+    setState(() => _tried = true);
+    if (ok.isEmpty) return;
+    if (TravelDatesEditor.problem(_departure, _return) != null) return;
+    Navigator.pop(
+        context,
+        PostingRequest(
+          [for (final r in ok) r.id],
+          _agentId,
+          {for (final r in ok) r.id: _pkr(_rate[r.id]!.text)},
+          {
+            for (final r in ok)
+              if ((_vendor[r.id] ?? '').isNotEmpty)
+                r.id: (
+                  vendorId: _vendor[r.id]!,
+                  costPkr: _pkr(_cost[r.id]!.text)
+                ),
+          },
+          departure: _departure,
+          returnDate: _return,
+        ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = widget.rows;
+    final ok = [
+      for (final r in rows)
+        if (_why(r).isEmpty) r,
+    ];
+    final total = ok.fold<int>(0, (a, r) => a + _pkr(_rate[r.id]!.text));
+    final cost = ok.fold<int>(0, (a, r) => a + _pkr(_cost[r.id]!.text));
+    final nameKey = widget.board.fields.first.key;
+    final second = widget.board.fields.length > 1
+        ? widget.board.fields[1].key
+        : nameKey;
+    final third = widget.board.fields
+        .where((f) => f.required && f.key != nameKey && f.key != second)
+        .map((f) => f.key)
+        .firstOrNull;
+    final money = [FilteringTextInputFormatter.allow(RegExp(r'[0-9,]'))];
+    Widget stat(String label, String value, {Color? color, String? k}) =>
+        Padding(
+          padding: const EdgeInsets.only(right: AppSpace.lg),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(label.toUpperCase(),
+                    style: AppType.bodySmall(color: cc.textSecondary)
+                        .copyWith(fontSize: 10.5, letterSpacing: 0.6)),
+                Text(value,
+                    key: k == null ? null : ValueKey(k),
+                    style: AppType.body().copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: color ?? cc.textPrimary)),
+              ]),
+        );
+    return Dialog(
+      insetPadding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1080, maxHeight: 760),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Post to agent account',
+                  style: AppType.h3().copyWith(fontSize: 20)),
+              const SizedBox(height: 4),
+              Text(
+                  'Choose the agent and enter the selling rate of each '
+                  '${kPostingServices[widget.board.service]?.toLowerCase() ?? ''} '
+                  'entry. One invoice is raised for the agent with a line '
+                  'per entry, and the sale is entered in the ledger.'
+                  '${_costs ? ' A vendor and cost, where entered, post the vendor bill with it.' : ''}',
+                  style: AppType.bodySmall(color: cc.textSecondary)),
+              const SizedBox(height: AppSpace.md),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                children: [
+                  DropdownMenu<String>(
+                    key: const ValueKey('post-agent'),
+                    width: 260,
+                    enableFilter: true,
+                    requestFocusOnTap: true,
+                    initialSelection: _agentId.isEmpty ? null : _agentId,
+                    label: const Text('Agent *'),
+                    errorText: _tried &&
+                            rows.any((r) => _agentOf(r).isEmpty)
+                        ? 'Choose the agent'
+                        : null,
+                    onSelected: (v) => setState(() => _agentId = v ?? ''),
+                    dropdownMenuEntries: [
+                      for (final a in widget.board.agents)
+                        DropdownMenuEntry(value: a.id, label: a.name),
+                    ],
+                  ),
+                  SizedBox(
+                    width: 150,
+                    child: TextField(
+                      key: const ValueKey('post-rate-all'),
+                      controller: _allRate,
+                      inputFormatters: money,
+                      decoration: const InputDecoration(
+                          isDense: true, labelText: 'Rate for all (PKR)'),
+                      onSubmitted: (_) => _applyAll(),
+                    ),
+                  ),
+                  if (_costs) ...[
+                    DropdownMenu<String>(
+                      key: const ValueKey('post-vendor-all'),
+                      width: 220,
+                      enableFilter: true,
+                      requestFocusOnTap: true,
+                      label: const Text('Vendor for all'),
+                      onSelected: (v) =>
+                          setState(() => _allVendor = v ?? ''),
+                      dropdownMenuEntries: [
+                        for (final a in widget.board.vendors)
+                          DropdownMenuEntry(value: a.id, label: a.name),
+                      ],
+                    ),
+                    SizedBox(
+                      width: 150,
+                      child: TextField(
+                        key: const ValueKey('post-cost-all'),
+                        controller: _allCost,
+                        inputFormatters: money,
+                        decoration: const InputDecoration(
+                            isDense: true, labelText: 'Cost for all (PKR)'),
+                        onSubmitted: (_) => _applyAll(),
+                      ),
+                    ),
+                  ],
+                  OutlinedButton.icon(
+                    key: const ValueKey('post-apply-all'),
+                    onPressed: _applyAll,
+                    icon: const Icon(Icons.copy_all_outlined, size: 18),
+                    label: const Text('Apply to all rows'),
+                  ),
+                ],
+              ),
+              if (widget.board.service == 'visa') ...[
+                const SizedBox(height: AppSpace.sm),
+                if (!_travelOpen)
+                  TextButton.icon(
+                    key: const ValueKey('post-add-travel'),
+                    onPressed: () => setState(() => _travelOpen = true),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Add Travel Dates'),
+                  )
+                else ...[
+                  Text('TRAVEL INFORMATION (OPTIONAL)',
+                      style: AppType.bodySmall(color: cc.textSecondary)
+                          .copyWith(fontSize: 10.5, letterSpacing: 0.6)),
+                  const SizedBox(height: AppSpace.xs),
+                  TravelDatesEditor(
+                    departure: _departure,
+                    returnDate: _return,
+                    onChanged: (d, r) => setState(() {
+                      _departure = d;
+                      _return = r;
+                    }),
+                  ),
+                  Text(
+                      'Saved on each visa posted here. They can be added '
+                      'or changed later in Visa Travel & Return Tracking.',
+                      style: AppType.bodySmall(color: cc.textTertiary)),
+                ],
+              ],
+              const SizedBox(height: AppSpace.md),
+              Expanded(
+                child: Container(
+                  decoration: BoxDecoration(
+                      border: Border.all(color: cc.line),
+                      borderRadius: BorderRadius.circular(AppRadius.sm)),
+                  child: ListView.separated(
+                    itemCount: rows.length,
+                    separatorBuilder: (_, _) =>
+                        Divider(height: 1, color: cc.line),
+                    itemBuilder: (context, i) {
+                      final r = rows[i];
+                      final why = _why(r);
+                      return Container(
+                        color: why.isNotEmpty && _tried
+                            ? cc.error.withValues(alpha: 0.06)
+                            : null,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 6),
+                        child: Row(children: [
+                          Expanded(
+                            flex: 5,
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(r.text(nameKey),
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppType.body().copyWith(
+                                          fontWeight: FontWeight.w600)),
+                                  Text(
+                                      [
+                                        r.text(second),
+                                        if (third != null) r.text(third),
+                                      ].where((x) => x.isNotEmpty).join(' · '),
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppType.bodySmall(
+                                          color: cc.textSecondary)),
+                                  if (why.isNotEmpty)
+                                    Text(why,
+                                        key: ValueKey('post-why-${r.id}'),
+                                        style: AppType.bodySmall(
+                                                color: cc.error)
+                                            .copyWith(
+                                                fontWeight: FontWeight.w600)),
+                                ]),
+                          ),
+                          SizedBox(
+                            width: 130,
+                            child: TextField(
+                              key: ValueKey('post-rate-${r.id}'),
+                              controller: _rate[r.id],
+                              inputFormatters: money,
+                              textAlign: TextAlign.right,
+                              textInputAction: TextInputAction.next,
+                              decoration: InputDecoration(
+                                  isDense: true,
+                                  labelText: 'Rate (PKR)',
+                                  errorText: _tried &&
+                                          _pkr(_rate[r.id]!.text) <= 0
+                                      ? 'Required'
+                                      : null),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                          if (_costs) ...[
+                            const SizedBox(width: 8),
+                            DropdownMenu<String>(
+                              key: ValueKey(
+                                  'post-vendor-${r.id}-${_vendor[r.id]}'),
+                              width: 190,
+                              initialSelection: (_vendor[r.id] ?? '').isEmpty
+                                  ? null
+                                  : _vendor[r.id],
+                              label: const Text('Vendor'),
+                              inputDecorationTheme:
+                                  const InputDecorationTheme(isDense: true),
+                              onSelected: (v) =>
+                                  setState(() => _vendor[r.id] = v ?? ''),
+                              dropdownMenuEntries: [
+                                const DropdownMenuEntry(
+                                    value: '', label: 'No vendor yet'),
+                                for (final a in widget.board.vendors)
+                                  DropdownMenuEntry(
+                                      value: a.id, label: a.name),
+                              ],
+                            ),
+                            const SizedBox(width: 8),
+                            SizedBox(
+                              width: 120,
+                              child: TextField(
+                                key: ValueKey('post-cost-${r.id}'),
+                                controller: _cost[r.id],
+                                inputFormatters: money,
+                                textAlign: TextAlign.right,
+                                textInputAction: TextInputAction.next,
+                                decoration: const InputDecoration(
+                                    isDense: true, labelText: 'Cost (PKR)'),
+                                onChanged: (_) => setState(() {}),
+                              ),
+                            ),
+                          ],
+                        ]),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpace.md),
+              Row(children: [
+                stat('Selected', '${rows.length}'),
+                stat('Ready', '${ok.length}',
+                    color: cc.success, k: 'post-ready'),
+                stat('Held back', '${rows.length - ok.length}',
+                    color: rows.length == ok.length ? null : cc.error,
+                    k: 'post-held'),
+                stat('Currency', 'PKR'),
+                stat('Total to post', moneyPkr(total), k: 'post-total'),
+                if (_costs) ...[
+                  stat('Vendor cost', moneyPkr(cost)),
+                  stat('Profit', moneyPkr(total - cost),
+                      color: total - cost < 0 ? cc.error : cc.success),
+                ],
+                const Spacer(),
+                TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancel')),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  key: const ValueKey('post-confirm'),
+                  onPressed: () => _submit(ok),
+                  icon: const Icon(Icons.point_of_sale_outlined, size: 18),
+                  label: Text(ok.length == rows.length
+                      ? 'Post ${ok.length} to agent account'
+                      : 'Post the ${ok.length} ready'),
+                ),
+              ]),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The counters of the Unposted Entries Center: every service this
+/// login may open, with what still stands between its rows and the
+/// agent's account. Tapping a service opens its unposted list.
+class UnpostedCounters extends StatelessWidget {
+  const UnpostedCounters(
+      {super.key,
+      required this.summary,
+      this.selected,
+      this.onOpen,
+      this.compact = false});
+
+  /// Compact: the total, then only what needs attention. A row of
+  /// zeros says nothing.
+  final bool compact;
+  final PostingSummary summary;
+  final String? selected;
+  final void Function(String service)? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = summary.all;
+    Widget pill(String label, int n, Color color, {String? k}) => Container(
+          key: k == null ? null : ValueKey(k),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+              color: color.withValues(alpha: n > 0 ? 0.10 : 0.04),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              border: Border.all(
+                  color: color.withValues(alpha: n > 0 ? 0.45 : 0.15))),
+          child: Text('$label  $n',
+              style: AppType.bodySmall(
+                      color: n > 0 ? color : cc.textTertiary)
+                  .copyWith(fontWeight: FontWeight.w700)),
+        );
+    if (compact) {
+      final issues = [
+        ('Ready for posting', a.ready, cc.info),
+        ('Agent missing', a.noAgent, cc.warning),
+        ('Rate missing', a.noRate, cc.warning),
+        ('Details incomplete', a.incomplete, cc.warning),
+        ('Vendor not entered', a.noVendor, cc.warning),
+        ('Validation errors', a.invalid, cc.error),
+        ('Posting failed', a.failed, cc.error),
+      ];
+      return Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            pill('UNPOSTED ENTRIES', a.unposted,
+                a.unposted > 0 ? cc.error : cc.success,
+                k: 'unposted-total'),
+            for (final (label, n, color) in issues)
+              if (n > 0) pill(label, n, color),
+            for (final e in summary.labels.entries)
+              if (e.key != selected &&
+                  (summary.services[e.key]?.unposted ?? 0) > 0)
+                ActionChip(
+                  key: ValueKey('unposted-${e.key}'),
+                  visualDensity: VisualDensity.compact,
+                  side: BorderSide(color: cc.error),
+                  label: Text(
+                      '${e.value}: ${summary.services[e.key]!.unposted} '
+                      'not posted',
+                      style: AppType.bodySmall(color: cc.error)
+                          .copyWith(fontWeight: FontWeight.w700)),
+                  onPressed: onOpen == null ? null : () => onOpen!(e.key),
+                ),
+            if (a.unposted == 0)
+              Text('Everything imported has been posted.',
+                  style: AppType.bodySmall(color: cc.textSecondary)),
+          ]);
+    }
+    return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            pill('UNPOSTED ENTRIES', a.unposted, cc.error,
+                k: 'unposted-total'),
+            pill('Ready for posting', a.ready, cc.info),
+            pill('Agent missing', a.noAgent, cc.warning),
+            pill('Rate missing', a.noRate, cc.warning),
+            pill('Details incomplete', a.incomplete, cc.warning),
+            pill('Vendor not entered', a.noVendor, cc.warning),
+            pill('Validation errors', a.invalid, cc.error),
+            pill('Posting failed', a.failed, cc.error),
+            pill('Posted', a.posted, cc.success),
+          ]),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final e in summary.labels.entries)
+              ActionChip(
+                key: ValueKey('unposted-${e.key}'),
+                backgroundColor: selected == e.key ? cc.ink50 : null,
+                side: BorderSide(
+                    color: (summary.services[e.key]?.unposted ?? 0) > 0
+                        ? cc.error
+                        : cc.line),
+                label: Text(
+                    '${e.value}: '
+                    '${summary.services[e.key]?.unposted ?? 0} not posted',
+                    style: AppType.bodySmall(
+                            color:
+                                (summary.services[e.key]?.unposted ?? 0) > 0
+                                    ? cc.error
+                                    : cc.textSecondary)
+                        .copyWith(fontWeight: FontWeight.w700)),
+                onPressed: onOpen == null ? null : () => onOpen!(e.key),
+              ),
+          ]),
+        ]);
+  }
+}

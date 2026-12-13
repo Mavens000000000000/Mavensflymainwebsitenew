@@ -14,6 +14,7 @@ library;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/dept_scope.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/booking_crm.dart';
 import '../../data/models/cms_models.dart';
@@ -44,15 +45,40 @@ final bookingWindowProvider =
 final confirmedBookingsProvider =
     StreamProvider<List<ConfirmedBooking>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  final scope = ref.watch(viewScopeProvider);
+  if (scope == null) return const Stream.empty();
+  final col = FirebaseFirestore.instance.collection('confirmedBookings');
+  List<ConfirmedBooking> read(QuerySnapshot<Map<String, dynamic>> s) => [
+        for (final d in s.docs) ConfirmedBooking.fromMap(d.id, d.data()),
+      ];
+  if (!readsEveryBooking(scope)) {
+    // A department: its own bookings, the ones assigned to this login
+    // and the ones it created. The server refuses anything wider.
+    return joinLive<ConfirmedBooking>(
+      [
+        for (final field in [
+          // A salesperson: their own only (the rules refuse the rest).
+          if (scope.dept != 'sales') 'dept',
+          'assignedTo',
+          'createdBy',
+        ])
+          col
+              .where(field,
+                  isEqualTo: field == 'dept' ? scope.dept : scope.email)
+              .snapshots()
+              .map(read),
+      ],
+      id: (b) => b.number,
+      sort: (a, b) => (b.updatedAt ?? DateTime(2000))
+          .compareTo(a.updatedAt ?? DateTime(2000)),
+    );
+  }
   final limit = ref.watch(bookingWindowProvider);
-  return FirebaseFirestore.instance
-      .collection('confirmedBookings')
+  return col
       .orderBy('updatedAt', descending: true)
       .limit(limit)
       .snapshots()
-      .map((s) => [
-            for (final d in s.docs) ConfirmedBooking.fromMap(d.id, d.data()),
-          ]);
+      .map(read);
 });
 
 /// One booking, live. Used by the detail page so an edit made by
@@ -169,8 +195,12 @@ final bookingMoneyProvider =
 /// deployed by hand in this project, and a missing one throws
 /// FAILED_PRECONDITION for every department user at once — turning a
 /// permissions decision into an outage.
+/// [salesOwnOnly]: a salesperson's own bookings only (the Booking CRM
+/// and the dashboard). The operations boards pass false: they lay out
+/// whatever the server let this login read.
 List<ConfirmedBooking> visibleBookings(
-    List<ConfirmedBooking> all, StaffMember? me) {
+    List<ConfirmedBooking> all, StaffMember? me,
+    {bool salesOwnOnly = true}) {
   if (me == null) return const [];
   if (me.department == Department.superAdmin ||
       me.role == StaffRole.systemAdmin.id ||
@@ -181,7 +211,11 @@ List<ConfirmedBooking> visibleBookings(
   final mine = me.department.id;
   return [
     for (final b in all)
-      if (b.dept == mine || b.assignedTo == me.email) b,
+      if ((b.dept == mine &&
+              !(salesOwnOnly && me.department == Department.sales)) ||
+          b.assignedTo == me.email ||
+          b.createdBy == me.email)
+        b,
   ];
 }
 
@@ -214,6 +248,8 @@ List<ConfirmedBooking> visibleBookings(
 bool canSeeBookingCosts(StaffMember? me) {
   if (me == null || !me.enabled) return false;
   if (me.department == Department.accounts) return true;
+  // Owner decision 2026-12-13: Admin (Manager) sees them too.
+  if (me.role == 'systemAdmin') return true;
   return staffCan(me, 'accounts.costing');
 }
 
@@ -225,3 +261,28 @@ final myBookingsProvider = Provider<List<ConfirmedBooking>>((ref) {
       const <ConfirmedBooking>[];
   return visibleBookings(all, ref.watch(staffSelfProvider).value);
 });
+
+/// Who may open "Quotations and vendor costs": Accounts, the owner, a
+/// System Admin and the Operations desks that arrange the services.
+/// A selling desk may not (the gateway refuses it too): what a sale
+/// cost is not a salesperson's figure.
+bool canOpenQuotationWork(StaffMember? me) =>
+    me != null &&
+    me.enabled &&
+    (me.department == Department.superAdmin ||
+        me.department == Department.accounts ||
+        me.role == StaffRole.systemAdmin.id ||
+        const {
+          'operations', 'umrah', 'visas', 'hotels', 'ticketing',
+          'groupTickets', 'transport', 'tours',
+        }.contains(me.department.id));
+
+/// Who enters and reads what a vendor charges on a quotation: Accounts
+/// an Admin (Manager) and the CEO (owner decisions 2026-12-12; the
+/// gateway enforces it).
+bool canEnterVendorCost(StaffMember? me) =>
+    me != null &&
+    me.enabled &&
+    (me.department == Department.superAdmin ||
+        me.role == StaffRole.systemAdmin.id ||
+        me.department == Department.accounts);

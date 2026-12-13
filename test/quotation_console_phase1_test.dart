@@ -531,7 +531,7 @@ void main() {
         gate.complete(const <MasterRow>[]);
       }
       await tester.pumpAndSettle();
-      expect(find.textContaining('Could not load the rate masters'),
+      expect(find.textContaining('Could not load the service rates'),
           findsNothing);
     });
 

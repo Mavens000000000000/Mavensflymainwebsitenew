@@ -2,6 +2,8 @@
 /// vendor costs to post and services with no cost, each one press away.
 library;
 
+import '../../../data/service_posting.dart';
+import '../service_posting_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -116,6 +118,20 @@ class _State extends ConsumerState<AccountsQueue> {
               'Vendor costs to post', _costs, () async {
             await showQuotationWork(context);
             _load();
+          }),
+          // Imported and not yet posted to an agent's account, every
+          // service: red until the count is zero.
+          _tile(
+              'unposted',
+              Icons.report_gmailerrorred_outlined,
+              'Unposted entries',
+              ref.watch(postingSummaryProvider).value?.all.unposted,
+              () async {
+            await showDialog<void>(
+                context: context,
+                builder: (_) => const Dialog.fullscreen(
+                    child: Scaffold(body: ServicePostingScreen())));
+            ref.invalidate(postingSummaryProvider);
           }),
           _tile('uncosted', Icons.rule_outlined, 'Invoices not fully costed',
               uncosted, () => showUncostedReport(context)),

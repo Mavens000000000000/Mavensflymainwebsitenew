@@ -275,6 +275,11 @@ async function syncLeadSheet(db, settings, conn,
         phone: doc.phone, source: doc.source, createdAt });
     } else {
       const ref = db.collection("inquiries").doc();
+      // Available to claim (functions/lead-ownership.js).
+      if (typeof doc.handledBy !== "string") {
+        doc.handledBy = "";
+        doc.handledByName = "";
+      }
       batch.set(ref, doc);
       centralQueue.push({ id: ref.id, doc });
       pending++;

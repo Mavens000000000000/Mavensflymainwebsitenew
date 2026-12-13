@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/utils/format.dart' show moneyPkr;
+
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
@@ -12,11 +14,15 @@ import '../../data/models/travel_package.dart';
 import '../../data/tax_split.dart';
 import 'admin_finance.dart' show showVoucherDialog;
 import 'admin_providers.dart';
+import 'booking_providers.dart' show myBookingsProvider;
+import 'posting_waiting_bookings.dart';
 import 'finance_notes.dart';
+import 'service_entry_dialog.dart';
 import 'service_posting_screen.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
+import 'widgets/posting_ui.dart';
 
 /// SaaS-layer accounting screens: service costing (backend costs hidden
 /// from departments), tax & charges, document branding, and finance
@@ -73,27 +79,29 @@ class PostingCenterScreen extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Padding(
-            padding: EdgeInsets.fromLTRB(AppSpace.md, AppSpace.md, AppSpace.md, 0),
+            padding: EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
             child: SectionToolbar(
               title: 'Posting Center',
-              subtitle: 'Bulk posting from imported sheets, and single '
-                  'entries. Every posting is a balanced double entry.',
+              subtitle: 'Sales enters a sale once, as a booking. Accounts '
+                  'posts it here, and records money in, money out and '
+                  'corrections.',
             ),
           ),
           const TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
+            padding: EdgeInsets.symmetric(horizontal: AppSpace.md),
             tabs: [
-              Tab(key: ValueKey('posting-tab-bulk'), text: 'Bulk import & posting'),
-              Tab(key: ValueKey('posting-tab-single'), text: 'Single entries & notes'),
+              Tab(key: ValueKey('posting-tab-single'), text: 'Bookings & payments'),
+              Tab(key: ValueKey('posting-tab-bulk'), text: 'Agent sheet import'),
             ],
           ),
           const Expanded(
             child: TabBarView(
               physics: NeverScrollableScrollPhysics(),
               children: [
-                ServicePostingScreen(embedded: true),
                 _SingleEntries(),
+                ServicePostingScreen(embedded: true),
               ],
             ),
           ),
@@ -111,223 +119,247 @@ class _SingleEntries extends ConsumerWidget {
     final perms = ref.watch(finPermsProvider);
     if (!perms.can('post')) return const _AdminOnly();
 
-    final groups = <(String, List<(IconData, String, String, VoidCallback)>)>[
+    // One door for each kind of posting. A sale is always ONE entry
+    // (its invoice, the customer's account and, when known, the vendor's
+    // cost); the rest is money in, money out and corrections.
+    final groups =
+        <(String, IconData, List<(IconData, String, String, VoidCallback)>)>[
       (
-        'SALES POSTING',
+        'MONEY IN',
+        Icons.south_west,
         [
-          (
-            Icons.airplane_ticket_outlined,
-            'Ticketing Sale',
-            'Air ticket sold — receivable up, ticketing sales up.',
-            () => showVoucherDialog(context, VoucherType.sale,
-              partyType: 'customer',
-                dept: 'ticketing')
-          ),
-          (
-            Icons.approval_outlined,
-            'Visa Sale',
-            'Visa service sold (Umrah / visit / any country).',
-            () =>
-                showVoucherDialog(context, VoucherType.sale,
-              partyType: 'customer', dept: 'visas')
-          ),
-          (
-            Icons.mosque_outlined,
-            'Umrah Package Sale',
-            'Umrah package sold to a customer or group.',
-            () =>
-                showVoucherDialog(context, VoucherType.sale,
-              partyType: 'customer', dept: 'umrah')
-          ),
-          (
-            Icons.hotel_outlined,
-            'Hotel Sale',
-            'Hotel booking sold.',
-            () =>
-                showVoucherDialog(context, VoucherType.sale,
-              partyType: 'customer', dept: 'hotels')
-          ),
-          (
-            Icons.directions_bus_outlined,
-            'Transport Sale',
-            'Transport / transfer service sold.',
-            () => showVoucherDialog(context, VoucherType.sale,
-              partyType: 'customer',
-                dept: 'transport')
-          ),
-          (
-            Icons.travel_explore_outlined,
-            'Tour Sale',
-            'International tour sold.',
-            () =>
-                showVoucherDialog(context, VoucherType.sale,
-              partyType: 'customer', dept: 'tours')
-          ),
-        ]
-      ),
-      (
-        'RECEIPTS (MONEY IN)',
-        [
-          (
-            Icons.person_outline,
-            'Customer Receipt',
-            'Payment received from a customer.',
-            () => showVoucherDialog(context, VoucherType.receipt,
-                partyType: 'customer')
-          ),
-          // No Agent Receipt tile: the business is B2C only (owner
-          // decision, Aug 2026). Historical agent vouchers keep
-          // rendering in ledgers and statements — removing the tile
-          // removes the workflow, not the records.
-        ]
-      ),
-      (
-        'PURCHASES & PAYMENTS (MONEY OUT)',
-        [
-          (
-            Icons.receipt_long_outlined,
-            'Vendor Bill / Cost',
-            'Cost booked from airline, hotel supplier or operator.',
-            () => showVoucherDialog(context, VoucherType.bill)
-          ),
           (
             Icons.payments_outlined,
-            'Vendor Payment',
-            'Payment made to a supplier — payable settled.',
+            'Receive payment',
+            'Against an invoice, or an advance on account.',
+            () => showReceivePayment(context)
+          ),
+        ]
+      ),
+      (
+        'MONEY OUT',
+        Icons.north_east,
+        [
+          (
+            Icons.account_balance_wallet_outlined,
+            'Pay a vendor',
+            'Settle what is owed to a supplier.',
             () => showVoucherDialog(context, VoucherType.payment)
           ),
           (
+            Icons.receipt_long_outlined,
+            'Vendor bill without a sale',
+            'Stock or a bulk bill. A cost of a sale goes on its entry.',
+            () => showVoucherDialog(context, VoucherType.bill)
+          ),
+          (
             Icons.request_quote_outlined,
-            'Office Expense',
-            'Rent, salaries, utilities, marketing…',
+            'Office expense',
+            'Rent, salaries, utilities, marketing.',
             () => showVoucherDialog(context, VoucherType.expense)
           ),
         ]
       ),
       (
-        'DEBIT & CREDIT NOTES',
+        'CORRECTIONS & TRANSFERS',
+        Icons.tune,
         [
           (
             Icons.remove_circle_outline,
-            'Credit Note',
-            'Lower what a customer or agent owes (return, discount, '
-                'correction), or record a vendor charging more.',
+            'Credit note',
+            'Lower what a customer owes: refund, discount.',
             () => showNoteDialog(context, credit: true)
           ),
           (
             Icons.add_circle_outline,
-            'Debit Note',
-            'Raise what a customer or agent owes (extra charge), or '
-                'record a vendor allowing a reduction.',
+            'Debit note',
+            'Raise what a customer owes: extra charge.',
             () => showNoteDialog(context, credit: false)
           ),
-        ]
-      ),
-      (
-        'GENERAL VOUCHERS',
-        [
           (
             Icons.swap_horiz,
-            'Bank / Cash Transfer',
-            'Move money between your cash/bank accounts.',
+            'Bank or cash transfer',
+            'Move money between your own accounts.',
             () => showVoucherDialog(context, VoucherType.transfer)
           ),
           (
             Icons.edit_note_outlined,
-            'Journal Voucher',
-            'Manual double entry against any two accounts.',
+            'Journal voucher',
+            'Manual double entry between two accounts.',
             () => showVoucherDialog(context, VoucherType.journal)
           ),
         ]
       ),
     ];
 
+    Widget action(
+            (IconData, String, String, VoidCallback) a) =>
+        InkWell(
+          key: ValueKey('posting-action-${a.$2}'),
+          borderRadius: BorderRadius.circular(AppRadius.xs),
+          onTap: a.$4,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            child: Row(children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                    color: cc.mist.withValues(alpha: .7),
+                    borderRadius: BorderRadius.circular(AppRadius.xs)),
+                child: Icon(a.$1, size: 16, color: cc.textPrimary),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(a.$2,
+                        style: AppType.body().copyWith(
+                            fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    Text(a.$3,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.bodySmall(color: cc.textSecondary)
+                            .copyWith(fontSize: 11.5)),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, size: 18, color: cc.textTertiary),
+            ]),
+          ),
+        );
+
+    final waiting = bookingsWaitingToPost(ref.watch(myBookingsProvider));
+    final waitingPkr = waiting.fold<int>(0, (a, b) => a + b.sellPkr);
+    final oldest = waiting.isEmpty ? null : waiting.first;
+    final oldestDays = oldest?.updatedAt == null
+        ? null
+        : DateTime.now().difference(oldest!.updatedAt!).inDays;
+    final txns = ref.watch(finTxnsProvider).value ?? const <FinTxn>[];
+    final pending = [
+      for (final t in txns)
+        if (!t.approved && !t.voided) t,
+    ];
+    final cash = [
+      for (final a
+          in ref.watch(finAccountsProvider).value ?? const <FinAccount>[])
+        if (a.isCash && a.enabled) a,
+    ];
+    final cashTotal =
+        cash.fold<int>(0, (s, a) => s + accountLedgerBalance(a, txns));
+
+    final other = WorkPanel(
+      key: const ValueKey('posting-other-work'),
+      title: 'Record something else',
+      subtitle: 'Money in, money out and corrections.',
+      bodyPadding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final (title, icon, actions) in groups) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+            child: Row(children: [
+              Icon(icon, size: 13, color: cc.accentStrong),
+              const SizedBox(width: 6),
+              Text(title,
+                  style: AppType.eyebrow(color: cc.textTertiary)
+                      .copyWith(fontSize: 10.5)),
+            ]),
+          ),
+          for (final a in actions) action(a),
+          const SizedBox(height: 6),
+        ],
+      ]),
+    );
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final (title, tiles) in groups) ...[
-            Padding(
-              padding: const EdgeInsets.only(
-                  top: AppSpace.md, bottom: AppSpace.sm),
-              child: Text(title,
-                  style: AppType.eyebrow(color: cc.textTertiary)),
-            ),
-            // Parent-computed widths (the Overview pattern)
-            // instead of fixed 300px tiles: 3 across on desktop,
-            // 2 on tablet, full-width on a phone.
-            LayoutBuilder(builder: (context, constraints) {
-              final w = constraints.maxWidth;
-              final columns = w >= 1180 ? 3 : w >= 640 ? 2 : 1;
-              final width =
-                  ((w - (columns - 1) * AppSpace.md) / columns)
-                      .clamp(0.0, double.infinity);
-              return Wrap(
-              spacing: AppSpace.md,
-              runSpacing: AppSpace.md,
-              children: [
-                for (final (icon, label, hint, onTap) in tiles)
+          GuidedSteps(
+            key: const ValueKey('posting-center-stepper'),
+            current: waiting.isEmpty ? 4 : 0,
+            steps: const [
+              GuidedStep('Pick a booking', 'From the waiting list'),
+              GuidedStep('Check the invoice', 'It opens already filled'),
+              GuidedStep('Save and post', 'Customer account and ledger'),
+              GuidedStep('Done', 'The booking leaves the list'),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          KpiStrip(tiles: [
+            KpiTile(
+                'Bookings waiting',
+                '${waiting.length}',
+                waiting.isEmpty
+                    ? 'Nothing to post'
+                    : '${moneyPkr(waitingPkr)} to invoice',
+                Icons.pending_actions_outlined,
+                color: waiting.isEmpty ? cc.success : cc.warning,
+                id: 'kpi-waiting'),
+            KpiTile(
+                'Oldest waiting',
+                oldestDays == null
+                    ? '—'
+                    : oldestDays == 0
+                        ? 'Today'
+                        : '$oldestDays ${oldestDays == 1 ? 'day' : 'days'}',
+                oldest == null ? 'No booking is waiting' : oldest.customerName,
+                Icons.hourglass_bottom_outlined,
+                color: (oldestDays ?? 0) >= 5 ? cc.error : cc.info,
+                id: 'kpi-oldest'),
+            KpiTile(
+                'Cash & bank',
+                moneyPkr(cashTotal),
+                '${cash.length} ${cash.length == 1 ? 'account' : 'accounts'}',
+                Icons.account_balance_outlined,
+                id: 'kpi-cash'),
+            KpiTile(
+                'Awaiting approval',
+                '${pending.length}',
+                pending.isEmpty
+                    ? 'Every voucher is approved'
+                    : moneyPkr(pending.fold<int>(0, (s, t) => s + t.amountPkr)),
+                Icons.fact_check_outlined,
+                color: pending.isEmpty ? cc.success : cc.warning,
+                id: 'kpi-approval'),
+          ]),
+          const SizedBox(height: AppSpace.md),
+          // The work queue beside everything else Accounts records.
+          LayoutBuilder(builder: (context, box) {
+            if (box.maxWidth < 1080) {
+              return Column(children: [
+                const WaitingBookingsPanel(),
+                const SizedBox(height: AppSpace.md),
+                other,
+                const SizedBox(height: AppSpace.md),
+                const _BankBalances(),
+              ]);
+            }
+            return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Expanded(child: WaitingBookingsPanel()),
+                  const SizedBox(width: AppSpace.md),
                   SizedBox(
-                    width: width,
-                    child: Container(
-                  decoration: BoxDecoration(
-                    color: cc.surface,
-                    borderRadius:
-                        BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: cc.line),
-                    boxShadow: AppShadows.e1,
+                    width: 340,
+                    child: Column(children: [
+                      other,
+                      const SizedBox(height: AppSpace.md),
+                      const _BankBalances(),
+                    ]),
                   ),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                        onTap: onTap,
-                        borderRadius:
-                            BorderRadius.circular(AppRadius.md),
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpace.md + 2),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                width: 38,
-                                height: 38,
-                                decoration: BoxDecoration(
-                                  gradient: AppColors.inkGradient,
-                                  borderRadius: BorderRadius.circular(
-                                      AppRadius.sm),
-                                ),
-                                child: Icon(icon,
-                                    size: 19, color: cc.gold300),
-                              ),
-                              const SizedBox(width: AppSpace.md),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
-                                  children: [
-                                    Text(label,
-                                        style: AppType.h3()
-                                            .copyWith(fontSize: 14.5)),
-                                    const SizedBox(height: 2),
-                                    Text(hint,
-                                        style: AppType.bodySmall()
-                                            .copyWith(fontSize: 11.5)),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    
-                    ),
-                  ),
-                  ),
-              ],
-              );
-            }),
-          ],
+                ]);
+          }),
+          const SizedBox(height: AppSpace.lg),
+          const WorkPanel(
+            title: 'Sales and payments',
+            subtitle: 'Every posted sale with what is paid and what is '
+                'still due.',
+            bodyPadding: EdgeInsets.zero,
+            child: ServiceEntryList(),
+          ),
         ],
       ),
     );
@@ -2061,5 +2093,76 @@ class FinanceUsersScreen extends ConsumerWidget {
     } finally {
       email.dispose();
     }
+  }
+}
+
+
+/// What is in each cash and bank account right now, from the ledger.
+class _BankBalances extends ConsumerWidget {
+  const _BankBalances();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final accounts = [
+      for (final a
+          in ref.watch(finAccountsProvider).value ?? const <FinAccount>[])
+        if (a.isCash && a.enabled) a,
+    ];
+    final txns = ref.watch(finTxnsProvider).value;
+    if (accounts.isEmpty || txns == null) return const SizedBox.shrink();
+    final balances = [
+      for (final a in accounts) (a, accountLedgerBalance(a, txns)),
+    ];
+    final total = balances.fold<int>(0, (sum, b) => sum + b.$2);
+    Widget line(IconData icon, String name, int pkr, {bool strong = false}) =>
+        Container(
+          key: ValueKey('bank-balance-$name'),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+              color: strong ? cc.mist.withValues(alpha: .6) : null,
+              border: Border(top: BorderSide(color: cc.line))),
+          child: Row(children: [
+            Icon(icon, size: 16, color: cc.textSecondary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.bodySmall(color: cc.textPrimary).copyWith(
+                      fontWeight: strong ? FontWeight.w700 : FontWeight.w500)),
+            ),
+            Text(moneyPkr(pkr),
+                style: moneyStyle(
+                    color: pkr < 0 ? cc.error : null,
+                    size: 13,
+                    weight: FontWeight.w700)),
+          ]),
+        );
+    return Container(
+      width: double.infinity,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          child: Text('Cash & bank balances',
+              style: AppType.h3().copyWith(fontSize: 15.5)),
+        ),
+        for (final (a, pkr) in balances)
+          line(
+              a.id == kCashId || a.name.toLowerCase().contains('cash')
+                  ? Icons.payments_outlined
+                  : Icons.account_balance_outlined,
+              a.name,
+              pkr),
+        if (balances.length > 1)
+          line(Icons.functions, 'Total', total, strong: true),
+      ]),
+    );
   }
 }

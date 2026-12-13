@@ -127,9 +127,32 @@ class _FakeApi implements ServicePostingApi {
   }
 
   @override
-  Future<({List<PostingDone> postings, int already})> post(
-      List<String> ids) async {
-    calls.add('post ${ids.join(',')}');
+  Future<PostingSummary> summary() async => PostingSummary(
+          all: PostingCount(
+              total: rows.length,
+              unposted: rows.where((r) => !r.posted).length,
+              posted: rows.where((r) => r.posted).length),
+          services: {
+            'visa': PostingCount(unposted: rows.where((r) => !r.posted).length)
+          },
+          labels: const {
+            'visa': 'Visa',
+            'ticket': 'Ticket'
+          });
+
+  (String, String) travel = ('', '');
+
+  @override
+  Future<PostingOutcome> post(List<String> ids,
+      {String agentId = '',
+      Map<String, int> rates = const {},
+      Map<String, ({String vendorId, int costPkr})> costs = const {},
+      String departure = '',
+      String returnDate = ''}) async {
+    travel = (departure, returnDate);
+    calls.add('post ${ids.join(',')}'
+        '${agentId.isEmpty ? '' : ' agent=$agentId'}'
+        ' rates=${ids.map((i) => rates[i]).join(',')}');
     rows = [
       for (final r in rows)
         ids.contains(r.id)
@@ -139,13 +162,10 @@ class _FakeApi implements ServicePostingApi {
                 payment: 'Payment Pending')
             : r,
     ];
-    return (
-      postings: [
-        PostingDone('MF-PST-20261212-0001', 'MF-INV-20261212-0001',
-            'Al Noor Travels', ids.length, ids.length * 45000),
-      ],
-      already: 0
-    );
+    return PostingOutcome(postings: [
+      PostingDone('MF-PST-20261212-0001', 'MF-INV-20261212-0001',
+          'Al Noor Travels', ids.length, ids.length * 45000),
+    ], already: 0);
   }
 }
 
@@ -192,8 +212,16 @@ void main() {
     expect(find.text('Not allocated 2'), findsOneWidget);
     expect(find.text('Failed or rejected 1'), findsOneWidget);
     expect(find.byKey(const ValueKey('posting-history')), findsOneWidget);
+    // The guided steps: the card names the step, and "next" jumps to
+    // the first step with work waiting (the failed row here).
+    expect(find.text('Next: fix 1 failed'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('posting-next-step')));
+    await t.pump();
+    expect(find.text('Step 2 · Fix what failed'), findsOneWidget);
+    expect(find.text('Next: fix 1 failed'), findsNothing);
     await t.tap(find.byKey(const ValueKey('posting-view-unallocated')));
     await t.pump();
+    expect(find.text('Step 3 · Choose the agent'), findsOneWidget);
     expect(find.text('Ali Raza'), findsNothing);
     expect(find.text('Sara Raza'), findsOneWidget);
   });
@@ -217,11 +245,13 @@ void main() {
     await t.pump();
     await t.tap(find.byKey(const ValueKey('posting-post')));
     await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('post-confirm-Al Noor Travels')),
-        findsOneWidget);
+    // The posting screen: every row with its rate, the total, one press.
+    expect(find.byKey(const ValueKey('post-total')), findsOneWidget);
+    expect(find.text('PKR 135,000'), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const ValueKey('post-held'))).data, '0');
     await t.tap(find.byKey(const ValueKey('post-confirm')));
     await t.pumpAndSettle();
-    expect(api.calls.last, 'post 1,2,3');
+    expect(api.calls.last, 'post 1,2,3 agent=AG1 rates=45000,45000,45000');
     expect(_chip('Posted to Agent Account'), findsNWidgets(3));
     expect(_chip('Payment Pending'), findsNWidgets(3));
     expect(find.text('MF-INV-20261212-0001'), findsNWidgets(3));
@@ -234,9 +264,45 @@ void main() {
     await t.tap(find.text('Sara Raza'));
     await t.pump();
     await t.tap(find.byKey(const ValueKey('posting-post')));
-    await t.pump();
-    expect(find.textContaining('No agent is allocated.'), findsOneWidget);
+    await t.pumpAndSettle();
+    // No agent chosen: the row is named with its reason and nothing posts.
+    expect(find.byKey(const ValueKey('post-why-2')), findsOneWidget);
+    expect(find.text('Agent not selected'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('post-confirm')));
+    await t.pumpAndSettle();
     expect(api.calls.where((c) => c.startsWith('post')), isEmpty);
+    expect(find.text('Choose the agent'), findsOneWidget);
+  });
+
+  testWidgets('rates: one for all, then one row changed; the total follows; '
+      'a row with no rate is held back', (t) async {
+    final api = await _pump(t, [
+      _row('1', 'Ali Raza', agent: 'Al Noor Travels', sale: 0),
+      _row('2', 'Sara Raza', agent: 'Al Noor Travels', sale: 0),
+      _row('3', 'Bilal Khan', agent: 'Al Noor Travels', sale: 0),
+    ]);
+    expect(find.byKey(const ValueKey('unposted-total')), findsOneWidget);
+    expect(find.text('UNPOSTED ENTRIES  3'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('posting-tick-all')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('posting-post')));
+    await t.pumpAndSettle();
+    expect(find.text('Rate required'), findsNWidgets(3));
+    expect(find.text('Post the 0 ready'), findsOneWidget);
+    await t.enterText(find.byKey(const ValueKey('post-rate-all')), '45,000');
+    await t.tap(find.byKey(const ValueKey('post-apply-all')));
+    await t.pump();
+    expect(find.text('PKR 135,000'), findsOneWidget);
+    await t.enterText(find.byKey(const ValueKey('post-rate-2')), '52000');
+    await t.pump();
+    expect(find.text('PKR 142,000'), findsOneWidget);
+    await t.enterText(find.byKey(const ValueKey('post-rate-3')), '');
+    await t.pump();
+    expect(find.text('PKR 97,000'), findsOneWidget);
+    expect(find.text('Post the 2 ready'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('post-confirm')));
+    await t.pumpAndSettle();
+    expect(api.calls.last, 'post 1,2 agent=AG1 rates=45000,52000');
   });
 
   testWidgets('keys: Ctrl+A ticks what can be posted, Ctrl+Enter posts, Esc '
@@ -257,7 +323,7 @@ void main() {
     expect(find.byKey(const ValueKey('post-confirm')), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('post-confirm')));
     await t.pumpAndSettle();
-    expect(api.calls.last, 'post 1,2');
+    expect(api.calls.last, 'post 1,2 agent=AG1 rates=45000,45000');
     await t.tap(find.byKey(const ValueKey('posting-view-failed')));
     await t.pump();
     await t.tap(find.text('No Passport'));
@@ -280,6 +346,8 @@ void main() {
           invoice: 'MF-INV-1',
           payment: 'Payment Pending'),
     ]);
+    await t.tap(find.byKey(const ValueKey('posting-view-posted')));
+    await t.pump();
     await t.tap(find.byKey(const ValueKey('posting-reverse-1')));
     await t.pumpAndSettle();
     expect(find.textContaining('2 rows, PKR 90,000, Al Noor Travels'),

@@ -114,6 +114,38 @@ function main() {
   }));
   sweepBookingCosts();
   setInterval(sweepBookingCosts, 30 * 60 * 1000).unref();
+  // Give every lead its department, so lead lists can be walled per
+  // department: every lead once now, then the newest ones every few
+  // minutes for forms that save a lead without one.
+  // eslint-disable-next-line global-require
+  const { stampLeadDepartments } = require("../functions/lead-dept.js");
+  const stampLeads = (recent) => stampLeadDepartments(db, { recent })
+    .then((r) => (r.inquiries + r.bookings) &&
+      log.info("lead departments stamped", r))
+    .catch((e) => log.error("lead department stamp failed", {
+      error: String(e) }));
+  stampLeads(0);
+  setInterval(() => stampLeads(100), 3 * 60 * 1000).unref();
+  // And its owner field, status and duplicate check, so a lead somebody
+  // holds is closed to everyone else (functions/lead-ownership.js).
+  // eslint-disable-next-line global-require
+  const { sweepLeadIntake } = require("../functions/lead-ownership.js");
+  const leadIntake = (recent) => sweepLeadIntake(db, { recent })
+    .then((r) => (r.inquiries + r.bookings + r.mirrored) &&
+      log.info("lead intake", r))
+    .catch((e) => log.error("lead intake failed", { error: String(e) }));
+  leadIntake(0);
+  setInterval(() => leadIntake(100), 3 * 60 * 1000).unref();
+  // Once a day from 09:00 in Pakistan, Accounts is told which sales
+  // still have no vendor cost (functions/uncosted-reminder.js).
+  // eslint-disable-next-line global-require
+  const { runUncostedReminder } = require("../functions/uncosted-reminder.js");
+  const remindUncosted = () => runUncostedReminder(db)
+    .then((r) => r.sent && log.info("uncosted sales reminder", r))
+    .catch((e) => log.error("uncosted sales reminder failed", {
+      error: String(e) }));
+  remindUncosted();
+  setInterval(remindUncosted, 15 * 60 * 1000).unref();
   // And give every existing party the match keys, so the customer
   // dropdown stops growing a near-duplicate on every mistyped phone.
   runPartyKeySweep(db, { log }).catch(
@@ -127,9 +159,24 @@ function main() {
 
   const port = Number(process.env.PORT || 8080);
   const auth = cred ? admin.auth() : null;
-  const server = createApp(db, {
+  const app = createApp(db, {
     log, auth, FieldValue: admin.firestore.FieldValue,
-  }).listen(port, () => {
+  });
+  // Files held here while Google Drive was unavailable go up as soon
+  // as it answers (server/documents.js).
+  const flushDocuments = () => app.locals.flushDocumentSpool()
+    .then((r) => (r.sent + r.failed) && log.info("document spool", r))
+    .catch((e) => log.error("document spool failed", { error: String(e) }));
+  flushDocuments();
+  // Saved report views that are scheduled go out by email once on the
+  // day they are due (server/reports.js).
+  const scheduledReports = () => app.locals.runScheduledReports()
+    .then((r) => (r.sent + r.failed) && log.info("scheduled reports", r))
+    .catch((e) => log.error("scheduled reports failed", { error: String(e) }));
+  setTimeout(scheduledReports, 60 * 1000).unref();
+  setInterval(scheduledReports, 30 * 60 * 1000).unref();
+  setInterval(flushDocuments, 2 * 60 * 1000).unref();
+  const server = app.listen(port, () => {
     log.info("mavensfly-api up", {
       port,
       project: process.env.FIREBASE_PROJECT_ID || "mavensfly",

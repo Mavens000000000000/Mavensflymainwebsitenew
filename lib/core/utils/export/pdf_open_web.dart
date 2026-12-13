@@ -72,13 +72,13 @@ enum PdfShareResult { shared, cancelled, unsupported }
 /// which the catch reads as unsupported). A rejected share whose
 /// error is AbortError is the operator cancelling, not a failure.
 Future<PdfShareResult> sharePdfBytes(Uint8List bytes, String filename,
-    {String? text}) async {
+    {String? text, String mime = 'application/pdf'}) async {
   try {
     final nav = web.window.navigator;
     final file = web.File(
       [bytes.toJS].toJS,
       filename,
-      web.FilePropertyBag(type: 'application/pdf'),
+      web.FilePropertyBag(type: mime),
     );
     final data = text == null
         ? web.ShareData(files: [file].toJS)

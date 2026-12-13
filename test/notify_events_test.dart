@@ -238,7 +238,10 @@ void main() {
     });
 
     test('and one with nothing to open does not promise a tap', () {
-      expect(dash.contains("if (opens.isNotEmpty) 'tap to open'"), isTrue);
+      expect(
+          dash.contains("if (opens.isNotEmpty || "
+              "n.refPath == 'reports/uncosted')\n              'tap to open'"),
+          isTrue);
     });
 
     test('a pre-catalogue notification still renders', () {

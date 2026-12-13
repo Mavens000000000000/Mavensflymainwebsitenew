@@ -188,6 +188,9 @@ service cloud.firestore {
     }
     // Leads overseer: admins + accounts (works every department's
     // money) — the Dart `_isOverseer` in admin_leads.dart.
+    function isAccountsDesk() {
+      return isStaff() && myStaff().get('department', '') == 'accounts';
+    }
     function isLeadOverseer() {
       return isAdminViewer()
         || (isStaff() && myStaff().get('department', '') == 'accounts');
@@ -196,10 +199,118 @@ service cloud.firestore {
       return isAdminViewer()
         || resource.data.get('preparedBy', '') == myName();
     }
+    // ── Lead ownership (2026-12-14) ──────────────────────────────────
+    //
+    // `handledBy` is the email of the employee who holds a lead, '' while
+    // it is available. A held lead is read by its holder and the lead
+    // managers and by nobody else, by id or by list; an available one by
+    // Sales and by the department it is routed to. The server stamps the
+    // field on every lead (functions/lead-ownership.js); a lead without
+    // it is read by managers only.
+    //
+    // A list must ask for exactly one of those: `handledBy == me`, or
+    // `handledBy == ''` with an open status (and `dept == mine` outside
+    // Sales). A query for a whole department is refused.
+    function isLeadManager() {
+      return isAdminViewer()
+        || (isStaff()
+            && myStaff().get('perms', {}).get('leads.manage', false) == true);
+    }
+    function leadPoolReach(d) {
+      return myStaff().get('department', '') == 'sales'
+        || d.dept == myStaff().get('department', '');
+    }
+    function holdsLead(d) {
+      return d.handledBy == request.auth.token.email;
+    }
+    // [open]: the lead's pipeline status is one it can still be worked
+    // in. `status` on an inquiry, `crmStatus` on a website booking.
+    function leadAvailable(d, open) {
+      return d.handledBy == '' && open && leadPoolReach(d);
+    }
+    function inquiryOpen(d) {
+      return d.status in ['new', 'contacted', 'quoted'];
+    }
+    function bookingOpen(d) {
+      return d.crmStatus in ['new', 'contacted', 'quoted'];
+    }
+    // The staff app before 1.4 lists a whole department. The CEO can
+    // let it, in Settings; off unless the document says otherwise.
+    function legacyLeadLists() {
+      return exists(/databases/$(database)/documents/settings/leadLock)
+        && get(/databases/$(database)/documents/settings/leadLock)
+            .data.get('legacyLists', false) == true;
+    }
     function canSeeLeadDoc() {
+      return canSeeLeadWhen(inquiryOpen(resource.data));
+    }
+    function canSeeBookingLeadDoc() {
+      return canSeeLeadWhen(bookingOpen(resource.data));
+    }
+    function canSeeLeadWhen(open) {
+      return isLeadManager()
+        || holdsLead(resource.data)
+        || leadAvailable(resource.data, open)
+        || (legacyLeadLists()
+            && (resource.data.get('dept', '') == myStaff().get('department', '')
+                || resource.data.get('assignedTo', '') == request.auth.token.email));
+    }
+    // What a lead's holder may write: keep it or let it go, never hand
+    // it to somebody else. Taking an available lead is the other write a
+    // non-manager has, and the transaction it runs in makes it one
+    // winner.
+    function leadWriteOk(open) {
+      return isLeadManager()
+        || (holdsLead(resource.data)
+            && request.resource.data.handledBy in [request.auth.token.email, ''])
+        || (leadAvailable(resource.data, open)
+            && request.resource.data.handledBy == request.auth.token.email);
+    }
+    function canSeeLeadAt(col, id) {
+      return isLeadManager()
+        || holdsLead(get(/databases/$(database)/documents/$(col)/$(id)).data);
+    }
+
+    // ── Department walls (2026-12-12) ───────────────────────────────────
+    //
+    // A department reads its OWN bookings, invoices and activity; the
+    // owner, a System Admin and Accounts read every department's. These
+    // conditions hold for LIST queries too, so a department login must
+    // ask for `dept == its own` (or `assignedTo`/`createdBy == itself`):
+    // a query for everything is refused, not filtered.
+    //
+    // The hotel and transport desks arrange rooms and cars for every
+    // department's travellers, so they read every confirmed booking
+    // (owner decision C11); they are still walled off from invoices.
+    function isOpsDesk() {
+      return isStaff()
+        && myStaff().get('department', '') in ['hotels', 'transport'];
+    }
+    function seesBooking(b) {
+      return isLeadOverseer()
+        || isOpsDesk()
+        // A salesperson sees the bookings they made or were given, not
+        // a colleague's (owner decision 2026-12-14). A service desk
+        // still sees its department's, to arrange them.
+        || (myStaff().get('department', '') != 'sales'
+            && b.get('dept', '') == myStaff().get('department', ''))
+        || b.get('assignedTo', '') == request.auth.token.email
+        || b.get('createdBy', '') == request.auth.token.email;
+    }
+    function canSeeBookingAt(number) {
+      return seesBooking(
+        get(/databases/$(database)/documents/confirmedBookings/$(number)).data);
+    }
+    // For a write: the booking as it will be once the write lands, so
+    // a booking and its first timeline entry can be saved together.
+    function canSeeBookingAfter(number) {
+      return seesBooking(
+        getAfter(/databases/$(database)/documents/confirmedBookings/$(number)).data);
+    }
+    function canSeeInvoiceDoc() {
       return isLeadOverseer()
         || resource.data.get('dept', '') == myStaff().get('department', '')
-        || resource.data.get('assignedTo', '') == request.auth.token.email;
+        || resource.data.get('createdBy', '') == request.auth.token.email;
     }
 
     // ── Public storefront content (CMS) ──────────────────────────────────
@@ -691,9 +802,9 @@ service cloud.firestore {
 
     // Invoices & receipts — internal documents, staff only.
     match /invoices/{id} {
-      allow read: if hasPerm('invoices.view');
+      allow read: if hasPerm('invoices.view') && canSeeInvoiceDoc();
       allow create: if hasPerm('invoices.create');
-      allow update: if hasPerm('invoices.edit');
+      allow update: if hasPerm('invoices.edit') && canSeeInvoiceDoc();
       allow delete: if isSuperAdmin();
     }
 
@@ -718,7 +829,7 @@ service cloud.firestore {
       // query carries no preparedBy constraint a rules-scoped list
       // could prove (see the staff-scoping note at hasPerm).
       allow get: if hasPerm('quotations.view') && canSeeQuotationDoc();
-      allow list: if hasPerm('quotations.view');
+      allow list: if hasPerm('quotations.view') && canSeeQuotationDoc();
       allow create, update: if false;
       allow delete: if isSuperAdmin();
     }
@@ -754,7 +865,7 @@ service cloud.firestore {
       // non-admin staffer opens only bookings from their own
       // quotations. `list` as on quotations above.
       allow get: if hasPerm('quotations.view') && canSeeQuotationDoc();
-      allow list: if hasPerm('quotations.view');
+      allow list: if hasPerm('quotations.view') && canSeeQuotationDoc();
       allow create, update: if false;
       allow delete: if isSuperAdmin();
     }
@@ -1004,12 +1115,18 @@ service cloud.firestore {
       // staff-scoping note at hasPerm); the customer hub's own
       // email-constrained list rides ownsEmail exactly as before.
       allow get: if (hasPerm('crm.view') && canSeeLeadDoc()) || ownsEmail();
-      allow list: if hasPerm('crm.view') || ownsEmail();
-      allow update: if hasPerm('crm.edit');
+      // Walled 2026-12-12: a department lists its own leads and the
+      // ones assigned to it; the gateway stamps `dept` on every lead
+      // (functions/lead-dept.js).
+      allow list: if (hasPerm('crm.view') && canSeeLeadDoc()) || ownsEmail();
+      allow update: if hasPerm('crm.edit')
+        && leadWriteOk(inquiryOpen(resource.data));
       allow delete: if isSuperAdmin();
+      // The lead's timeline: calls, messages, notes, and the claim,
+      // release and reassignment lines the server writes.
       match /notes/{noteId} {
-        allow read: if hasPerm('crm.view');
-        allow create: if hasPerm('crm.edit');
+        allow read: if hasPerm('crm.view') && canSeeLeadAt('inquiries', id);
+        allow create: if hasPerm('crm.edit') && canSeeLeadAt('inquiries', id);
         allow update, delete: if isSuperAdmin();
       }
     }
@@ -1019,10 +1136,16 @@ service cloud.firestore {
       // inquiries+bookings), so the same staff scope as inquiries
       // guards single-document reads; `list` unchanged (see the
       // staff-scoping note at hasPerm).
-      allow get: if (hasPerm('bookings.view') && canSeeLeadDoc())
+      // Accounts verifies the payment on a website booking, so it reads
+      // and updates them whoever holds the lead.
+      allow get: if (hasPerm('bookings.view')
+          && (isLeadOverseer() || canSeeBookingLeadDoc()))
         || ownsEmail();
-      allow list: if hasPerm('bookings.view') || ownsEmail();
-      allow update: if hasPerm('bookings.update');
+      allow list: if (hasPerm('bookings.view')
+          && (isLeadOverseer() || canSeeBookingLeadDoc()))
+        || ownsEmail();
+      allow update: if hasPerm('bookings.update')
+        && (isLeadOverseer() || leadWriteOk(bookingOpen(resource.data)));
       allow delete: if isSuperAdmin();
       // Notes ride BOTH surfaces: bookings are also leads (the CRM
       // merges inquiries+bookings), so a sales account with crm.edit
@@ -1030,8 +1153,10 @@ service cloud.firestore {
       // bookings.* alone would silently kill the leads screen's notes
       // for half the pipeline.
       match /notes/{noteId} {
-        allow read: if hasPerm('bookings.view') || hasPerm('crm.view');
-        allow create: if hasPerm('bookings.update') || hasPerm('crm.edit');
+        allow read: if (hasPerm('bookings.view') || hasPerm('crm.view'))
+          && (canSeeLeadAt('bookings', id) || isLeadOverseer());
+        allow create: if (hasPerm('bookings.update') || hasPerm('crm.edit'))
+          && (canSeeLeadAt('bookings', id) || isLeadOverseer());
         allow update, delete: if isSuperAdmin();
       }
       // Customer-uploaded booking documents (passport/CNIC/photo scans).
@@ -1041,7 +1166,8 @@ service cloud.firestore {
       // gates on procurement.view.
       match /documents/{docId} {
         allow create: if true;
-        allow read: if hasPerm('bookings.view');
+        allow read: if hasPerm('bookings.view')
+          && (canSeeLeadAt('bookings', id) || isLeadOverseer());
         allow update, delete: if isSuperAdmin();
       }
     }
@@ -1062,7 +1188,10 @@ service cloud.firestore {
     // sits in eight department defaults, and whose `approve`/`cancel`
     // halves were enforced nowhere until now.
     match /confirmedBookings/{number} {
-      allow read: if hasPerm('bookings.view');
+      // Accounts posts every confirmed booking, so reads them all
+      // (owner decision 2026-12-14), with or without `bookings.view`.
+      allow read: if (hasPerm('bookings.view') || isAccountsDesk())
+        && seesBooking(resource.data);
       allow create: if hasPerm('bookings.update');
       // Cancelling is not an edit. It ends a customer's arrangement and
       // decides what they are owed back, so it takes its OWN permission
@@ -1076,19 +1205,27 @@ service cloud.firestore {
       // clearer as the two states that are allowed than as an equality
       // between two comparisons.
       allow update: if hasPerm('bookings.update')
+        && seesBooking(resource.data)
         && (hasPerm('bookings.cancel')
             || (request.resource.data.get('stage', '') != 'cancelled'
                 && resource.data.get('stage', '') != 'cancelled')
             || (request.resource.data.get('stage', '') == 'cancelled'
                 && resource.data.get('stage', '') == 'cancelled'));
+      // Accounts records the invoice it raised for a booking, and
+      // nothing else about the sale.
+      allow update: if isAccountsDesk()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['invoiceNumber', 'updatedAt']);
       allow delete: if isSuperAdmin();
 
       // The audit trail. Append-only from a client's point of view: a
       // history that can be edited is not a history, and every entry is
       // written by the same batch as the change it describes.
       match /timeline/{eventId} {
-        allow read: if hasPerm('bookings.view');
-        allow create: if hasPerm('bookings.update');
+        allow read: if (hasPerm('bookings.view') || isAccountsDesk())
+          && canSeeBookingAt(number);
+        allow create: if (hasPerm('bookings.update') || isAccountsDesk())
+          && canSeeBookingAfter(number);
         allow update, delete: if isSuperAdmin();
       }
 
@@ -1098,8 +1235,9 @@ service cloud.firestore {
       // marketing account has no business pulling a customer's ID
       // images.
       match /documents/{docId} {
-        allow read: if hasPerm('bookings.view');
-        allow create, update: if hasPerm('bookings.update');
+        allow read: if hasPerm('bookings.view') && canSeeBookingAt(number);
+        allow create, update: if hasPerm('bookings.update')
+            && canSeeBookingAfter(number);
         allow delete: if isSuperAdmin();
 
         // The bytes, one level down, so LISTING eight documents does not
@@ -1107,8 +1245,9 @@ service cloud.firestore {
         // not optional — without it the metadata reads and the file
         // never opens.
         match /blob/{blobId} {
-          allow read: if hasPerm('bookings.view');
-          allow create, update: if hasPerm('bookings.update');
+          allow read: if hasPerm('bookings.view') && canSeeBookingAt(number);
+          allow create, update: if hasPerm('bookings.update')
+            && canSeeBookingAfter(number);
           allow delete: if isSuperAdmin();
         }
       }
@@ -1129,10 +1268,10 @@ service cloud.firestore {
     // enabled account (they carry customer names and amounts).
     match /payments/{id} {
       allow create: if true;
-      allow read: if hasPerm('invoices.view') || hasPerm('bookings.view')
-        || isAccounts();
-      allow update: if hasPerm('invoices.edit') || hasPerm('bookings.update')
-        || isAccounts();
+      // Money in transit: the owner, a System Admin and Accounts only.
+      // The console never reads this collection directly; departments
+      // see their own payments through the gateway, which scopes them.
+      allow read, update: if isLeadOverseer();
       allow delete: if isSuperAdmin();
     }
 
@@ -1237,7 +1376,11 @@ service cloud.firestore {
     }
     match /activity/{id} {
       allow create: if isStaff();
-      allow read: if isStaff();
+      // A department reads its own activity; overseers read all of it.
+      allow read: if isLeadOverseer()
+        || (isStaff()
+            && (resource.data.get('dept', '') == myStaff().get('department', '')
+                || resource.data.get('byEmail', '') == request.auth.token.email));
       allow update, delete: if isSuperAdmin();
     }
   }

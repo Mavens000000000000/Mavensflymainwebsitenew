@@ -801,6 +801,22 @@ class DocStrings {
       'HOTEL': 'ہوٹل',
       'TRANSPORT': 'ٹرانسپورٹ',
       'FLIGHTS': 'پروازیں',
+      'GROUP TICKETS': 'گروپ ٹکٹ',
+      'TOURS': 'سیاحتی دورے',
+      'HAJJ PACKAGE': 'حج پیکج',
+      'SERVICES': 'خدمات',
+      'CHECK-IN': 'آمد',
+      'CHECK-OUT': 'روانگی',
+      'NIGHTS': 'راتیں',
+      'ROOM': 'کمرہ',
+      'DEPARTURE': 'روانگی',
+      'CLASS': 'کلاس',
+      'SEATS': 'نشستیں',
+      'FARE / SEAT': 'فی نشست کرایہ',
+      'START DATE': 'آغاز',
+      'TRAVELLERS': 'مسافر',
+      'PRICE': 'قیمت',
+      'BASIS': 'بنیاد',
     };
     final ur = map[kicker.toUpperCase()];
     return ur == null ? kicker : pick(kicker, ur);

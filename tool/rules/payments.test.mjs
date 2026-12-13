@@ -97,6 +97,18 @@ r = await call(SALES2, '/admin/payments');
 check('the same department does', r.body.payments.length === 1);
 r = await call(TICK, `/admin/payments/receipt?id=${id}`);
 check('nor can it open the receipt', r.status === 404);
+r = await call(TICK, `/admin/transaction-status?invoice=${INV}`);
+check('nor read the status of an invoice that is not its department\'s or its own',
+  r.status === 404 && !r.body.status && !r.body.payments, JSON.stringify(r.body));
+{
+  const n = (await db.collection('paymentSubmissions').get()).docs.length;
+  r = await call(TICK, '/admin/payments/submit', { ...pay, reference: 'TRX-TICK-1' });
+  check('nor hand in a payment on it', r.status === 400 && (await db.collection('paymentSubmissions').get()).docs.length === n, JSON.stringify(r.body));
+  await db.doc(`invoices/${INV}`).set({ dept: 'ticketing' }, { merge: true });
+  r = await call(TICK, `/admin/transaction-status?invoice=${INV}`);
+  check('an invoice of its own department it does read', r.status === 200 && !!r.body.status);
+  await db.doc(`invoices/${INV}`).set({ dept: '' }, { merge: true });
+}
 
 console.log('\n2. Accounts decides');
 r = await call(SALES, '/admin/payments/decide', { id, action: 'verify' });

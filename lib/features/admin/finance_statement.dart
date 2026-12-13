@@ -21,6 +21,33 @@ import 'widgets/app_table.dart';
 import 'widgets/console_components.dart';
 import 'widgets/send_email_dialog.dart';
 
+/// Posts a vendor's exchange difference as one journal entry: a loss
+/// is Dr Exchange Loss, Cr the vendor's payable; a gain the reverse.
+typedef FxDiffPoster = Future<AutoPostResult> Function(
+    {required String refNo,
+    required int amountPkr,
+    required bool loss,
+    required String partyId,
+    required String description});
+
+final fxDiffPosterProvider = Provider<FxDiffPoster>((ref) => (
+        {required refNo,
+        required amountPkr,
+        required loss,
+        required partyId,
+        required description}) =>
+    ref.read(adminRepoProvider).autoPost(
+        voucher: VoucherType.journal,
+        refNo: refNo,
+        amountPkr: amountPkr,
+        debitAccountId: loss ? kFxLossId : kAccountsPayableId,
+        creditAccountId: loss ? kAccountsPayableId : kFxGainId,
+        partyId: partyId,
+        description: description));
+
+/// The currency a vendor statement is also shown in.
+const kVendorStatementCurrency = 'SAR';
+
 /// Party account statements — agent (B2B) and customer (B2C), scoped
 /// to Visa services by default per the owner's directive. Available to
 /// the accounts department and finance sub-users; exports a premium
@@ -107,6 +134,86 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     if (fixed != null) {
       _type = fixed.type;
       _partyId = fixed.id;
+      // A vendor's account is every department's bills: a hotel or a
+      // transporter has no visa entries, and opened on "Visas only" its
+      // statement was empty.
+      if (!fixed.isReceivable) _visasOnly = false;
+    }
+  }
+
+  /// One confirmed entry for the period's exchange difference: a loss
+  /// is Dr Exchange Loss, Cr the vendor's payable; a gain the reverse.
+  /// The reference is the vendor and the period, so the same period can
+  /// never be posted twice; a correction voids the entry.
+  Future<void> _postFx(Party party, int gain, DateTimeRange range) async {
+    final loss = gain < 0;
+    final amount = gain.abs();
+    String d(DateTime x) => x.toIso8601String().substring(0, 10);
+    final refNo =
+        '$kFxDiffPrefix${party.id}-${d(range.start)}-${d(range.end)}';
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+              title: Text('Post exchange ${loss ? 'loss' : 'gain'}?'),
+              content: SizedBox(
+                width: 440,
+                child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('${party.name}, ${d(range.start)} to '
+                          '${d(range.end)}'),
+                      const SizedBox(height: 10),
+                      Text(
+                          loss
+                              ? 'Debit   Exchange Loss   Rs ${_n.format(amount)}\n'
+                                  'Credit  Accounts Payable, ${party.name}   Rs ${_n.format(amount)}'
+                              : 'Debit   Accounts Payable, ${party.name}   Rs ${_n.format(amount)}\n'
+                                  'Credit  Exchange Gain   Rs ${_n.format(amount)}',
+                          key: const ValueKey('statement-fx-entry'),
+                          style: AppType.bodySmall()
+                              .copyWith(fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 10),
+                      Text(
+                          'One journal entry, reference $refNo. The '
+                          'vendor\'s rupee balance moves by this amount; '
+                          'the riyal balance does not change. To correct '
+                          'it later, void the entry.',
+                          style: AppType.bodySmall(color: cc.textSecondary)),
+                    ]),
+              ),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Cancel')),
+                FilledButton(
+                    key: const ValueKey('statement-fx-confirm'),
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('Post entry')),
+              ],
+            ));
+    if (ok != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final r = await ref.read(fxDiffPosterProvider)(
+          refNo: refNo,
+          amountPkr: amount,
+          loss: loss,
+          partyId: party.id,
+          description: 'Exchange ${loss ? 'loss' : 'gain'} on '
+              '${party.name}, ${d(range.start)} to ${d(range.end)}');
+      messenger.showSnackBar(SnackBar(
+          content: Text(switch (r) {
+        AutoPostResult.posted => 'Exchange ${loss ? 'loss' : 'gain'} of Rs '
+            '${_n.format(amount)} posted ($refNo).',
+        AutoPostResult.blockedByVoid =>
+          'This period was posted and voided before. Change the period '
+              'by a day to post it again.',
+        _ => 'This period was already posted; nothing new was entered.',
+      })));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Could not post the entry. Nothing was entered.')));
     }
   }
 
@@ -133,6 +240,11 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     // Statement math: opening = party opening + everything in scope
     // before the range; lines = in-scope vouchers inside the range.
     int opening = 0;
+    // A vendor's riyal side: what was recorded in SAR on each entry.
+    int fxOpening = 0;
+    var anyFx = false;
+    // Exchange gain (+) or loss (−) already posted inside the period.
+    var fxPosted = 0;
     final lines = <StatementLine>[];
     List<int> aging = const [0, 0, 0, 0];
     if (party != null) {
@@ -150,16 +262,39 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           .toList()
         ..sort((a, b) => a.date.compareTo(b.date));
       var bal = opening;
+      var fxBal = 0;
+      final carry = FxCarry();
       for (final t in mine) {
         final signed = partySignedAmount(party, t);
         if (signed == 0) continue;
+        final fx = !party.isReceivable &&
+                t.currency == kVendorStatementCurrency &&
+                t.amountFx > 0
+            ? (signed > 0 ? t.amountFx : -t.amountFx)
+            : null;
+        if (fx != null && !t.date.isAfter(rangeEnd)) anyFx = true;
+        // An exchange difference already posted for this vendor: it
+        // moves the rupee balance only, and is counted against the
+        // gain or loss still to post.
+        final isFxPost = t.refNo.startsWith(kFxDiffPrefix);
+        if (isFxPost &&
+            !t.date.isBefore(range.start) &&
+            t.date.isBefore(rangeEnd)) {
+          fxPosted += -signed;
+        }
+        final fxDiff = fx == null || !t.date.isBefore(rangeEnd)
+            ? null
+            : carry.apply(fx, signed.abs());
         if (t.date.isBefore(range.start)) {
           opening += signed;
           bal = opening;
+          fxOpening += fx ?? 0;
+          fxBal = fxOpening;
           continue;
         }
         if (!t.date.isBefore(rangeEnd)) continue;
         bal += signed;
+        fxBal += fx ?? 0;
         lines.add(StatementLine(
           date: t.date,
           voucherLabel: statementVoucherLabel(party, t),
@@ -174,6 +309,11 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           debit: signed > 0 ? signed : 0,
           credit: signed < 0 ? -signed : 0,
           balance: bal,
+          fx: fx,
+          fxBalance: fxBal,
+          fxRate: fx == null ? 0 : t.fxRate,
+          fxDiff: fxDiff,
+          fxPosting: isFxPost,
         ));
       }
       // As of the statement's own period end — a Jan–Mar statement
@@ -193,6 +333,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     final closing = lines.isEmpty ? opening : lines.last.balance;
     final totalDebit = lines.fold<int>(0, (a, l) => a + l.debit);
     final totalCredit = lines.fold<int>(0, (a, l) => a + l.credit);
+    final fx = party != null && anyFx
+        ? FxStatement(kVendorStatementCurrency, fxOpening, lines)
+        : null;
+    final fxToPost = fx == null ? 0 : fx.gain - fxPosted;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -230,9 +374,15 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   // the raw party name produced extensionless files
                   // with spaces that some viewers refuse to open.
                   'statement-${party.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}.csv',
-                  const [
+                  [
                     'Date', 'Voucher', 'Ref', 'Details', //
-                    'Debit', 'Credit', 'Balance'
+                    'Debit', 'Credit', 'Balance',
+                    if (fx != null) ...[
+                      fx.currency,
+                      'Rate',
+                      'Balance ${fx.currency}',
+                      'Exchange gain or loss (Rs)',
+                    ],
                   ],
                   [
                     // The CSV says what the PDF says: opening row,
@@ -240,6 +390,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     [
                       _d.format(range.start), 'Opening', '',
                       'Balance brought forward', '', '', '$opening',
+                      if (fx != null) ...['', '', '${fx.opening}', ''],
                     ],
                     for (final l in lines)
                       [
@@ -250,10 +401,22 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                         '${l.debit}',
                         '${l.credit}',
                         '${l.balance}',
+                        if (fx != null) ...[
+                          l.fx == null ? '' : '${l.fx}',
+                          l.fx == null ? '' : '${l.fxRate}',
+                          '${l.fxBalance ?? ''}',
+                          '${l.fxDiff ?? ''}',
+                        ],
                       ],
                     [
                       '', 'Totals', '', '${lines.length} vouchers',
                       '$totalDebit', '$totalCredit', '$closing',
+                      if (fx != null) ...[
+                        '${fx.billed - fx.paid}',
+                        '',
+                        '${fx.closing}',
+                        '${fx.gain}',
+                      ],
                     ],
                     [
                       '', 'Aging', '',
@@ -290,6 +453,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     lines: lines,
                     aging: aging,
                     docSettings: ref.read(docSettingsProvider).value,
+                    fx: fx,
                   ),
                 ),
                 icon: const Icon(Icons.outgoing_mail, size: 16),
@@ -314,6 +478,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     aging: aging,
                     docSettings:
                         ref.read(docSettingsProvider).value,
+                    fx: fx,
                   ),
                   label: 'statement PDF',
                 ),
@@ -333,6 +498,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     aging: aging,
                     docSettings:
                         ref.read(docSettingsProvider).value,
+                    fx: fx,
                   ),
                   label: 'statement PDF',
                 ),
@@ -541,6 +707,88 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                             FontFeature.tabularFigures()
                           ])),
                 ),
+                if (fx != null) ...[
+                  AppColumn<StatementLine>(
+                    id: 'fx',
+                    label: fx.currency,
+                    numeric: true,
+                    width: 100,
+                    text: (l) => l.fxPosting
+                        ? 'Exchange'
+                        : l.fx == null
+                            ? 'Rs only'
+                            : _rs(l.fx!),
+                    sortKey: (l) => l.fx ?? 0,
+                    cell: (ctx, l) => Tooltip(
+                      message: l.fx == null
+                          ? 'Recorded in rupees only: not in the '
+                              '${fx.currency} figures'
+                          : 'At Rs ${l.fxRate} per ${fx.currency} 1',
+                      child: Text(
+                          l.fxPosting
+                              ? 'Exchange'
+                              : l.fx == null
+                                  ? 'Rs only'
+                                  : _rs(l.fx!),
+                          style: AppType.bodyDense(
+                                  color: l.fx == null
+                                      ? cc.textTertiary
+                                      : l.fx! < 0
+                                          ? cc.success
+                                          : cc.textPrimary)
+                              .copyWith(fontFeatures: const [
+                            FontFeature.tabularFigures()
+                          ])),
+                    ),
+                  ),
+                  AppColumn<StatementLine>(
+                    id: 'fxBalance',
+                    label: '${fx.currency} balance',
+                    numeric: true,
+                    width: 120,
+                    text: (l) => _rs(l.fxBalance ?? 0),
+                    sortKey: (l) => l.fxBalance ?? 0,
+                    cell: (ctx, l) => Text(_rs(l.fxBalance ?? 0),
+                        style: AppType.bodyDense(color: cc.textPrimary)
+                            .copyWith(
+                                fontWeight: FontWeight.w800,
+                                fontFeatures: const [
+                              FontFeature.tabularFigures()
+                            ])),
+                  ),
+                  AppColumn<StatementLine>(
+                    id: 'fxDiff',
+                    label: 'Rate gain / loss',
+                    numeric: true,
+                    width: 130,
+                    text: (l) => l.fxDiff == null
+                        ? ''
+                        : l.fxDiff! < 0
+                            ? 'Loss ${_n.format(-l.fxDiff!)}'
+                            : 'Gain ${_n.format(l.fxDiff!)}',
+                    sortKey: (l) => l.fxDiff ?? 0,
+                    cell: (ctx, l) => l.fxDiff == null
+                        ? const SizedBox.shrink()
+                        : Tooltip(
+                            message: 'Settled at Rs ${l.fxRate} per '
+                                '${fx.currency} 1, against the average rate '
+                                'these ${fx.currency} were billed or paid at',
+                            child: Text(
+                                l.fxDiff! < 0
+                                    ? 'Loss ${_n.format(-l.fxDiff!)}'
+                                    : 'Gain ${_n.format(l.fxDiff!)}',
+                                style: AppType.bodyDense(
+                                        color: l.fxDiff! < 0
+                                            ? cc.error
+                                            : cc.success)
+                                    .copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        fontFeatures: const [
+                                      FontFeature.tabularFigures()
+                                    ])),
+                          ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -574,9 +822,64 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     'Rs ${_rs(totalCredit)}'),
                 _totalStat('Closing', 'Rs ${_rs(closing)}',
                     strong: true),
+                if (fx != null) ...[
+                  _totalStat('Billed in ${fx.currency}',
+                      '${fx.currency} ${_rs(fx.billed)}'),
+                  _totalStat('Paid in ${fx.currency}',
+                      '${fx.currency} ${_rs(fx.paid)}'),
+                  _totalStat('Closing in ${fx.currency}',
+                      '${fx.currency} ${_rs(fx.closing)}',
+                      strong: true),
+                  _totalStat(
+                      fx.gain < 0 ? 'Exchange loss' : 'Exchange gain',
+                      'Rs ${_n.format(fx.gain.abs())}'),
+                ],
               ],
             ),
           ),
+          if (fx != null && (fx.gain != 0 || fxPosted != 0))
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpace.sm),
+              child: Text(
+                  'Exchange ${fx.gain < 0 ? 'loss' : 'gain'} of Rs '
+                  '${_n.format(fx.gain.abs())} in this period: the '
+                  '${fx.currency} settled cost '
+                  '${fx.gain < 0 ? 'more' : 'fewer'} rupees than they were '
+                  'billed for. '
+                  '${fxPosted == 0 ? '' : 'Posted to the ledger so far: Rs ${_n.format(fxPosted.abs())} ${fxPosted < 0 ? 'loss' : 'gain'}. '}'
+                  '${fxToPost == 0 ? 'All of it is posted.' : 'Still to post: Rs ${_n.format(fxToPost.abs())} ${fxToPost < 0 ? 'loss' : 'gain'}; until then it stays inside the rupee closing balance.'} '
+                  'It is not printed on the vendor\'s PDF.',
+                  key: const ValueKey('statement-fx-gain'),
+                  style: AppType.bodySmall(color: cc.textSecondary)),
+            ),
+          if (fx != null && fxToPost != 0 && perms.can('post'))
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpace.sm),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.icon(
+                  key: const ValueKey('statement-fx-post'),
+                  icon: const Icon(Icons.currency_exchange, size: 18),
+                  label: Text('Post exchange '
+                      '${fxToPost < 0 ? 'loss' : 'gain'} of Rs '
+                      '${_n.format(fxToPost.abs())}'),
+                  onPressed: () => _postFx(party, fxToPost, range),
+                ),
+              ),
+            ),
+          if (fx != null && fx.pkrOnly > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpace.sm),
+              child: Text(
+                  '${fx.pkrOnly} '
+                  '${fx.pkrOnly == 1 ? 'entry in this period was' : 'entries in this period were'} '
+                  'recorded in rupees only (Rs ${_rs(fx.pkrOnlyPkr)}) and '
+                  '${fx.pkrOnly == 1 ? 'is' : 'are'} not in the '
+                  '${fx.currency} figures. Enter the ${fx.currency} amount '
+                  'and rate on a vendor payment to keep the two in step.',
+                  key: const ValueKey('statement-fx-note'),
+                  style: AppType.bodySmall(color: cc.warning)),
+            ),
         ],
       ],
     );

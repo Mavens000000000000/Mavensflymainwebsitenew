@@ -136,7 +136,7 @@ function quotationBadges(q, invoices, costs, booking, see) {
     out.reconciliation = inv ? inv.status.badges.reconciliation
       : "Not started";
   }
-  if (see.ops) {
+  if (see.vendorCost) {
     const mine = costs.filter(live);
     out.vendor = !mine.length ? "No cost entered"
       : mine.every((c) => c.status === "posted") ? "Cost posted"

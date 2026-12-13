@@ -175,8 +175,12 @@ T _settle<T>(TxOutcome o, T Function() value) => switch (o) {
     };
 
 class BookingRepo {
-  BookingRepo(this._db, this._me);
+  BookingRepo(this._db, this._me, [this._dept = '']);
   final FirebaseFirestore _db;
+
+  /// The operator's department, for the questions a department login
+  /// may ask.
+  final String _dept;
 
   /// The signed-in operator's email — every write is attributed.
   final String _me;
@@ -189,20 +193,40 @@ class BookingRepo {
   /// A `get` on an equality query, not a scan: the second press of a
   /// button that took three seconds the first time is how duplicates
   /// are made, and the operator will press it.
-  Future<ConfirmedBooking?> bookingForLead(String leadId) async {
-    if (leadId.isEmpty) return null;
-    final q = await _col.where('leadId', isEqualTo: leadId).limit(1).get();
-    if (q.docs.isEmpty) return null;
-    return ConfirmedBooking.fromMap(q.docs.first.id, q.docs.first.data());
-  }
+  Future<ConfirmedBooking?> bookingForLead(String leadId) =>
+      _existing('leadId', leadId);
 
   /// Has this REQUEST already been converted? Same reasoning.
-  Future<ConfirmedBooking?> bookingForRequest(String requestRef) async {
-    if (requestRef.isEmpty) return null;
-    final q =
-        await _col.where('requestRef', isEqualTo: requestRef).limit(1).get();
-    if (q.docs.isEmpty) return null;
-    return ConfirmedBooking.fromMap(q.docs.first.id, q.docs.first.data());
+  Future<ConfirmedBooking?> bookingForRequest(String requestRef) =>
+      _existing('requestRef', requestRef);
+
+  /// The booking already made from [value], among the ones this login
+  /// may read. A department login cannot ask across departments (the
+  /// server refuses), so it asks within its own department and its own
+  /// work.
+  Future<ConfirmedBooking?> _existing(String field, String value) async {
+    if (value.isEmpty) return null;
+    final base = _col.where(field, isEqualTo: value);
+    final tries = [
+      base,
+      if (_dept.isNotEmpty) base.where('dept', isEqualTo: _dept),
+      base.where('assignedTo', isEqualTo: _me),
+      base.where('createdBy', isEqualTo: _me),
+    ];
+    for (final q in tries) {
+      try {
+        final found = await q.limit(1).get();
+        if (found.docs.isNotEmpty) {
+          return ConfirmedBooking.fromMap(
+              found.docs.first.id, found.docs.first.data());
+        }
+        // The unrestricted question was answered: nothing exists.
+        if (identical(q, base)) return null;
+      } on FirebaseException catch (e) {
+        if (e.code != 'permission-denied') rethrow;
+      }
+    }
+    return null;
   }
 
   /// Creates a booking and its opening checklist.

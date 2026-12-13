@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -13,6 +14,7 @@ import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
+import 'widgets/posting_ui.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// Compound (multi-line) journal entries — QuickBooks-style: any number
@@ -286,53 +288,193 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
       );
     }
 
-    // Journal Entry had no page padding either — the one screen in the
-    // console where a human types a compound double-entry by hand, with
-    // its first field hard against the navigation rail. A ListView takes
-    // its padding directly, so this costs no nesting.
-    //
-    // The totals + Post bar is PINNED below the scroll (audit M-1):
-    // with many lines it used to sit below the fold, so the operator
-    // typed blind and had to scroll to learn whether the entry
-    // balanced or whether Post was even enabled.
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: ListView(
-              controller: _scroll,
-              padding: const EdgeInsets.all(AppSpace.md),
-              children: [
-                // Shared SectionToolbar (premium pass) — same
-                // title/subtitle words, console header grammar.
-                const SectionToolbar(
-                  title: 'Compound Journal Entry',
-                  subtitle: 'Any number of debit and credit lines; '
-                      'posts only when the entry balances. Lines '
-                      'settle through the system Journal Clearing '
-                      'account, so every ledger and report stays '
-                      'exact.',
-                ),
-                const SizedBox(height: AppSpace.md),
-                Wrap(
+    final narrated = _description.text.trim().isNotEmpty;
+    final allAccounts = _lines.every((l) => l.accountId != null);
+    final allAmounts = _lines.every((l) => l.value > 0);
+    final equal = _drTotal > 0 && _drTotal == _crTotal;
+
+    Widget lineRow(int i, _JLine l, bool wide) {
+      final side = SegmentedButton<bool>(
+        segments: const [
+          ButtonSegment(value: true, label: Text('Debit')),
+          ButtonSegment(value: false, label: Text('Credit')),
+        ],
+        selected: {l.debit},
+        showSelectedIcon: false,
+        onSelectionChanged: (s) => setState(() => l.debit = s.first),
+        style: ButtonStyle(
+            visualDensity: VisualDensity.compact,
+            backgroundColor: WidgetStateProperty.resolveWith((states) =>
+                states.contains(WidgetState.selected)
+                    ? (l.debit ? cc.ink800 : cc.gold600)
+                    : null),
+            foregroundColor: WidgetStateProperty.resolveWith((states) =>
+                states.contains(WidgetState.selected) ? Colors.white : null)),
+      );
+      final account = DropdownButtonFormField<String>(
+        initialValue: l.accountId,
+        isExpanded: true,
+        hint: const Text('Choose the account'),
+        decoration: const InputDecoration(isDense: true),
+        items: [
+          for (final a in accounts)
+            DropdownMenuItem(
+                value: a.id,
+                child: Text('${a.name} (${a.type.label})',
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.body(color: cc.ink900)
+                        .copyWith(fontSize: 13.5))),
+        ],
+        onChanged: (v) => setState(() => l.accountId = v),
+      );
+      // The shared money field (spec §3): commas are fine, a bad
+      // amount errors on its own line. ObjectKey keeps the field's
+      // state with its line when lines are removed.
+      final amount = MoneyField(
+        key: ObjectKey(l),
+        label: 'Amount (PKR)',
+        controller: l.amount,
+        hintText: 'e.g. 45,000',
+        onChanged: (_) => setState(() {}),
+      );
+      final remove = _lines.length > 2
+          ? IconButton(
+              onPressed: () => setState(() {
+                _lines.removeAt(i).dispose();
+              }),
+              icon: const Icon(Icons.close, size: 18),
+              tooltip: 'Remove line',
+            )
+          : const SizedBox(width: 40);
+      final number = Container(
+        width: 26,
+        height: 26,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: cc.mist, shape: BoxShape.circle),
+        child: Text('${i + 1}',
+            style: AppType.bodySmall(color: cc.textPrimary)
+                .copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
+      );
+      return Container(
+        key: ValueKey('journal-line-$i'),
+        decoration: BoxDecoration(
+          border: Border(
+            left: BorderSide(
+                color: l.debit ? cc.ink800 : cc.gold600, width: 3),
+            bottom: BorderSide(color: cc.line),
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(13, 12, 8, 12),
+        child: wide
+            ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Padding(
+                    padding: const EdgeInsets.only(top: 28), child: number),
+                const SizedBox(width: 12),
+                Padding(padding: const EdgeInsets.only(top: 24), child: side),
+                const SizedBox(width: 12),
+                Expanded(
+                    child: Padding(
+                        padding: const EdgeInsets.only(top: 20),
+                        child: account)),
+                const SizedBox(width: 12),
+                SizedBox(width: 190, child: amount),
+                remove,
+              ])
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    number,
+                    const SizedBox(width: 10),
+                    side,
+                    const Spacer(),
+                    if (_lines.length > 2) remove,
+                  ]),
+                  const SizedBox(height: 10),
+                  account,
+                  const SizedBox(height: 10),
+                  amount,
+                ],
+              ),
+      );
+    }
+
+    Widget check(String text, bool ok) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(children: [
+            Icon(ok ? Icons.check_circle : Icons.radio_button_unchecked,
+                size: 17, color: ok ? cc.success : cc.textTertiary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(text,
+                  style: AppType.bodySmall(
+                          color: ok ? cc.textPrimary : cc.textSecondary)
+                      .copyWith(fontSize: 12.5)),
+            ),
+          ]),
+        );
+
+    Widget figure(String label, int value, {Color? color}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(children: [
+            Expanded(
+                child: Text(label,
+                    style: AppType.bodySmall(color: cc.textSecondary))),
+            Text(_rs(value),
+                style: moneyStyle(color: color, weight: FontWeight.w700)),
+          ]),
+        );
+
+    final summary = WorkPanel(
+      key: const ValueKey('journal-entry-check'),
+      title: 'Before you post',
+      subtitle: 'Post unlocks when every line is ticked.',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        check('Narration written', narrated),
+        check('An account on every line', allAccounts),
+        check('An amount on every line', allAmounts),
+        check('Debits equal credits', equal),
+        Divider(height: 24, color: cc.line),
+        figure('Total debits', _drTotal),
+        figure('Total credits', _crTotal),
+        figure('Difference', (_drTotal - _crTotal).abs(),
+            color: _drTotal == _crTotal ? cc.success : cc.error),
+        Divider(height: 24, color: cc.line),
+        Text(
+            'Lines settle through the system Journal Clearing account, '
+            'so every ledger and report stays exact. A posted journal '
+            'can be voided, never edited.',
+            style: AppType.bodySmall(color: cc.textTertiary)
+                .copyWith(fontSize: 11.5)),
+      ]),
+    );
+
+    Widget form(bool wide) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              WorkPanel(
+                key: const ValueKey('journal-entry-header'),
+                title: '1 · What is this entry for?',
+                child: Wrap(
                     spacing: AppSpace.md,
                     runSpacing: AppSpace.sm,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      // Responsive (close-out): was a fixed 320px
-                      // box. Narration is the audit sentence — it
-                      // takes the full row on a phone and caps at
-                      // 480 on desktop; the date button wraps
-                      // under it exactly as before.
+                      // Narration is the audit sentence: the full row
+                      // on a phone, capped at 520 on a desk.
                       LayoutBuilder(builder: (context, box) {
                         final w = box.maxWidth.isFinite
-                            ? box.maxWidth.clamp(240.0, 480.0)
-                            : 480.0;
+                            ? box.maxWidth.clamp(240.0, 520.0)
+                            : 520.0;
                         return SizedBox(
                           width: w,
                           child: TextField(
                             controller: _description,
+                            onChanged: (_) => setState(() {}),
                             decoration: const InputDecoration(
                                 labelText: 'Narration / description',
+                                helperText:
+                                    'What the ledger shows for this entry.',
                                 isDense: true),
                           ),
                         );
@@ -343,155 +485,97 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                             context: context,
                             initialDate: _date,
                             firstDate: DateTime(2023),
-                            lastDate: DateTime.now()
-                                .add(const Duration(days: 30)),
+                            lastDate:
+                                DateTime.now().add(const Duration(days: 30)),
                           );
                           if (picked != null) {
                             setState(() => _date = picked);
                           }
                         },
                         icon: const Icon(Icons.event, size: 16),
-                        label: Text(
-                            DateFormat('d MMM yyyy').format(_date)),
+                        label: Text(DateFormat('d MMM yyyy').format(_date)),
                       ),
                     ]),
-                const SizedBox(height: AppSpace.md),
-                // Lines
-                for (final (i, l) in _lines.indexed)
-                  Padding(
-                    padding:
-                        const EdgeInsets.only(bottom: AppSpace.sm),
-                    child: Container(
-                      padding:
-                          const EdgeInsets.all(AppSpace.sm + 4),
-                      decoration: BoxDecoration(
-                        color: cc.surface,
-                        borderRadius:
-                            BorderRadius.circular(AppRadius.md),
-                        border: Border.all(
-                            color:
-                                l.debit ? cc.ink200 : cc.gold400),
-                        boxShadow: AppShadows.e1,
-                      ),
-                      child: Column(
-                        crossAxisAlignment:
-                            CrossAxisAlignment.start,
-                        children: [
-                          Text('LINE ${i + 1}',
-                              style: AppType.eyebrow(
-                                      color: cc.textTertiary)
-                                  .copyWith(
-                                      fontSize: 9.5,
-                                      letterSpacing: 1.4)),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: AppSpace.sm,
-                            runSpacing: AppSpace.sm,
-                            crossAxisAlignment:
-                                WrapCrossAlignment.center,
-                            children: [
-                              SegmentedButton<bool>(
-                                segments: const [
-                                  ButtonSegment(
-                                      value: true,
-                                      label: Text('Debit')),
-                                  ButtonSegment(
-                                      value: false,
-                                      label: Text('Credit')),
-                                ],
-                                selected: {l.debit},
-                                onSelectionChanged: (s) =>
-                                    setState(
-                                        () => l.debit = s.first),
-                                // Ice selected segment (the console
-                                // accent grammar): the Material
-                                // default secondaryContainer read as
-                                // muted grey beside the ice Post
-                                // button. Display only — selection
-                                // semantics unchanged.
-                                style: ButtonStyle(
-                                    visualDensity:
-                                        VisualDensity.compact,
-                                    backgroundColor:
-                                        WidgetStateProperty.resolveWith(
-                                            (states) => states.contains(
-                                                    WidgetState.selected)
-                                                ? cc.gold600
-                                                : null),
-                                    foregroundColor:
-                                        WidgetStateProperty.resolveWith(
-                                            (states) => states.contains(
-                                                    WidgetState.selected)
-                                                ? Colors.white
-                                                : null)),
-                              ),
-                              SizedBox(
-                                width: 280,
-                                child:
-                                    DropdownButtonFormField<String>(
-                                  initialValue: l.accountId,
-                                  isExpanded: true,
-                                  hint: const Text('Account'),
-                                  items: [
-                                    for (final a in accounts)
-                                      DropdownMenuItem(
-                                          value: a.id,
-                                          child: Text(
-                                              '${a.name} (${a.type.label})',
-                                              overflow: TextOverflow
-                                                  .ellipsis,
-                                              style: AppType.body(
-                                                      color: cc.ink900)
-                                                  .copyWith(
-                                                      fontSize: 13.5))),
-                                  ],
-                                  onChanged: (v) =>
-                                      setState(() => l.accountId = v),
-                                ),
-                              ),
-                              // The shared money field (spec §3):
-                              // commas are fine ("45,000"), the
-                              // preview shows the exact whole-rupee
-                              // value the line will post, and a bad
-                              // amount errors HERE, on its own line —
-                              // not as a silent 0 in the totals.
-                              // ObjectKey keeps the field's state
-                              // with its line when lines are removed.
-                              SizedBox(
-                                width: 190,
-                                child: MoneyField(
-                                  key: ObjectKey(l),
-                                  label: 'Amount (PKR)',
-                                  controller: l.amount,
-                                  hintText: 'e.g. 45,000',
-                                  onChanged: (_) => setState(() {}),
-                                ),
-                              ),
-                              if (_lines.length > 2)
-                                IconButton(
-                                  onPressed: () => setState(() {
-                                    _lines.removeAt(i).dispose();
-                                  }),
-                                  icon: const Icon(Icons.close,
-                                      size: 18),
-                                  tooltip: 'Remove line',
-                                ),
-                            ],
+              ),
+              const SizedBox(height: AppSpace.md),
+              WorkPanel(
+                key: const ValueKey('journal-entry-lines'),
+                title: '2 · Debit and credit lines',
+                subtitle: 'Any number of lines. The two sides must add up '
+                    'to the same amount.',
+                bodyPadding: EdgeInsets.zero,
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final (i, l) in _lines.indexed)
+                        lineRow(i, l, wide),
+                      Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Wrap(spacing: 8, runSpacing: 8, children: [
+                          TextButton.icon(
+                            key: const ValueKey('journal-add-debit'),
+                            onPressed: () =>
+                                setState(() => _lines.add(_JLine())),
+                            icon: const Icon(Icons.add, size: 16),
+                            label: const Text('Add debit line'),
                           ),
-                        ],
+                          TextButton.icon(
+                            key: const ValueKey('journal-add-credit'),
+                            onPressed: () => setState(
+                                () => _lines.add(_JLine()..debit = false)),
+                            icon: const Icon(Icons.add, size: 16),
+                            label: const Text('Add credit line'),
+                          ),
+                        ]),
                       ),
-                    ),
+                    ]),
+              ),
+            ]);
+
+    void postNow() {
+      if (_balanced && !_saving) _save(accounts);
+    }
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.enter, control: true):
+            postNow,
+        const SingleActivator(LogicalKeyboardKey.enter, meta: true): postNow,
+      },
+      child: Focus(
+      autofocus: true,
+      child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: LayoutBuilder(builder: (context, box) {
+            final side = box.maxWidth >= 1080;
+            return ListView(
+                controller: _scroll,
+                padding: const EdgeInsets.all(AppSpace.lg),
+                children: [
+                  const SectionToolbar(
+                    title: 'Compound Journal Entry',
+                    subtitle: 'A manual double entry with as many debit '
+                        'and credit lines as it needs. It posts only '
+                        'when it balances.',
                   ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () =>
-                        setState(() => _lines.add(_JLine())),
-                    icon: const Icon(Icons.add, size: 16),
-                    label: const Text('Add line'),
-                  ),
-                ),
-              ]),
+                  const SizedBox(height: AppSpace.md),
+                  if (side)
+                    Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: form(true)),
+                          const SizedBox(width: AppSpace.md),
+                          SizedBox(width: 320, child: summary),
+                        ])
+                  else ...[
+                    form(box.maxWidth >= 700),
+                    const SizedBox(height: AppSpace.md),
+                    summary,
+                  ],
+                ]);
+          }),
         ),
         // Pinned totals + Post bar — always on screen, however many
         // lines the entry grows to. Raised (e2 upward shadow, the
@@ -542,7 +626,8 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 24, vertical: 15)),
                     icon: const Icon(Icons.post_add, size: 17),
-                    label: const Text('Post journal'),
+                    label: const Tooltip(
+                        message: 'Ctrl+Enter', child: Text('Post journal')),
                   );
             // Below 640 the chip wraps ALONE onto its own line so
             // totals + Post always share one row on a phone (§2.6).
@@ -563,20 +648,20 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                 ],
               );
             }
-            return Wrap(
-              spacing: AppSpace.md,
-              runSpacing: AppSpace.sm,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                _total('DEBITS', _drTotal),
-                _total('CREDITS', _crTotal),
-                balanceChip,
-                postAction,
-              ],
-            );
+            return Row(children: [
+              _total('DEBITS', _drTotal),
+              const SizedBox(width: AppSpace.lg),
+              _total('CREDITS', _crTotal),
+              const SizedBox(width: AppSpace.lg),
+              balanceChip,
+              const Spacer(),
+              postAction,
+            ]);
           }),
         ),
       ],
+      ),
+      ),
     );
   }
 

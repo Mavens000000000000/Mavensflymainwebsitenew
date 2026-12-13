@@ -36,6 +36,11 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
+import '../../data/models/cms_models.dart';
+import '../../data/invoice_costs.dart';
+import '../../data/finance_providers.dart';
+import 'admin_providers.dart';
+import 'invoice_costs_dialog.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/booking_costs.dart';
 import 'booking_cost_providers.dart';
@@ -66,7 +71,23 @@ class BookingCostingPanel extends ConsumerWidget {
     // and the number the ledger agrees with. The components' total is
     // the working estimate before that, and is labelled as one.
     final sell = money.hasInvoice ? money.invoicedPkr : b.sellPkr;
-    final cost = b.costPkr;
+    // ONE cost figure: once the invoice has a cost posted to a vendor,
+    // that ledger figure is the cost. The lines below are then the
+    // working estimate it replaced, not a second cost.
+    final invoice = !money.hasInvoice
+        ? null
+        : (ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[])
+            .where((i) => i.number == b.invoiceNumber && i.kind == 'invoice')
+            .firstOrNull;
+    final canPost =
+        invoice != null && canAllocateCosts(ref.watch(staffSelfProvider).value);
+    final posted = !canPost
+        ? 0
+        : ledgerCostByInvoice(
+                ref.watch(finTxnsProvider).value ?? const <FinTxn>[])[
+            invoice.number] ??
+            0;
+    final cost = posted > 0 ? posted : b.costPkr;
     final profit = sell - cost;
     final pct = sell == 0 ? 0 : (profit / sell * 100).round();
 
@@ -86,10 +107,17 @@ class BookingCostingPanel extends ConsumerWidget {
                     'invoice does that. These figures decide the margin '
                     'the owner reads, not the books.'),
                 const Spacer(),
-                if (canManage)
+                if (canPost)
+                  TextButton.icon(
+                    key: const ValueKey('booking-post-cost'),
+                    icon: const Icon(Icons.storefront_outlined, size: 15),
+                    label: const Text('Costs and vendors'),
+                    onPressed: () => showInvoiceCosts(context, invoice),
+                  )
+                else if (canManage)
                   TextButton.icon(
                     icon: const Icon(Icons.add, size: 15),
-                    label: const Text('Add a cost'),
+                    label: const Text('Add an estimate'),
                     onPressed: () => _addCost(context, ref, b),
                   ),
               ]),
@@ -144,7 +172,12 @@ class BookingCostingPanel extends ConsumerWidget {
                     caption: money.hasInvoice
                         ? 'from invoice ${b.invoiceNumber}'
                         : 'estimate — no invoice yet'),
-                _fig('Total cost', cost),
+                _fig('Total cost', cost,
+                    caption: posted > 0
+                        ? 'posted to vendors on ${b.invoiceNumber}'
+                        : money.hasInvoice
+                            ? 'estimate — no cost posted yet'
+                            : 'estimate'),
                 _fig('Gross profit', profit,
                     caption: '$pct%',
                     colour: profit < 0 ? cc.error : cc.success),

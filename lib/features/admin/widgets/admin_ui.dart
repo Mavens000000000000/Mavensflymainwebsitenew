@@ -1021,6 +1021,9 @@ Future<bool> confirmDialog(BuildContext context,
               : FilledButton.styleFrom(
                   backgroundColor: cc.ink800,
                   foregroundColor: cc.onAccent),
+          // Enter confirms a plain question; a deletion is never one
+          // keystroke away.
+          autofocus: !destructive,
           onPressed: () => Navigator.pop(context, true),
           child: Text(confirmLabel),
         ),

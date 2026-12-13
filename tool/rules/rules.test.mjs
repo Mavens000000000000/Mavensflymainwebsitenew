@@ -63,7 +63,9 @@ await env.withSecurityRulesDisabled(async (ctx) => {
     perms: { 'crm.view': true },
   });
   // dept: single-lead reads are department-scoped since M15 (2026-12-07).
-  await setDoc(doc(db, 'inquiries/lead1'), { name: 'A', email: 'cust@x.com', service: 'umrah', dept: 'umrah' });
+  // Lead lock (2026-12-14): an available lead has an owner field (empty)
+  // and an open status; the server stamps both on every lead.
+  await setDoc(doc(db, 'inquiries/lead1'), { name: 'A', email: 'cust@x.com', service: 'umrah', dept: 'umrah', handledBy: '', status: 'new' });
   await setDoc(doc(db, 'hotelRequests/req1'), { number: 'HR-1', email: 'cust@x.com' });
   await setDoc(doc(db, 'hotelVendors/v1'), { name: 'V', sheetWebhookUrl: 'https://secret' });
   // Post-rename collection. Both exist at once during the migration, and
@@ -78,7 +80,8 @@ await env.withSecurityRulesDisabled(async (ctx) => {
     status: 'NEW', hotel: 'Swissotel', city: 'Makkah',
     phoneKey: '211234567', updatedAt: '2026-08-10T09:00:00Z',
   });
-  await setDoc(doc(db, 'invoices/inv1'), { total: 1 });
+  // dept + createdBy: invoices are department-walled since 2026-12-12.
+  await setDoc(doc(db, 'invoices/inv1'), { total: 1, dept: 'umrah', createdBy: 'locked@mavensfly.dev' });
   await setDoc(doc(db, 'groupTickets/gt1'), { seats: 10 });
   await setDoc(doc(db, 'marketingPages/saudi-promo-tickets'), {
     slug: 'saudi-promo-tickets', status: 'published',
@@ -147,8 +150,8 @@ console.log('\n── 1. The legacy account must NOT be locked out ──');
   const db = as('legacy@mavensfly.dev');
   await check('legacy staff can still read leads', () =>
     assertSucceeds(getDoc(doc(db, 'inquiries/lead1'))));
-  await check('legacy staff can still update leads', () =>
-    assertSucceeds(updateDoc(doc(db, 'inquiries/lead1'), { handled: true })));
+  await check('legacy staff can still take a lead of its department', () =>
+    assertSucceeds(updateDoc(doc(db, 'inquiries/lead1'), { handledBy: 'legacy@mavensfly.dev' })));
   await check('legacy staff can still read procurement', () =>
     assertSucceeds(getDoc(doc(db, 'hotelRequests/req1'))));
   await check('legacy staff can still read invoices', () =>
@@ -158,8 +161,8 @@ console.log('\n── 1. The legacy account must NOT be locked out ──');
 console.log('\n── 2. Accounts & Finance: accounting + READ-ONLY leads ──');
 {
   const db = as('asif@mavensfly.dev');
-  await check('CAN read a lead (needed to invoice a customer)', () =>
-    assertSucceeds(getDoc(doc(db, 'inquiries/lead1'))));
+  await check('CANNOT read a lead somebody holds (lead lock)', () =>
+    assertFails(getDoc(doc(db, 'inquiries/lead1'))));
   await check('CANNOT edit a lead', () =>
     assertFails(updateDoc(doc(db, 'inquiries/lead1'), { handled: true })));
   await check('CANNOT read procurement requests', () =>
@@ -470,8 +473,9 @@ console.log('\n── 7. Confirmed bookings: staff only, and never public ──
       doc(ops, 'confirmedBookings/MF-BKG-260822-000010'))));
 
   // asif holds accounts + read-only CRM, and no bookings.* at all.
-  await check('an account without bookings.view is refused', () =>
-    assertFails(getDoc(
+  // Owner decision 2026-12-14: Accounts posts every booking, so reads it.
+  await check('Accounts reads a booking without bookings.view', () =>
+    assertSucceeds(getDoc(
       doc(finance, 'confirmedBookings/MF-BKG-260822-000010'))));
   await check('a visitor cannot read a booking document', () =>
     assertFails(getDoc(
@@ -501,6 +505,7 @@ console.log('\n── 7. Confirmed bookings: staff only, and never public ──
     });
     await setDoc(doc(db, 'bookings/bk1'), {
       customerName: 'B', phone: '0300', createdAt: '2026-08-20',
+      handledBy: 'visa@mavensfly.dev', crmStatus: 'new',
     });
     await setDoc(doc(db, 'bookings/bk1/documents/passport1'), {
       name: 'passport.jpg', b64: 'x',
@@ -844,8 +849,10 @@ console.log('\n── 7. Confirmed bookings: staff only, and never public ──
   console.log('\n— booking notes scoping —');
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
+    // Held by the department admin; the reader is a lead manager.
     await setDoc(doc(db, 'bookings/bk1'), {
       name: 'Customer X', phone: '0300', status: 'fresh',
+      handledBy: 'deptadmin@mavensfly.dev', crmStatus: 'new',
     });
     await setDoc(doc(db, 'bookings/bk1/notes/n1'), {
       text: 'called the customer', byEmail: 'sales@mavensfly.dev',
@@ -855,7 +862,7 @@ console.log('\n── 7. Confirmed bookings: staff only, and never public ──
     await setDoc(doc(db, 'staff/reader@mavensfly.dev'), {
       email: 'reader@mavensfly.dev', department: 'sales',
       enabled: true, role: 'staff',
-      perms: { 'crm.view': true }, permsConfigured: true,
+      perms: { 'crm.view': true, 'leads.manage': true }, permsConfigured: true,
     });
   });
   const hr = as('hr@mavensfly.dev');
@@ -1133,6 +1140,213 @@ console.log('\n§11. A staff address is an identity only once it is PROVEN');
   await check('nor read the ledger they used to keep',
     () => assertFails(getDoc(doc(ctx('parked@mavensfly.dev', true),
       'finTxns/gate1'))));
+}
+
+console.log('\n── Department walls: bookings, invoices, activity, payments ──');
+{
+  const perms = {
+    'bookings.view': true, 'bookings.update': true,
+    'invoices.view': true, 'invoices.create': true, 'invoices.edit': true,
+  };
+  await env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore();
+    for (const [mail, department] of [
+      ['umrah1@mavensfly.dev', 'umrah'], ['tours1@mavensfly.dev', 'tours'],
+      ['hotel1@mavensfly.dev', 'hotels'], ['acct1@mavensfly.dev', 'accounts'],
+    ]) {
+      await setDoc(doc(db, `staff/${mail}`), {
+        email: mail, department, enabled: true, role: 'staff', perms,
+        permsConfigured: true,
+      });
+    }
+    await setDoc(doc(db, 'confirmedBookings/W-UMRAH'), { number: 'W-UMRAH', dept: 'umrah', stage: 'confirmed' });
+    for (const mail of ['sales1@mavensfly.dev', 'sales2@mavensfly.dev']) {
+      await setDoc(doc(db, `staff/${mail}`), { email: mail, department: 'sales', enabled: true, role: 'staff',
+        perms: { 'bookings.view': true, 'bookings.update': true }, permsConfigured: true });
+    }
+    await setDoc(doc(db, 'staff/acct-nobk@mavensfly.dev'), { email: 'acct-nobk@mavensfly.dev', department: 'accounts', enabled: true, role: 'staff', perms: { 'invoices.view': true }, permsConfigured: true });
+    await setDoc(doc(db, 'confirmedBookings/W-S1'), { number: 'W-S1', dept: 'sales', createdBy: 'sales1@mavensfly.dev', stage: 'confirmed' });
+    await setDoc(doc(db, 'confirmedBookings/W-S2'), { number: 'W-S2', dept: 'sales', createdBy: 'sales2@mavensfly.dev', stage: 'confirmed' });
+    await setDoc(doc(db, 'confirmedBookings/W-S2-GIVEN'), { number: 'W-S2-GIVEN', dept: 'sales', createdBy: 'sales2@mavensfly.dev', assignedTo: 'sales1@mavensfly.dev', stage: 'confirmed' });
+    await setDoc(doc(db, 'confirmedBookings/W-TOURS'), { number: 'W-TOURS', dept: 'tours', stage: 'confirmed' });
+    await setDoc(doc(db, 'confirmedBookings/W-TOURS-MINE'), { number: 'W-TOURS-MINE', dept: 'tours', assignedTo: 'umrah1@mavensfly.dev', stage: 'confirmed' });
+    await setDoc(doc(db, 'confirmedBookings/W-TOURS/timeline/t1'), { what: 'x' });
+    await setDoc(doc(db, 'confirmedBookings/W-TOURS/documents/d1'), { name: 'passport' });
+    await setDoc(doc(db, 'invoices/w-umrah'), { number: 'I-U', dept: 'umrah', createdBy: 'x@mavensfly.dev' });
+    await setDoc(doc(db, 'invoices/w-tours'), { number: 'I-T', dept: 'tours', createdBy: 'tours1@mavensfly.dev' });
+    await setDoc(doc(db, 'invoices/w-tours-mine'), { number: 'I-TM', dept: 'tours', createdBy: 'umrah1@mavensfly.dev' });
+    await setDoc(doc(db, 'activity/a-umrah'), { dept: 'umrah', byEmail: 'umrah1@mavensfly.dev', day: '2026-12-12', action: 'x' });
+    await setDoc(doc(db, 'activity/a-tours'), { dept: 'tours', byEmail: 'tours1@mavensfly.dev', day: '2026-12-12', action: 'x' });
+    await setDoc(doc(db, 'payments/w-pay'), { amountPkr: 1 });
+  });
+  const umrah = as('umrah1@mavensfly.dev');
+  const tours = as('tours1@mavensfly.dev');
+  const hotel = as('hotel1@mavensfly.dev');
+  {
+    const s1 = as('sales1@mavensfly.dev');
+    await check('a salesperson lists the bookings they made', async () => {
+      const r = await assertSucceeds(getDocs(query(collection(s1, 'confirmedBookings'), where('createdBy', '==', 'sales1@mavensfly.dev'))));
+      if (r.docs.length !== 1 || r.docs[0].id !== 'W-S1') throw new Error('wrong bookings');
+    });
+    await check('…and the ones given to them', () =>
+      assertSucceeds(getDoc(doc(s1, 'confirmedBookings/W-S2-GIVEN'))));
+    await check('…not a colleague\'s, by id', () =>
+      assertFails(getDoc(doc(s1, 'confirmedBookings/W-S2'))));
+    await check('…nor the whole Sales department', () =>
+      assertFails(getDocs(query(collection(s1, 'confirmedBookings'), where('dept', '==', 'sales')))));
+    await check('…and cannot change a colleague\'s booking', () =>
+      assertFails(updateDoc(doc(s1, 'confirmedBookings/W-S2'), { note: 'x' })));
+    const acc = as('acct-nobk@mavensfly.dev');
+    await check('Accounts reads every booking without bookings.view', async () => {
+      const r = await assertSucceeds(getDocs(collection(acc, 'confirmedBookings')));
+      if (r.docs.length < 3) throw new Error('not all bookings');
+    });
+    await check('…records the invoice it raised', () =>
+      assertSucceeds(updateDoc(doc(acc, 'confirmedBookings/W-S2'), { invoiceNumber: 'INV-9', updatedAt: 'now' })));
+    await check('…but cannot change the sale itself', () =>
+      assertFails(updateDoc(doc(acc, 'confirmedBookings/W-S2'), { stage: 'cancelled' })));
+    await check('…nor a note on it', () =>
+      assertFails(updateDoc(doc(acc, 'confirmedBookings/W-S2'), { invoiceNumber: 'INV-9', notes: 'x' })));
+    await check('…and writes the timeline entry for it', () =>
+      assertSucceeds(setDoc(doc(acc, 'confirmedBookings/W-S2/timeline/e-acc'), { what: 'Invoice raised', by: 'acct-nobk@mavensfly.dev', at: 'now', detail: 'INV-9' })));
+    await check('…nor its services or owner', () =>
+      assertFails(updateDoc(doc(acc, 'confirmedBookings/W-S2'), { components: [], createdBy: 'x@y.z' })));
+  }
+  const acct = as('acct1@mavensfly.dev');
+  const col = (db, name, ...w) => getDocs(query(collection(db, name), ...w));
+
+  // Bookings
+  await check('a department reads its own booking', () =>
+    assertSucceeds(getDoc(doc(umrah, 'confirmedBookings/W-UMRAH'))));
+  await check('…not another department\'s', () =>
+    assertFails(getDoc(doc(umrah, 'confirmedBookings/W-TOURS'))));
+  await check('…unless it is assigned to them', () =>
+    assertSucceeds(getDoc(doc(umrah, 'confirmedBookings/W-TOURS-MINE'))));
+  await check('a department cannot LIST every booking', () =>
+    assertFails(col(umrah, 'confirmedBookings')));
+  await check('…nor list another department\'s', () =>
+    assertFails(col(umrah, 'confirmedBookings', where('dept', '==', 'tours'))));
+  await check('…it lists its own', async () => {
+    const s = await assertSucceeds(col(umrah, 'confirmedBookings', where('dept', '==', 'umrah')));
+    if (s.docs.some((d) => d.data().dept !== 'umrah')) throw new Error('leak');
+  });
+  await check('…and the ones assigned to it', () =>
+    assertSucceeds(col(umrah, 'confirmedBookings', where('assignedTo', '==', 'umrah1@mavensfly.dev'))));
+  await check('…and the ones it created', () =>
+    assertSucceeds(col(umrah, 'confirmedBookings', where('createdBy', '==', 'umrah1@mavensfly.dev'))));
+  await check('…but not ones assigned to somebody else', () =>
+    assertFails(col(umrah, 'confirmedBookings', where('assignedTo', '==', 'tours1@mavensfly.dev'))));
+  await check('a department cannot edit another department\'s booking', () =>
+    assertFails(updateDoc(doc(umrah, 'confirmedBookings/W-TOURS'), { notes: 'x' })));
+  await check('…nor read its timeline', () =>
+    assertFails(getDoc(doc(umrah, 'confirmedBookings/W-TOURS/timeline/t1'))));
+  await check('…nor list its documents', () =>
+    assertFails(col(umrah, 'confirmedBookings/W-TOURS/documents')));
+  await check('…nor write into its timeline', () =>
+    assertFails(setDoc(doc(umrah, 'confirmedBookings/W-TOURS/timeline/t2'), { what: 'y' })));
+  await check('its own department reads the timeline', () =>
+    assertSucceeds(col(tours, 'confirmedBookings/W-TOURS/timeline')));
+  await check('a booking and its first timeline entry save together', async () => {
+    const { writeBatch } = await import('firebase/firestore');
+    const b = writeBatch(umrah);
+    b.set(doc(umrah, 'confirmedBookings/W-NEW'), { number: 'W-NEW', dept: 'umrah', stage: 'confirmed', createdBy: 'umrah1@mavensfly.dev' });
+    b.set(doc(umrah, 'confirmedBookings/W-NEW/timeline/t1'), { what: 'Booking created' });
+    await assertSucceeds(b.commit());
+  });
+  await check('the hotel desk reads every department\'s booking (C11)', () =>
+    assertSucceeds(col(hotel, 'confirmedBookings')));
+  await check('Accounts reads every booking', () =>
+    assertSucceeds(col(acct, 'confirmedBookings')));
+  await check('the owner reads every booking', () =>
+    assertSucceeds(col(as('m.mukhtar.ali445@gmail.com'), 'confirmedBookings')));
+
+  // Invoices
+  await check('a department reads its own invoice', () =>
+    assertSucceeds(getDoc(doc(umrah, 'invoices/w-umrah'))));
+  await check('…not another department\'s', () =>
+    assertFails(getDoc(doc(umrah, 'invoices/w-tours'))));
+  await check('…unless it raised it', () =>
+    assertSucceeds(getDoc(doc(umrah, 'invoices/w-tours-mine'))));
+  await check('a department cannot LIST every invoice', () =>
+    assertFails(col(umrah, 'invoices')));
+  await check('…it lists its own', () =>
+    assertSucceeds(col(umrah, 'invoices', where('dept', '==', 'umrah'))));
+  await check('…and the ones it raised', () =>
+    assertSucceeds(col(umrah, 'invoices', where('createdBy', '==', 'umrah1@mavensfly.dev'))));
+  await check('…not another department\'s', () =>
+    assertFails(col(umrah, 'invoices', where('dept', '==', 'tours'))));
+  await check('a department cannot edit another department\'s invoice', () =>
+    assertFails(updateDoc(doc(umrah, 'invoices/w-tours'), { notes: 'x' })));
+  await check('the hotel desk is walled off from other invoices too', () =>
+    assertFails(col(hotel, 'invoices')));
+  await check('Accounts lists every invoice', () =>
+    assertSucceeds(col(acct, 'invoices')));
+
+  // Activity
+  await check('a department cannot read the whole activity log', () =>
+    assertFails(col(umrah, 'activity')));
+  await check('…it reads its own day', () =>
+    assertSucceeds(col(umrah, 'activity', where('dept', '==', 'umrah'), where('day', '==', '2026-12-12'))));
+  await check('…not another department\'s', () =>
+    assertFails(col(umrah, 'activity', where('dept', '==', 'tours'), where('day', '==', '2026-12-12'))));
+  await check('…and still writes its own entry', () =>
+    assertSucceeds(setDoc(doc(umrah, 'activity/a-new'), { dept: 'umrah', byEmail: 'umrah1@mavensfly.dev', day: '2026-12-12' })));
+  await check('Accounts reads all activity', () =>
+    assertSucceeds(col(acct, 'activity')));
+
+  // Leads (website enquiries and bookings) and quotations
+  await env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore();
+    for (const mail of ['umrah1@mavensfly.dev', 'tours1@mavensfly.dev', 'acct1@mavensfly.dev']) {
+      await setDoc(doc(db, `staff/${mail}`), { name: mail.split('@')[0],
+        perms: { ...perms, 'crm.view': true, 'quotations.view': true } }, { merge: true });
+    }
+    await setDoc(doc(db, 'inquiries/l-umrah'), { dept: 'umrah', name: 'A', handledBy: '', status: 'new' });
+    await setDoc(doc(db, 'inquiries/l-tours'), { dept: 'tours', name: 'B', handledBy: '', status: 'new' });
+    await setDoc(doc(db, 'inquiries/l-tours-mine'), { dept: 'tours', handledBy: 'umrah1@mavensfly.dev', status: 'contacted' });
+    await setDoc(doc(db, 'bookings/wb-tours'), { dept: 'tours', name: 'C', handledBy: '', crmStatus: 'new' });
+    await setDoc(doc(db, 'quotations/Q-U'), { preparedBy: 'umrah1' });
+    await setDoc(doc(db, 'quotations/Q-T'), { preparedBy: 'tours1' });
+  });
+  await check('a department cannot LIST every lead', () =>
+    assertFails(col(umrah, 'inquiries')));
+  // Lead lock: a desk asks for the leads it holds and the available
+  // ones of its department; a whole-department list is refused.
+  await check('…it lists its department\'s available leads', async () => {
+    const s = await assertSucceeds(col(umrah, 'inquiries', where('handledBy', '==', ''),
+      where('status', 'in', ['new', 'contacted', 'quoted']), where('dept', '==', 'umrah')));
+    if (s.docs.length !== 1 || s.docs[0].id !== 'l-umrah') throw new Error('wrong pool');
+  });
+  await check('…and the ones it holds, whatever their department', async () => {
+    const s = await assertSucceeds(col(umrah, 'inquiries', where('handledBy', '==', 'umrah1@mavensfly.dev')));
+    if (s.docs.length !== 1 || s.docs[0].id !== 'l-tours-mine') throw new Error('wrong holdings');
+  });
+  await check('…not its whole department, held leads included', () =>
+    assertFails(col(umrah, 'inquiries', where('dept', '==', 'umrah'))));
+  await check('…not another department\'s', () =>
+    assertFails(col(umrah, 'inquiries', where('dept', '==', 'tours'))));
+  await check('a department cannot list another department\'s website bookings', () =>
+    assertFails(col(umrah, 'bookings', where('dept', '==', 'tours'))));
+  await check('…it lists the ones it holds (none yet is still allowed)', () =>
+    assertSucceeds(col(umrah, 'bookings', where('handledBy', '==', 'umrah1@mavensfly.dev'))));
+  await check('Accounts does not list sales leads', () =>
+    assertFails(col(acct, 'inquiries')));
+  await check('…but lists every website booking, for the payment', () =>
+    assertSucceeds(col(acct, 'bookings')));
+  await check('a login cannot LIST every quotation', () =>
+    assertFails(col(umrah, 'quotations')));
+  await check('…it lists the ones it prepared', () =>
+    assertSucceeds(col(umrah, 'quotations', where('preparedBy', '==', 'umrah1'))));
+  await check('…not a colleague\'s', () =>
+    assertFails(col(umrah, 'quotations', where('preparedBy', '==', 'tours1'))));
+  await check('the owner lists every quotation', () =>
+    assertSucceeds(col(as('m.mukhtar.ali445@gmail.com'), 'quotations')));
+
+  // Payments
+  await check('a department cannot read payment records', () =>
+    assertFails(getDoc(doc(umrah, 'payments/w-pay'))));
+  await check('Accounts can', () =>
+    assertSucceeds(getDoc(doc(acct, 'payments/w-pay'))));
 }
 
 await env.cleanup();

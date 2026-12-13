@@ -281,6 +281,11 @@ class AdminBookingCrmSection extends ConsumerStatefulWidget {
 class _AdminBookingCrmSectionState
     extends ConsumerState<AdminBookingCrmSection> {
   BookingLens _lens = BookingLens.attention;
+
+  /// Until a tile is chosen: the screen opens on "Needs attention",
+  /// and on "All bookings" when nothing needs it — an empty first
+  /// screen reads as "no bookings".
+  bool _lensChosen = false;
   bool _calendar = false;
   String? _service;
   String? _stage;
@@ -310,6 +315,14 @@ class _AdminBookingCrmSectionState
     final staff =
         ref.watch(staffListProvider).value ?? const <StaffMember>[];
 
+    if (!_lensChosen &&
+        mine.isNotEmpty &&
+        applyLens(mine, BookingLens.attention, now, invoices: invoices)
+            .isEmpty) {
+      _lens = BookingLens.all;
+    } else if (!_lensChosen) {
+      _lens = BookingLens.attention;
+    }
     var rows = applyLens(mine, _lens, now, invoices: invoices);
     if (_service != null) {
       rows = [
@@ -356,18 +369,25 @@ class _AdminBookingCrmSectionState
           count: mine.length,
           actions: [
             // On a phone it is the icon alone, like Travellers by account.
-            if (MediaQuery.sizeOf(context).width >= 640) ...[
+            if (!canOpenQuotationWork(ref.watch(staffSelfProvider).value))
+              ...const <Widget>[]
+            else if (MediaQuery.sizeOf(context).width >= 640) ...[
               OutlinedButton.icon(
                 key: const ValueKey('crm-quotation-work'),
                 onPressed: () => showQuotationWork(context),
                 icon: const Icon(Icons.account_tree_outlined, size: 16),
-                label: const Text('Quotations and vendor costs'),
+                label: Text(canEnterVendorCost(
+                        ref.watch(staffSelfProvider).value)
+                    ? 'Quotations and vendor costs'
+                    : 'Confirmed quotations'),
               ),
               const SizedBox(width: AppSpace.sm),
             ] else ...[
               IconButton.outlined(
                 key: const ValueKey('crm-quotation-work'),
-                tooltip: 'Quotations and vendor costs',
+                tooltip: canEnterVendorCost(ref.watch(staffSelfProvider).value)
+                    ? 'Quotations and vendor costs'
+                    : 'Confirmed quotations',
                 visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.account_tree_outlined, size: 17),
                 onPressed: () => showQuotationWork(context),
@@ -553,7 +573,12 @@ class _AdminBookingCrmSectionState
           color: Colors.transparent,
           borderRadius: BorderRadius.circular(AppRadius.pill),
           child: InkWell(
-            onTap: selected ? null : () => setState(() => _lens = lens),
+            onTap: selected
+                ? null
+                : () => setState(() {
+                      _lens = lens;
+                      _lensChosen = true;
+                    }),
             borderRadius: BorderRadius.circular(AppRadius.pill),
             child: AnimatedContainer(
               duration: AppMotion.uiFast,

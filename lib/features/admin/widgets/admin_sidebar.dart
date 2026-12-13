@@ -809,7 +809,7 @@ class _UserCard extends StatelessWidget {
     final initial = name.isNotEmpty ? name[0].toUpperCase() : '?';
     final role = me.department == Department.superAdmin
         ? 'CEO · SUPER ADMIN'
-        : me.department.label.toUpperCase();
+        : staffBadgeLabel(me).toUpperCase();
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
       padding: const EdgeInsets.all(10),

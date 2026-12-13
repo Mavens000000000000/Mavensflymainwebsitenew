@@ -135,6 +135,9 @@ const kPermCatalog = <PermModule>[
     ('import', 'Import from Excel'),
     ('insights', 'CRM Insights dashboard'),
   ]),
+  PermModule('leads', 'Lead Management', [
+    ('manage', 'See every lead, reassign, team performance'),
+  ]),
   PermModule('sheets', 'Google Sheets Integration', [
     ('view', 'View connections'),
     ('manage', 'Connect & configure sheets'),

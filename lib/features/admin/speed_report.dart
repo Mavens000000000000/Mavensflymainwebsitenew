@@ -33,11 +33,17 @@ class _SpeedReportState extends State<SpeedReportDialog> {
 
   static Future<List<ActivityEntry>> _load() async {
     if (!FirebaseBootstrap.initialized) return const [];
-    final s = await FirebaseFirestore.instance
-        .collection('activity')
-        .where('action', isEqualTo: 'slow')
-        .limit(200)
-        .get();
+    final QuerySnapshot<Map<String, dynamic>> s;
+    try {
+      s = await FirebaseFirestore.instance
+          .collection('activity')
+          .where('action', isEqualTo: 'slow')
+          .limit(200)
+          .get();
+    } on FirebaseException {
+      // Across-staff figures are for the owner and Accounts only.
+      return const [];
+    }
     final out = [
       for (final d in s.docs) ActivityEntry.fromMap(d.id, d.data()),
     ]..sort((a, b) => (b.at ?? DateTime(2000)).compareTo(a.at ?? DateTime(2000)));

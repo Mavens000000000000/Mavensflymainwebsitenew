@@ -1,0 +1,265 @@
+/// The CEO's company-wide figures, at the top of the dashboard: what
+/// was sold and collected this month, what customers owe and what is
+/// owed to vendors, the money in hand, sales by department, and the
+/// controls waiting for a decision. Every figure is read from the
+/// invoices and the ledger; nothing is stored for this panel.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/design/console_palette.dart';
+import '../../../core/design/tokens.dart';
+import '../../../core/design/typography.dart';
+import '../../../core/utils/format.dart';
+import '../../../data/finance_providers.dart';
+import '../../../data/invoice_costs.dart';
+import '../../../data/models/cms_models.dart';
+import '../../../data/models/finance_models.dart';
+import '../admin_providers.dart';
+
+/// The figures, apart from the widget so they can be checked.
+class CeoFigures {
+  CeoFigures({
+    required List<InvoiceDoc> invoices,
+    required List<FinTxn> txns,
+    required List<FinAccount> accounts,
+    required DateTime now,
+  }) {
+    bool thisMonth(DateTime? d) =>
+        d != null && d.year == now.year && d.month == now.month;
+    bool today(DateTime? d) => thisMonth(d) && d!.day == now.day;
+    final costs = ledgerCostByInvoice(txns);
+    for (final i in invoices) {
+      if (i.kind != 'invoice' || i.status == 'cancelled') continue;
+      receivablePkr += i.balancePkr > 0 ? i.balancePkr : 0;
+      if (i.balancePkr > 0) unpaidInvoices++;
+      if ((costs[i.number] ?? 0) <= 0) uncostedSales++;
+      if (!thisMonth(i.createdAt)) continue;
+      salesMonthPkr += i.totalPkr;
+      if (today(i.createdAt)) salesTodayPkr += i.totalPkr;
+      final dept = i.dept.isEmpty ? 'other' : i.dept;
+      byDept[dept] = (byDept[dept] ?? 0) + i.totalPkr;
+      costMonthPkr += costs[i.number] ?? 0;
+    }
+    final cash = {for (final a in accounts) if (a.isCash) a.id};
+    for (final t in txns) {
+      if (t.voided) continue;
+      if (!t.approved) awaitingApproval++;
+      if (t.approved &&
+          t.voucher == VoucherType.receipt &&
+          cash.contains(t.debitAccountId) &&
+          thisMonth(t.date)) {
+        collectedMonthPkr += t.amountPkr;
+      }
+    }
+    for (final a in accounts) {
+      if (a.isCash && a.enabled) cashPkr += accountLedgerBalance(a, txns);
+      if (a.id == kAccountsPayableId) {
+        // A liability's ledger balance is negative when we owe.
+        payablePkr = -accountLedgerBalance(a, txns);
+      }
+    }
+  }
+
+  int salesTodayPkr = 0, salesMonthPkr = 0, costMonthPkr = 0;
+  int collectedMonthPkr = 0, receivablePkr = 0, payablePkr = 0, cashPkr = 0;
+  int unpaidInvoices = 0, uncostedSales = 0, awaitingApproval = 0;
+  final byDept = <String, int>{};
+
+  int get profitMonthPkr => salesMonthPkr - costMonthPkr;
+}
+
+class CeoOverview extends ConsumerWidget {
+  const CeoOverview({super.key, this.onOpenSection});
+  final void Function(String label)? onOpenSection;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final invoices = ref.watch(invoicesProvider).value;
+    final txns = ref.watch(finTxnsProvider).value;
+    final accounts = ref.watch(finAccountsProvider).value;
+    if (invoices == null || txns == null || accounts == null) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: AppSpace.md),
+        child: LinearProgressIndicator(minHeight: 2),
+      );
+    }
+    final f = CeoFigures(
+        invoices: invoices, txns: txns, accounts: accounts, now: DateTime.now());
+
+    Widget tile(String label, int pkr,
+            {String note = '', Color? color, String open = ''}) =>
+        InkWell(
+          key: ValueKey('ceo-$label'),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: open.isEmpty || onOpenSection == null
+              ? null
+              : () => onOpenSection!(open),
+          child: Container(
+            width: double.infinity,
+            height: 96,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: cc.surface,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: cc.line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(label.toUpperCase(),
+                    style: AppType.eyebrow(color: cc.textTertiary)
+                        .copyWith(fontSize: 10.5)),
+                const SizedBox(height: 6),
+                Text(moneyPkr(pkr),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.h3(color: color).copyWith(
+                        fontSize: 19,
+                        fontFeatures: const [FontFeature.tabularFigures()])),
+                if (note.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(note,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.bodySmall(color: cc.textSecondary)
+                          .copyWith(fontSize: 11.5)),
+                ],
+              ],
+            ),
+          ),
+        );
+
+    Widget control(IconData icon, String text, int count, String open) =>
+        InkWell(
+          key: ValueKey('ceo-control-$open-$text'),
+          borderRadius: BorderRadius.circular(99),
+          onTap: onOpenSection == null ? null : () => onOpenSection!(open),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: count > 0
+                  ? cc.warning.withValues(alpha: .10)
+                  : cc.success.withValues(alpha: .10),
+              borderRadius: BorderRadius.circular(99),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 16, color: count > 0 ? cc.warning : cc.success),
+              const SizedBox(width: 8),
+              Text('$count  $text',
+                  style: AppType.bodySmall(color: cc.textPrimary)
+                      .copyWith(fontWeight: FontWeight.w600)),
+            ]),
+          ),
+        );
+
+    final depts = f.byDept.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final top = depts.isEmpty ? 1 : depts.first.value;
+    return Container(
+      key: const ValueKey('ceo-overview'),
+      margin: const EdgeInsets.only(top: AppSpace.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('COMPANY OVERVIEW',
+              style: AppType.eyebrow(color: cc.textTertiary)),
+          const SizedBox(height: AppSpace.sm),
+          LayoutBuilder(builder: (context, box) {
+            final n = box.maxWidth >= 1100 ? 6 : box.maxWidth >= 640 ? 3 : 2;
+            final w = (box.maxWidth - (n - 1) * AppSpace.sm) / n;
+            return Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
+            for (final t in [
+            tile('Sales this month', f.salesMonthPkr,
+                note: 'Today ${moneyPkr(f.salesTodayPkr)}',
+                open: 'Invoices & Receipts'),
+            tile('Profit this month', f.profitMonthPkr,
+                note: 'After ${moneyPkr(f.costMonthPkr)} posted cost',
+                color: f.profitMonthPkr < 0 ? cc.error : null,
+                open: 'Reports & Statements'),
+            tile('Collected this month', f.collectedMonthPkr,
+                open: 'Bank & Cash'),
+            tile('Customers owe us', f.receivablePkr,
+                note: '${f.unpaidInvoices} unpaid invoices',
+                color: cc.warning,
+                open: 'Customers'),
+            tile('We owe vendors', f.payablePkr, open: 'Vendors'),
+            tile('Cash and bank', f.cashPkr,
+                color: f.cashPkr < 0 ? cc.error : null, open: 'Bank & Cash'),
+            ]) SizedBox(width: w, child: t),
+          ]);
+          }),
+          const SizedBox(height: AppSpace.md),
+          Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
+            control(Icons.verified_outlined, 'entries awaiting approval',
+                f.awaitingApproval, 'Vouchers'),
+            control(Icons.storefront_outlined, 'sales with no cost entered',
+                f.uncostedSales, 'Posting Center'),
+            control(Icons.receipt_long_outlined, 'unpaid invoices',
+                f.unpaidInvoices, 'Invoices & Receipts'),
+          ]),
+          if (depts.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.md),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: cc.surface,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(color: cc.line),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('SALES BY DEPARTMENT, THIS MONTH',
+                      style: AppType.eyebrow(color: cc.textTertiary)
+                          .copyWith(fontSize: 10.5)),
+                  const SizedBox(height: 10),
+                  for (final d in depts)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(children: [
+                        SizedBox(
+                          width: 130,
+                          child: Text(
+                              Department.values
+                                      .where((x) => x.id == d.key)
+                                      .firstOrNull
+                                      ?.label ??
+                                  'Other',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.bodySmall()),
+                        ),
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                                value: d.value / top,
+                                minHeight: 8,
+                                backgroundColor: cc.mist,
+                                color: cc.ink900),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 130,
+                          child: Text(moneyPkr(d.value),
+                              textAlign: TextAlign.end,
+                              style: AppType.bodySmall().copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ])),
+                        ),
+                      ]),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

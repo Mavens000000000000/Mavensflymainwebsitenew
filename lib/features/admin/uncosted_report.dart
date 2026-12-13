@@ -67,6 +67,13 @@ class UncostedReportDialog extends ConsumerWidget {
   static String _date(DateTime? d) =>
       d == null ? '' : d.toIso8601String().substring(0, 10);
 
+  /// How long a sale has waited for its cost: " (6 days ago)".
+  static String _age(DateTime? d) {
+    if (d == null) return '';
+    final days = DateTime.now().difference(d).inDays;
+    return days <= 0 ? ' (today)' : ' ($days day${days == 1 ? '' : 's'} ago)';
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final invoices = ref.watch(invoicesProvider).value;
@@ -165,7 +172,8 @@ class UncostedReportDialog extends ConsumerWidget {
                           Text(
                               [
                                 if (_date(r.invoice.createdAt).isNotEmpty)
-                                  'Raised ${_date(r.invoice.createdAt)}',
+                                  'Raised ${_date(r.invoice.createdAt)}'
+                                      '${_age(r.invoice.createdAt)}',
                                 '${moneyPkr(r.missingSalePkr)} not costed',
                               ].join('  ·  '),
                               style:

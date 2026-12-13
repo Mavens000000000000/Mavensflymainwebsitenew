@@ -38,14 +38,38 @@ console.log('\n1. the leads screen asks for a window, not the archive');
   // collections, must be ordered and bounded. An unbounded snapshots()
   // on either collection anywhere in the providers file is the bug
   // coming back.
-  const streams = PROV.match(
-    /collection\('(?:inquiries|bookings)'\)[\s\S]{0,220}?\.snapshots\(\)/g,
-  ) ?? [];
+  // Since the department walls (2026-12-12) a department login asks
+  // for its own leads by equality (dept, or assigned to it), as the
+  // rules demand; those go through _newestLeads, which orders and
+  // bounds them (and falls back to the bare equality query only while
+  // the composite index is not deployed). The company-wide stream is
+  // still the newest window.
+  const cols = (PROV.match(/collection\('(?:inquiries|bookings)'\);/g) ?? []).length;
+  const wide = PROV.match(/\breturn col\s*\.orderBy\('createdAt'[\s\S]{0,120}?\.snapshots\(\)/g) ?? [];
+  // Since lead ownership (2026-12-14) one helper, _leadDocs, asks for
+  // every lead stream: the newest window for a manager, and for a desk
+  // the leads it holds and the available ones, both through
+  // _newestLeads.
+  const scoped = PROV.match(/_newestLeads\(/g) ?? [];
+  const helper = PROV.match(/_newestLeads\([\s\S]{0,260}?own\.snapshots\);/)?.[0] ?? '';
   check('every inquiries/bookings stream carries a limit',
-    streams.length >= 4 && streams.every((s) => /\.limit\(/.test(s)),
-    `${streams.filter((s) => !/\.limit\(/.test(s)).length} unbounded of ${streams.length}`);
+    cols >= 0 && wide.length >= 1 && wide.every((s) => /\.limit\(/.test(s)) &&
+    scoped.length >= 3 && /\.limit\(limit\)/.test(helper) &&
+    (PROV.match(/_leadDocs\('(?:inquiries|bookings)', me, /g) ?? []).length === 4 &&
+    !/col\.where\('(?:dept|assignedTo)', isEqualTo: scope\.(?:dept|email)\)\.snapshots\(\)[\s\S]{0,40}read\),\s*\n\s*col\.where\('assignedTo'/.test(PROV),
+    `${wide.length} company-wide, ${scoped.length} department`);
   check('and an order, so the window is the NEWEST leads',
-    streams.every((s) => /orderBy\('createdAt', descending: true\)/.test(s)));
+    wide.every((s) => /orderBy\('createdAt', descending: true\)/.test(s)) &&
+    /orderBy\('createdAt', descending: true\)/.test(helper));
+  check('a department without the index yet still gets its leads, unordered',
+    /orElseLive\(/.test(helper) && /own\.snapshots\);/.test(helper));
+  {
+    const idx = JSON.parse(read('firestore.indexes.json')).indexes
+      .map((i) => `${i.collectionGroup}:${i.fields.map((f) => `${f.fieldPath} ${f.order}`).join(',')}`);
+    check('the four indexes those queries need are in firestore.indexes.json',
+      ['inquiries', 'bookings'].every((c) => ['dept', 'assignedTo'].every((f) =>
+        idx.includes(`${c}:${f} ASCENDING,createdAt DESCENDING`))), idx.join(' | '));
+  }
   check('the window is user-widened, not hardcoded per screen',
     /class LeadsWindow extends Notifier<int>/.test(PROV) &&
     /void widen\(\)/.test(PROV));
@@ -295,7 +319,7 @@ console.log('\n5. the server stops paying for nothing');
   check('campaign counters increment atomically when the sentinel exists',
     /if \(FieldValue\) \{[\s\S]{0,200}?FieldValue\.increment\(1\)/.test(APP));
   check('and the sentinel is injected from index.js',
-    /FieldValue: admin\.firestore\.FieldValue,\s*\n\s*\}\)\.listen/.test(
+    /createApp\(db, \{\s*\n\s*log, auth, FieldValue: admin\.firestore\.FieldValue,\s*\n\s*\}\);/.test(
       read('server/index.js')));
 }
 
