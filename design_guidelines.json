@@ -1,5 +1,12 @@
 {
-  "system_summary": "Implementation-ready crystal-clear UI/UX blueprint for MavensFLY Travel & Tours staff console (Flutter Web). Targets shared component layer across Sales, Operations, Accounts, CEO consoles without breaking workflows, labels or controllers. Enforces compact density (16px panel padding, 38px controls, 44px tap targets) and WCAG AA contrast on both Light and Dark modes.",
+  "system_summary": "Comprehensive Flutter Web UI/UX redesign system and screen layout blueprints for MavensFLY ERP back-office Accounts and Posting screens. Built specifically for Flutter Material widgets, canvas rendering, Google Fonts (Inter / tabular figures), 1280px desktop PWA with responsive mobile degradation, and strict accounting workflows in PKR/SAR.",
+  "tech_context": {
+    "framework": "Flutter Web (Dart / Material 3)",
+    "target_platform": "Desktop Installed PWA (1280px primary) with responsive mobile adaptation (<=640px)",
+    "font_engine": "google_fonts package (Inter bundled as primary engine font with FontFeature.tabularFigures())",
+    "currency_locale": "PKR ('Rs 150,000' / '(Rs 25,000)' negative format) and SAR",
+    "storage_backend": "Cloud Firestore / Riverpod state management"
+  },
   "tokens": {
     "palette_light": {
       "paper": "#F7F9FC",
@@ -20,8 +27,8 @@
       "successTint": "rgba(26, 122, 76, 0.09)",
       "warning": "#8A5A00",
       "warningTint": "rgba(138, 90, 0, 0.09)",
-      "error": "#B3442E",
-      "errorTint": "rgba(179, 68, 46, 0.09)",
+      "error": "#C62828",
+      "errorTint": "rgba(198, 40, 40, 0.09)",
       "info": "#0052A6"
     },
     "palette_dark": {
@@ -49,176 +56,413 @@
     },
     "typography": {
       "fontFamily": "Inter",
-      "pageTitle": { "size": 24, "weight": 700, "height": 1.25, "letterSpacing": -0.45 },
-      "sectionTitle": { "size": 18, "weight": 600, "height": 1.35, "letterSpacing": -0.2 },
-      "cardTitle": { "size": 15, "weight": 600, "height": 1.35, "letterSpacing": -0.1 },
-      "body": { "size": 15, "weight": 400, "height": 1.6, "letterSpacing": -0.1 },
-      "bodySmall": { "size": 13, "weight": 500, "height": 1.45, "letterSpacing": -0.05 },
-      "bodyDense": { "size": 11.5, "weight": 500, "height": 1.4, "letterSpacing": -0.05 },
-      "tableHeader": { "size": 10.5, "weight": 600, "height": 1.3, "letterSpacing": 1.0, "transform": "uppercase" },
-      "eyebrow": { "size": 10.5, "weight": 600, "height": 1.3, "letterSpacing": 1.1, "transform": "uppercase" },
-      "kpiValue": { "size": 24, "weight": 700, "height": 1.0, "tabularFigures": true },
-      "button": { "size": 13.5, "weight": 600, "height": 1.2, "letterSpacing": 0.0 }
+      "pageTitle": {
+        "size": 24.0,
+        "weight": "w700",
+        "height": 1.25,
+        "letterSpacing": -0.45
+      },
+      "sectionTitle": {
+        "size": 18.0,
+        "weight": "w600",
+        "height": 1.35,
+        "letterSpacing": -0.2
+      },
+      "cardTitle": {
+        "size": 15.0,
+        "weight": "w600",
+        "height": 1.35,
+        "letterSpacing": -0.1
+      },
+      "body": {
+        "size": 14.5,
+        "weight": "w400",
+        "height": 1.5,
+        "letterSpacing": -0.1
+      },
+      "bodySmall": {
+        "size": 13.0,
+        "weight": "w500",
+        "height": 1.4,
+        "letterSpacing": -0.05
+      },
+      "bodyDense": {
+        "size": 11.5,
+        "weight": "w500",
+        "height": 1.35,
+        "letterSpacing": -0.05
+      },
+      "tableHeader": {
+        "size": 11.0,
+        "weight": "w700",
+        "height": 1.2,
+        "letterSpacing": 0.8,
+        "transform": "uppercase"
+      },
+      "eyebrow": {
+        "size": 10.5,
+        "weight": "w700",
+        "height": 1.2,
+        "letterSpacing": 1.1,
+        "transform": "uppercase"
+      },
+      "kpiValue": {
+        "size": 26.0,
+        "weight": "w700",
+        "height": 1.0,
+        "tabularFigures": true,
+        "flutterFontFeatures": "[FontFeature.tabularFigures()]"
+      },
+      "moneyFigures": {
+        "size": 13.5,
+        "weight": "w600",
+        "height": 1.25,
+        "tabularFigures": true,
+        "flutterFontFeatures": "[FontFeature.tabularFigures()]"
+      },
+      "button": {
+        "size": 13.5,
+        "weight": "w600",
+        "height": 1.2,
+        "letterSpacing": 0.0
+      }
     },
     "radii": {
-      "xs": 8,
-      "sm": 12,
-      "md": 16,
-      "lg": 24,
-      "pill": 999
+      "xs": 8.0,
+      "sm": 12.0,
+      "md": 16.0,
+      "lg": 24.0,
+      "pill": 999.0
     },
     "spacing": {
-      "rowGap": 8,
-      "controlGap": 12,
-      "panelPad": 16,
-      "pagePad": 24,
-      "sectionGap": 32
+      "rowGap": 8.0,
+      "controlGap": 12.0,
+      "panelPad": 16.0,
+      "pagePad": 24.0,
+      "sectionGap": 32.0,
+      "cellPadHorizontal": 12.0,
+      "cellPadVertical": 10.0
     },
     "shadows": {
-      "e1": { "offset": [0, 2], "blur": 10, "color": "rgba(0, 69, 119, 0.06)" },
-      "e2": { "layers": [
-        { "offset": [0, 5], "blur": 18, "color": "rgba(0, 69, 119, 0.08)" },
-        { "offset": [0, 1], "blur": 4, "color": "rgba(0, 69, 119, 0.04)" }
-      ]},
-      "e3": { "layers": [
-        { "offset": [0, 18], "blur": 44, "color": "rgba(0, 69, 119, 0.14)" },
-        { "offset": [0, 4], "blur": 12, "color": "rgba(0, 69, 119, 0.08)" }
-      ]}
+      "e1": {
+        "description": "Attached surfaces (data tables, resting cards, summary tiles)",
+        "flutter": "BoxShadow(color: Color(0x0F004577), blurRadius: 10, offset: Offset(0, 2))"
+      },
+      "e2": {
+        "description": "Floating action bars, sticky summaries, active step banners",
+        "flutter": "BoxShadow(color: Color(0x14004577), blurRadius: 18, offset: Offset(0, 5))"
+      },
+      "e3": {
+        "description": "Modals, transaction overlays, quick-post dialogs",
+        "flutter": "BoxShadow(color: Color(0x24004577), blurRadius: 44, offset: Offset(0, 18))"
+      }
+    },
+    "motion": {
+      "uiFast": "Duration(milliseconds: 110)",
+      "uiBase": "Duration(milliseconds: 160)",
+      "curve": "Curves.easeOutCubic",
+      "reducedMotion": "MediaQuery.maybeDisableAnimationsOf(context) ?? false"
     }
   },
-  "shared_components_blueprint": {
-    "1_page_section_header": {
-      "layout": "Row on desktop >=640px (space-between); Column stacked with 8px vertical gap on phone <640px.",
-      "title": "Inter 24px w700 textPrimary (#102748 light, #E8EFF7 dark), letter-spacing -0.45px.",
-      "count_pill": "Background gold100 (#E8F2FC light, #16314D dark), border none, radius 999px, padding 3px 9px, text gold700 (#0052A6 light, #93CBF8 dark) Inter 12px w700.",
-      "subtitle": "Inter 13px w400 textTertiary (#3F5875 light, #8FA6BF dark), margin-top 2px.",
-      "actions": "Inline Wrap with gap 8px; primary actions use GradientPrimaryButton (height 38px compact, 44px phone, radius 8px); secondary use OutlinedButton (radius 8px, border 1px lineStrong #7C8CA3, text textPrimary).",
-      "data_testid": "section-toolbar"
-    },
-    "2_kpi_stat_tile": {
-      "container": "Background surface (#FFFFFF light, #121F30 dark), border 1px solid line (#DDE3EC light, #24374D dark), radius 16px (md), padding 16px, shadow e1.",
-      "label_row": "Uppercase eyebrow Inter 10.5px w600 textTertiary, letter-spacing 1.1px. Optional icon in 31x31 container with 10% accent tint and radius 12px. Warning indicator: 8px warning (#8A5A00 light, #E9B44C dark) circle dot hanging in left margin.",
-      "value": "Inter 24px w700 tabular-figures, line-height 1.0, textPrimary. Fixed height 24px scaled box with FittedBox scale-down to prevent number wrapping or truncation.",
-      "currency_rule": "Strict PKR convention: 'Rs 120,813,000' or '(Rs 45,000)' for negatives. Never bare raw digits.",
-      "delta_caption": "Delta Inter 11.5px w600 (up = #1A7A4C, warn = #8A5A00, flat = #3F5875). Caption Inter 10.5px textTertiary max 2 lines with clamp.",
-      "phone_rule": "On <600px width, rendered in 2-column Wrap or responsive grid with tile width = (width - 12px)/2.",
-      "data_testid": "kpi-stat-tile"
-    },
-    "3_card_panel": {
-      "container": "Background surface (#FFFFFF light, #121F30 dark), border 1px solid line (#DDE3EC light, #24374D dark), radius 16px (md), internal padding exactly 16px (compact density floor), shadow e1.",
-      "header_band": "When pane holds section heading: 12px vertical padding, border-bottom 1px solid line.",
-      "hover_state": "Transform none (to preserve scroll/layout perf), border color transitions to lineStrong (#7C8CA3) over 110ms.",
-      "data_testid": "admin-panel"
-    },
-    "4_data_table": {
-      "container": "Wrapped in AdminPanel container (radius 16px, border 1px line, shadow e1, ClipRRect anti-alias).",
-      "header_row": "Background paper (#F7F9FC light, #0A1420 dark), height 36px, vertical padding 6px, border-bottom 1px solid lineStrong (#7C8CA3 light, #6D8FBB dark). Labels: Inter 10.5px w600 textSecondary, letter-spacing 1.0px uppercase. Sort arrow: ink800 12px icon.",
-      "data_rows": "Minimum height 38px (dense mode). Alternating zebra striping: NONE. Default background transparent (surface), bottom border 1px solid line at 0.6px opacity. Hover state: background mist at 55% alpha (light: rgba(233,238,245,0.55), dark: rgba(26,42,61,0.55)). Selected row: solid mist. Peeked row: solid gold100 tint.",
-      "numeric_alignment": "Strict right-alignment for all money (PKR) and counts; fontFeatures: [FontFeature.tabularFigures()], Inter 11.5px w500 textPrimary.",
-      "text_alignment": "Left-aligned for IDs, codes, customer names, flights, hotels, routes.",
-      "horizontal_scroll": "When table minWidth exceeds available box: persistent 8px high-contrast scrollbar (radius 999px, thumb color lineStrong, hover textSecondary) with 12px bottom thumb room.",
-      "row_actions": "Trailing slot width 76px (or custom actionsWidth); compact icon buttons 32x32 minimum size.",
-      "pager": "Height 44px, padding 8px 16px. Left: 'Showing X–Y of Z' (Inter 10.5px). Right: 44x44px target prev/next icon buttons and page number buttons (active: ink800 fill, onAccent text, radius 8px; inactive: surface fill, line border, textSecondary).",
-      "data_testid": "app-table"
-    },
-    "5_status_pill": {
-      "geometry": "Height 21px, padding horizontal 8px, vertical 2.5px, radius 999px (pill). Single line only (softWrap: false, overflow: ellipsis).",
-      "dot": "Diameter 6px, right margin 5px, solid matching status color.",
-      "typography": "Inter 10px w600 uppercase, letter-spacing 0.6px.",
-      "pairs": {
-        "draft": { "fg": "#2E425C", "bg": "#E9F0F9", "border": "rgba(46,66,92,0.4)" },
-        "sent_review": { "fg": "#0063BE", "bg": "#E8F2FC", "border": "rgba(0,99,190,0.4)" },
-        "confirmed_good": { "fg": "#1A7A4C", "bg": "rgba(26,122,76,0.09)", "border": "rgba(26,122,76,0.4)" },
-        "follow_up_warning": { "fg": "#8A5A00", "bg": "rgba(138,90,0,0.09)", "border": "rgba(138,90,0,0.4)" },
-        "cancelled_error": { "fg": "#B3442E", "bg": "rgba(179,68,46,0.09)", "border": "rgba(179,68,46,0.4)" }
+  "status_chip_spec": {
+    "dimensions": "Height 22px, horizontal padding 8px, vertical padding 2px, radius 999px",
+    "dot": "Diameter 6px, right margin 5px, solid matching status color",
+    "typography": "Inter 10.5px w700 uppercase, letterSpacing: 0.6px",
+    "mapping": {
+      "waiting": {
+        "label": "WAITING TO POST",
+        "fg_light": "#8A5A00",
+        "bg_light": "rgba(138, 90, 0, 0.09)",
+        "fg_dark": "#E9B44C",
+        "bg_dark": "rgba(233, 180, 76, 0.14)"
       },
-      "dark_pairs": {
-        "draft": { "fg": "#B4C6DA", "bg": "#17293E", "border": "rgba(180,198,218,0.4)" },
-        "sent_review": { "fg": "#6FB4F2", "bg": "#16314D", "border": "rgba(111,180,242,0.4)" },
-        "confirmed_good": { "fg": "#5FD39B", "bg": "rgba(95,211,155,0.12)", "border": "rgba(95,211,155,0.4)" },
-        "follow_up_warning": { "fg": "#E9B44C", "bg": "rgba(233,180,76,0.14)", "border": "rgba(233,180,76,0.4)" },
-        "cancelled_error": { "fg": "#FF9483", "bg": "rgba(255,148,131,0.12)", "border": "rgba(255,148,131,0.4)" }
+      "posted": {
+        "label": "POSTED TO LEDGER",
+        "fg_light": "#1A7A4C",
+        "bg_light": "rgba(26, 122, 76, 0.09)",
+        "fg_dark": "#5FD39B",
+        "bg_dark": "rgba(95, 211, 155, 0.12)"
       },
-      "data_testid": "status-pill"
-    },
-    "6_tab_strip": {
-      "track": "Background mist (#E9EEF5 light, #1A2A3D dark), padding 4px, radius 999px (pill). Horizontal scroll on phones with auto-scroll active into view.",
-      "pills": "Constraints minHeight 44px (touch standard), padding 8px 16px, radius 999px. Animation duration 110ms easeOut.",
-      "active_tab": "Background gold600 (#0063BE light, #6FB4F2 dark), text onAccent (#FFFFFF light, #0A1420 dark) Inter 13px w700, shadow e1.",
-      "inactive_tab": "Background transparent, text textSecondary (#2E425C light, #B4C6DA dark) Inter 13px w600.",
-      "count_badge": "Rendered after label in tertiary text (active: onAccent at 72% opacity, inactive: textTertiary), font-size 12px.",
-      "data_testid": "console-tab-bar"
-    },
-    "7_dialog_shell": {
-      "geometry": "Width dialogWidth(context, ideal: 440px to 760px), background surface, radius 16px (md), border 0.8px solid lineStrong, shadow e3 (blur 44px offset (0, 18)).",
-      "header_band": "Padding 24px 24px 12px 24px. Title: Inter 18px w700 textPrimary. Optional icon chip (29x29, radius 8px, 10% tint). Bottom border 1px solid line.",
-      "body": "Padding 16px 24px. Scrollable Column. Field height floor: 48px, radius 8px, border 1px lineStrong, focused border 1.5px gold600. Helper/error text: 11.5px.",
-      "footer": "Padding 12px 24px 20px 24px, border-top 1px solid line, Row right-aligned, gap 12px. Cancel: TextButton textSecondary. Confirm: GradientPrimaryButton or FilledButton (accent or error for destructive). Min button height 44px.",
-      "data_testid": "dialog-shell"
-    },
-    "8_filter_bar_chips": {
-      "track": "Wrap or Row with gap 8px; on phone <600px with phoneToolbarGrid: 2-column grid, 44px height per control.",
-      "search_input": "Width 260px (desktop) or full width (phone), height 38px (desktop) / 44px (phone), radius 8px, background surface, border 1px lineStrong, prefix search icon 17px.",
-      "dropdown_filter": "Height 38px / 44px, background surface, border 1px lineStrong, radius 8px, padding 0 10px. Label: Inter 13px textPrimary.",
-      "chips": "Height 38px / 44px, background mist (unselected) / gold200 (#BFDFFA light, #204B78 dark, selected), border 0.8px lineStrong, text textPrimary Inter 13px w600. Selected checkmark: gold700.",
-      "data_testid": "filter-toolbar"
-    },
-    "9_empty_state": {
-      "container": "Constrained box maxWidth 380px, centered, padding 32px 16px.",
-      "icon_disc": "Size 70x70px, shape BoxShape.circle. NoneExist state: background gold100, icon 34px gold600. NoMatch state (filtered): background mist, icon 34px textTertiary.",
-      "title": "Inter 18px w600 textPrimary, text-align center, margin-top 16px.",
-      "message": "Inter 13px w400 textTertiary, text-align center, margin-top 6px.",
-      "action_cta": "Margin-top 16px. NoneExist offers primary action button. NoMatch offers 'Clear filter/search' TextButton (never duplicate create).",
-      "data_testid": "empty-state"
-    },
-    "10_timeline": {
-      "container": "AdminPanel padding 20px 24px. Axis 00:00 to 24:00 Saudi Time.",
-      "axis": "Height 20px, labels Inter 11.5px textTertiary. Desktop: every 2h. Phone: [00, 06, 12, 18, 24]. Today has vertical 2px info line and pill badge 'Now HH:MM' (height 20px, radius 999px, fill info, text onFill).",
-      "driver_lane": "Left column 176px (desktop). Driver title: Inter 13px w600 textPrimary; phone caption: 12px textTertiary. Grid lines every 1h or 2h in color line.",
-      "trip_bars": "Height 28px (compact) / 36px (large). Radius 8px. States: Assigned = ink800 fill + onFill text; OnRoad = info fill + onFill text; Done = success 12% tint + success text & border; NoDriver = warning 9% tint + warning dashed border; Closed = surface fill + struck textTertiary + lineStrong dashed border.",
-      "phone_stacked_mode": "For W < 924px: lane name + caption above a 40px bar track without text; entire lane is 44px tap target opening bottom sheet with full TripCards.",
-      "data_testid": "ops-day-timeline"
-    },
-    "11_sidebar_topbar": {
-      "sidebar": {
-        "width": "248px expanded, 72px collapsed rail.",
-        "background": "surface (#FFFFFF light, #121F30 dark), right border 1px solid line (#DDE3EC light, #24374D dark).",
-        "brand_header": "Height 112px (76px collapsed), brand logo height 55px (36px collapsed), eyebrow Inter 11px w600 ink500 uppercase ('STAFF CONSOLE' or department name).",
-        "new_quotation_cta": "Height 44px, margin 4px 12px 12px, fill ink800 (#102748 light, near-white dark), text onAccent, radius 8px, hover ink700.",
-        "nav_group_header": "Height 44px, padding 0 10px 8px 12px. Eyebrow Inter 11px w600 textTertiary, letter-spacing 0.9px. Expand/collapse chevron icon 16px. Amber dot when folded group contains pending tasks.",
-        "nav_row": "Height 40px, margin vertical 2px, radius 8px. Normal: transparent bg, icon 19px textTertiary, label Inter 13.5px w500 textSecondary. Hover: paper bg over 160ms. Active: ink50 fill (#E9F0F9 light, #17293E dark), text ink800 w600, icon ink500, with 3x20px ink500 indicator bar on left edge. Badges: count pill (mist bg, textSecondary; amber warning tint when urgent).",
-        "footer_user_card": "Margin 4px 12px 8px, padding 10px, bg paper, radius 12px, border 1px line. 34px navy avatar with onAccent initial, staff name 13px w600, role 10.5px textTertiary.",
-        "collapse_toggle": "Height 48px, horizontal padding 16px, icon 20px chevron textTertiary, label 'Collapse' 12.5px.",
-        "data_testid": "admin-sidebar"
+      "needs_fix": {
+        "label": "NEEDS FIX / ERROR",
+        "fg_light": "#C62828",
+        "bg_light": "rgba(198, 40, 40, 0.09)",
+        "fg_dark": "#FF9483",
+        "bg_dark": "rgba(255, 148, 131, 0.12)"
       },
-      "topbar": {
-        "height": "56px flat, background surface, bottom border 1px solid line.",
-        "padding": "0 16px.",
-        "left_items": "Mobile menu button (<1024px), back/forward navigation buttons (32x32, 18px icon ink800), department breadcrumb (Inter 13px textTertiary) with chevron, page title (Inter 16px w700 textPrimary).",
-        "search_pill": "Center slot (max 520px), height 38px, radius 999px, background paper, border 1px line. Icon 16px textTertiary, text 'Search quotations, customers, bookings…' 13.5px textTertiary, right badge 'Ctrl K' in surface pill.",
-        "date_pill": "Visible >=1000px: height 28px, padding 5px 10px, radius 999px, bg surface, border 1px line, icon calendar 13px ink700, date string 12px w500 textSecondary.",
-        "right_items": "Notification bell (amber dot for unread count > 0), vertical 1px divider, brightness toggle (light/dark mode icon), store icon (view website), vertical divider, account pill.",
-        "account_pill": "30px navy avatar with initial, name 12.5px w700, role 10.5px textTertiary, chevron down. Opens menu with identity header, trail actions (on phone), view website, sign out.",
-        "phone_adaptation": "Below 640px: back/forward trail and website buttons move inside account menu. Topbar preserves: hamburger, title (min 120px), bell, dark-toggle, avatar.",
-        "data_testid": "admin-topbar"
+      "partially_paid": {
+        "label": "PARTIALLY PAID",
+        "fg_light": "#0063BE",
+        "bg_light": "#E8F2FC",
+        "fg_dark": "#6FB4F2",
+        "bg_dark": "#16314D"
+      },
+      "allocated": {
+        "label": "ALLOCATED",
+        "fg_light": "#0052A6",
+        "bg_light": "#E8F2FC",
+        "fg_dark": "#93CBF8",
+        "bg_dark": "#16314D"
       }
     }
   },
-  "general_ui_ux_guidelines": {
-    "universal_rules": [
-      "Compact Density: Standard panel internal padding is strictly 16px. Button heights: 38px compact desktop, 44px on touch/phones. Row heights: 38px dense, 46px regular.",
-      "WCAG AA & Contrast Gates: Contrast >= 4.5:1 for body/data, >= 3.0:1 for structural lines and large type. Never use pure #000000 or raw grey #808080 — all neutrals are tinted navy/slate (#102748, #2E425C, #3F5875, #7C8CA3, #DDE3EC, #F7F9FC).",
-      "No Visual Breakage on Resize: Mobile viewports (<600px) stack rows vertically, allow horizontal table scrolling with visible drag thumb, and maintain 44px min tap targets.",
-      "Currency & Formatting: Always use 'Rs' prefix with comma separation for Pakistani Rupee figures (e.g. 'Rs 150,000') and wrap negatives in parentheses '(Rs 25,000)'. Dates follow '21 Aug 2026' or '21 Aug, 14:30' local time.",
-      "Input Handling: Comma-tolerant money parsing (parseMoneyInput) strips commas and spaces without dropping to zero; live 'Will be saved as Rs X' confirmation text prevents silent zeroing.",
-      "Motion & Feedback: UI feedback micro-animations are 110ms-160ms (AppMotion.uiFast/uiBase). Ambient decorative drift is disabled. Respect prefers-reduced-motion unconditionally.",
-      "Testing Decorators: All shared headers, tables, stat tiles, tab bars, filter bars, dialogs, pills, and sidebar items must carry their designated data-testid attribute."
+  "button_hierarchy": {
+    "primary": {
+      "flutter_widget": "GradientPrimaryButton or FilledButton with cc.ink800",
+      "height_desktop": 38.0,
+      "height_mobile": 44.0,
+      "radius": 8.0,
+      "bg_light": "LinearGradient(colors: [Color(0xFF0063BE), Color(0xFF0052A6), Color(0xFF004577)])",
+      "text_style": "Inter 13.5px w600 onAccent (white light, dark paper)"
+    },
+    "secondary": {
+      "flutter_widget": "OutlinedButton",
+      "height_desktop": 38.0,
+      "height_mobile": 44.0,
+      "radius": 8.0,
+      "border": "BorderSide(color: cc.lineStrong, width: 1.0)",
+      "text_style": "Inter 13.5px w600 cc.textPrimary"
+    },
+    "tertiary": {
+      "flutter_widget": "TextButton",
+      "height_desktop": 36.0,
+      "height_mobile": 44.0,
+      "text_style": "Inter 13px w600 cc.textSecondary (hover: cc.textPrimary)"
+    },
+    "destructive": {
+      "flutter_widget": "FilledButton",
+      "bg_light": "cc.error",
+      "text_style": "Inter 13.5px w600 Colors.white"
+    }
+  },
+  "screen_blueprints": {
+    "screen_1_posting_center": {
+      "title": "Posting Center (Accounts Work Queue & Guided Import)",
+      "layout_architecture": "Guided 4-Step Stepper Header + Split Work Queue / Bulk File Stage + Sticky Action Bar",
+      "step_header_anatomy": {
+        "container": "Container(color: cc.surface, border: Border.all(color: cc.line), borderRadius: BorderRadius.circular(16), padding: EdgeInsets.symmetric(horizontal: 20, vertical: 14))",
+        "steps": [
+          { "number": 1, "title": "Choose Work / Upload", "caption": "Work queue & agent sheet import" },
+          { "number": 2, "title": "Review & Validate", "caption": "Fix row errors & allocate" },
+          { "number": 3, "title": "Post to Ledger", "caption": "Confirm agent & double-entry batch" },
+          { "number": 4, "title": "Done & Reconciled", "caption": "Generated invoices & vouchers" }
+        ],
+        "active_indicator": "Active circle 28px cc.ink800 with white number; line connector 2px cc.line (active cc.ink800); completed circle cc.success with check icon.",
+        "data_testid": "posting-center-stepper"
+      },
+      "sub_tab_1_bookings_and_payments": {
+        "kpi_summary_strip": {
+          "tiles": [
+            { "label": "BOOKINGS WAITING", "value": "18 files", "subtext": "Rs 14,820,000 pending", "color": "cc.warning" },
+            { "label": "PAYMENTS TO VERIFY", "value": "7 receipts", "subtext": "Rs 2,450,000 submitted", "color": "cc.info" },
+            { "label": "VENDOR COSTS TO POST", "value": "12 vouchers", "subtext": "Rs 5,190,000 unposted", "color": "cc.accent" },
+            { "label": "AVERAGE QUEUE AGE", "value": "1.8 days", "subtext": "Target: < 24 hours", "color": "cc.textTertiary" }
+          ],
+          "layout": "Row on desktop >=1180px, Wrap/Grid on tablet/mobile with (width-12)/2 sizing."
+        },
+        "bookings_waiting_panel": {
+          "container": "AdminPanel(radius: 16, border: 1px line, padding: 16)",
+          "header": "SectionToolbar with title 'Bookings Waiting to Post', search filter (name/booking/salesperson), and bulk-post selection count.",
+          "table_columns": [
+            { "name": "SELECT", "width": 44, "type": "Checkbox" },
+            { "name": "BOOKING #", "width": 110, "type": "Monospace link" },
+            { "name": "CUSTOMER / AGENT", "width": 180, "type": "Text with phone subtitle" },
+            { "name": "SERVICE", "width": 100, "type": "Badge (Umrah, Visa, Flight, Hotel, Transport)" },
+            { "name": "AMOUNT (PKR)", "width": 130, "type": "Tabular numeric, bold, right-aligned" },
+            { "name": "SALES PERSON", "width": 130, "type": "Avatar + staff name" },
+            { "name": "AGE WAITING", "width": 100, "type": "Time chip (<24h green, >48h amber, >5d red)" },
+            { "name": "ACTION", "width": 110, "type": "FilledButton 'Post' -> opens pre-filled invoice dialog" }
+          ],
+          "quick_post_action": "Clicking 'Post' triggers modal pre-filling customer, lines, VAT/tax split, advance deduction, and FinTxn preview.",
+          "data_testid": "posting-bookings-table"
+        },
+        "payments_and_costs_split_row": {
+          "layout": "AdaptiveRow(spacing: 16, crossAxisAlignment: CrossAxisAlignment.start)",
+          "left_panel": {
+            "title": "Payments to Verify",
+            "count_badge": "Amber counter pill",
+            "rows": "Customer name, bank account credited, ref #, amount PKR, screenshot attachment link, 'Verify & Post' action button."
+          },
+          "right_panel": {
+            "title": "Vendor Costs to Post",
+            "count_badge": "Blue counter pill",
+            "rows": "Supplier (e.g. Makarem Hotel / AirSial), service type, booking ref, net cost PKR/SAR, 'Post Bill' action button."
+          }
+        }
+      },
+      "sub_tab_2_guided_bulk_import": {
+        "step_1_choose_work": "Drag-and-drop dropzone Container(mist background, dashed 1.5px lineStrong border, padding 32, center icon upload 36px, 'Drop agent sheet CSV/XLSX or browse'). Service selector chips (Visa, Ticket, Hotel, Transport). Download template button.",
+        "step_2_review_and_edit": "Data preview table highlighting rows with red border where errors exist (e.g. invalid passport, missing agent, zero amount). Inline edit icon on row clicks to open quick-edit drawer. Checkbox to allocate highlighted rows to selected Agent dropdown.",
+        "step_3_post_batch": "Confirmation summary banner: '24 Valid Rows (Rs 3,420,000) ready to post across 3 Agents'. One-click 'Post Batch to Ledger' with Ctrl+Enter shortcut.",
+        "step_4_done_report": "Success state card with generated invoice IDs, download PDF invoice batch, and audit log stamp.",
+        "data_testid": "posting-bulk-import-stage"
+      }
+    },
+    "screen_2_entries_and_payments": {
+      "title": "Entries & Payments Tab",
+      "layout_architecture": "Dense Filter Ribbon + Segmented Status Strip + High-Density Ledger Stream Table",
+      "filter_ribbon": {
+        "elements": [
+          { "type": "SearchField", "width": 280, "hint": "Search reference, customer, invoice, passport ( / )" },
+          { "type": "ServiceDropdown", "width": 160, "options": ["All Services", "Umrah Packages", "Air Tickets", "Visas", "Hotels", "Transport"] },
+          { "type": "DateRangePicker", "width": 210, "label": "Filter date range" },
+          { "type": "AgentCustomerPicker", "width": 200, "hint": "All parties / type to search" },
+          { "type": "ExportActions", "buttons": ["Excel (.xlsx)", "PDF Statement"] }
+        ],
+        "data_testid": "entries-payments-filters"
+      },
+      "segmented_status_strip": {
+        "segments": [
+          { "label": "All Entries", "count": 248 },
+          { "label": "Waiting to Post", "count": 18, "highlight": "warning" },
+          { "label": "Posted", "count": 215, "highlight": "success" },
+          { "label": "Partially Paid", "count": 9, "highlight": "accent" },
+          { "label": "Failed / Flagged", "count": 6, "highlight": "error" }
+        ],
+        "data_testid": "entries-status-filter"
+      },
+      "dense_data_table": {
+        "container": "ClipRRect(borderRadius: 16, child: Container(border: 1px line, color: surface))",
+        "header_row": "Height 38px, background mist, border-bottom 1px lineStrong, typography: Inter 10.5px w700 uppercase tracking 0.8px textSecondary",
+        "data_rows": "Height 42px, hover background mist at 50% opacity, border-bottom 1px line at 0.5px. Row click toggles selection.",
+        "columns": [
+          { "name": "DATE & REF", "width": 130, "field": "formatted date + invoice/entry #" },
+          { "name": "CUSTOMER / PARTY", "width": 190, "field": "primary party + contact number" },
+          { "name": "SERVICE & DETAILS", "width": 170, "field": "Service badge + ticket/room/visa note" },
+          { "name": "STATUS", "width": 140, "field": "StatusChip (Waiting / Posted / Partial / Needs Fix)" },
+          { "name": "TOTAL (PKR)", "width": 120, "alignment": "Right", "field": "FontFeature.tabularFigures() bold" },
+          { "name": "PAID (PKR)", "width": 110, "alignment": "Right", "field": "tabularFigures() success color if equal" },
+          { "name": "BALANCE", "width": 110, "alignment": "Right", "field": "tabularFigures() error color if outstanding" },
+          { "name": "ACTIONS", "width": 100, "field": "Payment icon, Edit row icon, Print PDF receipt" }
+        ],
+        "data_testid": "entries-payments-table"
+      }
+    },
+    "screen_3_voucher_register": {
+      "title": "Voucher Register (General Ledger Vouchers)",
+      "layout_architecture": "Header Action Strip + Filter Bar + Full-Width Double-Entry Voucher Table + Sticky Totals Strip",
+      "header_action_strip": {
+        "title": "Voucher Register",
+        "subtitle": "Complete audit trail of sales, receipts, bills, payments, expenses, transfers and journals.",
+        "primary_action": "PopupMenuButton 'New Voucher' (Sale, Receipt, Bill, Payment, Expense, Transfer, Journal) with gold gradient background.",
+        "export_action": "Excel and PDF buttons gated on perms.can('export')"
+      },
+      "table_columns": [
+        { "name": "DATE", "width": 100, "field": "Formatted '21 Aug 26'" },
+        { "name": "VOUCHER #", "width": 120, "field": "Monospace refNo (e.g. JV-2026-0814)" },
+        { "name": "TYPE", "width": 100, "field": "Pill tag (SALE, RCPT, BILL, PYMT, EXP, XFER, JV)" },
+        { "name": "PARTY / ACCOUNT NARRATION", "width": 260, "field": "Party name bold + description subtitle" },
+        { "name": "DEBIT ACCOUNT", "width": 160, "field": "Account name (Dr)" },
+        { "name": "CREDIT ACCOUNT", "width": 160, "field": "Account name (Cr)" },
+        { "name": "AMOUNT (PKR)", "width": 140, "alignment": "Right", "field": "Tabular figures right-aligned" },
+        { "name": "POSTED BY", "width": 130, "field": "User email / stamp" },
+        { "name": "ACTIONS", "width": 90, "field": "Attachment icon, PDF download icon, Void/Approve button" }
+      ],
+      "sticky_totals_strip": {
+        "container": "Container(color: cc.surface, border: Border(top: BorderSide(color: cc.lineStrong, width: 1.5)), padding: EdgeInsets.symmetric(horizontal: 24, vertical: 12), boxShadow: AppShadows.e2)",
+        "content": "Row with flex alignment: Total Vouchers count (left), Total Debits PKR (center right, tabular bold), Total Credits PKR (tabular bold), Net Delta chip (confirmed 'BALANCED' if 0, else cancelled 'OUT BY Rs X').",
+        "data_testid": "voucher-register-totals"
+      },
+      "drill_in_dialog": "Tap row opens full voucher card showing audit history, associated invoice/ticket numbers, source attachments (bills/receipts), and print preview."
+    },
+    "screen_4_journal_entry": {
+      "title": "Compound Journal Entry Screen",
+      "layout_architecture": "Sticky Form Header + Dynamic Multi-Line Card Grid + Pinned Live Balance & Post Bar",
+      "form_header": {
+        "container": "Container(padding: 20, color: cc.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: cc.line))",
+        "fields": [
+          { "name": "Narration / Description", "type": "TextField", "flex": 3, "hint": "Audit explanation (required before posting)", "autofocus": true },
+          { "name": "Entry Date", "type": "OutlinedButton.icon DatePicker", "flex": 1, "format": "d MMM yyyy" },
+          { "name": "Reference Number", "type": "Text Readonly", "flex": 1, "value": "Auto-generated JV-YYYY-XXXX" }
+        ],
+        "data_testid": "journal-entry-header"
+      },
+      "lines_list_anatomy": {
+        "row_card": "Container(color: cc.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: isDebit ? cc.ink200 : cc.accentBorder), padding: 14, margin: EdgeInsets.only(bottom: 10))",
+        "row_contents": [
+          { "element": "Line Number Tag", "style": "Inter 9.5px w700 uppercase tracking 1.4px cc.textTertiary" },
+          { "element": "Debit/Credit Toggle", "widget": "SegmentedButton<bool>(segments: [Debit, Credit], selected: line.debit)" },
+          { "element": "Account Picker", "widget": "DropdownButtonFormField<String> with search filter, showing name + type (e.g. Habib Bank Limited - Asset)" },
+          { "element": "Amount Input", "widget": "MoneyField(label: 'Amount (PKR)', controller: line.amount, hint: '45,000') with live whole-rupee conversion preview" },
+          { "element": "Remove Line Button", "widget": "IconButton(Icons.close) active when lines > 2" }
+        ],
+        "add_line_button": "TextButton.icon(icon: Icons.add, label: 'Add Debit or Credit Line') placed at bottom left",
+        "data_testid": "journal-entry-lines"
+      },
+      "pinned_balance_footer": {
+        "container": "Container(height: 64, color: cc.surface, border: Border(top: BorderSide(color: cc.line)), boxShadow: AppShadows.e2, padding: EdgeInsets.symmetric(horizontal: 24, vertical: 10))",
+        "layout": "Row(children: [Total Debits Column, Total Credits Column, Balance Status Chip, Spacer, Post Button])",
+        "balance_checker_logic": {
+          "balanced_condition": "totalDebits > 0 && totalDebits == totalCredits && allLinesHaveAccount && allLinesHaveAmount > 0",
+          "chip_states": [
+            { "condition": "Balanced", "chip": "StatusChip.confirmed('BALANCED (Rs X)')" },
+            { "condition": "Missing Account", "chip": "StatusChip.cancelled('PICK AN ACCOUNT ON EVERY LINE')" },
+            { "condition": "Out of balance", "chip": "StatusChip.cancelled('OUT BY Rs |Dr - Cr|')" }
+          ],
+          "post_button": "FilledButton.icon(icon: Icons.post_add, label: 'Post Journal', enabled: balanced, onPressed: saveBatchToLedgerAndClearing)"
+        },
+        "data_testid": "journal-entry-footer"
+      }
+    },
+    "screen_5_bank_and_cash": {
+      "title": "Bank & Cash Screen",
+      "layout_architecture": "Header with Total Cash in Hand + Account Cards Grid with This-Month In/Out + Quick Action Dialogs + Full Account Ledger Sheet",
+      "kpi_header": {
+        "title": "Bank & Cash Accounts",
+        "subtitle": "Live liquid balances, reconciled against bank statements and petty cash drawers.",
+        "headline_balance": "Total Liquid: Rs 34,812,000 (Tabular 26px bold in navy badge)",
+        "quick_actions": [
+          { "label": "Receive Money", "icon": "Icons.arrow_downward", "type": "Receipt dialog" },
+          { "label": "Pay Out", "icon": "Icons.arrow_upward", "type": "Payment dialog" },
+          { "label": "Internal Transfer", "icon": "Icons.swap_horiz", "type": "Transfer dialog (Cash <-> Bank)" }
+        ],
+        "data_testid": "bank-cash-header"
+      },
+      "account_cards_grid": {
+        "layout": "Responsive Grid: 3 columns on >=1180px, 2 columns on >=768px, 1 column on phone",
+        "card_anatomy": {
+          "container": "Container(color: cc.surface, borderRadius: 16, border: 1px line, padding: 18, boxShadow: AppShadows.e1)",
+          "top_row": "Account Icon (Bank logo / Cash drawer in 40x40 navy gradient container), Account Name (Inter 16px bold), Currency Badge ('PKR' / 'SAR')",
+          "account_number_row": "Bank account IBAN / Account title in 12px textTertiary",
+          "balance_display": "Inter 22px w700 tabular figures textPrimary (red if negative)",
+          "monthly_movement_strip": "Container(color: mist, borderRadius: 8, padding: 8). Row with 'Money In: +Rs 4,200,000' (green) and 'Money Out: -Rs 3,850,000' (red)",
+          "card_footer": "TextButton 'View Full Ledger' with right chevron arrow, plus Quick Transfer button",
+          "data_testid": "bank-account-card"
+        }
+      },
+      "ledger_drawer_or_dialog": {
+        "title": "Habib Bank Limited - Detailed Movements",
+        "summary": "Opening Balance, Period Inflows, Period Outflows, Current Reconciled Balance",
+        "table": "Date, Voucher Ref, Narration, Money In (Debit), Money Out (Credit), Running Balance (PKR)",
+        "export": "PDF Statement button & Excel reconciliation sheet"
+      }
+    }
+  },
+  "flutter_implementation_guidelines": {
+    "desktop_keyboard_shortcuts": [
+      { "key": "Ctrl + Enter", "action": "Trigger primary post action in Posting Center and Journal Entry" },
+      { "key": "Ctrl + A", "action": "Select/tick all visible rows in current queue" },
+      { "key": "/", "action": "Focus toolbar search input immediately" },
+      { "key": "Escape", "action": "Clear current row selection or close preview drawer" }
+    ],
+    "desktop_to_mobile_degradation": [
+      { "breakpoint": "<640px", "adaptation": "AdaptiveRow collapses to Column; horizontal table wrapped in SingleChildScrollView with visible scrollbar thumb; action buttons expand to full-width (44px min height)." },
+      { "breakpoint": "640px - 1024px", "adaptation": "KPI strips adapt to 2-column Wrap; table columns prioritize Booking #, Party, Amount, Status; secondary actions collapse into PopupMenu." },
+      { "breakpoint": ">=1024px", "adaptation": "Full dense desktop ERP mode: side-by-side work queue, 38px row heights, sticky footers, tabular figures alignment." }
+    ],
+    "contrast_and_accessibility": [
+      "All text colors satisfy WCAG AA >= 4.5:1 ratio against background surfaces.",
+      "Tabular figures (FontFeature.tabularFigures()) MUST be applied to every amount string to ensure digits line up vertically.",
+      "Negative currency amounts MUST be formatted with parentheses '(Rs 25,000)' rather than bare minus signs to prevent misreading in accounting sheets.",
+      "Never use bare raw gray #808080 or pure black #000000. All neutrals are tinted with brand slate/navy."
     ]
   },
-  "instructions_to_main_agent": [
-    "Apply this design blueprint across the shared Dart/Flutter files in /app/lib/features/admin/widgets/ and core design tokens in /app/lib/core/design/.",
-    "Do NOT alter business logic, permission gates, calculation routines, or text labels.",
-    "Ensure console_palette.dart (both light and dark modes) aligns with the exact hex values specified in palette_light and palette_dark.",
-    "Verify that tests in /app/test/ continue to pass by maintaining all widget constructors and parameters."
-  ]
+  "UNIVERSAL GUIDELINES FOR MAIN AGENT": {
+    "flutter_web_rules": [
+      "No CSS tricks, Tailwind, or Shadcn: Implement purely using Flutter widgets (Row, Column, Wrap, DataTable, ListView, Container, InkWell).",
+      "Preserve existing Riverpod providers (finTxnsProvider, finAccountsProvider, partiesProvider, servicePostingApiProvider, pendingLedgerInvoicesProvider).",
+      "Keep all existing test ValueKeys and add role-based data-testid keys to each major section for automated regression tests.",
+      "Always use NumberFormat('#,##0') and rs() formatting for monetary values in PKR."
+    ]
+  }
 }
