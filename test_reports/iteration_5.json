@@ -1,0 +1,79 @@
+{
+  "summary": "Reproduced owner's /connect-drive 'not opening' bug and uncovered a deeper preview-environment problem: the preview URL is load-balanced across MULTIPLE preview replicas with inconsistent state. Identical requests to /connect-drive, /__auth, and /__fs flap between healthy and broken pods. As a direct consequence, Flutter sign-in through the Accounts & Finance door is also blocked, so the Posting Center / Booking CRM / Reports flows could not be exercised end-to-end. One additional real defect was confirmed on the Google side: the OAuth redirect_uri for /oauth/drive/callback is NOT registered in Google Cloud Console, so even when /connect-drive returns 302, the Google consent page responds with 'Error 400: redirect_uri_mismatch' ('Access blocked: This app's request is invalid'). The /oauth/drive/callback?state=wrong page itself is correct (returns the 'This sign-in link has expired' screen).",
+  "backend_issues": {
+    "critical": [
+      {
+        "endpoint": "GET /connect-drive",
+        "issue": "Intermittent HTTP 500 instead of the documented 302. Measured 50% failure over 10 consecutive requests (302,302,500,500,500,302,302,302,500,500) and 5/18 overall. When it fails, the browser lands on a plain page reading 'Could not start the Drive sign-in.' This is EXACTLY what the owner reported ('Your link is not opening'). The RCA quoted in the brief ('API was restarted') did NOT fix it - it is still flapping right now.",
+        "priority": "CRITICAL"
+      },
+      {
+        "endpoint": "GET /connect-drive -> Google consent",
+        "issue": "When /connect-drive answers 302, the Location goes to Google with redirect_uri=https://mavensfly-staff--1w9or5gp.preview.emergentagent.com/oauth/drive/callback. Google responds 'Access blocked: This app's request is invalid. Error 400: redirect_uri_mismatch'. The preview callback URL is not registered on OAuth client 273850367248-4s4i1n06hr4ilk2bjliidb1ellldjbas. End-to-end Drive connect is therefore impossible even on the happy path.",
+        "priority": "CRITICAL"
+      },
+      {
+        "endpoint": "POST /__auth/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword",
+        "issue": "Flaps between (a) HTTP 200 with a valid id token, (b) HTTP 502 Cloudflare bad-gateway HTML (upstream unreachable), and (c) HTTP 400 EMAIL_NOT_FOUND. Across 8 identical back-to-back curls: 200, 502, 502, 502, 400, 400, 400, 200. Two of the 200 responses returned DIFFERENT localIds for the same email (sFGSkBqLL0towIYehvMuOi2mFnjW vs tzdx0mbETTPjMEDhtXCZCDz7InnW), proving the preview URL is being routed to >1 auth-emulator instance, only some of which have the seeded users (accounts.desk, sales.invoicer, manager.admin, etc.). Same pattern seen on /__fs/ (Firestore 502s and 'Could not reach Cloud Firestore backend' in the console). This single root cause explains the /connect-drive 500 flapping too.",
+        "priority": "CRITICAL"
+      }
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "Sign-in dialog (Accounts & Finance / Sales / Admin doors)",
+        "issue": "Because of the auth 502/400 flap above, the dialog alternates between 'Could not reach the server. Check your connection and try again.' and 'Email or password is incorrect. If your account was just created, use \u201CForgot password?\u201D below to set your own' for the documented preview credentials (accounts.desk@example.test / Preview#2026, verified directly against the emulator via curl). Users cannot sign in reliably.",
+        "selector": "flt-semantics[role=dialog] > button 'Sign in to Accounts & Finance'",
+        "priority": "CRITICAL"
+      }
+    ],
+    "integration_issues": [
+      {
+        "flow": "Posting Center (Accounts & Finance -> Posting Center)",
+        "issue": "BLOCKED - could not reach the screen because sign-in is intermittently broken (see above). Could not verify 'Bookings waiting to post', Hamza Tariq / Ayesha Malik rows, Post button prefilling invoice editor, or the absence of 'New sale entry'.",
+        "affected_selectors": ["waiting-bookings", "waiting-count", "waiting-post-0"]
+      },
+      {
+        "flow": "Agent sheet import 5-step card tab",
+        "issue": "BLOCKED - cannot reach the posting-tab-bulk screen for the same reason.",
+        "affected_selectors": ["posting-tab-bulk", "posting-step-title"]
+      },
+      {
+        "flow": "Booking CRM visibility (sales vs accounts vs admin)",
+        "issue": "BLOCKED - cannot log in as sales.invoicer, accounts.desk or manager.admin reliably enough to compare the lists for Hamza Tariq / Ayesha Malik.",
+        "affected_selectors": []
+      },
+      {
+        "flow": "Reports tiles (Sales vs Accounts)",
+        "issue": "BLOCKED - same reason.",
+        "affected_selectors": []
+      }
+    ],
+    "design_issues": [
+      {
+        "screen": "Entrance /admin (Choose your department)",
+        "issues": ["Visual layout is clean at 1400x900. No overflow stripes or contrast issues observed on this screen."]
+      }
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "INFRASTRUCTURE: fix the preview routing so that /, /connect-drive, /__api/*, /__auth/*, /__fs/* always hit the same healthy preview pod (or make every replica serve the same seeded emulator). Right now requests are sprayed across pods with different emulator state, which is why /connect-drive, Firebase Auth and Firestore all flap.",
+    "OAUTH: register https://mavensfly-staff--1w9or5gp.preview.emergentagent.com/oauth/drive/callback as an authorized redirect URI for OAuth client 273850367248-4s4i1n06hr4ilk2bjliidb1ellldjbas in Google Cloud Console - without this, even a healthy /connect-drive cannot complete.",
+    "Re-run this testing pass once the preview is pinned to one healthy upstream so the Flutter flows (Posting Center waiting bookings, Agent sheet import step cards, Booking CRM visibility by role, Reports tiles by role) can actually be verified."
+  ],
+  "critical_code_review_comments": [
+    "The /connect-drive route must not 500 on transient errors; if the OAuth secret or Drive client is unavailable it should return a stable error page (like /oauth/drive/callback does) rather than HTTP 500 that the preview frontend rewrites to a blank 'Could not start the Drive sign-in' message.",
+    "Firebase Auth and Firestore emulator proxies should run on a single-replica supervisor target (or share state) so that preview requests don't ping-pong between 'has users' and 'EMAIL_NOT_FOUND' pods."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "25%", "frontend": "0%"},
+  "test_credentials": "/app/memory/test_credentials.md read - Preview#2026 for accounts.desk@example.test / sales.invoicer@example.test / manager.admin@example.test. Confirmed valid directly against the auth emulator when the request hits a healthy pod.",
+  "seed_data_creation": "none",
+  "retest_needed": true,
+  "main_agent_can_self_test": false,
+  "context_for_next_testing_agent": "Reproduce the pod-flap quickly with this one-liner: `for i in 1..8; do curl -sS -o /tmp/r -w '%{http_code}\\n' -X POST 'https://mavensfly-staff--1w9or5gp.preview.emergentagent.com/__auth/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake' -H 'Content-Type: application/json' -d '{\"email\":\"accounts.desk@example.test\",\"password\":\"Preview#2026\",\"returnSecureToken\":true}'; head -c80 /tmp/r; echo; done` - you will see 200/502/400 mixed, and the 200s will return DIFFERENT localIds. Same symptom on /connect-drive (500 vs 302). Until the preview is pinned to a single healthy upstream, Flutter UI tests through the sign-in dialog are not reproducibly runnable. Do NOT edit /root/wt/umrah or /root/preview (read-only per brief).",
+  "rca of the issue": "Owner clicked /connect-drive and got a non-opening link. Direct probing shows the preview URL is routed across at least two preview replicas with inconsistent state: some have the Drive OAuth secret and seeded Firebase emulator users, others return HTTP 500 for /connect-drive, 502 for /__auth and /__fs, and EMAIL_NOT_FOUND for valid preview sign-ins. Evidence: identical signInWithPassword POSTs returned two different localIds within 8 seconds. The 'API was restarted' workaround only brought one of the replicas back; the other(s) are still stale, so the bug is live. Separately, even a healthy 302 cannot complete because the preview /oauth/drive/callback URI is not registered on the Google OAuth client - Google answers Error 400 redirect_uri_mismatch."
+}
