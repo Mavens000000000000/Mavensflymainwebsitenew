@@ -1,0 +1,22 @@
+{
+  "summary": "MavensFLY ERP (Flutter web /admin) iteration 8 — all three brief flows PASS. (1) Accounts bug-fix: Posting Center → first tab 'Bookings & payments' → dark 'Bookings waiting to post' panel showed '11 waiting · PKR 230,000' with 11 Post buttons, Hamza Tariq (MF-BKG-E2E-1 · Air ticket · PKR 185,000) was the LAST row. Clicked Hamza's Post → 'New B2C Invoice' dialog opened pre-filled (Customer name Hamza Tariq, phone 0300-1111111, Department Sales Department, line item Air ticket PKR 185,000, Subtotal/Total PKR 185,000). Save invoice → confirmation 'Save this invoice? Invoice MF-INV-20261213-0004 for Hamza Tariq — total PKR 185,000 will be saved and posted to the ledger.' → clicked Save → waited 13s. AFTER: count dropped 11→10, panel total PKR 230,000→PKR 45,000, Hamza Tariq no longer in waiting panel, Ayesha Malik (MF-BKG-E2E-2 · Visa · PKR 45,000) still present. No red 'not linked'/'still shows as waiting' error anywhere. (2) Sales (sales.invoicer): Sidebar 'Booking CRM' opens with tab counts 'Needs attention 0 … All bookings 1' and the list body shows 1 row = Hamza Tariq MF-BKG-E2E-1 CONFIRMED/READY Air ticket Rs 185,000. Ayesha Malik not visible (other sales owner). Sidebar Reports (Alt+R): tiles CONFIRMED THIS MONTH, QUOTED THIS MONTH, CONVERSION THIS MONTH, MY UNPAID INVOICES PRESENT; COLLECTED THIS MONTH and OUTSTANDING RECEIVABLES absent from the top 4 tiles (Outstanding Receivables appears only as a card under OUTSTANDING REPORTS section, acceptable). (3) Admin (manager.admin): Booking CRM → All bookings 12 tab shows BOTH Hamza Tariq (MF-BKG-E2E-1 Rs 185,000) and Ayesha Malik (MF-BKG-E2E-2 Rs 45,000) in the list.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Snackbar/confirmation toast text after a successful post is not surfaced via Flutter semantics (no 'Invoice MF-INV-... posted for booking MF-BKG-E2E-1' label found after save). The pre-save confirmation dialog already shows that wording, so the state change (count-1 and row removal) is the only user signal post-save. Consider adding a persistent success banner with the booking link for audit."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (frontend-only)", "frontend": "Verified: 3/3 brief flows PASS"},
+  "test_credentials": "accounts.desk@example.test, sales.invoicer@example.test, manager.admin@example.test — all Preview#2026 (from /app/memory/test_credentials.md).",
+  "seed_data_creation": "none — used existing seeded MF-BKG-E2E-1 and MF-BKG-E2E-2. One booking was POSTED in the bug-fix test (Hamza/MF-BKG-E2E-1 is now invoice MF-INV-20261213-0004).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Posting Center lives in sidebar under FINANCE for Accounts; click via get_by_role('button', name=/^Posting Center$/). The dark 'Bookings waiting to post' panel is on the FIRST tab 'Bookings & payments' (not Finance Dashboard). Hamza/Ayesha E2E bookings now appear (owner fix landed). Use viewport height 1400+ so the last Post row (Hamza) is visible — scroll_into_view_if_needed works once the row is in the DOM. get_by_role('button', name=/^Post$/).nth(count-1).click(force=True) reliably opens the New B2C Invoice dialog. For the Save-invoice confirmation, get_by_role('button', name=/^Save invoice$/) matches both the dialog button and the confirmation button; after first click re-query and use .nth(count-1). After posting, MF-BKG-E2E-1 is consumed — the next waiting count is 10 (Ayesha still present). Sales 'Booking CRM' is under BOOKINGS & BILLING with badge; use page.get_by_text(/Booking CRM/).first.click(force=True). Admin uses the 'Admin' door button on the entrance.",
+  "rca of the issue": "Previous iteration's reported bug ('saved, but the booking was not linked' / booking stayed in waiting list) is RESOLVED in this build. The confirmedBookings update to set invoiceNumber+updatedAt now succeeds under isAccountsDesk firestore rule, so recordBookingInvoice in posting_waiting_bookings.dart removes the booking from the WaitingBookingsPanel stream (count 11→10 and Hamza Tariq row gone)."
+}
