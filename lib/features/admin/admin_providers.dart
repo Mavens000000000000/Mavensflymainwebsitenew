@@ -2182,8 +2182,20 @@ class AdminRepo {
           '${invoice.paidPkr} of ${invoice.totalPkr} already received). '
           'Nothing was posted.');
     }
+    // A receipt corrected down to a part payment already holds the
+    // plain RCP number: the settling payment takes its own, or it
+    // would re-sync that receipt's ledger entry to the balance.
+    final plain = invoice.number.replaceFirst('INV', 'RCP');
+    final taken = await _db
+        .collection('finTxns')
+        .where('refNo', isEqualTo: plain)
+        .where('voucher', isEqualTo: VoucherType.receipt.name)
+        .limit(1)
+        .get();
+    final split = taken.docs.isNotEmpty;
     final receipt = InvoiceDoc(
-      number: invoice.number.replaceFirst('INV', 'RCP'),
+      number: receiptNumberForSettling(invoice.number, invoice.totalPkr,
+          plainTaken: taken.docs.isNotEmpty),
       kind: 'receipt',
       partyType: invoice.partyType,
       customerName: invoice.customerName,
@@ -2192,12 +2204,20 @@ class AdminRepo {
       email: invoice.email,
       dept: invoice.dept,
       serviceCategory: invoice.serviceCategory,
-      items: invoice.items,
-      discountPkr: invoice.discountPkr,
-      discountPct: invoice.discountPct,
-      marginPkr: invoice.marginPkr,
-      taxPkr: invoice.taxPkr,
-      paidPkr: invoice.totalPkr,
+      // When an earlier receipt already stands, this one is for the
+      // balance that arrived now, not for the whole invoice again.
+      items: split
+          ? [
+              InvoiceItem(
+                  title: 'Balance payment against ${invoice.number}',
+                  unitPkr: remaining),
+            ]
+          : invoice.items,
+      discountPkr: split ? 0 : invoice.discountPkr,
+      discountPct: split ? 0 : invoice.discountPct,
+      marginPkr: split ? 0 : invoice.marginPkr,
+      taxPkr: split ? 0 : invoice.taxPkr,
+      paidPkr: split ? remaining : invoice.totalPkr,
       status: 'paid',
       terms: invoice.terms,
       createdBy: _me?.email ?? '',
@@ -2266,6 +2286,137 @@ class AdminRepo {
       // The payment stands; only its notification is missing.
     }
     return receipt;
+  }
+
+  /// What a receipt stands at in the ledger, and the invoice it paid.
+  /// Throws a sentence when either cannot be found.
+  Future<({int amountPkr, InvoiceDoc invoice, Map<String, dynamic> entry})>
+      receiptInLedger(InvoiceDoc receipt) async {
+    final found = await _db
+        .collection('finTxns')
+        .where('refNo', isEqualTo: receipt.number)
+        .where('voucher', isEqualTo: VoucherType.receipt.name)
+        .limit(1)
+        .get();
+    if (found.docs.isEmpty) {
+      throw StateError('${receipt.number} has no entry in the ledger, so '
+          'there is nothing to correct. Delete it and record the payment '
+          'again.');
+    }
+    final entry = found.docs.first.data();
+    if (entry['voided'] == true) {
+      throw StateError('The ledger entry of ${receipt.number} was voided. '
+          'Record the payment again instead.');
+    }
+    final owner = '${entry['invoiceId'] ?? ''}';
+    final byId = owner.isEmpty
+        ? null
+        : await _db.collection('invoices').doc(owner).get();
+    DocumentSnapshot<Map<String, dynamic>>? inv =
+        byId != null && byId.exists ? byId : null;
+    if (inv == null) {
+      final byNumber = await _db
+          .collection('invoices')
+          .where('number',
+              isEqualTo: (receipt.relatedNumber ?? '').isNotEmpty
+                  ? receipt.relatedNumber
+                  : receipt.number
+                      .replaceFirst('RCP', 'INV')
+                      .replaceAll(RegExp(r'-P\d+$'), ''))
+          .limit(1)
+          .get();
+      if (byNumber.docs.isNotEmpty) inv = byNumber.docs.first;
+    }
+    if (inv == null) {
+      throw StateError('The invoice of ${receipt.number} was not found.');
+    }
+    return (
+      amountPkr: ((entry['amountPkr'] as num?) ?? 0).round(),
+      invoice: InvoiceDoc.fromMap(inv.id, inv.data() ?? const {}),
+      entry: entry,
+    );
+  }
+
+  /// Corrects a receipt: amount, method, date and reference. The
+  /// ledger entry, the receipt and the invoice's paid figure follow,
+  /// in that order, so a failure half-way never shows money the
+  /// ledger does not hold.
+  Future<void> editReceipt(
+    InvoiceDoc receipt, {
+    required int amountPkr,
+    required String method,
+    required DateTime paidAt,
+    String reference = '',
+  }) async {
+    final now = await receiptInLedger(receipt);
+    final invoice = now.invoice;
+    final error = receiptEditError(
+        amountPkr: amountPkr,
+        oldAmountPkr: now.amountPkr,
+        totalPkr: invoice.totalPkr,
+        paidPkr: invoice.paidPkr);
+    if (error != null) {
+      throw StateError('${receipt.number}: $error Nothing was changed.');
+    }
+    final ref = reference.trim();
+    final sameMethod = method == (receipt.paymentMethod ?? '');
+    final (cashName, _) = _cashAccountFor(method);
+    await autoPost(
+      invoiceId: invoice.id,
+      voucher: VoucherType.receipt,
+      refNo: receipt.number,
+      amountPkr: amountPkr,
+      // The account the money was put in stays unless the method moved.
+      debitAccountId: sameMethod &&
+              '${now.entry['debitAccountId'] ?? ''}'.isNotEmpty
+          ? '${now.entry['debitAccountId']}'
+          : cashName == 'Bank Account'
+              ? kBankId
+              : kCashId,
+      creditAccountId: kAccountsReceivableId,
+      description:
+          'Payment ${invoice.number} — ${invoice.customerName} via $method'
+          '${ref.isEmpty ? '' : ' · Ref: $ref'}',
+      dept: invoice.dept,
+      partyId: '${now.entry['partyId'] ?? ''}'.isEmpty
+          ? await _invoicePartyId(invoice)
+          : '${now.entry['partyId']}',
+      date: paidAt,
+    );
+    final changed = amountPkr != now.amountPkr;
+    await _db.collection('invoices').doc(receipt.id).update({
+      'paymentMethod': method,
+      'paidAt': paidAt.toUtc().toIso8601String(),
+      'notes': ref.isEmpty ? '' : 'Ref: $ref',
+      // A corrected amount is printed as what it is: one payment line.
+      if (changed) ...{
+        'items': [
+          InvoiceItem(
+                  title: 'Payment against ${invoice.number}',
+                  unitPkr: amountPkr)
+              .toMap(),
+        ],
+        'discountPkr': 0,
+        'discountPct': 0,
+        'marginPkr': 0,
+        'taxPkr': 0,
+        'paidPkr': amountPkr,
+      },
+    });
+    final paidAfter = invoice.paidPkr - now.amountPkr + amountPkr;
+    await _db.collection('invoices').doc(invoice.id).update({
+      if (changed) 'paidPkr': paidAfter,
+      if (changed)
+        'status': statusAfterPayment(
+            totalPkr: invoice.totalPkr,
+            paidAfterPkr: paidAfter,
+            status: invoice.status),
+      'paymentMethod': method,
+    });
+    await _logBestEffort(
+        'payment',
+        '${receipt.number} corrected: PKR ${now.amountPkr} to '
+            'PKR $amountPkr, $method');
   }
 
   /// Records ONE instalment payment against an invoice and issues its

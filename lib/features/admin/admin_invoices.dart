@@ -5,6 +5,7 @@
 /// PDF, edit and status actions.
 library;
 
+import '../../data/airports.dart';
 import '../../data/document_vault.dart';
 import 'documents/document_widgets.dart';
 import 'dart:async';
@@ -38,6 +39,7 @@ import '../../data/repositories.dart'
     show packagesProvider, paymentSettingsProvider;
 import 'admin_providers.dart';
 import 'agent_statement.dart';
+import 'receipt_edit_dialog.dart';
 import 'invoice_duplicates_dialog.dart';
 import 'invoice_costs_dialog.dart';
 import 'quotation/new_agent_dialog.dart';
@@ -472,6 +474,8 @@ class _AdminInvoicesSectionState
               Expanded(
                 child: AppTable<InvoiceDoc>(
                   stateKey: 'invoices',
+                  // Edit, Delete and Open: three compact icons.
+                  actionsWidth: 120,
                   rows: docs,
                   rowId: (d) => d.id,
                   columns: invoiceColumns(
@@ -579,7 +583,9 @@ class _AdminInvoicesSectionState
                       IconButton(
                         key: ValueKey('invoice-edit-${d.number}'),
                         tooltip: 'Edit invoice',
-                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints(
+                            minWidth: 32, minHeight: 32),
+                        padding: EdgeInsets.zero,
                         icon: Icon(Icons.edit_outlined,
                             size: 17, color: cc.textSecondary),
                         onPressed: () => showInvoiceEditor(
@@ -1194,7 +1200,7 @@ class _InvoiceDetailDialogState
                   padding: const EdgeInsets.only(bottom: 4),
                   child: Row(children: [
                     Expanded(
-                        child: Text(item.title,
+                        child: Text(withCityNames(item.title),
                             style: AppType.bodySmall().copyWith(
                                 color: cc.textPrimary))),
                     Text(
@@ -1397,6 +1403,21 @@ class _InvoiceDetailDialogState
             icon: const Icon(Icons.price_change_outlined, size: 16),
             label: const Text('Costs and vendors'),
             onPressed: () => showInvoiceCosts(context, doc),
+          ),
+        if (isReceipt && canEditInvoices(me))
+          OutlinedButton.icon(
+            key: const ValueKey('receipt-detail-edit'),
+            label: const Text('Edit'),
+            icon: const Icon(Icons.edit_outlined, size: 16),
+            // A receipt is money in the cash book: Accounts and the CEO
+            // correct it. Other desks are told so rather than shown
+            // nothing.
+            onPressed: () => postsReceipts
+                ? showReceiptEditor(context, ref, doc)
+                : ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text('A receipt changes the cash book, so '
+                        'Accounts corrects it. Tell them what is wrong '
+                        'on ${doc.number}.'))),
           ),
         if (!isReceipt && canEditInvoices(me))
           OutlinedButton.icon(

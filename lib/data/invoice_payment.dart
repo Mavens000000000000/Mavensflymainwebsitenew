@@ -81,3 +81,34 @@ String statusAfterPayment({
   if (totalPkr > 0 && paidAfterPkr >= totalPkr) return 'paid';
   return 'partial';
 }
+
+/// What is wrong with a corrected receipt amount, else null.
+///
+/// [oldAmountPkr] is what the receipt stands at in the ledger;
+/// [paidPkr] is everything received on the invoice so far, this
+/// receipt included.
+String? receiptEditError({
+  required int amountPkr,
+  required int oldAmountPkr,
+  required int totalPkr,
+  required int paidPkr,
+}) {
+  if (amountPkr <= 0) {
+    return 'Enter the amount received. To take a receipt out '
+        'altogether, delete it.';
+  }
+  final paidAfter = paidPkr - oldAmountPkr + amountPkr;
+  if (paidAfter > totalPkr) {
+    return 'That would make PKR $paidAfter received on an invoice of '
+        'PKR $totalPkr.';
+  }
+  return null;
+}
+
+/// The number of the receipt that settles an invoice: the plain
+/// `…RCP…` one, unless a receipt already holds it.
+String receiptNumberForSettling(String invoiceNumber, int totalPkr,
+        {required bool plainTaken}) =>
+    plainTaken
+        ? instalmentReceiptNumber(invoiceNumber, totalPkr)
+        : invoiceNumber.replaceFirst('INV', 'RCP');

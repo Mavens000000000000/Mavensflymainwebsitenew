@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/features/admin/widgets/app_table.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/document_email.dart';
@@ -194,5 +195,24 @@ void main() {
             const ValueKey('invoice-peek-receipt-MF-RCP-20261209-0001')),
         findsOneWidget);
     expect(find.byKey(const ValueKey('invoice-peek-edit')), findsOneWidget);
+  });
+
+  testWidgets('Edit, Delete and Open all fit inside the row', (t) async {
+    await _pump(t, _FakeApi(const {}));
+    final table = t.getRect(find.byType(AppTable<InvoiceDoc>));
+    final edit = t.getRect(
+        find.byKey(const ValueKey('invoice-edit-MF-INV-20261209-0001')));
+    final open = t.getRect(find.byTooltip('Open').first);
+    expect(open.right, lessThanOrEqualTo(table.right));
+    expect(edit.right, lessThanOrEqualTo(open.left + 0.5));
+    // The three icons keep their full size (none squeezed or pushed
+    // out of the slot) and sit side by side.
+    expect(edit.width, greaterThanOrEqualTo(28));
+    expect(open.width, greaterThanOrEqualTo(24));
+    final slot = t.getRect(find
+        .ancestor(of: find.byTooltip('Open').first, matching: find.byType(SizedBox))
+        .first);
+    expect(edit.left, greaterThanOrEqualTo(slot.left - 0.5));
+    expect(t.takeException(), isNull);
   });
 }
