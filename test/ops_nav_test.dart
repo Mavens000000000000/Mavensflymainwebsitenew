@@ -281,10 +281,12 @@ void main() {
     final labels = _labels(t);
     final crm = labels.indexOf('Booking CRM');
     expect(crm, greaterThanOrEqualTo(0));
-    expect(labels.sublist(crm, crm + 3),
-        ['Booking CRM', 'Hotel check-ins', 'Transport dispatch']);
-    expect(_item(t, 'Transport dispatch').group, 'OPERATIONS');
-    expect(_item(t, 'Hotel check-ins').group, 'OPERATIONS');
+    // Each desk has its own heading inside the one department.
+    expect(labels.indexOf('Hotel check-ins'), greaterThan(crm));
+    expect(labels.indexOf('Transport dispatch'),
+        greaterThan(labels.indexOf('Hotel check-ins')));
+    expect(_item(t, 'Transport dispatch').group, 'TRANSPORT DESK');
+    expect(_item(t, 'Hotel check-ins').group, 'HOTEL DESK');
     expect(_item(t, 'Transport dispatch').icon, Icons.directions_bus_outlined);
     expect(_item(t, 'Hotel check-ins').icon, Icons.bed_outlined);
     // Both glyphs are new to the menu (the Procurement Desk keeps its
@@ -315,8 +317,6 @@ void main() {
     await t.tap(_inMenu('Transport dispatch'));
     await _settle(t);
     expect(_inTopBar('Transport dispatch'), findsOneWidget);
-    // The breadcrumb names the group by itself: Operations › the board.
-    expect(_inTopBar('Operations'), findsOneWidget);
     expect(find.byType(TransportDispatchSection), findsOneWidget);
     expect(find.text('Operations today'), findsNothing);
 

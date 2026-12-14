@@ -549,6 +549,9 @@ class _AdminInvoicesSectionState
                       ),
                   ],
                   rowActions: (context, d) => [
+                    // Deleting is the CEO's alone; the server refuses
+                    // everyone else, so nobody else is shown the button.
+                    if (me?.department == Department.superAdmin)
                     IconButton(
                       tooltip: 'Delete',
                       visualDensity: VisualDensity.compact,

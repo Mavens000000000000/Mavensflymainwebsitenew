@@ -257,6 +257,34 @@ Future<String?> nextInvoiceNumber({bool b2b = false}) async {
   }
 }
 
+/// Sales confirms an invoice: the server posts the sale to the customer
+/// ledger (`POST /admin/invoice-ledger`). Null when posted; otherwise
+/// the reason in plain words.
+Future<String?> postInvoiceSaleOnServer(String id) async {
+  try {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return 'You are signed out.';
+    final idToken = await user.getIdToken();
+    final r = await http
+        .post(
+          Uri.parse('$kApiBase/admin/invoice-ledger'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $idToken',
+          },
+          body: json.encode({'id': id}),
+        )
+        .timeout(const Duration(seconds: 12));
+    final decoded = json.decode(r.body);
+    if (r.statusCode == 200) return null;
+    return decoded is Map && decoded['error'] != null
+        ? '${decoded['error']}'
+        : 'The server could not post it (${r.statusCode}).';
+  } catch (_) {
+    return 'The server could not be reached.';
+  }
+}
+
 /// Ask the server for this quotation's customer share link
 /// (`POST /admin/quotation-share/:number`, gate
 /// `quotations.view`/`quotations.manage`) — the M6 Copy-link route.

@@ -31,12 +31,12 @@ void main() {
       expect(kDepartmentDefaults[Department.digitalMarketing], isNotNull);
     });
 
-    test('gets the content it publishes and the leads its spend produced',
+    test('gets the content it publishes and the rates Sales sells from',
         () {
       for (final p in [
         'content.view', 'content.edit',
         'marketing.view', 'marketing.manage',
-        'crm.view', 'crm.insights',
+        'rates.manage', 'rates.publish', 'packages.publish',
         'notifications.view',
       ]) {
         expect(staffCan(me, p), isTrue, reason: p);
@@ -58,8 +58,8 @@ void main() {
       expect(staffCan(trusted, 'marketing.publish'), isTrue);
     });
 
-    test('attribution is read, not rewritten', () {
-      expect(staffCan(me, 'crm.view'), isTrue);
+    test('website enquiries are Sales\', not this department\'s', () {
+      expect(staffCan(me, 'crm.view'), isFalse);
       expect(staffCan(me, 'crm.edit'), isFalse);
       expect(staffCan(me, 'crm.delete'), isFalse);
     });

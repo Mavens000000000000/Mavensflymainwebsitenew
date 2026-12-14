@@ -3,6 +3,7 @@
 /// and the balance. No cost, vendor or profit is in it.
 library;
 
+import 'server_status.dart';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -157,6 +158,7 @@ class HttpAgentStatementApi implements AgentStatementApi {
               headers: {'Authorization': 'Bearer $token'})
           .timeout(const Duration(seconds: 45));
     } catch (_) {
+      noteServerUnreachable();
       throw const AgentStatementFailure(
           'Could not reach the server. Check your connection and try '
           'again.');
@@ -167,6 +169,7 @@ class HttpAgentStatementApi implements AgentStatementApi {
       if (decoded is Map) map = Map<String, dynamic>.from(decoded);
     } catch (_) {}
     if (r.statusCode == 200 && map['ok'] == true) return map;
+    noteGatewayStatus(r.statusCode);
     throw AgentStatementFailure(switch (r.statusCode) {
       401 => 'Sign in again.',
       403 => 'Your account cannot open statements. Ask the CEO office '

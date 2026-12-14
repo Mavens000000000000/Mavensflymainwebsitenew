@@ -1,0 +1,102 @@
+/**
+ * Sales confirms an invoice: the sale enters the customer ledger at
+ * once, through the server; money received stays with Accounts.
+ *
+ *   NODE_PATH=$PWD/server/node_modules node tool/rules/invoiceledger.test.mjs
+ */
+import { createRequire } from 'node:module';
+import { memDb } from './mem-db.mjs';
+
+const require = createRequire(import.meta.url);
+const { createApp } = require('../../server/app.js');
+const { totals } = require('../../functions/invoice-ledger.js');
+
+let pass = 0, fail = 0;
+const check = (name, cond, detail = '') => {
+  if (cond) { console.log(`  ok    ${name}`); pass++; }
+  else { console.log(`  FAIL  ${name}${detail ? `\n        ${detail}` : ''}`); fail++; }
+};
+
+const db = memDb();
+const log = { info() {}, warn() {}, error() {} };
+let who = '';
+const app = createApp(db, { log,
+  auth: { verifyIdToken: async () => ({ email: who, email_verified: true }) } });
+const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+const base = `http://127.0.0.1:${srv.address().port}`;
+const post = async (as, id) => {
+  who = as;
+  const r = await fetch(`${base}/admin/invoice-ledger`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer x' },
+    body: JSON.stringify({ id }) });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+};
+const txns = async () => (await db.collection('finTxns').get()).docs.map((d) => d.data());
+
+const SALES = 'sana@example.test', OTHER = 'bilal@example.test', OPS = 'omar@example.test',
+  ACC = 'nida@example.test';
+await db.doc(`staff/${SALES}`).set({ department: 'sales', enabled: true });
+await db.doc(`staff/${OTHER}`).set({ department: 'sales', enabled: true });
+await db.doc(`staff/${OPS}`).set({ department: 'operations', enabled: true });
+await db.doc(`staff/${ACC}`).set({ department: 'accounts', enabled: true });
+const invoice = { number: 'MF-INV-20261214-0001', kind: 'invoice', partyType: 'b2c',
+  customerName: 'Ahmed Raza', phone: '0300-1234567', email: '', dept: 'umrah',
+  items: [{ title: 'Umrah package', qty: 2, unitPkr: 250000 }], discountPkr: 10000,
+  discountPct: 0, marginPkr: 0, taxPkr: 5000, paidPkr: 0, status: 'unpaid',
+  createdBy: SALES, createdAt: '2026-12-14T06:00:00.000Z' };
+await db.doc('invoices/inv1').set(invoice);
+
+console.log('\nSales confirms an invoice');
+check('the figures are the invoice\'s own', JSON.stringify(totals(invoice)) ===
+  JSON.stringify({ total: 495000, tax: 5000, revenue: 490000, paid: 0 }));
+let r = await post(OPS, 'inv1');
+check('a desk that cannot raise invoices is refused', r.status === 403);
+r = await post(OTHER, 'inv1');
+check('another salesperson cannot confirm it', r.status === 403);
+check('and nothing was posted', (await txns()).length === 0);
+r = await post(SALES, 'inv1');
+check('its own salesperson confirms it', r.status === 200 && r.body.posted === true, JSON.stringify(r.body));
+let t = await txns();
+const sale = t.find((x) => x.voucher === 'sale');
+const tax = t.find((x) => x.refNo === 'MF-INV-20261214-0001-TAX');
+check('the sale is in the ledger at revenue, against the receivable',
+  sale && sale.amountPkr === 490000 && sale.debitAccountId === 'ar' &&
+  sale.creditAccountId === 'sales_umrah' && sale.approved === true && sale.invoiceId === 'inv1');
+check('the tax is a liability, not revenue',
+  tax && tax.voucher === 'journal' && tax.amountPkr === 5000 && tax.creditAccountId === 'taxes_payable');
+check('on the invoice\'s own date', sale.date === '2026-12-14T06:00:00.000Z');
+const parties = (await db.collection('parties').get()).docs;
+check('the customer has a ledger account', parties.length === 1 && sale.partyId === parties[0].id
+  && parties[0].data().phoneKey === '3001234567');
+check('nothing is left waiting', (await db.doc('invoices/inv1').get()).data().ledgerPending === false);
+
+r = await post(SALES, 'inv1');
+check('confirming again posts nothing twice', r.status === 200 && (await txns()).length === 2);
+
+await db.doc('invoices/inv1').set({ ...invoice, taxPkr: 0,
+  items: [{ title: 'Umrah package', qty: 2, unitPkr: 300000 }] });
+r = await post(SALES, 'inv1');
+t = await txns();
+check('an edited invoice moves its sale entry', t.find((x) => x.voucher === 'sale').amountPkr === 590000);
+check('and tax taken off is taken out of the ledger',
+  t.find((x) => x.refNo.endsWith('-TAX')).voided === true);
+
+await db.doc('invoices/inv2').set({ ...invoice, number: 'MF-INV-20261214-0002', paidPkr: 100000 });
+r = await post(SALES, 'inv2');
+check('money taken with the invoice is left for Accounts',
+  r.body.advancePending === true && !(await txns()).some((x) => x.voucher === 'receipt'));
+check('and the invoice says so',
+  /100,000/.test((await db.doc('invoices/inv2').get()).data().ledgerError));
+check('the same customer is not created twice', (await db.collection('parties').get()).docs.length === 1);
+
+await db.doc('invoices/inv3').set({ ...invoice, number: 'MF-INV-20261214-0003', status: 'cancelled' });
+r = await post(SALES, 'inv3');
+check('a cancelled invoice posts nothing', r.status === 200 && r.body.posted === false);
+r = await post(ACC, 'inv2');
+check('Accounts may post any invoice', r.status === 200);
+r = await post(SALES, 'nope');
+check('an unknown invoice is a plain 404', r.status === 404);
+
+srv.close();
+console.log(`\ninvoiceledger: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

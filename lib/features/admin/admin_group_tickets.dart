@@ -405,6 +405,13 @@ class _AdminGroupTicketsSectionState
               link: DocLink('groupTicket', t.id, t.routeLabel),
               category: 'ticket',
               title: 'Files · ${t.routeLabel}'),
+          if (canEdit)
+            IconButton(
+              key: ValueKey('group-edit-${t.id}'),
+              tooltip: 'Edit',
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              onPressed: () => _edit(context, t),
+            ),
           IconButton(
             tooltip: 'Fare sheet PDF',
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),

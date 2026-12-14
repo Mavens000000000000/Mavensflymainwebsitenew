@@ -162,9 +162,9 @@ function transition(doc, action, can) {
       return { ok: true, draftStatus: "returned", what: "Sent back" };
     case "publish":
       if (!can("rates.publish")) return deny;
-      if (st !== "approved") {
-        return bad("Approve the rate before publishing it.");
-      }
+      // The Website department publishes its own work: no approval
+      // step in between (owner decision 2026-12-14).
+      if (st === "none") return bad("There is no new version to publish.");
       return { ok: true, publish: true, what: "Published" };
     case "archive":
       if (!can("rates.archive")) return deny;

@@ -318,6 +318,12 @@ class _AdminPackagesSectionState
                 : () => _swapOrder(p, view[index + 1]),
           ),
           IconButton(
+            key: ValueKey('package-edit-${p.id}'),
+            tooltip: 'Edit',
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            onPressed: () => _edit(context, p),
+          ),
+          IconButton(
             tooltip: 'Download PDF',
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
             // Bypassed the guarded runner before: a render failure

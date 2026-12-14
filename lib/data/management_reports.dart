@@ -2,6 +2,7 @@
 /// pages them; saved views and their email schedule.
 library;
 
+import 'server_status.dart';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -138,6 +139,7 @@ class HttpManagementReportsApi implements ManagementReportsApi {
                   body: json.encode(body)))
           .timeout(const Duration(seconds: 60));
     } catch (_) {
+      noteServerUnreachable();
       throw const ReportFailure('Could not reach the server. Try again.');
     }
     Map<String, dynamic> map = const {};
@@ -147,6 +149,7 @@ class HttpManagementReportsApi implements ManagementReportsApi {
     } catch (_) {}
     if (r.statusCode == 200 && map['ok'] == true) return map;
     final said = '${map['error'] ?? ''}';
+    noteGatewayStatus(r.statusCode);
     throw ReportFailure(switch (r.statusCode) {
       401 => 'Sign in again.',
       404 when said.isEmpty =>

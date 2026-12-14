@@ -287,7 +287,9 @@ class AdminDashboardHome extends ConsumerWidget {
               ),
               if (isSuper) CeoOverview(onOpenSection: onOpenSection),
               const SizedBox(height: AppSpace.md),
-              if (sells) ...[
+              // The CEO reads the company overview above, not a desk's
+              // working panels (owner brief 2026-12-14).
+              if (sells && !isSuper) ...[
                 _MonthTrend(leads: scoped, now: now),
                 const SizedBox(height: AppSpace.md),
                 SalesMonth(now: now),
@@ -416,17 +418,20 @@ class AdminDashboardHome extends ConsumerWidget {
               // the first screen instead of two clicks away. Same
               // gate as the Booking CRM rail entry, and the same lens
               // function its tiles use, so the two can never disagree.
-              if (!opsFirst && me != null && staffCan(me, 'bookings.view')) ...[
+              if (!opsFirst &&
+                  !isSuper &&
+                  me != null &&
+                  staffCan(me, 'bookings.view')) ...[
                 const SizedBox(height: AppSpace.xl),
                 _OperationsToday(
                     onOpenSection: onOpenSection,
                     canOpenSection: canOpenSection),
               ],
-              if (canSeeProcurement) ...[
+              if (canSeeProcurement && !isSuper) ...[
                 const SizedBox(height: AppSpace.xl),
                 _ProcurementPulse(),
               ],
-              if (canSeeAccounts) ...[
+              if (canSeeAccounts && !isSuper) ...[
                 const SizedBox(height: AppSpace.xl),
                 _AccountsPulse(
                     onOpenSection: onOpenSection,

@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/admin_api.dart' show postInvoiceSaleOnServer;
 import '../../data/finance_providers.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/invoice_cancel.dart';
@@ -1621,6 +1622,16 @@ class AdminRepo {
     try {
       await _postInvoiceLedger(doc, invoiceId: id);
     } catch (e) {
+      // A Sales login cannot write vouchers itself: the server posts
+      // the sale for it, so a confirmed invoice is in the customer
+      // ledger at once (owner decision 2026-12-14).
+      if (e.toString().contains('permission-denied')) {
+        final refused = await postInvoiceSaleOnServer(id);
+        if (refused == null) {
+          await _announceInvoice(doc).catchError((_) {});
+          return InvoiceSaveResult(id: id, ledgerPosted: true);
+        }
+      }
       final why = _deniedLedgerReason(e);
       // Best-effort flag; never let stamping the failure become a
       // second failure that hides the first.

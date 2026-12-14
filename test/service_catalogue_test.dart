@@ -151,14 +151,16 @@ void main() {
       }
     });
 
-    test('Operations uploads and submits; approving and publishing are '
-        'not its to do', () {
+    test('Operations reads the rates; the Website department maintains '
+        'and publishes them', () {
       final ops = who(Department.operations);
-      for (final p in ['view', 'add', 'edit', 'upload', 'submit']) {
-        expect(staffCan(ops, 'rates.$p'), isTrue, reason: p);
-      }
-      for (final p in ['approve', 'publish', 'archive']) {
+      expect(staffCan(ops, 'rates.view'), isTrue);
+      for (final p in ['add', 'edit', 'upload', 'submit', 'publish', 'archive']) {
         expect(staffCan(ops, 'rates.$p'), isFalse, reason: p);
+      }
+      final web = who(Department.digitalMarketing);
+      for (final p in ['view', 'add', 'edit', 'upload', 'publish', 'archive']) {
+        expect(staffCan(web, 'rates.$p'), isTrue, reason: p);
       }
     });
 

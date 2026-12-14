@@ -6,6 +6,7 @@
 /// holder and the lead managers (firestore.rules, "Lead ownership").
 library;
 
+import 'server_status.dart';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -250,6 +251,7 @@ class HttpLeadOwnershipApi implements LeadOwnershipApi {
               }))
           .timeout(const Duration(seconds: 30));
     } catch (_) {
+      noteServerUnreachable();
       throw const LeadOwnershipFailure(
           'Could not reach the server. Check your connection and try again.');
     }
@@ -260,6 +262,7 @@ class HttpLeadOwnershipApi implements LeadOwnershipApi {
     } catch (_) {}
     if (r.statusCode == 200 && map['ok'] == true) return;
     final said = '${map['error'] ?? ''}';
+    noteGatewayStatus(r.statusCode);
     throw LeadOwnershipFailure(switch (r.statusCode) {
       401 => 'Sign in again.',
       403 => 'Your login is not allowed to do this.',

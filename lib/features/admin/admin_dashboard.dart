@@ -1,3 +1,4 @@
+import 'website_tools.dart';
 import 'documents/document_library.dart';
 import 'service_rate_management.dart';
 import '../../core/utils/speed_log.dart';
@@ -105,21 +106,26 @@ const kOperationsRail = <(String, List<String>)>[
   // What is published on the website (visa pages, packages, the
   // public services list) is edited behind the Website door only
   // (owner decision 2026-12-14).
-  ('OPERATIONS', ['Booking CRM', 'Hotel check-ins', 'Transport dispatch', 'Import & Posting']),
+  ('BOOKINGS', ['Booking CRM']),
+  ('VISA DESK', ['Visa Travel Tracking']),
+  ('HOTEL DESK', ['Hotel check-ins']),
+  ('TRANSPORT DESK', ['Transport dispatch']),
+  ('TICKETING DESK', ['Group Tickets']),
   // 'Procurement Desk' sat here until it was archived
   // (kProcurementDeskArchived).
-  ('SUPPLIERS', ['Group Tickets']),
-  ('RATES & SERVICES', ['Service Catalogue']),
-  ('REPORTS', ['Reports', 'Visa Travel Tracking']),
+  ('RATES (READ ONLY)', ['Service Catalogue']),
+  ('REPORTS', ['Reports']),
 ];
 
 /// The Website & Digital Content rail: what is published, the files
 /// it publishes, and the enquiries the website brings in.
 const kWebsiteRail = <(String, List<String>)>[
   ('OVERVIEW', ['Dashboard']),
-  ('WEBSITE CONTENT', ['Website Content', 'Marketing Pages', 'Packages & Services', 'Services & Rates', 'Visas']),
-  ('BROCHURES & MEDIA', ['Service Catalogue']),
-  ('WEBSITE ENQUIRIES', ['Website Leads', 'CRM Insights']),
+  ('WEBSITE', ['Website Content', 'Website Tools', 'Marketing Pages']),
+  ('RATES FOR SALES', ['Service Rate Management', 'Group Tickets']),
+  ('PACKAGES & SERVICES', ['Packages & Services', 'Services & Rates', 'Visas']),
+  // Website enquiries are not here: every lead goes to Sales.
+  ('BROCHURES & MEDIA', ['Service Catalogue', 'Documents']),
 ];
 
 /// The only "Content & System" tools a working department keeps in
@@ -800,11 +806,17 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
       _Section(Icons.folder_copy_outlined, 'Documents',
           () => const DocumentLibraryScreen(), _any,
           group: 'CONTENT & SYSTEM'),
+      _Section(Icons.travel_explore_outlined, 'Website Tools',
+          () => const WebsiteToolsScreen(),
+          (m) =>
+              _superOnly(m) || m.department == Department.digitalMarketing,
+          group: 'CONTENT & SYSTEM'),
       // The rates quotations are priced from: Admin's, never Accounts'.
       _Section(Icons.price_change_outlined, 'Service Rate Management',
           () => const ServiceRateManagementScreen(),
           (m) =>
               _superOnly(m) ||
+              m.department == Department.digitalMarketing ||
               (m.role == StaffRole.systemAdmin.id &&
                   m.department != Department.accounts),
           group: 'CONTENT & SYSTEM'),

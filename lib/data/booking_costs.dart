@@ -4,6 +4,7 @@
 /// and logins given costing are answered here.
 library;
 
+import 'server_status.dart';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -78,6 +79,7 @@ class HttpBookingCostsApi implements BookingCostsApi {
               : http.post(uri, headers: headers, body: json.encode(body)))
           .timeout(const Duration(seconds: 45));
     } catch (_) {
+      noteServerUnreachable();
       throw const BookingCostsFailure(
           'Could not reach the server. Check your connection and try '
           'again.');
@@ -88,6 +90,7 @@ class HttpBookingCostsApi implements BookingCostsApi {
       if (decoded is Map) map = Map<String, dynamic>.from(decoded);
     } catch (_) {}
     if (r.statusCode == 200 && map['ok'] == true) return map;
+    noteGatewayStatus(r.statusCode);
     throw BookingCostsFailure(switch (r.statusCode) {
       401 => 'Sign in again.',
       403 => 'Your account cannot change booking costs. Ask the CEO '

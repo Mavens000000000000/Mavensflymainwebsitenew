@@ -286,6 +286,28 @@ class _AdminVisasScreenState extends ConsumerState<AdminVisasScreen> {
                                         size: 19),
                                     onPressed: () => _edit(v, visas),
                                   ),
+                                  IconButton(
+                                    key: ValueKey('visa-toggle-${v.slug}'),
+                                    tooltip: v.enabled
+                                        ? 'Hide from website'
+                                        : 'Show on website',
+                                    icon: Icon(
+                                        v.enabled
+                                            ? Icons.visibility_outlined
+                                            : Icons.visibility_off_outlined,
+                                        size: 19),
+                                    onPressed: () => runGuarded(
+                                        context,
+                                        () => ref
+                                            .read(adminRepoProvider)
+                                            .setEnabled('visas', v.slug,
+                                                !v.enabled),
+                                        success: v.enabled
+                                            ? '${v.country} visa hidden '
+                                                'from the website.'
+                                            : '${v.country} visa is live '
+                                                'on the website.'),
+                                  ),
                                 ]),
                             onTap: () => _edit(v, visas),
                           ),

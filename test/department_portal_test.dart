@@ -300,7 +300,7 @@ void main() {
         for (final label in const [
           'Accounts & Finance',
           'Sales Department',
-          'CEO'
+          'Operations Department'
         ])
           t.getTopLeft(find.text(label)).dx,
       ];
@@ -432,8 +432,8 @@ void main() {
       final blurb = t.getRect(find.text(Workspace.ceo.blurb));
       expect(blurb.top, greaterThan(ceo.bottom));
       expect(blurb.left, lessThan(ceo.left));
-      // Four doors: the last one is within a short scroll.
-      expect(blurb.bottom, lessThan(1000));
+      // Five doors: the last one is within a short scroll.
+      expect(blurb.bottom, lessThan(1250));
     });
 
     testWidgets('large text on a small phone: the entrance still lays '
@@ -477,11 +477,12 @@ void main() {
       // Each door is one row: icon, title and line, then the button at
       // the row's end (a 160 px button, not one as wide as the window).
       final signIns = find.text('Sign in');
-      expect(signIns, findsNWidgets(4));
+      expect(signIns, findsNWidgets(5));
       for (final (i, w) in const [
         Workspace.finance,
         Workspace.sales,
         Workspace.operations,
+        Workspace.website,
         Workspace.ceo
       ].indexed) {
         final title = t.getRect(find.text(w.label));
@@ -518,18 +519,20 @@ void main() {
       // (it used to sit in the page gutter, 148 px to the left here).
       final heading = t.getTopLeft(find.text('Choose your department'));
       expect(t.getTopLeft(find.byType(BrandLogo)).dx, heading.dx);
-      expect(heading.dx, (1440 - 1360) / 2);
+      // Five doors sit three to a row, in the narrower column.
+      expect(heading.dx, (1440 - 1080) / 2);
 
       // Side by side the cards are one height and each button sits at
       // the foot of its card, whatever the text above it wraps to.
       final signIns = find.text('Sign in');
-      expect(signIns, findsNWidgets(4));
+      expect(signIns, findsNWidgets(5));
       final dy = t.getTopLeft(signIns.at(0)).dy;
       expect(t.getTopLeft(signIns.at(1)).dy, dy);
       expect(t.getTopLeft(signIns.at(2)).dy, dy);
 
-      final footer = find.textContaining('Sales, Marketing and HR sign in '
-          'through Sales; the booking desks through Operations.');
+      final footer = find.textContaining('Sales and HR sign in through '
+          'Sales; the booking desks through Operations; the website team '
+          'through Website & Digital Content.');
       expect(footer, findsOneWidget);
 
       // The page ends 32 px under its last line. The cards used to be
@@ -544,7 +547,7 @@ void main() {
 
       // A narrower desktop, where the cards' text does NOT come to the
       // same height: the CEO door's first point wraps to a second line.
-      t.view.physicalSize = const Size(1260, 768);
+      t.view.physicalSize = const Size(1010, 768);
       await t.pump();
       expect(t.takeException(), isNull);
       final wrapped = find.text('Sales, operations and accounts together');

@@ -10,6 +10,7 @@
 /// login.
 library;
 
+import '../../data/server_status.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -55,6 +56,7 @@ Future<String?> createAuthAccount(String email, String password) async {
     try {
       said = '${(json.decode(r.body) as Map)['error'] ?? ''}';
     } catch (_) {}
+    noteGatewayStatus(r.statusCode);
     return switch (r.statusCode) {
       401 => 'Sign in again.',
       403 => 'Your account is not allowed to set this login.',
@@ -62,6 +64,7 @@ Future<String?> createAuthAccount(String email, String password) async {
       _ => 'The server could not set the password. Try again.',
     };
   } catch (_) {
+    noteServerUnreachable();
     return 'Could not reach the server. Check your connection and try again.';
   }
 }
@@ -279,6 +282,13 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
             overflow: TextOverflow.ellipsis,
             style: AppType.bodySmall()),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (canEdit)
+            IconButton(
+              key: ValueKey('staff-edit-${u.email}'),
+              tooltip: 'Edit user',
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              onPressed: () => _edit(context, u),
+            ),
           if (!owner && (isSuper || staffCan(me, 'users.resetPassword')))
             IconButton(
               key: ValueKey('staff-set-password-${u.email}'),

@@ -66,7 +66,7 @@ enum Workspace {
     'website',
     'Website & Digital Content',
     'Website pages and packages, brochures and media, marketing pages '
-        'and website enquiries.',
+        'and the rates Sales sells from.',
     Icons.language_outlined,
   ),
 
@@ -237,6 +237,7 @@ class DepartmentGateway extends StatelessWidget {
         Workspace.finance,
         Workspace.sales,
         Workspace.operations,
+        Workspace.website,
         Workspace.ceo,
       ],
       action: 'Sign in',
@@ -244,8 +245,9 @@ class DepartmentGateway extends StatelessWidget {
       onAdmin: () => _open(context, Workspace.admin),
       footer: 'Accounts are created by an administrator. There is no '
           'public sign-up. If you need access, ask your department admin '
-          'or the CEO office. Sales, Marketing and HR sign in through '
-          'Sales; the booking desks through Operations. The CEO door is '
+          'or the CEO office. Sales and HR sign in through Sales; the '
+          'booking desks through Operations; the website team through '
+          'Website & Digital Content. The CEO door is '
           'for the Super Admin accounts, which can also sign in through '
           'any department.',
     );
@@ -471,8 +473,10 @@ class _PortalFrame extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     final safe = MediaQuery.paddingOf(context);
     final wide = width >= 760;
-    final three = workspaces.length >= 3;
-    final four = workspaces.length >= 4;
+    // Five or more doors sit three to a row.
+    final perRow = workspaces.length > 4 ? 3 : workspaces.length;
+    final three = perRow >= 3;
+    final four = perRow >= 4;
     // Side by side only while every card keeps a readable measure:
     // each further card needs more room.
     final sideBySide = width >= (four ? 1240 : three ? 1000 : 760);
@@ -609,20 +613,24 @@ class _PortalFrame extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (sideBySide)
-                            IntrinsicHeight(
-                              child: Row(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.stretch,
-                                children: [
-                                  for (var i = 0;
-                                      i < cards.length;
-                                      i++) ...[
-                                    if (i > 0) const SizedBox(width: 20),
-                                    Expanded(child: cards[i]),
+                            for (var r = 0; r < cards.length; r += perRow) ...[
+                              if (r > 0) const SizedBox(height: 20),
+                              IntrinsicHeight(
+                                child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    for (var i = r; i < r + perRow; i++) ...[
+                                      if (i > r) const SizedBox(width: 20),
+                                      Expanded(
+                                          child: i < cards.length
+                                              ? cards[i]
+                                              : const SizedBox.shrink()),
+                                    ],
                                   ],
-                                ],
+                                ),
                               ),
-                            )
+                            ]
                           else
                             for (var i = 0; i < cards.length; i++) ...[
                               if (i > 0) const SizedBox(height: 12),
@@ -722,7 +730,7 @@ class _DepartmentCardState extends State<_DepartmentCard> {
     Workspace.operations: [
       'Confirmed bookings and travellers',
       'Visas, hotels, transport and tickets',
-      'Supplier confirmations and rate uploads',
+      'Supplier confirmations',
     ],
     Workspace.finance: [
       'Customer and supplier ledgers',
@@ -732,7 +740,7 @@ class _DepartmentCardState extends State<_DepartmentCard> {
     Workspace.website: [
       'Website pages, packages and marketing pages',
       'Brochures, PDFs and media',
-      'Website enquiries',
+      'Rates and services published to Sales',
     ],
     Workspace.admin: [
       'All sales and operations of every department',

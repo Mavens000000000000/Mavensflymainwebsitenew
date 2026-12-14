@@ -123,7 +123,7 @@ service cloud.firestore {
         || (dept == 'transport' && p in ['crm.view', 'crm.edit', 'bookings.view', 'procurement.view', 'procurement.manage', 'packages.view', 'notifications.view'])
         || (dept == 'ticketing' && p in ['crm.view', 'crm.create', 'crm.edit', 'bookings.view', 'bookings.update', 'bookings.cancel', 'groupTickets.view', 'groupTickets.create', 'groupTickets.edit', 'groupTickets.export', 'procurement.view', 'invoices.view', 'invoices.create', 'invoices.print', 'quotations.view', 'quotations.manage', 'notifications.view'])
         || (dept == 'groupTickets' && p in ['crm.view', 'crm.create', 'crm.edit', 'groupTickets.view', 'groupTickets.create', 'groupTickets.edit', 'groupTickets.delete', 'groupTickets.export', 'bookings.view', 'invoices.view', 'invoices.create', 'invoices.print', 'quotations.view', 'quotations.manage', 'notifications.view'])
-        || (dept == 'digitalMarketing' && p in ['content.view', 'content.edit', 'marketing.view', 'marketing.manage', 'crm.view', 'crm.insights', 'notifications.view'])
+        || (dept == 'digitalMarketing' && p in ['content.view', 'content.edit', 'marketing.view', 'marketing.manage', 'notifications.view', 'rates.view', 'rates.add', 'rates.edit', 'rates.upload', 'rates.publish', 'rates.archive', 'rates.manage', 'packages.view', 'packages.create', 'packages.edit', 'packages.publish', 'groupTickets.view', 'groupTickets.create', 'groupTickets.edit'])
         || (dept == 'hr' && p in ['users.view', 'users.create', 'users.edit', 'users.suspend', 'users.resetPassword', 'notifications.view']);
     }
 
@@ -1094,7 +1094,10 @@ service cloud.firestore {
     }
     match /settings/{id} {
       allow read: if isPublicSetting(id) || isStaff();
-      allow write: if isSuperAdmin();
+      // The Website department edits what the public site shows.
+      allow write: if isSuperAdmin()
+        || (id in ['site', 'seo', 'hero', 'branding'] && isStaff()
+            && myStaff().get('department', '') == 'digitalMarketing');
     }
 
     // ── CRM: customer data ───────────────────────────────────────────────

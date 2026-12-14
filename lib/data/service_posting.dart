@@ -4,6 +4,7 @@
 /// keeps the rows (`functions/service-posting.js`).
 library;
 
+import 'server_status.dart';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -357,6 +358,7 @@ class HttpServicePostingApi implements ServicePostingApi {
                   body: json.encode(body)))
           .timeout(const Duration(seconds: 60));
     } catch (_) {
+      noteServerUnreachable();
       throw const PostingFailure(
           'Could not reach the server. Check your connection and try again.');
     }
@@ -367,6 +369,7 @@ class HttpServicePostingApi implements ServicePostingApi {
     } catch (_) {}
     if (r.statusCode == 200 && map['ok'] == true) return map;
     final said = '${map['error'] ?? ''}';
+    noteGatewayStatus(r.statusCode);
     throw PostingFailure(switch (r.statusCode) {
       401 => 'Sign in again.',
       403 when said.isNotEmpty && said != 'not authorised' => said,

@@ -66,6 +66,7 @@ const kPermRequires = <String, String>{
   'rates.approve': 'rates.view',
   'rates.publish': 'rates.view',
   'rates.archive': 'rates.view',
+  'rates.manage': 'rates.view',
   // Group tickets
   'groupTickets.create': 'groupTickets.view',
   'groupTickets.edit': 'groupTickets.view',
@@ -208,6 +209,7 @@ const kPermCatalog = <PermModule>[
     ('approve', 'Approve rates'),
     ('publish', 'Publish rates'),
     ('archive', 'Archive rates'),
+    ('manage', 'Maintain master service rates'),
   ]),
   PermModule('groupTickets', 'Group Tickets', [
     ('view', 'View inventory'),
@@ -392,7 +394,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'invoices.view', 'invoices.create', 'invoices.print',
     'quotations.view', 'quotations.manage',
     'notifications.view',
-    'rates.view', 'rates.add', 'rates.edit', 'rates.upload', 'rates.submit',
+    'rates.view',
   ],
   Department.tours: [
     'crm.view', 'crm.create', 'crm.edit',
@@ -402,7 +404,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'invoices.view', 'invoices.create', 'invoices.print',
     'quotations.view', 'quotations.manage',
     'notifications.view',
-    'rates.view', 'rates.add', 'rates.edit', 'rates.upload', 'rates.submit',
+    'rates.view',
   ],
   Department.visas: [
     'crm.view', 'crm.create', 'crm.edit',
@@ -412,7 +414,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'invoices.view', 'invoices.create', 'invoices.print',
     'quotations.view', 'quotations.manage',
     'notifications.view',
-    'rates.view', 'rates.add', 'rates.edit', 'rates.upload', 'rates.submit',
+    'rates.view',
   ],
   Department.hotels: [
     'crm.view', 'crm.create', 'crm.edit',
@@ -422,7 +424,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'invoices.view', 'invoices.create', 'invoices.print',
     'quotations.view', 'quotations.manage',
     'notifications.view',
-    'rates.view', 'rates.add', 'rates.edit', 'rates.upload', 'rates.submit',
+    'rates.view',
   ],
   Department.transport: [
     'crm.view', 'crm.edit',
@@ -430,7 +432,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'procurement.view', 'procurement.manage',
     'packages.view',
     'notifications.view',
-    'rates.view', 'rates.add', 'rates.edit', 'rates.upload', 'rates.submit',
+    'rates.view',
   ],
   Department.ticketing: [
     'crm.view', 'crm.create', 'crm.edit',
@@ -441,7 +443,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'invoices.view', 'invoices.create', 'invoices.print',
     'quotations.view', 'quotations.manage',
     'notifications.view',
-    'rates.view', 'rates.add', 'rates.edit', 'rates.upload', 'rates.submit',
+    'rates.view',
   ],
   Department.groupTickets: [
     'crm.view', 'crm.create', 'crm.edit',
@@ -451,7 +453,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     'invoices.view', 'invoices.create', 'invoices.print',
     'quotations.view', 'quotations.manage',
     'notifications.view',
-    'rates.view', 'rates.add', 'rates.edit', 'rates.upload', 'rates.submit',
+    'rates.view',
   ],
   // A marketing hire needs the content they publish and the leads their
   // spend produced — and nothing else. Deliberately NOT content.publish
@@ -466,14 +468,18 @@ const kDepartmentDefaults = <Department, List<String>>{
   Department.digitalMarketing: [
     'content.view', 'content.edit',
     'marketing.view', 'marketing.manage',
-    'crm.view', 'crm.insights',
+    // Website enquiries are Sales' (owner decision 2026-12-14): no
+    // crm.view here. The department owns what is published and the
+    // master rates the Sales catalogue reads.
     'notifications.view',
-    'rates.view',
+    'rates.view', 'rates.add', 'rates.edit', 'rates.upload',
+    'rates.publish', 'rates.archive', 'rates.manage',
+    'packages.view', 'packages.create', 'packages.edit', 'packages.publish',
+    'groupTickets.view', 'groupTickets.create', 'groupTickets.edit',
   ],
   // HR administers people, not customers. Deliberately no crm.view: an
   // HR account has no business reason to read a pilgrim's phone number.
   Department.operations: [
-    'crm.view',
     'bookings.view',
     'bookings.update',
     'bookings.approve',
@@ -486,10 +492,6 @@ const kDepartmentDefaults = <Department, List<String>>{
     'quotations.view',
     'notifications.view',
     'rates.view',
-    'rates.add',
-    'rates.edit',
-    'rates.upload',
-    'rates.submit',
   ],
   Department.hr: [
     'users.view', 'users.create', 'users.edit', 'users.suspend',

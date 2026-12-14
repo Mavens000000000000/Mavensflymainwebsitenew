@@ -113,7 +113,14 @@ const kAdminNavGroups = <String>[
   // Sales door only: the booking's progress and its billing.
   'BOOKINGS & BILLING',
   'OPERATIONS',
-  // Operations door only (see kOperationsRail in admin_dashboard.dart).
+  // Operations door only (see kOperationsRail in admin_dashboard.dart):
+  // one department, a heading per desk.
+  'BOOKINGS',
+  'VISA DESK',
+  'HOTEL DESK',
+  'TRANSPORT DESK',
+  'TICKETING DESK',
+  'RATES (READ ONLY)',
   'SUPPLIERS',
   'RATES & SERVICES',
   'FINANCE',
@@ -122,9 +129,10 @@ const kAdminNavGroups = <String>[
   // _sectionsForWorkspace in admin_dashboard.dart).
   'SALES RECORDS',
   // Website & Digital Content door only (kWebsiteRail).
-  'WEBSITE CONTENT',
+  'WEBSITE',
+  'RATES FOR SALES',
+  'PACKAGES & SERVICES',
   'BROCHURES & MEDIA',
-  'WEBSITE ENQUIRIES',
   'REPORTS',
   'CONTENT & SYSTEM',
 ];

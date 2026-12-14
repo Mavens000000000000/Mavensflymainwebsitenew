@@ -1349,6 +1349,27 @@ console.log('\n── Department walls: bookings, invoices, activity, payments �
     assertSucceeds(getDoc(doc(acct, 'payments/w-pay'))));
 }
 
+console.log('Website & Digital Content department');
+{
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const d = ctx.firestore();
+    await setDoc(doc(d, 'staff/web@mavensfly.dev'), {
+      email: 'web@mavensfly.dev', department: 'digitalMarketing',
+      enabled: true, role: 'staff' });
+  });
+  const web = as('web@mavensfly.dev');
+  const sales = as('legacy@mavensfly.dev');
+  await check('the Website department edits the site settings', () =>
+    assertSucceeds(setDoc(doc(web, 'settings/site'),
+      { announcement: { text: 'Hajj 2027 open', enabled: true } }, { merge: true })));
+  await check('another desk cannot', () =>
+    assertFails(setDoc(doc(sales, 'settings/site'), { blurb: 'x' }, { merge: true })));
+  await check('the Website department cannot touch other settings', () =>
+    assertFails(setDoc(doc(web, 'settings/notifications'), { x: 1 }, { merge: true })));
+  await check('website enquiries are not the Website department\'s', () =>
+    assertFails(getDocs(collection(web, 'leads'))));
+}
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

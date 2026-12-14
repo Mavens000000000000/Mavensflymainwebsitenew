@@ -3,6 +3,7 @@
 /// are kept in `settings/serviceEntryTypes`, written by the API server.
 library;
 
+import 'server_status.dart';
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -249,6 +250,7 @@ Future<String> _add({String? visaType, Map<String, Object?>? type}) async {
     try {
       said = (json.decode(r.body) as Map)['error'];
     } catch (_) {}
+    noteGatewayStatus(r.statusCode);
     return switch (r.statusCode) {
       400 when said != null => '$said',
       403 => 'Your login is not allowed to add this.',
@@ -256,6 +258,7 @@ Future<String> _add({String? visaType, Map<String, Object?>? type}) async {
       _ => 'That did not work. Try again.',
     };
   } catch (_) {
+    noteServerUnreachable();
     return 'Could not reach the server. Check your connection and try again.';
   }
 }

@@ -1,6 +1,7 @@
 /// Service Rate Management: Admin's rate catalogue, kept on the server.
 library;
 
+import 'server_status.dart';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -122,6 +123,7 @@ class HttpServiceRatesApi implements ServiceRatesApi {
                   body: json.encode(body)))
           .timeout(const Duration(seconds: 60));
     } catch (_) {
+      noteServerUnreachable();
       throw const RateFailure(
           'Could not reach the server. Nothing was saved. Try again.');
     }
@@ -132,6 +134,7 @@ class HttpServiceRatesApi implements ServiceRatesApi {
     } catch (_) {}
     if (r.statusCode == 200 && map['ok'] == true) return map;
     final said = '${map['error'] ?? ''}';
+    noteGatewayStatus(r.statusCode);
     throw RateFailure(switch (r.statusCode) {
       401 => 'Sign in again.',
       404 when said.isEmpty =>

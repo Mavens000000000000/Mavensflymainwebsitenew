@@ -393,7 +393,7 @@ class BookingDetailDialog extends ConsumerWidget {
                     onSaved: (saved) =>
                         linkInvoiceToBooking(context, ref, b, saved.number),
                   ),
-                  child: const Text('Raise invoice'),
+                  child: const Text('Confirm and raise invoice'),
                 ),
             ]),
           const SizedBox(height: AppSpace.sm),

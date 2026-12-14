@@ -25,6 +25,9 @@ function mountServiceRates(app, { express, db, log, requireStaffAny,
     // `rates.manage`. Never the Accounts department.
     const admin = owner || (staff.department !== "accounts" &&
       (staff.role === "systemAdmin" ||
+        // The Website & Digital Content department owns the master
+        // rates the Sales catalogue reads (owner decision 2026-12-14).
+        staff.department === "digitalMarketing" ||
         (staff.perms || {})["rates.manage"] === true));
     return { email: gate.email, name: String(staff.name || gate.email),
       department: String(staff.department || ""), owner, admin };

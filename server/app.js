@@ -773,7 +773,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "invoices.view", "invoices.create", "invoices.print",
       "quotations.view", "quotations.manage",
       "notifications.view",
-      "rates.view", "rates.add", "rates.edit", "rates.upload", "rates.submit",
+      "rates.view",
     ],
     tours: [
       "crm.view", "crm.create", "crm.edit",
@@ -783,7 +783,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "invoices.view", "invoices.create", "invoices.print",
       "quotations.view", "quotations.manage",
       "notifications.view",
-      "rates.view", "rates.add", "rates.edit", "rates.upload", "rates.submit",
+      "rates.view",
     ],
     visas: [
       "crm.view", "crm.create", "crm.edit",
@@ -793,7 +793,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "invoices.view", "invoices.create", "invoices.print",
       "quotations.view", "quotations.manage",
       "notifications.view",
-      "rates.view", "rates.add", "rates.edit", "rates.upload", "rates.submit",
+      "rates.view",
     ],
     hotels: [
       "crm.view", "crm.create", "crm.edit",
@@ -803,7 +803,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "invoices.view", "invoices.create", "invoices.print",
       "quotations.view", "quotations.manage",
       "notifications.view",
-      "rates.view", "rates.add", "rates.edit", "rates.upload", "rates.submit",
+      "rates.view",
     ],
     transport: [
       "crm.view", "crm.edit",
@@ -811,7 +811,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "procurement.view", "procurement.manage",
       "packages.view",
       "notifications.view",
-      "rates.view", "rates.add", "rates.edit", "rates.upload", "rates.submit",
+      "rates.view",
     ],
     ticketing: [
       "crm.view", "crm.create", "crm.edit",
@@ -822,7 +822,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "invoices.view", "invoices.create", "invoices.print",
       "quotations.view", "quotations.manage",
       "notifications.view",
-      "rates.view", "rates.add", "rates.edit", "rates.upload", "rates.submit",
+      "rates.view",
     ],
     groupTickets: [
       "crm.view", "crm.create", "crm.edit",
@@ -832,14 +832,16 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "invoices.view", "invoices.create", "invoices.print",
       "quotations.view", "quotations.manage",
       "notifications.view",
-      "rates.view", "rates.add", "rates.edit", "rates.upload", "rates.submit",
+      "rates.view",
     ],
     digitalMarketing: [
       "content.view", "content.edit",
       "marketing.view", "marketing.manage",
-      "crm.view", "crm.insights",
       "notifications.view",
-      "rates.view",
+      "rates.view", "rates.add", "rates.edit", "rates.upload",
+      "rates.publish", "rates.archive", "rates.manage",
+      "packages.view", "packages.create", "packages.edit", "packages.publish",
+      "groupTickets.view", "groupTickets.create", "groupTickets.edit",
     ],
     hr: [
       "users.view", "users.create", "users.edit", "users.suspend",
@@ -847,7 +849,6 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "notifications.view",
     ],
     operations: [
-      "crm.view",
       "bookings.view",
       "bookings.update",
       "bookings.approve",
@@ -860,10 +861,6 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "quotations.view",
       "notifications.view",
       "rates.view",
-      "rates.add",
-      "rates.edit",
-      "rates.upload",
-      "rates.submit",
     ],
   };
   const deptDefaultHolds = (staff, permission) => {
@@ -1486,6 +1483,28 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * fails, the answer is a clean 503 and the client falls back to
    * the legacy mint, exactly as it does for a missing endpoint.
    */
+  // Sales confirms an invoice: it enters the customer ledger at once.
+  app.post("/admin/invoice-ledger", express.json(), async (req, res, next) => {
+    try {
+      const gate = await requireStaff(req, "invoices.create");
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      const staff = ((await db.collection("staff").doc(gate.email).get())
+        .data()) || {};
+      const all = ["superAdmin", "accounts"].includes(staff.department)
+        || staff.role === "systemAdmin";
+      // eslint-disable-next-line global-require
+      const { postInvoiceSale } = require("../functions/invoice-ledger.js");
+      const out = await postInvoiceSale(db, (req.body || {}).id,
+        { email: gate.email, all });
+      res.status(out.status).json(out.body);
+    } catch (e) {
+      next(e);
+    }
+  });
+
   app.post("/admin/next-invoice-number", async (req, res, next) => {
     try {
       const gate = await requireStaff(req, "invoices.create");

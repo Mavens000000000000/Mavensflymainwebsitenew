@@ -155,6 +155,30 @@ class CeoOverview extends ConsumerWidget {
           ),
         );
 
+    final recent = [
+      for (final t in txns)
+        if (!t.voided) t
+    ]..sort((a, b) => b.date.compareTo(a.date));
+    Widget panel(String title, List<Widget> rows) => Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(top: AppSpace.md),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: cc.surface,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: cc.line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title,
+                  style: AppType.eyebrow(color: cc.textTertiary)
+                      .copyWith(fontSize: 10.5)),
+              const SizedBox(height: 10),
+              ...rows,
+            ],
+          ),
+        );
     final depts = f.byDept.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final top = depts.isEmpty ? 1 : depts.first.value;
@@ -258,6 +282,60 @@ class CeoOverview extends ConsumerWidget {
               ),
             ),
           ],
+          if (recent.isNotEmpty)
+            panel('LATEST TRANSACTIONS', [
+              for (final t in recent.take(6))
+                Padding(
+                  key: ValueKey('ceo-txn-${t.id}'),
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(children: [
+                    SizedBox(
+                        width: 62,
+                        child: Text('${t.date.day}/${t.date.month}',
+                            style: AppType.bodySmall(
+                                color: cc.textSecondary))),
+                    Expanded(
+                        child: Text(
+                            t.description.isEmpty
+                                ? t.voucher.name
+                                : t.description,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.bodySmall(color: cc.textPrimary))),
+                    if (!t.approved)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: Text('awaiting approval',
+                            style: AppType.bodySmall(color: cc.warning)
+                                .copyWith(fontSize: 11.5)),
+                      ),
+                    Text(moneyPkr(t.amountPkr),
+                        style: AppType.bodySmall().copyWith(
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [
+                              FontFeature.tabularFigures()
+                            ])),
+                  ]),
+                ),
+            ]),
+          panel('REPORTS AND CONTROL', [
+            Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
+              for (final (label, open) in const [
+                ('All reports', 'Reports'),
+                ('Financial statements', 'Reports & Statements'),
+                ('Sales and leads', 'CRM Insights'),
+                ('Bookings', 'Booking CRM'),
+                ('Staff and permissions', 'User Management'),
+                ('Activity log', 'System Logs'),
+              ])
+                OutlinedButton(
+                    key: ValueKey('ceo-open-$open'),
+                    onPressed: onOpenSection == null
+                        ? null
+                        : () => onOpenSection!(open),
+                    child: Text(label)),
+            ]),
+          ]),
         ],
       ),
     );

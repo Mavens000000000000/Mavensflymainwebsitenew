@@ -6,6 +6,7 @@
 /// own kind; nothing here is trusted by it.
 library;
 
+import 'server_status.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -251,6 +252,7 @@ class HttpDocumentEmailApi implements DocumentEmailApi {
           )
           .timeout(const Duration(seconds: 60));
     } catch (_) {
+      noteServerUnreachable();
       throw const DocumentEmailFailure(
           'Could not reach the server. Check your connection and send '
           'again. Nothing was sent.');
@@ -262,6 +264,7 @@ class HttpDocumentEmailApi implements DocumentEmailApi {
     } catch (_) {}
     if (r.statusCode == 200 && map['ok'] == true) return;
     final said = map['error']?.toString() ?? '';
+    noteGatewayStatus(r.statusCode);
     throw DocumentEmailFailure(switch (r.statusCode) {
       401 => 'Sign in again, then send.',
       403 => 'Your account is not allowed to email this document. Ask '

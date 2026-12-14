@@ -5,6 +5,7 @@
 /// them.
 library;
 
+import 'server_status.dart';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -203,6 +204,7 @@ class HttpVisaTravelApi implements VisaTravelApi {
                   body: json.encode(body)))
           .timeout(const Duration(seconds: 45));
     } catch (_) {
+      noteServerUnreachable();
       throw const VisaTravelFailure(
           'Could not reach the server. Check your connection and try again.');
     }
@@ -213,6 +215,7 @@ class HttpVisaTravelApi implements VisaTravelApi {
     } catch (_) {}
     if (r.statusCode == 200 && map['ok'] == true) return map;
     final said = '${map['error'] ?? ''}';
+    noteGatewayStatus(r.statusCode);
     throw VisaTravelFailure(switch (r.statusCode) {
       401 => 'Sign in again.',
       403 when said.isNotEmpty && said != 'not authorised' => said,

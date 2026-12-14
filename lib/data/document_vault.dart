@@ -4,6 +4,7 @@
 /// bytes and the server checks the login first.
 library;
 
+import 'server_status.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -232,6 +233,7 @@ class HttpDocumentVaultApi implements DocumentVaultApi {
 
   String _said(http.Response r, Map<String, dynamic> map) {
     final said = '${map['error'] ?? ''}';
+    noteGatewayStatus(r.statusCode);
     return switch (r.statusCode) {
       401 => 'Sign in again.',
       403 when said.isNotEmpty && said != 'not authorised' => said,
@@ -265,6 +267,7 @@ class HttpDocumentVaultApi implements DocumentVaultApi {
     } on DocFailure {
       rethrow;
     } catch (_) {
+      noteServerUnreachable();
       throw const DocFailure(_noServer);
     }
     final map = _map(r);
@@ -283,6 +286,7 @@ class HttpDocumentVaultApi implements DocumentVaultApi {
     } on DocFailure {
       rethrow;
     } catch (_) {
+      noteServerUnreachable();
       throw const DocFailure(_noServer);
     }
     final map = _map(r);
@@ -467,6 +471,7 @@ class HttpDocumentVaultApi implements DocumentVaultApi {
     } on DocFailure {
       rethrow;
     } catch (_) {
+      noteServerUnreachable();
       throw const DocFailure(_noServer);
     }
     if (r.statusCode == 200) return r.bodyBytes;

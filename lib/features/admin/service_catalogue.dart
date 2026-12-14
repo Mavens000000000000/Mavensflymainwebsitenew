@@ -546,7 +546,7 @@ class _State extends ConsumerState<ServiceCatalogueSection> {
                 cat.allowed('rates.approve'))
               action('return', 'Send back', Icons.undo_outlined,
                   () => _act(d, 'return', 'Sent back.', askNote: true)),
-            if (st == 'approved' && cat.allowed('rates.publish'))
+            if (st != 'none' && cat.allowed('rates.publish'))
               action('publish', 'Publish to Sales', Icons.publish_outlined,
                   () => _act(d, 'publish', 'Published. Sales can sell it now.'),
                   primary: true),

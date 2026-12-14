@@ -4,6 +4,7 @@
 /// (`functions/traveller-lists.js`).
 library;
 
+import 'server_status.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -349,6 +350,7 @@ class HttpTravellerListApi implements TravellerListApi {
                   body: json.encode(body)))
           .timeout(const Duration(seconds: 45));
     } catch (_) {
+      noteServerUnreachable();
       throw const TravellerListFailure(
           'Could not reach the server. Check your connection and try '
           'again.');
@@ -360,6 +362,7 @@ class HttpTravellerListApi implements TravellerListApi {
     } catch (_) {}
     if (r.statusCode == 200 && map['ok'] == true) return map;
     final said = '${map['error'] ?? ''}';
+    noteGatewayStatus(r.statusCode);
     throw TravellerListFailure(switch (r.statusCode) {
       401 => 'Sign in again.',
       403 => 'Your account is not allowed to do this. Ask the CEO office '

@@ -238,9 +238,9 @@ class _WaitingState extends ConsumerState<WaitingBookingsPanel> {
                               ]),
                           const SizedBox(height: 4),
                           Text(
-                              'Sales enters a sale once, as a booking. Press '
-                              'Post: the invoice opens already filled, you '
-                              'check it and save.',
+                              'Sales raises the invoice on its own booking '
+                              'and it posts at once. A booking listed here '
+                              'has no invoice yet: press Post to raise it.',
                               style:
                                   AppType.bodySmall(color: cc.textSecondary)
                                       .copyWith(fontSize: 12)),
