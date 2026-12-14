@@ -102,11 +102,14 @@ const kSalesRail = <(String, List<String>)>[
 /// the supplier side and the rates Operations uploads.
 const kOperationsRail = <(String, List<String>)>[
   ('OVERVIEW', ['Dashboard']),
-  ('OPERATIONS', ['Booking CRM', 'Hotel check-ins', 'Transport dispatch', 'Visas', 'Import & Posting']),
+  // What is published on the website (visa pages, packages, the
+  // public services list) is edited behind the Website door only
+  // (owner decision 2026-12-14).
+  ('OPERATIONS', ['Booking CRM', 'Hotel check-ins', 'Transport dispatch', 'Import & Posting']),
   // 'Procurement Desk' sat here until it was archived
   // (kProcurementDeskArchived).
   ('SUPPLIERS', ['Group Tickets']),
-  ('RATES & SERVICES', ['Service Catalogue', 'Packages & Services', 'Services & Rates']),
+  ('RATES & SERVICES', ['Service Catalogue']),
   ('REPORTS', ['Reports', 'Visa Travel Tracking']),
 ];
 
@@ -114,7 +117,7 @@ const kOperationsRail = <(String, List<String>)>[
 /// it publishes, and the enquiries the website brings in.
 const kWebsiteRail = <(String, List<String>)>[
   ('OVERVIEW', ['Dashboard']),
-  ('WEBSITE CONTENT', ['Website Content', 'Marketing Pages', 'Packages & Services']),
+  ('WEBSITE CONTENT', ['Website Content', 'Marketing Pages', 'Packages & Services', 'Services & Rates', 'Visas']),
   ('BROCHURES & MEDIA', ['Service Catalogue']),
   ('WEBSITE ENQUIRIES', ['Website Leads', 'CRM Insights']),
 ];
@@ -241,12 +244,15 @@ bool _superOnly(StaffMember m) => m.department == Department.superAdmin;
 /// permission — so the console offers them on the same terms.
 bool _serviceDepts(StaffMember m) =>
     _superOnly(m) ||
+    m.department == Department.digitalMarketing ||
     m.department == Department.visas ||
     m.department == Department.hotels ||
     m.department == Department.ticketing ||
     m.department == Department.transport;
 bool _visaDept(StaffMember m) =>
-    _superOnly(m) || m.department == Department.visas;
+    _superOnly(m) ||
+    m.department == Department.visas ||
+    m.department == Department.digitalMarketing;
 /// User Management: anyone who HOLDS users.view, resolved through
 /// staffCan so department defaults count. The old check required
 /// role==deptAdmin AND a raw map read — which hid the section from an

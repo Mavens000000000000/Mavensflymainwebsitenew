@@ -15,6 +15,7 @@ library;
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../data/models/cms_models.dart' show Department;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -90,6 +91,7 @@ class _AdminMarketingSectionState
   /// Duplicate and Archive and got a permission error from each. A
   /// button that cannot work is worse than no button.
   bool _canManage = false;
+  bool _isOwner = false;
 
   /// Whether the routing stream is readable at all. `campaignRouting`
   /// needs `marketing.manage` or `procurement.view`; without either the
@@ -113,6 +115,8 @@ class _AdminMarketingSectionState
     final pages = pagesAsync.value!;
     _canManage = staffCan(ref.watch(staffSelfProvider).value,
         'marketing.manage');
+    _isOwner = ref.watch(staffSelfProvider).value?.department ==
+        Department.superAdmin;
     final routingAsync = ref.watch(campaignRoutingProvider);
     _routingReadable = !routingAsync.hasError;
     _routingStreamLoaded = routingAsync.hasValue;
@@ -414,9 +418,42 @@ class _AdminMarketingSectionState
               onPressed: () => _setStatus(
                   p, p.status == 'archived' ? 'draft' : 'archived'),
             ),
+          // Deleting is the owner's alone (the rules say so), and only
+          // for a page that is no longer live.
+          if (_isOwner && p.status != 'published')
+            IconButton(
+              key: ValueKey('marketing-delete-${p.id}'),
+              tooltip: 'Delete this page for good',
+              icon: Icon(Icons.delete_outline, size: 18, color: cc.error),
+              onPressed: () => _delete(p),
+            ),
         ]),
       ),
     );
+  }
+
+  Future<void> _delete(MarketingPage p) async {
+    final ok = await confirmDialog(context,
+        title: 'Delete this page?',
+        message: 'The page /${p.slug} will be removed for good. Its leads stay. This '
+            'cannot be undone; Archive keeps it instead.',
+        confirmLabel: 'Delete page',
+        destructive: true);
+    if (!ok || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await FirebaseFirestore.instance
+          .collection('marketingPages')
+          .doc(p.id)
+          .delete()
+          .timeout(const Duration(seconds: 20));
+      messenger.showSnackBar(
+          SnackBar(content: Text('Deleted /${p.slug}.')));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Could not delete the page. Check your '
+              'connection and try again.')));
+    }
   }
 
   Future<void> _setStatus(MarketingPage p, String status,

@@ -345,7 +345,10 @@ service cloud.firestore {
     }
     match /services/{id} {
       allow read: if true;
-      allow write: if isSuperAdmin() || isServiceDept();
+      // The public services list is website content: the website
+      // team edits it too.
+      allow write: if isSuperAdmin() || isServiceDept()
+        || (isStaff() && myStaff().get('department', '') == 'digitalMarketing');
     }
     match /rates/{id} {
       allow read: if true;
@@ -394,7 +397,8 @@ service cloud.firestore {
     match /visas/{id} {
       allow read: if true;
       allow write: if isSuperAdmin()
-        || (isStaff() && myStaff().get('department', '') == 'visas');
+        || (isStaff() && myStaff().get('department', '') in
+            ['visas', 'digitalMarketing']);
     }
     match /docRequirements/{id} {
       allow read: if true;

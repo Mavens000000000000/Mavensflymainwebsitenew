@@ -242,7 +242,7 @@ String _sha256(List<int> data) {
 /// department may read. Nothing else moved.
 const _frozen = <String, String>{
   'firestore.rules':
-      '4ae76563d0a612cabc7eb915cbdfdc4a07a8892411b0bc6e8a024e340285c576',
+      '60164871d6cbbe917c299769a29e7cee00ffb381c26312ae94e5f92a9d4d6f21',
   'firestore.indexes.json':
       '5dc8e2074fbbd0b25c2e39fea91f6d0eb0d74b96e3e3280f22eaa175020437d9',
   'functions/booking-alerts.js':

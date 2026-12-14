@@ -2724,6 +2724,9 @@ class _PartiesTab extends ConsumerStatefulWidget {
 class _PartiesTabState extends ConsumerState<_PartiesTab> {
   String _search = '';
 
+  /// Shows the switched-off accounts instead of the active ones.
+  bool _showDisabled = false;
+
   /// Vendors only: 'all', a cost service id, or 'none' (not marked).
   String _supplies = 'all';
 
@@ -2748,8 +2751,13 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
     }
     final txns = txnsAsync.value!;
     final parties = ref.watch(partiesProvider).value ?? const [];
+    final disabledCount =
+        parties.where((p) => p.type == _type && !p.enabled).length;
+    if (disabledCount == 0) _showDisabled = false;
+    final isOwner = ref.watch(staffSelfProvider).value?.department ==
+        Department.superAdmin;
     var shown = parties
-        .where((p) => p.type == _type && p.enabled)
+        .where((p) => p.type == _type && p.enabled != _showDisabled)
         .toList(growable: false);
     if (_search.trim().isNotEmpty) {
       final q = _search.trim().toLowerCase();
@@ -2843,6 +2851,15 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                     _ => kCostServices[v] ?? v,
                   },
                   onChanged: (v) => setState(() => _supplies = v),
+                ),
+              // Switched-off accounts stay in the books; this is where
+              // they are found again.
+              if (disabledCount > 0)
+                FilterChip(
+                  key: const ValueKey('parties-show-disabled'),
+                  label: Text('Disabled  $disabledCount'),
+                  selected: _showDisabled,
+                  onSelected: (v) => setState(() => _showDisabled = v),
                 ),
             ],
           ),
@@ -2962,13 +2979,39 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                 icon: const Icon(
                                     Icons.description_outlined),
                               ),
-                              IconButton(
-                                iconSize: 16,
-                                onPressed: () => showPartyDialog(
-                                    context, ref, p,
-                                    forceType: p.type),
-                                icon: const Icon(Icons.edit_outlined),
-                              ),
+                              if (perms.can('parties')) ...[
+                                IconButton(
+                                  key: ValueKey('party-edit-${p.id}'),
+                                  iconSize: 16,
+                                  tooltip: 'Edit $typeLabel',
+                                  onPressed: () => showPartyDialog(
+                                      context, ref, p,
+                                      forceType: p.type),
+                                  icon: const Icon(Icons.edit_outlined),
+                                ),
+                                IconButton(
+                                  key: ValueKey('party-toggle-${p.id}'),
+                                  iconSize: 16,
+                                  tooltip: p.enabled
+                                      ? 'Disable: hide from every picker, '
+                                          'keep the ledger'
+                                      : 'Enable again',
+                                  onPressed: () =>
+                                      _setPartyEnabled(p, !p.enabled),
+                                  icon: Icon(p.enabled
+                                      ? Icons.block_outlined
+                                      : Icons.check_circle_outline),
+                                ),
+                              ],
+                              if (isOwner)
+                                IconButton(
+                                  key: ValueKey('party-delete-${p.id}'),
+                                  iconSize: 16,
+                                  tooltip: 'Delete $typeLabel',
+                                  onPressed: () => _deleteParty(p, txns),
+                                  icon: Icon(Icons.delete_outline,
+                                      color: cc.error),
+                                ),
                             ],
                           ),
                         ),
@@ -2985,6 +3028,81 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
 }
 
 extension on _PartiesTabState {
+  Future<void> _setPartyEnabled(Party p, bool on) async {
+    final label = Party.labelFor(p.type).toLowerCase();
+    if (!on) {
+      final ok = await confirmDialog(context,
+          title: 'Disable ${p.name}?',
+          message: 'This $label will no longer be offered in any picker. '
+              'The ledger, invoices and statements stay as they are, and '
+              'you can enable it again from the Disabled list.',
+          confirmLabel: 'Disable',
+          destructive: false);
+      if (!ok || !mounted) return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(adminRepoProvider).setEnabled('parties', p.id, on);
+      messenger.showSnackBar(SnackBar(
+          content: Text('${p.name} ${on ? 'enabled' : 'disabled'}.')));
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(
+          content: Text('Could not ${on ? 'enable' : 'disable'} '
+              '${p.name}. Try again.')));
+    }
+  }
+
+  /// Only an account that never touched the books can be deleted; one
+  /// with entries is disabled instead, so no ledger loses its name.
+  Future<void> _deleteParty(Party p, List<FinTxn> txns) async {
+    final label = Party.labelFor(p.type).toLowerCase();
+    final used = txns.where((t) => t.partyId == p.id).length;
+    if (used > 0 || p.openingPkr != 0) {
+      await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+                title: Text('${p.name} cannot be deleted'),
+                content: Text(used > 0
+                    ? 'This $label has $used ledger '
+                        '${used == 1 ? 'entry' : 'entries'}. Deleting it '
+                        'would leave them without a name. Disable it '
+                        'instead: it disappears from every picker and '
+                        'the books stay complete.'
+                    : 'This $label has an opening balance. Set it to '
+                        'zero first, or disable the account instead.'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Close')),
+                  if (p.enabled)
+                    FilledButton(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          _setPartyEnabled(p, false);
+                        },
+                        child: const Text('Disable instead')),
+                ],
+              ));
+      return;
+    }
+    final ok = await confirmDialog(context,
+        title: 'Delete ${p.name}?',
+        message: 'This $label has no ledger entries and will be removed '
+            'for good. This cannot be undone.',
+        confirmLabel: 'Delete');
+    if (!ok || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref
+          .read(adminRepoProvider)
+          .deleteDoc('parties', p.id, logAs: '${p.type} "${p.name}"');
+      messenger.showSnackBar(SnackBar(content: Text('${p.name} deleted.')));
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(
+          content: Text('Could not delete ${p.name}. Try again.')));
+    }
+  }
+
   /// What a vendor supplies, one chip per service: tap to mark or
   /// unmark without opening the vendor.
   Widget _supplyChips(Party p, {required bool editable}) => Wrap(
@@ -4755,11 +4873,34 @@ class _AccountsTab extends ConsumerWidget {
                                       FontFeature.tabularFigures()
                                     ])),
                             IconButton(
+                              key: ValueKey('account-edit-${a.id}'),
                               iconSize: 16,
+                              tooltip: 'Edit account',
                               onPressed: () =>
                                   _showAccountDialog(context, ref, a),
                               icon: const Icon(Icons.edit_outlined),
                             ),
+                            IconButton(
+                              key: ValueKey('account-disable-${a.id}'),
+                              iconSize: 16,
+                              tooltip: 'Disable: hide from every picker, '
+                                  'keep its history',
+                              onPressed: () =>
+                                  _retireAccount(context, ref, a, txns),
+                              icon: const Icon(Icons.block_outlined),
+                            ),
+                            if (ref.watch(staffSelfProvider).value?.department ==
+                                Department.superAdmin)
+                              IconButton(
+                                key: ValueKey('account-delete-${a.id}'),
+                                iconSize: 16,
+                                tooltip: 'Delete account',
+                                onPressed: () => _retireAccount(
+                                    context, ref, a, txns,
+                                    delete: true),
+                                icon: Icon(Icons.delete_outline,
+                                    color: cc.error),
+                              ),
                           ],
                         ),
                       ),
@@ -4767,12 +4908,101 @@ class _AccountsTab extends ConsumerWidget {
                     ),
                   ),
                 ],
+                // Switched-off accounts, so one can be brought back.
+                if (accounts.any((a) => !a.enabled)) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(
+                        top: AppSpace.md, bottom: AppSpace.sm),
+                    child: Text('DISABLED ACCOUNTS',
+                        style: AppType.eyebrow(color: cc.textTertiary)),
+                  ),
+                  for (final a in accounts.where((a) => !a.enabled))
+                    ListTile(
+                      key: ValueKey('account-disabled-${a.id}'),
+                      dense: true,
+                      title: Text(a.name),
+                      subtitle: Text(a.type.label),
+                      trailing: TextButton.icon(
+                        onPressed: () async {
+                          await ref
+                              .read(adminRepoProvider)
+                              .setEnabled('finAccounts', a.id, true);
+                        },
+                        icon: const Icon(Icons.check_circle_outline,
+                            size: 16),
+                        label: const Text('Enable again'),
+                      ),
+                    ),
+                ],
               ],
             ),
           ),
         ],
       ),
     );
+  }
+
+  /// Disables an account, or deletes one that never touched the books.
+  /// The built-in accounts the postings rely on can be neither.
+  Future<void> _retireAccount(BuildContext context, WidgetRef ref,
+      FinAccount a, List<FinTxn> txns,
+      {bool delete = false}) async {
+    final used = txns
+        .where((t) => t.debitAccountId == a.id || t.creditAccountId == a.id)
+        .length;
+    final bal = accountDisplayBalance(a, txns);
+    final why = kDefaultAccounts.containsKey(a.id)
+        ? 'This is a built-in account that sales, receipts and payments '
+            'post to automatically, so it has to stay.'
+        : delete && (used > 0 || a.openingPkr != 0)
+            ? 'This account has ${used > 0 ? '$used ledger '
+                '${used == 1 ? 'entry' : 'entries'}' : 'an opening balance'}. '
+                'Deleting it would break the ledger. Disable it instead.'
+            : !delete && bal != 0
+                ? 'This account still holds ${_rs(bal)}. Move the balance '
+                    'out with a journal entry first, then disable it.'
+                : null;
+    final messenger = ScaffoldMessenger.of(context);
+    if (why != null) {
+      await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+                title: Text(
+                    '${a.name} cannot be ${delete ? 'deleted' : 'disabled'}'),
+                content: Text(why),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Close')),
+                ],
+              ));
+      return;
+    }
+    final ok = await confirmDialog(context,
+        title: '${delete ? 'Delete' : 'Disable'} ${a.name}?',
+        message: delete
+            ? 'This account has no entries and will be removed for good.'
+            : 'It will no longer be offered when posting. Its history '
+                'stays, and it can be enabled again from the bottom of '
+                'this list.',
+        confirmLabel: delete ? 'Delete' : 'Disable',
+        destructive: delete);
+    if (!ok) return;
+    try {
+      final repo = ref.read(adminRepoProvider);
+      if (delete) {
+        await repo.deleteDoc('finAccounts', a.id,
+            logAs: 'account "${a.name}"');
+      } else {
+        await repo.setEnabled('finAccounts', a.id, false);
+      }
+      messenger.showSnackBar(SnackBar(
+          content: Text('${a.name} ${delete ? 'deleted' : 'disabled'}.')));
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(
+          content: Text('Could not ${delete ? 'delete' : 'disable'} '
+              '${a.name}. Try again.')));
+    }
   }
 
   Future<void> _showAccountDialog(
