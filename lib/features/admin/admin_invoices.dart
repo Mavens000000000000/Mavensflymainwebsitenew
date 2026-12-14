@@ -39,6 +39,7 @@ import '../../data/repositories.dart'
 import 'admin_providers.dart';
 import 'agent_statement.dart';
 import 'invoice_costs_dialog.dart';
+import 'quotation/new_agent_dialog.dart';
 import 'quotation/quotation_detail.dart';
 import 'receive_payment_dialog.dart';
 import 'quotation/quotation_profit.dart';
@@ -1941,18 +1942,33 @@ Future<void> showInvoiceEditor(
                                   AppType.bodySmall(color: cc.textSecondary)),
                         );
                       }
+                      // A new account opened from here is chosen at once.
+                      void made(QuotationAgent a) => setLocal(() {
+                            agentsFuture = Future.value([...agents, a]);
+                            agentId = a.id;
+                            agentLinkedName = a.name;
+                            name.text = a.name;
+                            if (agency.text.trim().isEmpty) {
+                              agency.text =
+                                  a.company.isEmpty ? a.name : a.company;
+                            }
+                            phone.text = a.phone;
+                            email.text = a.email;
+                          });
                       if (snap.connectionState == ConnectionState.done &&
                           agents.isEmpty) {
                         return Padding(
                           padding:
                               const EdgeInsets.only(bottom: AppSpace.md),
-                          child: Text(
-                              'No travel agent is saved yet. Accounts adds '
-                              'them under Finance, Travel Agents. Until '
-                              'then, type the agent below.',
-                              key: const ValueKey('invoice-agent-none'),
-                              style:
-                                  AppType.bodySmall(color: cc.textSecondary)),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('No travel agent is saved yet.',
+                                    key: const ValueKey('invoice-agent-none'),
+                                    style: AppType.bodySmall(
+                                        color: cc.textSecondary)),
+                                NewAgentButton(typed: '', onMade: made),
+                              ]),
                         );
                       }
                       if (agents.isEmpty) return const SizedBox.shrink();
@@ -1991,6 +2007,8 @@ Future<void> showInvoiceEditor(
                             });
                           },
                         ),
+                        if (agentId.isEmpty)
+                          NewAgentButton(typed: '', onMade: made),
                         if (agentId.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(top: 6),

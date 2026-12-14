@@ -2005,6 +2005,24 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * email. `parties` is closed to the selling desks in the rules, so the
    * New quotation form asks here. Gate: quotations.view or .manage.
    */
+  // The selling desk opens a new travel agent account from the form.
+  app.post("/admin/quotation-agents", express.json(), async (req, res, next) => {
+    try {
+      const gate = await requireStaffAny(req,
+        ["quotations.manage", "invoices.create"]);
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const { createAgent } = require("../functions/agent-quick.js");
+      const out = await createAgent(db, req.body || {}, gate.email);
+      res.status(out.status).json(out.body);
+    } catch (e) {
+      next(e);
+    }
+  });
+
   app.get("/admin/quotation-agents", async (req, res, next) => {
     try {
       const gate = await requireStaffAny(req,

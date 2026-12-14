@@ -123,3 +123,45 @@ Future<List<QuotationAgent>> fetchQuotationAgents() async {
       if (a is Map) QuotationAgent.fromMap(Map<String, dynamic>.from(a)),
   ];
 }
+
+/// Opens a travel agent account from a quotation or invoice. Returns
+/// the account (the existing one when the name or phone is already
+/// held). Throws [StateError] with the reason in plain words.
+Future<QuotationAgent> createQuotationAgent(
+    {required String name,
+    String phone = '',
+    String email = '',
+    String city = '',
+    String company = ''}) async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) throw StateError('You are signed out.');
+  http.Response r;
+  try {
+    r = await http
+        .post(Uri.parse('$kApiBase/admin/quotation-agents'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ${await user.getIdToken() ?? ''}'
+            },
+            body: json.encode({
+              'name': name,
+              'phone': phone,
+              'email': email,
+              'city': city,
+              'company': company
+            }))
+        .timeout(const Duration(seconds: 20));
+  } catch (_) {
+    throw StateError('The server could not be reached. Try again.');
+  }
+  Object? m;
+  try {
+    m = json.decode(r.body);
+  } catch (_) {}
+  if (r.statusCode != 200 || m is! Map || m['agent'] is! Map) {
+    throw StateError(m is Map && m['error'] != null
+        ? '${m['error']}'
+        : 'The account could not be opened (${r.statusCode}).');
+  }
+  return QuotationAgent.fromMap(Map<String, dynamic>.from(m['agent'] as Map));
+}

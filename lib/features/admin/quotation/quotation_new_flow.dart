@@ -18,6 +18,7 @@ import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../data/models/cms_models.dart';
 import '../../../data/quotation_agents.dart';
+import 'new_agent_dialog.dart';
 import '../widgets/admin_responsive.dart';
 import '../widgets/admin_ui.dart';
 import '../widgets/console_components.dart';
@@ -165,8 +166,8 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
           ? 'The agent list could not be loaded. Type the name; choose '
               'the agent account in the builder before saving.'
           : none
-              ? 'No agent account with this name. Add the agent in Agent '
-                  'Management first, then choose it here.'
+              ? 'No agent account with this name. Open a new account '
+                  'for it below.'
               : null;
       return words == null
           ? const SizedBox.shrink()
@@ -514,6 +515,13 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
                       ? 'Type to choose from your agent accounts.'
                       : 'As it should appear on the quotation.'),
               if (_b2b) _agentChoices(),
+              if (_b2b && _agent == null && !_agentsFailed)
+                NewAgentButton(
+                    typed: _nameCtrl.text,
+                    onMade: (a) {
+                      _agents = [...?_agents, a];
+                      _pickAgent(a);
+                    }),
             ],
           ),
           _field(

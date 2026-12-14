@@ -8,6 +8,7 @@ import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../data/quotation_agents.dart';
+import 'new_agent_dialog.dart';
 
 class QuotationAgentPicker extends StatefulWidget {
   const QuotationAgentPicker(
@@ -110,11 +111,17 @@ class _AgentPickerState extends State<QuotationAgentPicker> {
       return Text('Loading agent accounts…',
           style: AppType.bodySmall(color: cc.textTertiary));
     }
+    void made(QuotationAgent a) {
+      setState(() => _agents = [...agents, a]);
+      widget.onPicked(a);
+    }
+
     if (agents.isEmpty) {
-      return Text(
-          'There is no agent account yet. Add the agent in Customers & '
-          'Agents first, then choose it here.',
-          style: AppType.bodySmall(color: cc.warning));
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('There is no agent account yet.',
+            style: AppType.bodySmall(color: cc.textSecondary)),
+        NewAgentButton(typed: '', onMade: made),
+      ]);
     }
     final q = _typed.trim().toLowerCase();
     final matches = [
@@ -171,6 +178,7 @@ class _AgentPickerState extends State<QuotationAgentPicker> {
             ]),
           ),
         ),
+      NewAgentButton(typed: _typed, onMade: made),
       if (_typed.trim().isEmpty && agents.length > 6)
         Text('Type to search all ${agents.length}.',
             style: AppType.bodySmall(color: cc.textTertiary)),

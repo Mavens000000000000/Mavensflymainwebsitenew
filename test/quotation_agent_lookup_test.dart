@@ -166,9 +166,10 @@ void main() {
         find.widgetWithText(TextField, 'Name, agent code, company or phone'), 'Zamzam Tours');
     await t.pumpAndSettle();
     expect(
-        find.text('No agent account with this name. Add the agent in Agent '
-            'Management first, then choose it here.'),
+        find.text('No agent account with this name. Open a new account '
+            'for it below.'),
         findsOneWidget);
+    expect(find.text('New agent account for "Zamzam Tours"'), findsOneWidget);
     expect(
         t
             .widget<GradientPrimaryButton>(find.widgetWithText(
