@@ -1366,6 +1366,28 @@ console.log('Website & Digital Content department');
     assertFails(setDoc(doc(sales, 'settings/site'), { blurb: 'x' }, { merge: true })));
   await check('the Website department cannot touch other settings', () =>
     assertFails(setDoc(doc(web, 'settings/notifications'), { x: 1 }, { merge: true })));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const d = ctx.firestore();
+    await setDoc(doc(d, 'staff/boss@mavensfly.dev'), {
+      email: 'boss@mavensfly.dev', department: 'sales',
+      enabled: true, role: 'systemAdmin' });
+    await setDoc(doc(d, 'parties/agentA'), { name: 'Al Noor', type: 'agent', openingPkr: 5000, enabled: true });
+  });
+  const boss = as('boss@mavensfly.dev');
+  await check('the company manager reads the agent accounts', () =>
+    assertSucceeds(getDoc(doc(boss, 'parties/agentA'))));
+  await check('and opens a new one', () =>
+    assertSucceeds(setDoc(doc(boss, 'parties/agentB'), { name: 'Karwan', type: 'agent', openingPkr: 0, enabled: true })));
+  await check('but not with an opening balance', () =>
+    assertFails(setDoc(doc(boss, 'parties/agentC'), { name: 'X', type: 'agent', openingPkr: 90000, enabled: true })));
+  await check('edits the name, not the opening balance', async () => {
+    await assertSucceeds(setDoc(doc(boss, 'parties/agentA'), { name: 'Al Noor Travels', enabled: false }, { merge: true }));
+    await assertFails(setDoc(doc(boss, 'parties/agentA'), { openingPkr: 0 }, { merge: true }));
+  });
+  await check('the manager still cannot read the ledger', () =>
+    assertFails(getDocs(collection(boss, 'finTxns'))));
+  await check('an ordinary salesperson cannot read the accounts', () =>
+    assertFails(getDoc(doc(sales, 'parties/agentA'))));
   await check('website enquiries are not the Website department\'s', () =>
     assertFails(getDocs(collection(web, 'leads'))));
 }

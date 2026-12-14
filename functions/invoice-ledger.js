@@ -32,6 +32,11 @@ function totals(inv) {
 }
 
 async function partyIdFor(db, inv) {
+  // The saved travel agent chosen on the invoice, when it still exists.
+  if (inv.agentId) {
+    const a = await db.collection("parties").doc(String(inv.agentId)).get();
+    if (a.exists && (a.data() || {}).type === "agent") return a.id;
+  }
   const name = String(inv.customerName || "").trim();
   if (!name) return null;
   const col = db.collection("parties");

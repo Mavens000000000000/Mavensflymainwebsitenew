@@ -1369,6 +1369,17 @@ class AdminRepo {
     return id;
   }
 
+  /// The ledger account an invoice belongs to: the saved travel agent
+  /// chosen on it, else the customer or agent matched by phone or name.
+  Future<String?> _invoicePartyId(InvoiceDoc doc) async =>
+      doc.agentId.isNotEmpty
+          ? doc.agentId
+          : partyIdFor(
+              name: doc.customerName,
+              phone: doc.phone,
+              email: doc.email,
+              type: doc.isB2b ? 'agent' : 'customer');
+
   /// The party this document belongs to, resolved by phone first (the
   /// stable key in Pakistan) then by name, created when new — so every
   /// auto-posted voucher lands on a statement.
@@ -1811,11 +1822,7 @@ class AdminRepo {
     // name-matched 'Accounts Receivable' / free-text 'Sales – <cat>'
     // accounts polluted the chart and were invisible to every report.
     if (doc.kind == 'invoice' && doc.status != 'cancelled') {
-      final partyId = await partyIdFor(
-          name: doc.customerName,
-          phone: doc.phone,
-          email: doc.email,
-          type: doc.isB2b ? 'agent' : 'customer');
+      final partyId = await _invoicePartyId(doc);
       // The sale is posted at REVENUE, not at the total. `taxPkr` is a
       // government fee collected on the agency's behalf and owed
       // onward; it was never the agency's income. Crediting the whole
@@ -2026,8 +2033,9 @@ class AdminRepo {
     // so a failure leaves the invoice cancellable and a retry finishes
     // the job.
     if (refund && refundPkr > 0) {
-      final partyId = await partyIdFor(
-          name: doc.customerName, phone: doc.phone);
+      final partyId = doc.agentId.isNotEmpty
+          ? doc.agentId
+          : await partyIdFor(name: doc.customerName, phone: doc.phone);
       // ── Dr ACCOUNTS RECEIVABLE, not 'Sales Refunds' ─────────────────
       //
       // The old entry was Dr 'Sales Refunds' Cr Cash. Neither leg
@@ -2175,11 +2183,7 @@ class AdminRepo {
     // invoice NOT yet paid, the button still there, and a retry
     // finishing the job rather than doubling it.
     final (cashName, _) = _cashAccountFor(method);
-    final partyId = await partyIdFor(
-        name: invoice.customerName,
-        phone: invoice.phone,
-        email: invoice.email,
-        type: invoice.isB2b ? 'agent' : 'customer');
+    final partyId = await _invoicePartyId(invoice);
     await autoPost(
       invoiceId: invoice.id,
       voucher: VoucherType.receipt,
@@ -2294,11 +2298,7 @@ class AdminRepo {
       relatedNumber: invoice.number,
     );
     final (cashName, _) = _cashAccountFor(method);
-    final partyId = await partyIdFor(
-        name: invoice.customerName,
-        phone: invoice.phone,
-        email: invoice.email,
-        type: invoice.isB2b ? 'agent' : 'customer');
+    final partyId = await _invoicePartyId(invoice);
     await autoPost(
       invoiceId: invoice.id,
       voucher: VoucherType.receipt,

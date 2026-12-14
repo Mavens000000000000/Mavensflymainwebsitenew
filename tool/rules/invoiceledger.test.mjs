@@ -97,6 +97,20 @@ check('Accounts may post any invoice', r.status === 200);
 r = await post(SALES, 'nope');
 check('an unknown invoice is a plain 404', r.status === 404);
 
+console.log('\nA saved travel agent chosen on the invoice');
+await db.doc('parties/agentK').set({ name: 'Karwan Travels', type: 'agent', phone: '', enabled: true });
+await db.doc('parties/vendorV').set({ name: 'Saudia', type: 'vendor', enabled: true });
+await db.doc('invoices/inv9').set({ ...invoice, number: 'MF-INV-20261214-0009', partyType: 'b2b',
+  customerName: 'Typed differently', phone: '', agentId: 'agentK' });
+r = await post(SALES, 'inv9');
+check('the sale lands on that agent\'s ledger, whatever was typed',
+  (await txns()).find((x) => x.refNo === 'MF-INV-20261214-0009').partyId === 'agentK');
+await db.doc('invoices/inv10').set({ ...invoice, number: 'MF-INV-20261214-0010', partyType: 'b2b',
+  customerName: 'Sneaky', phone: '', agentId: 'vendorV' });
+r = await post(SALES, 'inv10');
+check('an id that is not an agent account is not trusted',
+  (await txns()).find((x) => x.refNo === 'MF-INV-20261214-0010').partyId !== 'vendorV');
+
 srv.close();
 console.log(`\ninvoiceledger: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

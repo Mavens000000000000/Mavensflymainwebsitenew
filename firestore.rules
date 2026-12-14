@@ -901,6 +901,11 @@ service cloud.firestore {
     // describes as closed stayed open on the MONEY side: an Email/
     // Password sign-up at a not-yet-signed-in accounts address held the
     // ledger, the parties, the vouchers and the payments.
+    function isCompanyManager() {
+      return isStaff()
+        && myStaff().get('role', '') == 'systemAdmin'
+        && myStaff().get('department', '') != 'accounts';
+    }
     function isAccounts() {
       return isSuperAdmin()
         || (verifiedEmail()
@@ -914,6 +919,14 @@ service cloud.firestore {
     }
     match /parties/{id} {
       allow read, create, update: if isAccounts();
+      // The company manager keeps the agent, customer and vendor
+      // accounts, but an opening balance is Accounts' to set.
+      allow read: if isCompanyManager();
+      allow create: if isCompanyManager()
+        && request.resource.data.get('openingPkr', 0) == 0;
+      allow update: if isCompanyManager()
+        && request.resource.data.get('openingPkr', 0)
+            == resource.data.get('openingPkr', 0);
       allow delete: if isSuperAdmin();
     }
     // Segregation of duties for postings. `approved` is the control on

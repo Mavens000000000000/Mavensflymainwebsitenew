@@ -28,6 +28,7 @@ import '../../data/api_base.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
+import 'portal/department_portal.dart' show kOperationsDesks;
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 
@@ -815,16 +816,61 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
               ]),
               _section('Department and role',
                   'These decide which screens the person works in.'),
+              if (kOperationsDesks.contains(_dept)) ...[
+                DropdownButtonFormField<Department>(
+                  key: const ValueKey('staff-desk'),
+                  initialValue: _dept,
+                  decoration: const InputDecoration(
+                      labelText: 'Desk inside Operations',
+                      helperText: 'The desk decides which bookings and '
+                          'boards this person works on.'),
+                  items: [
+                    for (final (d, label) in const [
+                      (Department.operations, 'All desks'),
+                      (Department.visas, 'Visa desk'),
+                      (Department.hotels, 'Hotel desk'),
+                      (Department.transport, 'Transport desk'),
+                      (Department.ticketing, 'Ticketing desk'),
+                      (Department.groupTickets, 'Group tickets desk'),
+                      (Department.umrah, 'Umrah packages desk'),
+                      (Department.tours, 'International tours desk'),
+                    ])
+                      if (!lockDept || d == me?.department)
+                        DropdownMenuItem(value: d, child: Text(label)),
+                  ],
+                  onChanged: lockDept
+                      ? null
+                      : (v) => setState(() {
+                            _dept = v ?? Department.operations;
+                            if (!_custom) _recommend(grantable);
+                          }),
+                ),
+                const SizedBox(height: AppSpace.md),
+              ],
               Row(children: [
                 Expanded(
                   child: DropdownButtonFormField<Department>(
-                    initialValue: _dept,
+                    // The four departments. A desk inside Operations
+                    // is chosen below; HR shows only on an account
+                    // that is already in it.
+                    key: const ValueKey('staff-department'),
+                    initialValue: kOperationsDesks.contains(_dept)
+                        ? Department.operations
+                        : _dept,
                     decoration: const InputDecoration(
                         labelText: 'Department'),
                     items: [
-                      for (final d in Department.values)
-                        if (d != Department.superAdmin &&
-                            (!lockDept || d == me?.department))
+                      for (final d in [
+                        Department.sales,
+                        Department.operations,
+                        Department.accounts,
+                        Department.digitalMarketing,
+                        if (_dept == Department.hr) Department.hr,
+                      ])
+                        if (!lockDept ||
+                            d == me?.department ||
+                            (d == Department.operations &&
+                                kOperationsDesks.contains(me?.department)))
                           DropdownMenuItem(
                               value: d, child: Text(d.label)),
                     ],

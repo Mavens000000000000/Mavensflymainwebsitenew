@@ -158,7 +158,7 @@ List<_Section> _sectionsForWorkspace(
   if (ws == Workspace.admin) {
     return [
       for (final s in all)
-        if (s.group != 'FINANCE') s,
+        if (s.group != 'FINANCE' || kPartyBookSections.contains(s.label)) s,
     ];
   }
   // Sales sells; Operations executes. Each door files the same
@@ -244,6 +244,8 @@ bool _any(StaffMember m) => true;
 /// have every Save refused. The role still holds every PERMISSION
 /// (staffCan), which is what every other section is gated on; what it
 /// does not hold is the owner's chair.
+const kPartyBookSections = {'Customers', 'Travel Agents', 'Vendors'};
+
 bool _superOnly(StaffMember m) => m.department == Department.superAdmin;
 /// Storefront catalogue screens: rules admit the service departments
 /// and the owner (isServiceDept / isSuperAdmin), by department, not by
@@ -274,6 +276,10 @@ bool _userAdmins(StaffMember m) =>
 bool _accountsDept(StaffMember m) =>
     _superOnly(m) ||
     (m.department == Department.accounts && staffCan(m, 'accounts.view'));
+
+/// Agent, customer and vendor accounts: Accounts, the CEO, and the
+/// company manager (who keeps the accounts without the ledger).
+bool _partyBook(StaffMember m) => _accountsDept(m) || isPartyBookOnly(m);
 
 /// A desk that may update bookings and is not Accounts (who have the
 /// same screen inside the Posting Center).
@@ -372,15 +378,15 @@ final _sections = <_Section>[
       () => const BankReconcileScreen(), _accountsDept,
       group: 'FINANCE'),
   _Section(Icons.person_outline, 'Customers',
-      () => const FinPartiesScreen(type: 'customer'), _accountsDept,
+      () => const FinPartiesScreen(type: 'customer'), _partyBook,
       group: 'FINANCE'),
   // B2B agent accounts are back (owner, 2026-12-14): Accounts and
   // Admin open and maintain them here.
   _Section(Icons.handshake_outlined, 'Travel Agents',
-      () => const FinPartiesScreen(type: 'agent'), _accountsDept,
+      () => const FinPartiesScreen(type: 'agent'), _partyBook,
       group: 'FINANCE'),
   _Section(Icons.storefront_outlined, 'Vendors',
-      () => const FinPartiesScreen(type: 'vendor'), _accountsDept,
+      () => const FinPartiesScreen(type: 'vendor'), _partyBook,
       group: 'FINANCE'),
   _Section(Icons.description_outlined, 'Statements',
       () => const PartyStatementsScreen(), _accountsDept,

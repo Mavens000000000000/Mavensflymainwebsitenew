@@ -1652,6 +1652,11 @@ Future<void> showInvoiceEditor(
   // The agent accounts, from the server: the accounts themselves are
   // closed to the selling desks. Asked once, when B2B is first shown.
   Future<List<QuotationAgent>>? agentsFuture;
+  // The saved agent account the invoice posts to; '' when typed.
+  var agentId = existing?.agentId ?? '';
+  var agentLinkedName = existing?.agentId.isNotEmpty == true
+      ? existing!.customerName
+      : '';
   // The Umrah packages uploaded in the system, for the package form.
   var umrahPackages = const <TravelPackage>[];
   unawaited(container.read(packagesProvider.future).then((all) {
@@ -1936,11 +1941,28 @@ Future<void> showInvoiceEditor(
                                   AppType.bodySmall(color: cc.textSecondary)),
                         );
                       }
+                      if (snap.connectionState == ConnectionState.done &&
+                          agents.isEmpty) {
+                        return Padding(
+                          padding:
+                              const EdgeInsets.only(bottom: AppSpace.md),
+                          child: Text(
+                              'No travel agent is saved yet. Accounts adds '
+                              'them under Finance, Travel Agents. Until '
+                              'then, type the agent below.',
+                              key: const ValueKey('invoice-agent-none'),
+                              style:
+                                  AppType.bodySmall(color: cc.textSecondary)),
+                        );
+                      }
                       if (agents.isEmpty) return const SizedBox.shrink();
                       return Padding(
                         padding:
                             const EdgeInsets.only(bottom: AppSpace.md),
-                        child: DropdownMenu<QuotationAgent>(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                        DropdownMenu<QuotationAgent>(
                           key: const ValueKey('invoice-agent-search'),
                           expandedInsets: EdgeInsets.zero,
                           enableFilter: true,
@@ -1958,6 +1980,8 @@ Future<void> showInvoiceEditor(
                           onSelected: (a) {
                             if (a == null) return;
                             setLocal(() {
+                              agentId = a.id;
+                              agentLinkedName = a.name;
                               name.text = a.name;
                               if (agency.text.trim().isEmpty) {
                                 agency.text = a.name;
@@ -1967,6 +1991,22 @@ Future<void> showInvoiceEditor(
                             });
                           },
                         ),
+                        if (agentId.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: InputChip(
+                              key: const ValueKey('invoice-agent-linked'),
+                              avatar: Icon(Icons.link,
+                                  size: 16, color: cc.success),
+                              label: Text('Posts to the ledger of '
+                                  '$agentLinkedName'),
+                              deleteButtonTooltipMessage:
+                                  'Unlink this agent',
+                              onDeleted: () =>
+                                  setLocal(() => agentId = ''),
+                            ),
+                          ),
+                        ]),
                       );
                     },
                   ),
@@ -2392,6 +2432,7 @@ Future<void> showInvoiceEditor(
                 partyType: isB2b ? 'b2b' : 'b2c',
                 customerName: name.text.trim(),
                 agencyName: agency.text.trim(),
+                agentId: isB2b ? agentId : '',
                 phone: phone.text.trim(),
                 email: email.text.trim(),
                 dept: dept,

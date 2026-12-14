@@ -18,7 +18,7 @@ enum Department {
   // hire had to be filed as `sales` (no content access) or handed super
   // admin. The real answer to "who runs marketing" was "give them
   // everything".
-  digitalMarketing('digitalMarketing', 'Digital Marketing'),
+  digitalMarketing('digitalMarketing', 'Website & Digital Content'),
   hr('hr', 'HR Department');
 
   const Department(this.id, this.label);
@@ -736,6 +736,7 @@ class InvoiceDoc {
     this.partyType = 'b2c', // b2c | b2b
     required this.customerName,
     this.agencyName = '',
+    this.agentId = '',
     required this.phone,
     this.email = '',
     required this.dept,
@@ -763,6 +764,10 @@ class InvoiceDoc {
   final String partyType; // b2c | b2b
   final String customerName; // B2B: agent name
   final String agencyName; // B2B only
+
+  /// The saved travel agent account this invoice is posted to; ''
+  /// when the agent was typed by hand.
+  final String agentId;
   final String phone;
   final String email;
   final String dept;
@@ -868,6 +873,7 @@ class InvoiceDoc {
         'partyType': partyType,
         'customerName': customerName,
         'agencyName': agencyName,
+        if (agentId.isNotEmpty) 'agentId': agentId,
         'phone': phone,
         'email': email,
         'dept': dept,
@@ -898,6 +904,7 @@ class InvoiceDoc {
         partyType: m['partyType'] as String? ?? 'b2c',
         customerName: m['customerName'] as String? ?? '',
         agencyName: m['agencyName'] as String? ?? '',
+        agentId: m['agentId'] as String? ?? '',
         phone: m['phone'] as String? ?? '',
         email: m['email'] as String? ?? '',
         dept: m['dept'] as String? ?? 'accounts',

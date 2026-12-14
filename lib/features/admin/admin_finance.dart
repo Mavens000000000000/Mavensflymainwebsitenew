@@ -23,6 +23,7 @@ import '../../data/finance_providers.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/models/booking.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/models/permissions.dart' show StaffRole;
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
 import 'vendor_spend_report.dart';
@@ -96,6 +97,14 @@ class VouchersScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _VouchersTab(only: only);
 }
+
+/// The company manager keeps the agent, customer and vendor accounts
+/// but does not see the ledger: no balances, statements or openings.
+bool isPartyBookOnly(StaffMember? m) =>
+    m != null &&
+    m.role == StaffRole.systemAdmin.id &&
+    m.department != Department.accounts &&
+    m.department != Department.superAdmin;
 
 /// Master records screen for one party type: customer | agent | vendor.
 class FinPartiesScreen extends StatelessWidget {
@@ -2740,8 +2749,12 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
   @override
   Widget build(BuildContext context) {
     final perms = ref.watch(finPermsProvider);
+    final bookOnly = isPartyBookOnly(ref.watch(staffSelfProvider).value);
+    final canEdit = bookOnly || perms.can('parties');
     // Loading/denied must not render every party at a zero balance.
-    final txnsAsync = ref.watch(finTxnsProvider);
+    final txnsAsync = bookOnly
+        ? const AsyncData(<FinTxn>[])
+        : ref.watch(finTxnsProvider);
     if (!txnsAsync.hasValue) {
       return AsyncSection<List<FinTxn>>(
           value: txnsAsync,
@@ -2820,7 +2833,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                 label: const Text('Vendor spend'),
               ),
             const SizedBox(width: AppSpace.sm),
-            if (perms.can('parties'))
+            if (canEdit)
               FilledButton.icon(
                 onPressed: () => showPartyDialog(context, ref, null,
                     forceType: _type),
@@ -2903,10 +2916,12 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                     color: Colors.transparent,
                     child: ListTile(
                           dense: true,
-                          onTap: () => showDialog<void>(
-                              context: context,
-                              builder: (_) =>
-                                  _PartyStatementDialog(party: p)),
+                          onTap: bookOnly
+                              ? null
+                              : () => showDialog<void>(
+                                  context: context,
+                                  builder: (_) =>
+                                      _PartyStatementDialog(party: p)),
                           leading: CircleAvatar(
                             radius: 16,
                             backgroundColor: cc.ink100,
@@ -2925,7 +2940,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                   [
                                     if (p.phone.isNotEmpty) p.phone,
                                     if (p.note.isNotEmpty) p.note,
-                                    'tap for ledger & aging',
+                                    if (!bookOnly) 'tap for ledger & aging',
                                   ].join(' · '),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -2935,13 +2950,14 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                 Padding(
                                   padding: const EdgeInsets.only(top: 4),
                                   child: _supplyChips(p,
-                                      editable: perms.can('parties')),
+                                      editable: canEdit),
                                 ),
                             ],
                           ),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              if (!bookOnly)
                               Column(
                                 crossAxisAlignment:
                                     CrossAxisAlignment.end,
@@ -2970,6 +2986,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                           .copyWith(fontSize: 10)),
                                 ],
                               ),
+                              if (!bookOnly)
                               IconButton(
                                 iconSize: 16,
                                 tooltip: 'Account statement (PDF)',
@@ -2979,7 +2996,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                 icon: const Icon(
                                     Icons.description_outlined),
                               ),
-                              if (perms.can('parties')) ...[
+                              if (canEdit) ...[
                                 IconButton(
                                   key: ValueKey('party-edit-${p.id}'),
                                   iconSize: 16,
@@ -3450,6 +3467,8 @@ Future<String?> showPartyDialog(
                               decoration: const InputDecoration(
                                   labelText: 'CNIC / Passport no.')),
                         ),
+                        if (!isPartyBookOnly(
+                            ref.read(staffSelfProvider).value))
                         Expanded(
                           // The shared money field: commas parse, the
                           // preview shows the exact figure, and an
