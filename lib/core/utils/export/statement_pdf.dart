@@ -156,6 +156,7 @@ Future<void> downloadPartyStatementPdf({
   required List<int> aging,
   Map<String, dynamic>? docSettings,
   FxStatement? fx,
+  String subHead = '',
 }) async {
   final bytes = await buildPartyStatementPdfBytes(
       party: party,
@@ -166,6 +167,7 @@ Future<void> downloadPartyStatementPdf({
       lines: lines,
       aging: aging,
       fx: fx,
+      subHead: subHead,
       docSettings: docSettings);
   await deliverPdf(bytes, 'statement-${party.name}');
 }
@@ -182,6 +184,7 @@ Future<void> openPartyStatementPdfInTab({
   required List<int> aging,
   Map<String, dynamic>? docSettings,
   FxStatement? fx,
+  String subHead = '',
 }) async {
   final bytes = await buildPartyStatementPdfBytes(
       party: party,
@@ -192,6 +195,7 @@ Future<void> openPartyStatementPdfInTab({
       lines: lines,
       aging: aging,
       fx: fx,
+      subHead: subHead,
       docSettings: docSettings);
   await previewPdf(bytes, 'statement-${party.name}');
 }
@@ -206,6 +210,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
   required List<int> aging, // 0-30 / 31-60 / 61-90 / 90+
   Map<String, dynamic>? docSettings,
   FxStatement? fx,
+  String subHead = '',
 }) async {
   final logo = await mfLogoImage();
   docSettings ??= await mfDocSettings();
@@ -328,6 +333,9 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                     '${party.phone.isEmpty ? '' : ' · ${party.phone}'}'
                     '${party.email.isEmpty ? '' : ' · ${party.email}'}',
                     style: pw.TextStyle(fontSize: 8, color: _grey)),
+                if (subHead.isNotEmpty)
+                  pw.Text('Chart of Accounts: $subHead',
+                      style: pw.TextStyle(fontSize: 8, color: _grey)),
               ],
             ),
           ),

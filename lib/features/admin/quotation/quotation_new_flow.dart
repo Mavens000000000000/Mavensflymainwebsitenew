@@ -522,6 +522,15 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
                       _agents = [...?_agents, a];
                       _pickAgent(a);
                     }),
+              if (!_b2b)
+                NewAgentButton(
+                    customer: true,
+                    typed: _nameCtrl.text,
+                    onMade: (a) => setState(() {
+                          _nameCtrl.text = a.name;
+                          if (a.phone.isNotEmpty) _whatsappCtrl.text = a.phone;
+                          if (a.email.isNotEmpty) _emailCtrl.text = a.email;
+                        })),
             ],
           ),
           _field(

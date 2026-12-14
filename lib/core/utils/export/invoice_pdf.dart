@@ -1,3 +1,4 @@
+import '../../../data/airports.dart';
 import '../speed_log.dart';
 import 'dart:typed_data';
 
@@ -135,7 +136,9 @@ Future<Uint8List> buildInvoicePdfBytes(
   pw.Widget itemCell(InvoiceItem item) {
     final facts = item.details;
     final rest = facts.isEmpty ? item.detailRows : const <String>[];
-    if (facts.isEmpty && rest.isEmpty) return pw.Text(item.title, style: body);
+    if (facts.isEmpty && rest.isEmpty) {
+      return pw.Text(withCityNames(item.title), style: body);
+    }
     pw.Widget fact(String label, String value) => pw.RichText(
       text: pw.TextSpan(
         children: [
@@ -144,7 +147,7 @@ Future<Uint8List> buildInvoicePdfBytes(
             style: const pw.TextStyle(fontSize: 7.5, color: mfMuted),
           ),
           pw.TextSpan(
-            text: value,
+            text: withCityNames(value),
             style: const pw.TextStyle(fontSize: 8.5, color: mfInk),
           ),
         ],

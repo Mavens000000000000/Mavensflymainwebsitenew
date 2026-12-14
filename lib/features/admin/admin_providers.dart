@@ -6,7 +6,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../data/admin_api.dart' show postInvoiceSaleOnServer;
+import '../../data/admin_api.dart'
+    show postInvoiceSaleOnServer, syncPartyAccounts;
 import '../../data/finance_providers.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/invoice_cancel.dart';
@@ -657,6 +658,18 @@ class InvoiceSaveResult {
 
 /// What `autoPost` actually did — because "it returned" was not an
 /// answer anybody could act on.
+/// True when a ledger entry found by its reference number is stamped
+/// with a DIFFERENT invoice than the one being saved. Two invoices of
+/// one number must never share, or replace, one entry.
+bool entryBelongsToAnotherInvoice(
+    Map<String, dynamic> entry, String? invoiceId) {
+  final owner = '${entry['invoiceId'] ?? ''}';
+  return invoiceId != null &&
+      invoiceId.isNotEmpty &&
+      owner.isNotEmpty &&
+      owner != invoiceId;
+}
+
 enum AutoPostResult {
   /// A new voucher was written.
   posted,
@@ -1505,6 +1518,14 @@ class AdminRepo {
       // Everything the document decides now follows it.
       final d = dup.docs.first;
       final existing = d.data();
+      // The entry of ANOTHER invoice that carries the same number is
+      // never re-synced to this one: that replaced a customer's sale
+      // with an agent's. Refused, in words.
+      if (entryBelongsToAnotherInvoice(existing, invoiceId)) {
+        throw StateError('Number $refNo is already used by another '
+            'invoice, so nothing was posted to the ledger and the other '
+            'entry was not changed. Give this invoice a new number.');
+      }
       if (existing['voided'] == true) {
         // Voiding was a human decision and this must not undo it — but
         // it must not be SILENT either. Returning quietly meant an
@@ -1524,8 +1545,18 @@ class AdminRepo {
       set('partyId', partyId);
       set('dept', dept);
       set('invoiceId', invoiceId);
-      set('debitAccountId', debitId);
-      set('creditAccountId', creditId);
+      // A voucher already filed under the party's sub-head is not
+      // pulled back to the general account it was first posted to.
+      bool filed(String key, String id) {
+        final cur = '${existing[key] ?? ''}';
+        return cur.startsWith('${id}_') &&
+            (id == kAccountsReceivableId || id == kAccountsPayableId);
+      }
+
+      if (!filed('debitAccountId', debitId)) set('debitAccountId', debitId);
+      if (!filed('creditAccountId', creditId)) {
+        set('creditAccountId', creditId);
+      }
       set('description', 'AUTO · $description');
       final iso = at.toUtc().toIso8601String();
       if ('${existing['date'] ?? ''}' != iso) updates['date'] = iso;
@@ -1559,6 +1590,8 @@ class AdminRepo {
           approved: canApprovePostings,
         ).toMap());
     await _log('auto-post', '${voucher.label} $refNo (PKR $amountPkr)');
+    // Filed under the party's sub-head (the server does it too).
+    unawaited(syncPartyAccounts());
     return AutoPostResult.posted;
   }
 
@@ -1630,6 +1663,7 @@ class AdminRepo {
     } else {
       id = (await col.add(doc.toMap())).id;
     }
+    String? serverWhy;
     try {
       await _postInvoiceLedger(doc, invoiceId: id);
     } catch (e) {
@@ -1642,8 +1676,11 @@ class AdminRepo {
           await _announceInvoice(doc).catchError((_) {});
           return InvoiceSaveResult(id: id, ledgerPosted: true);
         }
+        // The server's own reason (a number already in use, a voided
+        // entry) is the one the user needs.
+        serverWhy = 'The invoice is saved. $refused';
       }
-      final why = _deniedLedgerReason(e);
+      final why = serverWhy ?? _deniedLedgerReason(e);
       // Best-effort flag; never let stamping the failure become a
       // second failure that hides the first.
       await col.doc(id).set({

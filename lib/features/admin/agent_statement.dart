@@ -145,6 +145,7 @@ class _State extends ConsumerState<AgentStatementView> {
 
   Future<Uint8List> _pdfBytes(AgentStatement s) => buildPartyStatementPdfBytes(
         party: _party(s),
+        subHead: s.account.subHead,
         from: _from(s),
         to: _to(),
         scopeLabel: _scope,

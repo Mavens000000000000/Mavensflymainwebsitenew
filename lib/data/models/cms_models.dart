@@ -1,3 +1,5 @@
+import '../airports.dart';
+
 // CMS + CRM models. Every entity carries `enabled` and `order` so the
 // admin can toggle and reorder without deleting.
 
@@ -698,8 +700,12 @@ class InvoiceItem {
 
   /// The line in full, one fact per row.
   List<String> get detailRows => details.isNotEmpty
-      ? [for (final d in details) '${d.label}: ${d.value}']
-      : title.split(' · ').skip(1).map((s) => s.trim()).toList();
+      ? [for (final d in details) '${d.label}: ${withCityNames(d.value)}']
+      : title
+          .split(' · ')
+          .skip(1)
+          .map((s) => withCityNames(s.trim()))
+          .toList();
 
   Map<String, dynamic> toMap() => {
         'title': title,

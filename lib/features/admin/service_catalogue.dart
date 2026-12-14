@@ -16,8 +16,6 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/app_messenger.dart';
 import '../../core/utils/export/catalogue_pdf.dart';
-import '../../core/utils/export/csv_download_stub.dart'
-    if (dart.library.js_interop) '../../core/utils/export/csv_download_web.dart';
 import '../../core/utils/export/pdf_deliver.dart';
 import '../../data/finance_providers.dart' show docSettingsProvider;
 import '../../data/models/cms_models.dart';
@@ -29,6 +27,7 @@ import 'catalogue_editor.dart';
 import 'quotation/admin_quotation_builder.dart';
 import 'quotation/quotation_new_flow.dart';
 import 'quotation/quotation_pdf_actions.dart' show quotationWhatsAppUrl;
+import 'widgets/file_viewer.dart';
 import 'widgets/admin_ui.dart';
 
 String _day(String iso) => iso.length >= 10 ? iso.substring(0, 10) : iso;
@@ -104,7 +103,11 @@ class _State extends ConsumerState<ServiceCatalogueSection> {
   Future<void> _brochure(CatalogueItem i) => runPdfGuarded(() async {
         final bytes = await buildCatalogueBrochureBytes(i,
             docSettings: ref.read(docSettingsProvider).value);
-        await deliverPdf(bytes, 'brochure-${i.content.name}');
+        if (!mounted) return;
+        await showFileViewer(context,
+            name: 'brochure-${i.content.name}.pdf',
+            bytes: bytes,
+            mime: 'application/pdf');
       }, label: 'brochure');
 
   Future<void> _share(CatalogueItem i) => runPdfGuarded(() async {
@@ -126,7 +129,9 @@ class _State extends ConsumerState<ServiceCatalogueSection> {
       final got = await _api.file(id, f.id);
       final comma = got.dataUri.indexOf(',');
       final bytes = base64.decode(got.dataUri.substring(comma + 1));
-      await downloadBytesFile(got.name, bytes, got.mime);
+      if (!mounted) return;
+      await showFileViewer(context,
+          name: got.name, bytes: bytes, mime: got.mime);
     } on CatalogueFailure catch (e) {
       showRootSnack(e.message, error: true);
     } catch (_) {
@@ -699,7 +704,7 @@ class CatalogueCard extends StatelessWidget {
                           onPressed: onOpen, child: const Text('View details')),
                     ),
                     IconButton(
-                        tooltip: 'Download brochure PDF',
+                        tooltip: 'View brochure PDF',
                         onPressed: onBrochure,
                         icon: const Icon(Icons.picture_as_pdf_outlined)),
                     IconButton(
@@ -926,7 +931,7 @@ class CatalogueDetailDialog extends StatelessWidget {
                 OutlinedButton.icon(
                     onPressed: onBrochure,
                     icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-                    label: const Text('Download brochure')),
+                    label: const Text('View brochure')),
                 OutlinedButton.icon(
                     onPressed: onShare,
                     icon: const Icon(Icons.share_outlined, size: 18),

@@ -123,7 +123,12 @@ class Party {
     this.order = 0,
     this.enabled = true,
     this.services = const [],
+    this.accountId = '',
   });
+
+  /// The sub-head of the chart this account is filed under; '' for
+  /// its type's own sub-head.
+  final String accountId;
 
   /// What a vendor supplies, as cost service ids (hotels, visas,
   /// transport, ticketing, umrah, tours). Empty = not said yet.
@@ -188,6 +193,7 @@ class Party {
       };
 
   Map<String, dynamic> toMap() => {
+        if (accountId.isNotEmpty) 'accountId': accountId,
         'name': name,
         'type': type,
         'phone': phone,
@@ -207,6 +213,7 @@ class Party {
 
   factory Party.fromMap(String id, Map<String, dynamic> m) => Party(
         id: id,
+        accountId: m['accountId'] as String? ?? '',
         name: m['name'] as String? ?? '',
         type: m['type'] as String? ?? 'customer',
         phone: m['phone'] as String? ?? '',

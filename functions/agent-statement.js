@@ -17,8 +17,10 @@ function signed(t) {
   const amount = Math.round(Number(t.amountPkr) || 0);
   if (t.voucher === "sale") return amount;
   if (t.voucher === "receipt") return -amount;
-  if (t.debitAccountId === AR) return amount;
-  if (t.creditAccountId === AR) return -amount;
+  // The general receivable account or any of its sub-heads.
+  const ar = (id) => id === AR || String(id || "").startsWith(`${AR}_`);
+  if (ar(t.debitAccountId)) return amount;
+  if (ar(t.creditAccountId)) return -amount;
   return 0;
 }
 

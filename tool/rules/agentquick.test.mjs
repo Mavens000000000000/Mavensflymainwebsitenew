@@ -50,6 +50,33 @@ r = await post(SALES, { name: 'Someone Else', phone: '03001112223' });
 check('the same phone gives back the account that holds it', r.body.existing === true && r.body.agent.id === 'old');
 r = await post(SALES, { name: 'Closed Agency' });
 check('a disabled account is not reopened from here', r.status === 409);
+// Customer accounts, from a B2C invoice or quotation.
+const cust = async (as, body, method = 'POST') => {
+  who = as;
+  const r = await fetch(`http://127.0.0.1:${srv.address().port}/admin/quick-customers`, {
+    method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer x' },
+    body: method === 'POST' ? JSON.stringify(body) : undefined });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+};
+await db.doc('parties/c-off').set({ name: 'Gone Customer', type: 'customer', phone: '', enabled: false, openingPkr: 5000 });
+r = await cust(OPS, { name: 'Azam Ali' });
+check('a desk that does not sell cannot open a customer account', r.status === 403);
+r = await cust(OPS, null, 'GET');
+check('nor read the customer list', r.status === 403);
+r = await cust(SALES, { name: 'Azam Ali', phone: '0333-4445556', cnic: '35202-1234567-1', openingPkr: 70000, type: 'vendor', accountId: 'ar_x' });
+const c = (await db.doc(`parties/${r.body.agent.id}`).get()).data();
+check('Sales opens a customer account', r.status === 200 && r.body.existing === false);
+check('a customer, zero opening, no sub-head, whatever was sent',
+  c.type === 'customer' && c.openingPkr === 0 && c.accountId === undefined && c.cnic === '35202-1234567-1');
+r = await cust(SALES, { name: 'Somebody', phone: '03334445556' });
+check('the same phone gives back the same customer', r.body.existing === true);
+r = await cust(SALES, { name: 'Karwan Travels' });
+check('an agent of the same name is not handed back as a customer', r.body.existing === false);
+r = await cust(SALES, null, 'GET');
+check('the list has enabled customers only, and no balance',
+  r.status === 200 && r.body.agents.some((a) => a.name === 'Azam Ali') &&
+  !r.body.agents.some((a) => a.name === 'Gone Customer') &&
+  r.body.agents.every((a) => !('openingPkr' in a) && !('balancePkr' in a)));
 srv.close();
 console.log(`\nagentquick: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

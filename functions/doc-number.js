@@ -77,13 +77,39 @@ async function nextDocNumber(db, { prefix, counter, now = new Date() }) {
   return formatDocNumber(prefix, day, sequence);
 }
 
+/**
+ * The next `MF-INV-YYYYMMDD-NNNN`, for every invoice this system
+ * raises: retail, travel agent and bulk posting alike. ONE counter,
+ * `counters/invoices-<day>`, because one number format is one series.
+ *
+ * Agent invoices once drew from `counters/invoices-b2b-<day>`, so a
+ * retail and an agent invoice of the same day carried the same number
+ * and the second sale entry replaced the first. That counter is no
+ * longer written, but it is read: on the day of the change the series
+ * continues past whichever of the two had gone further.
+ */
+async function nextInvoiceNumber(db, { now = new Date() } = {}) {
+  const day = dayKey(now);
+  const ref = db.collection("counters").doc(`invoices-${day}`);
+  const old = db.collection("counters").doc(`invoices-b2b-${day}`);
+  const sequence = await db.runTransaction(async (tx) => {
+    const [a, b] = [await tx.get(ref), await tx.get(old)];
+    const n = (s) => (s.exists ? Number((s.data() || {}).n || 0) || 0 : 0);
+    const next = Math.max(n(a), n(b)) + 1;
+    tx.set(ref, { n: next, day, updatedAt: new Date().toISOString() },
+      { merge: true });
+    return next;
+  });
+  return formatDocNumber("MF-INV", day, sequence);
+}
+
 const nextVoucherNumber = (db, opts = {}) =>
   nextDocNumber(db, { prefix: "MF-VOU", counter: "vouchers", ...opts });
 const nextQuotationNumber = (db, opts = {}) =>
   nextDocNumber(db, { prefix: "MF-QTN", counter: "quotations", ...opts });
 
 module.exports = {
-  dayKey, formatDocNumber, nextDocNumber,
+  dayKey, formatDocNumber, nextDocNumber, nextInvoiceNumber,
   formatVoucherNumber, nextVoucherNumber, VOUCHER_REF_PATTERN,
   formatQuotationNumber, nextQuotationNumber, QUOTATION_REF_PATTERN,
 };

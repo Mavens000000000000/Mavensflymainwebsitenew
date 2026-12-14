@@ -55,9 +55,9 @@ class CeoFigures {
     }
     for (final a in accounts) {
       if (a.isCash && a.enabled) cashPkr += accountLedgerBalance(a, txns);
-      if (a.id == kAccountsPayableId) {
+      if (isPayableControl(a.id)) {
         // A liability's ledger balance is negative when we owe.
-        payablePkr = -accountLedgerBalance(a, txns);
+        payablePkr += -accountLedgerBalance(a, txns);
       }
     }
   }

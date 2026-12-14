@@ -151,9 +151,9 @@ int _partySigned(Party p, FinTxn t) {
     return switch (t.voucher) {
       VoucherType.sale => t.amountPkr,
       VoucherType.receipt => -t.amountPkr,
-      _ => t.debitAccountId == kAccountsReceivableId
+      _ => isReceivableControl(t.debitAccountId)
           ? t.amountPkr
-          : t.creditAccountId == kAccountsReceivableId
+          : isReceivableControl(t.creditAccountId)
               ? -t.amountPkr
               : 0,
     };
@@ -161,9 +161,9 @@ int _partySigned(Party p, FinTxn t) {
   return switch (t.voucher) {
     VoucherType.bill => t.amountPkr,
     VoucherType.payment => -t.amountPkr,
-    _ => t.creditAccountId == kAccountsPayableId
+    _ => isPayableControl(t.creditAccountId)
         ? t.amountPkr
-        : t.debitAccountId == kAccountsPayableId
+        : isPayableControl(t.debitAccountId)
             ? -t.amountPkr
             : 0,
   };
@@ -236,6 +236,58 @@ List<TrialRow> trialBalance(
         return TrialRow(a, raw > 0 ? raw : 0, raw < 0 ? -raw : 0);
       }()
   ];
+}
+
+/// One printed line of the trial balance: an account, a sub-head
+/// under its parent, or the total of a parent with its sub-heads.
+class TrialLine {
+  const TrialLine(this.label, this.debit, this.credit,
+      {this.row, this.total = false});
+  final String label;
+  final int debit;
+  final int credit;
+  final TrialRow? row;
+  final bool total;
+}
+
+/// [rows] with every sub-head under its parent account, and a total
+/// line after each parent that has sub-heads on show.
+List<TrialLine> trialBySubHead(List<TrialRow> rows, List<FinAccount> accounts) {
+  final shown = {for (final r in rows) r.account.id};
+  final names = {for (final a in accounts) a.id: a.name};
+  String parentOf(TrialRow r) => r.account.parentId;
+  final children = <String, List<TrialRow>>{};
+  for (final r in rows) {
+    if (parentOf(r).isNotEmpty) (children[parentOf(r)] ??= []).add(r);
+  }
+  final out = <TrialLine>[];
+  void family(String parentId, TrialRow? parent) {
+    final kids = children[parentId] ?? const <TrialRow>[];
+    if (parent != null) {
+      out.add(TrialLine(parent.account.name, parent.debit, parent.credit,
+          row: parent));
+    }
+    for (final k in kids) {
+      out.add(TrialLine('    ${k.account.name}', k.debit, k.credit, row: k));
+    }
+    if (kids.isEmpty) return;
+    final net = (parent == null ? 0 : parent.debit - parent.credit) +
+        kids.fold<int>(0, (s, k) => s + k.debit - k.credit);
+    out.add(TrialLine('Total ${names[parentId] ?? 'sub-heads'}',
+        net > 0 ? net : 0, net < 0 ? -net : 0,
+        total: true));
+  }
+
+  final done = <String>{};
+  for (final r in rows) {
+    final p = parentOf(r);
+    if (p.isEmpty) {
+      family(r.account.id, r);
+    } else if (!shown.contains(p) && done.add(p)) {
+      family(p, null);
+    }
+  }
+  return out;
 }
 
 /// Profit & Loss for a period: per-account movement of income and
@@ -375,6 +427,30 @@ List<({String period, int amount, int count})> salesByPeriod(
 /// voucher forms always find them.
 const kAccountsReceivableId = 'ar';
 const kAccountsPayableId = 'ap';
+
+/// Sub-heads of the two control accounts: every agent, customer and
+/// vendor is filed under one, and its vouchers post there
+/// (functions/party-accounts.js files them). A sub-head's id starts
+/// with its control account's id.
+const kAgentsSubHeadId = 'ar_agents';
+const kCustomersSubHeadId = 'ar_customers';
+const kVendorsSubHeadId = 'ap_vendors';
+
+bool isReceivableControl(String id) =>
+    id == kAccountsReceivableId || id.startsWith('${kAccountsReceivableId}_');
+bool isPayableControl(String id) =>
+    id == kAccountsPayableId || id.startsWith('${kAccountsPayableId}_');
+
+/// The sub-head a party is filed under: its own, else its type's.
+String subHeadIdOf(Party p) {
+  final side = p.type == 'vendor' ? kAccountsPayableId : kAccountsReceivableId;
+  if (p.accountId.startsWith('${side}_')) return p.accountId;
+  return switch (p.type) {
+    'vendor' => kVendorsSubHeadId,
+    'agent' => kAgentsSubHeadId,
+    _ => kCustomersSubHeadId,
+  };
+}
 const kCashId = 'cash';
 const kBankId = 'bank';
 
@@ -407,6 +483,24 @@ const kDefaultAccounts = <String, FinAccount>{
       type: AccountType.asset,
       group: 'Receivables',
       order: 4),
+  kAgentsSubHeadId: FinAccount(
+      name: 'Receivable - Travel Agents',
+      type: AccountType.asset,
+      group: 'Receivables',
+      parentId: kAccountsReceivableId,
+      order: 5),
+  kCustomersSubHeadId: FinAccount(
+      name: 'Receivable - Customers',
+      type: AccountType.asset,
+      group: 'Receivables',
+      parentId: kAccountsReceivableId,
+      order: 6),
+  kVendorsSubHeadId: FinAccount(
+      name: 'Payable - Vendors',
+      type: AccountType.liability,
+      group: 'Payables',
+      parentId: kAccountsPayableId,
+      order: 2),
   kAccountsPayableId: FinAccount(
       name: 'Accounts Payable (Vendors)',
       type: AccountType.liability,

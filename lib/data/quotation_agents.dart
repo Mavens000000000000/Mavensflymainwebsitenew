@@ -107,10 +107,11 @@ List<QuotationAgent> matchingAgents(List<QuotationAgent> agents, String typed,
 }
 
 /// Every agent account. Throws when the server cannot be asked.
-Future<List<QuotationAgent>> fetchQuotationAgents() async {
+Future<List<QuotationAgent>> fetchQuotationAgents(
+    {String path = 'quotation-agents'}) async {
   final user = FirebaseAuth.instance.currentUser;
   if (user == null) throw StateError('not signed in');
-  final r = await http.get(Uri.parse('$kApiBase/admin/quotation-agents'),
+  final r = await http.get(Uri.parse('$kApiBase/admin/$path'),
       headers: {
         'Authorization': 'Bearer ${await user.getIdToken() ?? ''}'
       }).timeout(const Duration(seconds: 30));
@@ -132,13 +133,15 @@ Future<QuotationAgent> createQuotationAgent(
     String phone = '',
     String email = '',
     String city = '',
-    String company = ''}) async {
+    String company = '',
+    String cnic = '',
+    String path = 'quotation-agents'}) async {
   final user = FirebaseAuth.instance.currentUser;
   if (user == null) throw StateError('You are signed out.');
   http.Response r;
   try {
     r = await http
-        .post(Uri.parse('$kApiBase/admin/quotation-agents'),
+        .post(Uri.parse('$kApiBase/admin/$path'),
             headers: {
               'Content-Type': 'application/json',
               'Authorization': 'Bearer ${await user.getIdToken() ?? ''}'
@@ -148,7 +151,8 @@ Future<QuotationAgent> createQuotationAgent(
               'phone': phone,
               'email': email,
               'city': city,
-              'company': company
+              'company': company,
+              'cnic': cnic
             }))
         .timeout(const Duration(seconds: 20));
   } catch (_) {
@@ -165,3 +169,22 @@ Future<QuotationAgent> createQuotationAgent(
   }
   return QuotationAgent.fromMap(Map<String, dynamic>.from(m['agent'] as Map));
 }
+
+/// Every customer account, for the desk that is selling.
+Future<List<QuotationAgent>> fetchQuickCustomers() =>
+    fetchQuotationAgents(path: 'quick-customers');
+
+/// Opens a customer account from a quotation or invoice.
+Future<QuotationAgent> createQuickCustomer(
+        {required String name,
+        String phone = '',
+        String email = '',
+        String city = '',
+        String company = ''}) =>
+    createQuotationAgent(
+        name: name,
+        phone: phone,
+        email: email,
+        city: city,
+        cnic: company,
+        path: 'quick-customers');

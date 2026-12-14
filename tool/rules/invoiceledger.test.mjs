@@ -60,7 +60,7 @@ let t = await txns();
 const sale = t.find((x) => x.voucher === 'sale');
 const tax = t.find((x) => x.refNo === 'MF-INV-20261214-0001-TAX');
 check('the sale is in the ledger at revenue, against the receivable',
-  sale && sale.amountPkr === 490000 && sale.debitAccountId === 'ar' &&
+  sale && sale.amountPkr === 490000 && sale.debitAccountId === 'ar_customers' &&
   sale.creditAccountId === 'sales_umrah' && sale.approved === true && sale.invoiceId === 'inv1');
 check('the tax is a liability, not revenue',
   tax && tax.voucher === 'journal' && tax.amountPkr === 5000 && tax.creditAccountId === 'taxes_payable');
@@ -108,6 +108,8 @@ check('the sale lands on that agent\'s ledger, whatever was typed',
 await db.doc('invoices/inv10').set({ ...invoice, number: 'MF-INV-20261214-0010', partyType: 'b2b',
   customerName: 'Sneaky', phone: '', agentId: 'vendorV' });
 r = await post(SALES, 'inv10');
+check('under the Travel Agents sub-head of the chart',
+  (await txns()).find((x) => x.refNo === 'MF-INV-20261214-0009').debitAccountId === 'ar_agents');
 check('an id that is not an agent account is not trusted',
   (await txns()).find((x) => x.refNo === 'MF-INV-20261214-0010').partyId !== 'vendorV');
 

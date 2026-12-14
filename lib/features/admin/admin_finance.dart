@@ -22,9 +22,11 @@ import 'documents/document_widgets.dart';
 import '../../data/finance_providers.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/models/booking.dart';
+import '../../data/admin_api.dart' show syncPartyAccounts;
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart' show StaffRole;
 import '../../data/models/finance_models.dart';
+import 'admin_invoices.dart' show invoiceCategoryLabel;
 import 'admin_providers.dart';
 import 'vendor_spend_report.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
@@ -1993,12 +1995,11 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                 DropdownButtonFormField<String>(
                   initialValue: _dept,
                   decoration:
-                      const InputDecoration(labelText: 'Department'),
+                      const InputDecoration(labelText: 'Category'),
                   items: [
                     for (final d in _depts)
                       DropdownMenuItem(
-                          value: d,
-                          child: Text(Department.byId(d).label)),
+                          value: d, child: Text(invoiceCategoryLabel(d))),
                   ],
                   onChanged: (v) =>
                       setState(() => _dept = v ?? 'umrah'),
@@ -2789,6 +2790,11 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
           .toList(growable: false);
     }
     final typeLabel = Party.labelFor(_type);
+    final subHeadNames = {
+      for (final a in ref.watch(finAccountsProvider).value ??
+          const <FinAccount>[])
+        a.id: a.name,
+    };
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
@@ -2940,6 +2946,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                   [
                                     if (p.phone.isNotEmpty) p.phone,
                                     if (p.note.isNotEmpty) p.note,
+                                    if (!bookOnly) subHeadNames[subHeadIdOf(p)] ?? '',
                                     if (!bookOnly) 'tap for ledger & aging',
                                   ].join(' · '),
                                   maxLines: 1,
@@ -3372,6 +3379,16 @@ Future<String?> showPartyDialog(
   final opening =
       TextEditingController(text: '${existing?.openingPkr ?? 0}');
   final typeLabel = Party.labelFor(forceType);
+  // The sub-head of the chart this account is filed under. Accounts
+  // and the CEO choose it; everyone else leaves it as it is.
+  final sideId =
+      forceType == 'vendor' ? kAccountsPayableId : kAccountsReceivableId;
+  final ownSubHead = subHeadIdOf(Party(
+      name: '', type: forceType, accountId: existing?.accountId ?? ''));
+  var subHead = ownSubHead;
+  final maySetSubHead =
+      !isPartyBookOnly(ref.read(staffSelfProvider).value) &&
+          ref.read(finPermsProvider).can('parties');
   // Dialog-local state, declared outside the builder (the
   // _showAccountDialog pattern): a double-tap on Save used to create
   // two parties — opening balance counted twice — because nothing
@@ -3528,6 +3545,34 @@ Future<String?> showPartyDialog(
                         decoration: const InputDecoration(
                             labelText: 'Note (e.g. IATA / PIA GSA / Makkah '
                                 'hotels)')),
+                    if (maySetSubHead) ...[
+                      const SizedBox(height: AppSpace.smd),
+                      Consumer(builder: (context, ref, _) {
+                        final heads = [
+                          for (final a
+                              in ref.watch(finAccountsProvider).value ??
+                                  const <FinAccount>[])
+                            if (a.enabled && a.id.startsWith('${sideId}_')) a,
+                        ];
+                        return DropdownButtonFormField<String>(
+                          key: const ValueKey('party-subhead'),
+                          initialValue:
+                              heads.any((a) => a.id == subHead) ? subHead : null,
+                          decoration: const InputDecoration(
+                              labelText: 'Sub-head in Chart of Accounts',
+                              helperText: 'Every entry for this account '
+                                  'posts under it. Add more sub-heads in '
+                                  'Chart of Accounts.'),
+                          items: [
+                            for (final a in heads)
+                              DropdownMenuItem(
+                                  value: a.id, child: Text(a.name)),
+                          ],
+                          onChanged: (v) =>
+                              setDialogState(() => subHead = v ?? subHead),
+                        );
+                      }),
+                    ],
                   ],
                 ),
               ),
@@ -3580,6 +3625,9 @@ Future<String?> showPartyDialog(
                       for (final k in kCostServices.keys)
                         if (services.contains(k)) k,
                     ],
+                    accountId: maySetSubHead
+                        ? subHead
+                        : existing?.accountId ?? '',
                   ).toMap();
                   final label = '$forceType "${name.text.trim()}"';
                   String? id = existing?.id;
@@ -3600,6 +3648,10 @@ Future<String?> showPartyDialog(
                       });
                     }
                     return;
+                  }
+                  // Re-filed: its earlier entries follow it.
+                  if (existing != null && subHead != ownSubHead) {
+                    await syncPartyAccounts(partyId: id);
                   }
                   // Hand the id back so a caller that opened this to
                   // create a customer mid-posting can select the one
@@ -4417,12 +4469,12 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
                           child: DropdownButtonFormField<String>(
                             initialValue: _dept,
                             decoration:
-                                const InputDecoration(labelText: 'Dept'),
+                                const InputDecoration(labelText: 'Category'),
                             items: [
                               for (final d in _depts)
                                 DropdownMenuItem(
                                     value: d,
-                                    child: Text(Department.byId(d).label,
+                                    child: Text(invoiceCategoryLabel(d),
                                         overflow: TextOverflow.ellipsis)),
                             ],
                             onChanged: (v) =>
@@ -4768,6 +4820,17 @@ class _AccountsTab extends ConsumerWidget {
           builder: (_) => const SizedBox.shrink());
     }
     final txns = txnsAsync.value!;
+    // How many agents, customers and vendors sit under each sub-head.
+    final filed = <String, int>{
+      for (final a in accounts)
+        if (a.id.contains('_') &&
+            (isReceivableControl(a.id) || isPayableControl(a.id)))
+          a.id: 0,
+    };
+    for (final p in ref.watch(partiesProvider).value ?? const <Party>[]) {
+      final id = subHeadIdOf(p);
+      if (filed.containsKey(id)) filed[id] = filed[id]! + 1;
+    }
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
@@ -4889,6 +4952,8 @@ class _AccountsTab extends ConsumerWidget {
                             [
                               if (a.group.isNotEmpty) a.group,
                               if (a.isCash) 'cash/bank',
+                              if (filed[a.id] != null)
+                                'sub-head: ${filed[a.id]} account${filed[a.id] == 1 ? '' : 's'}',
                               'tap for ledger',
                             ].join(' · '),
                             style: AppType.bodySmall()
@@ -5044,6 +5109,8 @@ class _AccountsTab extends ConsumerWidget {
         TextEditingController(text: '${existing?.openingPkr ?? 0}');
     var type = existing?.type ?? AccountType.expense;
     var isCash = existing?.isCash ?? false;
+    // New accounts only: '' | 'ar' | 'ap'.
+    var subHeadOf = '';
     String? nameError;
     String? openingError;
     var saving = false;
@@ -5069,6 +5136,29 @@ class _AccountsTab extends ConsumerWidget {
                         labelText: 'Account name *',
                         errorText: nameError)),
                 const SizedBox(height: AppSpace.smd),
+                if (existing == null) ...[
+                  DropdownButtonFormField<String>(
+                    key: const ValueKey('account-subhead-of'),
+                    initialValue: subHeadOf,
+                    decoration: const InputDecoration(
+                        labelText: 'Sub-head for',
+                        helperText: 'A sub-head can be chosen on agent, '
+                            'customer or vendor accounts.'),
+                    items: const [
+                      DropdownMenuItem(
+                          value: '', child: Text('Not a sub-head')),
+                      DropdownMenuItem(
+                          value: kAccountsReceivableId,
+                          child: Text('Customers and travel agents')),
+                      DropdownMenuItem(
+                          value: kAccountsPayableId, child: Text('Vendors')),
+                    ],
+                    onChanged: (v) =>
+                        setDialogState(() => subHeadOf = v ?? ''),
+                  ),
+                  const SizedBox(height: AppSpace.smd),
+                ],
+                if (subHeadOf.isEmpty)
                 DropdownButtonFormField<AccountType>(
                   initialValue: type,
                   decoration:
@@ -5149,16 +5239,28 @@ class _AccountsTab extends ConsumerWidget {
                     context,
                     () => ref.read(adminRepoProvider).saveDoc(
                     'finAccounts',
-                    existing?.id,
+                    existing?.id ??
+                        (subHeadOf.isEmpty
+                            ? null
+                            : '${subHeadOf}_'
+                                '${DateTime.now().millisecondsSinceEpoch}'),
                     FinAccount(
                       name: name.text.trim(),
-                      type: type,
-                      group: group.text.trim(),
+                      type: subHeadOf == kAccountsReceivableId
+                          ? AccountType.asset
+                          : subHeadOf == kAccountsPayableId
+                              ? AccountType.liability
+                              : type,
+                      group: subHeadOf == kAccountsReceivableId
+                          ? 'Receivables'
+                          : subHeadOf == kAccountsPayableId
+                              ? 'Payables'
+                              : group.text.trim(),
                       // Fields the dialog does not SHOW ride through
                       // unchanged — rebuilding from the visible fields
                       // alone silently wiped parentId/currency/notes
                       // back to defaults on every edit.
-                      parentId: existing?.parentId ?? '',
+                      parentId: existing?.parentId ?? subHeadOf,
                       currency: existing?.currency ?? 'PKR',
                       notes: existing?.notes ?? '',
                       openingPkr: openingParsed.value ?? 0,
@@ -5284,6 +5386,11 @@ class _ReportsTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // A report opened before the ledger has arrived would print an
+    // empty, "balanced" statement: hold it until both are in.
+    final ledgerReady = ref.watch(finAccountsProvider).hasValue &&
+        ref.watch(finTxnsProvider).hasValue;
+    ref.watch(partiesProvider);
     final reports = <(IconData, String, String, VoidCallback)>[
       (
         Icons.assessment_outlined,
@@ -5418,7 +5525,13 @@ class _ReportsTab extends ConsumerWidget {
                   child: Material(
                     color: Colors.transparent,
                     child: InkWell(
-                        onTap: onTap,
+                        onTap: ledgerReady
+                            ? onTap
+                            : () => ScaffoldMessenger.of(context)
+                                .showSnackBar(const SnackBar(
+                                    content: Text('The ledger is still '
+                                        'loading. Try again in a '
+                                        'moment.'))),
                         borderRadius:
                             BorderRadius.circular(AppRadius.md),
                         child: Padding(
@@ -5498,13 +5611,14 @@ class _ReportsTab extends ConsumerWidget {
         .toList();
     final totalDr = rowsData.fold(0, (s, r) => s + r.debit);
     final totalCr = rowsData.fold(0, (s, r) => s + r.credit);
+    final grouped = trialBySubHead(rowsData, accounts);
     final rows = [
-      for (final r in rowsData)
+      for (final g in grouped)
         [
-          r.account.name,
-          r.account.type.label,
-          r.debit == 0 ? '' : _n.format(r.debit),
-          r.credit == 0 ? '' : _n.format(r.credit),
+          g.label,
+          g.total ? '' : g.row!.account.type.label,
+          g.debit == 0 ? '' : _n.format(g.debit),
+          g.credit == 0 ? '' : _n.format(g.credit),
         ],
       ['TOTAL', '', _n.format(totalDr), _n.format(totalCr)],
     ];
@@ -5523,13 +5637,13 @@ class _ReportsTab extends ConsumerWidget {
             if (list.isEmpty) continue;
             out.add(ReportPdfRow(
                 [type.label.toUpperCase()], ReportRowKind.group));
-            for (final r in list) {
+            for (final g in trialBySubHead(list, accounts)) {
               out.add(ReportPdfRow([
-                r.account.name,
-                r.account.id,
-                r.debit == 0 ? '' : _n.format(r.debit),
-                r.credit == 0 ? '' : _n.format(r.credit),
-              ]));
+                g.label,
+                g.total ? '' : g.row!.account.id,
+                g.debit == 0 ? '' : _n.format(g.debit),
+                g.credit == 0 ? '' : _n.format(g.credit),
+              ], g.total ? ReportRowKind.total : ReportRowKind.normal));
             }
             out.add(ReportPdfRow([
               'Total ${type.label.toLowerCase()}',
@@ -5948,10 +6062,17 @@ class _ReportTable extends StatelessWidget {
     // Horizontal scroll inside the vertical one: a 5-column ledger
     // table crushed its money columns at 390px. Tabular figures
     // on every cell so amounts line up digit for digit.
-    return SingleChildScrollView(
+    // Columns as wide as their words: a flexible column inside a
+    // sideways scroller has no width to share and draws nothing.
+    return LayoutBuilder(builder: (context, box) => SingleChildScrollView(
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+        constraints: BoxConstraints(
+            minWidth: box.maxWidth.isFinite ? box.maxWidth : 0),
         child: Table(
+        key: const ValueKey('report-table'),
+        defaultColumnWidth: const IntrinsicColumnWidth(flex: 1),
         border: TableBorder(
           horizontalInside:
               BorderSide(color: cc.line.withValues(alpha: .7)),
@@ -5990,8 +6111,9 @@ class _ReportTable extends StatelessWidget {
             ),
         ],
         ),
+        ),
       ),
-    );
+    ));
   }
 }
 

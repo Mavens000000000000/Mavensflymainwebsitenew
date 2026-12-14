@@ -446,6 +446,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   fileTitle: 'statement-${party.name}',
                   buildPdf: () => buildPartyStatementPdfBytes(
                     party: party,
+                    subHead: subHeadNameOf(ref, party),
                     from: range.start,
                     to: range.end,
                     scopeLabel:
@@ -470,6 +471,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 onPressed: () => runPdfGuarded(
                   () => openPartyStatementPdfInTab(
                     party: party,
+                    subHead: subHeadNameOf(ref, party),
                     from: range.start,
                     to: range.end,
                     scopeLabel:
@@ -490,6 +492,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 onPressed: () => runPdfGuarded(
                   () => downloadPartyStatementPdf(
                     party: party,
+                    subHead: subHeadNameOf(ref, party),
                     from: range.start,
                     to: range.end,
                     scopeLabel:
@@ -1191,4 +1194,13 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       ),
     );
   }
+}
+
+/// The name of the Chart of Accounts sub-head [p] is filed under.
+String subHeadNameOf(WidgetRef ref, Party p) {
+  final id = subHeadIdOf(p);
+  for (final a in ref.read(finAccountsProvider).value ?? const <FinAccount>[]) {
+    if (a.id == id) return a.name;
+  }
+  return '';
 }

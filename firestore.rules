@@ -115,7 +115,7 @@ service cloud.firestore {
     function deptDefaultPerm(p) {
       let dept = myStaff().get('department', '');
       return (dept == 'accounts' && p in ['accounts.view', 'accounts.post', 'accounts.reports', 'accounts.costing', 'invoices.view', 'invoices.create', 'invoices.edit', 'invoices.print', 'invoices.export', 'crm.view', 'quotations.view', 'notifications.view'])
-        || (dept == 'sales' && p in ['crm.view', 'crm.create', 'crm.edit', 'crm.assign', 'crm.export', 'crm.insights', 'invoices.view', 'invoices.create', 'invoices.print', 'bookings.view', 'bookings.update', 'bookings.cancel', 'packages.view', 'groupTickets.view', 'quotations.view', 'quotations.manage', 'notifications.view'])
+        || (dept == 'sales' && p in ['crm.view', 'crm.create', 'crm.edit', 'crm.assign', 'crm.export', 'crm.insights', 'invoices.view', 'invoices.create', 'invoices.edit', 'invoices.print', 'bookings.view', 'bookings.update', 'bookings.cancel', 'packages.view', 'groupTickets.view', 'quotations.view', 'quotations.manage', 'notifications.view'])
         || (dept == 'umrah' && p in ['crm.view', 'crm.create', 'crm.edit', 'bookings.view', 'bookings.update', 'bookings.approve', 'bookings.cancel', 'packages.view', 'packages.create', 'packages.edit', 'packages.publish', 'packages.export', 'invoices.view', 'invoices.create', 'invoices.print', 'quotations.view', 'quotations.manage', 'notifications.view'])
         || (dept == 'tours' && p in ['crm.view', 'crm.create', 'crm.edit', 'bookings.view', 'bookings.update', 'bookings.cancel', 'packages.view', 'packages.create', 'packages.edit', 'packages.publish', 'packages.export', 'invoices.view', 'invoices.create', 'invoices.print', 'quotations.view', 'quotations.manage', 'notifications.view'])
         || (dept == 'visas' && p in ['crm.view', 'crm.create', 'crm.edit', 'bookings.view', 'bookings.update', 'bookings.approve', 'bookings.cancel', 'packages.view', 'invoices.view', 'invoices.create', 'invoices.print', 'quotations.view', 'quotations.manage', 'notifications.view'])
@@ -923,10 +923,13 @@ service cloud.firestore {
       // accounts, but an opening balance is Accounts' to set.
       allow read: if isCompanyManager();
       allow create: if isCompanyManager()
-        && request.resource.data.get('openingPkr', 0) == 0;
+        && request.resource.data.get('openingPkr', 0) == 0
+        && request.resource.data.get('accountId', '') == '';
       allow update: if isCompanyManager()
         && request.resource.data.get('openingPkr', 0)
-            == resource.data.get('openingPkr', 0);
+            == resource.data.get('openingPkr', 0)
+        && request.resource.data.get('accountId', '')
+            == resource.data.get('accountId', '');
       allow delete: if isSuperAdmin();
     }
     // Segregation of duties for postings. `approved` is the control on

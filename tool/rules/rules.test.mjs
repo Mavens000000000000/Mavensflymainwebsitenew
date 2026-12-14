@@ -1165,6 +1165,11 @@ console.log('\n── Department walls: bookings, invoices, activity, payments �
         perms: { 'bookings.view': true, 'bookings.update': true }, permsConfigured: true });
     }
     await setDoc(doc(db, 'staff/acct-nobk@mavensfly.dev'), { email: 'acct-nobk@mavensfly.dev', department: 'accounts', enabled: true, role: 'staff', perms: { 'invoices.view': true }, permsConfigured: true });
+    // Logins on their department's defaults (an empty saved map).
+    await setDoc(doc(db, 'staff/sales-def@mavensfly.dev'), { email: 'sales-def@mavensfly.dev', department: 'sales', enabled: true, role: 'staff', perms: {}, permsConfigured: true });
+    await setDoc(doc(db, 'staff/ops-def@mavensfly.dev'), { email: 'ops-def@mavensfly.dev', department: 'operations', enabled: true, role: 'staff', perms: {}, permsConfigured: true });
+    await setDoc(doc(db, 'invoices/w-sales'), { number: 'I-S', dept: 'sales', createdBy: 'sales1@mavensfly.dev' });
+    await setDoc(doc(db, 'invoices/w-ops'), { number: 'I-O', dept: 'operations', createdBy: 'ops-def@mavensfly.dev' });
     await setDoc(doc(db, 'confirmedBookings/W-S1'), { number: 'W-S1', dept: 'sales', createdBy: 'sales1@mavensfly.dev', stage: 'confirmed' });
     await setDoc(doc(db, 'confirmedBookings/W-S2'), { number: 'W-S2', dept: 'sales', createdBy: 'sales2@mavensfly.dev', stage: 'confirmed' });
     await setDoc(doc(db, 'confirmedBookings/W-S2-GIVEN'), { number: 'W-S2-GIVEN', dept: 'sales', createdBy: 'sales2@mavensfly.dev', assignedTo: 'sales1@mavensfly.dev', stage: 'confirmed' });
@@ -1277,6 +1282,14 @@ console.log('\n── Department walls: bookings, invoices, activity, payments �
     assertFails(col(umrah, 'invoices', where('dept', '==', 'tours'))));
   await check('a department cannot edit another department\'s invoice', () =>
     assertFails(updateDoc(doc(umrah, 'invoices/w-tours'), { notes: 'x' })));
+  await check('the Sales desk edits a Sales invoice', () =>
+    assertSucceeds(updateDoc(doc(as('sales-def@mavensfly.dev'), 'invoices/w-sales'), { notes: 'x' })));
+  await check('…not another department\'s', () =>
+    assertFails(updateDoc(doc(as('sales-def@mavensfly.dev'), 'invoices/w-tours'), { notes: 'x' })));
+  await check('…and still cannot delete one', () =>
+    assertFails(deleteDoc(doc(as('sales-def@mavensfly.dev'), 'invoices/w-sales'))));
+  await check('a desk without invoice editing cannot edit even its own', () =>
+    assertFails(updateDoc(doc(as('ops-def@mavensfly.dev'), 'invoices/w-ops'), { notes: 'x' })));
   await check('the hotel desk is walled off from other invoices too', () =>
     assertFails(col(hotel, 'invoices')));
   await check('Accounts lists every invoice', () =>
@@ -1384,6 +1397,8 @@ console.log('Website & Digital Content department');
     await assertSucceeds(setDoc(doc(boss, 'parties/agentA'), { name: 'Al Noor Travels', enabled: false }, { merge: true }));
     await assertFails(setDoc(doc(boss, 'parties/agentA'), { openingPkr: 0 }, { merge: true }));
   });
+  await check('nor the sub-head it is filed under', () =>
+    assertFails(setDoc(doc(boss, 'parties/agentA'), { accountId: 'ar_vip' }, { merge: true })));
   await check('the manager still cannot read the ledger', () =>
     assertFails(getDocs(collection(boss, 'finTxns'))));
   await check('an ordinary salesperson cannot read the accounts', () =>

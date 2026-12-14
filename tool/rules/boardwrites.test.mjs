@@ -98,7 +98,9 @@ function bookingMap({ number = NUMBER, stage = 'confirmed',
   components } = {}) {
   return {
     number, stage, customerName: 'Tariq Mahmood', phone: '+92 300 0000000',
-    email: '', dept: 'sales', assignedTo: '', priority: 'normal',
+    // Given to the view-only login: since 2026-12-14 a salesperson
+    // sees the bookings they made or were given, not a colleague's.
+    email: '', dept: 'sales', assignedTo: VIEWER, priority: 'normal',
     requestRef: '', quotationNumber: '', invoiceNumber: '', leadId: '',
     leadCollection: '', groupId: '',
     components: components || [

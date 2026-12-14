@@ -148,6 +148,26 @@ function main() {
   setInterval(remindUncosted, 15 * 60 * 1000).unref();
   // And give every existing party the match keys, so the customer
   // dropdown stops growing a near-duplicate on every mistyped phone.
+  // And file every earlier voucher under its party's sub-head.
+  // eslint-disable-next-line global-require
+  const partyAccounts = require("../functions/party-accounts.js");
+  partyAccounts.syncAll(db)
+    .then((moved) => moved && log.info("sub-heads: entries filed", { moved }))
+    .catch((e) => log.error("sub-head sync failed", { error: String(e) }));
+  // Whatever screen posts it, a voucher on a general control account
+  // is filed under its party's sub-head.
+  for (const [field, side] of [["debitAccountId", "ar"],
+    ["creditAccountId", "ar"], ["debitAccountId", "ap"],
+    ["creditAccountId", "ap"]]) {
+    db.collection("finTxns").where(field, "==", side).onSnapshot((snap) => {
+      const docs = snap.docChanges()
+        .filter((c) => c.type !== "removed").map((c) => c.doc);
+      if (!docs.length) return;
+      partyAccounts.repointDocs(db, docs, false).catch((e) => log.error(
+        "sub-head filing failed", { error: String(e) }));
+    }, (e) => log.error("finTxns sub-head listener error",
+      { error: String(e) }));
+  }
   runPartyKeySweep(db, { log }).catch(
     (e) => log.error("party key sweep failed", { error: String(e) }));
   // And any gateway job the previous process died in the middle of —

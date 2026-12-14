@@ -87,8 +87,9 @@ Future<void> _pump(WidgetTester t, _FakeApi api) async {
   await t.pump(const Duration(milliseconds: 400));
 }
 
-Future<void> _choose(WidgetTester t, String label) async {
-  await t.tap(find.byKey(const ValueKey('invoice-email-filter')));
+Future<void> _choose(WidgetTester t, String label,
+    {String filter = 'invoice-email-filter'}) async {
+  await t.tap(find.byKey(ValueKey(filter)));
   await t.pump();
   await t.pump(const Duration(milliseconds: 400));
   await t.tap(find.text(label).last);
@@ -116,15 +117,19 @@ void main() {
         }));
     expect(t.takeException(), isNull);
     expect(find.byType(FilterDropdown<String>), findsNWidgets(4));
-    _shows(['Tariq Mahmood', 'Bilal Hussain', 'Faisal Javed', 'Hira Baig',
-        'Omar Sheikh']);
+    // One row per invoice: a receipt is inside its invoice.
+    _shows(['Tariq Mahmood', 'Bilal Hussain', 'Faisal Javed']);
     await _choose(t, 'Email: Never emailed');
-    _shows(['Bilal Hussain', 'Hira Baig', 'Omar Sheikh']);
+    _shows(['Bilal Hussain']);
     await _choose(t, 'Email: Emailed');
     _shows(['Tariq Mahmood']);
     await _choose(t, 'Email: Any');
-    _shows(['Tariq Mahmood', 'Bilal Hussain', 'Faisal Javed', 'Hira Baig',
-        'Omar Sheikh']);
+    _shows(['Tariq Mahmood', 'Bilal Hussain', 'Faisal Javed']);
+    // The receipts on their own, with their own email history.
+    await _choose(t, 'Type: Receipts', filter: 'invoice-type-filter');
+    _shows(['Hira Baig', 'Omar Sheikh']);
+    await _choose(t, 'Email: Never emailed');
+    _shows(['Hira Baig', 'Omar Sheikh']);
     expect(find.byKey(const ValueKey('invoice-email-filter-unknown')),
         findsNothing);
   });
@@ -134,8 +139,8 @@ void main() {
     await _pump(t, _FakeApi(const {}));
     expect(find.text('Send by email'), findsNothing);
     final boxes = find.byType(Checkbox);
-    // Header box + one per row.
-    expect(boxes, findsNWidgets(_docs.length + 1));
+    // Header box + one per invoice.
+    expect(boxes, findsNWidgets(3 + 1));
     await t.tap(boxes.at(1));
     await t.tap(boxes.at(2));
     await t.pump();
@@ -158,7 +163,36 @@ void main() {
         find.text('Could not read the email history. Showing every '
             'document.'),
         findsOneWidget);
-    _shows(['Tariq Mahmood', 'Bilal Hussain', 'Faisal Javed', 'Hira Baig',
-        'Omar Sheikh']);
+    _shows(['Tariq Mahmood', 'Bilal Hussain', 'Faisal Javed']);
+  });
+
+  testWidgets('an invoice row counts its receipts, shows them in the quick '
+      'view and offers Edit', (t) async {
+    await _pump(t, _FakeApi(const {}));
+    expect(
+        find.descendant(
+            of: find.byKey(
+                const ValueKey('invoice-receipts-MF-INV-20261209-0001')),
+            matching: find.textContaining(
+                RegExp('2 receipts', caseSensitive: false))),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byKey(
+                const ValueKey('invoice-receipts-MF-INV-20261209-0002')),
+            matching:
+                find.textContaining(RegExp('no receipt', caseSensitive: false))),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('invoice-edit-MF-INV-20261209-0001')),
+        findsOneWidget);
+    await t.tap(find.text('Tariq Mahmood').first);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('2 receipts'), findsWidgets);
+    expect(
+        find.byKey(
+            const ValueKey('invoice-peek-receipt-MF-RCP-20261209-0001')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('invoice-peek-edit')), findsOneWidget);
   });
 }

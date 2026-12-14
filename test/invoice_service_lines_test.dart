@@ -50,7 +50,7 @@ void main() {
           farePkr: 185000);
       expect(
           l.title,
-          'Air ticket · Ayesha Khan · Saudia · LHE Lahore › JED Jeddah · '
+          'Air ticket · Ayesha Khan · Saudia · Lahore (LHE) › Jeddah (JED) · '
           '12 Dec 2026 · return 26 Dec 2026 · PNR QX7M2K · '
           'Ticket 065-1234567890');
       expect([l.qty, l.unitPkr, l.totalPkr], [1, 185000, 185000]);
@@ -76,8 +76,8 @@ void main() {
       expect(
           l.title,
           'Air ticket · Ayesha Khan · Qatar Airways (QR) · '
-          'LHE Lahore › DOH Doha · Flight QR 629 · 12 Dec 2026 · '
-          'then DOH Doha › JED Jeddah · Flight QR 1184 · 12 Dec 2026');
+          'Lahore (LHE) › Doha (DOH) · Flight QR 629 · 12 Dec 2026 · '
+          'then Doha (DOH) › Jeddah (JED) · Flight QR 1184 · 12 Dec 2026');
     });
 
     test('every fact of a line is kept for the PDF and the statements', () {
@@ -93,7 +93,7 @@ void main() {
         'Passenger=Ayesha Khan',
         'Passport no.=AB1234567',
         'Airline=Saudia (SV)',
-        'Sector=LHE Lahore › JED Jeddah',
+        'Sector=Lahore (LHE) › Jeddah (JED)',
         'Baggage=30 kg',
       ]);
       // Saved with the invoice and read back the same.
@@ -192,7 +192,8 @@ void main() {
                 flightNo: 'sv 739', bookingClass: 'Economy',
                 baggage: '23 kg + 7 kg cabin', farePkr: 1)
             .title,
-        'Air ticket · A · Saudia · LHE › JED · Flight SV 739 · Economy · '
+        'Air ticket · A · Saudia · Lahore (LHE) › Jeddah (JED) · '
+        'Flight SV 739 · Economy · '
         'Baggage 23 kg + 7 kg cabin');
     expect(
         visaLine(visaType: 'Umrah', country: 'Saudi Arabia',
@@ -290,7 +291,7 @@ void main() {
     await t.pumpAndSettle();
     expect(lines!.length, 2);
     expect(lines![0].title,
-        'Air ticket · Ayesha Khan · Saudia · LHE Lahore › JED Jeddah');
+        'Air ticket · Ayesha Khan · Saudia · Lahore (LHE) › Jeddah (JED)');
     expect(lines![1].title, startsWith('Air ticket · Bilal Khan'));
     expect([for (final l in lines!) l.unitPkr], [185000, 185000]);
     expect(t.takeException(), isNull);
@@ -343,7 +344,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('svc-add')));
     await t.pumpAndSettle();
     expect(lines!.single.title,
-        'Air ticket · Ayesha Khan · LHE Lahore › DOH Doha · then DOH Doha › JED Jeddah');
+        'Air ticket · Ayesha Khan · Lahore (LHE) › Doha (DOH) · then Doha (DOH) › Jeddah (JED)');
     expect(t.takeException(), isNull);
   });
 

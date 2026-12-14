@@ -8,6 +8,8 @@
  * not post them twice.
  */
 
+const { subHeadOf } = require("./party-accounts.js");
+
 const SALES = { umrah: "sales_umrah", tours: "sales_tours",
   visas: "sales_visas", ticketing: "sales_ticketing",
   hotels: "sales_hotels", transport: "sales_transport" };
@@ -80,18 +82,6 @@ async function postInvoiceSale(db, id, who) {
   if (!number || t.revenue <= 0) {
     return { status: 200, body: { ok: true, posted: false } };
   }
-  const txns = { where: (...a) => db.collection("finTxns").where(...a),
-    doc: (id2) => db.collection("finTxns").doc(id2) };
-  const existing = async (refNo, voucher) => {
-    const s = await txns.where("refNo", "==", refNo)
-      .where("voucher", "==", voucher).limit(1).get();
-    return s.empty ? null : s.docs[0];
-  };
-  const sale = await existing(number, "sale");
-  if (sale && sale.data().voided === true) {
-    return { status: 409, body: { error: `The sale entry for ${number} was `
-      + "voided, so this invoice is not in the ledger. Ask Accounts." } };
-  }
   const partyId = await partyIdFor(db, inv);
   const dept = String(inv.dept || "");
   const at = new Date().toISOString();
@@ -100,32 +90,74 @@ async function postInvoiceSale(db, id, who) {
   const fresh = { ...base, createdBy: who.email, createdAt: at,
     voided: false, approved: true, reconciled: false,
     attachmentData: "", attachmentName: "" };
-  const saleFields = { amountPkr: t.revenue, debitAccountId: "ar",
+  // Filed under the party's sub-head of the chart.
+  const arId = partyId ? subHeadOf((await db.collection("parties")
+    .doc(partyId).get()).data() || {}) : "ar";
+  const saleFields = { amountPkr: t.revenue, debitAccountId: arId,
     creditAccountId: SALES[dept] || "other_income",
     description: `Invoice ${number} — ${inv.customerName || ""}` };
-  if (sale) await sale.ref.update({ ...base, ...saleFields });
-  else {
-    await txns.doc(`sale_${number}`).set({ voucher: "sale", refNo: number,
-      ...fresh, ...saleFields });
-  }
-  const taxDoc = await existing(`${number}-TAX`, "journal");
-  const taxFields = { amountPkr: t.tax, debitAccountId: "ar",
+  const taxFields = { amountPkr: t.tax, debitAccountId: arId,
     creditAccountId: "taxes_payable",
     description: `Tax on ${number} — ${inv.customerName || ""}` };
-  if (t.tax > 0) {
-    if (taxDoc && taxDoc.data().voided !== true) {
-      await taxDoc.ref.update({ ...base, ...taxFields });
-    } else if (!taxDoc) {
-      await txns.doc(`tax_${number}`).set({ voucher: "journal",
-        refNo: `${number}-TAX`, ...fresh, ...taxFields });
+  const col = { doc: (id2) => db.collection("finTxns").doc(id2) };
+  const entries = (refNo, voucher) => db.collection("finTxns")
+    .where("refNo", "==", refNo).where("voucher", "==", voucher);
+  // One transaction: what is in the ledger for this number is read,
+  // then this invoice's own entries are written. An entry is found by
+  // the INVOICE it belongs to and created under the invoice's id,
+  // create-only, so no other invoice's entry can be written over.
+  const out = await db.runTransaction(async (tx) => {
+    const [sales, taxes, advances, sameNumber] = [
+      await tx.get(entries(number, "sale")),
+      await tx.get(entries(`${number}-TAX`, "journal")),
+      await tx.get(entries(`${number}-ADV`, "receipt")),
+      await tx.get(db.collection("invoices").where("number", "==", number))];
+    const shared = sameNumber.docs.filter((d) => d.id !== snap.id
+      && (d.data() || {}).kind === "invoice");
+    // Mine: stamped with this invoice, or from before entries were
+    // stamped and no other invoice carries the number.
+    const split = (q) => {
+      const owner = (d) => String((d.data() || {}).invoiceId || "");
+      return { mine: q.docs.find((d) => owner(d) === snap.id)
+          || (shared.length ? null : q.docs.find((d) => !owner(d))) || null,
+        other: q.docs.find((d) => owner(d) && owner(d) !== snap.id)
+          || (shared.length ? q.docs.find((d) => !owner(d)) : null) || null };
+    };
+    const sale = split(sales);
+    const tax = split(taxes);
+    if (sale.mine && sale.mine.data().voided === true) {
+      return { status: 409, body: { error: `The sale entry for ${number} was `
+        + "voided, so this invoice is not in the ledger. Ask Accounts." } };
     }
-  } else if (taxDoc && taxDoc.data().voided !== true) {
-    await taxDoc.ref.update({ voided: true,
-      voidReason: `tax on ${number} reduced to zero` });
-  }
+    if (!sale.mine && (sale.other || shared.length)) {
+      const o = shared[0] ? (shared[0].data() || {}) : {};
+      return { status: 409, body: { numberTaken: true, error:
+        `Invoice number ${number} is already used by another invoice`
+        + `${o.customerName ? ` (${o.customerName})` : ""}. This invoice `
+        + "was not posted to the ledger and the other one was not "
+        + "changed. Give this invoice a new number, or ask Accounts." } };
+    }
+    if (sale.mine) tx.update(sale.mine.ref, { ...base, ...saleFields });
+    else {
+      tx.create(col.doc(`sale_${snap.id}`), { voucher: "sale", refNo: number,
+        ...fresh, ...saleFields });
+    }
+    if (t.tax > 0) {
+      if (tax.mine && tax.mine.data().voided !== true) {
+        tx.update(tax.mine.ref, { ...base, ...taxFields });
+      } else if (!tax.mine && !tax.other) {
+        tx.create(col.doc(`tax_${snap.id}`), { voucher: "journal",
+          refNo: `${number}-TAX`, ...fresh, ...taxFields });
+      }
+    } else if (tax.mine && tax.mine.data().voided !== true) {
+      tx.update(tax.mine.ref, { voided: true,
+        voidReason: `tax on ${number} reduced to zero` });
+    }
+    return { advance: !!split(advances).mine };
+  });
+  if (out.status) return out;
   // Money taken with the invoice is Accounts' to verify and post.
-  const advancePending = t.paid > 0
-    && !(await existing(`${number}-ADV`, "receipt"));
+  const advancePending = t.paid > 0 && !out.advance;
   await ref.set({ ledgerPending: advancePending,
     ledgerError: advancePending
       ? `PKR ${t.paid.toLocaleString("en-US")} received with this invoice `

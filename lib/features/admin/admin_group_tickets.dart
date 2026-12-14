@@ -23,6 +23,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/group_ticket.dart';
 import '../../data/models/permissions.dart' show staffCan;
 import 'admin_providers.dart';
+import 'widgets/airport_field.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
@@ -1076,17 +1077,19 @@ class _GroupTicketEditorState
                       ),
                       Expanded(
                         flex: 2,
-                        child: TextField(
+                        child: AirportField(
+                            fieldKey: 'gt-seg-$i-fromCity',
                             controller: s.fromCity,
-                            decoration: const InputDecoration(
-                                labelText: 'From *', isDense: true)),
+                            label: 'From *',
+                            onChanged: () => setState(() {})),
                       ),
                       Expanded(
                         flex: 2,
-                        child: TextField(
+                        child: AirportField(
+                            fieldKey: 'gt-seg-$i-toCity',
                             controller: s.toCity,
-                            decoration: const InputDecoration(
-                                labelText: 'To *', isDense: true)),
+                            label: 'To *',
+                            onChanged: () => setState(() {})),
                       ),
                     ]),
                     const SizedBox(height: AppSpace.sm),

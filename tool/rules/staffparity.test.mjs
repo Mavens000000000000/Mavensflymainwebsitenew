@@ -182,14 +182,17 @@ console.log('\n── 5. Invoice numbers: b2b has its own counter ──');
   ok(b2b.status === 200, 'b2b: true is accepted');
   ok(CLIENT_RE.test(b2bBody.number || ''),
     `and still matches the client validator (${b2bBody.number})`);
-  ok((b2bBody.number || '').endsWith('-0001'),
-    'b2b starts its own daily sequence at 0001');
+  // One series: an agent invoice takes the next number after the
+  // retail ones. Two counters behind one format gave two invoices of
+  // a day the same number, and one sale entry replaced the other.
+  ok((b2bBody.number || '').endsWith('-0013'),
+    'b2b draws from the same daily series (0013), never its own 0001');
 
   const after = await post('/admin/next-invoice-number',
     'accounts@mavensflytravel.com', {});
   const afterBody = await after.json();
-  ok((afterBody.number || '').endsWith('-0013'),
-    'the b2c sequence was not disturbed (0001, 0002, +10 = 0013 next)');
+  ok((afterBody.number || '').endsWith('-0014'),
+    'and the next retail invoice follows it (0014)');
 }
 
 console.log('\n── 6. Invoice numbers: the gate ──');
@@ -210,8 +213,8 @@ console.log('\n── 6. Invoice numbers: the gate ──');
   const next = await post('/admin/next-invoice-number',
     'accounts@mavensflytravel.com', {});
   const nextBody = await next.json();
-  ok((nextBody.number || '').endsWith('-0014'),
-    'refused calls burned no number (next is 0014)');
+  ok((nextBody.number || '').endsWith('-0015'),
+    'refused calls burned no number (next is 0015)');
 }
 
 srv.close();

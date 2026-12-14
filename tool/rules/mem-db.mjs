@@ -31,6 +31,15 @@ export function memDb() {
       const cur = (opts && opts.merge && store.get(`${col}/${id}`)) || {};
       store.set(`${col}/${id}`, { ...cur, ...clone(d) });
     },
+    // Create-only, as Firestore's: an existing document is refused.
+    async create(d) {
+      if (store.has(`${col}/${id}`)) {
+        const e = new Error(`6 ALREADY_EXISTS: ${col}/${id}`);
+        e.code = 6;
+        throw e;
+      }
+      store.set(`${col}/${id}`, clone(d));
+    },
     async update(d) {
       const cur = store.get(`${col}/${id}`);
       if (!cur) throw new Error('update on missing doc');
@@ -124,6 +133,7 @@ export function memDb() {
             return ref.get();
           },
           set: w((ref, d, opts) => ref.set(d, opts)),
+          create: w((ref, d) => ref.create(d)),
           update: w((ref, d) => ref.update(d)),
           delete: w((ref) => ref.delete()),
         };

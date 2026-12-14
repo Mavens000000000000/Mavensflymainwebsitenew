@@ -757,7 +757,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
     sales: [
       "crm.view", "crm.create", "crm.edit", "crm.assign", "crm.export",
       "crm.insights",
-      "invoices.view", "invoices.create", "invoices.print",
+      "invoices.view", "invoices.create", "invoices.edit",
+      "invoices.print",
       "bookings.view", "bookings.update", "bookings.cancel",
       "packages.view", "groupTickets.view",
       "quotations.view", "quotations.manage",
@@ -1472,12 +1473,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * the app client falls back to the legacy client mint and says so
    * (`InvoiceNumberService.serverAllocated == false`).
    *
-   * `b2b: true` in the body draws from the separate `invoices-b2b`
-   * counter but keeps the `MF-INV` prefix: the client's validator
-   * (`^MF-INV-\d{8}-\d{4,}$`) accepts nothing else, so a
-   * `MF-INV-B2B-…` number would be silently rejected client-side and
-   * the collision-prone legacy mint would run instead — the exact
-   * failure this allocator exists to remove.
+   * ONE counter for retail, agent and bulk-posting invoices
+   * (`nextInvoiceNumber`): they share the `MF-INV` format, and two
+   * counters behind one format gave two invoices of a day the same
+   * number. `b2b` in the body is accepted and ignored.
    *
    * A well-formed staff call never 500s: if the counter transaction
    * fails, the answer is a clean 503 and the client falls back to
@@ -1505,6 +1504,28 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
+  // Invoices that share a number, with their ledger entries, for
+  // Accounts to correct by hand. Reads only.
+  app.get("/admin/invoice-number-duplicates", async (req, res, next) => {
+    try {
+      const gate = await requireStaff(req, "accounts.view");
+      const staff = gate.ok ? ((await db.collection("staff").doc(gate.email)
+        .get()).data() || {}) : {};
+      if (!gate.ok || !(SUPER_ADMINS.includes(gate.email)
+          || staff.department === "accounts")) {
+        res.status(gate.ok ? 403 : gate.status).json({
+          error: gate.ok ? "Only Accounts can read this list." : gate.error });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const { invoiceNumberDuplicates } =
+        require("../functions/invoice-duplicates.js");
+      res.status(200).json({ ok: true, ...(await invoiceNumberDuplicates(db)) });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   app.post("/admin/next-invoice-number", async (req, res, next) => {
     try {
       const gate = await requireStaff(req, "invoices.create");
@@ -1512,15 +1533,13 @@ function createApp(db, { log, auth = null, FieldValue = null,
         res.status(gate.status).json({ error: gate.error });
         return;
       }
-      const b2b = (req.body || {}).b2b === true;
       // eslint-disable-next-line global-require
-      const { nextDocNumber } = require("../functions/doc-number.js");
+      const { nextInvoiceNumber } = require("../functions/doc-number.js");
       let number;
       try {
-        number = await nextDocNumber(db, {
-          prefix: "MF-INV",
-          counter: b2b ? "invoices-b2b" : "invoices",
-        });
+        // One series for retail and agent invoices: `b2b` no longer
+        // chooses a counter.
+        number = await nextInvoiceNumber(db);
       } catch (e) {
         log.warn("invoice number allocation failed",
           { by: gate.email, error: String((e && e.message) || e) });
@@ -1847,10 +1866,21 @@ function createApp(db, { log, auth = null, FieldValue = null,
           to: scope.st.isoDay(req.query.to), today: pk,
           service: String(req.query.service || "").trim().slice(0, 40),
           docs });
+      // The sub-head of the chart this account is filed under: for the
+      // logins that may read the chart (Accounts, the CEO, the manager).
+      // A selling desk's statement carries no ledger account.
+      let subHead = "";
+      if (!scope.allowed) {
+        // eslint-disable-next-line global-require
+        const headId = require("../functions/party-accounts.js").subHeadOf(p);
+        const head = await db.collection("finAccounts").doc(headId).get();
+        subHead = head.exists ? String((head.data() || {}).name || "") : "";
+      }
       res.status(200).json({ ok: true,
         account: { id, name: String(p.name || ""),
           type: p.type || "customer", phone: String(p.phone || ""),
-          email: String(p.email || ""), address: String(p.address || "") },
+          email: String(p.email || ""), address: String(p.address || ""),
+          subHead },
         ...statement });
     } catch (e) {
       next(e);
@@ -2005,6 +2035,36 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * email. `parties` is closed to the selling desks in the rules, so the
    * New quotation form asks here. Gate: quotations.view or .manage.
    */
+  // Files vouchers under each party's sub-head of the chart. With a
+  // partyId: that party's vouchers follow its newly chosen sub-head.
+  app.post("/admin/party-accounts/sync", express.json(), async (req, res, next) => {
+    try {
+      const gate = await requireStaff(req, "accounts.view");
+      const staff = gate.ok ? ((await db.collection("staff").doc(gate.email)
+        .get()).data() || {}) : {};
+      if (!gate.ok || !(SUPER_ADMINS.includes(gate.email)
+          || staff.department === "accounts")) {
+        res.status(gate.ok ? 403 : gate.status).json({
+          error: gate.ok ? "Only Accounts can file entries." : gate.error });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const pa = require("../functions/party-accounts.js");
+      const partyId = String((req.body || {}).partyId || "");
+      const moved = partyId ? await pa.syncParty(db, partyId)
+        : await pa.syncAll(db);
+      if (moved) {
+        await db.collection("activity").doc().set({ user: gate.email,
+          action: "Ledger entries filed under sub-heads",
+          detail: `${moved} entries`, at: new Date().toISOString(),
+          module: "finance" });
+      }
+      res.status(200).json({ ok: true, moved });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   // The selling desk opens a new travel agent account from the form.
   app.post("/admin/quotation-agents", express.json(), async (req, res, next) => {
     try {
@@ -2018,6 +2078,50 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const { createAgent } = require("../functions/agent-quick.js");
       const out = await createAgent(db, req.body || {}, gate.email);
       res.status(out.status).json(out.body);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // Customer accounts for the desk that is selling: name and contact
+  // only, never a balance.
+  app.post("/admin/quick-customers", express.json(), async (req, res, next) => {
+    try {
+      const gate = await requireStaffAny(req,
+        ["quotations.manage", "invoices.create"]);
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const { createCustomer } = require("../functions/agent-quick.js");
+      const out = await createCustomer(db, req.body || {}, gate.email);
+      res.status(out.status).json(out.body);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  app.get("/admin/quick-customers", async (req, res, next) => {
+    try {
+      const gate = await requireStaffAny(req,
+        ["quotations.manage", "invoices.create", "invoices.edit"]);
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      const snap = await db.collection("parties")
+        .where("type", "==", "customer").get();
+      const agents = [];
+      for (const d of snap.docs) {
+        const p = d.data() || {};
+        if (p.enabled === false) continue;
+        agents.push({ id: d.id, name: String(p.name || ""),
+          phone: String(p.phone || ""), email: String(p.email || ""),
+          city: String(p.address || "") });
+      }
+      agents.sort((a, b) => a.name.localeCompare(b.name));
+      res.json({ ok: true, agents });
     } catch (e) {
       next(e);
     }
@@ -2744,7 +2848,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
       // eslint-disable-next-line global-require
-      const { nextDocNumber } = require("../functions/doc-number.js");
+      const { nextDocNumber, nextInvoiceNumber } = require("../functions/doc-number.js");
       const body = req.body || {};
       const ids = Array.isArray(body.ids)
         ? [...new Set(body.ids.map((i) => sp.clip(i, 40)).filter(Boolean))] : [];
@@ -2841,7 +2945,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         try {
           // eslint-disable-next-line no-await-in-loop
           const [number, ref] = await Promise.all([
-            nextDocNumber(db, { prefix: "MF-INV", counter: "invoices-b2b" }),
+            nextInvoiceNumber(db),
             nextDocNumber(db, { prefix: "MF-PST", counter: "postings" })]);
           // eslint-disable-next-line no-await-in-loop
           const result = await db.runTransaction(async (tx) => {
@@ -2857,9 +2961,24 @@ function createApp(db, { log, auth = null, FieldValue = null,
               }
             }
             if (!fresh.length) return null;
+            // The number must be free: no invoice and no sale entry
+            // may carry it. Nothing is ever written over.
+            const invRef = db.collection("invoices").doc(number);
+            const saleRef = db.collection("finTxns").doc(`sale_${number}`);
+            const [i1, s1, i2, s2] = [await tx.get(invRef),
+              await tx.get(saleRef),
+              await tx.get(db.collection("invoices")
+                .where("number", "==", number).limit(1)),
+              await tx.get(db.collection("finTxns")
+                .where("refNo", "==", number).limit(1))];
+            if (i1.exists || s1.exists || !i2.empty || !s2.empty) {
+              throw new Error(`invoice number ${number} is already used `
+                + "by another invoice. Nothing was posted. Press Post "
+                + "again to take the next number.");
+            }
             const items = fresh.map(({ row }) => sp.invoiceItem(service, row));
             const total = items.reduce((a, i) => a + i.unitPkr, 0);
-            tx.set(db.collection("invoices").doc(number), {
+            tx.create(invRef, {
               number, kind: "invoice", partyType: "b2b",
               customerName: agent.name, agencyName: agent.company,
               phone: agent.phone, email: agent.email, dept: s.dept,
@@ -2869,7 +2988,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
               notes: `Bulk ${s.label.toLowerCase()} posting ${ref}: ${fresh.length} ${s.noun}${fresh.length === 1 ? "" : "s"}.`,
               terms: "", createdBy: who.email, createdAt: at, paidAt: null,
               paymentMethod: null, relatedNumber: null, postingRef: ref });
-            tx.set(db.collection("finTxns").doc(`sale_${number}`), {
+            // Keyed on the invoice's id (a posting's invoice id is its
+            // number), create-only.
+            tx.create(saleRef, {
               voucher: "sale", date: at, debitAccountId: "ar",
               creditAccountId: `sales_${s.dept}`, amountPkr: total,
               partyId: agentId, dept: s.dept, invoiceId: number,
@@ -2886,7 +3007,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
                 // The vendor's bill for this line: cost of sales up,
                 // payable to the vendor up. Named as the console names
                 // a cost line, so profit and "no vendor cost" read it.
-                tx.set(db.collection("finTxns").doc(bill), {
+                tx.create(db.collection("finTxns").doc(bill), {
                   voucher: "bill", date: at,
                   debitAccountId: `cos_${s.dept}`, creditAccountId: "ap",
                   amountPkr: c.costPkr, partyId: c.vendorId, dept: s.dept,
@@ -3058,7 +3179,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }
         if (!fresh.length) return { rows: 0 };
         const txnRef = db.collection("finTxns").doc(`sale_${number}`);
-        const hasTxn = (await tx.get(txnRef)).exists;
+        // Only this posting's own sale entry is voided: under the old
+        // numbering another invoice's sale could sit at this key.
+        const txnSnap = await tx.get(txnRef);
+        const hasTxn = txnSnap.exists
+          && String((txnSnap.data() || {}).invoiceId || number) === number;
         const first = fresh[0].row;
         const total = fresh.reduce((a, f) =>
           a + (Number(f.row.posting.amountPkr) || 0), 0);

@@ -18,13 +18,19 @@ typedef AgentCreate = Future<QuotationAgent> Function(
 /// The new account, or null when the form was closed.
 Future<QuotationAgent?> showNewAgentDialog(BuildContext context,
         {String prefillName = '',
-        AgentCreate create = createQuotationAgent}) =>
+        bool customer = false,
+        AgentCreate? create}) =>
     showDialog<QuotationAgent>(
         context: context,
-        builder: (_) => _NewAgentDialog(prefillName, create));
+        builder: (_) => _NewAgentDialog(
+            prefillName,
+            create ??
+                (customer ? createQuickCustomer : createQuotationAgent),
+            customer));
 
 class _NewAgentDialog extends StatefulWidget {
-  const _NewAgentDialog(this.prefillName, this.create);
+  const _NewAgentDialog(this.prefillName, this.create, this.customer);
+  final bool customer;
   final String prefillName;
   final AgentCreate create;
 
@@ -51,7 +57,8 @@ class _State extends State<_NewAgentDialog> {
 
   Future<void> _save() async {
     if (_name.text.trim().length < 2) {
-      setState(() => _error = "Write the agent's name.");
+      setState(() => _error =
+          "Write the ${widget.customer ? 'customer' : 'agent'}'s name.");
       return;
     }
     setState(() {
@@ -88,13 +95,17 @@ class _State extends State<_NewAgentDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: const Text('New travel agent account'),
+        title: Text(widget.customer
+            ? 'New customer account'
+            : 'New travel agent account'),
         content: SizedBox(
           width: 420,
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              _box('Agent name *', _name, 'name'),
-              _box('Agency / company', _company, 'company'),
+              _box(widget.customer ? 'Customer name *' : 'Agent name *',
+                  _name, 'name'),
+              _box(widget.customer ? 'CNIC / passport no.' : 'Agency / company',
+                  _company, 'company'),
               _box('Phone / WhatsApp', _phone, 'phone',
                   type: TextInputType.phone),
               _box('Email', _email, 'email',
@@ -134,7 +145,12 @@ class _State extends State<_NewAgentDialog> {
 
 /// The "+ New agent account" button shown under an agent search.
 class NewAgentButton extends StatelessWidget {
-  const NewAgentButton({super.key, required this.typed, required this.onMade});
+  const NewAgentButton(
+      {super.key,
+      required this.typed,
+      required this.onMade,
+      this.customer = false});
+  final bool customer;
   final String typed;
   final ValueChanged<QuotationAgent> onMade;
 
@@ -142,14 +158,16 @@ class NewAgentButton extends StatelessWidget {
   Widget build(BuildContext context) => Align(
         alignment: Alignment.centerLeft,
         child: TextButton.icon(
-          key: const ValueKey('new-agent-open'),
+          key: ValueKey(customer ? 'new-customer-open' : 'new-agent-open'),
           icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
           label: Text(typed.trim().length >= 2
-              ? 'New agent account for "${typed.trim()}"'
-              : 'New agent account'),
+              ? 'New ${customer ? 'customer' : 'agent'} account for '
+                  '"${typed.trim()}"'
+              : 'New ${customer ? 'customer' : 'agent'} account'),
           onPressed: () async {
             final a =
-                await showNewAgentDialog(context, prefillName: typed.trim());
+                await showNewAgentDialog(context,
+                    prefillName: typed.trim(), customer: customer);
             if (a != null) onMade(a);
           },
         ),

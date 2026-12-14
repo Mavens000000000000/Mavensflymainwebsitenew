@@ -3,6 +3,7 @@
 /// description, quantity and price are written for it.
 library;
 
+import 'airports.dart';
 import 'package:intl/intl.dart';
 
 import 'models/cms_models.dart';
@@ -37,7 +38,8 @@ List<Airport> parseAirports(String text) => [
       for (final line in text.split('\n'))
         if (line.split('|') case [final c, final city, final name, final cc]
             when c.length == 3)
-          Airport(c, city, name, cc.trim()),
+          // The city the desk calls it by: ISB is Islamabad, not Attock.
+          Airport(c, kAirportCities[c] ?? city, name, cc.trim()),
     ];
 
 /// Airports for what was typed: the exact code first, then codes and
@@ -60,7 +62,11 @@ List<Airport> matchingAirports(List<Airport> all, String typed, {int max = 8}) {
       if (rank(a) < 9) a,
   ]..sort((a, b) {
       final r = rank(a).compareTo(rank(b));
-      return r != 0 ? r : a.city.compareTo(b.city);
+      if (r != 0) return r;
+      // The airports the desk sells first: Islamabad before Isla Baltra.
+      final known = (kAirportCities.containsKey(a.code) ? 0 : 1)
+          .compareTo(kAirportCities.containsKey(b.code) ? 0 : 1);
+      return known != 0 ? known : a.city.compareTo(b.city);
     });
   return hits.take(max).toList();
 }
@@ -107,6 +113,16 @@ List<(String, String)> matchingAirlines(String typed, {int max = 6}) {
   ].take(max).toList();
 }
 
+/// What is wrong with a typed airport, else null: three letters
+/// that are no airport's code and begin no city's name.
+String? airportProblem(List<Airport> all, String typed) {
+  final t = typed.trim();
+  if (all.isEmpty || !RegExp(r'^[A-Za-z]{3}$').hasMatch(t)) return null;
+  return matchingAirports(all, t, max: 1).isEmpty
+      ? 'No airport has the code ${t.toUpperCase()}'
+      : null;
+}
+
 final _day = DateFormat('d MMM yyyy');
 String serviceDate(DateTime d) => _day.format(d);
 
@@ -122,7 +138,7 @@ class FlightLeg {
   bool get isEmpty => from.trim().isEmpty && to.trim().isEmpty;
 
   String get words => _join([
-        '${from.trim()} › ${to.trim()}',
+        '${airportLabel(from)} › ${airportLabel(to)}',
         if (flightNo.trim().isNotEmpty)
           'Flight ${flightNo.trim().toUpperCase()}',
         if (depart != null) serviceDate(depart!),
@@ -176,7 +192,7 @@ InvoiceItem airTicketLine({
           'Sector',
           from.trim().isEmpty && to.trim().isEmpty
               ? ''
-              : '${from.trim()} › ${to.trim()}'
+              : '${airportLabel(from)} › ${airportLabel(to)}'
         ),
         ('Flight', flightNo.toUpperCase()),
         ('Class', bookingClass),
@@ -193,7 +209,7 @@ InvoiceItem airTicketLine({
         passenger,
         airline,
         if (from.trim().isNotEmpty || to.trim().isNotEmpty)
-          '${from.trim()} › ${to.trim()}',
+          '${airportLabel(from)} › ${airportLabel(to)}',
         if (flightNo.trim().isNotEmpty)
           'Flight ${flightNo.trim().toUpperCase()}',
         if (bookingClass.trim().isNotEmpty) bookingClass.trim(),

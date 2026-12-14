@@ -18,6 +18,7 @@ import '../../../data/invoice_costs.dart'
     show kCostServices, costServiceForCategory, vendorsForService;
 import '../../../data/models/cms_models.dart';
 import '../../../data/quotation_link.dart';
+import '../admin_finance.dart' show showPartyDialog;
 import '../admin_providers.dart';
 import '../invoice_costs_dialog.dart';
 import '../transaction_panel.dart';
@@ -1531,6 +1532,41 @@ class _CostEntryState extends State<CostEntryDialog> {
                     PickOption(v.id, v.name),
                 ],
                 onChanged: (v) => setState(() => _vendor = v),
+              ),
+              // A vendor that has no account yet is opened from here.
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Consumer(
+                  builder: (context, ref, _) => TextButton.icon(
+                    key: const ValueKey('cost-new-vendor'),
+                    icon: const Icon(Icons.person_add_alt, size: 16),
+                    label: const Text('New vendor'),
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            final id = await showPartyDialog(
+                              context,
+                              ref,
+                              null,
+                              forceType: 'vendor',
+                              prefillServices: [
+                                if (_service.isNotEmpty) _service,
+                              ],
+                            );
+                            if (id == null || !mounted) return;
+                            try {
+                              final v = await widget.api.vendors();
+                              if (mounted) {
+                                setState(() {
+                                  _vendors = v;
+                                  _allVendors = true;
+                                  _vendor = id;
+                                });
+                              }
+                            } catch (_) {}
+                          },
+                  ),
+                ),
               ),
               if (_narrowed)
                 Align(

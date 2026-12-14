@@ -19,7 +19,8 @@ class StatementAccount {
       required this.type,
       this.phone = '',
       this.email = '',
-      this.address = ''});
+      this.address = '',
+      this.subHead = ''});
 
   factory StatementAccount.fromMap(Map<String, dynamic> m) => StatementAccount(
       id: '${m['id'] ?? ''}',
@@ -27,8 +28,11 @@ class StatementAccount {
       type: '${m['type'] ?? 'customer'}',
       phone: '${m['phone'] ?? ''}',
       email: '${m['email'] ?? ''}',
-      address: '${m['address'] ?? ''}');
+      address: '${m['address'] ?? ''}',
+      subHead: '${m['subHead'] ?? ''}');
 
+  /// The Chart of Accounts sub-head the account is filed under.
+  final String subHead;
   final String id;
   final String name;
   final String type;

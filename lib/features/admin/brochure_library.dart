@@ -20,6 +20,7 @@ import '../../core/utils/export/pdf_open_stub.dart'
     if (dart.library.js_interop) '../../core/utils/export/pdf_open_web.dart';
 import '../../data/brochure_library.dart';
 import 'quotation/quotation_pdf_actions.dart' show quotationWhatsAppUrl;
+import 'widgets/file_viewer.dart';
 import 'widgets/entry_shell.dart';
 
 /// Opens the upload form straight away; true when a file was added.
@@ -148,6 +149,12 @@ class _BrochureLibraryState extends State<BrochureLibrary> {
       if (mounted) setState(() => _working = '');
     }
     return null;
+  }
+
+  Future<void> _view(Brochure b) async {
+    final bytes = await _fetch(b);
+    if (bytes == null || !mounted) return;
+    await showFileViewer(context, name: b.name, bytes: bytes, mime: b.mime);
   }
 
   Future<void> _download(Brochure b) async {
@@ -452,6 +459,12 @@ class _BrochureLibraryState extends State<BrochureLibrary> {
           )
         else
           Wrap(spacing: 8, runSpacing: 8, children: [
+            FilledButton.icon(
+              key: ValueKey('brochure-view-${b.id}'),
+              onPressed: _working.isEmpty ? () => _view(b) : null,
+              icon: const Icon(Icons.visibility_outlined, size: 18),
+              label: const Text('View'),
+            ),
             FilledButton.tonalIcon(
               key: ValueKey('brochure-download-${b.id}'),
               onPressed: _working.isEmpty ? () => _download(b) : null,

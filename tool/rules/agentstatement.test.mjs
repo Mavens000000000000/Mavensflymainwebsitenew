@@ -134,6 +134,7 @@ console.log('\n2. the routes');
   const out = JSON.stringify(r.body);
   check('nothing internal leaves: no narration, cost, vendor, ledger account, note, CNIC or poster',
     !/INTERNAL|narration|Saudia|123456|cos_|sales_umrah|"ar"|debitAccount|creditAccount|35202|acc@example|createdBy|credit limit/.test(out), out);
+  check('nor the sub-head of the chart it is filed under', r.body.account.subHead === '');
   r = await call('/admin/agent-statement?party=AG2');
   check('another department\'s agent: 404', r.status === 404);
   r = await call('/admin/agent-statement?party=VE1');
@@ -143,6 +144,11 @@ console.log('\n2. the routes');
   r = await call('/admin/agent-statement?party=AG1&from=2026-10-10&to=2026-12-31');
   check('a period carries the earlier balance as opening', r.body.opening === 170000 && r.body.lines.length === 1 && r.body.balance === 120000);
 
+  await db.doc('finAccounts/ar_agents').set({ name: 'Receivable - Travel Agents' });
+  who = 'acc@example.test';
+  r = await call('/admin/agent-statement?party=AG1');
+  check('Accounts is told the sub-head the account is filed under',
+    r.body.account.subHead === 'Receivable - Travel Agents', JSON.stringify(r.body.account));
   who = 'sales@example.test';
   r = await call('/admin/statement-accounts');
   check('a customer the login invoiced itself is included, whatever the department',

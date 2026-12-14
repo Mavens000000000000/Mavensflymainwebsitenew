@@ -378,7 +378,8 @@ const kDepartmentDefaults = <Department, List<String>>{
   Department.sales: [
     'crm.view', 'crm.create', 'crm.edit', 'crm.assign', 'crm.export',
     'crm.insights',
-    'invoices.view', 'invoices.create', 'invoices.print',
+    'invoices.view', 'invoices.create', 'invoices.edit',
+    'invoices.print',
     'bookings.view', 'bookings.update', 'bookings.cancel',
     'packages.view', 'groupTickets.view',
     'quotations.view', 'quotations.manage',

@@ -257,6 +257,24 @@ Future<String?> nextInvoiceNumber({bool b2b = false}) async {
   }
 }
 
+/// Files ledger entries under the sub-heads of the chart
+/// (`POST /admin/party-accounts/sync`): one party's when [partyId] is
+/// given, else every entry still on a general account. Best effort.
+Future<void> syncPartyAccounts({String partyId = ''}) async {
+  try {
+    final idToken = await FirebaseAuth.instance.currentUser?.getIdToken();
+    if (idToken == null) return;
+    await http
+        .post(Uri.parse('$kApiBase/admin/party-accounts/sync'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $idToken',
+            },
+            body: json.encode({'partyId': partyId}))
+        .timeout(const Duration(seconds: 30));
+  } catch (_) {}
+}
+
 /// Sales confirms an invoice: the server posts the sale to the customer
 /// ledger (`POST /admin/invoice-ledger`). Null when posted; otherwise
 /// the reason in plain words.
@@ -403,3 +421,26 @@ const Map<String, String> kServiceTabNames = {
   'tour': 'Tours',
   'groupTicket': 'Group Tickets',
 };
+
+/// Invoices that share a number, with the ledger entries on it
+/// (`GET /admin/invoice-number-duplicates`). Read-only; Accounts and
+/// the CEO. Throws a sentence the screen can show.
+Future<List<Map<String, dynamic>>> fetchInvoiceNumberDuplicates() async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) throw StateError('You are signed out.');
+  final r = await http.get(
+      Uri.parse('$kApiBase/admin/invoice-number-duplicates'),
+      headers: {
+        'Authorization': 'Bearer ${await user.getIdToken()}'
+      }).timeout(const Duration(seconds: 30));
+  final decoded = json.decode(r.body);
+  if (r.statusCode != 200 || decoded is! Map) {
+    throw StateError(decoded is Map && decoded['error'] != null
+        ? '${decoded['error']}'
+        : 'The list could not be loaded (${r.statusCode}).');
+  }
+  return [
+    for (final g in (decoded['groups'] as List? ?? const []))
+      if (g is Map) Map<String, dynamic>.from(g),
+  ];
+}

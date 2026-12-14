@@ -38,6 +38,7 @@ import '../../data/repositories.dart'
     show packagesProvider, paymentSettingsProvider;
 import 'admin_providers.dart';
 import 'agent_statement.dart';
+import 'invoice_duplicates_dialog.dart';
 import 'invoice_costs_dialog.dart';
 import 'quotation/new_agent_dialog.dart';
 import 'quotation/quotation_detail.dart';
@@ -150,8 +151,21 @@ class _AdminInvoicesSectionState
               .where((d) => d.dept == me.department.id)
               .toList(growable: false);
         }
+        // One row per invoice: its receipts are inside it. A receipt
+        // whose invoice is not in the list keeps its own row.
+        final receiptsOf = receiptsByInvoice(docs);
         if (_kind != 'all') {
           docs = docs.where((d) => d.kind == _kind).toList(growable: false);
+        } else {
+          final numbers = {
+            for (final d in docs)
+              if (d.kind != 'receipt') d.number,
+          };
+          docs = docs
+              .where((d) =>
+                  d.kind != 'receipt' ||
+                  !numbers.contains(invoiceNumberOfReceipt(d)))
+              .toList(growable: false);
         }
         if (_status != 'all') {
           docs = docs
@@ -289,6 +303,14 @@ class _AdminInvoicesSectionState
                       icon: const Icon(Icons.trending_up, size: 16),
                       label: const Text('Quotation profit'),
                     ),
+                  if (me?.department == Department.accounts ||
+                      me?.department == Department.superAdmin)
+                    OutlinedButton.icon(
+                      key: const ValueKey('invoices-shared-numbers'),
+                      onPressed: () => showInvoiceDuplicates(context),
+                      icon: const Icon(Icons.copy_all_outlined, size: 16),
+                      label: const Text('Shared numbers'),
+                    ),
                   OutlinedButton.icon(
                     key: const ValueKey('invoices-agent-statements'),
                     onPressed: () => showAgentStatements(context),
@@ -366,6 +388,7 @@ class _AdminInvoicesSectionState
                     onChanged: _setSearch,
                   ),
                   FilterDropdown<String>(
+                    key: const ValueKey('invoice-type-filter'),
                     label: 'Type',
                     value: _kind,
                     items: const ['all', 'invoice', 'receipt'],
@@ -452,6 +475,7 @@ class _AdminInvoicesSectionState
                   rows: docs,
                   rowId: (d) => d.id,
                   columns: invoiceColumns(
+                      receiptsOf: receiptsOf,
                       costStates: costStates,
                       costBills: costBills,
                       // One request for the newest receipts on show.
@@ -473,7 +497,8 @@ class _AdminInvoicesSectionState
                     context: context,
                     builder: (_) => _InvoiceDetailDialog(docId: d.id),
                   ),
-                  quickView: (context, d) => _invoicePeek(d),
+                  quickView: (context, d) => _invoicePeek(
+                      d, receiptsOf[d.number] ?? const [], me),
                   // Tick several, send each to its own customer.
                   bulkActions: [
                     if (staffCan(me, 'invoices.print') ||
@@ -550,6 +575,17 @@ class _AdminInvoicesSectionState
                       ),
                   ],
                   rowActions: (context, d) => [
+                    if (d.kind != 'receipt' && canEditInvoices(me))
+                      IconButton(
+                        key: ValueKey('invoice-edit-${d.number}'),
+                        tooltip: 'Edit invoice',
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(Icons.edit_outlined,
+                            size: 17, color: cc.textSecondary),
+                        onPressed: () => showInvoiceEditor(
+                            context, ProviderScope.containerOf(context),
+                            existing: d, partyType: d.partyType),
+                      ),
                     // Deleting is the CEO's alone; the server refuses
                     // everyone else, so nobody else is shown the button.
                     if (me?.department == Department.superAdmin)
@@ -687,7 +723,9 @@ class _AdminInvoicesSectionState
   }
 
   /// The peek: what is owed, and on what, without opening the document.
-  Widget _invoicePeek(InvoiceDoc d) => Column(
+  Widget _invoicePeek(
+          InvoiceDoc d, List<InvoiceDoc> receipts, StaffMember? me) =>
+      Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -722,6 +760,57 @@ class _AdminInvoicesSectionState
               child: Text('• ${it.title} — ${formatPkr(it.totalPkr)}',
                   style: AppType.bodyDense()),
             ),
+          if (d.kind != 'receipt') ...[
+            const SizedBox(height: AppSpace.md),
+            Text(
+                receipts.isEmpty
+                    ? 'No receipt yet'
+                    : '${receipts.length} receipt'
+                        '${receipts.length == 1 ? '' : 's'}',
+                key: const ValueKey('invoice-peek-receipts'),
+                style: AppType.labelSmall()
+                    .copyWith(fontWeight: FontWeight.w700)),
+            for (final r in receipts)
+              InkWell(
+                key: ValueKey('invoice-peek-receipt-${r.number}'),
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => _InvoiceDetailDialog(docId: r.id),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(children: [
+                    Icon(Icons.receipt_long_outlined,
+                        size: 15, color: cc.success),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                          '${r.number}\n'
+                          '${r.createdAt == null ? '' : _fmt.format(r.createdAt!)}'
+                          '${(r.paymentMethod ?? '').isEmpty ? '' : ' · ${r.paymentMethod}'}',
+                          style: AppType.bodyDense()),
+                    ),
+                    Text(formatPkr(r.totalPkr),
+                        style: AppType.bodyDense()
+                            .copyWith(fontWeight: FontWeight.w700)),
+                    Icon(Icons.chevron_right,
+                        size: 16, color: cc.textTertiary),
+                  ]),
+                ),
+              ),
+            if (canEditInvoices(me))
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpace.sm),
+                child: OutlinedButton.icon(
+                  key: const ValueKey('invoice-peek-edit'),
+                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  label: const Text('Edit invoice'),
+                  onPressed: () => showInvoiceEditor(
+                      context, ProviderScope.containerOf(context),
+                      existing: d, partyType: d.partyType),
+                ),
+              ),
+          ],
         ],
       );
 
@@ -740,6 +829,60 @@ class _AdminInvoicesSectionState
 }
 
 
+/// What an invoice is for. Staff choose a category, never a
+/// department: the category decides the sales account it posts to.
+const kInvoiceCategories = <String, String>{
+  'umrah': 'Umrah / Hajj',
+  'visas': 'Visa',
+  'hotels': 'Hotel',
+  'ticketing': 'Air ticket',
+  'transport': 'Transport',
+  'tours': 'Tour',
+};
+
+/// The category printed for a stored invoice.
+String invoiceCategoryLabel(String dept) =>
+    kInvoiceCategories[dept] ?? 'Other';
+
+/// The category a ready service form belongs to.
+String categoryOfService(InvoiceService s) => switch (s) {
+      InvoiceService.airTicket => 'ticketing',
+      InvoiceService.hotel => 'hotels',
+      InvoiceService.visa => 'visas',
+      InvoiceService.transport => 'transport',
+      InvoiceService.umrahPackage => 'umrah',
+    };
+
+/// The invoice number a receipt was issued against.
+String invoiceNumberOfReceipt(InvoiceDoc d) =>
+    (d.relatedNumber ?? '').isNotEmpty
+        ? d.relatedNumber!
+        : d.number
+            .replaceFirst('RCP', 'INV')
+            .replaceAll(RegExp(r'-P\d+$'), '');
+
+/// Receipts by the number of their invoice, oldest first.
+Map<String, List<InvoiceDoc>> receiptsByInvoice(Iterable<InvoiceDoc> all) {
+  final out = <String, List<InvoiceDoc>>{};
+  for (final d in all) {
+    if (d.kind != 'receipt') continue;
+    (out[invoiceNumberOfReceipt(d)] ??= []).add(d);
+  }
+  for (final l in out.values) {
+    l.sort((a, b) => (a.createdAt ?? DateTime(2000))
+        .compareTo(b.createdAt ?? DateTime(2000)));
+  }
+  return out;
+}
+
+/// Who may change an invoice: the desk that sells, Accounts, the CEO.
+bool canEditInvoices(StaffMember? me) =>
+    me != null &&
+    (me.department == Department.superAdmin ||
+        me.department == Department.accounts ||
+        staffCan(me, 'invoices.edit') ||
+        staffCan(me, 'invoices.create'));
+
 /// The Accounts document columns.
 ///
 /// This is the money surface, so the rules are stricter than elsewhere:
@@ -756,6 +899,9 @@ class _AdminInvoicesSectionState
 List<AppColumn<InvoiceDoc>> invoiceColumns(
         {Map<String, InvoiceCostState>? costStates,
         Map<String, List<FinTxn>>? costBills,
+
+        /// Each invoice's receipts; when given, a column counts them.
+        Map<String, List<InvoiceDoc>>? receiptsOf,
 
         /// The receipts on show; when given, each one's file status is
         /// a column (Receipt Not Attached, Receipt Uploaded, …).
@@ -901,10 +1047,10 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
         ),
       AppColumn(
         id: 'dept',
-        label: 'Department',
+        label: 'Category',
         flex: 2,
         hiddenByDefault: true,
-        text: (d) => Department.byId(d.dept).label,
+        text: (d) => invoiceCategoryLabel(d.dept),
       ),
       AppColumn(
         id: 'phone',
@@ -919,6 +1065,27 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
         hiddenByDefault: true,
         text: (d) => d.paymentMethod ?? '',
       ),
+      if (receiptsOf != null)
+        AppColumn(
+          id: 'receipts',
+          label: 'Receipts',
+          width: 150,
+          searchable: false,
+          text: (d) => d.kind == 'receipt'
+              ? ''
+              : '${receiptsOf[d.number]?.length ?? 0}',
+          cell: (context, d) {
+            final n = receiptsOf[d.number]?.length ?? 0;
+            if (d.kind == 'receipt') return const SizedBox.shrink();
+            return Align(
+              alignment: Alignment.centerLeft,
+              child: StatusPill.tone(
+                  n == 0 ? 'No receipt' : '$n receipt${n == 1 ? '' : 's'}',
+                  n == 0 ? StatusTone.waiting : StatusTone.good,
+                  key: ValueKey('invoice-receipts-${d.number}')),
+            );
+          },
+        ),
       if (receiptIds.isNotEmpty)
       AppColumn(
         id: 'file',
@@ -1010,8 +1177,8 @@ class _InvoiceDetailDialogState
               DetailRow('Agency', doc.agencyName),
               DetailRow('Phone', doc.phone),
               DetailRow('Email', doc.email),
-              DetailRow('Department', Department.byId(doc.dept).label),
-              DetailRow('Service / category', doc.serviceCategory),
+              DetailRow('Category', invoiceCategoryLabel(doc.dept)),
+              DetailRow('Service details', doc.serviceCategory),
               DetailRow('Created',
                   _fmt.format(doc.createdAt ?? DateTime.now())),
               if (doc.paidAt != null)
@@ -1231,10 +1398,11 @@ class _InvoiceDetailDialogState
             label: const Text('Costs and vendors'),
             onPressed: () => showInvoiceCosts(context, doc),
           ),
-        if (!isReceipt)
-          IconButton(
-            tooltip: 'Edit',
-            icon: const Icon(Icons.edit_outlined),
+        if (!isReceipt && canEditInvoices(me))
+          OutlinedButton.icon(
+            key: const ValueKey('invoice-detail-edit'),
+            label: const Text('Edit'),
+            icon: const Icon(Icons.edit_outlined, size: 16),
             onPressed: () {
               Navigator.pop(context);
               showInvoiceEditor(
@@ -1653,6 +1821,7 @@ Future<void> showInvoiceEditor(
   // The agent accounts, from the server: the accounts themselves are
   // closed to the selling desks. Asked once, when B2B is first shown.
   Future<List<QuotationAgent>>? agentsFuture;
+  Future<List<QuotationAgent>>? customersFuture;
   // The saved agent account the invoice posts to; '' when typed.
   var agentId = existing?.agentId ?? '';
   var agentLinkedName = existing?.agentId.isNotEmpty == true
@@ -1712,6 +1881,16 @@ Future<void> showInvoiceEditor(
       (me != null && me.department != Department.superAdmin
           ? me.department.id
           : 'umrah');
+  // "Other" keeps the invoice where it was (or with its maker's desk).
+  final otherDept = !kInvoiceCategories.containsKey(dept)
+      ? dept
+      : (me != null &&
+              me.department != Department.superAdmin &&
+              !kInvoiceCategories.containsKey(me.department.id)
+          ? me.department.id
+          : 'sales');
+  // An invoice that came with its category keeps it.
+  var categoryPicked = existing != null || prefillDept != null;
   final items = <(TextEditingController, TextEditingController,
       TextEditingController)>[];
 
@@ -2028,6 +2207,58 @@ Future<void> showInvoiceEditor(
                       );
                     },
                   ),
+                if (!isB2b)
+                  // A saved customer fills the name, phone and email; a
+                  // new one is opened from the popup.
+                  FutureBuilder<List<QuotationAgent>>(
+                    future: customersFuture ??= fetchQuickCustomers(),
+                    builder: (context, snap) {
+                      final saved = snap.data ?? const <QuotationAgent>[];
+                      void pick(QuotationAgent a) => setLocal(() {
+                            name.text = a.name;
+                            phone.text = a.phone;
+                            email.text = a.email;
+                          });
+                      return Padding(
+                        padding:
+                            const EdgeInsets.only(bottom: AppSpace.md),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (saved.isNotEmpty)
+                                DropdownMenu<QuotationAgent>(
+                                  key: const ValueKey(
+                                      'invoice-customer-search'),
+                                  expandedInsets: EdgeInsets.zero,
+                                  enableFilter: true,
+                                  requestFocusOnTap: true,
+                                  label: const Text(
+                                      'Type to find a saved customer'),
+                                  dropdownMenuEntries: [
+                                    for (final a in saved)
+                                      DropdownMenuEntry(
+                                          value: a,
+                                          label: a.phone.isEmpty
+                                              ? a.name
+                                              : '${a.name} · ${a.phone}'),
+                                  ],
+                                  onSelected: (a) {
+                                    if (a != null) pick(a);
+                                  },
+                                ),
+                              if (!snap.hasError)
+                                NewAgentButton(
+                                    customer: true,
+                                    typed: '',
+                                    onMade: (a) {
+                                      customersFuture =
+                                          Future.value([...saved, a]);
+                                      pick(a);
+                                    }),
+                            ]),
+                      );
+                    },
+                  ),
                 // Sectioned form (premium pass): the editor was one
                 // bare stack; eyebrows name each block so the eye
                 // lands on Customer / Line items / Charges without
@@ -2081,23 +2312,29 @@ Future<void> showInvoiceEditor(
                 AdaptiveRow(spacing: AppSpace.smd, children: [
                   Expanded(
                     child: DropdownButtonFormField<String>(
+                      // Rebuilt when a service form sets the category.
+                      key: ValueKey('invoice-category-$dept'),
                       initialValue: dept,
                       decoration:
-                          const InputDecoration(labelText: 'Department'),
+                          const InputDecoration(labelText: 'Category'),
                       items: [
-                        for (final d in Department.values)
-                          if (d != Department.superAdmin)
-                            DropdownMenuItem(
-                                value: d.id, child: Text(d.label)),
+                        for (final c in kInvoiceCategories.entries)
+                          DropdownMenuItem(
+                              value: c.key, child: Text(c.value)),
+                        DropdownMenuItem(
+                            value: otherDept, child: const Text('Other')),
                       ],
-                      onChanged: (v) => dept = v ?? dept,
+                      onChanged: (v) => setLocal(() {
+                        dept = v ?? dept;
+                        categoryPicked = true;
+                      }),
                     ),
                   ),
                   Expanded(
                     child: TextField(
                         controller: category,
                         decoration: const InputDecoration(
-                            labelText: 'Service / category',
+                            labelText: 'Service details',
                             hintText: 'Umrah package, Dubai visa…')),
                   ),
                 ]),
@@ -2144,6 +2381,12 @@ Future<void> showInvoiceEditor(
                               }
                               if (category.text.trim().isEmpty) {
                                 category.text = s.category;
+                              }
+                              // The first service added names the
+                              // category, unless staff chose one.
+                              if (!categoryPicked) {
+                                dept = categoryOfService(s);
+                                categoryPicked = true;
                               }
                             });
                           },

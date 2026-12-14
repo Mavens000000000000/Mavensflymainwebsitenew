@@ -283,12 +283,15 @@ console.log('\n4. the site is B2C: the agent-portal surface is gone');
     !/mavensflyagents/.test(read('web/llms.txt')));
 
   const DASH = read('lib/features/admin/admin_dashboard.dart');
-  check('the accounting sidebar has no Agents ledger entry',
-    !/'Agents',\s*\n\s*\(\) => const FinPartiesScreen\(type: 'agent'\)/
+  // The owner brought agent accounts back on 2026-12-14: Accounts
+  // opens and maintains them under Finance. (This check used to
+  // assert the entry was gone.)
+  check('the accounting sidebar has a Travel Agents entry again',
+    /'Travel Agents',\s*\n\s*\(\) => const FinPartiesScreen\(type: 'agent'\)/
       .test(DASH));
-  check('but the reason is recorded where the entry was',
-    /HISTORICAL agent vouchers keep\s*\n\s*\/\/ rendering/.test(DASH),
-    'a silent absence reads as an accident and gets re-added');
+  check('and the decision is recorded where the entry is',
+    /B2B agent accounts are back \(owner, 2026-12-14\)/.test(DASH),
+    'an unexplained entry reads as an accident and gets removed');
 
   const INV = read('lib/features/admin/admin_invoices.dart');
   check('new invoices go straight to B2C — no chooser',

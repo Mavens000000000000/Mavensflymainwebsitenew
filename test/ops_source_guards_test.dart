@@ -240,9 +240,16 @@ String _sha256(List<int> data) {
 /// `firestore.rules` scopes bookings, invoices and activity by
 /// department, and `booking_providers.dart` asks only for what a
 /// department may read. Nothing else moved.
+///
+/// `firestore.rules` re-frozen 2026-12-14 (owner decision: only Accounts
+/// and the CEO set a party's Chart of Accounts sub-head): `accountId`
+/// on a party is refused from every other desk.
+/// And for the owner decision of the same day that the Sales desk
+/// edits the invoices it may see: `invoices.edit` joins the Sales
+/// defaults.
 const _frozen = <String, String>{
   'firestore.rules':
-      'ed63c0bc718be46609edd4562984e10804fdb28df535b231caf2fec85838988a',
+      'b679fe6ce5a9523136172cbcfc4b3dffacce1b7281e6bfe440ece49fd77b2700',
   'firestore.indexes.json':
       '5dc8e2074fbbd0b25c2e39fea91f6d0eb0d74b96e3e3280f22eaa175020437d9',
   'functions/booking-alerts.js':

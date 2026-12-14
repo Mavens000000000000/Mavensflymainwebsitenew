@@ -165,7 +165,9 @@ class _ServiceFormState extends State<_ServiceForm> {
           controller: _ctrl(key),
           onChanged: (_) => setState(() => _airportBox = key),
           decoration: InputDecoration(
-              labelText: label, hintText: 'Type a city or code, e.g. Lahore'),
+              labelText: label,
+              hintText: 'Type a city or code, e.g. Lahore',
+              errorText: airportProblem(_airports, typed)),
         ),
         for (final a in matches)
           InkWell(
