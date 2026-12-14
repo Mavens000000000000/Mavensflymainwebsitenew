@@ -380,7 +380,9 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
               icon: const Icon(Icons.grid_on, size: 16),
               label: const Text('Excel'),
               onPressed: report.rows.isEmpty
-                  ? null
+                  ? () => ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text('Nothing to export: no rows match.')))
                   : () => exportSheet(
                         'sales-performance-${_d(from)}-to-${_d(to)}.xlsx',
                         headers,

@@ -413,7 +413,7 @@ class _RatesState extends ConsumerState<ServiceRateManagementScreen> {
         SectionToolbar(
           title: 'Service Rate Management',
           subtitle: 'The rates quotations are priced from. Maintained by '
-              'Admin; kept in this system only',
+              'Website & Digital Content; kept in this system only',
           count: sheet == null ? null : rows.length,
           actions: [
             if (edit) ...[

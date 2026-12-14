@@ -371,13 +371,13 @@ final _sections = <_Section>[
   _Section(Icons.fact_check_outlined, 'Bank Reconciliation',
       () => const BankReconcileScreen(), _accountsDept,
       group: 'FINANCE'),
-  // There is deliberately no 'Agents' ledger entry here: the business
-  // is B2C only (owner decision, Aug 2026). The Party model still
-  // understands type 'agent' so any HISTORICAL agent vouchers keep
-  // rendering in statements — removing the menu removes the workflow,
-  // not the records.
   _Section(Icons.person_outline, 'Customers',
       () => const FinPartiesScreen(type: 'customer'), _accountsDept,
+      group: 'FINANCE'),
+  // B2B agent accounts are back (owner, 2026-12-14): Accounts and
+  // Admin open and maintain them here.
+  _Section(Icons.handshake_outlined, 'Travel Agents',
+      () => const FinPartiesScreen(type: 'agent'), _accountsDept,
       group: 'FINANCE'),
   _Section(Icons.storefront_outlined, 'Vendors',
       () => const FinPartiesScreen(type: 'vendor'), _accountsDept,
@@ -997,7 +997,8 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
           // Raising a quotation is Sales & Operations work; the CEO
           // view holds that work too.
           showNewQuotation: workspace != Workspace.finance &&
-              workspace != Workspace.operations,
+              workspace != Workspace.operations &&
+              workspace != Workspace.website,
         );
 
     // The top bar's search pill (redesign B1): lands on Quotations,

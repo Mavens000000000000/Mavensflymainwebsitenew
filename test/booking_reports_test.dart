@@ -522,8 +522,8 @@ void main() {
               'bookings, because nobody reads one expecting a filter');
     });
 
-    test('an empty report cannot be exported', () {
-      expect(panel.contains('table.isEmpty || _busy'), isTrue);
+    test('an empty sheet is not exported: the button says why', () {
+      expect(panel.contains('Nothing to export: no rows match.'), isTrue);
     });
 
     test('the preview is capped and says so', () {

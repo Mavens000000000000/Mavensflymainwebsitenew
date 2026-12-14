@@ -4723,9 +4723,22 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
 class _AccountsTab extends ConsumerWidget {
   const _AccountsTab();
 
+  static bool _seedTried = false;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final accounts = ref.watch(finAccountsProvider).value ?? const [];
+    final accountsAsync = ref.watch(finAccountsProvider);
+    final accounts = accountsAsync.value ?? const [];
+    // Opened before the Finance Dashboard ever was: the default chart
+    // is created here too, as the empty state promises.
+    if (!_seedTried && accountsAsync.hasValue && accounts.isEmpty) {
+      _seedTried = true;
+      Future.microtask(() async {
+        try {
+          await seedDefaultAccounts();
+        } catch (_) {/* re-seeded at first voucher save */}
+      });
+    }
     // Loading/denied must not render the chart at all-zero balances.
     final txnsAsync = ref.watch(finTxnsProvider);
     if (!txnsAsync.hasValue) {
@@ -4752,7 +4765,6 @@ class _AccountsTab extends ConsumerWidget {
                 key: const ValueKey('coa-pdf'),
                 title: 'Chart of Accounts',
                 solid: false,
-                enabled: accounts.any((a) => a.enabled),
                 bytes: () {
                   final rows = <ReportPdfRow>[];
                   for (final type in AccountType.values) {
@@ -5888,7 +5900,6 @@ class _ReportsTab extends ConsumerWidget {
             key: const ValueKey('report-pdf'),
             title: title,
             solid: false,
-            enabled: rows.isNotEmpty,
             bytes: pdf ??
                 () => buildReportPdfBytes(
                     title: title,

@@ -823,7 +823,9 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                 icon: const Icon(Icons.table_view_outlined, size: 18),
                 label: const Text('Excel'),
                 onPressed: r.lines.isEmpty
-                    ? null
+                    ? () => ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                            content: Text('Nothing to export: no rows match.')))
                     : () => exportSheet(
                         'general-ledger${single == null ? '' : '-${single.name}'}',
                         heads,

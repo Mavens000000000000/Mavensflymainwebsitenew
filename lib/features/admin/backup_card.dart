@@ -21,6 +21,12 @@ import '../../data/models/cms_models.dart' show Department;
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 
+/// The server said no; [status] is its answer.
+class BackupRefused implements Exception {
+  const BackupRefused(this.status);
+  final int status;
+}
+
 /// Fetches the backup; returns the file's bytes.
 typedef BackupFetch = Future<List<int>> Function();
 
@@ -29,7 +35,7 @@ final backupFetchProvider = Provider<BackupFetch>((ref) => () async {
       final r = await http.get(Uri.parse('$kApiBase/admin/backup'),
           headers: {'Authorization': 'Bearer $token'}).timeout(
           const Duration(minutes: 10));
-      if (r.statusCode != 200) throw Exception('refused');
+      if (r.statusCode != 200) throw BackupRefused(r.statusCode);
       return r.bodyBytes;
     });
 
@@ -81,12 +87,21 @@ class _State extends ConsumerState<BackupCard> {
         _counts = counts;
         _file = name;
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
+      // Say which of the three it was, so the next step is clear.
+      final why = e is BackupRefused
+          ? (e.status == 401 || e.status == 403
+              ? 'The server refused: only the CEO login can take a backup. '
+                  'Sign out, sign in again as the CEO and retry.'
+              : 'The server answered with an error (${e.status}).')
+          : e is FormatException || e is TypeError
+              ? 'The file arrived but did not check out.'
+              : 'The server could not be reached or took too long.';
       setState(() {
         _busy = false;
         _error = 'The backup could not be made or did not check out. '
-            'Nothing was saved; try again before changing anything.';
+            '$why Nothing was saved; try again before changing anything.';
       });
     }
   }

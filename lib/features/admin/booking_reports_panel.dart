@@ -263,9 +263,13 @@ class _BookingReportsDialogState
           OutlinedButton.icon(
             icon: const Icon(Icons.grid_on, size: 16),
             label: const Text('Excel / CSV'),
-            onPressed: table.isEmpty || _busy
+            onPressed: _busy
                 ? null
-                : () => _export(() => exportSheet(
+                : table.isEmpty
+                    ? () => ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                            content: Text('Nothing to export: no rows match.')))
+                    : () => _export(() => exportSheet(
                     reportFileName(_report, _period, now),
                     table.headers,
                     table.rows)),
@@ -274,7 +278,8 @@ class _BookingReportsDialogState
           FilledButton.icon(
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
             label: const Text('PDF'),
-            onPressed: table.isEmpty || _busy
+            // An empty report still prints: title, period and the note.
+            onPressed: _busy
                 ? null
                 : () => _export(() => exportPdf(
                     _report.title, table.headers, table.rows,
