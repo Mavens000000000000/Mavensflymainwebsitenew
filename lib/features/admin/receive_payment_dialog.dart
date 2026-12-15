@@ -27,6 +27,10 @@ typedef InvoicePayment = ({
   String accountId,
   String accountName,
 
+  /// Who handed the money over, and anything to remember. Optional.
+  String payerName,
+  String remarks,
+
   /// Receipt files to attach once the payment is posted. Optional.
   List<PickedDoc> attachments,
 });
@@ -52,6 +56,8 @@ class ReceivePaymentForm extends ConsumerStatefulWidget {
 class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
   final _amount = TextEditingController();
   final _reference = TextEditingController();
+  final _payer = TextEditingController();
+  final _remarks = TextEditingController();
   String _method = 'Bank Transfer';
   String _accountId = kBankId;
   bool _accountPicked = false;
@@ -67,6 +73,8 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
   void dispose() {
     _amount.dispose();
     _reference.dispose();
+    _payer.dispose();
+    _remarks.dispose();
     super.dispose();
   }
 
@@ -96,6 +104,8 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
       reference: _reference.text.trim(),
       accountId: account!.id,
       accountName: account.name,
+      payerName: _payer.text.trim(),
+      remarks: _remarks.text.trim(),
       attachments: List.of(_attachments),
     ));
   }
@@ -281,6 +291,25 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
                       ),
                     ),
                   ),
+                ]),
+              ),
+              EntrySection(
+                'WHO PAID',
+                Icons.person_outline,
+                Wrap(spacing: gap, runSpacing: gap, children: [
+                  cell(TextField(
+                    key: const ValueKey('receive-payer'),
+                    controller: _payer,
+                    decoration: InputDecoration(
+                        labelText: 'Paid by (optional)',
+                        hintText: _doc.customerName),
+                  )),
+                  cell(TextField(
+                    key: const ValueKey('receive-remarks'),
+                    controller: _remarks,
+                    decoration: const InputDecoration(
+                        labelText: 'Remarks (optional)'),
+                  )),
                 ]),
               ),
               // Never required: the payment posts with or without it.

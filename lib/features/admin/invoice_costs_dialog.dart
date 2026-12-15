@@ -702,7 +702,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                           value: _vendorId,
                           options: [
                             for (final v in shown)
-                              PickOption(v.id, v.name, subtitle: v.phone),
+                              PickOption(v.id, v.name,
+                                  subtitle: v.phone, tag: v.code),
                           ],
                           onChanged: _busy
                               ? null

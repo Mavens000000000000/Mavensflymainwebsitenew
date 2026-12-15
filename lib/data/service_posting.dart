@@ -35,9 +35,34 @@ class PostingField {
 }
 
 class PostingAgent {
-  const PostingAgent(this.id, this.name);
+  const PostingAgent(this.id, this.name, {this.code = ''});
   final String id;
   final String name;
+
+  /// The account's code (AG-0001, VN-0001, CU-0001); '' when not given.
+  final String code;
+
+  /// What a picker shows and searches: the code, then the name.
+  String get label => code.isEmpty ? name : '$code · $name';
+}
+
+/// Where a vendor is, offered when one is added.
+const kVendorLocations = [
+  'Makkah', 'Madinah', 'Jeddah', 'Riyadh', 'Pakistan', 'UAE', 'Other', //
+];
+
+/// Adds a vendor or a direct customer from inside a posting.
+typedef PostingPartyCreator = Future<PostingAgent> Function(
+    {required String type, required String name, String phone, String city});
+
+Future<PostingAgent> createPostingParty(
+    {required String type,
+    required String name,
+    String phone = '',
+    String city = ''}) async {
+  final m = await const HttpServicePostingApi()._call('/admin/posting/party',
+      body: {'type': type, 'name': name, 'phone': phone, 'city': city});
+  return PostingAgent('${m['id']}', '${m['name']}', code: '${m['code'] ?? ''}');
 }
 
 /// One imported row with its four separate statuses.
@@ -200,7 +225,12 @@ class PostingBoard {
     required this.canPost,
     this.reversals = const [],
     this.vendors = const [],
+    this.customers = const [],
   });
+
+  /// Direct customers (B2C / cash sale); empty for a login that may
+  /// not post.
+  final List<PostingAgent> customers;
 
   /// Vendors to cost against; empty for a login that may not post.
   final List<PostingAgent> vendors;
@@ -402,7 +432,13 @@ class HttpServicePostingApi implements ServicePostingApi {
       ],
       agents: [
         for (final a in (m['agents'] as List? ?? const []))
-          PostingAgent('${a['id']}', '${a['name']}'),
+          PostingAgent('${a['id']}', '${a['name']}',
+              code: '${a['code'] ?? ''}'),
+      ],
+      customers: [
+        for (final a in (m['customers'] as List? ?? const []))
+          PostingAgent('${a['id']}', '${a['name']}',
+              code: '${a['code'] ?? ''}'),
       ],
       batches: [
         for (final b in (m['batches'] as List? ?? const []))
@@ -415,7 +451,8 @@ class HttpServicePostingApi implements ServicePostingApi {
       canPost: m['canPost'] == true,
       vendors: [
         for (final a in (m['vendors'] as List? ?? const []))
-          PostingAgent('${a['id']}', '${a['name']}'),
+          PostingAgent('${a['id']}', '${a['name']}',
+              code: '${a['code'] ?? ''}'),
       ],
       reversals: [
         for (final x in (m['reversals'] as List? ?? const []))

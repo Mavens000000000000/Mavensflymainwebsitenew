@@ -856,7 +856,8 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
       _Section(Icons.storefront_outlined, 'Service Catalogue',
           () => ServiceCatalogueSection(
               key: const ValueKey('service-catalogue'), viewer: me),
-          _perm('rates.view'),
+          // Accounts reads it too: the vendor and who sourced an offer.
+          (m) => staffCan(m, 'rates.view') || _accountsDept(m),
           group: 'SALES'),
       ..._sections.skip(1),
     ];

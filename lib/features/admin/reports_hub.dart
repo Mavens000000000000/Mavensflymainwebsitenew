@@ -98,6 +98,16 @@ class ReportsHubScreen extends ConsumerStatefulWidget {
 class _ReportsHubState extends ConsumerState<ReportsHubScreen> {
   String _search = '';
 
+  /// The one category shown; '' for all of them.
+  String _cat = '';
+
+  /// The order the categories are listed in: money first.
+  static const _order = [
+    'Sales Reports', 'Outstanding Reports', 'Agent & Customer Reports',
+    'Accounts & Finance', 'Vendor Reports', 'Operational Reports',
+    'Service Reports', 'Visa Reports', 'Employee Performance', 'Management',
+  ];
+
   /// The reports the server runs for this login, and its saved views.
   List<ReportInfo> _live = const [];
   List<ReportView> _views = const [];
@@ -217,6 +227,18 @@ class _ReportsHubState extends ConsumerState<ReportsHubScreen> {
     for (final c in cards) {
       if (!categories.contains(c.category)) categories.add(c.category);
     }
+    int rank(String c) {
+      final i = _order.indexOf(c);
+      return i < 0 ? _order.length : i;
+    }
+
+    categories.sort((a, b) => rank(a).compareTo(rank(b)));
+    int countOf(String c) =>
+        live.where((r) => r.category == c).length +
+        cards.where((r) => r.category == c).length;
+    final shownCats = _cat.isEmpty || !categories.contains(_cat)
+        ? categories
+        : [_cat];
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpace.md),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -231,7 +253,25 @@ class _ReportsHubState extends ConsumerState<ReportsHubScreen> {
             hint: 'Search reports…',
             width: 300,
             onChanged: (v) => setState(() => _search = v)),
-        if (_summary.isNotEmpty && q.isEmpty) ...[
+        if (categories.length > 1) ...[
+          const SizedBox(height: AppSpace.smd),
+          Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
+            ChoiceChip(
+              key: const ValueKey('report-cat-all'),
+              label: Text('All  ${cards.length + live.length}'),
+              selected: shownCats.length == categories.length,
+              onSelected: (_) => setState(() => _cat = ''),
+            ),
+            for (final c in categories)
+              ChoiceChip(
+                key: ValueKey('report-cat-$c'),
+                label: Text('$c  ${countOf(c)}'),
+                selected: shownCats.length == 1 && shownCats.first == c,
+                onSelected: (_) => setState(() => _cat = c),
+              ),
+          ]),
+        ],
+        if (_summary.isNotEmpty && q.isEmpty && _cat.isEmpty) ...[
           const SizedBox(height: AppSpace.md),
           ReportCharts(
               summary: _summary,
@@ -258,7 +298,7 @@ class _ReportsHubState extends ConsumerState<ReportsHubScreen> {
                     : 'No report matches "$_search".',
                 style: AppType.body(color: cc.textTertiary)),
           ),
-        for (final cat in categories) ...[
+        for (final cat in shownCats) ...[
           const SizedBox(height: AppSpace.lg),
           Text(cat.toUpperCase(),
               style: AppType.eyebrow(color: cc.textTertiary)),

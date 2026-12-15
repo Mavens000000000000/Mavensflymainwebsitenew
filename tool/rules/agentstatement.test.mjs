@@ -126,8 +126,8 @@ console.log('\n2. the routes');
   r = await call('/admin/statement-accounts');
   check('a desk sees only the accounts its department invoiced',
     r.status === 200 && r.body.accounts.map((a) => a.id).join() === 'AG1', JSON.stringify(r.body.accounts));
-  check('only id, name and type are listed',
-    r.body.accounts.every((a) => Object.keys(a).sort().join() === 'id,name,type'));
+  check('only id, code, name and type are listed',
+    r.body.accounts.every((a) => Object.keys(a).sort().join() === 'code,id,name,type'));
   r = await call('/admin/agent-statement?party=AG1');
   check('its statement: balance from the ledger', r.status === 200 && r.body.balance === 120000
     && r.body.invoiced === 150000 && r.body.received === 50000 && r.body.opening === 20000, JSON.stringify(r.body));
@@ -172,8 +172,8 @@ console.log('\n2. the routes');
   check('quotation agents: agents only, by name, without closed accounts',
     r.status === 200 && r.body.agents.map((a) => a.name).join() === 'Al Noor Travels,Madina Travel', JSON.stringify(r.body));
   check('quotation agents: who they are and how to reach them, no balance without invoices.view, nothing internal',
-    r.body.agents.every((a) => Object.keys(a).sort().join() === 'city,code,company,email,id,name,phone') && r.body.agents[0].phone === '0300'
-      && !JSON.stringify(r.body).includes('INTERNAL') && !JSON.stringify(r.body).includes('35202'));
+    r.body.agents.every((a) => Object.keys(a).sort().join() === 'city,code,company,email,id,name,phone,salesAgent') && r.body.agents[0].phone === '0300'
+      && !JSON.stringify(r.body).includes('INTERNAL') && !JSON.stringify(r.body).includes('35202'), JSON.stringify(r.body.agents.map((a) => Object.keys(a).sort().join())));
   srv.close();
 }
 

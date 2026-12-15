@@ -381,6 +381,9 @@ class BookingDetailDialog extends ConsumerWidget {
                   onPressed: () => showInvoiceEditor(
                     context,
                     ProviderScope.containerOf(context),
+                    partyType: b.isB2b ? 'b2b' : 'b2c',
+                    bookingNumber: b.number,
+                    prefillAgentId: b.agentId,
                     prefillName: b.customerName,
                     prefillPhone: b.phone,
                     prefillDept: b.dept,
@@ -593,6 +596,8 @@ class BookingDetailDialog extends ConsumerWidget {
               DetailRow('Quotation', b.quotationNumber),
             if (b.invoiceNumber.isNotEmpty)
               DetailRow('Invoice', b.invoiceNumber),
+            DetailRow('Sold to',
+                b.isB2b ? 'Travel agent (B2B)' : 'Direct customer (B2C)'),
             if (b.notes.isNotEmpty) DetailRow('Notes', b.notes),
           ]),
         ),

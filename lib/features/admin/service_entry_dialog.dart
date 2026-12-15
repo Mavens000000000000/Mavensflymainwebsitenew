@@ -1030,7 +1030,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                           for (final v in vendors)
                                             DropdownMenuEntry(
                                               value: v.id,
-                                              label: v.name,
+                                              label: v.label,
                                             ),
                                         ],
                                       ),

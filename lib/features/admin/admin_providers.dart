@@ -2507,15 +2507,98 @@ class AdminRepo {
     required DateTime paidAt,
     String reference = '',
     String? accountId,
+    String payerName = '',
+    String remarks = '',
   }) async {
     final receipt = await _recordInvoicePayment(invoice,
         amountPkr: amountPkr,
         method: method,
         paidAt: paidAt,
         reference: reference,
-        accountId: accountId);
+        accountId: accountId,
+        payerName: payerName,
+        remarks: remarks);
     _paymentHistory(invoice, receipt, amountPkr, method);
     return receipt;
+  }
+
+  /// ONE payment shared over several invoices of the same account.
+  ///
+  /// Each invoice takes its share through the one receipt path (its own
+  /// ledger entry, its own paid figure), and every share carries the
+  /// same combined receipt number [group], so the statement, the ledger
+  /// and the printed receipt show them as one payment. A share already
+  /// posted is not posted twice: pressing Post again after a failure
+  /// carries on from where it stopped.
+  Future<List<InvoiceDoc>> recordCombinedPayment(
+    List<({InvoiceDoc invoice, int amountPkr})> shares, {
+    required String group,
+    required String method,
+    required DateTime paidAt,
+    String reference = '',
+    String? accountId,
+    String payerName = '',
+    String remarks = '',
+  }) async {
+    final live = [
+      for (final s in shares)
+        if (s.amountPkr > 0) s,
+    ];
+    if (live.isEmpty) throw StateError('Nothing to post.');
+    // Every share is checked before the first is posted.
+    for (final s in live) {
+      final error = paymentAmountError(
+          amountPkr: s.amountPkr,
+          totalPkr: s.invoice.totalPkr,
+          paidPkr: s.invoice.paidPkr,
+          status: s.invoice.status);
+      if (error != null) {
+        throw StateError('${s.invoice.number}: $error Nothing was posted.');
+      }
+    }
+    final receipts = <InvoiceDoc>[];
+    for (final s in live) {
+      final InvoiceDoc receipt;
+      try {
+        receipt = await _recordInvoicePayment(s.invoice,
+            amountPkr: s.amountPkr,
+            method: method,
+            paidAt: paidAt,
+            reference: reference,
+            accountId: accountId,
+            payerName: payerName,
+            remarks: remarks,
+            group: group,
+            notify: false);
+      } catch (e) {
+        throw StateError('${receipts.length} of ${live.length} invoices were '
+            'posted under $group before ${s.invoice.number} failed: '
+            '${e is StateError ? e.message : e}. Open the list again and '
+            'post the rest; what was posted is not posted twice.');
+      }
+      _paymentHistory(s.invoice, receipt, s.amountPkr, method);
+      receipts.add(receipt);
+    }
+    final total = live.fold<int>(0, (a, s) => a + s.amountPkr);
+    await _logBestEffort(
+        'payment',
+        'Combined receipt $group: PKR $total ($method) over '
+            '${live.length} invoices — '
+            '${[for (final s in live) '${s.invoice.number} PKR ${s.amountPkr}'].join(', ')}');
+    try {
+      await pushNotification(
+        title: 'Payment received — $group',
+        body: '${live.first.invoice.customerName} · PKR $total via $method '
+            'over ${live.length} invoices',
+        type: 'payment',
+        event: 'payment.received',
+        dept: 'accounts',
+        byEmail: _me?.email ?? '',
+      );
+    } catch (_) {
+      // The payment stands; only its notification is missing.
+    }
+    return receipts;
   }
 
   void _paymentHistory(
@@ -2543,6 +2626,13 @@ class AdminRepo {
     /// The cash/bank account the money went into; null = the till for
     /// cash and the main bank account for everything else.
     String? accountId,
+    String payerName = '',
+    String remarks = '',
+
+    /// The combined receipt this is one share of; '' for a payment of
+    /// its own.
+    String group = '',
+    bool notify = true,
   }) async {
     final error = paymentAmountError(
       amountPkr: amountPkr,
@@ -2572,7 +2662,14 @@ class AdminRepo {
       ],
       paidPkr: amountPkr,
       status: 'paid',
-      notes: ref.isEmpty ? '' : 'Ref: $ref',
+      notes: [
+        if (group.isNotEmpty) 'Combined receipt $group',
+        if (ref.isNotEmpty) 'Ref: $ref',
+        if (payerName.trim().isNotEmpty) 'Paid by: ${payerName.trim()}',
+        if (remarks.trim().isNotEmpty) remarks.trim(),
+      ].join(' · '),
+      payerName: payerName.trim(),
+      receiptGroup: group,
       terms: invoice.terms,
       createdBy: _me?.email ?? '',
       paidAt: paidAt,
@@ -2594,7 +2691,9 @@ class AdminRepo {
       creditAccountId: kAccountsReceivableId,
       description:
           'Payment ${invoice.number} — ${invoice.customerName} via $method'
-          '${ref.isEmpty ? '' : ' · Ref: $ref'}',
+          '${group.isEmpty ? '' : ' · Receipt $group'}'
+          '${ref.isEmpty ? '' : ' · Ref: $ref'}'
+          '${payerName.trim().isEmpty ? '' : ' · Paid by ${payerName.trim()}'}',
       dept: invoice.dept,
       partyId: partyId,
       // The day the money arrived, not the day the invoice was
@@ -2627,6 +2726,7 @@ class AdminRepo {
         '${invoice.number} payment PKR $amountPkr ($method)'
         '${ref.isEmpty ? '' : ' · Ref: $ref'} — PKR $paidAfter of '
         '${invoice.totalPkr} received');
+    if (!notify) return receipt;
     try {
       await pushNotification(
         title: 'Payment received — ${invoice.number}',

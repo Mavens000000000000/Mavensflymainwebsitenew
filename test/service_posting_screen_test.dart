@@ -247,7 +247,7 @@ void main() {
     await t.pumpAndSettle();
     // The posting screen: every row with its rate, the total, one press.
     expect(find.byKey(const ValueKey('post-total')), findsOneWidget);
-    expect(find.text('PKR 135,000'), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const ValueKey('post-total'))).data, 'PKR 135,000');
     expect(t.widget<Text>(find.byKey(const ValueKey('post-held'))).data, '0');
     await t.tap(find.byKey(const ValueKey('post-confirm')));
     await t.pumpAndSettle();
@@ -292,13 +292,13 @@ void main() {
     await t.enterText(find.byKey(const ValueKey('post-rate-all')), '45,000');
     await t.tap(find.byKey(const ValueKey('post-apply-all')));
     await t.pump();
-    expect(find.text('PKR 135,000'), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const ValueKey('post-total'))).data, 'PKR 135,000');
     await t.enterText(find.byKey(const ValueKey('post-rate-2')), '52000');
     await t.pump();
-    expect(find.text('PKR 142,000'), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const ValueKey('post-total'))).data, 'PKR 142,000');
     await t.enterText(find.byKey(const ValueKey('post-rate-3')), '');
     await t.pump();
-    expect(find.text('PKR 97,000'), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const ValueKey('post-total'))).data, 'PKR 97,000');
     expect(find.text('Post the 2 ready'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('post-confirm')));
     await t.pumpAndSettle();

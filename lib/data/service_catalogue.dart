@@ -39,6 +39,8 @@ const kRateCategories = <(String, String)>[
   ('intlTours', 'International Tours'),
   ('northernTours', 'Northern Areas Tours'),
   ('visitVisa', 'Visit Visa Services'),
+  ('specialOffers', 'Special Offers'),
+  ('promoPackages', 'Promotional Packages'),
   ('other', 'Other Travel Services'),
 ];
 
@@ -46,6 +48,37 @@ String rateCategoryLabel(String id) => kRateCategories
     .firstWhere((c) => c.$1 == id, orElse: () => (id, 'Other')).$2;
 
 String _s(Object? v) => v == null ? '' : '$v';
+Map<String, String> _strings(Object? v) => v is Map
+    ? {
+        for (final e in v.entries)
+          if ('${e.value}'.trim().isNotEmpty) '${e.key}': '${e.value}',
+      }
+    : const {};
+
+/// The fields of a group ticket or an offer, in the order shown.
+const kOfferFields = <(String, String)>[
+  ('airline', 'Airline'),
+  ('sector', 'Sector / route'),
+  ('departDate', 'Departure date'),
+  ('returnDate', 'Return date'),
+  ('seats', 'Seats available'),
+  ('ticketDeadline', 'Ticketing deadline'),
+  ('conditions', 'Booking conditions'),
+];
+
+/// Who the vendor is and who brought the offer. Not shown to Sales.
+const kSourcingFields = <(String, String)>[
+  ('vendorName', 'Vendor / supplier'),
+  ('vendorSourcedBy', 'Vendor sourced by'),
+  ('negotiatedBy', 'Offer negotiated by'),
+  ('netCost', 'Net cost from vendor'),
+  ('remarks', 'Internal remarks'),
+];
+
+/// Categories that carry the group ticket / offer fields.
+const kOfferCategories = {
+  'groupTickets', 'airlineDeals', 'specialOffers', 'promoPackages', //
+};
 List<String> _list(Object? v) =>
     v is List ? [for (final x in v) '$x'] : const [];
 
@@ -126,7 +159,17 @@ class RateContent {
     this.instructions = '',
     this.availability = 'available',
     this.files = const [],
+    this.offer = const {},
+    this.sourcing = const {},
   });
+
+  /// A group ticket or an offer in its own fields: airline, sector,
+  /// departDate, returnDate, seats, ticketDeadline, conditions.
+  final Map<String, String> offer;
+
+  /// The vendor and who brought the offer: vendorName, vendorSourcedBy,
+  /// negotiatedBy, netCost, remarks. Empty for a Sales login.
+  final Map<String, String> sourcing;
 
   final String category;
   final String name;
@@ -147,6 +190,8 @@ class RateContent {
         category: _s(m['category']),
         name: _s(m['name']),
         destination: _s(m['destination']),
+        offer: _strings(m['offer']),
+        sourcing: _strings(m['sourcing']),
         description: _s(m['description']),
         sellingDetails: _s(m['sellingDetails']),
         rates: [
@@ -173,6 +218,8 @@ class RateContent {
         'category': category,
         'name': name,
         'destination': destination,
+        'offer': offer,
+        'sourcing': sourcing,
         'description': description,
         'sellingDetails': sellingDetails,
         'rates': [for (final r in rates) r.toMap()],

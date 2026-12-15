@@ -15,6 +15,8 @@ import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/document_email.dart';
 import '../../data/finance_providers.dart';
 import '../../data/import_dedupe.dart';
+import '../../data/models/cms_models.dart'
+    show InvoiceDoc, kServiceCategories, serviceCategoryLabel, serviceCategoryOf;
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
@@ -100,7 +102,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   String _type = 'customer';
   String? _partyId;
   DateTimeRange? _range;
-  bool _visasOnly = true;
+  /// The service category shown; '' for every service.
+  String _service = '';
+  String get _scopeLabel =>
+      _service.isEmpty ? 'All services' : serviceCategoryLabel(_service);
   // One import at a time: a second run started while the first is
   // still posting races the per-row dedupe check — both runs see
   // "not in ledger yet" and both post (audit H-14).
@@ -122,8 +127,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   // departmental scope must keep them or every statement shows sales
   // with none of the customer's payments against them.
   bool _inScope(FinTxn t) =>
-      !_visasOnly ||
-      t.dept == 'visas' ||
+      _service.isEmpty ||
+      serviceCategoryOf(t.dept) == _service ||
       (t.dept == null &&
           (t.voucher == VoucherType.receipt ||
               t.voucher == VoucherType.payment ||
@@ -139,7 +144,6 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       // A vendor's account is every department's bills: a hotel or a
       // transporter has no visa entries, and opened on "Visas only" its
       // statement was empty.
-      if (!fixed.isReceivable) _visasOnly = false;
     }
   }
 
@@ -251,8 +255,9 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     List<int> aging = const [0, 0, 0, 0];
     if (party != null) {
       opening = party.openingPkr;
-      final invoiceByNumber = {
-        for (final d in ref.watch(invoicesProvider).value ?? const [])
+      final invoiceByNumber = <String, InvoiceDoc>{
+        for (final d
+            in ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[])
           if (d.kind == 'invoice') d.number: d,
       };
       final mine = txns
@@ -305,9 +310,17 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
             t.description.isEmpty
                 ? statementVoucherLabel(party, t)
                 : t.description,
-            // Every service of the invoice the entry names.
-            ...?invoiceByNumber[t.refNo]?.detailLines,
+            // Every service of the invoice, on the invoice's own line
+            // only: a payment against it does not repeat them.
+            if (t.voucher == VoucherType.sale)
+              ...?invoiceByNumber[t.refNo]?.detailLines,
           ].join('\n'),
+          invoiceNo: statementInvoiceNo(t, invoiceByNumber),
+          passenger: t.voucher == VoucherType.sale
+              ? statementPassengers(invoiceByNumber[t.refNo])
+              : '',
+          service: t.dept == null ? '' : serviceCategoryLabel(t.dept),
+          payRef: t.voucher == VoucherType.sale ? '' : statementPayRef(t),
           debit: signed > 0 ? signed : 0,
           credit: signed < 0 ? -signed : 0,
           balance: bal,
@@ -451,7 +464,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     from: range.start,
                     to: range.end,
                     scopeLabel:
-                        _visasOnly ? 'Visa services' : 'All departments',
+                        _scopeLabel,
                     opening: opening,
                     lines: lines,
                     aging: aging,
@@ -480,7 +493,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     from: range.start,
                     to: range.end,
                     scopeLabel:
-                        _visasOnly ? 'Visa services' : 'All departments',
+                        _scopeLabel,
                     opening: opening,
                     lines: lines,
                     aging: aging,
@@ -505,7 +518,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     from: range.start,
                     to: range.end,
                     scopeLabel:
-                        _visasOnly ? 'Visa services' : 'All departments',
+                        _scopeLabel,
                     opening: opening,
                     lines: lines,
                     aging: aging,
@@ -526,7 +539,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     from: range.start,
                     to: range.end,
                     scopeLabel:
-                        _visasOnly ? 'Visa services' : 'All departments',
+                        _scopeLabel,
                     opening: opening,
                     lines: lines,
                     aging: aging,
@@ -583,7 +596,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   value: _partyId,
                   options: [
                     for (final p in parties)
-                      PickOption(p.id, p.name, subtitle: p.phone),
+                      PickOption(p.id, p.name, subtitle: p.phone, tag: p.code),
                   ],
                   onChanged: (v) => setState(() => _partyId = v),
                 ),
@@ -609,14 +622,22 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
             // Material's muted grey container next to the ice-filled
             // segmented pills (VISUAL-FIXES R2-4 pattern). Ice fill +
             // white label/check when on, theme default when off.
-            FilterChip(
-              label: const Text('Visas only'),
-              selected: _visasOnly,
-              selectedColor: cc.gold600,
-              checkmarkColor: Colors.white,
-              labelStyle: AppType.bodySmall(
-                  color: _visasOnly ? Colors.white : cc.textPrimary),
-              onSelected: (v) => setState(() => _visasOnly = v),
+            SizedBox(
+              width: 190,
+              child: DropdownButtonFormField<String>(
+                key: const ValueKey('statement-service'),
+                initialValue: _service,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                    labelText: 'Service', isDense: true),
+                items: [
+                  const DropdownMenuItem(
+                      value: '', child: Text('All services')),
+                  for (final c in kServiceCategories.entries)
+                    DropdownMenuItem(value: c.key, child: Text(c.value)),
+                ],
+                onChanged: (v) => setState(() => _service = v ?? ''),
+              ),
             ),
             const InfoHint(
                 'Scopes the statement to visa-department vouchers. '
@@ -660,10 +681,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               pageSize: 25,
               stickyHeader: true,
               emptyTitle: 'No vouchers in this period',
-              emptyHint: 'No ${_visasOnly ? 'visa ' : ''}vouchers '
+              emptyHint: 'No ${_service.isEmpty ? '' : '${_scopeLabel.toLowerCase()} '}vouchers '
                   'for ${party.name} in this period. Try a wider '
                   'date range'
-                  '${_visasOnly ? ' or turn off Visas only' : ''}.',
+                  '${_service.isEmpty ? '' : ' or choose All services'}.',
               columns: [
                 AppColumn<StatementLine>(
                   id: 'date',
@@ -685,16 +706,35 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                           .copyWith(fontWeight: FontWeight.w700)),
                 ),
                 AppColumn<StatementLine>(
-                  id: 'ref',
-                  label: 'Ref',
-                  width: 130,
-                  text: (l) => l.ref,
+                  id: 'invoice',
+                  label: 'Invoice no.',
+                  width: 170,
+                  text: (l) => l.invoiceNo.isEmpty ? l.ref : l.invoiceNo,
                 ),
                 AppColumn<StatementLine>(
-                  id: 'details',
-                  label: 'Details',
+                  id: 'passenger',
+                  label: 'Passenger / details',
                   flex: 3,
-                  text: (l) => l.details,
+                  text: (l) => l.passenger.isEmpty ? l.details : l.passenger,
+                  cell: (ctx, l) => Tooltip(
+                    message: l.details,
+                    waitDuration: const Duration(milliseconds: 400),
+                    child: Text(
+                        l.passenger.isNotEmpty
+                            ? l.passenger
+                            : l.debit > 0
+                                ? l.details.split('\n').first
+                                : '',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.bodyDense(color: cc.textPrimary)),
+                  ),
+                ),
+                AppColumn<StatementLine>(
+                  id: 'service',
+                  label: 'Service',
+                  width: 110,
+                  text: (l) => l.service,
                 ),
                 AppColumn<StatementLine>(
                   id: 'debit',
@@ -720,6 +760,12 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                           .copyWith(fontFeatures: const [
                         FontFeature.tabularFigures()
                       ])),
+                ),
+                AppColumn<StatementLine>(
+                  id: 'payref',
+                  label: 'Payment ref',
+                  width: 200,
+                  text: (l) => l.payRef,
                 ),
                 AppColumn<StatementLine>(
                   id: 'balance',
@@ -1233,4 +1279,62 @@ String subHeadNameOf(WidgetRef ref, Party p) {
     if (a.id == id) return a.name;
   }
   return '';
+}
+
+
+/// The invoice a ledger entry belongs to: its own number for a sale,
+/// the invoice it settles for a receipt.
+String statementInvoiceNo(FinTxn t, Map<String, InvoiceDoc> invoiceByNumber) {
+  if (invoiceByNumber.containsKey(t.refNo)) return t.refNo;
+  final viaId = t.invoiceId ?? '';
+  for (final d in invoiceByNumber.values) {
+    if (viaId.isNotEmpty && d.id == viaId) return d.number;
+  }
+  final m = RegExp(r'^(.*)RCP(.*?)(-P\d+)?$').firstMatch(t.refNo);
+  if (m != null) {
+    final guess = '${m[1]}INV${m[2]}';
+    if (invoiceByNumber.containsKey(guess)) return guess;
+  }
+  return RegExp(r'MF-INV-[A-Z0-9-]+').firstMatch(t.description)?[0] ?? '';
+}
+
+/// The travellers of an invoice in a few words: the first two names,
+/// then how many more.
+String statementPassengers(InvoiceDoc? d) {
+  if (d == null) return '';
+  final names = <String>[];
+  for (final i in d.items) {
+    for (final x in i.details) {
+      final l = x.label.toLowerCase();
+      if ((l.contains('traveller') ||
+              l.contains('passenger') ||
+              l.contains('pilgrim') ||
+              l == 'name' ||
+              l.contains('guest')) &&
+          x.value.trim().isNotEmpty &&
+          !names.contains(x.value.trim())) {
+        names.add(x.value.trim());
+      }
+    }
+  }
+  if (names.isEmpty) {
+    return d.items.length == 1
+        ? d.items.first.heading
+        : '${d.items.length} services';
+  }
+  return names.length <= 2
+      ? names.join(', ')
+      : '${names.take(2).join(', ')} +${names.length - 2} more';
+}
+
+/// A payment's reference: the combined receipt it is a share of, the
+/// bank reference written with it, else its own receipt number.
+String statementPayRef(FinTxn t) {
+  final group = RegExp(r'Receipt (MF-CRV-[0-9-]+)').firstMatch(t.description);
+  final bank = RegExp(r'Ref: ([^·]+)').firstMatch(t.description);
+  return [
+    if (group != null) group[1]!,
+    if (bank != null) bank[1]!.trim(),
+    if (group == null && bank == null) t.refNo,
+  ].join(' · ');
 }

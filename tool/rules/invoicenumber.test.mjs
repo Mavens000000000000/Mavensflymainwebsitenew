@@ -120,18 +120,14 @@ await db.doc(`finTxns/sale_${taken}`).set({ voucher: 'sale', refNo: taken, amoun
   invoiceId: 'old1', partyId: 'c1', voided: false, description: 'old sale' });
 const before = JSON.stringify(doc(`finTxns/sale_${taken}`));
 const clash = await call(ACC, '/admin/posting/post', { ids: [idOf('Sara Raza')] });
-check('a posting that would take a used number fails with a clear message',
-  clash.status === 200 && clash.body.postings.length === 0 && clash.body.failed.length === 1
-  && clash.body.failed[0].reason.includes(taken) && /already/.test(clash.body.failed[0].reason),
+const p2 = (clash.body.postings || [])[0] || {};
+check('a posting steps over a number that is already used',
+  clash.status === 200 && clash.body.failed.length === 0 && /^MF-INV-\d{8}-\d{4}$/.test(p2.invoice || '')
+  && p2.invoice !== taken && saleOf(p2.invoice).length === 1 && saleOf(p2.invoice)[0].amountPkr === 55000,
   JSON.stringify(clash.body));
 check('the old sale entry is untouched and no invoice was written over it',
   JSON.stringify(doc(`finTxns/sale_${taken}`)) === before && !doc(`invoices/${taken}`)
   && doc('invoices/old1').customerName === 'Old Customer');
-const retry = await call(ACC, '/admin/posting/post', { ids: [idOf('Sara Raza')] });
-const p2 = (retry.body.postings || [])[0] || {};
-check('pressing Post again takes the next free number',
-  /^MF-INV-\d{8}-\d{4}$/.test(p2.invoice || '') && p2.invoice !== taken && saleOf(p2.invoice).length === 1
-  && saleOf(p2.invoice)[0].amountPkr === 55000, JSON.stringify(retry.body));
 
 console.log('\n4. the list of invoices that share a number');
 const snapshot = () => JSON.stringify([...db.store.entries()].filter(([k]) => !k.startsWith('activity/')));

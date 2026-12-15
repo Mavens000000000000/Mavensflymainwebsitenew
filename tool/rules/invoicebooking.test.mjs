@@ -12,10 +12,14 @@ function fakeDb(seed) {
       create: async (v) => { cols[name] = cols[name] || {}; if (cols[name][id]) { const e = new Error('ALREADY_EXISTS'); e.code = 6; throw e; } cols[name][id] = v; },
       collection: (sub) => ({ add: async (v) => { (cols[`${name}/${sub}`] = cols[`${name}/${sub}`] || []).push(v); } }),
     }),
-    where: (f, _op, v) => ({ limit: () => ({ get: async () => {
-      const docs = Object.entries(cols[name] || {}).filter(([, d]) => d[f] === v).map(([id]) => ({ id }));
-      return { empty: docs.length === 0, docs };
-    } }) }),
+    where: (f, _op, v) => {
+      const get = async () => {
+        const docs = Object.entries(cols[name] || {}).filter(([, d]) => d[f] === v)
+          .map(([id, d]) => ({ id, data: () => d, ref: { delete: async () => { delete cols[name][id]; } } }));
+        return { empty: docs.length === 0, docs };
+      };
+      return { get, limit: () => ({ get }) };
+    },
     orderBy: () => ({ limit: () => ({ get: async () => ({ docs: Object.keys(cols[name] || {}).map((id) => ({ id })) }) }) }),
   });
   return { collection: col, cols };
@@ -38,5 +42,19 @@ const linked = await ib.ensureInvoiceBooking(db, 'i2');
 check('a booking already linked is kept', !linked.created && linked.number === 'MF-BKG-OLD');
 const sweep = await ib.runInvoiceBookingSweep(db);
 check('the sweep adds nothing twice', sweep.made === 0 && Object.keys(db.cols.confirmedBookings).length === 2);
+// Raised from a booking: that booking is the record.
+db.cols.confirmedBookings['MF-BKG-STAFF'] = { invoiceNumber: '', createdAt: 'a', updatedAt: 'b' };
+db.cols.invoices.i3 = { ...inv, number: 'MF-INV-20261215-0009', bookingNumber: 'MF-BKG-STAFF' };
+const fromBooking = await ib.ensureInvoiceBooking(db, 'i3');
+check('an invoice raised from a booking makes no second booking', !fromBooking.created && fromBooking.number === 'MF-BKG-STAFF' && !db.cols.confirmedBookings['MF-BKG-20261215-0009']);
+check('a b2b invoice makes a b2b booking', ib.bookingOf({ ...inv, partyType: 'b2b', agentId: 'ag1' }, 'x').partyType === 'b2b' && ib.bookingOf({ ...inv, partyType: 'b2b', agentId: 'ag1' }, 'x').agentId === 'ag1');
+// An old copy: the booking made from the invoice and the staff's own booking both name it.
+db.cols.confirmedBookings['MF-BKG-COPY'] = { invoiceNumber: 'MF-INV-X', fromInvoice: true, createdAt: 't', updatedAt: 't' };
+db.cols.confirmedBookings['MF-BKG-REAL'] = { invoiceNumber: 'MF-INV-X', createdAt: 't', updatedAt: 'u' };
+db.cols.confirmedBookings['MF-BKG-EDITED'] = { invoiceNumber: 'MF-INV-Y', fromInvoice: true, createdAt: 't', updatedAt: 'later' };
+db.cols.confirmedBookings['MF-BKG-REAL2'] = { invoiceNumber: 'MF-INV-Y', createdAt: 't', updatedAt: 'u' };
+await ib.runInvoiceBookingSweep(db);
+check('the untouched copy is removed, the staff booking kept', !db.cols.confirmedBookings['MF-BKG-COPY'] && !!db.cols.confirmedBookings['MF-BKG-REAL']);
+check('a copy somebody worked on is never removed', !!db.cols.confirmedBookings['MF-BKG-EDITED']);
 console.log(`invoicebooking: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -18,6 +18,7 @@ import 'booking_providers.dart' show myBookingsProvider;
 import 'posting_waiting_bookings.dart';
 import 'finance_notes.dart';
 import 'service_entry_dialog.dart';
+import 'combined_receipt_dialog.dart';
 import 'service_posting_screen.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
@@ -133,6 +134,12 @@ class _SingleEntries extends ConsumerWidget {
             'Receive payment',
             'Against an invoice, or an advance on account.',
             () => showReceivePayment(context)
+          ),
+          (
+            Icons.library_add_check_outlined,
+            'One payment for several invoices',
+            'Tick the invoices, enter one amount, post one receipt.',
+            () => showCombinedReceipt(context)
           ),
         ]
       ),

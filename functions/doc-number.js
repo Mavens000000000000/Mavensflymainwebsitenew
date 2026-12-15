@@ -95,7 +95,15 @@ async function nextInvoiceNumber(db, { now = new Date() } = {}) {
   const sequence = await db.runTransaction(async (tx) => {
     const [a, b] = [await tx.get(ref), await tx.get(old)];
     const n = (s) => (s.exists ? Number((s.data() || {}).n || 0) || 0 : 0);
-    const next = Math.max(n(a), n(b)) + 1;
+    let next = Math.max(n(a), n(b)) + 1;
+    // A number already on an invoice (keyed by hand, or restored from a
+    // backup) is stepped over, so staff are never asked to press again.
+    for (let i = 0; i < 500; i += 1) {
+      const taken = await tx.get(db.collection("invoices")
+        .where("number", "==", formatDocNumber("MF-INV", day, next)).limit(1));
+      if (taken.empty) break;
+      next += 1;
+    }
     tx.set(ref, { n: next, day, updatedAt: new Date().toISOString() },
       { merge: true });
     return next;

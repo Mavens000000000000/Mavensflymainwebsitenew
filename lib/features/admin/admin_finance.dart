@@ -32,6 +32,7 @@ import 'vendor_spend_report.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
 import 'finance_statement.dart';
 import 'service_entry_dialog.dart' show showReceivePayment;
+import '../../data/service_posting.dart' show kVendorLocations;
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/entry_shell.dart';
@@ -1896,6 +1897,9 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                             v.text.replaceAll(RegExp(r'[^0-9]'), '');
                         return partyList.where((p) {
                           if (p.nameKey.contains(q)) return true;
+                          if (Party.normaliseName(p.code).contains(q)) {
+                            return true;
+                          }
                           return digits.length >= 4 &&
                               p.phoneKey.contains(digits);
                         }).take(30);
@@ -2778,6 +2782,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
       shown = shown
           .where((p) =>
               p.name.toLowerCase().contains(q) ||
+              p.code.toLowerCase().contains(q) ||
               p.phone.contains(q) ||
               p.email.toLowerCase().contains(q))
           .toList(growable: false);
@@ -2944,7 +2949,9 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                             children: [
                               Text(
                                   [
+                                    if (p.code.isNotEmpty) p.code,
                                     if (p.phone.isNotEmpty) p.phone,
+                                    if (p.address.isNotEmpty) p.address,
                                     if (p.note.isNotEmpty) p.note,
                                     if (!bookOnly) subHeadNames[subHeadIdOf(p)] ?? '',
                                     if (!bookOnly) 'tap for ledger & aging',
@@ -3473,8 +3480,24 @@ Future<String?> showPartyDialog(
                     const SizedBox(height: AppSpace.smd),
                     TextField(
                         controller: address,
-                        decoration: const InputDecoration(
-                            labelText: 'Address')),
+                        decoration: InputDecoration(
+                            labelText: forceType == 'vendor'
+                                ? 'Location / address'
+                                : 'Address')),
+                    if (forceType == 'vendor')
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Wrap(spacing: 6, children: [
+                          for (final c in kVendorLocations)
+                            ActionChip(
+                              key: ValueKey('vendor-location-$c'),
+                              visualDensity: VisualDensity.compact,
+                              label: Text(c),
+                              onPressed: () =>
+                                  setDialogState(() => address.text = c),
+                            ),
+                        ]),
+                      ),
                     const SizedBox(height: AppSpace.smd),
                     AdaptiveRow(
                       spacing: AppSpace.smd,

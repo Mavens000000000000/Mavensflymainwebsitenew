@@ -721,6 +721,8 @@ class ConfirmedBooking {
     this.requestRef = '',
     this.quotationNumber = '',
     this.invoiceNumber = '',
+    this.partyType = 'b2c',
+    this.agentId = '',
     this.leadId = '',
     this.leadCollection = '',
     this.groupId = '',
@@ -775,6 +777,12 @@ class ConfirmedBooking {
   /// a projection of it — nothing here posts to the ledger, because two
   /// references for one sale do not collide, they double the revenue.
   final String invoiceNumber;
+
+  /// b2b when the booking is a travel agent's; [agentId] is then the
+  /// agent's account, and [customerName] the agent's name.
+  final String partyType;
+  final String agentId;
+  bool get isB2b => partyType == 'b2b';
 
   final String leadId;
   final String leadCollection;
@@ -984,6 +992,8 @@ class ConfirmedBooking {
         'requestRef': requestRef,
         'quotationNumber': quotationNumber,
         'invoiceNumber': invoiceNumber,
+        'partyType': partyType,
+        'agentId': agentId,
         'leadId': leadId,
         'leadCollection': leadCollection,
         'groupId': groupId,
@@ -1017,6 +1027,8 @@ class ConfirmedBooking {
         requestRef: m['requestRef'] as String? ?? '',
         quotationNumber: m['quotationNumber'] as String? ?? '',
         invoiceNumber: m['invoiceNumber'] as String? ?? '',
+        partyType: m['partyType'] as String? ?? 'b2c',
+        agentId: m['agentId'] as String? ?? '',
         leadId: m['leadId'] as String? ?? '',
         leadCollection: m['leadCollection'] as String? ?? '',
         groupId: m['groupId'] as String? ?? '',

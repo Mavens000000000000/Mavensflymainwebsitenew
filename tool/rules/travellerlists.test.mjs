@@ -90,8 +90,8 @@ console.log('\n2. the routes');
     r.status === 200 && JSON.stringify(r.body.accounts.map((a) => [a.id, a.type]))
       === JSON.stringify([['cash', 'cash'], ['AG1', 'agent'], ['CU1', 'customer']]),
     JSON.stringify(r.body.accounts));
-  check('only id, name and type leave the server',
-    r.body.accounts.every((a) => Object.keys(a).sort().join() === 'id,name,type'));
+  check('only id, name, code and type leave the server',
+    r.body.accounts.every((a) => ['id,name,type', 'code,id,name,type'].includes(Object.keys(a).sort().join())));
   const rows = [
     { name: 'Ali Raza', passportNumber: 'AB1234567', passportExpiry: '2031-04-18', nationality: 'Pakistani' },
     { name: 'Sara Raza', passportNumber: 'CD7654321' },

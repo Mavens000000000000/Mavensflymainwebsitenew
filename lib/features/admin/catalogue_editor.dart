@@ -61,6 +61,14 @@ class _RateEditorState extends State<RateEditorDialog> {
   late final _excl = TextEditingController(
       text: (widget.initial?.exclusions ?? const []).join('\n'));
   late final _terms = TextEditingController(text: widget.initial?.terms ?? '');
+  late final _offer = {
+    for (final f in kOfferFields)
+      f.$1: TextEditingController(text: widget.initial?.offer[f.$1] ?? ''),
+  };
+  late final _sourcing = {
+    for (final f in kSourcingFields)
+      f.$1: TextEditingController(text: widget.initial?.sourcing[f.$1] ?? ''),
+  };
   late final _instructions =
       TextEditingController(text: widget.initial?.instructions ?? '');
   late String _from = widget.initial?.validFrom ?? '';
@@ -149,6 +157,17 @@ class _RateEditorState extends State<RateEditorDialog> {
           terms: _terms.text.trim(),
           instructions: _instructions.text.trim(),
           availability: _availability,
+          offer: kOfferCategories.contains(_category)
+              ? {
+                  for (final e in _offer.entries)
+                    if (e.value.text.trim().isNotEmpty)
+                      e.key: e.value.text.trim(),
+                }
+              : const {},
+          sourcing: {
+            for (final e in _sourcing.entries)
+              if (e.value.text.trim().isNotEmpty) e.key: e.value.text.trim(),
+          },
         ));
   }
 
@@ -224,6 +243,28 @@ class _RateEditorState extends State<RateEditorDialog> {
                           hint: 'Swissotel Makkah, 5 nights', max: 120),
                       field(_destination, 'City or destination', max: 80),
                       field(_description, 'Description', lines: 3, max: 2000),
+                      if (kOfferCategories.contains(_category)) ...[
+                        Text('TICKET / OFFER DETAILS',
+                            style: AppType.eyebrow(color: cc.textTertiary)),
+                        const SizedBox(height: AppSpace.xs),
+                        for (final f in kOfferFields)
+                          field(_offer[f.$1]!, f.$2,
+                              hint: f.$1.endsWith('Date') ||
+                                      f.$1.endsWith('Deadline')
+                                  ? 'YYYY-MM-DD'
+                                  : f.$1 == 'sector'
+                                      ? 'LHE - JED - LHE'
+                                      : null,
+                              lines: f.$1 == 'conditions' ? 2 : 1,
+                              max: f.$1 == 'conditions' ? 600 : 80),
+                      ],
+                      Text('VENDOR AND SOURCE  ·  NOT SHOWN TO SALES AGENTS',
+                          style: AppType.eyebrow(color: cc.textTertiary)),
+                      const SizedBox(height: AppSpace.xs),
+                      for (final f in kSourcingFields)
+                        field(_sourcing[f.$1]!, f.$2,
+                            lines: f.$1 == 'remarks' ? 2 : 1,
+                            max: f.$1 == 'remarks' ? 400 : 100),
                       Text('RATES',
                           style: AppType.eyebrow(color: cc.textTertiary)),
                       const SizedBox(height: AppSpace.xs),

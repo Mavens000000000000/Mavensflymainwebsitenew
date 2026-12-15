@@ -22,7 +22,7 @@ class SearchPickerField extends StatelessWidget {
       required this.onChanged,
       required this.label,
       this.hint = 'Search and choose',
-      this.searchHint = 'Type a name or phone',
+      this.searchHint = 'Type a name, code or phone',
       this.noneLabel,
       this.icon = Icons.person_outline});
   final List<PickOption> options;

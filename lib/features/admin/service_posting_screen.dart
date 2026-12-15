@@ -862,7 +862,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       primary: _view != 'all' && _view != 'unallocated',
                       onPressed: _busy ? null : _post,
                       icon: Icons.point_of_sale_outlined,
-                      label: 'Post to agent account',
+                      label: 'Post to account',
                     )
                   else
                     Text('Accounts posts allocated rows.',

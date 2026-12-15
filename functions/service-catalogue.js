@@ -27,6 +27,8 @@ const CATEGORIES = [
   ["intlTours", "International Tours"],
   ["northernTours", "Northern Areas Tours"],
   ["visitVisa", "Visit Visa Services"],
+  ["specialOffers", "Special Offers"],
+  ["promoPackages", "Promotional Packages"],
   ["other", "Other Travel Services"],
 ];
 const CATEGORY_IDS = CATEGORIES.map((c) => c[0]);
@@ -36,6 +38,15 @@ const MAX_FILE_BYTES = 700 * 1024;
 const MAX_FILES = 8;
 const FILE_MIMES = ["application/pdf", "image/jpeg", "image/png",
   "image/webp"];
+
+const OFFER_FIELDS = [["airline", 60], ["sector", 80], ["departDate", 10],
+  ["returnDate", 10], ["seats", 6], ["ticketDeadline", 10],
+  ["conditions", 600]];
+const SOURCING_FIELDS = [["vendorName", 100], ["vendorSourcedBy", 80],
+  ["negotiatedBy", 80], ["netCost", 60], ["remarks", 400]];
+/** What a Sales department admin may do without a ticked permission. */
+const SALES_ADMIN_PERMS = ["rates.add", "rates.edit", "rates.upload",
+  "rates.submit"];
 
 const PERMS = ["rates.view", "rates.add", "rates.edit", "rates.upload",
   "rates.submit", "rates.approve", "rates.publish", "rates.archive"];
@@ -98,8 +109,29 @@ function validateContent(body) {
   }
   const availability = AVAILABILITY.includes(b.availability)
     ? b.availability : "available";
+  // A group ticket or an offer in its own fields, shown to Sales.
+  const o = b.offer && typeof b.offer === "object" ? b.offer : {};
+  const offer = {};
+  for (const [k, n] of OFFER_FIELDS) {
+    const v = /Date$|Deadline$/.test(k) ? isoDate(o[k]) : clip(o[k], n);
+    if (clip(o[k], 10) && /Date$|Deadline$/.test(k) && !v) {
+      return { ok: false, error: "A group ticket date is not a real date." };
+    }
+    if (v) offer[k] = v;
+  }
+  if (offer.departDate && offer.returnDate &&
+      offer.returnDate < offer.departDate) {
+    return { ok: false, error: "The return date is before the departure." };
+  }
+  // Who the vendor is and who brought the offer: never shown to Sales.
+  const s = b.sourcing && typeof b.sourcing === "object" ? b.sourcing : {};
+  const sourcing = {};
+  for (const [k, n] of SOURCING_FIELDS) {
+    const v = clip(s[k], n);
+    if (v) sourcing[k] = v;
+  }
   return { ok: true, content: {
-    category, name,
+    category, name, offer, sourcing,
     destination: clip(b.destination, 80),
     description: clip(b.description, 2000),
     sellingDetails: clip(b.sellingDetails, 2000),
@@ -187,12 +219,18 @@ function saleState(live, today) {
   return "current";
 }
 
-/** What a Sales login receives: published content only, no drafts. */
-function publicView(id, doc, today) {
+/**
+ * What a Sales login receives: published content only, no drafts, and
+ * nothing of the vendor or who sourced it unless [sourcing] is true
+ * (the rate desk, Accounts and the CEO).
+ */
+function publicView(id, doc, today, { sourcing = false } = {}) {
   const live = doc.live || null;
   if (!live || doc.archived) return null;
   return {
     id, ...live,
+    sourcing: sourcing ? (live.sourcing || {}) : {},
+    createdAt: doc.createdAt || "",
     version: doc.version || 1,
     publishedAt: doc.publishedAt || "",
     publishedBy: doc.publishedBy || "",
@@ -230,7 +268,7 @@ function historyEntry(what, by, at, note) {
 }
 
 module.exports = {
-  CATEGORIES, CATEGORY_IDS, AVAILABILITY, CURRENCIES, PERMS, DESK_PERMS,
+  SALES_ADMIN_PERMS, CATEGORIES, CATEGORY_IDS, AVAILABILITY, CURRENCIES, PERMS, DESK_PERMS,
   MAX_FILE_BYTES, MAX_FILES, validateContent, validateFile, transition,
   saleState, publicView, deskView, historyEntry, clip,
 };

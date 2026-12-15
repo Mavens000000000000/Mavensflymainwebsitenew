@@ -178,6 +178,13 @@ function main() {
     }, (e) => log.error("finTxns sub-head listener error",
       { error: String(e) }));
   }
+  // Agent, vendor and customer codes (AG-0001, VN-0001, CU-0001): old
+  // accounts first, then every new one as it is saved.
+  // eslint-disable-next-line global-require
+  const partyCodes = require("../functions/party-codes.js");
+  partyCodes.runPartyCodeSweep(db, { log })
+    .then(() => partyCodes.watchPartyCodes(db, { log }))
+    .catch((e) => log.error("party code sweep failed", { error: String(e) }));
   runPartyKeySweep(db, { log }).catch(
     (e) => log.error("party key sweep failed", { error: String(e) }));
   // And any gateway job the previous process died in the middle of —

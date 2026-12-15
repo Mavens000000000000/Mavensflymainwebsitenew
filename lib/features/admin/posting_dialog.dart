@@ -34,7 +34,13 @@ int _pkr(String v) =>
 
 class PostToAccountDialog extends StatefulWidget {
   const PostToAccountDialog(
-      {super.key, required this.board, required this.rows});
+      {super.key,
+      required this.board,
+      required this.rows,
+      this.addParty = createPostingParty});
+
+  /// Adds a vendor or customer without leaving the posting.
+  final PostingPartyCreator addParty;
   final PostingBoard board;
   final List<PostingRow> rows;
 
@@ -64,7 +70,114 @@ class _State extends State<PostToAccountDialog> {
   String _allVendor = '';
   bool _tried = false;
 
-  bool get _costs => widget.board.vendors.isNotEmpty;
+  bool get _costs => widget.board.canPost;
+
+  /// B2B posts to a travel agent; B2C to a direct customer.
+  bool _b2c = false;
+  late final List<PostingAgent> _vendors = [...widget.board.vendors];
+  late final List<PostingAgent> _customers = [...widget.board.customers];
+
+  static const _addNew = '__add__';
+
+  /// Asks the name (and, for a vendor, where it is) and adds it.
+  Future<PostingAgent?> _add(String type) async {
+    final name = TextEditingController();
+    final phone = TextEditingController();
+    var city = '';
+    var error = '';
+    var busy = false;
+    final made = await showDialog<PostingAgent>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, set) => AlertDialog(
+          title: Text(type == 'vendor' ? 'Add new vendor' : 'Add new customer'),
+          content: SizedBox(
+            width: 380,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(
+                key: const ValueKey('add-party-name'),
+                controller: name,
+                autofocus: true,
+                decoration: InputDecoration(
+                    labelText:
+                        type == 'vendor' ? 'Vendor name *' : 'Customer name *'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('add-party-phone'),
+                controller: phone,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Phone'),
+              ),
+              if (type == 'vendor') ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  key: const ValueKey('add-party-city'),
+                  initialValue: city,
+                  decoration: const InputDecoration(labelText: 'Location'),
+                  items: [
+                    const DropdownMenuItem(value: '', child: Text('Not said')),
+                    for (final c in kVendorLocations)
+                      DropdownMenuItem(value: c, child: Text(c)),
+                  ],
+                  onChanged: (v) => set(() => city = v ?? ''),
+                ),
+              ],
+              if (error.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(error, style: AppType.bodySmall(color: cc.error)),
+              ],
+            ]),
+          ),
+          actions: [
+            TextButton(
+                onPressed: busy ? null : () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+              key: const ValueKey('add-party-save'),
+              onPressed: busy
+                  ? null
+                  : () async {
+                      if (name.text.trim().length < 2) {
+                        return set(() => error = 'Write the name.');
+                      }
+                      set(() => busy = true);
+                      try {
+                        final p = await widget.addParty(
+                            type: type,
+                            name: name.text.trim(),
+                            phone: phone.text.trim(),
+                            city: city);
+                        if (context.mounted) Navigator.pop(context, p);
+                      } catch (e) {
+                        set(() {
+                          busy = false;
+                          error = e is PostingFailure ? e.message : '$e';
+                        });
+                      }
+                    },
+              child: Text(busy ? 'Saving…' : 'Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (made == null || !mounted) return null;
+    setState(() {
+      final list = type == 'vendor' ? _vendors : _customers;
+      if (!list.any((x) => x.id == made.id)) list.add(made);
+    });
+    return made;
+  }
+
+  Future<void> _pickVendor(String? v, void Function(String id) set) async {
+    if (v == _addNew) {
+      final made = await _add('vendor');
+      if (made != null) setState(() => set(made.id));
+      return;
+    }
+    setState(() => set(v ?? ''));
+  }
 
   @override
   void initState() {
@@ -82,7 +195,8 @@ class _State extends State<PostToAccountDialog> {
     super.dispose();
   }
 
-  String _agentOf(PostingRow r) => _agentId.isNotEmpty ? _agentId : r.agentId;
+  String _agentOf(PostingRow r) =>
+      _agentId.isNotEmpty ? _agentId : (_b2c ? '' : r.agentId);
 
   /// Why this row would be held back; '' when it can post.
   String _why(PostingRow r) {
@@ -90,7 +204,8 @@ class _State extends State<PostToAccountDialog> {
       if (r.failed) 'Validation required',
       for (final x in r.reasons)
         if (x.startsWith('Details missing')) x,
-      if (_agentOf(r).isEmpty) 'Agent not selected',
+      if (_agentOf(r).isEmpty)
+        _b2c ? 'Customer not selected' : 'Agent not selected',
       if (_pkr(_rate[r.id]!.text) <= 0) 'Rate required',
       if (_costs &&
           (_pkr(_cost[r.id]!.text) > 0) != (_vendor[r.id] ?? '').isNotEmpty)
@@ -174,37 +289,73 @@ class _State extends State<PostToAccountDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Post to agent account',
+              Text(_b2c ? 'Post to customer account' : 'Post to agent account',
                   style: AppType.h3().copyWith(fontSize: 20)),
               const SizedBox(height: 4),
               Text(
-                  'Choose the agent and enter the selling rate of each '
+                  'Choose ${_b2c ? 'the customer' : 'the agent'} and enter the selling rate of each '
                   '${kPostingServices[widget.board.service]?.toLowerCase() ?? ''} '
-                  'entry. One invoice is raised for the agent with a line '
+                  'entry. One invoice is raised for ${_b2c ? 'the customer' : 'the agent'} with a line '
                   'per entry, and the sale is entered in the ledger.'
                   '${_costs ? ' A vendor and cost, where entered, post the vendor bill with it.' : ''}',
                   style: AppType.bodySmall(color: cc.textSecondary)),
               const SizedBox(height: AppSpace.md),
+              if (widget.board.canPost) ...[
+                SegmentedButton<bool>(
+                  key: const ValueKey('post-party-type'),
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(
+                        value: false,
+                        icon: Icon(Icons.business_outlined, size: 18),
+                        label: Text('B2B · Travel agent')),
+                    ButtonSegment(
+                        value: true,
+                        icon: Icon(Icons.person_outline, size: 18),
+                        label: Text('B2C · Cash sale / customer')),
+                  ],
+                  selected: {_b2c},
+                  onSelectionChanged: (v) => setState(() {
+                    _b2c = v.first;
+                    _agentId = '';
+                  }),
+                ),
+                const SizedBox(height: AppSpace.sm),
+              ],
               Wrap(
                 spacing: 10,
                 runSpacing: 10,
                 crossAxisAlignment: WrapCrossAlignment.end,
                 children: [
                   DropdownMenu<String>(
-                    key: const ValueKey('post-agent'),
-                    width: 260,
+                    key: ValueKey('post-agent-$_b2c-$_agentId-${_customers.length}'),
+                    width: 280,
                     enableFilter: true,
                     requestFocusOnTap: true,
                     initialSelection: _agentId.isEmpty ? null : _agentId,
-                    label: const Text('Agent *'),
+                    label: Text(_b2c ? 'Customer *' : 'Agent *'),
+                    hintText: 'Type a name or code',
                     errorText: _tried &&
                             rows.any((r) => _agentOf(r).isEmpty)
-                        ? 'Choose the agent'
+                        ? (_b2c ? 'Choose the customer' : 'Choose the agent')
                         : null,
-                    onSelected: (v) => setState(() => _agentId = v ?? ''),
+                    onSelected: (v) async {
+                      if (v == _addNew) {
+                        final made = await _add('customer');
+                        if (made != null) setState(() => _agentId = made.id);
+                        return;
+                      }
+                      setState(() => _agentId = v ?? '');
+                    },
                     dropdownMenuEntries: [
-                      for (final a in widget.board.agents)
-                        DropdownMenuEntry(value: a.id, label: a.name),
+                      if (_b2c)
+                        const DropdownMenuEntry(
+                            value: _addNew,
+                            label: 'Add new customer…',
+                            leadingIcon: Icon(Icons.add, size: 18)),
+                      for (final a
+                          in _b2c ? _customers : widget.board.agents)
+                        DropdownMenuEntry(value: a.id, label: a.label),
                     ],
                   ),
                   SizedBox(
@@ -220,16 +371,22 @@ class _State extends State<PostToAccountDialog> {
                   ),
                   if (_costs) ...[
                     DropdownMenu<String>(
-                      key: const ValueKey('post-vendor-all'),
-                      width: 220,
+                      key: ValueKey('post-vendor-all-$_allVendor-${_vendors.length}'),
+                      width: 240,
                       enableFilter: true,
                       requestFocusOnTap: true,
+                      initialSelection: _allVendor.isEmpty ? null : _allVendor,
                       label: const Text('Vendor for all'),
+                      hintText: 'Type a name or code',
                       onSelected: (v) =>
-                          setState(() => _allVendor = v ?? ''),
+                          _pickVendor(v, (id) => _allVendor = id),
                       dropdownMenuEntries: [
-                        for (final a in widget.board.vendors)
-                          DropdownMenuEntry(value: a.id, label: a.name),
+                        const DropdownMenuEntry(
+                            value: _addNew,
+                            label: 'Add new vendor…',
+                            leadingIcon: Icon(Icons.add, size: 18)),
+                        for (final a in _vendors)
+                          DropdownMenuEntry(value: a.id, label: a.label),
                       ],
                     ),
                     SizedBox(
@@ -348,8 +505,8 @@ class _State extends State<PostToAccountDialog> {
                             const SizedBox(width: 8),
                             DropdownMenu<String>(
                               key: ValueKey(
-                                  'post-vendor-${r.id}-${_vendor[r.id]}'),
-                              width: 190,
+                                  'post-vendor-${r.id}-${_vendor[r.id]}-${_vendors.length}'),
+                              width: 210,
                               enableFilter: true,
                               requestFocusOnTap: true,
                               initialSelection: (_vendor[r.id] ?? '').isEmpty
@@ -358,14 +515,18 @@ class _State extends State<PostToAccountDialog> {
                               label: const Text('Vendor'),
                               inputDecorationTheme:
                                   const InputDecorationTheme(isDense: true),
-                              onSelected: (v) =>
-                                  setState(() => _vendor[r.id] = v ?? ''),
+                              onSelected: (v) => _pickVendor(
+                                  v, (id) => _vendor[r.id] = id),
                               dropdownMenuEntries: [
                                 const DropdownMenuEntry(
                                     value: '', label: 'No vendor yet'),
-                                for (final a in widget.board.vendors)
+                                const DropdownMenuEntry(
+                                    value: _addNew,
+                                    label: 'Add new vendor…',
+                                    leadingIcon: Icon(Icons.add, size: 18)),
+                                for (final a in _vendors)
                                   DropdownMenuEntry(
-                                      value: a.id, label: a.name),
+                                      value: a.id, label: a.label),
                               ],
                             ),
                             const SizedBox(width: 8),
@@ -421,7 +582,7 @@ class _State extends State<PostToAccountDialog> {
                   onPressed: () => _submit(ok),
                   icon: const Icon(Icons.point_of_sale_outlined, size: 18),
                   label: Text(ok.length == rows.length
-                      ? 'Post ${ok.length} to agent account'
+                      ? 'Post ${ok.length} to ${_b2c ? 'customer' : 'agent'} account'
                       : 'Post the ${ok.length} ready'),
                 ),
                 ]),

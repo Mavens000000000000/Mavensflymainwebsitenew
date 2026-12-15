@@ -37,6 +37,7 @@ import '../../data/models/permissions.dart';
 import 'admin_providers.dart';
 import 'booking_repo.dart';
 import 'booking_service_form.dart';
+import 'quotation/quotation_agent_picker.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
@@ -153,6 +154,11 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   DateTime? _end;
   bool _saving = false;
   String _error = '';
+
+  /// B2B: the booking is a travel agent's, chosen from the agent accounts.
+  bool _b2b = false;
+  String _agentId = '';
+  String _agentCode = '';
 
   /// Bumped whenever the price is set from code (Save & New clears
   /// it, Duplicate refills it) so the MoneyField re-reads the
@@ -272,8 +278,52 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                 // ── 1 · who ────────────────────────────────────────────
                 _sectionCard(
                   icon: Icons.person_outline,
-                  title: 'Customer',
+                  title: _b2b ? 'Travel agent' : 'Customer',
                   children: [
+                    SegmentedButton<bool>(
+                      key: const ValueKey('booking-party-type'),
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(
+                            value: false,
+                            icon: Icon(Icons.person_outline, size: 18),
+                            label: Text('B2C · Customer')),
+                        ButtonSegment(
+                            value: true,
+                            icon: Icon(Icons.business_outlined, size: 18),
+                            label: Text('B2B · Travel agent')),
+                      ],
+                      selected: {_b2b},
+                      onSelectionChanged: (v) => setState(() {
+                        _b2b = v.first;
+                        _agentId = '';
+                        _agentCode = '';
+                      }),
+                    ),
+                    const SizedBox(height: AppSpace.sm2),
+                    if (_b2b) ...[
+                      QuotationAgentPicker(
+                        key: const ValueKey('booking-agent'),
+                        agentId: _agentId,
+                        agentName: _agentId.isEmpty ? '' : _name.text,
+                        agentCode: _agentCode,
+                        onPicked: (a) => setState(() {
+                          _agentId = a.id;
+                          _agentCode = a.code;
+                          _name.text = a.name;
+                          if (a.phone.isNotEmpty) _phone.text = a.phone;
+                          if (a.email.isNotEmpty) _email.text = a.email;
+                          _error = '';
+                        }),
+                        onCleared: () => setState(() {
+                          _agentId = '';
+                          _agentCode = '';
+                          _name.clear();
+                        }),
+                      ),
+                      const SizedBox(height: AppSpace.sm2),
+                    ],
+                    if (!_b2b)
                     TextField(
                         controller: _name,
                         autofocus: true,
@@ -950,6 +1000,10 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
     // stored sellPkr is the same whole-rupee int as before.
     final parsed = parseMoneyInput(_sell.text);
     final sell = parsed.value;
+    if (_b2b && _agentId.isEmpty) {
+      setState(() => _error = 'Choose the travel agent this booking is for.');
+      return;
+    }
     if (name.isEmpty) {
       setState(() => _error =
           'A booking needs a customer name — it is how the same person '
@@ -995,6 +1049,8 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         // Lower-cased: the My Account hub matches on the token's email, which Firebase keeps in lower case.
         email: _email.text.trim().toLowerCase(),
         dept: _dept,
+        partyType: _b2b ? 'b2b' : 'b2c',
+        agentId: _b2b ? _agentId : '',
         assignedTo: me?.email ?? '',
         notes: _notes.text.trim(),
         leadId: widget.prefill.leadId,

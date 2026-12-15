@@ -406,6 +406,9 @@ Future<void> billTravellers(
         onSaved: onSaved);
   } else {
     await showInvoiceEditor(context, container,
+        partyType: b.isB2b ? 'b2b' : 'b2c',
+        prefillAgentId: b.agentId,
+        bookingNumber: b.number,
         prefillName: b.customerName,
         prefillPhone: b.phone,
         prefillEmail: b.email,

@@ -1832,7 +1832,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           String(p.name || "").trim() &&
           (!scope.allowed || scope.allowed.has(p.id)))
         .map((p) => ({ id: p.id, name: String(p.name).trim(),
-          type: p.type || "customer" }))
+          code: String(p.code || ""), type: p.type || "customer" }))
         .sort((a, b) => a.name.localeCompare(b.name));
       res.status(200).json({ ok: true, accounts });
     } catch (e) {
@@ -2223,7 +2223,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           ["customer", "agent"].includes(p.type || "customer") &&
           String(p.name || "").trim())
         .map((p) => ({ id: p.id, name: String(p.name).trim(),
-          type: p.type || "customer" }))
+          code: String(p.code || ""), type: p.type || "customer" }))
         .sort((a, b) => a.name.localeCompare(b.name));
       res.status(200).json({ ok: true, accounts: [tl.CASH, ...accounts] });
     } catch (e) {
@@ -2432,14 +2432,26 @@ function createApp(db, { log, auth = null, FieldValue = null,
       .filter((p) => p.enabled !== false && String(p.name || "").trim())
       .map((p) => ({ id: p.id, name: String(p.name).trim(),
         phone: String(p.phone || ""), email: String(p.email || ""),
+        code: String(p.code || ""),
         company: String(p.company || p.agencyName || "") }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+  // B2C / cash sale: the direct customers a posting may be raised for.
+  const postingCustomers = async () =>
+    (await db.collection("parties").where("type", "==", "customer").get()).docs
+      .map((d) => ({ id: d.id, ...(d.data() || {}) }))
+      .filter((p) => p.enabled !== false && String(p.name || "").trim())
+      .map((p) => ({ id: p.id, name: String(p.name).trim(),
+        phone: String(p.phone || ""), email: String(p.email || ""),
+        code: String(p.code || ""), company: "", b2c: true }))
       .sort((a, b) => a.name.localeCompare(b.name));
 
   const postingVendors = async () =>
     (await db.collection("parties").where("type", "==", "vendor").get()).docs
       .map((d) => ({ id: d.id, ...(d.data() || {}) }))
       .filter((p) => p.enabled !== false && String(p.name || "").trim())
-      .map((p) => ({ id: p.id, name: String(p.name).trim() }))
+      .map((p) => ({ id: p.id, name: String(p.name).trim(),
+        code: String(p.code || ""), city: String(p.address || "") }))
       .sort((a, b) => a.name.localeCompare(b.name));
 
   /**
@@ -2474,9 +2486,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
       if (!service) return;
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
-      const [rowSnap, agents, vendors, batchSnap, subSnap, revSnap] = await Promise.all([
+      const [rowSnap, agents, customers, vendors, batchSnap, subSnap, revSnap] = await Promise.all([
         db.collection("postingRows").where("service", "==", service).get(),
         postingAgents(),
+        who.canPost ? postingCustomers() : Promise.resolve([]),
         // Vendor and cost are Accounts' to see and enter.
         who.canPost ? postingVendors() : Promise.resolve([]),
         db.collection("postingBatches").where("service", "==", service).get(),
@@ -2517,7 +2530,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         fields: s.fields.map((f) => ({ key: f.key, label: f.label,
           type: f.type, required: f.required,
           need: s.need.includes(f.key) })),
-        template: sp.template(service), rows, agents, vendors, batches,
+        template: sp.template(service), rows, agents, customers, vendors, batches,
         reversals, summary: sp.summarise(rowSnap.docs.map((d) => d.data() || {})).all,
         services: who.services, canImport: who.canImport,
         canPost: who.canPost });
@@ -2849,6 +2862,60 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * that service's sales up). Rows are read again inside the
    * transaction, so a row is never posted twice whoever presses what.
    */
+  /**
+   * A vendor or a direct customer added from inside the posting dialog,
+   * so the posting need not be left. An account of the same name is
+   * found again, never made twice.
+   */
+  app.post("/admin/posting/party", async (req, res, next) => {
+    try {
+      const who = await postingCaller(req, res);
+      if (!who) return;
+      if (!who.canPost) {
+        res.status(403).json({ error: "Only a login that may post can add an account here." });
+        return;
+      }
+      const body = req.body || {};
+      const type = body.type === "vendor" ? "vendor" : "customer";
+      const clip = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+      const name = clip(body.name, 80);
+      if (name.length < 2) {
+        res.status(400).json({ error: "Write the name." });
+        return;
+      }
+      const nameKey = name.toLowerCase().replace(/[^a-z0-9 ]/g, " ")
+        .replace(/\s+/g, " ").trim();
+      const same = (await db.collection("parties")
+        .where("type", "==", type).get()).docs.find((d) => {
+        const p = d.data() || {};
+        return (p.nameKey || String(p.name || "").toLowerCase().trim()) === nameKey;
+      });
+      // eslint-disable-next-line global-require
+      const pc = require("../functions/party-codes.js");
+      let id = same ? same.id : "";
+      if (!same) {
+        const phone = clip(body.phone, 30);
+        const digits = phone.replace(/[^0-9]/g, "");
+        const at = new Date().toISOString();
+        const ref = await db.collection("parties").add({ name, type, phone,
+          email: "", address: clip(body.city, 60), cnic: "", note: "",
+          phoneKey: digits.length > 10 ? digits.slice(-10) : digits, nameKey,
+          openingPkr: 0, order: 0, enabled: true, services: [],
+          createdBy: who.email, createdAt: at });
+        id = ref.id;
+        await db.collection("activity").add({ user: who.email,
+          action: `${type} added from posting`, detail: name, at,
+          module: "posting" });
+      }
+      const code = await pc.ensurePartyCode(db, id);
+      res.status(200).json({ ok: true, id, name: same
+        ? String((same.data() || {}).name || name) : name, code,
+        existed: !!same });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   app.post("/admin/posting/post", async (req, res, next) => {
     try {
       const who = await postingCaller(req, res);
@@ -2878,11 +2945,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
       // a rate per row and, where there is one, a vendor and cost per
       // row. They are saved on the row in the same transaction that
       // posts it, so a row never carries a rate it was not posted at.
-      const allAgents = await postingAgents();
+      // A posting is raised for a travel agent (B2B) or for a direct
+      // customer (B2C / cash sale); both are accounts of the same book.
+      const allAgents = [...await postingAgents(),
+        ...await postingCustomers()];
       const agents = new Map(allAgents.map((a) => [a.id, a]));
       const pickAgent = body.agentId ? agents.get(sp.clip(body.agentId, 80)) : null;
       if (body.agentId && !pickAgent) {
-        res.status(400).json({ error: "Choose a travel agent from the list." });
+        res.status(400).json({ error: "Choose a travel agent or customer from the list." });
         return;
       }
       // Optional going and coming-back dates for the ticked visas
@@ -2992,8 +3062,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
             const items = fresh.map(({ row }) => sp.invoiceItem(service, row));
             const total = items.reduce((a, i) => a + i.unitPkr, 0);
             tx.create(invRef, {
-              number, kind: "invoice", partyType: "b2b",
+              number, kind: "invoice", partyType: agent.b2c ? "b2c" : "b2b",
               customerName: agent.name, agencyName: agent.company,
+              agentId: agent.b2c ? "" : agentId,
               phone: agent.phone, email: agent.email, dept: s.dept,
               serviceCategory: s.category, items, discountPkr: 0,
               discountPct: 0, marginPkr: 0, taxPkr: 0, paidPkr: 0,
@@ -3299,10 +3370,17 @@ function createApp(db, { log, auth = null, FieldValue = null,
   const rateCaller = async (req, res) => {
     // eslint-disable-next-line global-require
     const sc = require("../functions/service-catalogue.js");
-    const first = await requireStaffAny(req, sc.PERMS);
+    let first = await requireStaffAny(req, sc.PERMS);
     if (!first.ok) {
-      res.status(first.status).json({ error: first.error });
-      return null;
+      // Accounts & Finance reads the catalogue with its vendor and
+      // source details, whether or not rates.view was ticked for it.
+      const acc = await requireStaffAny(req, ["accounts.view",
+        "accounts.post", "accounts.reports"]);
+      if (!acc.ok) {
+        res.status(first.status).json({ error: first.error });
+        return null;
+      }
+      first = acc;
     }
     const held = await Promise.all(
       sc.PERMS.map((p) => requireStaff(req, p).then((g) => g.ok)));
@@ -3315,7 +3393,15 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const named = (p) => owner || staff.role === "systemAdmin" ||
       (staff.perms || {})[p] === true || deptDefaultHolds(staff, p);
     const can = {};
-    sc.PERMS.forEach((p, i) => { can[p] = held[i] && named(p); });
+    // The Sales department's admin adds group tickets and offers to
+    // the catalogue; approving and publishing stay with the rate desk.
+    const salesAdmin = staff.department === "sales" &&
+      staff.role === "deptAdmin" && staff.enabled === true;
+    sc.PERMS.forEach((p, i) => { can[p] = (held[i] && named(p)) ||
+      (salesAdmin && sc.SALES_ADMIN_PERMS.includes(p)); });
+    if (staff.department === "accounts" && staff.enabled === true) {
+      can["rates.view"] = true;
+    }
     if (!sc.PERMS.some((p) => can[p])) {
       res.status(403).json({ error: "not authorised" });
       return null;
@@ -3345,7 +3431,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const desk = [];
       snap.docs.forEach((d) => {
         const doc = d.data() || {};
-        const pub = who.sc.publicView(d.id, doc, today);
+        const pub = who.sc.publicView(d.id, doc, today, { sourcing:
+          who.desk || ["accounts", "super", "superAdmin"]
+            .includes(who.department) });
         if (pub) items.push(pub);
         if (who.desk) desk.push(who.sc.deskView(d.id, doc, today));
       });

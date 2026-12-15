@@ -47,6 +47,8 @@ import 'invoice_costs_dialog.dart';
 import 'quotation/new_agent_dialog.dart';
 import 'quotation/quotation_detail.dart';
 import 'receive_payment_dialog.dart';
+import 'combined_receipt_dialog.dart';
+import 'traveller_lists.dart';
 import 'quotation/quotation_profit.dart';
 import 'transaction_panel.dart';
 import 'invoice_service_form.dart';
@@ -365,6 +367,13 @@ class _AdminInvoicesSectionState
                         size: 16),
                     label: const Text('PDF'),
                   ),
+                  if (canEditInvoices(ref.watch(staffSelfProvider).value))
+                    OutlinedButton.icon(
+                      key: const ValueKey('invoices-combined-receipt'),
+                      onPressed: () => showCombinedReceipt(context),
+                      icon: const Icon(Icons.payments_outlined, size: 16),
+                      label: const Text('Receive for several invoices'),
+                    ),
                   FilledButton.icon(
                     onPressed: () => _newDocument(context),
                     icon: const Icon(Icons.add),
@@ -1580,6 +1589,8 @@ class _InvoiceDetailDialogState
                           paidAt: payment.paidAt,
                           reference: payment.reference,
                           accountId: payment.accountId,
+                          payerName: payment.payerName,
+                          remarks: payment.remarks,
                         );
                       } catch (e) {
                         messenger.showSnackBar(SnackBar(
@@ -1932,7 +1943,9 @@ Future<void> receivePaymentOn(
           method: payment.method,
           paidAt: payment.paidAt,
           reference: payment.reference,
-                          accountId: payment.accountId,
+          accountId: payment.accountId,
+          payerName: payment.payerName,
+          remarks: payment.remarks,
         );
     // The payment is posted. Its receipt file is a separate matter: a
     // file that cannot be sent leaves the payment exactly as it is.
@@ -1974,11 +1987,13 @@ Future<void> showInvoiceEditor(
     String? prefillEmail,
     String? prefillAgency,
     String? prefillCategory,
+    String prefillAgentId = '',
     int? prefillDiscountPkr,
     String? prefillNotes,
     List<InvoiceItem>? prefillItems,
     List<InvoiceItem>? appendItems,
     String quotationNumber = '',
+    String bookingNumber = '',
     Future<void> Function(InvoiceDoc saved)? onSaved}) async {
   final me = container.read(staffSelfProvider).value;
   var isB2b = (existing?.partyType ?? partyType) == 'b2b';
@@ -1987,7 +2002,7 @@ Future<void> showInvoiceEditor(
   Future<List<QuotationAgent>>? agentsFuture;
   Future<List<QuotationAgent>>? customersFuture;
   // The saved agent account the invoice posts to; '' when typed.
-  var agentId = existing?.agentId ?? '';
+  var agentId = existing?.agentId ?? prefillAgentId;
   // Who deals with this customer: the invoice counts for them in
   // Sales performance. A salesperson files under their own login;
   // Accounts, the manager and the CEO may choose anyone.
@@ -1998,7 +2013,9 @@ Future<void> showInvoiceEditor(
           me.role == StaffRole.systemAdmin.id);
   var agentLinkedName = existing?.agentId.isNotEmpty == true
       ? existing!.customerName
-      : '';
+      : prefillAgentId.isNotEmpty
+          ? (prefillName ?? '')
+          : '';
   // The Umrah packages uploaded in the system, for the package form.
   var umrahPackages = const <TravelPackage>[];
   unawaited(container.read(packagesProvider.future).then((all) {
@@ -2676,11 +2693,57 @@ Future<void> showInvoiceEditor(
                   ),
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () => setLocal(addItem),
-                    icon: const Icon(Icons.add, size: 16),
-                    label: const Text('Add line'),
-                  ),
+                  child: Wrap(spacing: 4, children: [
+                    TextButton.icon(
+                      onPressed: () => setLocal(addItem),
+                      icon: const Icon(Icons.add, size: 16),
+                      label: const Text('Add line'),
+                    ),
+                    // Travellers already imported under an account, or
+                    // a new list uploaded here: one line for each.
+                    TextButton.icon(
+                      key: const ValueKey('invoice-add-travellers'),
+                      onPressed: () async {
+                        final picked = await showDialog<TravellerPick>(
+                          context: context,
+                          builder: (_) => TravellerListDialog(
+                            canManage: true,
+                            pickFor: 'this invoice',
+                            initialAccountName: name.text.trim(),
+                          ),
+                        );
+                        if (picked == null ||
+                            picked.travellers.isEmpty ||
+                            !context.mounted) {
+                          return;
+                        }
+                        final ask = await askTravellerLineRate(context,
+                            count: picked.travellers.length,
+                            service: serviceCategoryLabel(dept));
+                        if (ask == null) return;
+                        setLocal(() {
+                          if (items.length == 1 &&
+                              items.first.$1.text.trim().isEmpty &&
+                              items.first.$3.text.trim().isEmpty) {
+                            items.clear();
+                          }
+                          for (final t in picked.travellers) {
+                            addItem(
+                                title: travellerLineTitle(ask.service, t.name,
+                                    t.passportNumber),
+                                unit: ask.ratePkr == 0 ? null : ask.ratePkr,
+                                details: [
+                                  ItemDetail('Traveller', t.name),
+                                  if (t.passportNumber.isNotEmpty)
+                                    ItemDetail('Passport', t.passportNumber),
+                                ]);
+                          }
+                        });
+                      },
+                      icon: const Icon(Icons.group_add_outlined, size: 16),
+                      label: const Text('Add travellers from a list'),
+                    ),
+                  ]),
                 ),
                 const SizedBox(height: AppSpace.lg),
                 Align(
@@ -2940,6 +3003,9 @@ Future<void> showInvoiceEditor(
                 quotationNumber: existing?.quotationNumber.isNotEmpty == true
                     ? existing!.quotationNumber
                     : quotationNumber,
+                bookingNumber: existing?.bookingNumber.isNotEmpty == true
+                    ? existing!.bookingNumber
+                    : bookingNumber,
                 paymentMethod: existing?.paymentMethod,
               );
               // Status was recomputed from the amounts above (full
@@ -3054,6 +3120,65 @@ Future<void> showInvoiceEditor(
       ),
       ),
       ),
+    ),
+  );
+}
+
+
+/// One invoice line for one traveller.
+String travellerLineTitle(String service, String name, String passport) =>
+    '$service · $name${passport.isEmpty ? '' : ' · Passport $passport'}';
+
+/// What the lines for [count] travellers say and cost: the service in
+/// words and one rate for each (0 = typed line by line afterwards).
+Future<({String service, int ratePkr})?> askTravellerLineRate(
+    BuildContext context,
+    {required int count,
+    required String service}) {
+  final what = TextEditingController(text: service);
+  final rate = TextEditingController();
+  return showDialog<({String service, int ratePkr})>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('$count traveller${count == 1 ? '' : 's'} to add'),
+      content: SizedBox(
+        width: 380,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+            key: const ValueKey('traveller-line-service'),
+            controller: what,
+            decoration: const InputDecoration(
+                labelText: 'Service on each line',
+                hintText: 'Umrah visa 18 days'),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('traveller-line-rate'),
+            controller: rate,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9,]')),
+            ],
+            decoration: const InputDecoration(
+                labelText: 'Rate for each (PKR)',
+                helperText: 'Leave empty to type each rate on its line.'),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel')),
+        FilledButton(
+          key: const ValueKey('traveller-line-add'),
+          onPressed: () => Navigator.pop(context, (
+            service: what.text.trim().isEmpty ? service : what.text.trim(),
+            ratePkr: int.tryParse(rate.text.replaceAll(',', '')) ?? 0,
+          )),
+          child: const Text('Add lines'),
+        ),
+      ],
     ),
   );
 }

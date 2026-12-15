@@ -912,11 +912,57 @@ class CatalogueDetailDialog extends StatelessWidget {
                                     label: Text(f.name)),
                             ]),
                       ],
+                      if (c.offer.isNotEmpty) ...[
+                        head('TICKET / OFFER DETAILS'),
+                        for (final f in kOfferFields)
+                          if ((c.offer[f.$1] ?? '').isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    SizedBox(
+                                        width: 150,
+                                        child: Text(f.$2,
+                                            style: AppType.bodySmall(
+                                                color: cc.textSecondary))),
+                                    Expanded(
+                                        child: Text(c.offer[f.$1]!,
+                                            style: AppType.body().copyWith(
+                                                fontWeight:
+                                                    FontWeight.w600))),
+                                  ]),
+                            ),
+                      ],
                       head('SOURCE'),
                       Text(
                           'Posted by ${item.postedBy}'
-                          '${item.sourceDept.isEmpty ? '' : ', ${deptLabel(item.sourceDept)}'}.',
+                          '${item.sourceDept.isEmpty ? '' : ', ${deptLabel(item.sourceDept)}'}'
+                          '${item.publishedAt.isEmpty ? '' : ' · published ${item.publishedAt.substring(0, 10)}'}.',
                           style: AppType.body()),
+                      if (c.sourcing.isNotEmpty) ...[
+                        head('VENDOR AND SOURCE  ·  ACCOUNTS, RATE DESK AND CEO ONLY'),
+                        for (final f in kSourcingFields)
+                          if ((c.sourcing[f.$1] ?? '').isNotEmpty)
+                            Padding(
+                              key: ValueKey('catalogue-sourcing-${f.$1}'),
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    SizedBox(
+                                        width: 150,
+                                        child: Text(f.$2,
+                                            style: AppType.bodySmall(
+                                                color: cc.textSecondary))),
+                                    Expanded(
+                                        child: Text(c.sourcing[f.$1]!,
+                                            style: AppType.body())),
+                                  ]),
+                            ),
+                      ],
                     ],
                   ),
                 ),

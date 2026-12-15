@@ -154,7 +154,12 @@ class Party {
     this.services = const [],
     this.accountId = '',
     this.salesAgent = '',
+    this.code = '',
   });
+
+  /// The account's own code (AG-0001, VN-0001, CU-0001), given by the
+  /// server once and never changed; '' until it has been given.
+  final String code;
 
   /// The sub-head of the chart this account is filed under; '' for
   /// its type's own sub-head.
@@ -182,6 +187,9 @@ class Party {
   final int openingPkr;
   final int order;
   final bool enabled;
+
+  /// What a picker shows: the code, then the name.
+  String get label => code.isEmpty ? name : '$code · $name';
 
   bool get isCustomer => type == 'customer';
   bool get isAgent => type == 'agent';
@@ -228,6 +236,7 @@ class Party {
   Map<String, dynamic> toMap() => {
         if (accountId.isNotEmpty) 'accountId': accountId,
         if (salesAgent.isNotEmpty) 'salesAgent': salesAgent,
+        if (code.isNotEmpty) 'code': code,
         'name': name,
         'type': type,
         'phone': phone,
@@ -249,6 +258,7 @@ class Party {
         id: id,
         accountId: m['accountId'] as String? ?? '',
         salesAgent: m['salesAgent'] as String? ?? '',
+        code: m['code'] as String? ?? '',
         name: m['name'] as String? ?? '',
         type: m['type'] as String? ?? 'customer',
         phone: m['phone'] as String? ?? '',

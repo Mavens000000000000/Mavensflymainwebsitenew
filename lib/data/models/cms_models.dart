@@ -784,6 +784,9 @@ class InvoiceDoc {
     this.paymentMethod,
     this.relatedNumber,
     this.quotationNumber = '',
+    this.payerName = '',
+    this.bookingNumber = '',
+    this.receiptGroup = '',
   });
 
   final String id;
@@ -829,6 +832,18 @@ class InvoiceDoc {
 
   /// The quotation this invoice was made from, '' when it was not.
   final String quotationNumber;
+
+  /// The Booking CRM booking this invoice was raised from; '' when the
+  /// invoice came first (its booking is then made from it).
+  final String bookingNumber;
+
+  /// A receipt: who handed the money over, when that is not the
+  /// account's own name. '' otherwise.
+  final String payerName;
+
+  /// A receipt that is one share of a combined payment: the combined
+  /// receipt's number, the same on every share. '' otherwise.
+  final String receiptGroup;
 
   bool get isB2b => partyType == 'b2b';
 
@@ -922,6 +937,9 @@ class InvoiceDoc {
         'paymentMethod': paymentMethod,
         'relatedNumber': relatedNumber,
         if (quotationNumber.isNotEmpty) 'quotationNumber': quotationNumber,
+        if (payerName.isNotEmpty) 'payerName': payerName,
+        if (bookingNumber.isNotEmpty) 'bookingNumber': bookingNumber,
+        if (receiptGroup.isNotEmpty) 'receiptGroup': receiptGroup,
       };
 
   factory InvoiceDoc.fromMap(String id, Map<String, dynamic> m) =>
@@ -955,6 +973,9 @@ class InvoiceDoc {
         paymentMethod: m['paymentMethod'] as String?,
         relatedNumber: m['relatedNumber'] as String?,
         quotationNumber: m['quotationNumber'] as String? ?? '',
+        payerName: m['payerName'] as String? ?? '',
+        bookingNumber: m['bookingNumber'] as String? ?? '',
+        receiptGroup: m['receiptGroup'] as String? ?? '',
       );
 }
 

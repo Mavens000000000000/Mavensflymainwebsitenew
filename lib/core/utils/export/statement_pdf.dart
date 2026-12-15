@@ -24,7 +24,23 @@ class StatementLine {
     this.fxRate = 0,
     this.fxDiff,
     this.fxPosting = false,
+    this.invoiceNo = '',
+    this.passenger = '',
+    this.service = '',
+    this.payRef = '',
   });
+
+  /// The invoice the entry belongs to; '' when it has none.
+  final String invoiceNo;
+
+  /// The travellers of an invoice, named once on its own line.
+  final String passenger;
+
+  /// The service sold (Visa, Air ticket, Hotel …).
+  final String service;
+
+  /// A payment's bank reference or receipt number.
+  final String payRef;
 
   /// An exchange gain or loss posted to the ledger: rupees only by
   /// nature, so it is not counted as an entry missing its riyals.

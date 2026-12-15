@@ -33,6 +33,8 @@ function bookingOf(inv, at) {
     assignedTo: by,
     priority: "normal",
     invoiceNumber: number,
+    partyType: inv.partyType === "b2b" ? "b2b" : "b2c",
+    agentId: text(inv.agentId, 80),
     components: items.slice(0, 40).map((it, i) => ({
       id: `inv${i + 1}`,
       kind: KIND[dept] || "other",
@@ -58,9 +60,15 @@ function bookingOf(inv, at) {
 async function ensureInvoiceBooking(db, id, now = new Date()) {
   const snap = await db.collection("invoices").doc(String(id || "x")).get();
   if (!snap.exists) return { created: false };
-  const booking = bookingOf(snap.data() || {}, now.toISOString());
+  const inv = snap.data() || {};
+  const booking = bookingOf(inv, now.toISOString());
   if (!booking) return { created: false };
   const col = db.collection("confirmedBookings");
+  // Raised FROM a booking: that booking is the record; none is made.
+  const from = text(inv.bookingNumber, 60);
+  if (from && (await col.doc(from).get()).exists) {
+    return { created: false, number: from };
+  }
   const linked = await col.where("invoiceNumber", "==",
     booking.invoiceNumber).limit(1).get();
   if (!linked.empty) return { created: false, number: linked.docs[0].id };
@@ -82,6 +90,25 @@ async function ensureInvoiceBooking(db, id, now = new Date()) {
 async function runInvoiceBookingSweep(db, { limit = 500, log } = {}) {
   const invoices = await db.collection("invoices")
     .orderBy("createdAt", "desc").limit(limit).get();
+  // A booking made from an invoice that a staff-made booking also
+  // names is a second copy of one sale: the untouched copy goes.
+  const copies = await db.collection("confirmedBookings")
+    .where("fromInvoice", "==", true).get();
+  for (const c of copies.docs) {
+    const b = c.data() || {};
+    // eslint-disable-next-line no-await-in-loop
+    const same = await db.collection("confirmedBookings")
+      .where("invoiceNumber", "==", String(b.invoiceNumber || "")).get();
+    const real = same.docs.find((d) => d.id !== c.id &&
+      (d.data() || {}).fromInvoice !== true);
+    const untouched = String(b.updatedAt || "") === String(b.createdAt || "");
+    if (real && untouched) {
+      // eslint-disable-next-line no-await-in-loop
+      await c.ref.delete();
+      if (log) log.info("duplicate invoice booking removed", { id: c.id,
+        kept: real.id });
+    }
+  }
   let made = 0;
   for (const d of invoices.docs) {
     // eslint-disable-next-line no-await-in-loop
