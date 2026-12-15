@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/data/invoice_costs.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
@@ -267,9 +268,68 @@ void main() {
       expect(r.outsideLoaded, isFalse);
     });
 
+    test('travel agents: the ones invoiced and the ones the CEO linked', () {
+      InvoiceDoc b2b(String n, String agent, int unit, int paid) => InvoiceDoc(
+          id: 'id-$n',
+          number: n,
+          customerName: 'Agency $agent',
+          phone: '',
+          dept: 'sales',
+          partyType: 'b2b',
+          agentId: agent,
+          items: [InvoiceItem(title: 'Service', unitPkr: unit)],
+          paidPkr: paid,
+          createdBy: 'sana@example.test',
+          createdAt: DateTime.utc(2026, 12, 5, 9));
+      final r = salesPerformance(
+          [b2b('B1', 'a1', 100000, 40000), b2b('B2', 'a1', 50000, 50000),
+            _inv('R1', 'sana@example.test', 20000)],
+          const [], [_sana, _omar],
+          parties: const [
+            Party(id: 'a1', name: 'Al Noor Travels', type: 'agent',
+                salesAgent: 'sana@example.test'),
+            Party(id: 'a2', name: 'Hira Tours', type: 'agent',
+                salesAgent: 'omar@example.test'),
+            Party(id: 'c1', name: 'A customer', salesAgent: 'omar@example.test'),
+          ],
+          from: DateTime.utc(2026, 12), to: DateTime.utc(2026, 12, 31));
+      final sana = r.rows.firstWhere((x) => x.email == 'sana@example.test');
+      expect(sana.docs.map((d) => d.number), ['B1', 'B2', 'R1']);
+      final a1 = sana.agents['a1']!;
+      expect([a1.name, a1.linked, a1.invoices, a1.salesPkr, a1.collectedPkr,
+        a1.outstandingPkr], ['Al Noor Travels', true, 2, 150000, 90000, 60000]);
+      // A linked agent with no sale still shows, on a row of zeros.
+      final omar = r.rows.firstWhere((x) => x.email == 'omar@example.test');
+      expect(omar.invoices, 0);
+      expect(omar.agents.keys, ['a2']);
+      expect(omar.agents['a2']!.linked, isTrue);
+    });
+
+    test('profit on an invoice: sale less posted vendor cost', () {
+      final inv = _inv('MF-1', 'sana@example.test', 100000, tax: 5000);
+      expect(invoiceProfit(inv, const {}, null), isNull);
+      final p = invoiceProfit(inv, const {'MF-1': 96000}, null)!;
+      expect([p.pkr, p.percent, p.partial], [4000, 4.0, true]);
+      expect(invoiceProfit(inv, const {'MF-1': 120000}, null)!.pkr, -20000);
+      expect(
+          invoiceProfit(_inv('MF-2', 'x', 1, kind: 'receipt'),
+              const {'MF-2': 1}, null),
+          isNull);
+    });
+
     test('filters, and a warning when the period is older than what is loaded',
         () {
       expect(report(dept: 'ticketing').rows.map((x) => x.name), ['Omar Farooq']);
+      // The screen filters by service category, not by department.
+      expect(
+          salesPerformance(invoices, bookings, staff,
+                  from: DateTime.utc(2026, 12, 1),
+                  to: DateTime.utc(2026, 12, 9),
+                  category: 'ticketing',
+                  windowFull: true)
+              .rows
+              .map((x) => x.name),
+          ['Omar Farooq']);
       expect(report(employee: 'SANA@example.test').rows.single.invoices, 2);
       final wide = report(from: DateTime.utc(2026, 1, 1));
       expect(wide.rows.first.name, 'Omar Farooq');

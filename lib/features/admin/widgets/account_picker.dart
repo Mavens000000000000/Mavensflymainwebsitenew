@@ -132,18 +132,22 @@ class _AccountSearchState extends State<_AccountSearch> {
     super.dispose();
   }
 
+  late final _tree = accountTree(widget.accounts);
+  late final _node = {for (final n in _tree) n.account.id: n};
+
   /// What matches, in ledger order; a null entry is the "all" choice.
   List<FinAccount?> get _shown {
     final words =
         _query.text.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
     final hits = [
-      for (final t in AccountType.values)
-        if (_type == null || _type == t)
-          for (final a in widget.accounts)
-            if (a.type == t &&
-                words.every((w) =>
-                    '${a.name} ${a.type.label} ${a.id}'.toLowerCase().contains(w)))
-              a,
+      for (final n in _tree)
+        if ((_type == null || _type == n.account.type) &&
+            words.every((w) =>
+                '${n.account.name} ${n.account.group} '
+                        '${n.account.type.label} ${n.account.id}'
+                    .toLowerCase()
+                    .contains(w)))
+          n.account,
     ];
     return [
       if (widget.allLabel != null && words.isEmpty && _type == null) null,
@@ -219,11 +223,17 @@ class _AccountSearchState extends State<_AccountSearch> {
             constraints: const BoxConstraints(minHeight: 44),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             child: Row(children: [
+              if (a != null && _node[a.id]!.depth > 0)
+                const SizedBox(width: 22),
               Icon(
                   a == null
                       ? Icons.all_inclusive
-                      : a.isCash
+                      : _node[a.id]!.depth > 0
+                          ? Icons.subdirectory_arrow_right
+                          : a.isCash
                           ? Icons.account_balance_outlined
+                          : _node[a.id]!.kids > 0
+                          ? Icons.account_tree_outlined
                           : Icons.menu_book_outlined,
                   size: 16,
                   color: cc.textSecondary),
@@ -233,7 +243,10 @@ class _AccountSearchState extends State<_AccountSearch> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(a?.name ?? widget.allLabel!,
+                      Text(
+                          a == null
+                              ? widget.allLabel!
+                              : accountHeadName(a, _node[a.id]!.kids),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppType.body().copyWith(
@@ -245,6 +258,16 @@ class _AccountSearchState extends State<_AccountSearch> {
                       // their code.
                       if (a != null && (names[a.name] ?? 0) > 1)
                         Text('Code ${a.id}',
+                            style: AppType.bodySmall(color: cc.textTertiary)
+                                .copyWith(fontSize: 11))
+                      else if (a != null &&
+                          (a.group.isNotEmpty || _node[a.id]!.kids > 0))
+                        Text(
+                            _node[a.id]!.kids > 0
+                                ? 'Head · ${_node[a.id]!.kids} sub-heads'
+                                : _node[a.id]!.depth > 0
+                                    ? 'Sub-head of ${a.group}'
+                                    : a.group,
                             style: AppType.bodySmall(color: cc.textTertiary)
                                 .copyWith(fontSize: 11)),
                     ]),

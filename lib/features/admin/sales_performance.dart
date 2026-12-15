@@ -71,6 +71,19 @@ int? confirmedBookingCost(ConfirmedBooking b) {
       b.otherCosts.fold<int>(0, (s, c) => s + c.amountPkr);
 }
 
+/// A travel agent in a salesperson's figures.
+class PerfAgent {
+  PerfAgent(this.name);
+  String name;
+
+  /// The CEO linked this agent's account to the salesperson.
+  bool linked = false;
+  int invoices = 0;
+  int salesPkr = 0;
+  int collectedPkr = 0;
+  int get outstandingPkr => salesPkr - collectedPkr;
+}
+
 class PerfRow {
   PerfRow(this.email, this.name, this.dept);
   final String email;
@@ -89,12 +102,20 @@ class PerfRow {
   int uncostedInvoices = 0;
   final byService = <String, int>{};
 
+  /// The travel agents this person dealt with or is linked to, by
+  /// account id, and the invoices counted on this row.
+  final agents = <String, PerfAgent>{};
+  final docs = <InvoiceDoc>[];
+
   int get outstandingPkr => salesPkr - collectedPkr;
   int get confirmedProfitPkr => costedSalesPkr - confirmedCostPkr;
 }
 
 class PerfReport {
-  PerfReport(this.rows, this.outsideLoaded);
+  PerfReport(this.rows, this.outsideLoaded, [this.costOf = const {}]);
+
+  /// Confirmed cost by invoice number; absent or null when not confirmed.
+  final Map<String, int?> costOf;
 
   /// Highest sales first.
   final List<PerfRow> rows;
@@ -121,10 +142,13 @@ PerfReport salesPerformance(
   required DateTime from,
   required DateTime to,
   String dept = '',
+  String category = '',
   String employee = '',
   bool windowFull = false,
   Map<String, int> ledgerCosts = const {},
+  List<Party> parties = const [],
 }) {
+  final partyOf = {for (final p in parties) p.id: p};
   // A cost Accounts posted against the invoice is the cost. Without
   // one, a booking with a cost on every service stands in.
   final cost = <String, int?>{
@@ -145,6 +169,7 @@ PerfReport salesPerformance(
     if (i.kind != 'invoice' || i.status == 'cancelled') continue;
     if (day.isBefore(from) || day.isAfter(to)) continue;
     if (dept.isNotEmpty && i.dept != dept) continue;
+    if (category.isNotEmpty && serviceCategoryOf(i.dept) != category) continue;
     final email = i.createdBy.trim().toLowerCase();
     if (employee.isNotEmpty && email != employee.toLowerCase()) continue;
     final who = people[email];
@@ -155,11 +180,24 @@ PerfReport salesPerformance(
             who?.name ?? (email.isEmpty ? 'Not recorded' : email),
             who == null ? '' : who.department.label));
     r.invoices++;
+    r.docs.add(i);
+    final paid = i.paidPkr > i.totalPkr ? i.totalPkr : i.paidPkr;
+    if (i.agentId.isNotEmpty) {
+      final a = r.agents.putIfAbsent(
+          i.agentId,
+          () => PerfAgent(partyOf[i.agentId]?.name ??
+              (i.agencyName.trim().isNotEmpty
+                  ? i.agencyName.trim()
+                  : i.customerName)));
+      a.invoices++;
+      a.salesPkr += i.revenuePkr;
+      a.collectedPkr += paid;
+    }
     r.salesPkr += i.revenuePkr;
     r.collectedPkr += i.paidPkr > i.totalPkr ? i.totalPkr : i.paidPkr;
     final service = i.serviceCategory.trim().isNotEmpty
         ? i.serviceCategory.trim()
-        : Department.byId(i.dept).label;
+        : serviceCategoryLabel(i.dept);
     r.byService[service] = (r.byService[service] ?? 0) + i.revenuePkr;
     final c = cost[i.number];
     if (c == null) {
@@ -170,9 +208,26 @@ PerfReport salesPerformance(
       r.confirmedCostPkr += c;
     }
   }
+  // Every agent the CEO linked to a salesperson is on that person's
+  // row, with or without a sale in the period.
+  for (final p in parties) {
+    final email = p.salesAgent.trim().toLowerCase();
+    if (p.type != 'agent' || !p.enabled || email.isEmpty) continue;
+    if (employee.isNotEmpty && email != employee.toLowerCase()) continue;
+    final who = people[email];
+    rows
+        .putIfAbsent(
+            email,
+            () => PerfRow(email, who?.name ?? email,
+                who == null ? '' : who.department.label))
+        .agents
+        .putIfAbsent(p.id, () => PerfAgent(p.name))
+        .linked = true;
+  }
   return PerfReport(
       rows.values.toList()..sort((a, b) => b.salesPkr.compareTo(a.salesPkr)),
-      windowFull && oldest != null && from.isBefore(oldest));
+      windowFull && oldest != null && from.isBefore(oldest),
+      cost);
 }
 
 /// The CEO office and anyone given accounts reports.
@@ -211,6 +266,9 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
   String _dept = '';
   String _employee = '';
 
+  /// The employee whose invoices and agents are opened below the table.
+  String? _open;
+
   String _d(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
@@ -234,13 +292,14 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
       to = DateTime.utc(_custom!.end.year, _custom!.end.month, _custom!.end.day);
     }
     final report = salesPerformance(invoices, bookings, staff,
+        parties: ref.watch(partiesProvider).value ?? const <Party>[],
         ledgerCosts: showCosts && canPostLedger(me)
             ? ledgerCostByInvoice(
                 ref.watch(finTxnsProvider).value ?? const <FinTxn>[])
             : const {},
         from: from,
         to: to,
-        dept: _dept,
+        category: _dept,
         employee: _employee,
         windowFull: invoices.length >= ref.watch(invoicesWindowProvider));
     final sellers = {
@@ -248,10 +307,9 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
         if (i.createdBy.trim().isNotEmpty) i.createdBy.trim().toLowerCase(),
     }.toList()
       ..sort();
-    final depts = {for (final i in invoices) i.dept}.toList()..sort();
     final headers = [
-      'Rank', 'Employee', 'Department', 'Invoices', 'Sales', 'Collected',
-      'Outstanding', //
+      'Rank', 'Employee', 'Department', 'Travel agents', 'Invoices', 'Sales',
+      'Collected', 'Outstanding', //
       if (showCosts) ...[
         'Confirmed cost', 'Confirmed profit', 'Sales with cost not confirmed', //
       ],
@@ -259,7 +317,8 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
     List<String> cells(int i, PerfRow r, {bool money = true}) {
       String m(int v) => money ? moneyPkr(v) : '$v';
       return [
-        '${i + 1}', r.name, r.dept, '${r.invoices}', m(r.salesPkr),
+        '${i + 1}', r.name, r.dept, '${r.agents.length}', '${r.invoices}',
+        m(r.salesPkr),
         m(r.collectedPkr), m(r.outstandingPkr), //
         if (showCosts) ...[
           m(r.confirmedCostPkr),
@@ -294,8 +353,10 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
           ),
         ]),
         Text(
-            'From the invoices each person raised, ${_d(from)} to ${_d(to)} '
-            '(Pakistan dates). Sales exclude tax and cancelled invoices.',
+            'From the invoices each person dealt with, ${_d(from)} to '
+            '${_d(to)} (Pakistan dates). Sales exclude tax and cancelled '
+            'invoices. Press a row for that person\'s travel agents and '
+            'invoices.',
             key: const ValueKey('perf-range'),
             style: AppType.bodySmall(color: cc.textSecondary)),
         const SizedBox(height: AppSpace.sm),
@@ -337,13 +398,12 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
                 isDense: true,
                 isExpanded: true,
                 decoration: const InputDecoration(
-                    labelText: 'Department', isDense: true),
+                    labelText: 'Service category', isDense: true),
                 items: [
                   const DropdownMenuItem(
-                      value: '', child: Text('All departments')),
-                  for (final d in depts)
-                    DropdownMenuItem(
-                        value: d, child: Text(Department.byId(d).label)),
+                      value: '', child: Text('All categories')),
+                  for (final c in kServiceCategories.entries)
+                    DropdownMenuItem(value: c.key, child: Text(c.value)),
                 ],
                 onChanged: (v) => setState(() => _dept = v ?? ''),
               ),
@@ -404,7 +464,8 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
           if (showCosts) ...[
             fact('Confirmed cost', moneyPkr(report.confirmedCostPkr)),
             fact('Confirmed profit', moneyPkr(report.confirmedProfitPkr),
-                colour: cc.success),
+                colour:
+                    report.confirmedProfitPkr < 0 ? cc.error : cc.success),
             fact('Sales with cost not confirmed',
                 moneyPkr(report.uncostedSalesPkr),
                 colour: report.uncostedSalesPkr > 0 ? cc.warning : null),
@@ -435,10 +496,11 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
           child: report.rows.isEmpty
               ? Text('No invoices were raised in this period.',
                   style: AppType.bodySmall(color: cc.textSecondary))
-              : SingleChildScrollView(
-                  child: SingleChildScrollView(
+              : ListView(children: [
+                  SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: DataTable(
+                      showCheckboxColumn: false,
                       headingRowHeight: 36,
                       dataRowMinHeight: 40,
                       dataRowMaxHeight: 56,
@@ -452,7 +514,12 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
                       ],
                       rows: [
                         for (final (i, r) in report.rows.indexed)
-                          DataRow(cells: [
+                          DataRow(
+                              key: ValueKey('perf-row-${r.email}'),
+                              selected: _open == r.email,
+                              onSelectChanged: (_) => setState(() => _open =
+                                  _open == r.email ? null : r.email),
+                              cells: [
                             for (final (j, c) in cells(i, r).indexed)
                               DataCell(j == 1
                                   ? Column(
@@ -484,9 +551,133 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
                       ],
                     ),
                   ),
-                ),
+                  for (final r in report.rows)
+                    if (r.email == _open)
+                      _PerfDetail(r,
+                          costOf: showCosts ? report.costOf : null),
+                ]),
         ),
       ],
+    );
+  }
+}
+
+
+/// One person's travel agents and invoices.
+class _PerfDetail extends StatelessWidget {
+  const _PerfDetail(this.row, {this.costOf});
+  final PerfRow row;
+
+  /// Given for the logins that may read costs: adds the profit column.
+  final Map<String, int?>? costOf;
+
+  @override
+  Widget build(BuildContext context) {
+    Text head(String v) => Text(v,
+        style: AppType.bodySmall(color: cc.textSecondary)
+            .copyWith(fontWeight: FontWeight.w600));
+    Text cell(String v, {Color? c, bool bold = false}) => Text(v,
+        style: AppType.bodySmall(color: c ?? cc.textPrimary)
+            .copyWith(fontWeight: bold ? FontWeight.w700 : null));
+    final agents = row.agents.values.toList()
+      ..sort((a, b) => b.salesPkr.compareTo(a.salesPkr));
+    final docs = [...row.docs]
+      ..sort((a, b) => (b.createdAt ?? DateTime(2000))
+          .compareTo(a.createdAt ?? DateTime(2000)));
+    Widget table(List<String> heads, List<List<Widget>> rows) =>
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: DataTable(
+            headingRowHeight: 32,
+            dataRowMinHeight: 34,
+            dataRowMaxHeight: 40,
+            columns: [for (final h in heads) DataColumn(label: head(h))],
+            rows: [
+              for (final r in rows)
+                DataRow(cells: [for (final c in r) DataCell(c)]),
+            ],
+          ),
+        );
+    return Container(
+      key: ValueKey('perf-detail-${row.email}'),
+      margin: const EdgeInsets.only(top: AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: cc.mist.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(row.name, style: AppType.h3().copyWith(fontSize: 15)),
+          Text(
+              '${row.invoices} invoice${row.invoices == 1 ? '' : 's'} · '
+              'sales ${moneyPkr(row.salesPkr)} · collected '
+              '${moneyPkr(row.collectedPkr)} · outstanding '
+              '${moneyPkr(row.outstandingPkr)}',
+              style: AppType.bodySmall(color: cc.textSecondary)),
+          const SizedBox(height: AppSpace.sm),
+          Text('TRAVEL AGENTS', style: AppType.eyebrow(color: cc.textTertiary)),
+          if (agents.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: cell(
+                  'No travel agent is linked to this person and none was '
+                  'invoiced in this period.',
+                  c: cc.textSecondary),
+            )
+          else
+            table([
+              'Travel agent', 'Linked by CEO', 'Invoices', 'Sales', //
+              'Collected', 'Outstanding',
+            ], [
+              for (final a in agents)
+                [
+                  cell(a.name, bold: true),
+                  cell(a.linked ? 'Yes' : 'No',
+                      c: a.linked ? cc.success : cc.textTertiary),
+                  cell('${a.invoices}'),
+                  cell(moneyPkr(a.salesPkr)),
+                  cell(moneyPkr(a.collectedPkr)),
+                  cell(moneyPkr(a.outstandingPkr),
+                      c: a.outstandingPkr > 0 ? cc.warning : null),
+                ],
+            ]),
+          const SizedBox(height: AppSpace.sm),
+          Text('INVOICES', style: AppType.eyebrow(color: cc.textTertiary)),
+          if (docs.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: cell('No invoice in this period.', c: cc.textSecondary),
+            )
+          else
+            table([
+              'Invoice', 'Customer or agent', 'Total', 'Paid', 'Balance', //
+              if (costOf != null) 'Profit',
+            ], [
+              for (final d in docs)
+                [
+                  cell(d.number, bold: true),
+                  cell(d.agencyName.trim().isNotEmpty
+                      ? d.agencyName
+                      : d.customerName),
+                  cell(moneyPkr(d.totalPkr)),
+                  cell(moneyPkr(d.paidPkr)),
+                  cell(moneyPkr(d.balancePkr),
+                      c: d.balancePkr > 0 ? cc.warning : null),
+                  if (costOf != null)
+                    costOf![d.number] == null
+                        ? cell('Cost not confirmed', c: cc.textTertiary)
+                        : cell(moneyPkr(d.revenuePkr - costOf![d.number]!),
+                            bold: true,
+                            c: d.revenuePkr - costOf![d.number]! < 0
+                                ? cc.error
+                                : cc.success),
+                ],
+            ]),
+        ],
+      ),
     );
   }
 }

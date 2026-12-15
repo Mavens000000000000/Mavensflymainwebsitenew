@@ -37,6 +37,7 @@ import '../../data/models/permissions.dart';
 import 'admin_providers.dart';
 import 'booking_repo.dart';
 import 'booking_service_form.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
@@ -280,7 +281,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                         decoration: const InputDecoration(
                             labelText: 'Customer name *', isDense: true)),
                     const SizedBox(height: AppSpace.sm2),
-                    Row(children: [
+                    AdaptiveRow(spacing: AppSpace.sm, children: [
                       Expanded(
                           child: TextField(
                               controller: _phone,
@@ -302,17 +303,17 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                     if (canPickDept) ...[
                       const SizedBox(height: AppSpace.sm2),
                       DropdownButtonFormField<String>(
-                        initialValue: _dept,
+                        initialValue: serviceCategoryOf(_dept),
+                        isExpanded: true,
                         decoration: const InputDecoration(
-                            labelText: 'Department that works it',
+                            labelText: 'Category',
                             prefixIcon:
-                                Icon(Icons.business_outlined, size: 18),
+                                Icon(Icons.category_outlined, size: 18),
                             isDense: true),
                         items: [
-                          for (final d in Department.values)
-                            if (d != Department.superAdmin)
-                              DropdownMenuItem(
-                                  value: d.id, child: Text(d.label)),
+                          for (final c in kServiceCategories.entries)
+                            DropdownMenuItem(
+                                value: c.key, child: Text(c.value)),
                         ],
                         onChanged: (v) =>
                             setState(() => _dept = v ?? _dept),
@@ -512,6 +513,30 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         // keeps the driver (design 1.7, S8, lead decision L6).
         // Both leave the panel open, which is the whole difference
         // between a data-entry station and a page you keep re-opening.
+        // A phone: the two stay-here saves fold into one menu, so the
+        // buttons are one line instead of four.
+        if (MediaQuery.sizeOf(context).width < 600)
+          PopupMenuButton<_After>(
+            key: const ValueKey('booking-more-saves'),
+            tooltip: 'More ways to save',
+            enabled: !_saving,
+            onSelected: _save,
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: _After.fresh, child: Text('Save & New')),
+              PopupMenuItem(
+                  value: _After.keep, child: Text('Save & Duplicate')),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('More',
+                    style: AppType.body(color: cc.textPrimary)
+                        .copyWith(fontWeight: FontWeight.w600)),
+                const Icon(Icons.arrow_drop_down, size: 18),
+              ]),
+            ),
+          )
+        else ...[
         OutlinedButton(
           onPressed: _saving ? null : () => _save(_After.keep),
           child: const Text('Save & Duplicate'),
@@ -520,6 +545,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
           onPressed: _saving ? null : () => _save(_After.fresh),
           child: const Text('Save & New'),
         ),
+        ],
         FilledButton.icon(
           icon: const Icon(Icons.check, size: 17),
           onPressed: _saving ? null : () => _save(_After.close),

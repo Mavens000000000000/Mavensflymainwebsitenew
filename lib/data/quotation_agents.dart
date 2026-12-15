@@ -18,6 +18,7 @@ class QuotationAgent {
     this.code = '',
     this.company = '',
     this.city = '',
+    this.salesAgent = '',
     this.balancePkr,
     this.invoices = 0,
     this.lastInvoice = '',
@@ -31,6 +32,7 @@ class QuotationAgent {
       code: '${m['code'] ?? ''}',
       company: '${m['company'] ?? ''}',
       city: '${m['city'] ?? ''}',
+      salesAgent: '${m['salesAgent'] ?? ''}',
       balancePkr: (m['balancePkr'] as num?)?.toInt(),
       invoices: (m['invoices'] as num?)?.toInt() ?? 0,
       lastInvoice: '${m['lastInvoice'] ?? ''}');
@@ -44,6 +46,9 @@ class QuotationAgent {
   final String code;
   final String company;
   final String city;
+
+  /// The salesperson (staff email) the CEO linked to this account.
+  final String salesAgent;
 
   /// What the agent owes, or null when this login may not open the
   /// agent's statement.

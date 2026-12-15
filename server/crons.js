@@ -507,6 +507,19 @@ function startCrons(db, { log, messaging = null }) {
         quotationIntegrityRunning = false;
       }
     }),
+    // The nightly backup, 02:10 Pakistan time, on the server's own
+    // disk (BACKUP_DIR). Silent when no folder is set.
+    cron.schedule("10 2 * * *", async () => {
+      try {
+        // eslint-disable-next-line global-require
+        const { backupDir, runBackup } = require("../functions/safeguards.js");
+        if (!backupDir()) return;
+        const out = await runBackup(db);
+        log.info("nightly backup", out);
+      } catch (e) {
+        log.error("nightly backup failed", { error: String(e) });
+      }
+    }, { timezone: "Asia/Karachi" }),
   ];
   return {
     stop() {

@@ -1290,6 +1290,50 @@ console.log('\n── Department walls: bookings, invoices, activity, payments �
     assertFails(deleteDoc(doc(as('sales-def@mavensfly.dev'), 'invoices/w-sales'))));
   await check('a desk without invoice editing cannot edit even its own', () =>
     assertFails(updateDoc(doc(as('ops-def@mavensfly.dev'), 'invoices/w-ops'), { notes: 'x' })));
+  // The sales agent of an account is the CEO's to link.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'parties/sa1'), { name: 'Al Noor', type: 'agent', openingPkr: 0, salesAgent: 'sana@mavensfly.dev' });
+  });
+  await check('Accounts edits an account without touching its sales agent', () =>
+    assertSucceeds(updateDoc(doc(as('voider@mavensfly.dev'), 'parties/sa1'), { phone: '0300' })));
+  await check('but cannot change who deals with it', () =>
+    assertFails(updateDoc(doc(as('voider@mavensfly.dev'), 'parties/sa1'), { salesAgent: 'x@mavensfly.dev' })));
+  await check('nor open an account already linked to one', () =>
+    assertFails(setDoc(doc(as('voider@mavensfly.dev'), 'parties/sa2'), { name: 'B', type: 'agent', openingPkr: 0, salesAgent: 'x@mavensfly.dev' })));
+  await check('the CEO links the sales agent', () =>
+    assertSucceeds(updateDoc(doc(env.authenticatedContext('mavensflytravelandtours@gmail.com', { email: 'mavensflytravelandtours@gmail.com', email_verified: true }).firestore(), 'parties/sa1'), { salesAgent: 'x@mavensfly.dev' })));
+
+  // Month-end lock. November 2026 is closed (Pakistan time).
+  const txn = (date) => ({ voucher: 'journal', date, amountPkr: 100, debitAccountId: 'cash', creditAccountId: 'ar', dept: 'umrah', approved: true, voided: false });
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'finTxns/lock-old'), txn('2026-11-10T07:00:00.000Z'));
+    await setDoc(doc(ctx.firestore(), 'finTxns/lock-new'), txn('2026-12-05T07:00:00.000Z'));
+  });
+  const lockAcc = as("voider@mavensfly.dev");
+  await check('with no month closed, Accounts changes an old voucher', () =>
+    assertSucceeds(updateDoc(doc(lockAcc, 'finTxns/lock-old'), { description: 'a' })));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'settings/books'), { closedThrough: '2026-11', closedUntilIso: '2026-11-30T19:00:00.000Z' });
+  });
+  await check('a voucher dated in the closed month cannot be created', () =>
+    assertFails(setDoc(doc(lockAcc, 'finTxns/lock-c1'), { ...txn('2026-11-20T07:00:00.000Z'), approved: false })));
+  await check('nor changed', () =>
+    assertFails(updateDoc(doc(lockAcc, 'finTxns/lock-old'), { description: 'b' })));
+  await check('nor voided', () =>
+    assertFails(updateDoc(doc(lockAcc, 'finTxns/lock-old'), { voided: true })));
+  await check('nor moved out of it by changing its date', () =>
+    assertFails(updateDoc(doc(lockAcc, 'finTxns/lock-old'), { date: '2026-12-02T07:00:00.000Z' })));
+  await check('nor an open one back-dated into it', () =>
+    assertFails(updateDoc(doc(lockAcc, 'finTxns/lock-new'), { date: '2026-11-29T07:00:00.000Z' })));
+  await check('1 December in Pakistan (19:00 UTC on the 30th) is open', () =>
+    assertSucceeds(setDoc(doc(lockAcc, 'finTxns/lock-c2'), { ...txn('2026-11-30T19:00:00.000Z'), approved: false })));
+  await check('an open-month voucher is still changed', () =>
+    assertSucceeds(updateDoc(doc(lockAcc, 'finTxns/lock-new'), { description: 'c' })));
+  await check('Accounts cannot edit the lock itself', () =>
+    assertFails(setDoc(doc(lockAcc, 'settings/books'), { closedUntilIso: '' })));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await deleteDoc(doc(ctx.firestore(), 'settings/books'));
+  });
   await check('the hotel desk is walled off from other invoices too', () =>
     assertFails(col(hotel, 'invoices')));
   await check('Accounts lists every invoice', () =>

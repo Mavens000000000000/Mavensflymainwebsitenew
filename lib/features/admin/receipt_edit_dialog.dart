@@ -14,6 +14,7 @@ import '../../core/utils/app_messenger.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/invoice_payment.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/safeguards_api.dart';
 import '../../data/payment_submissions.dart' show kPaymentMethods;
 import 'admin_providers.dart';
 
@@ -44,15 +45,46 @@ Future<bool> showReceiptEditor(
                   );
                 },
                 save: (
-                        {required amountPkr,
-                        required method,
-                        required paidAt,
-                        required reference}) =>
-                    repo.editReceipt(receipt,
-                        amountPkr: amountPkr,
-                        method: method,
-                        paidAt: paidAt,
-                        reference: reference),
+                    {required amountPkr,
+                    required method,
+                    required paidAt,
+                    required reference}) async {
+                  final books = await fetchBooks();
+                  final now = await repo.receiptInLedger(receipt);
+                  if (books.isClosed(receipt.paidAt ?? receipt.createdAt)) {
+                    throw StateError('The month of this receipt is closed, '
+                        'so it cannot be corrected. Ask the CEO to reopen '
+                        'the month.');
+                  }
+                  final by = (amountPkr - now.amountPkr).abs();
+                  if (books.needsApproval(by)) {
+                    await requestApproval(
+                        type: 'receipt',
+                        recordId: receipt.id,
+                        number: receipt.number,
+                        amountPkr: by,
+                        summary: 'Receipt ${receipt.number} corrected from '
+                            '${formatPkr(now.amountPkr)} to '
+                            '${formatPkr(amountPkr)}',
+                        payload: {
+                          'docId': receipt.id,
+                          'doc': receipt.toMap(),
+                          'amountPkr': amountPkr,
+                          'method': method,
+                          'paidAt': paidAt.toIso8601String(),
+                          'reference': reference,
+                        });
+                    throw StateError('That change is over the limit of '
+                        '${formatPkr(books.approvalLimitPkr)}, so it was '
+                        'sent for approval. Nothing was changed yet; apply '
+                        'it from Approvals once approved.');
+                  }
+                  await repo.editReceipt(receipt,
+                      amountPkr: amountPkr,
+                      method: method,
+                      paidAt: paidAt,
+                      reference: reference);
+                },
               )) ??
       false;
 }

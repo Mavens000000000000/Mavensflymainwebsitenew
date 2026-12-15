@@ -630,10 +630,21 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     // else.
     return ListenableBuilder(
       listenable: Listenable.merge([consoleBrightness, portalWorkspace]),
-      builder: (context, _) => Theme(
-        data: consoleTheme(cc, Theme.of(context)),
-        child: _console(context),
-      ),
+      builder: (context, _) {
+        final theme = consoleTheme(cc, Theme.of(context));
+        // On a phone a dialog uses the screen: the default 40px side
+        // margins left forms a strip 300px wide.
+        final phone = MediaQuery.sizeOf(context).width < 600;
+        return Theme(
+          data: phone
+              ? theme.copyWith(
+                  dialogTheme: theme.dialogTheme.copyWith(
+                      insetPadding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 16)))
+              : theme,
+          child: _console(context),
+        );
+      },
     );
   }
 

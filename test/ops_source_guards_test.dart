@@ -247,9 +247,14 @@ String _sha256(List<int> data) {
 /// And for the owner decision of the same day that the Sales desk
 /// edits the invoices it may see: `invoices.edit` joins the Sales
 /// defaults.
+/// Re-frozen 2026-12-15 (owner: month-end lock): a voucher dated in
+/// a closed month cannot be created, changed or voided, and
+/// `settings/books` is written by the server alone.
+/// And `salesAgent` on a party (owner: the CEO links an account to
+/// its sales agent) is the super admin's to set.
 const _frozen = <String, String>{
   'firestore.rules':
-      'b679fe6ce5a9523136172cbcfc4b3dffacce1b7281e6bfe440ece49fd77b2700',
+      'b54358ea752ed3fb751096f0f5ff478907a503cd65ff8f2c3412decfb22a48a8',
   'firestore.indexes.json':
       '5dc8e2074fbbd0b25c2e39fea91f6d0eb0d74b96e3e3280f22eaa175020437d9',
   'functions/booking-alerts.js':

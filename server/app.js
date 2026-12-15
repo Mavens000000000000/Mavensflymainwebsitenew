@@ -1498,6 +1498,17 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const { postInvoiceSale } = require("../functions/invoice-ledger.js");
       const out = await postInvoiceSale(db, (req.body || {}).id,
         { email: gate.email, all });
+      // The invoice is a confirmed booking: it goes on the Booking CRM.
+      if (out.status === 200) {
+        try {
+          // eslint-disable-next-line global-require
+          const made = await require("../functions/invoice-booking.js")
+            .ensureInvoiceBooking(db, (req.body || {}).id);
+          out.body = { ...out.body, booking: made.number || "" };
+        } catch (e) {
+          console.error("invoice booking failed", String(e).slice(0, 300));
+        }
+      }
       res.status(out.status).json(out.body);
     } catch (e) {
       next(e);
@@ -2118,7 +2129,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
         if (p.enabled === false) continue;
         agents.push({ id: d.id, name: String(p.name || ""),
           phone: String(p.phone || ""), email: String(p.email || ""),
-          city: String(p.address || "") });
+          city: String(p.address || ""),
+          salesAgent: String(p.salesAgent || "") });
       }
       agents.sort((a, b) => a.name.localeCompare(b.name));
       res.json({ ok: true, agents });
@@ -2184,6 +2196,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
             code: String(p.code || reg.code || ""),
             company: String(p.company || p.agencyName || reg.company || ""),
             city: String(p.address || ""),
+            salesAgent: String(p.salesAgent || ""),
             // The balance only of an account this login may open.
             ...(scope && (!scope.allowed || scope.allowed.has(p.id))
               ? ql.agentBalance(p, byParty[p.id] || [], st.signed, st.live)
@@ -2986,7 +2999,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
               discountPct: 0, marginPkr: 0, taxPkr: 0, paidPkr: 0,
               status: "unpaid",
               notes: `Bulk ${s.label.toLowerCase()} posting ${ref}: ${fresh.length} ${s.noun}${fresh.length === 1 ? "" : "s"}.`,
-              terms: "", createdBy: who.email, createdAt: at, paidAt: null,
+              // Counts for the sales agent the CEO linked to this agent.
+              terms: "", createdBy: String((agent || {}).salesAgent || "")
+                || who.email, createdAt: at, paidAt: null,
               paymentMethod: null, relatedNumber: null, postingRef: ref });
             // Keyed on the invoice's id (a posting's invoice id is its
             // number), create-only.
@@ -6060,6 +6075,12 @@ function createApp(db, { log, auth = null, FieldValue = null,
       next(e);
     }
   });
+
+  // Closed months, approvals, record history, overdue list, nightly
+  // backups and the WhatsApp sender.
+  // eslint-disable-next-line global-require
+  require("./safeguards-routes.js")(app,
+    { db, express, requireStaffAny, SUPER_ADMINS, log });
 
   app.use((req, res) => res.status(404).json({ error: "not found" }));
 

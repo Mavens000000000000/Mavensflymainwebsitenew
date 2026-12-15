@@ -596,14 +596,30 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('step 1 asks only for the essentials until More details is opened',
+      (tester) async {
+    await pumpBuilder(tester, fake: _FakeAdapter(), store: _memStore({}));
+    expect(find.text('Customer name'), findsOneWidget);
+    expect(find.text('WhatsApp'), findsOneWidget);
+    for (final hidden in ['Other phone', 'Nationality', 'City', 'Remarks']) {
+      expect(find.text(hidden), findsNothing, reason: hidden);
+    }
+    await tester.ensureVisible(find.text('More details'));
+    await tester.tap(find.text('More details'));
+    await tester.pump();
+    for (final shown in ['Other phone', 'Nationality', 'City', 'Remarks']) {
+      expect(find.text(shown), findsOneWidget, reason: shown);
+    }
+  });
+
   testWidgets('builder autosaves typed work to the store', (tester) async {
     final mem = <String, String>{};
     final store = _memStore(mem);
     await pumpBuilder(tester, fake: _FakeAdapter(), store: store);
 
-    // Type a customer name on step 1 (the second field — the first
-    // is Document title).
-    await tester.enterText(find.byType(TextField).at(1), 'Autosave Customer');
+    // Type a customer name on step 1: the first field, now that the
+    // optional ones are folded under More details.
+    await tester.enterText(find.byType(TextField).first, 'Autosave Customer');
     await tester.pump(const Duration(seconds: 5)); // autosave tick
 
     final loaded = store.load('Test User');

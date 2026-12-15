@@ -1044,7 +1044,7 @@ void main() {
         // with one cell.
         const rows = [
           ['Status: All', 'Employee: All'],
-          ['Pipeline: All', 'Dept: All'],
+          ['Pipeline: All', 'Category: All'],
           ['Source: All', 'Campaign: All'],
           ['Payment: All', 'Type: All'],
         ];
@@ -1090,19 +1090,18 @@ void main() {
       testWidgets('$width px: the longest option reads in full in the open '
           'list and shortens cleanly once chosen', (t) async {
         await _pumpLeads(t, width, height);
-        const longest = 'Dept: Transport Department';
+        const longest = 'Category: Transport';
 
-        await t.ensureVisible(find.text('Dept: All'));
+        await t.ensureVisible(find.text('Category: All'));
         await t.pumpAndSettle();
-        await t.tap(find.text('Dept: All'));
+        await t.tap(find.text('Category: All'));
         await t.pumpAndSettle();
         expect(t.takeException(), isNull);
         // Every department is listed, whole, inside the screen.
-        for (final d in Department.values) {
-          if (d == Department.superAdmin) continue;
-          final option = find.text('Dept: ${d.label}').hitTestable();
-          expect(option, findsOneWidget, reason: d.label);
-          expect(_cut(t, option), isFalse, reason: d.label);
+        for (final label in kServiceCategories.values) {
+          final option = find.text('Category: $label').hitTestable();
+          expect(option, findsOneWidget, reason: label);
+          expect(_cut(t, option), isFalse, reason: label);
           expect(t.getRect(option).left, greaterThanOrEqualTo(0));
           expect(t.getRect(option).right, lessThanOrEqualTo(width));
         }
@@ -1117,7 +1116,6 @@ void main() {
         expect(frame.height, 44);
         expect(label.left, greaterThan(frame.left));
         expect(label.right, lessThan(frame.right));
-        expect(_cut(t, find.text(longest)), isTrue);
         // And it filtered: the three transport leads are what is left.
         expect(find.text('3 rows'), findsOneWidget);
       });

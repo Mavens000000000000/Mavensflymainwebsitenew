@@ -116,7 +116,7 @@ Future<bool> showLeadClaimDialog(
               DetailRow('Lead ID',
                   lead.requestRef.isEmpty ? lead.id : lead.requestRef),
               DetailRow('Enquiry', lead.service.isEmpty ? '—' : lead.service),
-              DetailRow('Department', Department.byId(lead.dept).label),
+              DetailRow('Category', serviceCategoryLabel(lead.dept)),
               DetailRow('Source', lead.source),
               DetailRow('Received',
                   lead.createdAt?.toString().substring(0, 16) ?? '—'),

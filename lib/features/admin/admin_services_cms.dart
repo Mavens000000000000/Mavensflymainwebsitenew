@@ -419,13 +419,12 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
             StatefulBuilder(
               builder: (context, setLocal) =>
                   DropdownButtonFormField<String>(
-                initialValue: dept,
-                decoration:
-                    const InputDecoration(labelText: 'Owning department'),
+                initialValue: serviceCategoryOf(dept),
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Category'),
                 items: [
-                  for (final d in Department.values)
-                    if (d != Department.superAdmin)
-                      DropdownMenuItem(value: d.id, child: Text(d.label)),
+                  for (final c in kServiceCategories.entries)
+                    DropdownMenuItem(value: c.key, child: Text(c.value)),
                 ],
                 onChanged: (v) => setLocal(() => dept = v ?? dept),
               ),

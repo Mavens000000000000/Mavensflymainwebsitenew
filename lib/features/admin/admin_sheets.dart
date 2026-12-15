@@ -620,15 +620,14 @@ class _AdminSheetsSectionState
                   AdaptiveRow(spacing: AppSpace.sm, children: [
                     Expanded(
                       child: DropdownButtonFormField<String>(
-                        initialValue: dept,
+                        initialValue: serviceCategoryOf(dept),
+                        isExpanded: true,
                         decoration: const InputDecoration(
-                            labelText: 'Default department'),
+                            labelText: 'Default category'),
                         items: [
-                          for (final d in Department.values)
-                            if (d != Department.superAdmin &&
-                                d != Department.hr)
-                              DropdownMenuItem(
-                                  value: d.id, child: Text(d.label)),
+                          for (final c in kServiceCategories.entries)
+                            DropdownMenuItem(
+                                value: c.key, child: Text(c.value)),
                         ],
                         onChanged: (v) =>
                             setLocal(() => dept = v ?? 'sales'),

@@ -106,6 +106,10 @@ async function postInvoiceSale(db, id, who) {
   // then this invoice's own entries are written. An entry is found by
   // the INVOICE it belongs to and created under the invoice's id,
   // create-only, so no other invoice's entry can be written over.
+  // Required here, not at the top: safeguards.js requires this file.
+  // eslint-disable-next-line global-require
+  const { readBooks, isClosed, monthOf, monthLabel } = require("./safeguards.js");
+  const books = await readBooks(db);
   const out = await db.runTransaction(async (tx) => {
     const [sales, taxes, advances, sameNumber] = [
       await tx.get(entries(number, "sale")),
@@ -136,6 +140,17 @@ async function postInvoiceSale(db, id, who) {
         + `${o.customerName ? ` (${o.customerName})` : ""}. This invoice `
         + "was not posted to the ledger and the other one was not "
         + "changed. Give this invoice a new number, or ask Accounts." } };
+    }
+    // A closed month takes no new entry and no changed amount.
+    const before = sale.mine ? (sale.mine.data() || {}) : null;
+    if (isClosed(books, base.date) && (!before
+        || Number(before.amountPkr) !== saleFields.amountPkr
+        || (t.tax > 0) !== !!(tax.mine && tax.mine.data().voided !== true)
+        || (tax.mine && Number(tax.mine.data().amountPkr) !== t.tax && t.tax > 0))) {
+      return { status: 409, body: { monthClosed: true, error:
+        `${monthLabel(monthOf(base.date))} is closed, so the ledger entry `
+        + `for ${number} was not changed. Ask the CEO to reopen the month, `
+        + "or raise a new invoice dated this month." } };
     }
     if (sale.mine) tx.update(sale.mine.ref, { ...base, ...saleFields });
     else {

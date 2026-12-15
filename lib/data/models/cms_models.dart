@@ -4,6 +4,28 @@ import '../airports.dart';
 // admin can toggle and reorder without deleting.
 
 /// Departments — also the permission unit for staff access.
+/// What staff choose on a lead, booking or posting: the SERVICE, never
+/// a department (owner decision). Each is stored as the id of the desk
+/// that works it; anything else is 'sales' and reads "Other".
+const kServiceCategories = <String, String>{
+  'umrah': 'Umrah / Hajj',
+  'visas': 'Visa',
+  'hotels': 'Hotel',
+  'ticketing': 'Air ticket',
+  'groupTickets': 'Group tickets',
+  'transport': 'Transport',
+  'tours': 'Tour',
+  'sales': 'Other',
+};
+
+/// The category a stored department id reads as.
+String serviceCategoryLabel(String? dept) =>
+    kServiceCategories[dept] ?? 'Other';
+
+/// A stored department id as one of the category choices.
+String serviceCategoryOf(String? dept) =>
+    kServiceCategories.containsKey(dept) ? dept! : 'sales';
+
 enum Department {
   superAdmin('super', 'Super Admin'),
   sales('sales', 'Sales Department'),

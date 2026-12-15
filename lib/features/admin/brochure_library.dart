@@ -3,11 +3,14 @@
 /// Operations Department and the Accounts & Finance manager add them.
 library;
 
+import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:archive/archive.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/design/console_palette.dart';
@@ -154,7 +157,11 @@ class _BrochureLibraryState extends State<BrochureLibrary> {
   Future<void> _view(Brochure b) async {
     final bytes = await _fetch(b);
     if (bytes == null || !mounted) return;
-    await showFileViewer(context, name: b.name, bytes: bytes, mime: b.mime);
+    await showFileViewer(context,
+        name: b.name,
+        bytes: bytes,
+        mime: b.mime,
+        onWhatsApp: () => _share(b, bytes: bytes));
   }
 
   Future<void> _download(Brochure b) async {
@@ -164,8 +171,8 @@ class _BrochureLibraryState extends State<BrochureLibrary> {
     showRootSnack('${b.name} is in your downloads.');
   }
 
-  Future<void> _share(Brochure b) async {
-    final bytes = await _fetch(b);
+  Future<void> _share(Brochure b, {Uint8List? bytes}) async {
+    bytes ??= await _fetch(b);
     if (bytes == null) return;
     final text = '${b.title}${b.note.isEmpty ? '' : '\n${b.note}'}'
         '\nMavensFLY Travel & Tours';
@@ -398,6 +405,41 @@ class _BrochureLibraryState extends State<BrochureLibrary> {
             width: _marked.contains(b.id) ? 1.5 : 1),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        // The first page, so a brochure is recognised before it opens.
+        InkWell(
+          key: ValueKey('brochure-cover-${b.id}'),
+          onTap: _working.isEmpty ? () => _view(b) : null,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            height: 190,
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 10),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: cc.mist,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: cc.line),
+            ),
+            child: b.cover.isEmpty
+                ? Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                        Icon(
+                            b.isPdf
+                                ? Icons.picture_as_pdf_outlined
+                                : Icons.image_outlined,
+                            size: 34,
+                            color: cc.textTertiary),
+                        const SizedBox(height: 6),
+                        Text('Tap to open',
+                            style: AppType.bodySmall(color: cc.textTertiary)),
+                      ])
+                : Image.memory(base64.decode(b.cover),
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                    gaplessPlayback: true),
+          ),
+        ),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Checkbox(
             key: ValueKey('brochure-mark-${b.id}'),
@@ -483,6 +525,30 @@ class _BrochureLibraryState extends State<BrochureLibrary> {
   }
 }
 
+/// A small picture of the first page of a PDF, or of a picture, as
+/// base64 PNG for the shelf. '' when it cannot be drawn or is too big.
+Future<String> brochureCover(Uint8List bytes, {required bool pdf}) async {
+  try {
+    var picture = bytes;
+    if (pdf) {
+      // A copy: the rasteriser may take the buffer it is given.
+      final page = await Printing.raster(Uint8List.fromList(bytes),
+              pages: [0], dpi: 36)
+          .first;
+      picture = await page.toPng();
+    }
+    final codec = await ui.instantiateImageCodec(picture, targetWidth: 280);
+    final frame = await codec.getNextFrame();
+    final data =
+        await frame.image.toByteData(format: ui.ImageByteFormat.png);
+    if (data == null) return '';
+    final text = base64.encode(data.buffer.asUint8List());
+    return text.length > 160000 ? '' : text;
+  } catch (_) {
+    return '';
+  }
+}
+
 class _AddBrochureDialog extends StatefulWidget {
   const _AddBrochureDialog({required this.api, required this.shelf});
   final BrochureApi api;
@@ -539,7 +605,8 @@ class _AddState extends State<_AddBrochureDialog> {
       }
       final bytes = await file.readAsBytes();
       if (bytes.length > widget.shelf.maxBytes) {
-        refused.add('${file.name} is larger than 10 MB');
+        refused.add('${file.name} is larger than '
+            '${widget.shelf.maxBytes ~/ (1024 * 1024)} MB');
         continue;
       }
       if (_files.any((f) => f.name == file.name) ||
@@ -583,6 +650,8 @@ class _AddState extends State<_AddBrochureDialog> {
           mime: brochureMimeOf(f.name)!,
           bytes: f.bytes,
           partChars: widget.shelf.partChars,
+          cover: await brochureCover(f.bytes,
+              pdf: brochureMimeOf(f.name) == 'application/pdf'),
           progress: (p) => mounted ? setState(() => _progress = p) : null,
         );
         f.done = true;
@@ -615,7 +684,7 @@ class _AddState extends State<_AddBrochureDialog> {
       icon: Icons.upload_file_outlined,
       title: 'Upload brochures or PDFs',
       subtitle: 'Choose one file or many at once: PDFs and pictures, up '
-          'to 10 MB each.',
+          'to ${widget.shelf.maxBytes ~/ (1024 * 1024)} MB each.',
       maxWidth: 620,
       error: _error,
       canClose: !_saving,

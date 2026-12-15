@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/admin_api.dart'
     show postInvoiceSaleOnServer, syncPartyAccounts;
+import '../../data/safeguards_api.dart';
 import '../../data/finance_providers.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/invoice_cancel.dart';
@@ -1658,10 +1659,30 @@ class AdminRepo {
     final col = _db.collection('invoices');
     final String id;
     if (existingId != null && existingId.isNotEmpty) {
+      // What it was, for the record's history.
+      InvoiceDoc? before;
+      try {
+        final old = await col.doc(existingId).get();
+        if (old.exists) before = InvoiceDoc.fromMap(old.id, old.data()!);
+      } catch (_) {}
       await col.doc(existingId).set(doc.toMap());
       id = existingId;
+      if (before != null) {
+        unawaited(addRecordHistory(
+            recordId: id,
+            number: doc.number,
+            kind: doc.kind,
+            action: 'edited',
+            changes: invoiceChanges(before, doc)));
+      }
     } else {
       id = (await col.add(doc.toMap())).id;
+      unawaited(addRecordHistory(
+          recordId: id,
+          number: doc.number,
+          kind: doc.kind,
+          action: 'created',
+          note: 'Created for ${doc.customerName}, Rs ${doc.totalPkr}'));
     }
     String? serverWhy;
     try {
@@ -2053,6 +2074,18 @@ class AdminRepo {
   /// party so their statement shows the money going back.
   Future<void> cancelInvoiceDoc(InvoiceDoc doc,
       {bool refund = false, int refundPkr = 0}) async {
+    await _cancelInvoiceDoc(doc, refund: refund, refundPkr: refundPkr);
+    unawaited(addRecordHistory(
+        recordId: doc.id,
+        number: doc.number,
+        kind: doc.kind,
+        action: 'cancelled',
+        changes: [(field: 'Status', from: doc.status, to: 'cancelled')],
+        note: refund ? 'Refund of Rs $refundPkr posted' : ''));
+  }
+
+  Future<void> _cancelInvoiceDoc(InvoiceDoc doc,
+      {bool refund = false, int refundPkr = 0}) async {
     final txns = await _db
         .collection('finTxns')
         .where('refNo', isGreaterThanOrEqualTo: doc.number)
@@ -2152,6 +2185,14 @@ class AdminRepo {
 
   /// Marks an invoice paid and issues its numbered receipt.
   Future<InvoiceDoc> markInvoicePaid(
+      InvoiceDoc invoice, String method) async {
+    final receipt = await _markInvoicePaid(invoice, method);
+    _paymentHistory(
+        invoice, receipt, invoice.totalPkr - invoice.paidPkr, method);
+    return receipt;
+  }
+
+  Future<InvoiceDoc> _markInvoicePaid(
       InvoiceDoc invoice, String method) async {
     // ── Two guards, both for money that was never received ────────────
     //
@@ -2417,6 +2458,26 @@ class AdminRepo {
         'payment',
         '${receipt.number} corrected: PKR ${now.amountPkr} to '
             'PKR $amountPkr, $method');
+    final change = <FieldChange>[
+      if (changed)
+        (field: 'Amount', from: 'Rs ${now.amountPkr}', to: 'Rs $amountPkr'),
+      if (!sameMethod)
+        (field: 'Method', from: receipt.paymentMethod ?? '', to: method),
+      if ((receipt.notes) != (ref.isEmpty ? '' : 'Ref: $ref'))
+        (field: 'Reference', from: receipt.notes, to: ref),
+    ];
+    for (final (rid, num, kind) in [
+      (receipt.id, receipt.number, 'receipt'),
+      (invoice.id, invoice.number, 'invoice'),
+    ]) {
+      unawaited(addRecordHistory(
+          recordId: rid,
+          number: num,
+          kind: kind,
+          action: 'receipt corrected',
+          changes: change,
+          note: '${receipt.number} corrected'));
+    }
   }
 
   /// Records ONE instalment payment against an invoice and issues its
@@ -2440,6 +2501,39 @@ class AdminRepo {
   /// "Amount received" and the Collected headline sums — is this
   /// instalment, not the whole invoice.
   Future<InvoiceDoc> recordInvoicePayment(
+    InvoiceDoc invoice, {
+    required int amountPkr,
+    required String method,
+    required DateTime paidAt,
+    String reference = '',
+    String? accountId,
+  }) async {
+    final receipt = await _recordInvoicePayment(invoice,
+        amountPkr: amountPkr,
+        method: method,
+        paidAt: paidAt,
+        reference: reference,
+        accountId: accountId);
+    _paymentHistory(invoice, receipt, amountPkr, method);
+    return receipt;
+  }
+
+  void _paymentHistory(
+      InvoiceDoc invoice, InvoiceDoc receipt, int amountPkr, String method) {
+    final paid = invoice.paidPkr + amountPkr;
+    unawaited(addRecordHistory(
+        recordId: invoice.id,
+        number: invoice.number,
+        kind: 'invoice',
+        action: 'payment',
+        changes: [
+          (field: 'Paid', from: 'Rs ${invoice.paidPkr}', to: 'Rs $paid'),
+        ],
+        note: 'Rs $amountPkr received via $method, receipt '
+            '${receipt.number}'));
+  }
+
+  Future<InvoiceDoc> _recordInvoicePayment(
     InvoiceDoc invoice, {
     required int amountPkr,
     required String method,

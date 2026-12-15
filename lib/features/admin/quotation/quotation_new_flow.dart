@@ -269,18 +269,31 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
+    // On a phone the flow is the whole screen: no floating box with
+    // the page showing round it.
+    final phone = size.width < 600;
     return Dialog(
       backgroundColor: cc.surface,
+      insetPadding: phone
+          ? EdgeInsets.zero
+          : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.xl),
+        borderRadius: BorderRadius.circular(phone ? 0 : AppRadius.xl),
       ),
       child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: 760,
-          maxHeight: size.height * .92,
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpace.md),
+        constraints: phone
+            ? BoxConstraints(
+                minWidth: size.width,
+                maxWidth: size.width,
+                minHeight: size.height,
+                maxHeight: size.height)
+            : BoxConstraints(
+                maxWidth: 860,
+                maxHeight: size.height * .92,
+              ),
+        child: SafeArea(
+          child: SingleChildScrollView(
+          padding: EdgeInsets.all(phone ? AppSpace.smd : AppSpace.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -304,7 +317,8 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
                               : 'Who is this quotation for?',
                           style: AppType.h2(color: cc.textPrimary)
                               .copyWith(
-                                  fontSize: 26, fontWeight: FontWeight.w800),
+                                  fontSize: phone ? 21 : 26,
+                                  fontWeight: FontWeight.w800),
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -337,6 +351,7 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
               if (_page == 0) _servicePage() else _customerPage(),
             ],
           ),
+          ),
         ),
       ),
     );
@@ -348,14 +363,36 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
       children: [
         LayoutBuilder(
           builder: (context, c) {
-            final cols = c.maxWidth >= 640 ? 4 : (c.maxWidth >= 400 ? 2 : 1);
+            final cols = c.maxWidth >= 760
+                ? 5
+                : c.maxWidth >= 600
+                    ? 4
+                    : 1;
+            // A phone gets a list: one compact row per service.
+            if (cols == 1) {
+              return Column(children: [
+                for (final t in QuotationType.values)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _ServiceCard(
+                      type: t,
+                      selected: t == _type,
+                      row: true,
+                      onTap: () => setState(() {
+                        _type = t;
+                        _page = 1;
+                      }),
+                    ),
+                  ),
+              ]);
+            }
             return GridView.count(
               crossAxisCount: cols,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               mainAxisSpacing: AppSpace.smd,
               crossAxisSpacing: AppSpace.smd,
-              childAspectRatio: cols == 1 ? 2.6 : 0.76,
+              childAspectRatio: cols == 5 ? 0.8 : 0.76,
               children: [
                 for (final t in QuotationType.values)
                   _ServiceCard(
@@ -574,18 +611,27 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
             style: AppType.bodySmall(color: cc.textPrimary)
                 .copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
-        Wrap(
-          spacing: AppSpace.sm,
-          runSpacing: AppSpace.sm,
-          children: [
+        Builder(builder: (context) {
+          // A phone: one full-width line each, so the three steppers
+          // line up under each other.
+          final wide = MediaQuery.sizeOf(context).width < 600;
+          final all = [
             _traveller('Adults', '12+ years', _adults,
-                (v) => setState(() => _adults = v)),
+                (v) => setState(() => _adults = v), wide: wide),
             _traveller('Children', '2–11 years', _children,
-                (v) => setState(() => _children = v)),
+                (v) => setState(() => _children = v), wide: wide),
             _traveller('Infants', 'under 2 years', _infants,
-                (v) => setState(() => _infants = v)),
-          ],
-        ),
+                (v) => setState(() => _infants = v), wide: wide),
+          ];
+          return wide
+              ? Column(children: [
+                  for (final t in all)
+                    Padding(
+                        padding: const EdgeInsets.only(bottom: 8), child: t),
+                ])
+              : Wrap(
+                  spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: all);
+        }),
         const SizedBox(height: AppSpace.md),
         _twoCol(
           _dateField('Travel from', _from, (d) => setState(() => _from = d)),
@@ -798,8 +844,9 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
     String label,
     String sub,
     int value,
-    ValueChanged<int> onChanged,
-  ) {
+    ValueChanged<int> onChanged, {
+    bool wide = false,
+  }) {
     Widget stepButton(IconData icon, String tip, VoidCallback? onTap,
         {required bool filled}) {
       return Material(
@@ -839,7 +886,7 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
         boxShadow: AppShadows.e1,
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min,
         children: [
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -850,7 +897,7 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
               Text(sub, style: AppType.bodySmall(color: cc.textTertiary)),
             ],
           ),
-          const SizedBox(width: 14),
+          if (wide) const Spacer() else const SizedBox(width: 14),
           stepButton(Icons.remove, 'One less',
               value > 0 ? () => onChanged(value - 1) : null,
               filled: false),
@@ -952,14 +999,88 @@ class _ServiceCard extends StatelessWidget {
     required this.type,
     required this.selected,
     required this.onTap,
+    this.row = false,
   });
 
   final QuotationType type;
   final bool selected;
   final VoidCallback onTap;
 
+  /// One compact line, for a phone.
+  final bool row;
+
   @override
   Widget build(BuildContext context) {
+    if (row) {
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: ValueKey('quotation-service-${type.name}'),
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: Ink(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            decoration: BoxDecoration(
+              gradient: selected ? AppColors.inkGradient : null,
+              color: selected ? null : cc.surface,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(
+                  color: selected ? AppColors.gold500 : cc.line,
+                  width: selected ? 1.5 : 1),
+            ),
+            child: Row(children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: selected
+                      ? Colors.white.withValues(alpha: .16)
+                      : cc.ink50,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(_serviceIcon[type],
+                    size: 20,
+                    color: selected ? AppColors.gold300 : cc.ink600),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(type.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.body(
+                                  color: selected
+                                      ? Colors.white
+                                      : cc.textPrimary)
+                              .copyWith(
+                                  fontWeight: FontWeight.w700, fontSize: 15)),
+                      const SizedBox(height: 2),
+                      Text(_serviceBlurb[type] ?? '',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.bodySmall(
+                                  color: selected
+                                      ? Colors.white.withValues(alpha: .82)
+                                      : cc.textSecondary)
+                              .copyWith(fontSize: 12)),
+                    ]),
+              ),
+              const SizedBox(width: 8),
+              Text('${quotationStepCount(type)} steps',
+                  style: AppType.bodySmall(
+                          color: selected ? AppColors.gold300 : cc.textTertiary)
+                      .copyWith(fontSize: 11, fontWeight: FontWeight.w700)),
+              Icon(Icons.chevron_right,
+                  size: 20,
+                  color: selected ? Colors.white : cc.textTertiary),
+            ]),
+          ),
+        ),
+      );
+    }
     // Premium v2: the selected card wears the logo gradient with
     // white text and an ice tick badge; unselected cards stay quiet
     // surfaces with a tinted icon disc.

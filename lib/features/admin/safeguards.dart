@@ -1,0 +1,614 @@
+/// The safeguards on screen: a record's history, approvals, overdue
+/// invoices, the month-end lock with its settings, and WhatsApp.
+library;
+
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/design/console_palette.dart';
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../core/utils/export/csv_download_stub.dart'
+    if (dart.library.js_interop) '../../core/utils/export/csv_download_web.dart';
+import '../../core/widgets/package_card.dart' show formatPkr;
+import '../../data/models/cms_models.dart';
+import '../../data/safeguards_api.dart';
+import 'admin_providers.dart';
+
+void _say(BuildContext context, String text, {bool error = false}) {
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      backgroundColor: error ? cc.error : null,
+      duration: Duration(seconds: error ? 8 : 4),
+      content: Text(text)));
+}
+
+String _when(Object? iso) {
+  final d = DateTime.tryParse('${iso ?? ''}');
+  return d == null ? '' : DateFormat('d MMM yyyy, h:mm a').format(d.toLocal());
+}
+
+/// A dialog that loads a list once and shows it, or the reason it
+/// could not.
+class _Loaded<T> extends StatelessWidget {
+  const _Loaded(
+      {required this.title,
+      required this.future,
+      required this.builder,
+      this.width = 720});
+  final String title;
+  final Future<T> future;
+  final Widget Function(BuildContext, T) builder;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: width,
+          child: FutureBuilder<T>(
+            future: future,
+            builder: (context, snap) {
+              if (snap.hasError) {
+                return Text('${snap.error}',
+                    key: const ValueKey('safeguard-error'),
+                    style: AppType.body(color: cc.error));
+              }
+              if (!snap.hasData) {
+                return const SizedBox(
+                    height: 120,
+                    child: Center(child: CircularProgressIndicator()));
+              }
+              return SingleChildScrollView(
+                  child: builder(context, snap.data as T));
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close')),
+        ],
+      );
+}
+
+// ── History ───────────────────────────────────────────────────────
+Future<void> showRecordHistory(BuildContext context,
+        {required String recordId,
+        required String number,
+        Future<List<Map<String, dynamic>>> Function(String)? load}) =>
+    showDialog<void>(
+        context: context,
+        builder: (_) => _Loaded<List<Map<String, dynamic>>>(
+              title: 'History of $number',
+              future: (load ?? fetchRecordHistory)(recordId),
+              builder: (context, entries) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (entries.isEmpty)
+                      Text(
+                          'No change has been recorded since history began '
+                          '(15 December 2026).',
+                          key: const ValueKey('history-empty'),
+                          style: AppType.body(color: cc.textSecondary)),
+                    for (final e in entries) ...[
+                      Text(
+                          '${_when(e['at'])} · ${e['byName'] ?? e['by']} · '
+                          '${e['action']}',
+                          style: AppType.bodySmall()
+                              .copyWith(fontWeight: FontWeight.w700)),
+                      if ('${e['note'] ?? ''}'.isNotEmpty)
+                        Text('${e['note']}', style: AppType.bodyDense()),
+                      for (final c in (e['changes'] as List? ?? const []))
+                        if (c is Map)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: SelectableText(
+                                '${c['field']}: ${c['from']}  ›  ${c['to']}',
+                                style: AppType.bodyDense()),
+                          ),
+                      Divider(height: AppSpace.md, color: cc.line),
+                    ],
+                  ]),
+            ));
+
+// ── WhatsApp ──────────────────────────────────────────────────────
+/// Sends [message] (and the PDF) from the company number when it is
+/// set up; otherwise downloads the PDF and opens WhatsApp with the
+/// message ready, for the member of staff to press Send.
+Future<void> sendOnWhatsapp(BuildContext context,
+    {required String phone,
+    required String message,
+    required String label,
+    Future<Uint8List> Function()? buildPdf,
+    String filename = 'document.pdf'}) async {
+  if (whatsappNumber(phone).isEmpty) {
+    _say(context, 'There is no WhatsApp number on this record. Add the '
+        'phone number with its country code first.', error: true);
+    return;
+  }
+  Uint8List? pdf;
+  try {
+    pdf = await buildPdf?.call();
+  } catch (_) {
+    if (context.mounted) {
+      _say(context, 'The PDF could not be made.', error: true);
+    }
+    return;
+  }
+  String? why;
+  try {
+    await sendWhatsappFromCompany(
+        to: phone, message: message, label: label, pdf: pdf, filename: filename);
+    if (context.mounted) {
+      _say(context, '$label sent on WhatsApp from the company number.');
+    }
+    return;
+  } on SafeguardRefused catch (e) {
+    // 503: no company number yet. Anything else is said, then the
+    // same hand-over happens so the customer still gets it.
+    if (e.status != 503) why = e.message;
+  }
+  if (pdf != null) await downloadBytesFile(filename, pdf, 'application/pdf');
+  final opened = await launchUrl(Uri.parse(whatsappLink(phone, message)),
+      mode: LaunchMode.externalApplication);
+  if (!context.mounted) return;
+  _say(
+      context,
+      '${why == null ? '' : '$why '}'
+      '${opened ? 'WhatsApp is open with the message ready' : 'WhatsApp could not be opened'}'
+      '${pdf == null ? '.' : '; $filename is in your downloads to attach.'}',
+      error: !opened);
+}
+
+/// The reminder sent to a party that owes money.
+String reminderMessage(Map<String, dynamic> party, {String company = 'MavensFLY'}) {
+  final lines = [
+    for (final i in (party['invoices'] as List? ?? const []))
+      if (i is Map)
+        '• ${i['number']} — ${formatPkr((i['duePkr'] as num).round())} '
+            '(${i['days']} days)',
+  ];
+  return 'Assalam o Alaikum ${party['name']},\n'
+      'This is a kind reminder from $company. The following '
+      '${lines.length == 1 ? 'invoice is' : 'invoices are'} still '
+      'outstanding:\n${lines.join('\n')}\n'
+      'Total due: ${formatPkr((party['duePkr'] as num).round())}.\n'
+      'Kindly arrange the payment at your earliest. Thank you.';
+}
+
+// ── Overdue ───────────────────────────────────────────────────────
+Future<void> showOverdue(BuildContext context,
+        {Future<Map<String, dynamic>> Function()? load}) =>
+    showDialog<void>(
+        context: context,
+        builder: (_) => _Loaded<Map<String, dynamic>>(
+              title: 'Overdue invoices',
+              width: 820,
+              future: (load ?? fetchOverdue)(),
+              builder: (context, data) {
+                final parties = [
+                  for (final p in (data['parties'] as List? ?? const []))
+                    if (p is Map) Map<String, dynamic>.from(p),
+                ];
+                return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          parties.isEmpty
+                              ? 'Nothing is overdue.'
+                              : '${data['invoices']} invoices unpaid for '
+                                  '${data['days']} days or more · '
+                                  '${formatPkr((data['totalPkr'] as num).round())} due',
+                          key: const ValueKey('overdue-summary'),
+                          style: AppType.body(color: cc.textSecondary)),
+                      const SizedBox(height: AppSpace.md),
+                      for (final p in parties)
+                        Container(
+                          key: ValueKey('overdue-${p['name']}'),
+                          margin: const EdgeInsets.only(bottom: AppSpace.sm),
+                          padding: const EdgeInsets.all(AppSpace.md),
+                          decoration: BoxDecoration(
+                              border: Border.all(color: cc.line),
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.md)),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(children: [
+                                  Expanded(
+                                    child: Text(
+                                        '${p['agent'] == true ? 'Agent' : 'Customer'}: '
+                                        '${p['name']} · '
+                                        '${formatPkr((p['duePkr'] as num).round())} · '
+                                        'oldest ${p['oldestDays']} days',
+                                        style: AppType.body().copyWith(
+                                            fontWeight: FontWeight.w700)),
+                                  ),
+                                  OutlinedButton.icon(
+                                      key: ValueKey('overdue-remind-${p['name']}'),
+                                      icon: const Icon(Icons.chat_outlined,
+                                          size: 16),
+                                      label: const Text('Remind on WhatsApp'),
+                                      onPressed: () => sendOnWhatsapp(context,
+                                          phone: '${p['phone']}',
+                                          message: reminderMessage(p),
+                                          label: 'Reminder to ${p['name']}')),
+                                ]),
+                                for (final i
+                                    in (p['invoices'] as List? ?? const []))
+                                  if (i is Map)
+                                    Text(
+                                        '${i['number']} · ${i['date']} · '
+                                        '${formatPkr((i['duePkr'] as num).round())} due of '
+                                        '${formatPkr((i['totalPkr'] as num).round())} · '
+                                        '${i['days']} days',
+                                        style: AppType.bodyDense()),
+                              ]),
+                        ),
+                    ]);
+              },
+            ));
+
+// ── Approvals ─────────────────────────────────────────────────────
+/// Applies an approved change with the requester's own login.
+Future<void> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
+  final repo = ref.read(adminRepoProvider);
+  final p = await takeApproval('${a['id']}');
+  final doc = InvoiceDoc.fromMap(
+      '${p['docId']}', Map<String, dynamic>.from(p['doc'] as Map));
+  switch ('${a['type']}') {
+    case 'discount':
+      await repo.saveInvoice(doc, existingId: p['existingId'] as String?);
+    case 'refund':
+      await repo.cancelInvoiceDoc(doc,
+          refund: true, refundPkr: (p['refundPkr'] as num).round());
+    case 'receipt':
+      await repo.editReceipt(doc,
+          amountPkr: (p['amountPkr'] as num).round(),
+          method: '${p['method']}',
+          paidAt: DateTime.parse('${p['paidAt']}'),
+          reference: '${p['reference'] ?? ''}');
+  }
+}
+
+Future<void> showApprovals(BuildContext context, WidgetRef ref) =>
+    showDialog<void>(
+        context: context, builder: (_) => _ApprovalsDialog(ref));
+
+class _ApprovalsDialog extends StatefulWidget {
+  const _ApprovalsDialog(this.ref);
+  final WidgetRef ref;
+  @override
+  State<_ApprovalsDialog> createState() => _ApprovalsDialogState();
+}
+
+class _ApprovalsDialogState extends State<_ApprovalsDialog> {
+  late Future<List<Map<String, dynamic>>> _list = fetchApprovals();
+  bool _busy = false;
+
+  Future<void> _do(Future<void> Function() work, String done) async {
+    setState(() => _busy = true);
+    try {
+      await work();
+      if (mounted) _say(context, done);
+    } catch (e) {
+      if (mounted) {
+        _say(context, e is StateError ? e.message : '$e', error: true);
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _list = fetchApprovals();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _Loaded<List<Map<String, dynamic>>>(
+        title: 'Approvals',
+        future: _list,
+        builder: (context, list) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (list.isEmpty)
+                Text('Nothing is waiting for approval.',
+                    style: AppType.body(color: cc.textSecondary)),
+              for (final a in list)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpace.md),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${a['summary']}',
+                            style: AppType.body()
+                                .copyWith(fontWeight: FontWeight.w700)),
+                        Text(
+                            '${'${a['status']}'.toUpperCase()} · asked by '
+                            '${a['requestedByName']} · ${_when(a['at'])}'
+                            '${a['decidedBy'] == null ? '' : ' · decided by ${a['decidedBy']}'}'
+                            '${'${a['decisionNote'] ?? ''}'.isEmpty ? '' : ' · ${a['decisionNote']}'}',
+                            style: AppType.bodySmall(color: cc.textSecondary)),
+                        Row(children: [
+                          if (a['canDecide'] == true) ...[
+                            FilledButton(
+                                key: ValueKey('approve-${a['id']}'),
+                                onPressed: _busy
+                                    ? null
+                                    : () => _do(
+                                        () => decideApproval('${a['id']}',
+                                            approve: true),
+                                        'Approved. The person who asked can '
+                                            'now apply it.'),
+                                child: const Text('Approve')),
+                            const SizedBox(width: AppSpace.sm),
+                            OutlinedButton(
+                                key: ValueKey('reject-${a['id']}'),
+                                onPressed: _busy
+                                    ? null
+                                    : () => _do(
+                                        () => decideApproval('${a['id']}',
+                                            approve: false),
+                                        'Rejected.'),
+                                child: const Text('Reject')),
+                          ],
+                          if (a['mine'] == true && a['status'] == 'approved')
+                            FilledButton(
+                                key: ValueKey('apply-${a['id']}'),
+                                onPressed: _busy
+                                    ? null
+                                    : () => _do(
+                                        () => applyApproved(widget.ref, a),
+                                        'Applied.'),
+                                child: const Text('Apply the change')),
+                        ]),
+                      ]),
+                ),
+            ]),
+      );
+}
+
+/// Queues a change that is over the limit; true when it was queued
+/// (the caller must then NOT apply it).
+Future<bool> queueIfOverLimit(BuildContext context,
+    {required Books books,
+    required String type,
+    required int amountPkr,
+    required String recordId,
+    required String number,
+    required String summary,
+    required Map<String, dynamic> payload}) async {
+  if (!books.needsApproval(amountPkr)) return false;
+  try {
+    await requestApproval(
+        type: type,
+        recordId: recordId,
+        number: number,
+        amountPkr: amountPkr.abs(),
+        summary: summary,
+        payload: payload);
+    if (context.mounted) {
+      _say(context, '$summary is over the limit of '
+          '${formatPkr(books.approvalLimitPkr)}, so it was sent to the CEO '
+          'and the manager for approval. Nothing was changed yet. Open '
+          'Approvals to apply it once approved.');
+    }
+  } on SafeguardRefused catch (e) {
+    if (context.mounted) _say(context, e.message, error: true);
+  }
+  return true;
+}
+
+// ── Books: month-end lock, limits, WhatsApp, backups ──────────────
+Future<void> showBooks(BuildContext context) =>
+    showDialog<void>(context: context, builder: (_) => const _BooksDialog());
+
+class _BooksDialog extends StatefulWidget {
+  const _BooksDialog();
+  @override
+  State<_BooksDialog> createState() => _BooksDialogState();
+}
+
+class _BooksDialogState extends State<_BooksDialog> {
+  Books? _books;
+  Map<String, dynamic>? _backups;
+  String? _error;
+  bool _busy = false;
+  final _limit = TextEditingController();
+  final _reason = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final b = await fetchBooks();
+      final bk = b.isCeo ? await fetchBackups() : null;
+      if (!mounted) return;
+      setState(() {
+        _books = b;
+        _backups = bk;
+        _limit.text = '${b.approvalLimitPkr}';
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    }
+  }
+
+  Future<void> _do(Future<Object?> Function() work, String done) async {
+    setState(() => _busy = true);
+    try {
+      final out = await work();
+      if (out is Books) _books = out;
+      if (mounted) _say(context, done);
+      await _load();
+    } catch (e) {
+      if (mounted) _say(context, '$e', error: true);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Widget _head(String t) => Padding(
+      padding: const EdgeInsets.only(top: AppSpace.md, bottom: 4),
+      child: Text(t,
+          style: AppType.body().copyWith(fontWeight: FontWeight.w700)));
+
+  @override
+  Widget build(BuildContext context) {
+    final b = _books;
+    final lastMonth = monthKey(DateTime(DateTime.now().year, DateTime.now().month, 0));
+    return AlertDialog(
+      title: const Text('Books and safeguards'),
+      content: SizedBox(
+        width: 620,
+        child: b == null
+            ? (_error == null
+                ? const SizedBox(
+                    height: 120,
+                    child: Center(child: CircularProgressIndicator()))
+                : Text(_error!, style: AppType.body(color: cc.error)))
+            : SingleChildScrollView(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _head('Month-end lock'),
+                      Text(
+                          b.closedThrough.isEmpty
+                              ? 'No month is closed.'
+                              : 'Closed through ${monthName(b.closedThrough)}. '
+                                  'No voucher dated in it can be added, '
+                                  'changed or voided.',
+                          key: const ValueKey('books-closed'),
+                          style: AppType.bodyDense()),
+                      const SizedBox(height: AppSpace.sm),
+                      Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
+                        if ((b.isAccounts || b.isCeo) &&
+                            lastMonth.compareTo(b.closedThrough) > 0)
+                          FilledButton(
+                              key: const ValueKey('books-close'),
+                              onPressed: _busy
+                                  ? null
+                                  : () => _do(() => closeMonth(lastMonth),
+                                      '${monthName(lastMonth)} is closed.'),
+                              child: Text('Close ${monthName(lastMonth)}')),
+                        if (b.closedThrough.isNotEmpty &&
+                            (b.isCeo || (b.isAccounts && b.accountsMayReopen)))
+                          OutlinedButton(
+                              key: const ValueKey('books-reopen'),
+                              onPressed: _busy
+                                  ? null
+                                  : () => _do(
+                                      () => reopenMonth(
+                                          b.closedThrough, _reason.text),
+                                      '${monthName(b.closedThrough)} is open '
+                                          'again.'),
+                              child: Text(
+                                  'Reopen ${monthName(b.closedThrough)}')),
+                      ]),
+                      if (b.closedThrough.isNotEmpty &&
+                          (b.isCeo || (b.isAccounts && b.accountsMayReopen)))
+                        TextField(
+                            key: const ValueKey('books-reason'),
+                            controller: _reason,
+                            decoration: const InputDecoration(
+                                labelText: 'Reason for reopening')),
+                      _head('Approval limit'),
+                      Text(
+                          'A discount, refund or receipt correction above '
+                          '${formatPkr(b.approvalLimitPkr)} waits for the CEO '
+                          'or the company manager.',
+                          style: AppType.bodyDense()),
+                      if (b.isCeo) ...[
+                        Row(children: [
+                          Expanded(
+                            child: TextField(
+                                key: const ValueKey('books-limit'),
+                                controller: _limit,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                    labelText: 'Limit (PKR)')),
+                          ),
+                          const SizedBox(width: AppSpace.sm),
+                          OutlinedButton(
+                              key: const ValueKey('books-limit-save'),
+                              onPressed: _busy
+                                  ? null
+                                  : () => _do(
+                                      () => saveBooksSettings({
+                                            'approvalLimitPkr': int.tryParse(
+                                                    _limit.text.trim()) ??
+                                                0
+                                          }),
+                                      'Limit saved.'),
+                              child: const Text('Save limit')),
+                        ]),
+                        SwitchListTile(
+                            key: const ValueKey('books-accounts-reopen'),
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text(
+                                'Accounts may reopen a closed month'),
+                            value: b.accountsMayReopen,
+                            onChanged: _busy
+                                ? null
+                                : (v) => _do(
+                                    () => saveBooksSettings(
+                                        {'accountsMayReopen': v}),
+                                    'Saved.')),
+                      ],
+                      _head('WhatsApp'),
+                      Text(
+                          b.whatsapp
+                              ? 'The company number is set up: messages are '
+                                  'sent automatically.'
+                              : 'The company number is not set up yet: Send '
+                                  'on WhatsApp opens WhatsApp with the message '
+                                  'ready and downloads the PDF to attach.',
+                          key: const ValueKey('books-whatsapp'),
+                          style: AppType.bodyDense()),
+                      if (_backups != null) ...[
+                        _head('Automatic daily backup'),
+                        Text(
+                            _backups!['configured'] != true
+                                ? 'Not set up: the server has no backup '
+                                    'folder yet. Until it has, use Download '
+                                    'backup in Settings.'
+                                : '${_backups!['error'] ?? 'Every night at 2:10 am. The last 30 are kept on the server.'}',
+                            key: const ValueKey('books-backup'),
+                            style: AppType.bodyDense()),
+                        for (final f
+                            in ((_backups!['files'] as List?) ?? const []).take(5))
+                          if (f is Map)
+                            Text(
+                                '${f['name']} · ${((f['bytes'] as num) / 1024).round()} KB',
+                                style: AppType.bodyDense()),
+                        if (_backups!['configured'] == true)
+                          Padding(
+                            padding: const EdgeInsets.only(top: AppSpace.sm),
+                            child: OutlinedButton(
+                                key: const ValueKey('books-backup-run'),
+                                onPressed: _busy
+                                    ? null
+                                    : () => _do(runBackupNow,
+                                        'Backup written on the server.'),
+                                child: const Text('Back up now')),
+                          ),
+                      ],
+                    ]),
+              ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close')),
+      ],
+    );
+  }
+}

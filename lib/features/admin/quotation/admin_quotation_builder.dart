@@ -404,11 +404,20 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   final List<ServiceLine> _services = [];
   final List<QuotationPayment> _payments = [];
 
+  static bool _hasMoreCustomer(QuotationHeader h) => [
+        h.contact, h.nationality, h.city, h.documentTitle, h.remarks, //
+      ].any((v) => v.trim().isNotEmpty);
+
+  /// Step 1's optional fields stay folded until asked for, or until
+  /// one of them already holds something.
+  bool _moreCustomerOpen = false;
+
   @override
   void initState() {
     super.initState();
     _type = widget.type;
     _header = widget.header;
+    _moreCustomerOpen = _hasMoreCustomer(_header);
     _clientType = widget.header.clientType;
     _status = widget.header.status;
     _roe = QuotationPricing.defaultRoe;
@@ -737,6 +746,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     _language = draft.language;
     _customerCtrl.text = draft.header.customer;
     _contactCtrl.text = draft.header.contact;
+    _moreCustomerOpen = _moreCustomerOpen || _hasMoreCustomer(draft.header);
     _whatsappCtrl.text = draft.header.whatsapp;
     _emailCtrl.text = draft.header.email;
     _nationalityCtrl.text = draft.header.nationality;
@@ -2294,9 +2304,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     // step logic, shortcuts and action bar are the
                     // same in both shapes.
                     final wide = constraints.maxWidth >= 1150;
+                    final phone = constraints.maxWidth < 600;
                     final contentScroll = SingleChildScrollView(
                       controller: _contentScrollCtrl,
-                      padding: const EdgeInsets.all(AppSpace.md),
+                      padding: EdgeInsets.all(phone ? 8 : AppSpace.md),
                       child: Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 960),
@@ -2309,7 +2320,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                               // on the step being worked.
                               Container(
                                 key: _stepContentKey,
-                                padding: const EdgeInsets.all(28),
+                                padding: EdgeInsets.all(phone ? 14 : 28),
                                 decoration: BoxDecoration(
                                   color: cc.surface,
                                   borderRadius:
@@ -2712,13 +2723,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         const SizedBox(height: AppSpace.smd),
         _metaStrip(),
         const SizedBox(height: AppSpace.md),
-        _textField(
-          label: 'Document title',
-          controller: _docTitleCtrl,
-          onChanged: (v) =>
-              setState(() => _header = _header.copyWith(documentTitle: v)),
-          helper: 'Shown on the PDF. Leave blank for the default title.',
-        ),
         _fieldLabel('Client type'),
         SegmentedFilter(
           options: [
@@ -2779,70 +2783,39 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               setState(() => _header = _header.copyWith(customer: v)),
           helper: 'Full name of the person this price is for.',
         ),
-        _fieldRow([
-          _textField(
-            label: 'Phone',
-            controller: _contactCtrl,
-            keyboardType: TextInputType.phone,
-            onChanged: (v) =>
-                setState(() => _header = _header.copyWith(contact: v)),
-            helper: "Customer's phone number.",
-          ),
-          _textField(
-            label: 'WhatsApp',
-            controller: _whatsappCtrl,
-            keyboardType: TextInputType.phone,
-            onChanged: (v) =>
-                setState(() => _header = _header.copyWith(whatsapp: v)),
-            helper: 'For sending the quotation and updates.',
-          ),
-        ]),
-        _fieldRow([
-          _textField(
-            label: 'Email',
-            controller: _emailCtrl,
-            keyboardType: TextInputType.emailAddress,
-            onChanged: (v) =>
-                setState(() => _header = _header.copyWith(email: v)),
-            helper: 'For sending the quotation PDF.',
-          ),
-          _textField(
-            label: 'Nationality',
-            controller: _nationalityCtrl,
-            onChanged: (v) =>
-                setState(() => _header = _header.copyWith(nationality: v)),
-            helper: 'e.g. Pakistani.',
-          ),
-        ]),
         _textField(
-          label: 'City',
-          controller: _cityCtrl,
-          onChanged: (v) => setState(() => _header = _header.copyWith(city: v)),
-          helper: 'The customer\u2019s home city.',
+          label: 'WhatsApp',
+          controller: _whatsappCtrl,
+          keyboardType: TextInputType.phone,
+          onChanged: (v) =>
+              setState(() => _header = _header.copyWith(whatsapp: v)),
+          helper: 'For sending the quotation and updates.',
         ),
         _sectionHeader(Icons.groups_outlined, 'Travellers',
             subtitle: 'How many people are travelling'),
-        _stepper(
-          label: 'Adults',
-          sub: '12+ years',
-          value: _header.adults,
-          onChanged: (v) =>
-              setState(() => _header = _header.copyWith(adults: v)),
-        ),
-        _stepper(
-          label: 'Children',
-          sub: '2–11 years',
-          value: _header.children,
-          onChanged: (v) =>
-              setState(() => _header = _header.copyWith(children: v)),
-        ),
-        _stepper(
-          label: 'Infants',
-          sub: 'under 2 years',
-          value: _header.infants,
-          onChanged: (v) =>
-              setState(() => _header = _header.copyWith(infants: v)),
-        ),
+        _fieldRow([
+          _stepper(
+            label: 'Adults',
+            sub: '12+ years',
+            value: _header.adults,
+            onChanged: (v) =>
+                setState(() => _header = _header.copyWith(adults: v)),
+          ),
+          _stepper(
+            label: 'Children',
+            sub: '2–11 years',
+            value: _header.children,
+            onChanged: (v) =>
+                setState(() => _header = _header.copyWith(children: v)),
+          ),
+          _stepper(
+            label: 'Infants',
+            sub: 'under 2 years',
+            value: _header.infants,
+            onChanged: (v) =>
+                setState(() => _header = _header.copyWith(infants: v)),
+          ),
+        ]),
         _kv('Total travellers', '${_header.totalPax}'),
         _sectionHeader(Icons.flight_takeoff_outlined, 'Trip dates',
             subtitle: 'When they fly out and back'),
@@ -2861,15 +2834,65 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           ),
         ]),
         _kv('Trip days', '${_header.tripDays ?? '—'}'),
-        _sectionHeader(Icons.notes_outlined, 'Notes',
-            subtitle: 'Anything the desk should remember'),
-        _textField(
-          label: 'Remarks',
-          controller: _remarksCtrl,
-          onChanged: (v) =>
-              setState(() => _header = _header.copyWith(remarks: v)),
-          helper: 'Anything the desk should remember. Optional.',
+        const SizedBox(height: 12),
+        _moreToggle(
+          expanded: _moreCustomerOpen,
+          digest: 'Other phone, email, nationality, city, PDF title, notes',
+          onToggle: () =>
+              setState(() => _moreCustomerOpen = !_moreCustomerOpen),
         ),
+        if (_moreCustomerOpen) ...[
+          const SizedBox(height: 12),
+          _fieldRow([
+            _textField(
+              label: 'Other phone',
+              controller: _contactCtrl,
+              keyboardType: TextInputType.phone,
+              onChanged: (v) =>
+                  setState(() => _header = _header.copyWith(contact: v)),
+              helper: "Customer's phone number.",
+            ),
+          ]),
+          _fieldRow([
+            _textField(
+              label: 'Email',
+              controller: _emailCtrl,
+              keyboardType: TextInputType.emailAddress,
+              onChanged: (v) =>
+                  setState(() => _header = _header.copyWith(email: v)),
+              helper: 'For sending the quotation PDF.',
+            ),
+            _textField(
+              label: 'Nationality',
+              controller: _nationalityCtrl,
+              onChanged: (v) =>
+                  setState(() => _header = _header.copyWith(nationality: v)),
+              helper: 'e.g. Pakistani.',
+            ),
+          ]),
+          _textField(
+            label: 'City',
+            controller: _cityCtrl,
+            onChanged: (v) => setState(() => _header = _header.copyWith(city: v)),
+            helper: 'The customer\u2019s home city.',
+          ),
+          _textField(
+            label: 'Document title',
+            controller: _docTitleCtrl,
+            onChanged: (v) =>
+                setState(() => _header = _header.copyWith(documentTitle: v)),
+            helper: 'Shown on the PDF. Leave blank for the default title.',
+          ),
+          _sectionHeader(Icons.notes_outlined, 'Notes',
+              subtitle: 'Anything the desk should remember'),
+          _textField(
+            label: 'Remarks',
+            controller: _remarksCtrl,
+            onChanged: (v) =>
+                setState(() => _header = _header.copyWith(remarks: v)),
+            helper: 'Anything the desk should remember. Optional.',
+          ),
+        ],
       ],
     );
   }
@@ -6015,6 +6038,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// Two fields side by side (one column on very narrow screens is
   /// handled by the panel's own width; fields shrink, never clip).
   Widget _fieldRow(List<Widget> children) {
+    // A phone has room for one field across: two side by side left
+    // 140px each and wrapped every hint over three lines.
+    if (MediaQuery.sizeOf(context).width < 600) {
+      return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -7437,7 +7466,11 @@ class _RailStep extends StatelessWidget {
           ),
       ],
     );
-    return InkWell(
+    // Its own Material: the pill's ink must paint above the rail's
+    // background, not under it (the current step read as blank).
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.pill),
       // In the vertical rail the current step also gets a filled
@@ -7509,6 +7542,7 @@ class _RailStep extends StatelessWidget {
           ],
         ),
         ),
+      ),
       ),
     );
   }
@@ -7891,9 +7925,9 @@ class _NetTotalBar extends StatelessWidget {
     // Premium v2: the narrow money bar is the receipt's strip —
     // navy gradient, ice eyebrow, white tabular total.
     return Container(
-      padding: const EdgeInsets.symmetric(
+      padding: EdgeInsets.symmetric(
         horizontal: AppSpace.lg,
-        vertical: AppSpace.smd,
+        vertical: MediaQuery.sizeOf(context).width < 600 ? 7 : AppSpace.smd,
       ),
       decoration: BoxDecoration(
         gradient: AppColors.inkGradient,
@@ -7920,6 +7954,7 @@ class _NetTotalBar extends StatelessWidget {
                   style: AppType.eyebrow(color: AppColors.gold300)
                       .copyWith(fontSize: 10, letterSpacing: 1.4),
                 ),
+                if (MediaQuery.sizeOf(context).width >= 600)
                 Text(
                   'NET (SAR) ${_grouped(netTotalSar)} · ROE $roe',
                   style: AppType.bodySmall(

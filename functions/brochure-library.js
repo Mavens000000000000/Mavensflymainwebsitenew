@@ -10,7 +10,7 @@
 const crypto = require("crypto");
 
 const MIMES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
-const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_BYTES = 40 * 1024 * 1024;
 /** Base64 characters in one part: 600 KB, well under the 1 MB document. */
 const PART_CHARS = 600 * 1024;
 const CATEGORIES = ["Umrah", "Hajj", "Visa", "Tickets", "Hotels",
@@ -48,7 +48,7 @@ function validateStart(body) {
     return { ok: false, error: "Choose a file to upload." };
   }
   if (size > MAX_BYTES) {
-    return { ok: false, error: "The file is larger than 10 MB." };
+    return { ok: false, error: "The file is larger than 40 MB." };
   }
   return { ok: true, record: {
     title, name, mime, size,
@@ -56,6 +56,9 @@ function validateStart(body) {
       ? clip(b.category, 20) : "Other",
     note: clip(b.note, 300),
     parts: Math.ceil(chars / PART_CHARS),
+    // A small picture of the first page, shown on the shelf.
+    cover: /^[A-Za-z0-9+/=]{100,160000}$/.test(String(b.cover || ""))
+      ? String(b.cover) : "",
     complete: false,
   }, id: crypto.randomBytes(9).toString("hex") };
 }
@@ -82,6 +85,7 @@ function publicBrochure(id, d) {
     category: String(x.category || "Other"), note: String(x.note || ""),
     parts: Number(x.parts || 0), uploadedBy: String(x.uploadedBy || ""),
     uploadedDept: String(x.uploadedDept || ""),
+    cover: String(x.cover || ""),
     uploadedAt: String(x.uploadedAt || "") };
 }
 

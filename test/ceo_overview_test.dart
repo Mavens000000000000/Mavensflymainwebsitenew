@@ -51,5 +51,34 @@ void main() {
     expect(f.payablePkr, 60000);
     expect(f.awaitingApproval, 1);
     expect(f.uncostedSales, 2);
+    expect(f.weakDeals, isEmpty);
+  });
+
+  test('weak deals: this month, costed, at a loss or under 5%, worst first',
+      () {
+    final now = DateTime(2026, 12, 12, 15);
+    InvoiceDoc inv(String n, int total, DateTime at, {String status = 'unpaid'}) =>
+        InvoiceDoc(
+            id: n, number: n, customerName: 'C', phone: '', dept: 'umrah',
+            items: [InvoiceItem(title: 'x', unitPkr: total)],
+            status: status, createdAt: at);
+    FinTxn cost(String invoice, int pkr) => FinTxn(
+        id: 'c$invoice', voucher: VoucherType.bill, date: now, amountPkr: pkr,
+        debitAccountId: 'cos_umrah', creditAccountId: 'ap',
+        refNo: '$invoice-COST-1');
+    final f = CeoFigures(now: now, accounts: const [], invoices: [
+      inv('GOOD', 100000, now),
+      inv('THIN', 100000, now),
+      inv('LOSS', 100000, now),
+      inv('EDGE', 100000, now),
+      inv('OLD', 100000, DateTime(2026, 11, 30)),
+      inv('NOCOST', 100000, now),
+      inv('GONE', 100000, now, status: 'cancelled'),
+    ], txns: [
+      cost('GOOD', 80000), cost('THIN', 97000), cost('LOSS', 120000),
+      cost('EDGE', 95000), cost('OLD', 150000), cost('GONE', 150000),
+    ]);
+    expect([for (final d in f.weakDeals) '${d.invoice.number}:${d.pkr}'],
+        ['LOSS:-20000', 'THIN:3000']);
   });
 }

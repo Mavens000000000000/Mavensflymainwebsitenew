@@ -25,7 +25,8 @@ import '../../data/admin_api.dart';
 import '../../data/booking_document.dart';
 import '../../data/api_base.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
-import '../../data/models/cms_models.dart' show Department;
+import '../../data/models/cms_models.dart'
+    show Department, kServiceCategories, serviceCategoryOf;
 import '../../data/models/permissions.dart' show staffCan;
 import '../../data/models/finance_models.dart';
 import '../../data/models/hotel_procurement.dart';
@@ -8499,13 +8500,14 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
           AdaptiveRow(children: [
             Expanded(
               child: DropdownButtonFormField<String>(
-                initialValue: _dept,
-                decoration:
-                    const InputDecoration(labelText: 'Owned by'),
+                initialValue: _dept.isEmpty ? '' : serviceCategoryOf(_dept),
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Category'),
                 items: [
-                  const DropdownMenuItem(value: '', child: Text('No owner')),
-                  for (final d in Department.values)
-                    DropdownMenuItem(value: d.id, child: Text(d.label)),
+                  const DropdownMenuItem(
+                      value: '', child: Text('No category')),
+                  for (final c in kServiceCategories.entries)
+                    DropdownMenuItem(value: c.key, child: Text(c.value)),
                 ],
                 onChanged: (v) => setState(() => _dept = v ?? ''),
               ),

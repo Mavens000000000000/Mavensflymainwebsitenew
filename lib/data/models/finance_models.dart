@@ -62,9 +62,7 @@ class FinAccount {
   /// Grouping for reports, e.g. "Cash & Bank", "Sales", "Cost of Sales".
   final String group;
 
-  /// Optional parent account head. No dialog sets it and no report
-  /// rolls sub-accounts up by it — READ BY NOTHING. Kept so the chart
-  /// round-trips; a hierarchy is a feature to build, not one to imply.
+  /// The head this account is a sub-head of; empty for a head.
   final String parentId;
   final String currency;
   final String notes;
@@ -107,6 +105,37 @@ class FinAccount {
       );
 }
 
+/// The chart in ledger order with every sub-head directly under its
+/// head. [kids] is how many sub-heads a head has.
+List<({FinAccount account, int depth, int kids})> accountTree(
+    Iterable<FinAccount> accounts) {
+  final ids = {for (final a in accounts) a.id};
+  bool isKid(FinAccount a) =>
+      a.parentId.isNotEmpty && a.parentId != a.id && ids.contains(a.parentId);
+  final out = <({FinAccount account, int depth, int kids})>[];
+  for (final type in AccountType.values) {
+    for (final a in accounts) {
+      if (a.type != type || isKid(a)) continue;
+      final kids = [
+        for (final k in accounts)
+          if (isKid(k) && k.parentId == a.id) k,
+      ];
+      out.add((account: a, depth: 0, kids: kids.length));
+      for (final k in kids) {
+        out.add((account: k, depth: 1, kids: 0));
+      }
+    }
+  }
+  return out;
+}
+
+/// A head that has sub-heads drops its bracketed qualifier, so
+/// "Accounts Receivable (Customers)" does not read as a second
+/// "Receivable - Customers".
+String accountHeadName(FinAccount a, int kids) => kids > 0
+    ? a.name.replaceFirst(RegExp(r'\s*\([^)]*\)\s*$'), '')
+    : a.name;
+
 /// A customer or B2B agent (receivable) or vendor (payable) — airlines,
 /// hotel suppliers, ground operators, consolidators, corporate clients.
 class Party {
@@ -124,11 +153,15 @@ class Party {
     this.enabled = true,
     this.services = const [],
     this.accountId = '',
+    this.salesAgent = '',
   });
 
   /// The sub-head of the chart this account is filed under; '' for
   /// its type's own sub-head.
   final String accountId;
+
+  /// The salesperson (staff email) who deals with this account.
+  final String salesAgent;
 
   /// What a vendor supplies, as cost service ids (hotels, visas,
   /// transport, ticketing, umrah, tours). Empty = not said yet.
@@ -194,6 +227,7 @@ class Party {
 
   Map<String, dynamic> toMap() => {
         if (accountId.isNotEmpty) 'accountId': accountId,
+        if (salesAgent.isNotEmpty) 'salesAgent': salesAgent,
         'name': name,
         'type': type,
         'phone': phone,
@@ -214,6 +248,7 @@ class Party {
   factory Party.fromMap(String id, Map<String, dynamic> m) => Party(
         id: id,
         accountId: m['accountId'] as String? ?? '',
+        salesAgent: m['salesAgent'] as String? ?? '',
         name: m['name'] as String? ?? '',
         type: m['type'] as String? ?? 'customer',
         phone: m['phone'] as String? ?? '',

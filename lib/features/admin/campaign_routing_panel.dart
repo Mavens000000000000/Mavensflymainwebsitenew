@@ -169,21 +169,21 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
               .copyWith(fontWeight: FontWeight.w700)),
       const SizedBox(height: 8),
       DropdownButtonFormField<String>(
-        initialValue: _r.leadDept,
+        initialValue:
+            _r.leadDept.isEmpty ? '' : serviceCategoryOf(_r.leadDept),
         isDense: true,
         decoration: const InputDecoration(
-          labelText: 'Department that works these leads',
+          labelText: 'Category of these leads',
           helperText: 'Leave on "From the campaign type" unless this '
-              'campaign is worked by a different desk.',
+              'campaign sells a different service.',
           helperMaxLines: 2,
           isDense: true,
         ),
         items: [
           const DropdownMenuItem(
               value: '', child: Text('From the campaign type')),
-          for (final d in Department.values)
-            if (d != Department.superAdmin)
-              DropdownMenuItem(value: d.id, child: Text(d.label)),
+          for (final c in kServiceCategories.entries)
+            DropdownMenuItem(value: c.key, child: Text(c.value)),
         ],
         onChanged: (v) => _set(_r.copyWith(leadDept: v ?? '')),
       ),

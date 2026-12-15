@@ -18,6 +18,9 @@ import '../../../data/models/cms_models.dart';
 import '../../../data/models/finance_models.dart';
 import '../admin_providers.dart';
 
+/// A margin below this, on the sale before tax, is a weak deal.
+const kWeakMarginPercent = 5;
+
 /// The figures, apart from the widget so they can be checked.
 class CeoFigures {
   CeoFigures({
@@ -30,6 +33,7 @@ class CeoFigures {
         d != null && d.year == now.year && d.month == now.month;
     bool today(DateTime? d) => thisMonth(d) && d!.day == now.day;
     final costs = ledgerCostByInvoice(txns);
+    final bills = standingCostBills(txns);
     for (final i in invoices) {
       if (i.kind != 'invoice' || i.status == 'cancelled') continue;
       receivablePkr += i.balancePkr > 0 ? i.balancePkr : 0;
@@ -41,7 +45,13 @@ class CeoFigures {
       final dept = i.dept.isEmpty ? 'other' : i.dept;
       byDept[dept] = (byDept[dept] ?? 0) + i.totalPkr;
       costMonthPkr += costs[i.number] ?? 0;
+      final p = invoiceProfit(i, costs, bills);
+      if (p != null && (p.pkr < 0 || p.percent < kWeakMarginPercent)) {
+        weakDeals.add((invoice: i, pkr: p.pkr, percent: p.percent,
+            partial: p.partial));
+      }
     }
+    weakDeals.sort((a, b) => a.pkr.compareTo(b.pkr));
     final cash = {for (final a in accounts) if (a.isCash) a.id};
     for (final t in txns) {
       if (t.voided) continue;
@@ -66,6 +76,11 @@ class CeoFigures {
   int collectedMonthPkr = 0, receivablePkr = 0, payablePkr = 0, cashPkr = 0;
   int unpaidInvoices = 0, uncostedSales = 0, awaitingApproval = 0;
   final byDept = <String, int>{};
+
+  /// This month's invoices with a posted cost that lost money or made
+  /// under [kWeakMarginPercent], worst first.
+  final weakDeals =
+      <({InvoiceDoc invoice, int pkr, double percent, bool partial})>[];
 
   int get profitMonthPkr => salesMonthPkr - costMonthPkr;
 }
@@ -224,6 +239,101 @@ class CeoOverview extends ConsumerWidget {
             control(Icons.receipt_long_outlined, 'unpaid invoices',
                 f.unpaidInvoices, 'Invoices & Receipts'),
           ]),
+          Container(
+            key: const ValueKey('ceo-weak-deals'),
+            child: panel('LOSS AND LOW-MARGIN INVOICES, THIS MONTH', [
+              if (f.weakDeals.isEmpty)
+                Text(
+                    'No costed invoice this month is at a loss or under '
+                    '$kWeakMarginPercent% margin.',
+                    style: AppType.bodySmall(color: cc.textSecondary))
+              else ...[
+                for (final d in f.weakDeals.take(8))
+                  InkWell(
+                    key: ValueKey('ceo-weak-${d.invoice.number}'),
+                    onTap: onOpenSection == null
+                        ? null
+                        : () => onOpenSection!('Invoices & Receipts'),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Row(children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          margin: const EdgeInsets.only(right: 10),
+                          decoration: BoxDecoration(
+                              color: d.pkr < 0 ? cc.error : cc.warning,
+                              shape: BoxShape.circle),
+                        ),
+                        Expanded(
+                          flex: 5,
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(d.invoice.number,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppType.bodySmall(
+                                            color: cc.textPrimary)
+                                        .copyWith(
+                                            fontWeight: FontWeight.w600)),
+                                Text(
+                                    [
+                                      d.invoice.agencyName.trim().isNotEmpty
+                                          ? d.invoice.agencyName.trim()
+                                          : d.invoice.customerName,
+                                      if (d.invoice.createdBy.isNotEmpty)
+                                        'dealt by ${d.invoice.createdBy}',
+                                    ].join(' · '),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppType.bodySmall(
+                                            color: cc.textTertiary)
+                                        .copyWith(fontSize: 11.5)),
+                              ]),
+                        ),
+                        Expanded(
+                          flex: 4,
+                          child: Text(
+                              'Sale ${moneyPkr(d.invoice.revenuePkr)} · cost '
+                              '${moneyPkr(d.invoice.revenuePkr - d.pkr)}'
+                              '${d.partial ? ' (incomplete)' : ''}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.end,
+                              style: AppType.bodySmall(
+                                  color: cc.textSecondary)),
+                        ),
+                        SizedBox(
+                          width: 170,
+                          child: Text(
+                              '${moneyPkr(d.pkr)}  '
+                              '${d.percent.toStringAsFixed(1)}%',
+                              textAlign: TextAlign.end,
+                              style: AppType.bodySmall(
+                                      color:
+                                          d.pkr < 0 ? cc.error : cc.warning)
+                                  .copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ])),
+                        ),
+                      ]),
+                    ),
+                  ),
+                if (f.weakDeals.length > 8)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                        'and ${f.weakDeals.length - 8} more. Sort the '
+                        'Profit column in Invoices to see them all.',
+                        style: AppType.bodySmall(color: cc.textTertiary)),
+                  ),
+              ],
+            ]),
+          ),
           if (depts.isNotEmpty) ...[
             const SizedBox(height: AppSpace.md),
             Container(

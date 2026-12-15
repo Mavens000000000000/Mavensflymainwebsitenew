@@ -576,7 +576,7 @@ class BookingDetailDialog extends ConsumerWidget {
             DetailRow('Name', b.customerName),
             DetailRow('Phone', b.phone),
             DetailRow('Email', b.email),
-            DetailRow('Department', Department.byId(b.dept).label),
+            DetailRow('Category', serviceCategoryLabel(b.dept)),
             DetailRow('Assigned to', b.assignedTo),
             // The lead this came from. `leadId` and `leadCollection`
             // were both written on every converted booking and read by

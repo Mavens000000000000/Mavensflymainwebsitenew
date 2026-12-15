@@ -34,7 +34,7 @@ check('a 3 MB PDF is accepted', v.ok && v.record.parts === Math.ceil(4_000_000 /
 check('it starts incomplete', v.ok && v.record.complete === false);
 check('a title is required', !bl.validateStart({ ...good, title: ' ' }).ok);
 check('a Word file is refused', !bl.validateStart({ ...good, mime: 'application/msword' }).ok);
-check('over 10 MB is refused', !bl.validateStart({ ...good, size: bl.MAX_BYTES + 1 }).ok);
+check('over 40 MB is refused', !bl.validateStart({ ...good, size: bl.MAX_BYTES + 1 }).ok);
 check('an unknown category files under Other', bl.validateStart({ ...good, category: 'x' }).record.category === 'Other');
 check('a path in the file name is flattened', bl.validateStart({ ...good, fileName: '../a/b.pdf' }).record.name === '.._a_b.pdf');
 

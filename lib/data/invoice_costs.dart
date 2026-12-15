@@ -253,6 +253,23 @@ Map<String, int> ledgerCostByInvoice(List<FinTxn> txns) {
   return out;
 }
 
+/// Sale less posted vendor cost, or null when no cost is posted.
+/// [partial] is true while some service line has no cost yet.
+({int pkr, double percent, bool partial})? invoiceProfit(InvoiceDoc d,
+    Map<String, int> costTotals, Map<String, List<FinTxn>>? costBills) {
+  final cost = costTotals[d.number];
+  if (d.kind != 'invoice' || cost == null) return null;
+  final pkr = d.revenuePkr - cost;
+  final p = d.items.isEmpty
+      ? null
+      : costProgress(d, costBills?[d.number] ?? const []);
+  return (
+    pkr: pkr,
+    percent: d.revenuePkr == 0 ? 0 : pkr * 100 / d.revenuePkr,
+    partial: p != null && p.done < p.of,
+  );
+}
+
 /// Where an invoice stands with its cost.
 enum InvoiceCostState {
   waiting('WAITING', 'No cost posted yet'),

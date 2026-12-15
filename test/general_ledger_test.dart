@@ -35,6 +35,48 @@ void main() {
     _t('6', 8, VoucherType.receipt, 'bank', 'ar', 888888, approved: false),
   ];
 
+  test('all accounts: one row per entry, however many sides it has', () {
+    final r = buildLedger(txns: txns, accounts: accounts);
+    final e = ledgerEntries(r.lines);
+    expect(e.map((t) => t.id), ['1', '2', '3', '4']);
+    expect(e.fold<int>(0, (s, t) => s + t.amountPkr), r.debit);
+  });
+
+  test('an invoice folds its sale, receipts and vendor costs together', () {
+    final e = [
+      _t('a', 1, VoucherType.sale, 'ar', 'sales_visas', 1, ref: 'MF-INV-20261214-0007'),
+      _t('b', 2, VoucherType.journal, 'bank', 'ar', 1, ref: 'JV-1'),
+      _t('c', 3, VoucherType.receipt, 'bank', 'ar', 1, ref: 'MF-RCP-20261214-0007-P500'),
+      _t('d', 4, VoucherType.bill, 'cos_visas', 'ap', 1, ref: 'MF-INV-20261214-0007-COST-1'),
+      _t('e', 5, VoucherType.sale, 'ar', 'sales_visas', 1, ref: 'MF-INV-B2B-20261214-0008'),
+      _t('f', 6, VoucherType.sale, 'ar', 'sales_visas', 1, ref: 'MF-INV-261214-723921'),
+    ];
+    expect([
+      for (final g in ledgerGroups(e)) '${g.invoice}=${g.entries.map((t) => t.id).join()}'
+    ], [
+      'MF-INV-20261214-0007=acd', '=b', 'MF-INV-B2B-20261214-0008=e',
+      'MF-INV-261214-723921=f',
+    ]);
+  });
+
+  test('the chart puts every sub-head under its head, named once', () {
+    const head = FinAccount(
+        id: 'ar', name: 'Accounts Receivable (Customers)', type: AccountType.asset);
+    final tree = accountTree(const [
+      FinAccount(id: 'cash', name: 'Cash in Hand', type: AccountType.asset),
+      head,
+      FinAccount(id: 'ap', name: 'Accounts Payable (Vendors)', type: AccountType.liability),
+      FinAccount(id: 'ar_agents', name: 'Receivable - Travel Agents', type: AccountType.asset, parentId: 'ar'),
+      FinAccount(id: 'ar_customers', name: 'Receivable - Customers', type: AccountType.asset, parentId: 'ar'),
+      FinAccount(id: 'orphan', name: 'Old sub-head', type: AccountType.asset, parentId: 'gone'),
+    ]);
+    expect([for (final n in tree) '${n.account.id}:${n.depth}:${n.kids}'], [
+      'cash:0:0', 'ar:0:2', 'ar_agents:1:0', 'ar_customers:1:0', 'orphan:0:0', 'ap:0:0',
+    ]);
+    expect(accountHeadName(head, 2), 'Accounts Receivable');
+    expect(accountHeadName(head, 0), 'Accounts Receivable (Customers)');
+  });
+
   test('all accounts: a line per side, and debits equal credits', () {
     final r = buildLedger(txns: txns, accounts: accounts);
     expect(r.lines, hasLength(8));

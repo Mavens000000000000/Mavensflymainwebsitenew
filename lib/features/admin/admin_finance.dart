@@ -3386,6 +3386,7 @@ Future<String?> showPartyDialog(
   final ownSubHead = subHeadIdOf(Party(
       name: '', type: forceType, accountId: existing?.accountId ?? ''));
   var subHead = ownSubHead;
+  var salesAgent = existing?.salesAgent ?? '';
   final maySetSubHead =
       !isPartyBookOnly(ref.read(staffSelfProvider).value) &&
           ref.read(finPermsProvider).can('parties');
@@ -3539,6 +3540,48 @@ Future<String?> showPartyDialog(
                         ),
                       ),
                     ],
+                    if (forceType != 'vendor') ...[
+                      const SizedBox(height: AppSpace.smd),
+                      Consumer(builder: (context, ref, _) {
+                        final staff = [
+                          for (final m in ref.watch(staffListProvider).value ??
+                              const <StaffMember>[])
+                            if (m.enabled &&
+                                m.department != Department.superAdmin)
+                              m,
+                        ];
+                        final ceo = ref.watch(staffSelfProvider).value
+                                ?.department ==
+                            Department.superAdmin;
+                        return DropdownButtonFormField<String>(
+                          key: const ValueKey('party-sales-agent'),
+                          initialValue:
+                              staff.any((m) => m.email == salesAgent)
+                                  ? salesAgent
+                                  : '',
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                              labelText: 'Dealt by (sales agent)',
+                              helperText: ceo
+                                  ? 'Invoices for this account count '
+                                      'for this person.'
+                                  : 'Only the CEO links a sales agent.'),
+                          items: [
+                            const DropdownMenuItem(
+                                value: '', child: Text('Nobody yet')),
+                            for (final m in staff)
+                              DropdownMenuItem(
+                                  value: m.email,
+                                  child: Text(m.name.isEmpty
+                                      ? m.email
+                                      : m.name)),
+                          ],
+                          onChanged: ceo
+                              ? (v) => setDialogState(() => salesAgent = v ?? '')
+                              : null,
+                        );
+                      }),
+                    ],
                     const SizedBox(height: AppSpace.smd),
                     TextField(
                         controller: note,
@@ -3628,6 +3671,7 @@ Future<String?> showPartyDialog(
                     accountId: maySetSubHead
                         ? subHead
                         : existing?.accountId ?? '',
+                    salesAgent: salesAgent,
                   ).toMap();
                   final label = '$forceType "${name.text.trim()}"';
                   String? id = existing?.id;
@@ -4821,6 +4865,7 @@ class _AccountsTab extends ConsumerWidget {
     }
     final txns = txnsAsync.value!;
     // How many agents, customers and vendors sit under each sub-head.
+    final tree = accountTree(accounts.where((a) => a.enabled));
     final filed = <String, int>{
       for (final a in accounts)
         if (a.id.contains('_') &&
@@ -4919,91 +4964,78 @@ class _AccountsTab extends ConsumerWidget {
                   )
                 : ListView(
               children: [
-                for (final type in AccountType.values) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(
-                        top: AppSpace.md, bottom: AppSpace.sm),
-                    child: Text(type.label.toUpperCase(),
-                        style: AppType.eyebrow(
-                            color: cc.textTertiary)),
-                  ),
-                  for (final a in accounts
-                      .where((a) => a.type == type && a.enabled))
-                    Container(
-                  decoration: BoxDecoration(
-                    color: cc.surface,
-                    borderRadius:
-                        BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: cc.line),
-                    boxShadow: AppShadows.e1,
-                  ),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: ListTile(
-                        dense: true,
-                        onTap: () => showDialog<void>(
-                            context: context,
-                            builder: (_) =>
-                                _LedgerDialog(account: a)),
-                        title: Text(a.name,
-                            style:
-                                AppType.h3().copyWith(fontSize: 14)),
-                        subtitle: Text(
-                            [
-                              if (a.group.isNotEmpty) a.group,
-                              if (a.isCash) 'cash/bank',
-                              if (filed[a.id] != null)
-                                'sub-head: ${filed[a.id]} account${filed[a.id] == 1 ? '' : 's'}',
-                              'tap for ledger',
-                            ].join(' · '),
-                            style: AppType.bodySmall()
-                                .copyWith(fontSize: 11)),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(_rs(accountDisplayBalance(a, txns)),
-                                softWrap: false,
-                                style: AppType.h3().copyWith(
-                                    fontSize: 14.5,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures()
-                                    ])),
-                            IconButton(
-                              key: ValueKey('account-edit-${a.id}'),
-                              iconSize: 16,
-                              tooltip: 'Edit account',
-                              onPressed: () =>
-                                  _showAccountDialog(context, ref, a),
-                              icon: const Icon(Icons.edit_outlined),
-                            ),
-                            IconButton(
-                              key: ValueKey('account-disable-${a.id}'),
-                              iconSize: 16,
-                              tooltip: 'Disable: hide from every picker, '
-                                  'keep its history',
-                              onPressed: () =>
-                                  _retireAccount(context, ref, a, txns),
-                              icon: const Icon(Icons.block_outlined),
-                            ),
-                            if (ref.watch(staffSelfProvider).value?.department ==
-                                Department.superAdmin)
-                              IconButton(
-                                key: ValueKey('account-delete-${a.id}'),
-                                iconSize: 16,
-                                tooltip: 'Delete account',
-                                onPressed: () => _retireAccount(
-                                    context, ref, a, txns,
-                                    delete: true),
-                                icon: Icon(Icons.delete_outline,
-                                    color: cc.error),
-                              ),
-                          ],
+                for (final type in AccountType.values)
+                  if (tree.any((n) => n.account.type == type)) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(
+                          top: AppSpace.md, bottom: AppSpace.sm),
+                      child: Row(children: [
+                        Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                                color: accountTypeColor(type),
+                                shape: BoxShape.circle)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(type.label.toUpperCase(),
+                              style: AppType.eyebrow(
+                                  color: cc.textSecondary)),
                         ),
-                      ),
-                    
+                        Text(
+                            _rs(tree
+                                .where((n) => n.account.type == type)
+                                .fold<int>(
+                                    0,
+                                    (s, n) =>
+                                        s +
+                                        accountDisplayBalance(
+                                            n.account, txns))),
+                            key: ValueKey('coa-total-${type.name}'),
+                            style: AppType.h3().copyWith(
+                                fontSize: 13.5,
+                                color: cc.textSecondary,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ])),
+                        const SizedBox(width: 16),
+                      ]),
                     ),
-                  ),
-                ],
+                    Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: cc.surface,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        border: Border.all(color: cc.line),
+                        boxShadow: AppShadows.e1,
+                      ),
+                      child: Column(children: [
+                        for (final (i, n) in tree
+                            .where((n) => n.account.type == type)
+                            .indexed) ...[
+                          if (i > 0) Divider(height: 1, color: cc.line),
+                          _accountRow(context, ref, n.account, txns,
+                              depth: n.depth,
+                              kids: n.kids,
+                              filed: filed[n.account.id],
+                              total: n.kids == 0
+                                  ? accountDisplayBalance(n.account, txns)
+                                  : accountDisplayBalance(n.account, txns) +
+                                      tree
+                                          .where((k) =>
+                                              k.depth == 1 &&
+                                              k.account.parentId ==
+                                                  n.account.id)
+                                          .fold<int>(
+                                              0,
+                                              (s, k) =>
+                                                  s +
+                                                  accountDisplayBalance(
+                                                      k.account, txns))),
+                        ],
+                      ]),
+                    ),
+                  ],
                 // Switched-off accounts, so one can be brought back.
                 if (accounts.any((a) => !a.enabled)) ...[
                   Padding(
@@ -5034,6 +5066,112 @@ class _AccountsTab extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _accountRow(BuildContext context, WidgetRef ref, FinAccount a,
+      List<FinTxn> txns,
+      {required int depth,
+      required int kids,
+      required int total,
+      int? filed}) {
+    final head = kids > 0;
+    return Material(
+      color: head ? cc.mist.withValues(alpha: 0.45) : Colors.transparent,
+      child: InkWell(
+        key: ValueKey('account-row-${a.id}'),
+        onTap: () => showDialog<void>(
+            context: context, builder: (_) => _LedgerDialog(account: a)),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16.0 + depth * 28, 9, 6, 9),
+          child: Row(children: [
+            Icon(
+                depth > 0
+                    ? Icons.subdirectory_arrow_right
+                    : a.isCash
+                        ? Icons.account_balance_outlined
+                        : head
+                            ? Icons.account_tree_outlined
+                            : Icons.menu_book_outlined,
+                size: 17,
+                color: depth > 0 ? cc.textTertiary : cc.textSecondary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(accountHeadName(a, kids),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.h3().copyWith(
+                            fontSize: 14,
+                            fontWeight:
+                                head ? FontWeight.w700 : FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Text(
+                        [
+                          if (head)
+                            'Head · $kids sub-head${kids == 1 ? '' : 's'}'
+                          else if (depth > 0)
+                            'Sub-head'
+                          else if (a.group.isNotEmpty)
+                            a.group,
+                          if (a.isCash) 'Cash or bank',
+                          if (filed != null)
+                            '$filed account${filed == 1 ? '' : 's'}',
+                          'Code ${a.id}',
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.bodySmall(color: cc.textTertiary)
+                            .copyWith(fontSize: 11.5)),
+                  ]),
+            ),
+            const SizedBox(width: 12),
+            Text(_rs(total),
+                softWrap: false,
+                style: AppType.h3().copyWith(
+                    fontSize: 14.5,
+                    color: total < 0 ? cc.error : null,
+                    fontFeatures: const [FontFeature.tabularFigures()])),
+            const SizedBox(width: 8),
+            IconButton(
+              key: ValueKey('account-ledger-${a.id}'),
+              iconSize: 17,
+              tooltip: 'Open ledger',
+              onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => _LedgerDialog(account: a)),
+              icon: const Icon(Icons.receipt_long_outlined),
+            ),
+            IconButton(
+              key: ValueKey('account-edit-${a.id}'),
+              iconSize: 17,
+              tooltip: 'Edit account',
+              onPressed: () => _showAccountDialog(context, ref, a),
+              icon: const Icon(Icons.edit_outlined),
+            ),
+            IconButton(
+              key: ValueKey('account-disable-${a.id}'),
+              iconSize: 17,
+              tooltip: 'Disable: hide from every picker, keep its history',
+              onPressed: () => _retireAccount(context, ref, a, txns),
+              icon: const Icon(Icons.block_outlined),
+            ),
+            if (ref.watch(staffSelfProvider).value?.department ==
+                Department.superAdmin)
+              IconButton(
+                key: ValueKey('account-delete-${a.id}'),
+                iconSize: 17,
+                tooltip: 'Delete account',
+                onPressed: () =>
+                    _retireAccount(context, ref, a, txns, delete: true),
+                icon: Icon(Icons.delete_outline, color: cc.error),
+              ),
+          ]),
+        ),
       ),
     );
   }

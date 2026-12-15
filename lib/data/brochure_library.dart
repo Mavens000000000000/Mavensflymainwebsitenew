@@ -46,7 +46,11 @@ class Brochure {
     required this.parts,
     required this.uploadedBy,
     required this.uploadedAt,
+    this.cover = '',
   });
+
+  /// A small picture of the first page (base64 PNG); '' when none.
+  final String cover;
 
   final String id, title, name, mime, category, note, uploadedBy, uploadedAt;
   final int size, parts;
@@ -69,6 +73,7 @@ class Brochure {
         parts: (m['parts'] as num?)?.toInt() ?? 0,
         uploadedBy: '${m['uploadedBy'] ?? ''}',
         uploadedAt: '${m['uploadedAt'] ?? ''}',
+        cover: '${m['cover'] ?? ''}',
       );
 }
 
@@ -77,7 +82,7 @@ class BrochureShelf {
     this.items = const [],
     this.canUpload = false,
     this.categories = const [],
-    this.maxBytes = 10 * 1024 * 1024,
+    this.maxBytes = 40 * 1024 * 1024,
     this.partChars = 600 * 1024,
   });
   final List<Brochure> items;
@@ -153,7 +158,7 @@ class BrochureApi {
       ],
       canUpload: m['canUpload'] == true,
       categories: [for (final c in (m['categories'] as List? ?? const [])) '$c'],
-      maxBytes: (m['maxBytes'] as num?)?.toInt() ?? 10 * 1024 * 1024,
+      maxBytes: (m['maxBytes'] as num?)?.toInt() ?? 40 * 1024 * 1024,
       partChars: (m['partChars'] as num?)?.toInt() ?? 600 * 1024,
     );
   }
@@ -167,6 +172,7 @@ class BrochureApi {
     required String mime,
     required Uint8List bytes,
     required int partChars,
+    String cover = '',
     void Function(double)? progress,
   }) async {
     final text = base64.encode(bytes);
@@ -179,6 +185,7 @@ class BrochureApi {
       'mime': mime,
       'size': bytes.length,
       'chars': text.length,
+      if (cover.isNotEmpty) 'cover': cover,
     });
     final id = '${started['id']}';
     final parts = brochureParts(text, partChars);

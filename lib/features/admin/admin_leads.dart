@@ -162,9 +162,9 @@ List<AppColumn<Lead>> leadColumns(DateTime now, {bool manager = true}) {
     ),
     AppColumn(
       id: 'dept',
-      label: 'Department',
+      label: 'Category',
       flex: 2,
-      text: (l) => Department.byId(l.dept).label,
+      text: (l) => serviceCategoryLabel(l.dept),
     ),
     AppColumn(
       id: 'assigned',
@@ -946,14 +946,10 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
         ),
         if (_isOverseer(me))
           filter<String?>(
-            label: 'Dept',
+            label: 'Category',
             value: _dept,
-            items: [
-              null,
-              for (final d in Department.values)
-                if (d != Department.superAdmin) d.id
-            ],
-            display: (d) => d == null ? 'All' : Department.byId(d).label,
+            items: [null, ...kServiceCategories.keys],
+            display: (d) => d == null ? 'All' : serviceCategoryLabel(d),
             onChanged: (v) => setState(() => _dept = v),
           ),
         filter<String?>(
@@ -1116,15 +1112,14 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                   AdaptiveRow(spacing: AppSpace.sm, children: [
                     Expanded(
                       child: DropdownButtonFormField<String>(
-                        initialValue: dept,
+                        initialValue: serviceCategoryOf(dept),
+                        isExpanded: true,
                         decoration: const InputDecoration(
-                            labelText: 'Department'),
+                            labelText: 'Category'),
                         items: [
-                          for (final d in Department.values)
-                            if (d != Department.superAdmin &&
-                                d != Department.hr)
-                              DropdownMenuItem(
-                                  value: d.id, child: Text(d.label)),
+                          for (final c in kServiceCategories.entries)
+                            DropdownMenuItem(
+                                value: c.key, child: Text(c.value)),
                         ],
                         onChanged: (v) =>
                             setDialogState(() => dept = v ?? 'sales'),
@@ -1535,15 +1530,14 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                   SizedBox(
                     width: 210,
                     child: DropdownButtonFormField<String>(
-                      initialValue: lead.dept,
+                      initialValue: serviceCategoryOf(lead.dept),
                       isExpanded: true,
                       decoration: const InputDecoration(
-                          labelText: 'Dept', isDense: true),
+                          labelText: 'Category', isDense: true),
                       items: [
-                        for (final d in Department.values)
-                          if (d != Department.superAdmin)
+                        for (final c in kServiceCategories.entries)
                             DropdownMenuItem(
-                                value: d.id, child: Text(d.label)),
+                                value: c.key, child: Text(c.value)),
                       ],
                       onChanged: (d) async {
                         if (d == null) return;
@@ -2269,16 +2263,15 @@ Future<String?> _pickDept(BuildContext context) {
   return showDialog<String>(
     context: context,
     builder: (context) => SimpleDialog(
-      title: const Text('Assign selection to department'),
+      title: const Text('Set the category of the selection'),
       children: [
-        for (final d in Department.values)
-          if (d != Department.superAdmin && d != Department.hr)
+        for (final d in kServiceCategories.entries)
             SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, d.id),
+              onPressed: () => Navigator.pop(context, d.key),
               child: Row(children: [
-                Icon(Icons.apartment_outlined, size: 18, color: cc.ink500),
+                Icon(Icons.category_outlined, size: 18, color: cc.ink500),
                 const SizedBox(width: AppSpace.sm),
-                Text(d.label, style: AppType.body(color: cc.textPrimary)),
+                Text(d.value, style: AppType.body(color: cc.textPrimary)),
               ]),
             ),
       ],

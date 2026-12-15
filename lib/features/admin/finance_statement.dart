@@ -1,3 +1,4 @@
+import 'safeguards.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -460,6 +461,35 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 ),
                 icon: const Icon(Icons.outgoing_mail, size: 16),
                 label: const Text('Send by email'),
+              ),
+              OutlinedButton.icon(
+                key: const ValueKey('statement-whatsapp'),
+                onPressed: () => sendOnWhatsapp(
+                  context,
+                  phone: party.phone,
+                  label: 'Statement of ${party.name}',
+                  message: 'Assalam o Alaikum ${party.name},\n'
+                      'Your statement from ${_d.format(range.start)} to '
+                      '${_d.format(range.end)} is attached.'
+                      '${closing > 0 ? ' Balance due: ${formatPkr(closing)}.' : ''}'
+                      '\nThank you, MavensFLY.',
+                  filename: 'statement-${party.name}.pdf',
+                  buildPdf: () => buildPartyStatementPdfBytes(
+                    party: party,
+                    subHead: subHeadNameOf(ref, party),
+                    from: range.start,
+                    to: range.end,
+                    scopeLabel:
+                        _visasOnly ? 'Visa services' : 'All departments',
+                    opening: opening,
+                    lines: lines,
+                    aging: aging,
+                    docSettings: ref.read(docSettingsProvider).value,
+                    fx: fx,
+                  ),
+                ),
+                icon: const Icon(Icons.chat_outlined, size: 16),
+                label: const Text('Send on WhatsApp'),
               ),
               OutlinedButton.icon(
                 // Through the guarded runner like every other PDF

@@ -18,6 +18,7 @@ import '../../core/utils/export/pdf_deliver.dart';
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
 import '../../data/models/finance_models.dart';
+import '../../data/models/cms_models.dart' show Department, serviceCategoryLabel;
 import 'admin_providers.dart' show staffSelfProvider;
 import 'widgets/account_picker.dart';
 import 'widgets/admin_ui.dart';
@@ -40,6 +41,43 @@ class LedgerLine {
   /// Running balance in the account's normal direction; null when
   /// several accounts are shown together.
   final int? balance;
+}
+
+/// One row per voucher, in the order the lines arrive: the debit and
+/// the credit of an entry are the same money, so they are shown once.
+List<FinTxn> ledgerEntries(List<LedgerLine> lines) {
+  final seen = <String>{};
+  return [
+    for (final l in lines)
+      if (seen.add(l.txn.id)) l.txn,
+  ];
+}
+
+/// The invoice an entry belongs to, read from its reference: the sale
+/// carries the invoice number, a receipt the same number with RCP, a
+/// vendor cost the number with a suffix. Null for anything else.
+String? ledgerInvoiceOf(FinTxn t) => RegExp(r'^MF-INV(?:-B2B)?-\d+-\d+')
+    .firstMatch(t.refNo.replaceFirst('MF-RCP', 'MF-INV'))
+    ?.group(0);
+
+/// Entries folded under their invoice, in the order each invoice first
+/// appears. An entry of no invoice stands alone with an empty [invoice].
+List<({String invoice, List<FinTxn> entries})> ledgerGroups(
+    List<FinTxn> entries) {
+  final out = <({String invoice, List<FinTxn> entries})>[];
+  final at = <String, int>{};
+  for (final t in entries) {
+    final inv = ledgerInvoiceOf(t);
+    if (inv == null) {
+      out.add((invoice: '', entries: [t]));
+    } else if (at.containsKey(inv)) {
+      out[at[inv]!].entries.add(t);
+    } else {
+      at[inv] = out.length;
+      out.add((invoice: inv, entries: [t]));
+    }
+  }
+  return out;
 }
 
 bool _debitNormal(AccountType t) =>
@@ -156,6 +194,13 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
   DateTimeRange? _range;
   String _period = 'all';
 
+  /// Show the debit and the credit of every entry on separate lines.
+  bool _lines = false;
+
+  /// Fold the entries of an invoice under one heading; the open ones.
+  bool _grouped = false;
+  final _openGroups = <String>{};
+
   String _d(DateTime d) => d.toIso8601String().substring(0, 10);
 
   void _setPeriod(String id) {
@@ -188,6 +233,23 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
     LedgerCol('Credit', width: 108, right: true),
     LedgerCol('Balance', width: 116, right: true),
     LedgerCol('Status', width: 92),
+  ];
+
+  static const _colsEntry = [
+    LedgerCol('Date', width: 86),
+    LedgerCol('Type', width: 128),
+    LedgerCol('Reference', width: 190),
+    LedgerCol('Debit account', flex: 6),
+    LedgerCol('Credit account', flex: 6),
+    LedgerCol('Party / description', flex: 6),
+    LedgerCol('Amount', width: 116, right: true),
+    LedgerCol('Status', width: 92),
+  ];
+  static const _colsEntryCompact = [
+    LedgerCol('Date', width: 84),
+    LedgerCol('Reference', width: 170),
+    LedgerCol('Debit and credit account', flex: 6),
+    LedgerCol('Amount', width: 108, right: true),
   ];
 
   /// A narrower desk: the type and status ride under other cells.
@@ -225,6 +287,33 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
       partyNames: parties,
     );
     final single = accounts[_account];
+    final canJoin = _account.isEmpty && _type == null;
+    final joined = canJoin && !_lines;
+    final entries = joined ? ledgerEntries(r.lines) : const <FinTxn>[];
+    final grouped = joined && _grouped;
+    final ceo =
+        ref.watch(staffSelfProvider).value?.department == Department.superAdmin;
+    // What the table lists: a txn, or the heading of an invoice.
+    final display = <({FinTxn? txn, String invoice, List<FinTxn> of})>[];
+    if (grouped) {
+      for (final g in ledgerGroups(entries)) {
+        if (g.invoice.isEmpty) {
+          display.add((txn: g.entries.single, invoice: '', of: const []));
+          continue;
+        }
+        display.add((txn: null, invoice: g.invoice, of: g.entries));
+        if (_openGroups.contains(g.invoice)) {
+          for (final t in g.entries) {
+            display.add((txn: t, invoice: g.invoice, of: const []));
+          }
+        }
+      }
+    } else {
+      for (final t in entries) {
+        display.add((txn: t, invoice: '', of: const []));
+      }
+    }
+    final count = joined ? display.length : r.lines.length;
     final heads = [
       'Date', 'Entry type', 'Reference', 'Account', 'Party', //
       'Description', 'Debit', 'Credit', 'Balance', 'Status',
@@ -387,6 +476,33 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                     id: 'gl-status-$s',
                   ),
               ]),
+              if (canJoin)
+                group('View', [
+                  pill(
+                    'One row per entry',
+                    !_lines && !_grouped,
+                    () => setState(() {
+                      _lines = false;
+                      _grouped = false;
+                    }),
+                    id: 'gl-view-entries',
+                  ),
+                  pill(
+                    'Grouped by invoice',
+                    !_lines && _grouped,
+                    () => setState(() {
+                      _lines = false;
+                      _grouped = true;
+                    }),
+                    id: 'gl-view-grouped',
+                  ),
+                  pill(
+                    'Debit and credit lines',
+                    _lines,
+                    () => setState(() => _lines = true),
+                    id: 'gl-view-lines',
+                  ),
+                ]),
               if (_account.isEmpty)
                 group('Ledger', [
                   pill(
@@ -444,6 +560,34 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
               Icons.account_balance_wallet_outlined,
               color: (r.closing ?? 0) < 0 ? cc.error : cc.success,
               id: 'gl-kpi-closing',
+            ),
+          ]
+        : joined
+        ? [
+            KpiTile(
+              'Entries',
+              '${entries.length}',
+              grouped ? 'Folded under their invoice' : 'One row per entry',
+              Icons.receipt_long_outlined,
+              id: 'gl-kpi-entries',
+            ),
+            KpiTile(
+              'Amount posted',
+              moneyPkr(r.debit),
+              'Posted entries only',
+              Icons.payments_outlined,
+              color: cc.info,
+              id: 'gl-kpi-posted',
+            ),
+            KpiTile(
+              'Books',
+              balanced ? 'Balanced' : moneyPkr(r.debit - r.credit),
+              balanced
+                  ? 'Debits equal credits'
+                  : 'Debits and credits differ',
+              balanced ? Icons.verified_outlined : Icons.error_outline,
+              color: balanced ? cc.success : cc.error,
+              id: 'gl-kpi-difference',
             ),
           ]
         : [
@@ -626,10 +770,267 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
       );
     }
 
+    Widget accountCell(String id, {bool credit = false}) => Row(
+      children: [
+        Container(
+          width: 22,
+          height: 18,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: (credit ? cc.warning : cc.info).withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Text(
+            credit ? 'Cr' : 'Dr',
+            style: AppType.bodySmall(
+              color: credit ? cc.warning : cc.info,
+            ).copyWith(fontSize: 10, fontWeight: FontWeight.w700),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            accounts[id]?.name ?? id,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.body().copyWith(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    Widget groupRow(int i, String invoice, List<FinTxn> of) {
+      final open = _openGroups.contains(invoice);
+      int sum(VoucherType v) => of
+          .where((t) => t.voucher == v && t.approved && !t.voided)
+          .fold(0, (s, t) => s + t.amountPkr);
+      final sale = sum(VoucherType.sale);
+      final got = sum(VoucherType.receipt);
+      final cost = sum(VoucherType.bill);
+      // The tax on the sale is owed by the customer too.
+      final tax = of
+          .where((t) =>
+              t.creditAccountId == 'taxes_payable' && t.approved && !t.voided)
+          .fold(0, (s, t) => s + t.amountPkr);
+      final profit = sale - cost;
+      // The customer of the sale or receipt, not a vendor of its cost.
+      final lead = of.firstWhere(
+        (t) => t.voucher == VoucherType.sale || t.voucher == VoucherType.receipt,
+        orElse: () => of.first,
+      );
+      final party = lead.voucher == VoucherType.bill
+          ? ''
+          : parties[lead.partyId] ?? '';
+      Widget fig(String label, int v, {Color? c}) => Padding(
+        padding: const EdgeInsets.only(left: 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: AppType.eyebrow(
+                color: cc.textTertiary,
+              ).copyWith(fontSize: 9.5),
+            ),
+            Text(
+              formatPkrPlain(v),
+              style: moneyStyle(size: 13, weight: FontWeight.w700, color: c),
+            ),
+          ],
+        ),
+      );
+      return Material(
+        color: cc.mist.withValues(alpha: 0.5),
+        child: InkWell(
+          key: ValueKey('gl-group-$invoice'),
+          onTap: () => setState(
+            () => open ? _openGroups.remove(invoice) : _openGroups.add(invoice),
+          ),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: cc.line)),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  open ? Icons.expand_more : Icons.chevron_right,
+                  size: 20,
+                  color: cc.textSecondary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        invoice,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: moneyStyle(size: 13, weight: FontWeight.w700),
+                      ),
+                      small(
+                        [
+                          if (party.isNotEmpty) party,
+                          '${of.length} ${of.length == 1 ? 'entry' : 'entries'}',
+                          _d(of.first.date),
+                        ].join(' · '),
+                        c: cc.textTertiary,
+                      ),
+                    ],
+                  ),
+                ),
+                if (sale > 0) fig('SALE', sale),
+                if (got > 0) fig('RECEIVED', got, c: cc.success),
+                if (sale > 0)
+                  fig(
+                    'BALANCE',
+                    sale + tax - got,
+                    c: sale + tax - got > 0 ? cc.warning : null,
+                  ),
+                if (cost > 0) fig('VENDOR COST', cost),
+                if (ceo && sale > 0 && cost > 0)
+                  KeyedSubtree(
+                    key: ValueKey('gl-group-profit-$invoice'),
+                    child: fig(
+                      'PROFIT',
+                      profit,
+                      c: profit < 0
+                          ? cc.error
+                          : profit * 20 < sale
+                          ? cc.warning
+                          : cc.success,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget entryRow(int i, {bool compact = false}) {
+      final item = display[i];
+      if (item.txn == null) return groupRow(i, item.invoice, item.of);
+      final t = item.txn!;
+      final party = parties[t.partyId] ?? '';
+      final amount = Text(
+        formatPkrPlain(t.amountPkr),
+        style: moneyStyle(weight: FontWeight.w700),
+      );
+      final ref = Tooltip(
+        message: t.refNo,
+        child: Text(
+          t.refNo,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: moneyStyle(
+            color: compact ? cc.textPrimary : cc.textSecondary,
+            size: 12,
+            weight: FontWeight.w500,
+          ),
+        ),
+      );
+      if (compact) {
+        return LedgerRow(
+          key: ValueKey('gl-row-$i'),
+          cols: _colsEntryCompact,
+          faded: t.voided,
+          onTap: () => _detail(t, accounts, parties),
+          cells: [
+            small(_d(t.date), c: cc.textPrimary),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ref,
+                small(
+                  '${t.voucher.label}'
+                  '${t.voided
+                      ? ' · void'
+                      : t.approved
+                      ? ''
+                      : ' · pending'}',
+                  c: cc.textTertiary,
+                ),
+              ],
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                accountCell(t.debitAccountId),
+                const SizedBox(height: 3),
+                accountCell(t.creditAccountId, credit: true),
+                if (party.isNotEmpty || t.description.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: small(
+                      [party, t.description]
+                          .where((v) => v.isNotEmpty)
+                          .join(' · '),
+                      c: cc.textTertiary,
+                    ),
+                  ),
+              ],
+            ),
+            amount,
+          ],
+        );
+      }
+      return LedgerRow(
+        key: ValueKey('gl-row-$i'),
+        cols: _colsEntry,
+        faded: t.voided,
+        onTap: () => _detail(t, accounts, parties),
+        cells: [
+          small(_d(t.date), c: cc.textPrimary),
+          TypeTag(t.voucher.label, cc.textSecondary),
+          ref,
+          accountCell(t.debitAccountId),
+          accountCell(t.creditAccountId, credit: true),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (party.isNotEmpty) small(party, c: cc.textPrimary),
+              if (t.description.isNotEmpty)
+                small(
+                  t.description,
+                  c: party.isEmpty ? cc.textPrimary : cc.textTertiary,
+                ),
+            ],
+          ),
+          amount,
+          t.voided
+              ? const StatusChip.cancelled('VOID')
+              : t.approved
+              ? const StatusChip.confirmed('POSTED')
+              : const StatusChip.followUp('PENDING'),
+        ],
+      );
+    }
+
     final totals = TotalsBar(
       key: const ValueKey('gl-totals'),
-      lead: '${r.lines.length} ${r.lines.length == 1 ? 'line' : 'lines'}',
-      items: [
+      lead: joined
+          ? '${entries.length} ${entries.length == 1 ? 'entry' : 'entries'}'
+          : '${r.lines.length} ${r.lines.length == 1 ? 'line' : 'lines'}',
+      items: joined
+          ? [
+              ('AMOUNT POSTED', moneyPkr(r.debit), null),
+              (
+                'BOOKS',
+                balanced ? 'Balanced' : moneyPkr(r.debit - r.credit),
+                balanced ? cc.success : cc.error,
+              ),
+            ]
+          : [
         if (single != null) ('OPENING', moneyPkr(r.opening), null),
         ('TOTAL DEBITS', moneyPkr(r.debit), null),
         ('TOTAL CREDITS', moneyPkr(r.credit), null),
@@ -711,9 +1112,9 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                 ? 'General Ledger'
                 : 'General Ledger · ${single.name}',
             subtitle:
-                'Every posted entry, a line per debit and per credit. '
-                'Choose an account for its own ledger with opening and '
-                'running balance.',
+                'Every posted entry on one row: the account debited, the '
+                'account credited and the amount. Choose an account for '
+                'its own ledger with opening and running balance.',
             actions: [
               PopupMenuButton<String>(
                 key: const ValueKey('gl-pdf'),
@@ -869,7 +1270,12 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                   ),
                   child: Column(
                     children: [
-                      if (table) LedgerHeader(compact ? _colsCompact : _cols),
+                      if (table)
+                        LedgerHeader(
+                          joined
+                              ? (compact ? _colsEntryCompact : _colsEntry)
+                              : (compact ? _colsCompact : _cols),
+                        ),
                       if (single != null)
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -902,9 +1308,44 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                         child: r.lines.isEmpty
                             ? empty
                             : ListView.builder(
-                                itemCount: r.lines.length,
+                                itemCount: count,
                                 itemBuilder: (context, i) {
+                                  if (table && joined) {
+                                    return entryRow(i, compact: compact);
+                                  }
                                   if (table) return row(i, compact: compact);
+                                  if (joined && display[i].txn == null) {
+                                    return groupRow(
+                                      i,
+                                      display[i].invoice,
+                                      display[i].of,
+                                    );
+                                  }
+                                  if (joined) {
+                                    final t = display[i].txn!;
+                                    return ListTile(
+                                      key: ValueKey('gl-row-$i'),
+                                      dense: true,
+                                      onTap: () =>
+                                          _detail(t, accounts, parties),
+                                      title: Text(
+                                        'Dr ${accounts[t.debitAccountId]?.name ?? t.debitAccountId}'
+                                        '  ·  Cr ${accounts[t.creditAccountId]?.name ?? t.creditAccountId}',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      subtitle: Text(
+                                        '${_d(t.date)} · ${t.voucher.label} · '
+                                        '${t.refNo}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      trailing: Text(
+                                        formatPkrPlain(t.amountPkr),
+                                        style: moneyStyle(size: 13),
+                                      ),
+                                    );
+                                  }
                                   final l = r.lines[i];
                                   final t = l.txn;
                                   return ListTile(
@@ -1025,7 +1466,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                     : '${t.currency} ${t.amountFx} at ${t.fxRate}',
               ),
               row('Party', parties[t.partyId] ?? ''),
-              row('Department', t.dept ?? ''),
+              row('Category', (t.dept ?? '').isEmpty ? '' : serviceCategoryLabel(t.dept)),
               row('Invoice', t.invoiceId ?? ''),
               row('Description', t.description),
               row('Entered by', t.createdBy),

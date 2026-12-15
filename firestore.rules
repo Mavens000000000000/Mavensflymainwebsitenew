@@ -918,18 +918,29 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
     match /parties/{id} {
-      allow read, create, update: if isAccounts();
+      allow read: if isAccounts();
+      // The sales agent an account is linked to is the CEO's to set.
+      allow create: if isAccounts()
+        && (isSuperAdmin()
+            || request.resource.data.get('salesAgent', '') == '');
+      allow update: if isAccounts()
+        && (isSuperAdmin()
+            || request.resource.data.get('salesAgent', '')
+                == resource.data.get('salesAgent', ''));
       // The company manager keeps the agent, customer and vendor
       // accounts, but an opening balance is Accounts' to set.
       allow read: if isCompanyManager();
       allow create: if isCompanyManager()
         && request.resource.data.get('openingPkr', 0) == 0
-        && request.resource.data.get('accountId', '') == '';
+        && request.resource.data.get('accountId', '') == ''
+        && request.resource.data.get('salesAgent', '') == '';
       allow update: if isCompanyManager()
         && request.resource.data.get('openingPkr', 0)
             == resource.data.get('openingPkr', 0)
         && request.resource.data.get('accountId', '')
-            == resource.data.get('accountId', '');
+            == resource.data.get('accountId', '')
+        && request.resource.data.get('salesAgent', '')
+            == resource.data.get('salesAgent', '');
       allow delete: if isSuperAdmin();
     }
     // Segregation of duties for postings. `approved` is the control on
@@ -1012,6 +1023,15 @@ service cloud.firestore {
             && d.amountPkr <= d.amountFx * d.fxRate + 1);
     }
 
+    // A closed month takes no new, changed or voided voucher. The
+    // server writes `settings/books.closedUntilIso` (the first instant
+    // after the closed month, UTC) when Accounts closes a month.
+    function booksOpen(d) {
+      let p = /databases/$(database)/documents/settings/books;
+      return !exists(p)
+        || !(d.get('date', '') is string)
+        || d.get('date', '') >= get(p).data.get('closedUntilIso', '');
+    }
     match /finTxns/{id} {
       // Attachment bytes for a voucher — split off the parent so the
       // voucher stream stays light. Same audience as the voucher.
@@ -1021,11 +1041,14 @@ service cloud.firestore {
       }
       allow read: if isAccounts();
       allow create: if isAccounts()
+        && booksOpen(request.resource.data)
         && invoiceDeptAgrees(request.resource.data)
         && fxAgrees(request.resource.data)
         && (canApprovePosting()
             || request.resource.data.get('approved', true) == false);
       allow update: if isAccounts()
+        && booksOpen(resource.data)
+        && booksOpen(request.resource.data)
         && invoiceDeptAgrees(request.resource.data)
         && fxAgrees(request.resource.data)
         && (canApprovePosting()
@@ -1111,7 +1134,7 @@ service cloud.firestore {
     match /settings/{id} {
       allow read: if isPublicSetting(id) || isStaff();
       // The Website department edits what the public site shows.
-      allow write: if isSuperAdmin()
+      allow write: if (isSuperAdmin() && id != 'books')
         || (id in ['site', 'seo', 'hero', 'branding'] && isStaff()
             && myStaff().get('department', '') == 'digitalMarketing');
     }

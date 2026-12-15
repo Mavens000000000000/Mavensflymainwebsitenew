@@ -114,6 +114,16 @@ function main() {
   }));
   sweepBookingCosts();
   setInterval(sweepBookingCosts, 30 * 60 * 1000).unref();
+  // Every invoice is a confirmed booking: the ones saved before that
+  // rule, or by an old console tab, get their booking here.
+  // eslint-disable-next-line global-require
+  const { runInvoiceBookingSweep } = require("../functions/invoice-booking.js");
+  const sweepInvoiceBookings = () => runInvoiceBookingSweep(db, { log })
+    .catch((e) => log.error("invoice booking sweep failed", {
+      error: String(e),
+    }));
+  sweepInvoiceBookings();
+  setInterval(sweepInvoiceBookings, 30 * 60 * 1000).unref();
   // Give every lead its department, so lead lists can be walled per
   // department: every lead once now, then the newest ones every few
   // minutes for forms that save a lead without one.
