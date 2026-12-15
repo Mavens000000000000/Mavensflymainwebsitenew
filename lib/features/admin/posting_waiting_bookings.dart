@@ -19,8 +19,7 @@ import '../../core/utils/app_messenger.dart';
 import '../../core/utils/format.dart';
 import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
-import '../../data/models/cms_models.dart';
-import 'admin_invoices.dart' show showInvoiceEditor;
+import 'traveller_invoice.dart';
 import 'booking_providers.dart';
 import 'admin_providers.dart' show staffSelfProvider;
 import 'booking_repo.dart' show bookingTimelineEvent;
@@ -110,17 +109,10 @@ class _WaitingState extends ConsumerState<WaitingBookingsPanel> {
   String _services(ConfirmedBooking b) =>
       b.components.map((c) => bookingSpecFor(c.kind).label).join(', ');
 
-  void _post(ConfirmedBooking b) => showInvoiceEditor(
+  void _post(ConfirmedBooking b) => raiseBookingInvoice(
         context,
         ProviderScope.containerOf(context),
-        prefillName: b.customerName,
-        prefillPhone: b.phone,
-        prefillDept: b.dept,
-        prefillItems: [
-          for (final c in b.components)
-            InvoiceItem(
-                title: bookingSpecFor(c.kind).label, unitPkr: c.sellPkr),
-        ],
+        b,
         onSaved: (saved) => recordBookingInvoice(
             FirebaseFirestore.instance,
             b.number,

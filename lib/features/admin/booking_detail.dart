@@ -20,7 +20,6 @@ import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
-import 'admin_invoices.dart' show showInvoiceEditor;
 import 'admin_providers.dart';
 import '../../data/booking_costs.dart';
 import 'booking_cost_providers.dart';
@@ -377,26 +376,22 @@ class BookingDetailDialog extends ConsumerWidget {
               if (canManage &&
                   (b.invoiceNumber.isEmpty ||
                       m.invoiceStatus == 'cancelled'))
-                TextButton(
-                  onPressed: () => showInvoiceEditor(
+                FilledButton.icon(
+                  key: const ValueKey('booking-raise-invoice'),
+                  icon: const Icon(Icons.receipt_long_outlined, size: 16),
+                  onPressed: () => raiseBookingInvoice(
                     context,
                     ProviderScope.containerOf(context),
-                    partyType: b.isB2b ? 'b2b' : 'b2c',
-                    bookingNumber: b.number,
-                    prefillAgentId: b.agentId,
-                    prefillName: b.customerName,
-                    prefillPhone: b.phone,
-                    prefillDept: b.dept,
-                    prefillItem: b.components
-                        .map((c) => bookingSpecFor(c.kind).label)
-                        .join(', '),
+                    b,
                     // The booking must know its invoice, or it goes on
                     // saying "No invoice raised yet" and can be
                     // invoiced a second time.
                     onSaved: (saved) =>
                         linkInvoiceToBooking(context, ref, b, saved.number),
                   ),
-                  child: const Text('Confirm and raise invoice'),
+                  label: Text(b.isB2b
+                      ? 'Raise agent invoice'
+                      : 'Raise customer invoice'),
                 ),
             ]),
           const SizedBox(height: AppSpace.sm),

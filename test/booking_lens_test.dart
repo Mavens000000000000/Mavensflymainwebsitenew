@@ -348,7 +348,7 @@ void _detailPageGuards() {
 
     test('the money panel says where its figures come from', () {
       expect(src.contains('read from the invoice and the ledger'), isTrue);
-      expect(src.contains('showInvoiceEditor'), isTrue,
+      expect(src.contains('raiseBookingInvoice'), isTrue,
           reason: 'raising an invoice must go through the existing '
               'editor, which is the only path to the ledger');
     });

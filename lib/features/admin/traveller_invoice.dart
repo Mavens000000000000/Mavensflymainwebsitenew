@@ -5,6 +5,7 @@ library;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -319,6 +320,50 @@ String? billTravellersBlock(ConfirmedBooking b, List<InvoiceDoc> invoices,
         'CEO office for the permission.';
   }
   return null;
+}
+
+/// The invoice lines of a booking: one for each live service, with its
+/// dates, travellers and selling price, ready to save.
+List<InvoiceItem> bookingInvoiceLines(ConfirmedBooking b) {
+  String day(DateTime d) => DateFormat('d MMM yyyy').format(d);
+  return [
+    for (final c in b.components)
+      if (c.status != ComponentStatus.cancelled)
+        InvoiceItem(
+            title: [
+              bookingSpecFor(c.kind).label,
+              if (c.startAt != null)
+                c.endAt != null && c.endAt != c.startAt
+                    ? '${day(c.startAt!)} to ${day(c.endAt!)}'
+                    : day(c.startAt!),
+              if (c.pax > 0) '${c.pax} traveller${c.pax == 1 ? '' : 's'}',
+            ].join(' · '),
+            unitPkr: c.sellPkr,
+            details: [
+              if (namesFromTravellersText([c.fields['travellers']])
+                  case final names when names.isNotEmpty)
+                ItemDetail('Travellers', names.join(', ')),
+            ]),
+  ];
+}
+
+/// One step from a booking to its invoice: the editor opens with the
+/// agent or customer, every service and its price already filled.
+Future<void> raiseBookingInvoice(BuildContext context,
+    ProviderContainer container, ConfirmedBooking b,
+    {required Future<void> Function(InvoiceDoc saved) onSaved}) {
+  final lines = bookingInvoiceLines(b);
+  return showInvoiceEditor(context, container,
+      partyType: b.isB2b ? 'b2b' : 'b2c',
+      bookingNumber: b.number,
+      prefillAgentId: b.agentId,
+      prefillName: b.customerName,
+      prefillPhone: b.phone,
+      prefillEmail: b.email,
+      prefillDept: b.dept,
+      prefillNotes: 'Booking ${b.number}',
+      prefillItems: lines.isEmpty ? null : lines,
+      onSaved: onSaved);
 }
 
 /// Links a just-saved invoice to its booking and says what happened.

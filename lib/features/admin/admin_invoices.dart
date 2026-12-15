@@ -2127,6 +2127,43 @@ Future<void> showInvoiceEditor(
     addItem(title: i.title, qty: i.qty, unit: i.unitPkr == 0 ? null : i.unitPkr);
   }
 
+  // One line for each traveller; a name already on the invoice is
+  // left out and said, so nobody is billed twice.
+  Future<void> addTravellers(BuildContext context, StateSetter setLocal,
+      List<({String name, String passport})> people) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final ask = await askTravellerLineRate(context,
+        count: people.length, service: serviceCategoryLabel(dept));
+    if (ask == null) return;
+    var skipped = 0;
+    setLocal(() {
+      if (items.length == 1 &&
+          items.first.$1.text.trim().isEmpty &&
+          items.first.$3.text.trim().isEmpty) {
+        items.clear();
+      }
+      for (final t in people) {
+        if (travellerAlreadyBilled(
+            [for (final r in items) r.$1.text], t.name, t.passport)) {
+          skipped++;
+          continue;
+        }
+        addItem(
+            title: travellerLineTitle(ask.service, t.name, t.passport),
+            unit: ask.ratePkr == 0 ? null : ask.ratePkr,
+            details: [
+              ItemDetail('Traveller', t.name),
+              if (t.passport.isNotEmpty) ItemDetail('Passport', t.passport),
+            ]);
+      }
+      if (items.isEmpty) addItem();
+    });
+    final added = people.length - skipped;
+    messenger.showSnackBar(SnackBar(
+        content: Text('$added traveller${added == 1 ? '' : 's'} added'
+            '${skipped > 0 ? ', $skipped already on this invoice' : ''}.')));
+  }
+
   // Double-submit guard: "Save invoice" awaits a network write, and a
   // second (or third) tap while it runs minted a NEW invoice number
   // each time — three real invoices and three CEO WhatsApp pings from
@@ -2226,17 +2263,33 @@ Future<void> showInvoiceEditor(
         child: Focus(
         autofocus: true,
         child: AlertDialog(
-        title: Row(children: [
-          Expanded(
-            child: Text(existing == null
-                ? 'New ${isB2b ? 'B2B' : 'B2C'} Invoice'
-                : 'Edit ${existing.number}'),
-          ),
-          StatusPill(isB2b ? 'b2b — agent' : 'b2c — customer',
-              isB2b ? cc.ink500 : cc.gold600),
-        ]),
+        clipBehavior: Clip.antiAlias,
+        backgroundColor: cc.paper,
+        insetPadding: phoneEditor(context)
+            ? const EdgeInsets.symmetric(horizontal: 8, vertical: 12)
+            : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16)),
+        titlePadding: EdgeInsets.zero,
+        contentPadding: EdgeInsets.fromLTRB(
+            phoneEditor(context) ? 12 : 20, 16,
+            phoneEditor(context) ? 12 : 20, 4),
+        title: InvoiceEditorHeader(
+          title: existing == null
+              ? 'New ${isB2b ? 'B2B' : 'B2C'} Invoice'
+              : 'Edit ${existing.number}',
+          sub: bookingNumber.isNotEmpty
+              ? 'From booking $bookingNumber'
+              : existing == null
+                  ? 'The number is given when you save'
+                  : existing.customerName,
+          pill: isB2b ? 'B2B · TRAVEL AGENT' : 'B2C · CUSTOMER',
+          onClose: saving ? null : () => Navigator.pop(context),
+        ),
         content: SizedBox(
-          width: dialogWidth(context, 640),
+          width: phoneEditor(context)
+              ? MediaQuery.sizeOf(context).width
+              : dialogWidth(context, 820),
           // Layout restructure (§2.4): the form scrolls in a bounded
           // box and the live totals sit in a sticky footer below it
           // (above the framework-pinned actions), always in view.
@@ -2245,11 +2298,13 @@ Future<void> showInvoiceEditor(
             children: [
               ConstrainedBox(
                 constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(context).height * 0.52),
+                    maxHeight: MediaQuery.sizeOf(context).height *
+                        (phoneEditor(context) ? 0.56 : 0.58)),
                 child: SingleChildScrollView(
                   controller: formScroll,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                 if (formError != null)
                   Container(
@@ -2274,6 +2329,7 @@ Future<void> showInvoiceEditor(
                       ),
                     ]),
                   ),
+                InvoiceEditorSection(no: '1', title: 'Bill to', children: [
                 if (existing == null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: AppSpace.md),
@@ -2537,7 +2593,8 @@ Future<void> showInvoiceEditor(
                       : null,
                 );
                 }),
-                const SizedBox(height: AppSpace.md),
+                ]),
+                InvoiceEditorSection(no: '2', title: 'Service', children: [
                 AdaptiveRow(spacing: AppSpace.smd, children: [
                   Expanded(
                     child: DropdownButtonFormField<String>(
@@ -2567,14 +2624,13 @@ Future<void> showInvoiceEditor(
                             hintText: 'Umrah package, Dubai visa…')),
                   ),
                 ]),
-                const SizedBox(height: AppSpace.lg),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('LINE ITEMS',
-                      style:
-                          AppType.eyebrow(color: cc.textTertiary)),
-                ),
-                const SizedBox(height: AppSpace.sm),
+                ]),
+                InvoiceEditorSection(
+                    no: '3',
+                    title: 'Services and travellers',
+                    hint: 'Add a service with its ready form, or one '
+                        'line for each traveller.',
+                    children: [
                 // A ready form per service writes the line: no typing
                 // of descriptions, nights or totals.
                 Align(
@@ -2699,10 +2755,41 @@ Future<void> showInvoiceEditor(
                       icon: const Icon(Icons.add, size: 16),
                       label: const Text('Add line'),
                     ),
-                    // Travellers already imported under an account, or
-                    // a new list uploaded here: one line for each.
-                    TextButton.icon(
-                      key: const ValueKey('invoice-add-travellers'),
+                  ]),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Container(
+                  padding: const EdgeInsets.all(AppSpace.sm),
+                  decoration: BoxDecoration(
+                    color: cc.mist,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    border: Border.all(color: cc.line),
+                  ),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                    Text('ADD TRAVELLERS',
+                        style: AppType.eyebrow(color: cc.textTertiary)),
+                    const SizedBox(height: 6),
+                    Wrap(spacing: AppSpace.sm, runSpacing: 6, children: [
+                    OutlinedButton.icon(
+                      key: const ValueKey('invoice-type-travellers'),
+                      icon: const Icon(Icons.edit_outlined, size: 16),
+                      label: const Text('Type names'),
+                      onPressed: () async {
+                        final typed = await askTypedTravellers(context);
+                        if (typed == null || typed.isEmpty ||
+                            !context.mounted) {
+                          return;
+                        }
+                        await addTravellers(context, setLocal, typed);
+                      },
+                    ),
+                    for (final import in [false, true])
+                    OutlinedButton.icon(
+                      key: ValueKey(import
+                          ? 'invoice-import-travellers'
+                          : 'invoice-add-travellers'),
                       onPressed: () async {
                         final picked = await showDialog<TravellerPick>(
                           context: context,
@@ -2710,6 +2797,7 @@ Future<void> showInvoiceEditor(
                             canManage: true,
                             pickFor: 'this invoice',
                             initialAccountName: name.text.trim(),
+                            importFirst: import,
                           ),
                         );
                         if (picked == null ||
@@ -2717,42 +2805,26 @@ Future<void> showInvoiceEditor(
                             !context.mounted) {
                           return;
                         }
-                        final ask = await askTravellerLineRate(context,
-                            count: picked.travellers.length,
-                            service: serviceCategoryLabel(dept));
-                        if (ask == null) return;
-                        setLocal(() {
-                          if (items.length == 1 &&
-                              items.first.$1.text.trim().isEmpty &&
-                              items.first.$3.text.trim().isEmpty) {
-                            items.clear();
-                          }
-                          for (final t in picked.travellers) {
-                            addItem(
-                                title: travellerLineTitle(ask.service, t.name,
-                                    t.passportNumber),
-                                unit: ask.ratePkr == 0 ? null : ask.ratePkr,
-                                details: [
-                                  ItemDetail('Traveller', t.name),
-                                  if (t.passportNumber.isNotEmpty)
-                                    ItemDetail('Passport', t.passportNumber),
-                                ]);
-                          }
-                        });
+                        await addTravellers(context, setLocal, [
+                          for (final t in picked.travellers)
+                            (name: t.name, passport: t.passportNumber),
+                        ]);
                       },
-                      icon: const Icon(Icons.group_add_outlined, size: 16),
-                      label: const Text('Add travellers from a list'),
+                      icon: Icon(
+                          import
+                              ? Icons.upload_file_outlined
+                              : Icons.group_add_outlined,
+                          size: 16),
+                      label: Text(import
+                          ? 'Import a new list'
+                          : 'Pick saved travellers'),
                     ),
+                    ]),
                   ]),
                 ),
-                const SizedBox(height: AppSpace.lg),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('DISCOUNTS & CHARGES',
-                      style:
-                          AppType.eyebrow(color: cc.textTertiary)),
-                ),
-                const SizedBox(height: AppSpace.sm),
+                ]),
+                InvoiceEditorSection(
+                    no: '4', title: 'Charges, advance and notes', children: [
                 AdaptiveRow(spacing: AppSpace.sm, children: [
                   Expanded(
                     child: TextField(
@@ -2817,6 +2889,7 @@ Future<void> showInvoiceEditor(
                         labelText:
                             'Terms & conditions (blank = company '
                             'default)')),
+                ]),
                     ],
                   ),
                 ),
@@ -3124,6 +3197,215 @@ Future<void> showInvoiceEditor(
   );
 }
 
+
+bool phoneEditor(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 640;
+
+/// The navy band at the top of the invoice editor.
+class InvoiceEditorHeader extends StatelessWidget {
+  const InvoiceEditorHeader(
+      {super.key,
+      required this.title,
+      required this.sub,
+      required this.pill,
+      required this.onClose});
+  final String title;
+  final String sub;
+  final String pill;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.fromLTRB(20, 14, 8, 14),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+              colors: [Color(0xFF102748), Color(0xFF004577)]),
+        ),
+        child: Row(children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: .12),
+                borderRadius: BorderRadius.circular(10)),
+            child: const Icon(Icons.receipt_long_outlined,
+                color: Colors.white, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.h2Page().copyWith(
+                          color: Colors.white, fontSize: 18)),
+                  const SizedBox(height: 2),
+                  Text(sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.bodySmall(
+                          color: Colors.white.withValues(alpha: .75))),
+                ]),
+          ),
+          if (!phoneEditor(context))
+            Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .14),
+                  borderRadius: BorderRadius.circular(20)),
+              child: Text(pill,
+                  style: AppType.eyebrow(color: Colors.white)),
+            ),
+          IconButton(
+            key: const ValueKey('invoice-editor-close'),
+            tooltip: 'Close',
+            onPressed: onClose,
+            icon: const Icon(Icons.close, color: Colors.white),
+          ),
+        ]),
+      );
+}
+
+/// One numbered white card of the invoice editor.
+class InvoiceEditorSection extends StatelessWidget {
+  const InvoiceEditorSection(
+      {super.key,
+      required this.no,
+      required this.title,
+      this.hint = '',
+      required this.children});
+  final String no;
+  final String title;
+  final String hint;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: AppSpace.md),
+        padding: const EdgeInsets.all(AppSpace.md),
+        decoration: BoxDecoration(
+          color: cc.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: cc.line),
+        ),
+        child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(children: [
+                Container(
+                  width: 24,
+                  height: 24,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                      color: Color(0xFF102748), shape: BoxShape.circle),
+                  child: Text(no,
+                      style: AppType.bodySmall(color: Colors.white)
+                          .copyWith(fontWeight: FontWeight.w700)),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                    child: Text(title,
+                        style: AppType.h3().copyWith(fontSize: 15))),
+              ]),
+              if (hint.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(hint,
+                    style: AppType.bodySmall(color: cc.textSecondary)),
+              ],
+              const SizedBox(height: AppSpace.smd),
+              ...children,
+            ]),
+      );
+}
+
+/// True when one of [titles] already bills this traveller: the same
+/// passport, or the same name when no passport is known.
+bool travellerAlreadyBilled(
+    List<String> titles, String name, String passport) {
+  final n = name.trim().toLowerCase();
+  final p = passport.trim().toLowerCase();
+  if (n.isEmpty) return false;
+  return titles.any((raw) {
+    final t = raw.toLowerCase();
+    if (p.isNotEmpty && t.contains('passport $p')) return true;
+    final parts = [for (final x in t.split(' · ')) x.trim()];
+    return parts.contains(n) &&
+        (p.isEmpty || !parts.any((x) => x.startsWith('passport ')));
+  });
+}
+
+/// "Name, passport" on each line, as typed by staff.
+List<({String name, String passport})> parseTypedTravellers(String text) {
+  final out = <({String name, String passport})>[];
+  final seen = <String>{};
+  for (final line in text.split('\n')) {
+    final cut = line.split(RegExp(r'[,;\t]'));
+    final name = cut.first.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (name.isEmpty) continue;
+    final passport = cut.length > 1 ? cut[1].trim().toUpperCase() : '';
+    final key = passport.isNotEmpty ? passport : name.toLowerCase();
+    if (seen.add(key)) out.add((name: name, passport: passport));
+  }
+  return out;
+}
+
+/// Names typed by hand, one traveller per line.
+Future<List<({String name, String passport})>?> askTypedTravellers(
+    BuildContext context) {
+  final box = TextEditingController();
+  return showDialog<List<({String name, String passport})>>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setLocal) {
+        final n = parseTypedTravellers(box.text).length;
+        return AlertDialog(
+          title: const Text('Type the travellers'),
+          content: SizedBox(
+            width: 420,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(
+                  'One traveller on each line. The passport number may '
+                  'follow the name after a comma.',
+                  style: AppType.bodySmall(color: cc.textSecondary)),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('typed-travellers'),
+                controller: box,
+                autofocus: true,
+                minLines: 6,
+                maxLines: 12,
+                onChanged: (_) => setLocal(() {}),
+                decoration: const InputDecoration(
+                    hintText: 'Ali Raza, AB1234567\nSara Raza',
+                    border: OutlineInputBorder()),
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+              key: const ValueKey('typed-travellers-add'),
+              onPressed: n == 0
+                  ? null
+                  : () => Navigator.pop(
+                      context, parseTypedTravellers(box.text)),
+              child: Text(n == 0
+                  ? 'Add travellers'
+                  : 'Add $n traveller${n == 1 ? '' : 's'}'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
 
 /// One invoice line for one traveller.
 String travellerLineTitle(String service, String name, String passport) =>

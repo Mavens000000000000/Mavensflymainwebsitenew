@@ -108,7 +108,12 @@ class TravellerListDialog extends ConsumerStatefulWidget {
     this.booking = '',
     this.componentId = '',
     this.initialAccountName = '',
+    this.importFirst = false,
   });
+
+  /// Opens the file picker as soon as an account is chosen, and ticks
+  /// the names the file added.
+  final bool importFirst;
 
   final bool canManage;
 
@@ -132,6 +137,7 @@ class _State extends ConsumerState<TravellerListDialog> {
   final _ticked = <String>{};
   final _find = TextEditingController();
   bool _busy = false;
+  bool _importAsked = false;
   bool _unpostedOnly = false;
   String? _error;
 
@@ -175,14 +181,22 @@ class _State extends ConsumerState<TravellerListDialog> {
           _account = match.first;
           _list = await _api.travellers(match.first.id);
         }
-      });
+      }).then((_) => _importIfAsked());
+
+  void _importIfAsked() {
+    if (!widget.importFirst || _importAsked || _account == null || !mounted) {
+      return;
+    }
+    _importAsked = true;
+    _import();
+  }
 
   Future<void> _open(TravellerAccount a) => _run(() async {
         _account = a;
         _list = null;
         _ticked.clear();
         _list = await _api.travellers(a.id);
-      });
+      }).then((_) => _importIfAsked());
 
   Future<void> _import() async {
     final account = _account!;
@@ -208,7 +222,14 @@ class _State extends ConsumerState<TravellerListDialog> {
       messenger.showSnackBar(SnackBar(
           content: Text('${r.added} added under ${account.name}'
               '${r.skipped > 0 ? ', ${r.skipped} already on the list' : ''}')));
+      final before = {for (final t in _list ?? const <ListedTraveller>[]) t.id};
       _list = await _api.travellers(account.id);
+      if (_picking) {
+        _ticked.addAll([
+          for (final t in _list!)
+            if (!before.contains(t.id)) t.id,
+        ]);
+      }
     });
   }
 
