@@ -12,6 +12,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/traveller_lists.dart';
 import 'traveller_lists.dart';
+import 'traveller_timeline.dart';
 import 'widgets/admin_ui.dart';
 
 /// The travellers ticked; null when closed without choosing.
@@ -238,7 +239,8 @@ class _State extends ConsumerState<TravellerRegisterDialog> {
                                     key: ValueKey('register-row-${t.key}'),
                                     dense: true,
                                     onTap: !picking
-                                        ? null
+                                        ? () => showTravellerTimeline(context,
+                                            travellerKey: t.key, name: t.name)
                                         : () => setState(() => on
                                             ? _ticked.remove(t.key)
                                             : _ticked.add(t.key)),
@@ -265,11 +267,30 @@ class _State extends ConsumerState<TravellerRegisterDialog> {
                                             overflow: TextOverflow.ellipsis,
                                             style: AppType.bodySmall(
                                                 color: cc.textSecondary)),
-                                    trailing: Text(t.status,
-                                        style: AppType.bodySmall(
-                                                color: _statusColor(t.status))
-                                            .copyWith(
-                                                fontWeight: FontWeight.w700)),
+                                    trailing: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(t.status,
+                                              style: AppType.bodySmall(
+                                                      color: _statusColor(
+                                                          t.status))
+                                                  .copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w700)),
+                                          IconButton(
+                                            key: ValueKey(
+                                                'register-history-${t.key}'),
+                                            tooltip: 'History',
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            icon: const Icon(Icons.history,
+                                                size: 18),
+                                            onPressed: () =>
+                                                showTravellerTimeline(context,
+                                                    travellerKey: t.key,
+                                                    name: t.name),
+                                          ),
+                                        ]),
                                   );
                                 },
                               ),

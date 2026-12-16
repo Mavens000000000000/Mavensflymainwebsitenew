@@ -15,6 +15,7 @@
 /// a filtered work list rather than a chart.
 library;
 
+import 'ops/ops_desk_status.dart';
 import 'traveller_register.dart';
 import '../../data/quotation_link.dart' show costLinesWaitingProvider;
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -305,8 +306,63 @@ class _AdminBookingCrmSectionState
   DateTimeRange? _booked;
   int _pageSize = 50;
 
-  /// On a phone the extra filters stay folded until asked for.
-  bool _moreFilters = false;
+  /// Rebuilds the phone filter sheet while it is open.
+  StateSetter? _sheet;
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _sheet?.call(() {});
+  }
+
+  /// On a phone the filters open in a sheet from the views bar, so the
+  /// table keeps its height for the rows.
+  Future<void> _openFilters(
+    List<ConfirmedBooking> all,
+    List<InvoiceDoc> invoices,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, setSheet) {
+          _sheet = setSheet;
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                AppSpace.md,
+                0,
+                AppSpace.md,
+                AppSpace.md + MediaQuery.viewInsetsOf(sheet).bottom,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: AppSpace.sm,
+                    runSpacing: AppSpace.sm,
+                    children: _toolbarExtras(all, invoices),
+                  ),
+                  const SizedBox(height: AppSpace.md),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton(
+                      key: const ValueKey('crm-filter-done'),
+                      onPressed: () => Navigator.pop(sheet),
+                      child: const Text('Show bookings'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    _sheet = null;
+  }
 
   bool get _filtered =>
       _service != null ||
@@ -548,28 +604,55 @@ class _AdminBookingCrmSectionState
                 ),
               const SizedBox(width: AppSpace.sm),
               // Every traveller held, from lists and imported sheets.
-              OutlinedButton.icon(
-                key: const ValueKey('crm-traveller-register'),
-                icon: const Icon(Icons.badge_outlined, size: 17),
-                label: const Text('Traveller Register'),
-                onPressed: () =>
-                    showTravellerRegister(context, canManage: canManage),
-              ),
+              if (MediaQuery.sizeOf(context).width < 640)
+                IconButton.outlined(
+                  key: const ValueKey('crm-traveller-register'),
+                  tooltip: 'Traveller Register',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.badge_outlined, size: 17),
+                  onPressed: () =>
+                      showTravellerRegister(context, canManage: canManage),
+                )
+              else
+                OutlinedButton.icon(
+                  key: const ValueKey('crm-traveller-register'),
+                  icon: const Icon(Icons.badge_outlined, size: 17),
+                  label: const Text('Traveller Register'),
+                  onPressed: () =>
+                      showTravellerRegister(context, canManage: canManage),
+                ),
               const SizedBox(width: AppSpace.sm),
               // Every service that travels soon and what it still needs,
               // from the same department-scoped list as the calendar.
-              OutlinedButton.icon(
-                key: const ValueKey('crm-departures'),
-                icon: const Icon(Icons.flight_takeoff_outlined, size: 17),
-                label: const Text('Departures'),
-                onPressed: () => showBookingDepartures(context),
-              ),
+              if (MediaQuery.sizeOf(context).width < 640)
+                IconButton.outlined(
+                  key: const ValueKey('crm-departures'),
+                  tooltip: 'Departures',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.flight_takeoff_outlined, size: 17),
+                  onPressed: () => showBookingDepartures(context),
+                )
+              else
+                OutlinedButton.icon(
+                  key: const ValueKey('crm-departures'),
+                  icon: const Icon(Icons.flight_takeoff_outlined, size: 17),
+                  label: const Text('Departures'),
+                  onPressed: () => showBookingDepartures(context),
+                ),
               const SizedBox(width: AppSpace.sm),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.summarize_outlined, size: 17),
-                label: const Text('Reports'),
-                onPressed: () => showBookingReports(context),
-              ),
+              if (MediaQuery.sizeOf(context).width < 640)
+                IconButton.outlined(
+                  tooltip: 'Reports',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.summarize_outlined, size: 17),
+                  onPressed: () => showBookingReports(context),
+                )
+              else
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.summarize_outlined, size: 17),
+                  label: const Text('Reports'),
+                  onPressed: () => showBookingReports(context),
+                ),
               const SizedBox(width: AppSpace.sm),
               if (canManage)
                 FilledButton.icon(
@@ -639,65 +722,72 @@ class _AdminBookingCrmSectionState
                 stickyHeader: true,
                 rows: rows,
                 rowId: (b) => b.number,
-                // Edit and Delete sit first, so a wide table never
-                // scrolls them out of sight.
-                columns: [
-                  if (canManage)
-                    AppColumn<ConfirmedBooking>(
-                      id: 'actions',
-                      label: 'Actions',
-                      text: (_) => '',
-                      width: canDelete ? 96 : 56,
-                      minWidth: 56,
-                      searchable: false,
-                      cell: (context, b) => FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
+                // On a wide screen Edit and Delete sit first, so the
+                // table never scrolls them out of sight; on a phone the
+                // customer comes first and they follow the columns.
+                columns: () {
+                  final actions = AppColumn<ConfirmedBooking>(
+                    id: 'actions',
+                    label: 'Actions',
+                    text: (_) => '',
+                    width: canDelete ? 96 : 56,
+                    minWidth: 56,
+                    searchable: false,
+                    cell: (context, b) => FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            key: ValueKey('booking-edit-${b.number}'),
+                            tooltip: 'Open and edit',
+                            constraints: const BoxConstraints(
+                              minWidth: 32,
+                              minHeight: 32,
+                            ),
+                            padding: EdgeInsets.zero,
+                            icon: Icon(
+                              Icons.edit_outlined,
+                              size: 17,
+                              color: cc.textSecondary,
+                            ),
+                            onPressed: () =>
+                                showBookingDetail(context, b.number),
+                          ),
+                          if (canDelete)
                             IconButton(
-                              key: ValueKey('booking-edit-${b.number}'),
-                              tooltip: 'Open and edit',
+                              key: ValueKey('booking-delete-${b.number}'),
+                              tooltip: 'Delete booking',
                               constraints: const BoxConstraints(
                                 minWidth: 32,
                                 minHeight: 32,
                               ),
                               padding: EdgeInsets.zero,
                               icon: Icon(
-                                Icons.edit_outlined,
+                                Icons.delete_outline,
                                 size: 17,
-                                color: cc.textSecondary,
+                                color: cc.error,
                               ),
-                              onPressed: () =>
-                                  showBookingDetail(context, b.number),
+                              onPressed: () => _delete([b], ask: true),
                             ),
-                            if (canDelete)
-                              IconButton(
-                                key: ValueKey('booking-delete-${b.number}'),
-                                tooltip: 'Delete booking',
-                                constraints: const BoxConstraints(
-                                  minWidth: 32,
-                                  minHeight: 32,
-                                ),
-                                padding: EdgeInsets.zero,
-                                icon: Icon(
-                                  Icons.delete_outline,
-                                  size: 17,
-                                  color: cc.error,
-                                ),
-                                onPressed: () => _delete([b], ask: true),
-                              ),
-                          ],
-                        ),
+                        ],
                       ),
                     ),
-                  ...bookingCrmColumns(now, invoices, staff: staff),
-                ],
+                  );
+                  final wide = MediaQuery.sizeOf(context).width >= 640;
+                  return [
+                    if (canManage && wide) actions,
+                    ...bookingCrmColumns(now, invoices, staff: staff),
+                    if (canManage && !wide) actions,
+                  ];
+                }(),
                 searchHint: 'Booking, customer, PNR, invoice…',
                 exportName: 'mavensfly-bookings',
                 pageSize: _pageSize,
-                toolbarExtras: _toolbarExtras(mine, invoices),
+                toolbarExtras: MediaQuery.sizeOf(context).width < 640
+                    ? const []
+                    : _toolbarExtras(mine, invoices),
                 onOpen: (b) => showBookingDetail(context, b.number),
                 bulkActions: [
                   if (canDelete)
@@ -849,7 +939,24 @@ class _AdminBookingCrmSectionState
         scrollDirection: Axis.horizontal,
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          children: [for (final lens in order) pill(lens)],
+          children: [
+            if (MediaQuery.sizeOf(context).width < 640)
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: ActionChip(
+                  key: const ValueKey('crm-filter-more'),
+                  visualDensity: VisualDensity.compact,
+                  avatar: Icon(
+                    Icons.tune,
+                    size: 15,
+                    color: _filtered ? cc.gold700 : null,
+                  ),
+                  label: Text(_filtered ? 'Filters on' : 'Filters'),
+                  onPressed: () => _openFilters(all, invoices),
+                ),
+              ),
+            for (final lens in order) pill(lens),
+          ],
         ),
       ),
     );
@@ -1163,14 +1270,7 @@ class _AdminBookingCrmSectionState
         display: (t) => t.label,
         onChanged: (v) => setState(() => _travel = v),
       ),
-      if (MediaQuery.sizeOf(context).width < 640 && !_moreFilters)
-        TextButton.icon(
-          key: const ValueKey('crm-filter-more'),
-          onPressed: () => setState(() => _moreFilters = true),
-          icon: const Icon(Icons.tune, size: 16),
-          label: const Text('More filters'),
-        )
-      else ...[
+      ...[
         OutlinedButton.icon(
           key: const ValueKey('crm-filter-booked'),
           onPressed: _pickBooked,
@@ -1358,8 +1458,12 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
       id: 'services',
       label: 'Services',
       flex: 2,
+      // With what the check-in or transport desk marked on it.
       text: (b) => [
-        for (final c in b.components) bookingSpecFor(c.kind).label,
+        for (final c in b.components)
+          opsDeskStatus(b, c).isEmpty
+              ? bookingSpecFor(c.kind).label
+              : '${bookingSpecFor(c.kind).label} (${opsDeskStatus(b, c)})',
       ].join(', '),
     ),
     AppColumn(

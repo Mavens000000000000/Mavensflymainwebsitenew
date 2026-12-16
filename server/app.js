@@ -2389,6 +2389,69 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
+  /** One traveller's history: import, invoice, payment, visa. */
+  app.get("/admin/traveller-timeline", async (req, res, next) => {
+    try {
+      const gate = await travellerGate(req, res, "bookings.view");
+      if (!gate.ok) return;
+      const key = String(req.query.key || "").trim().slice(0, 200);
+      if (!key) {
+        res.status(400).json({ error: "No traveller was named." });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const sp = require("../functions/service-posting.js");
+      // eslint-disable-next-line global-require
+      const tt = require("../functions/traveller-timeline.js");
+      // eslint-disable-next-line global-require
+      const vt = require("../functions/visa-travel.js");
+      const wall = await travellerWall(gate.email);
+      const desk = { visas: "visa", ticketing: "ticket", hotels: "hotel",
+        transport: "transport", umrah: "umrah", tours: "tour" }[wall.department];
+      const [listSnap, partySnap, rowSnap] = await Promise.all([
+        sharedScan("accountTravellers"), sharedScan("parties"),
+        sharedScan("postingRows")]);
+      const listed = [];
+      for (const d of listSnap.docs) {
+        // eslint-disable-next-line no-await-in-loop
+        if (await wall.sees(d.data() || {})) listed.push(d.data() || {});
+      }
+      const accounts = {};
+      for (const d of partySnap.docs) accounts[d.id] = d.data() || {};
+      accounts.cash = accounts.cash || { name: "Walk-in / cash customer",
+        type: "customer" };
+      const labels = Object.fromEntries(Object.entries(sp.SERVICES)
+        .map(([k, v]) => [k, v.label]));
+      const rows = rowSnap.docs.map((d) => d.data() || {})
+        .filter((r) => wall.all || !desk || r.service === desk);
+      const args = { key, rows, listed, accounts, labels,
+        today: vt.companyToday() };
+      // First pass names the invoices; then their documents and receipts.
+      const numbers = tt.buildTimeline(args).invoices.slice(0, 30);
+      const invoices = new Map();
+      const receipts = new Map();
+      if (numbers.length) {
+        const [inv, rcp] = await Promise.all([
+          db.collection("invoices").where("number", "in", numbers).get(),
+          db.collection("invoices").where("relatedNumber", "in", numbers).get()]);
+        for (const d of inv.docs) {
+          invoices.set(String((d.data() || {}).number), d.data() || {});
+        }
+        for (const d of rcp.docs) {
+          const x = d.data() || {};
+          if ((x.kind || "") !== "receipt") continue;
+          const n = String(x.relatedNumber);
+          receipts.set(n, [...(receipts.get(n) || []), x]);
+        }
+      }
+      const t = tt.buildTimeline({ ...args, invoices, receipts });
+      delete t.invoices;
+      res.status(200).json({ ok: true, ...t });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   /** The travellers kept under one account, by name. */
   app.get("/admin/travellers", async (req, res, next) => {
     try {

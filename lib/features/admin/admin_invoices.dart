@@ -3160,7 +3160,11 @@ Future<void> showInvoiceEditor(
                   title: row.$1.text.trim(),
                   qty: qtyP.whole ?? 1,
                   unitPkr: priceP.value!,
-                  details: kept != null && kept.$1.trim() == row.$1.text.trim()
+                  // An imported traveller's facts stay with the line
+                  // when its description is edited.
+                  details: kept != null &&
+                          (kept.$1.trim() == row.$1.text.trim() ||
+                              (lineRows[row.$1] ?? '').isNotEmpty)
                       ? kept.$2
                       : const [],
                   rowId: lineRows[row.$1] ?? '',

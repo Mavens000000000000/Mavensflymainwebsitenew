@@ -44,7 +44,14 @@ function itemWords(item) {
     .map((d) => `${String(d.l || "").trim()}: ${String(d.v).trim()}`) : [];
   const qty = Math.round(Number(item && item.qty) || 1);
   const head = title.split(" · ")[0];
-  const text = facts.length ? `${head} - ${facts.join(" · ")}` : title;
+  // A line that bills an imported traveller names the traveller in its
+  // description, which the desk may have added to: keep it whole.
+  const linked = !!(item && item.rowId);
+  const rest = linked ? facts.filter((f) =>
+    !/^(Traveller|Passport|Passenger name|Guest name|Passport number):/
+      .test(f)) : facts;
+  const text = linked ? [title, ...rest].join(" · ")
+    : facts.length ? `${head} - ${facts.join(" · ")}` : title;
   return (qty > 1 ? `${qty} x ${text}` : text).slice(0, 900);
 }
 

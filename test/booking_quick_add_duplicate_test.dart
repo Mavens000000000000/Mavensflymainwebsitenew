@@ -33,6 +33,7 @@
 /// stream; outside its change).
 library;
 
+import 'package:mavensfly/features/admin/widgets/vendor_field.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -144,7 +145,7 @@ String _text(WidgetTester t, String label) =>
 /// flight.
 const _typed = {
   'Customer name *': 'Muhammad Abdullah Khan',
-  'Supplier': 'Al Rayyan Transport',
+  'Supplier / vendor': 'Al Rayyan Transport',
   'Operator reference': 'ART-5521',
   'Vehicle *': 'GMC Yukon XL',
   'Route *': 'JED Airport - Makkah',
@@ -163,7 +164,12 @@ Future<void> _openTransportForm(WidgetTester t, Size window) async {
   t.view.devicePixelRatio = 1.0;
   addTearDown(t.view.reset);
   await t.pumpWidget(ProviderScope(
-    overrides: [staffSelfProvider.overrideWith((ref) => Stream.value(_me))],
+    overrides: [
+      staffSelfProvider.overrideWith((ref) => Stream.value(_me)),
+      // The supplier box searches the Vendor Master; a typed name
+      // is still saved as typed.
+      vendorNamesProvider.overrideWith((ref) async => <VendorName>[]),
+    ],
     child: MaterialApp(
       home: Scaffold(
         body: Consumer(builder: (context, ref, _) {
@@ -241,7 +247,7 @@ void main() {
     // decision L6 change only the driver).
     for (final label in [
       'Customer name *',
-      'Supplier',
+      'Supplier / vendor',
       'Operator reference',
       'Vehicle *',
       'Route *',
@@ -286,7 +292,7 @@ void main() {
     // the flight kept.
     for (final label in [
       'Customer name *',
-      'Supplier',
+      'Supplier / vendor',
       'Operator reference',
     ]) {
       expect(_text(t, label), isEmpty, reason: label);
@@ -351,7 +357,7 @@ void main() {
     // thing a copy is for changing; both still come back empty.
     expect(_text(t, 'Customer name *'), isEmpty);
     expect(_text(t, 'Operator reference'), isEmpty);
-    for (final label in ['Supplier', 'Vehicle *', 'Route *']) {
+    for (final label in ['Supplier / vendor', 'Vehicle *', 'Route *']) {
       expect(_text(t, label), _typed[label], reason: label);
     }
 

@@ -721,7 +721,13 @@ void main() {
         // A drag on the toolbar brings the rows up...
         await t.drag(find.text('64 rows'), const Offset(0, -200));
         await t.pumpAndSettle();
-        final rows = find.textContaining('Traveller ').hitTestable();
+        // A cell of the first column, which is on screen whatever the
+        // columns shown: the table remembers first sight of a column
+        // across tests, so the later sizes open with every column and
+        // the customer further right.
+        final rows = find
+            .descendant(of: table, matching: find.textContaining(' days'))
+            .hitTestable();
         expect(rows, findsWidgets);
 
         // ...and from there drags on the rows alone go on to the end,

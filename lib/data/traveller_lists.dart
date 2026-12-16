@@ -501,5 +501,38 @@ final travellerRegisterLoaderProvider =
           ];
         });
 
+/// One step of a traveller's history.
+typedef TimelineEvent = ({String at, String kind, String title, String detail});
+
+/// A traveller's history and where each thing stands now.
+typedef TravellerTimeline = ({
+  String name,
+  String passportNumber,
+  List<TimelineEvent> now,
+  List<TimelineEvent> events
+});
+
+/// Loads one traveller's history by Traveller Register key.
+Future<TravellerTimeline> fetchTravellerTimeline(String key) async {
+  final m = await const HttpTravellerListApi()
+      ._call('/admin/traveller-timeline', query: {'key': key});
+  List<TimelineEvent> l(String k) => [
+        for (final e in (m[k] as List? ?? const []))
+          if (e is Map)
+            (
+              at: '${e['at'] ?? ''}',
+              kind: '${e['kind'] ?? ''}',
+              title: '${e['title'] ?? ''}',
+              detail: '${e['detail'] ?? ''}',
+            ),
+      ];
+  return (
+    name: '${m['name'] ?? ''}',
+    passportNumber: '${m['passportNumber'] ?? ''}',
+    now: l('now'),
+    events: l('events'),
+  );
+}
+
 final travellerListApiProvider =
     Provider<TravellerListApi>((ref) => const HttpTravellerListApi());

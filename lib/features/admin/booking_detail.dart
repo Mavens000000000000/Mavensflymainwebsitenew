@@ -8,6 +8,7 @@
 /// declares, so a new service gets its own form for free too.
 library;
 
+import 'ops/ops_desk_status.dart';
 import 'widgets/fx_convert.dart';
 import 'widgets/vendor_field.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -588,6 +589,7 @@ class BookingDetailDialog extends ConsumerWidget {
             _ComponentTile(
               component: c,
               voucher: b.voucherFor(c.id),
+              deskStatus: opsDeskStatus(b, c),
               onTap: canManage
                   ? () => _editComponent(context, repo, b, c,
                       showCosts: showCosts, ref: ref)
@@ -921,7 +923,11 @@ class _ComponentTile extends StatelessWidget {
       this.onUmrahVoucher,
       this.onEmailVoucher,
       this.onImportTravellers,
+      this.deskStatus = '',
       this.voucher});
+
+  /// What the check-in or transport desk marked ('' when nothing).
+  final String deskStatus;
   final BookingComponent component;
   final VoidCallback? onImportTravellers;
   final VoidCallback? onTap;
@@ -961,6 +967,15 @@ class _ComponentTile extends StatelessWidget {
                 : c.confirmationUnproven
                     ? cc.error
                     : cc.gold700),
+        if (deskStatus.isNotEmpty) ...[
+          const SizedBox(width: 6),
+          StatusPill(
+              key: ValueKey('service-desk-status-${c.id}'),
+              c.kind == 'hotel'
+                  ? 'Check-in desk: $deskStatus'
+                  : 'Transport desk: $deskStatus',
+              cc.info),
+        ],
       ]),
       subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
