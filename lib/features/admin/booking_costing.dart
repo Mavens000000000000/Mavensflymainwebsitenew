@@ -90,6 +90,35 @@ class BookingCostingPanel extends ConsumerWidget {
             invoice.number] ??
             0;
     final cost = posted > 0 ? posted : b.costPkr;
+    // The costs posted on the invoice, by the invoice line they are
+    // for. A booking made from an invoice has one service per line
+    // (`inv1`, `inv2`…), so each service shows its own posted cost and
+    // vendor: the same ledger entries, read, never copied.
+    final postedByLine = <int, List<InvoiceCostLine>>{};
+    final unplaced = <InvoiceCostLine>[];
+    if (posted > 0 && invoice != null) {
+      for (final l in invoiceCostLines(invoice.number,
+          ref.watch(finTxnsProvider).value ?? const <FinTxn>[])) {
+        if (!l.counts) continue;
+        final i = costLineIndexOf(l.bill.description);
+        if (i != null && b.components.any((c) => c.id == 'inv${i + 1}')) {
+          (postedByLine[i] ??= []).add(l);
+        } else {
+          unplaced.add(l);
+        }
+      }
+    }
+    final vendorName = {
+      for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
+        p.id: p.name,
+    };
+    List<InvoiceCostLine> postedOf(BookingComponent c) {
+      final m = RegExp(r'^inv(\d+)$').firstMatch(c.id);
+      return m == null
+          ? const []
+          : postedByLine[int.parse(m.group(1)!) - 1] ?? const [];
+    }
+
     final profit = sell - cost;
     final pct = sell == 0 ? 0 : (profit / sell * 100).round();
 
@@ -137,10 +166,27 @@ class BookingCostingPanel extends ConsumerWidget {
                     style: AppType.eyebrow(color: cc.textTertiary)
                         .copyWith(fontSize: 10)),
                 for (final c in b.components) ...[
+                  if (postedOf(c).isNotEmpty)
+                    _line(
+                      '${c.fields['title'] ?? ''}'.trim().isEmpty
+                          ? bookingSpecFor(c.kind).label
+                          : '${c.fields['title']}',
+                      '${{
+                        for (final l in postedOf(c))
+                          vendorName[l.bill.partyId] ?? 'Vendor',
+                      }.join(', ')} · posted',
+                      postedOf(c)
+                          .fold<num>(0, (s, l) => s + l.bill.amountPkr),
+                    )
+                  else
                   _line(
-                    bookingSpecFor(c.kind).label,
+                    '${c.fields['title'] ?? ''}'.trim().isEmpty
+                        ? bookingSpecFor(c.kind).label
+                        : '${c.fields['title']}',
                     [
-                      c.supplierName.isEmpty ? '—' : c.supplierName,
+                      c.supplierName.isEmpty
+                          ? (posted > 0 ? 'no cost posted' : '—')
+                          : c.supplierName,
                       if ('${c.fields['costCurrency'] ?? ''}'.isNotEmpty)
                         '${c.fields['costCurrency']} ${c.fields['costFx']} '
                             'at ${c.fields['costRate']}',
@@ -197,7 +243,12 @@ class BookingCostingPanel extends ConsumerWidget {
                     'correction when a supplier\'s final invoice did not '
                     'match the quote.'),
               ]),
-              if (b.otherCosts.isEmpty)
+              for (final l in unplaced)
+                _line(
+                    'Posted on the invoice',
+                    vendorName[l.bill.partyId] ?? 'Vendor',
+                    l.bill.amountPkr),
+              if (b.otherCosts.isEmpty && unplaced.isEmpty)
                 Text('None recorded.',
                     style: AppType.bodySmall(color: cc.textTertiary))
               else

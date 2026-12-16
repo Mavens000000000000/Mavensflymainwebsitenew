@@ -8,6 +8,10 @@
 /// declares, so a new service gets its own form for free too.
 library;
 
+import 'invoice_costs_dialog.dart' show canAllocateCosts;
+import '../../data/invoice_costs.dart' show ledgerCostByInvoice;
+import '../../data/models/finance_models.dart' show FinTxn;
+import '../../data/finance_providers.dart' show finTxnsProvider;
 import 'ops/ops_desk_status.dart';
 import 'widgets/fx_convert.dart';
 import 'widgets/vendor_field.dart';
@@ -418,10 +422,14 @@ class BookingDetailDialog extends ConsumerWidget {
           Wrap(spacing: AppSpace.lg, runSpacing: AppSpace.sm, children: [
             _fig('Selling', m.hasInvoice ? m.invoicedPkr : m.sellPkr,
                 caption: m.hasInvoice ? null : _soldIn(b)),
-            if (showCosts) _fig('Cost', m.costPkr),
+            // One cost figure on the whole screen: once costs are
+            // posted to vendors on the invoice, that is the cost.
+            if (showCosts) _fig('Cost', _cost(ref, b, m)),
             if (showCosts)
-              _fig('Margin', m.marginPkr,
-                  caption: '${(m.marginPct * 100).round()}%'),
+              _fig('Margin', _sold(m) - _cost(ref, b, m),
+                  caption: _sold(m) == 0
+                      ? '0%'
+                      : '${((_sold(m) - _cost(ref, b, m)) / _sold(m) * 100).round()}%'),
             if (m.hasInvoice) _fig('Received', m.receivedPkr),
             if (m.hasInvoice)
               _fig('Outstanding', m.outstandingPkr,
@@ -983,7 +991,11 @@ class _ComponentTile extends StatelessWidget {
           children: [
             Text(
         [
-          if (summary.isNotEmpty) summary,
+          if (summary.isNotEmpty)
+            summary
+          // A service made from an invoice line carries the line.
+          else if ('${c.fields['title'] ?? ''}'.trim().isNotEmpty)
+            '${c.fields['title']}',
           if (c.supplierRef.isNotEmpty) '${spec.refLabel}: ${c.supplierRef}',
           if (c.supplierName.isNotEmpty) c.supplierName,
           // A transfer's hour is the clock at the pick-up place (Jeddah,
@@ -1908,4 +1920,21 @@ class _ComponentEditorState extends State<_ComponentEditor> {
     }
     if (mounted) Navigator.pop(context);
   }
+}
+
+/// What the booking sold for: the invoice once there is one.
+num _sold(BookingMoney m) => m.hasInvoice ? m.invoicedPkr : m.sellPkr;
+
+/// The booking's cost: what is posted to vendors on its invoice once
+/// anything is, else the estimate on its services.
+num _cost(WidgetRef ref, ConfirmedBooking b, BookingMoney m) {
+  if (!m.hasInvoice ||
+      !canAllocateCosts(ref.watch(staffSelfProvider).value)) {
+    return m.costPkr;
+  }
+  final posted = ledgerCostByInvoice(
+          ref.watch(finTxnsProvider).value ?? const <FinTxn>[])[
+      b.invoiceNumber] ??
+      0;
+  return posted > 0 ? posted : m.costPkr;
 }
