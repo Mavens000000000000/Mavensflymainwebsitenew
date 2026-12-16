@@ -67,8 +67,10 @@ function buildRegister({ listed = [], accounts = {}, rows = [],
     const base = { name: text(f.name || f.passenger || f.guest),
       passportNumber: text(f.passportNumber || f.passport, 40),
       passportExpiry: text(f.expiry, 20), dateOfBirth: text(f.dob, 20),
-      nationality: text(f.nationality, 40), account: text(r.agentName),
-      accountType: r.agentId ? "agent" : "", addedAt: text(r.importedAt, 30) };
+      nationality: text(f.nationality, 40),
+      account: text(r.agentName || r.customer),
+      accountType: r.agentId ? "agent" : r.customer ? "customer" : "",
+      addedAt: text(r.importedAt, 30) };
     if (!base.name) continue;
     const inv = text((r.posting || {}).invoice, 60);
     put(keyOf(base.passportNumber, base.name, base.account), base, {

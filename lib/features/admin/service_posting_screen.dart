@@ -140,7 +140,9 @@ bool _inView(String view, PostingRow r) => switch (view) {
 Widget postingBadge(String text) {
   if (text.isEmpty) return const SizedBox.shrink();
   return switch (text) {
-    'Posted to Agent Account' || 'Fully Paid' => StatusChip.confirmed(text),
+    'Posted to Agent Account' ||
+    'Posted to Customer Account' ||
+    'Fully Paid' => StatusChip.confirmed(text),
     'Ready for posting' => StatusChip.sent(text),
     'Rate required' ||
     'Agent not selected' ||

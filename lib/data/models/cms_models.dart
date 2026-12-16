@@ -712,8 +712,12 @@ class InvoiceItem {
       this.qty = 1,
       required this.unitPkr,
       this.unitFx = 0,
-      this.details = const []});
+      this.details = const [],
+      this.rowId = ''});
 
+  /// The imported traveller record this line bills (`row:…` from an
+  /// imported sheet, `list:…` from a saved list); '' when typed.
+  final String rowId;
   final String title;
   final int qty;
   final num unitPkr;
@@ -745,6 +749,7 @@ class InvoiceItem {
         'qty': qty,
         'unitPkr': money2(unitPkr),
         if (unitFx > 0) 'unitFx': money2(unitFx),
+        if (rowId.isNotEmpty) 'rowId': rowId,
         if (details.isNotEmpty)
           'details': [
             for (final d in details) {'l': d.label, 'v': d.value},
@@ -756,6 +761,7 @@ class InvoiceItem {
         qty: (m['qty'] as num?)?.toInt() ?? 1,
         unitPkr: (m['unitPkr'] as num?) ?? 0,
         unitFx: (m['unitFx'] as num?) ?? 0,
+        rowId: '${m['rowId'] ?? ''}',
         details: [
           for (final d in (m['details'] as List? ?? const []))
             if (d is Map && '${d['v'] ?? ''}'.trim().isNotEmpty)

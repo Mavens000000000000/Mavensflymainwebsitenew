@@ -134,10 +134,7 @@ class AppBulkAction<T> {
 /// that export, select-all and the row count all depend on, so it is one
 /// function three call sites share rather than three that drift.
 List<T> appTableFilter<T>(
-  List<T> rows,
-  List<AppColumn<T>> columns,
-  String query,
-) {
+    List<T> rows, List<AppColumn<T>> columns, String query) {
   final q = query.trim().toLowerCase();
   if (q.isEmpty) return rows;
   final terms = q.split(RegExp(r'\s+'));
@@ -177,11 +174,10 @@ List<T> appTableSort<T>(List<T> rows, AppColumn<T>? col, bool ascending) {
 /// never a rendered cell, because a status pill is not a spreadsheet
 /// value.
 List<List<String>> appTableCsvRows<T>(
-  List<AppColumn<T>> visible,
-  List<T> rows,
-) => [
-  for (final r in rows) [for (final c in visible) c.text(r)],
-];
+        List<AppColumn<T>> visible, List<T> rows) =>
+    [
+      for (final r in rows) [for (final c in visible) c.text(r)],
+    ];
 
 /// What a table remembers between visits.
 class _Remembered {
@@ -220,7 +216,6 @@ class AppTable<T> extends StatefulWidget {
     this.quickView,
     this.rowActions,
     this.actionsWidth = 76,
-    this.actionsFirst = false,
     this.bulkActions = const [],
     this.searchHint = 'Search',
     this.showSearch = true,
@@ -266,10 +261,6 @@ class AppTable<T> extends StatefulWidget {
   /// 76px keeping the columns aligned so nothing looked missing. A
   /// table that needs more asks for it, once, here.
   final double actionsWidth;
-
-  /// Row actions right after the tick box, so a wide table never
-  /// scrolls them out of sight.
-  final bool actionsFirst;
   final List<AppBulkAction<T>> bulkActions;
 
   final String searchHint;
@@ -372,9 +363,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
     // The SAME key `_isFirstSight` reads. Storing the bare id here
     // while looking up "$stateKey/$id" made every visit a first sight,
     // which re-hid a column the operator had deliberately unhidden.
-    _seen.addAll([
-      for (final c in widget.columns) '${widget.stateKey}/${c.id}',
-    ]);
+    _seen.addAll([for (final c in widget.columns) '${widget.stateKey}/${c.id}']);
     _search = TextEditingController(text: _m.search);
   }
 
@@ -420,10 +409,8 @@ class _AppTableState<T> extends State<AppTable<T>> {
     return w;
   }
 
-  List<AppColumn<T>> get _visible => [
-    for (final c in widget.columns)
-      if (!_m.hidden.contains(c.id)) c,
-  ];
+  List<AppColumn<T>> get _visible =>
+      [for (final c in widget.columns) if (!_m.hidden.contains(c.id)) c];
 
   /// The rows the operator is actually looking at: searched, then
   /// sorted. Export, select-all and the count all read THIS — one
@@ -451,14 +438,14 @@ class _AppTableState<T> extends State<AppTable<T>> {
   void _set(VoidCallback f) => setState(f);
 
   void _sortBy(AppColumn<T> c) => _set(() {
-    if (_m.sortId == c.id) {
-      _m.ascending = !_m.ascending;
-    } else {
-      _m.sortId = c.id;
-      _m.ascending = true;
-    }
-    _m.page = 0;
-  });
+        if (_m.sortId == c.id) {
+          _m.ascending = !_m.ascending;
+        } else {
+          _m.sortId = c.id;
+          _m.ascending = true;
+        }
+        _m.page = 0;
+      });
 
   Future<void> _export() async {
     final name = widget.exportName;
@@ -471,16 +458,11 @@ class _AppTableState<T> extends State<AppTable<T>> {
       appTableCsvRows(cols, rows),
     );
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Exported ${rows.length} '
-          'row${rows.length == 1 ? '' : 's'} and ${cols.length} '
-          'column${cols.length == 1 ? '' : 's'} — exactly what is on '
-          'screen, not the whole list.',
-        ),
-      ),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Exported ${rows.length} '
+            'row${rows.length == 1 ? '' : 's'} and ${cols.length} '
+            'column${cols.length == 1 ? '' : 's'} — exactly what is on '
+            'screen, not the whole list.')));
   }
 
   @override
@@ -507,179 +489,170 @@ class _AppTableState<T> extends State<AppTable<T>> {
     // inside a shorter body instead of painting outside the card.
     // An unbounded slot (a table inside a page scroll) keeps the
     // flat cap, exactly as before.
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final bodyHeight = _bodyHeightFor(constraints);
-        // ── AND IT IS MEASURED, NOT ONLY ESTIMATED ──────────────────────
+    return LayoutBuilder(builder: (context, constraints) {
+      final bodyHeight = _bodyHeightFor(constraints);
+      // ── AND IT IS MEASURED, NOT ONLY ESTIMATED ──────────────────────
+      //
+      // The estimate above allows for a one-line toolbar and a little
+      // more. A toolbar that wraps further (the Leads filters between
+      // 600 and 1280 px) drew the card 14 to 48 px over the bottom of
+      // its slot, and the sideways thumb's strip needs 12 px the
+      // estimate never had. In a slot with a height, the card gets
+      // what the real toolbar leaves (`_TableInSlot` measures it) and
+      // the row area is `Flexible` inside the card: the estimate
+      // stays as the cap, so nothing moves where it was right.
+      final slotted = constraints.hasBoundedHeight;
+      Widget inSlot(Widget child) => slotted
+          ? Flexible(child: _ProbedRows(probe: _rowsProbe, child: child))
+          : child;
+      // ── ON A PHONE, ONE SCROLLER ───────────────────────────────────
+      //
+      // Pinned rows in a phone's slot are a scroller inside the
+      // scroller the table moves in as a whole, and a finger on the
+      // rows moves only the rows. Where the slot was shorter than the
+      // row area (the Statement and the quotation list at 390 x 664)
+      // the window showed nothing but rows once the table had moved,
+      // and neither the search nor the pager could be reached again.
+      // So on a phone a table in a slot lays its rows out in the card,
+      // as `stickyHeader: false` does, and the table is the one thing
+      // that scrolls. The header and the pager scroll with the rows.
+      // The same in a slot under `_pinnedSlotMin` at any width (the
+      // Procurement Desk at 1366 x 650 gives its table 82 px): no
+      // table that fits such a slot has rows to pin.
+      final pinned = widget.stickyHeader &&
+          !(slotted &&
+              (appTableOnPhone(context) ||
+                  constraints.maxHeight < _pinnedSlotMin));
+      final parts = <Widget>[
+        _toolbar(filtered),
+        if (_m.selected.isNotEmpty) _bulkBar(filtered),
+        const SizedBox(height: AppSpace.sm),
+        // ── THE TABLE IS AN OBJECT, NOT A REGION OF THE PAGE ──────────
         //
-        // The estimate above allows for a one-line toolbar and a little
-        // more. A toolbar that wraps further (the Leads filters between
-        // 600 and 1280 px) drew the card 14 to 48 px over the bottom of
-        // its slot, and the sideways thumb's strip needs 12 px the
-        // estimate never had. In a slot with a height, the card gets
-        // what the real toolbar leaves (`_TableInSlot` measures it) and
-        // the row area is `Flexible` inside the card: the estimate
-        // stays as the cap, so nothing moves where it was right.
-        final slotted = constraints.hasBoundedHeight;
-        Widget inSlot(Widget child) => slotted
-            ? Flexible(
-                child: _ProbedRows(probe: _rowsProbe, child: child),
-              )
-            : child;
-        // ── ON A PHONE, ONE SCROLLER ───────────────────────────────────
+        // The header band, the rows and the pager were laid straight
+        // onto the page background with nothing around them. Where the
+        // rows ran out, the list simply stopped and a wash of page
+        // colour continued to the bottom of the window — which reads as
+        // a screen that failed to finish rendering rather than a list
+        // that has seven rows in it.
         //
-        // Pinned rows in a phone's slot are a scroller inside the
-        // scroller the table moves in as a whole, and a finger on the
-        // rows moves only the rows. Where the slot was shorter than the
-        // row area (the Statement and the quotation list at 390 x 664)
-        // the window showed nothing but rows once the table had moved,
-        // and neither the search nor the pager could be reached again.
-        // So on a phone a table in a slot lays its rows out in the card,
-        // as `stickyHeader: false` does, and the table is the one thing
-        // that scrolls. The header and the pager scroll with the rows.
-        // The same in a slot under `_pinnedSlotMin` at any width (the
-        // Procurement Desk at 1366 x 650 gives its table 82 px): no
-        // table that fits such a slot has rows to pin.
-        final pinned =
-            widget.stickyHeader &&
-            !(slotted &&
-                (appTableOnPhone(context) ||
-                    constraints.maxHeight < _pinnedSlotMin));
-        final parts = <Widget>[
-          _toolbar(filtered),
-          if (_m.selected.isNotEmpty) _bulkBar(filtered),
-          const SizedBox(height: AppSpace.sm),
-          // ── THE TABLE IS AN OBJECT, NOT A REGION OF THE PAGE ──────────
-          //
-          // The header band, the rows and the pager were laid straight
-          // onto the page background with nothing around them. Where the
-          // rows ran out, the list simply stopped and a wash of page
-          // colour continued to the bottom of the window — which reads as
-          // a screen that failed to finish rendering rather than a list
-          // that has seven rows in it.
-          //
-          // A surface, a hairline and a radius are what say "this is the
-          // table, and it ends here". Clipped so the header's fill and the
-          // last row's border are cut by the same corner instead of
-          // squaring off inside a rounded box.
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: cc.surface,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              border: Border.all(color: cc.line),
-              // e1 — attached. One soft, close shadow: anything heavier
-              // turns a data table into a floating card and starts
-              // competing with the dialogs, which are the things that
-              // genuinely sit above the page. This used to be an inline
-              // hex here, which is a token without a name.
-              boxShadow: AppShadows.e1,
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              // ── THE TABLE SCROLLS SIDEWAYS BEFORE IT OVERFLOWS ──────
-              //
-              // Header and rows are plain Rows of fixed-width cells, and
-              // the invoices set needs 730px of them. On a 1366px laptop
-              // with the quick-peek open the table had 690px, so the
-              // Status and Outstanding cells drew past the edge and the
-              // Number and Customer columns — the ones that say WHICH
-              // invoice — collapsed to nothing. On a phone every table
-              // did. Below the width the fixed columns need, plus a
-              // readable minimum for each flex column, the table takes
-              // that width and scrolls horizontally instead.
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final need = _minTableWidth;
-                  final body = Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (filtered.isEmpty)
-                        _empty()
-                      else if (pinned) ...[
-                        // Sticky mode: header and pager stay put, rows
-                        // scroll between them inside the card.
-                        _header(),
-                        inSlot(
-                          ConstrainedBox(
-                            constraints: BoxConstraints(maxHeight: bodyHeight),
-                            child: SingleChildScrollView(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [for (final r in _pageRows) _row(r)],
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (_pageCount > 1) _pager(filtered.length),
-                      ] else ...[
-                        _header(),
-                        ..._pageRows.map(_row),
-                        if (_pageCount > 1) _pager(filtered.length),
-                      ],
-                    ],
-                  );
-                  // With no rows there are no columns to reach, so the
-                  // message is laid out in the box the window shows.
-                  // Centred in the full table width, a phone showed its
-                  // last few letters at the right edge and nothing else.
-                  if (!box.hasBoundedWidth ||
-                      box.maxWidth >= need ||
-                      filtered.isEmpty) {
-                    return body;
-                  }
-                  return _scrollsSideways(need, body);
-                },
-              ),
-            ),
+        // A surface, a hairline and a radius are what say "this is the
+        // table, and it ends here". Clipped so the header's fill and the
+        // last row's border are cut by the same corner instead of
+        // squaring off inside a rounded box.
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: cc.surface,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: cc.line),
+            // e1 — attached. One soft, close shadow: anything heavier
+            // turns a data table into a floating card and starts
+            // competing with the dialogs, which are the things that
+            // genuinely sit above the page. This used to be an inline
+            // hex here, which is a token without a name.
+            boxShadow: AppShadows.e1,
           ),
-        ];
-        // ── AND THE ROWS NEVER SHRINK TO NOTHING ────────────────────────
-        //
-        // Shrinking the card into whatever the toolbar left could give
-        // it a column header and no row under it, and a row area with
-        // no height cannot be scrolled either. So where the pinned rows
-        // would come out under `_rowsKept`, the card is held at
-        // `_cardFloor`, which keeps the 80 px of rows the estimate
-        // always kept, and the table scrolls as a whole inside the slot
-        // (that is where the live table drew over the bottom of its
-        // slot). Where it fits, this scroller has nowhere to go and
-        // nothing changes. On a phone nothing is pinned, the card stands
-        // whole, and this scroller is the only one.
-        final Widget table = slotted
-            ? SingleChildScrollView(
-                primary: false,
-                child: _TableInSlot(
-                  slot: constraints.maxHeight,
-                  probe: _rowsProbe,
-                  rowsKept: _rowsKept,
-                  floor: filtered.isEmpty || !pinned
-                      // Nothing in the card scrolls by itself here (a
-                      // message, or rows that are not pinned), so the
-                      // card stands whole.
-                      ? double.infinity
-                      : _cardFloor,
-                  children: parts,
-                ),
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            // ── THE TABLE SCROLLS SIDEWAYS BEFORE IT OVERFLOWS ──────
+            //
+            // Header and rows are plain Rows of fixed-width cells, and
+            // the invoices set needs 730px of them. On a 1366px laptop
+            // with the quick-peek open the table had 690px, so the
+            // Status and Outstanding cells drew past the edge and the
+            // Number and Customer columns — the ones that say WHICH
+            // invoice — collapsed to nothing. On a phone every table
+            // did. Below the width the fixed columns need, plus a
+            // readable minimum for each flex column, the table takes
+            // that width and scrolls horizontally instead.
+            child: LayoutBuilder(builder: (context, box) {
+              final need = _minTableWidth;
+              final body = Column(
                 mainAxisSize: MainAxisSize.min,
-                children: parts,
+                children: [
+                  if (filtered.isEmpty)
+                    _empty()
+                  else if (pinned) ...[
+                    // Sticky mode: header and pager stay put, rows
+                    // scroll between them inside the card.
+                    _header(),
+                    inSlot(ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: bodyHeight),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [for (final r in _pageRows) _row(r)],
+                        ),
+                      ),
+                    )),
+                    if (_pageCount > 1) _pager(filtered.length),
+                  ] else ...[
+                    _header(),
+                    ..._pageRows.map(_row),
+                    if (_pageCount > 1) _pager(filtered.length),
+                  ],
+                ],
               );
+              // With no rows there are no columns to reach, so the
+              // message is laid out in the box the window shows.
+              // Centred in the full table width, a phone showed its
+              // last few letters at the right edge and nothing else.
+              if (!box.hasBoundedWidth ||
+                  box.maxWidth >= need ||
+                  filtered.isEmpty) {
+                return body;
+              }
+              return _scrollsSideways(need, body);
+            }),
+          ),
+        ),
+      ];
+      // ── AND THE ROWS NEVER SHRINK TO NOTHING ────────────────────────
+      //
+      // Shrinking the card into whatever the toolbar left could give
+      // it a column header and no row under it, and a row area with
+      // no height cannot be scrolled either. So where the pinned rows
+      // would come out under `_rowsKept`, the card is held at
+      // `_cardFloor`, which keeps the 80 px of rows the estimate
+      // always kept, and the table scrolls as a whole inside the slot
+      // (that is where the live table drew over the bottom of its
+      // slot). Where it fits, this scroller has nowhere to go and
+      // nothing changes. On a phone nothing is pinned, the card stands
+      // whole, and this scroller is the only one.
+      final Widget table = slotted
+          ? SingleChildScrollView(
+              primary: false,
+              child: _TableInSlot(
+                slot: constraints.maxHeight,
+                probe: _rowsProbe,
+                rowsKept: _rowsKept,
+                floor: filtered.isEmpty || !pinned
+                    // Nothing in the card scrolls by itself here (a
+                    // message, or rows that are not pinned), so the
+                    // card stands whole.
+                    ? double.infinity
+                    : _cardFloor,
+                children: parts,
+              ),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: parts,
+            );
 
-        if (!wide || _peeked == null || widget.quickView == null) {
-          return table;
-        }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: table),
-            const SizedBox(width: AppSpace.md),
-            SizedBox(width: 380, child: _peekPanel(_peeked as T)),
-          ],
-        );
-      },
-    );
+      if (!wide || _peeked == null || widget.quickView == null) {
+        return table;
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: table),
+          const SizedBox(width: AppSpace.md),
+          SizedBox(width: 380, child: _peekPanel(_peeked as T)),
+        ],
+      );
+    });
   }
 
   /// The sideways thumb: its thickness, the gap on each side of it,
@@ -713,13 +686,11 @@ class _AppTableState<T> extends State<AppTable<T>> {
         // Clear of the card's rounded corners at both ends.
         mainAxisMargin: AppSpace.sm,
         radius: const Radius.circular(AppRadius.pill),
-        thumbColor: WidgetStateProperty.resolveWith(
-          (states) =>
-              states.contains(WidgetState.hovered) ||
-                  states.contains(WidgetState.dragged)
-              ? cc.textSecondary
-              : cc.lineStrong,
-        ),
+        thumbColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.hovered) ||
+                    states.contains(WidgetState.dragged)
+                ? cc.textSecondary
+                : cc.lineStrong),
       ),
       child: Scrollbar(
         controller: _sideways,
@@ -835,7 +806,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
     // count, then the controls. `_toolbarGrid` takes them apart by
     // that order.
     final items = <Widget>[
-      if (widget.showSearch)
+        if (widget.showSearch)
         SizedBox(
           width: grid ? double.infinity : 260,
           height: grid ? _touch : _control,
@@ -849,10 +820,8 @@ class _AppTableState<T> extends State<AppTable<T>> {
               contentPadding: const EdgeInsets.symmetric(vertical: 0),
               hintText: widget.searchHint,
               prefixIcon: const Icon(Icons.search, size: 17),
-              prefixIconConstraints: const BoxConstraints(
-                minWidth: 34,
-                minHeight: 34,
-              ),
+              prefixIconConstraints:
+                  const BoxConstraints(minWidth: 34, minHeight: 34),
               suffixIcon: _m.search.isEmpty
                   ? null
                   : IconButton(
@@ -875,36 +844,36 @@ class _AppTableState<T> extends State<AppTable<T>> {
             onChanged: _onSearchChanged,
           ),
         ),
-      Text(
-        _m.search.trim().isEmpty
-            ? '${widget.rows.length} '
+        Text(
+          _m.search.trim().isEmpty
+              ? '${widget.rows.length} '
                   'row${widget.rows.length == 1 ? '' : 's'}'
-            : '${filtered.length} of ${widget.rows.length}',
-        style: AppType.labelSmall(),
-      ),
-      ...widget.toolbarExtras,
-      _columnsMenu(cell: grid),
-      if (widget.exportName != null)
-        OutlinedButton.icon(
-          icon: const Icon(Icons.download_outlined, size: 15),
-          label: const Text('Export'),
-          // Height through the button's OWN style, not a SizedBox
-          // around it. Wrapping it constrained the Row that holds the
-          // icon and the label, and the label was the part that lost
-          // — the toolbar came back with a lone download glyph and no
-          // word next to it. A Material button already knows how to
-          // be a given height; it does not know how to be squeezed.
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(0, _control),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            padding: const EdgeInsets.symmetric(horizontal: AppSpace.smd),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-            ),
-          ),
-          onPressed: filtered.isEmpty ? null : _export,
+              : '${filtered.length} of ${widget.rows.length}',
+          style: AppType.labelSmall(),
         ),
-    ];
+        ...widget.toolbarExtras,
+        _columnsMenu(cell: grid),
+        if (widget.exportName != null)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.download_outlined, size: 15),
+            label: const Text('Export'),
+            // Height through the button's OWN style, not a SizedBox
+            // around it. Wrapping it constrained the Row that holds the
+            // icon and the label, and the label was the part that lost
+            // — the toolbar came back with a lone download glyph and no
+            // word next to it. A Material button already knows how to
+            // be a given height; it does not know how to be squeezed.
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, _control),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.smd),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
+            ),
+            onPressed: filtered.isEmpty ? null : _export,
+          ),
+      ];
     if (grid) return _toolbarGrid(items);
     return Wrap(
       spacing: AppSpace.sm,
@@ -927,10 +896,10 @@ class _AppTableState<T> extends State<AppTable<T>> {
     final count = items[lead - 1];
     final controls = items.sublist(lead);
     Widget cell(int i) => Expanded(
-      child: i < controls.length
-          ? SizedBox(height: _touch, child: controls[i])
-          : const SizedBox(),
-    );
+          child: i < controls.length
+              ? SizedBox(height: _touch, child: controls[i])
+              : const SizedBox(),
+        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -940,13 +909,11 @@ class _AppTableState<T> extends State<AppTable<T>> {
           const SizedBox(height: AppSpace.sm),
         ],
         for (var i = 0; i < controls.length; i += 2) ...[
-          Row(
-            children: [
-              cell(i),
-              const SizedBox(width: AppSpace.sm),
-              cell(i + 1),
-            ],
-          ),
+          Row(children: [
+            cell(i),
+            const SizedBox(width: AppSpace.sm),
+            cell(i + 1),
+          ]),
           const SizedBox(height: AppSpace.sm),
         ],
         count,
@@ -960,9 +927,8 @@ class _AppTableState<T> extends State<AppTable<T>> {
   /// hidden" did not fit half of a 390 px screen.
   Widget _columnsMenu({bool cell = false}) {
     final hiddenCount = _m.hidden.length;
-    final label = hiddenCount == 0
-        ? 'Columns'
-        : 'Columns · $hiddenCount hidden';
+    final label =
+        hiddenCount == 0 ? 'Columns' : 'Columns · $hiddenCount hidden';
     return PopupMenuButton<String>(
       tooltip: 'Choose columns',
       // The menu stays open while ticking: choosing five columns should
@@ -987,32 +953,28 @@ class _AppTableState<T> extends State<AppTable<T>> {
                 border: Border.all(color: cc.lineStrong),
               ),
               alignment: Alignment.centerLeft,
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppType.bodySmall(color: cc.textPrimary),
-              ),
+              child: Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.bodySmall(color: cc.textPrimary)),
             )
           : Chip(
-              avatar: const Icon(Icons.view_column_outlined, size: 15),
-              label: Text(label),
-              labelStyle: AppType.bodySmall(),
-              // A Chip defaults to a pill and to whatever height its content
-              // implies. Pinned to the same height and the same corner as the
-              // field and the button beside it.
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                side: BorderSide(color: cc.line),
-              ),
-              backgroundColor: cc.surface,
-              visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.xs,
-                vertical: 9,
-              ),
-            ),
+        avatar: const Icon(Icons.view_column_outlined, size: 15),
+        label: Text(label),
+        labelStyle: AppType.bodySmall(),
+        // A Chip defaults to a pill and to whatever height its content
+        // implies. Pinned to the same height and the same corner as the
+        // field and the button beside it.
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          side: BorderSide(color: cc.line),
+        ),
+        backgroundColor: cc.surface,
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.xs, vertical: 9),
+      ),
     );
   }
 
@@ -1020,9 +982,8 @@ class _AppTableState<T> extends State<AppTable<T>> {
 
   Widget _bulkBar(List<T> filtered) {
     final visibleIds = {for (final r in filtered) widget.rowId(r)};
-    final offscreen = _m.selected
-        .where((id) => !visibleIds.contains(id))
-        .length;
+    final offscreen =
+        _m.selected.where((id) => !visibleIds.contains(id)).length;
     final chosen = [
       for (final r in widget.rows)
         if (_m.selected.contains(widget.rowId(r))) r,
@@ -1042,9 +1003,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
       width: double.infinity,
       margin: const EdgeInsets.only(top: AppSpace.sm),
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.smd,
-        vertical: AppSpace.xs,
-      ),
+          horizontal: AppSpace.smd, vertical: AppSpace.xs),
       decoration: BoxDecoration(
         color: cc.gold100,
         borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -1060,10 +1019,9 @@ class _AppTableState<T> extends State<AppTable<T>> {
             offscreen == 0
                 ? '${_m.selected.length} selected'
                 : '${_m.selected.length} selected '
-                      '($offscreen not shown by this filter)',
-            style: AppType.bodySmall(
-              color: cc.ink900,
-            ).copyWith(fontWeight: FontWeight.w600),
+                    '($offscreen not shown by this filter)',
+            style: AppType.bodySmall(color: cc.ink900)
+                .copyWith(fontWeight: FontWeight.w600),
           ),
           TextButton(
             onPressed: () => _set(_m.selected.clear),
@@ -1073,13 +1031,13 @@ class _AppTableState<T> extends State<AppTable<T>> {
             a.destructive
                 ? OutlinedButton.icon(
                     icon: Icon(a.icon, size: 15, color: cc.error),
-                    label: Text(a.label, style: TextStyle(color: cc.error)),
+                    label: Text(a.label,
+                        style: TextStyle(color: cc.error)),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(0, _control),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpace.smd,
-                      ),
+                          horizontal: AppSpace.smd),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(AppRadius.sm),
                       ),
@@ -1093,8 +1051,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
                       minimumSize: const Size(0, _control),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpace.smd,
-                      ),
+                          horizontal: AppSpace.smd),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(AppRadius.sm),
                       ),
@@ -1111,23 +1068,17 @@ class _AppTableState<T> extends State<AppTable<T>> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text(
-            '${a.label} ${chosen.length} '
-            'row${chosen.length == 1 ? '' : 's'}?',
-          ),
-          content: const Text(
-            'This applies to every selected row, '
-            'including any the current filter is not showing.',
-          ),
+          title: Text('${a.label} ${chosen.length} '
+              'row${chosen.length == 1 ? '' : 's'}?'),
+          content: const Text('This applies to every selected row, '
+              'including any the current filter is not showing.'),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel')),
             FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(a.label),
-            ),
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(a.label)),
           ],
         ),
       );
@@ -1149,8 +1100,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
 
   Widget _header() {
     final filtered = _filtered;
-    final allShown =
-        filtered.isNotEmpty &&
+    final allShown = filtered.isNotEmpty &&
         filtered.every((r) => _m.selected.contains(widget.rowId(r)));
     return Container(
       decoration: BoxDecoration(
@@ -1163,46 +1113,31 @@ class _AppTableState<T> extends State<AppTable<T>> {
         border: Border(bottom: BorderSide(color: cc.lineStrong)),
       ),
       padding: const EdgeInsets.symmetric(vertical: AppSpace.xs2),
-      child: Row(
-        children: [
-          if (widget.bulkActions.isNotEmpty)
-            SizedBox(
-              width: 38,
-              child: Checkbox(
-                value: allShown,
-                // Select-all takes the FILTERED set, never the whole
-                // dataset — the checkbox at the top of a search result
-                // that quietly selects 4,000 rows is a classic.
-                onChanged: (v) => _set(() {
-                  for (final r in filtered) {
-                    final id = widget.rowId(r);
-                    if (v == true) {
-                      _m.selected.add(id);
-                    } else {
-                      _m.selected.remove(id);
-                    }
+      child: Row(children: [
+        if (widget.bulkActions.isNotEmpty)
+          SizedBox(
+            width: 38,
+            child: Checkbox(
+              value: allShown,
+              // Select-all takes the FILTERED set, never the whole
+              // dataset — the checkbox at the top of a search result
+              // that quietly selects 4,000 rows is a classic.
+              onChanged: (v) => _set(() {
+                for (final r in filtered) {
+                  final id = widget.rowId(r);
+                  if (v == true) {
+                    _m.selected.add(id);
+                  } else {
+                    _m.selected.remove(id);
                   }
-                }),
-              ),
+                }
+              }),
             ),
-          if (widget.actionsFirst &&
-              (widget.rowActions != null || widget.quickView != null))
-            SizedBox(
-              width: widget.actionsWidth,
-              child: Padding(
-                padding: const EdgeInsets.only(left: AppSpace.sm),
-                child: Text(
-                  'Actions',
-                  style: AppType.labelSmall(color: cc.textSecondary),
-                ),
-              ),
-            ),
-          for (final c in _visible) _sized(c, _headCell(c)),
-          if (!widget.actionsFirst &&
-              (widget.rowActions != null || widget.quickView != null))
-            SizedBox(width: widget.actionsWidth),
-        ],
-      ),
+          ),
+        for (final c in _visible) _sized(c, _headCell(c)),
+        if (widget.rowActions != null || widget.quickView != null)
+          SizedBox(width: widget.actionsWidth),
+      ]),
     );
   }
 
@@ -1213,33 +1148,31 @@ class _AppTableState<T> extends State<AppTable<T>> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
         child: Row(
-          mainAxisAlignment: c.numeric
-              ? MainAxisAlignment.end
-              : MainAxisAlignment.start,
+          mainAxisAlignment:
+              c.numeric ? MainAxisAlignment.end : MainAxisAlignment.start,
           children: [
             Flexible(
-              child: Text(
-                c.label,
-                overflow: TextOverflow.ellipsis,
-                // Spec §3: 10.5px letterspaced header labels, in
-                // secondary type on the paper band: 9.7:1 by day,
-                // 10.6:1 at night.
-                style: AppType.labelSmall(color: cc.textPrimary).copyWith(
-                  fontSize: 10.5,
-                  letterSpacing: 1.0,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+              child: Text(c.label,
+                  overflow: TextOverflow.ellipsis,
+                  // Spec §3: 10.5px letterspaced header labels, in
+                  // secondary type on the paper band: 9.7:1 by day,
+                  // 10.6:1 at night.
+                  style: AppType.labelSmall(color: cc.textPrimary)
+                      .copyWith(
+                          fontSize: 10.5,
+                          letterSpacing: 1.0,
+                          fontWeight: FontWeight.w700)),
             ),
             if (sorted)
               Icon(
-                _m.ascending ? Icons.arrow_upward : Icons.arrow_downward,
-                size: 12,
-                // The heading colour: navy by day, near-white at
-                // night, so the arrow is the strongest mark in the
-                // header and says which column orders the list.
-                color: cc.ink800,
-              ),
+                  _m.ascending
+                      ? Icons.arrow_upward
+                      : Icons.arrow_downward,
+                  size: 12,
+                  // The heading colour: navy by day, near-white at
+                  // night, so the arrow is the strongest mark in the
+                  // header and says which column orders the list.
+                  color: cc.ink800),
           ],
         ),
       ),
@@ -1250,34 +1183,6 @@ class _AppTableState<T> extends State<AppTable<T>> {
     final id = widget.rowId(r);
     final selected = _m.selected.contains(id);
     final peeked = _peeked != null && widget.rowId(_peeked as T) == id;
-    final Widget actions = widget.rowActions != null || widget.quickView != null
-        ? SizedBox(
-            width: widget.actionsWidth,
-            child: Row(
-              mainAxisAlignment: widget.actionsFirst
-                  ? MainAxisAlignment.start
-                  : MainAxisAlignment.end,
-              children: [
-                ...?widget.rowActions?.call(context, r),
-                if (widget.onOpen != null)
-                  IconButton(
-                    tooltip: 'Open',
-                    // Compact like every row action beside it: on a
-                    // touch platform the default 48px tap target
-                    // made Delete + Open 88px in a 76px slot.
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints(
-                      minWidth: 32,
-                      minHeight: 32,
-                    ),
-                    padding: EdgeInsets.zero,
-                    icon: const Icon(Icons.open_in_new, size: 15),
-                    onPressed: () => widget.onOpen!(r),
-                  ),
-              ],
-            ),
-          )
-        : const SizedBox.shrink();
     return InkWell(
       // ── NO onDoubleTap, DELIBERATELY ──────────────────────────────────
       //
@@ -1306,59 +1211,77 @@ class _AppTableState<T> extends State<AppTable<T>> {
           color: peeked
               ? cc.gold100
               : selected
-              ? cc.mist
-              : null,
-          border: Border(bottom: BorderSide(color: cc.line, width: .6)),
+                  ? cc.mist
+                  : null,
+          border: Border(
+              bottom: BorderSide(color: cc.line, width: .6)),
         ),
-        child: Row(
-          children: [
-            if (widget.bulkActions.isNotEmpty)
-              SizedBox(
-                width: 38,
-                child: Checkbox(
-                  value: selected,
-                  onChanged: (v) => _set(() {
-                    if (v == true) {
-                      _m.selected.add(id);
-                    } else {
-                      _m.selected.remove(id);
-                    }
-                  }),
+        child: Row(children: [
+          if (widget.bulkActions.isNotEmpty)
+            SizedBox(
+              width: 38,
+              child: Checkbox(
+                value: selected,
+                onChanged: (v) => _set(() {
+                  if (v == true) {
+                    _m.selected.add(id);
+                  } else {
+                    _m.selected.remove(id);
+                  }
+                }),
+              ),
+            ),
+          for (final c in _visible)
+            _sized(
+              c,
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+                child: Align(
+                  alignment: c.numeric
+                      ? Alignment.centerRight
+                      : Alignment.centerLeft,
+                  child: c.cell != null
+                      ? c.cell!(context, r)
+                      : Text(c.text(r),
+                          overflow: TextOverflow.ellipsis,
+                          style: c.numeric
+                              // Tabular figures, so columns of money
+                              // line up on the decimal.
+                              ? AppType.bodyDense(
+                                      color: cc.textPrimary)
+                                  .copyWith(fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ])
+                              : AppType.bodyDense(
+                                  color: cc.textPrimary)),
                 ),
               ),
-            if (widget.actionsFirst) actions,
-            for (final c in _visible)
-              _sized(
-                c,
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
-                  child: Align(
-                    alignment: c.numeric
-                        ? Alignment.centerRight
-                        : Alignment.centerLeft,
-                    child: c.cell != null
-                        ? c.cell!(context, r)
-                        : Text(
-                            c.text(r),
-                            overflow: TextOverflow.ellipsis,
-                            style: c.numeric
-                                // Tabular figures, so columns of money
-                                // line up on the decimal.
-                                ? AppType.bodyDense(
-                                    color: cc.textPrimary,
-                                  ).copyWith(
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  )
-                                : AppType.bodyDense(color: cc.textPrimary),
-                          ),
-                  ),
-                ),
+            ),
+          if (widget.rowActions != null || widget.quickView != null)
+            SizedBox(
+              width: widget.actionsWidth,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  ...?widget.rowActions?.call(context, r),
+                  if (widget.onOpen != null)
+                    IconButton(
+                      tooltip: 'Open',
+                      // Compact like every row action beside it: on a
+                      // touch platform the default 48px tap target
+                      // made Delete + Open 88px in a 76px slot.
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(
+                          minWidth: 32, minHeight: 32),
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(Icons.open_in_new, size: 15),
+                      onPressed: () => widget.onOpen!(r),
+                    ),
+                ],
               ),
-            if (!widget.actionsFirst) actions,
-          ],
-        ),
+            ),
+        ]),
       ),
     );
   }
@@ -1372,47 +1295,41 @@ class _AppTableState<T> extends State<AppTable<T>> {
     final to = ((_m.page + 1) * widget.pageSize).clamp(0, total);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppSpace.md,
-        AppSpace.sm,
-        AppSpace.md,
-        AppSpace.sm,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              'Showing $from–$to of $total',
+          AppSpace.md, AppSpace.sm, AppSpace.md, AppSpace.sm),
+      child: Row(children: [
+        Expanded(
+          child: Text('Showing $from–$to of $total',
               overflow: TextOverflow.ellipsis,
-              style: AppType.labelSmall(),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Previous page',
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            padding: EdgeInsets.zero,
-            icon: const Icon(Icons.chevron_left, size: 18),
-            onPressed: _m.page == 0 ? null : () => _set(() => _m.page--),
-          ),
-          for (final p in _pageWindow())
-            if (p < 0)
-              SizedBox(
-                width: 44,
-                height: 44,
-                child: Icon(Icons.more_horiz, size: 16, color: cc.textTertiary),
-              )
-            else
-              _pageButton(p),
-          IconButton(
-            tooltip: 'Next page',
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            padding: EdgeInsets.zero,
-            icon: const Icon(Icons.chevron_right, size: 18),
-            onPressed: _m.page + 1 >= _pageCount
-                ? null
-                : () => _set(() => _m.page++),
-          ),
-        ],
-      ),
+              style: AppType.labelSmall()),
+        ),
+        IconButton(
+          tooltip: 'Previous page',
+          constraints:
+              const BoxConstraints(minWidth: 44, minHeight: 44),
+          padding: EdgeInsets.zero,
+          icon: const Icon(Icons.chevron_left, size: 18),
+          onPressed: _m.page == 0 ? null : () => _set(() => _m.page--),
+        ),
+        for (final p in _pageWindow())
+          if (p < 0)
+            SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(Icons.more_horiz,
+                  size: 16, color: cc.textTertiary),
+            )
+          else
+            _pageButton(p),
+        IconButton(
+          tooltip: 'Next page',
+          constraints:
+              const BoxConstraints(minWidth: 44, minHeight: 44),
+          padding: EdgeInsets.zero,
+          icon: const Icon(Icons.chevron_right, size: 18),
+          onPressed:
+              _m.page + 1 >= _pageCount ? null : () => _set(() => _m.page++),
+        ),
+      ]),
     );
   }
 
@@ -1423,13 +1340,10 @@ class _AppTableState<T> extends State<AppTable<T>> {
     final count = _pageCount;
     final current = _m.page;
     if (count <= 7) return [for (var i = 0; i < count; i++) i];
-    final keep = <int>{
-      0,
-      count - 1,
-      current - 1,
-      current,
-      current + 1,
-    }.where((p) => p >= 0 && p < count).toList()..sort();
+    final keep = <int>{0, count - 1, current - 1, current, current + 1}
+        .where((p) => p >= 0 && p < count)
+        .toList()
+      ..sort();
     final out = <int>[];
     for (var i = 0; i < keep.length; i++) {
       if (i > 0 && keep[i] - keep[i - 1] > 1) out.add(-1);
@@ -1449,23 +1363,23 @@ class _AppTableState<T> extends State<AppTable<T>> {
           onTap: active ? null : () => _set(() => _m.page = page),
           borderRadius: BorderRadius.circular(AppRadius.xs),
           child: Container(
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            constraints:
+                const BoxConstraints(minWidth: 44, minHeight: 44),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppRadius.xs),
-              border: Border.all(color: active ? cc.ink800 : cc.line),
+              border:
+                  Border.all(color: active ? cc.ink800 : cc.line),
             ),
-            child: Text(
-              '${page + 1}',
-              style: AppType.labelSmall(
-                // ink800 is the heading navy in light and the
-                // heading white in dark — the digit on it
-                // flips with it.
-                color: active
-                    ? (cc.dark ? cc.paper : Colors.white)
-                    : cc.textSecondary,
-              ).copyWith(fontSize: 12),
-            ),
+            child: Text('${page + 1}',
+                style: AppType.labelSmall(
+                        // ink800 is the heading navy in light and the
+                        // heading white in dark — the digit on it
+                        // flips with it.
+                        color: active
+                            ? (cc.dark ? cc.paper : Colors.white)
+                            : cc.textSecondary)
+                    .copyWith(fontSize: 12)),
           ),
         ),
       ),
@@ -1478,52 +1392,43 @@ class _AppTableState<T> extends State<AppTable<T>> {
       // Room at the sides too: on a phone the lines wrap, and they
       // should not wrap against the card's edge.
       padding: const EdgeInsets.symmetric(
-        vertical: AppSpace.xl,
-        horizontal: AppSpace.md,
-      ),
+          vertical: AppSpace.xl, horizontal: AppSpace.md),
       child: Center(
-        child: Column(
-          children: [
-            Icon(
-              searching ? Icons.search_off : Icons.inbox_outlined,
-              size: 28,
-              color: cc.textTertiary,
-            ),
-            const SizedBox(height: AppSpace.sm),
-            Text(
+        child: Column(children: [
+          Icon(searching ? Icons.search_off : Icons.inbox_outlined,
+              size: 28, color: cc.textTertiary),
+          const SizedBox(height: AppSpace.sm),
+          Text(
               searching
                   ? 'Nothing matches "${_m.search.trim()}"'
                   : widget.emptyTitle,
               textAlign: TextAlign.center,
-              style: AppType.h3(),
-            ),
-            if (searching || widget.emptyHint.isNotEmpty) ...[
-              const SizedBox(height: AppSpace.xs),
-              Text(
+              style: AppType.h3()),
+          if (searching || widget.emptyHint.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.xs),
+            Text(
                 searching
                     ? '${widget.rows.length} rows are loaded — the search '
-                          'is hiding them, nothing is missing.'
+                        'is hiding them, nothing is missing.'
                     : widget.emptyHint,
                 textAlign: TextAlign.center,
-                style: AppType.bodySmall(),
-              ),
-            ],
-            if (searching) ...[
-              const SizedBox(height: AppSpace.sm),
-              TextButton(
-                onPressed: () {
-                  _debounce?.cancel();
-                  _set(() {
-                    _m.search = '';
-                    _search.clear();
-                    _m.page = 0;
-                  });
-                },
-                child: const Text('Clear the search'),
-              ),
-            ],
+                style: AppType.bodySmall()),
           ],
-        ),
+          if (searching) ...[
+            const SizedBox(height: AppSpace.sm),
+            TextButton(
+              onPressed: () {
+                _debounce?.cancel();
+                _set(() {
+                  _m.search = '';
+                  _search.clear();
+                  _m.page = 0;
+                });
+              },
+              child: const Text('Clear the search'),
+            ),
+          ],
+        ]),
       ),
     );
   }
@@ -1549,59 +1454,58 @@ class _AppTableState<T> extends State<AppTable<T>> {
   }
 
   Widget _peekPanel(T r) => Container(
-    decoration: BoxDecoration(
-      color: cc.surface,
-      border: Border.all(color: cc.line),
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      // e1, like the table card beside it (S-1): the peek was the
-      // one resting surface on the screen with no elevation, so
-      // it read as part of the page wash rather than a panel.
-      boxShadow: AppShadows.e1,
-    ),
-    padding: const EdgeInsets.all(AppSpace.smd),
-    child: _peekBody(r),
-  );
+        decoration: BoxDecoration(
+          color: cc.surface,
+          border: Border.all(color: cc.line),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          // e1, like the table card beside it (S-1): the peek was the
+          // one resting surface on the screen with no elevation, so
+          // it read as part of the page wash rather than a panel.
+          boxShadow: AppShadows.e1,
+        ),
+        padding: const EdgeInsets.all(AppSpace.smd),
+        child: _peekBody(r),
+      );
 
   Widget _peekBody(T r, {bool sheet = false}) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: Text(
-              'Quick view',
-              style: AppType.labelSmall().copyWith(fontWeight: FontWeight.w700),
+          Row(children: [
+            Expanded(
+                child: Text('Quick view',
+                    style: AppType.labelSmall()
+                        .copyWith(fontWeight: FontWeight.w700))),
+            IconButton(
+              tooltip: 'Close',
+              icon: const Icon(Icons.close, size: 16),
+              onPressed: () => sheet
+                  ? Navigator.pop(context)
+                  : _set(() => _peeked = null),
+            ),
+          ]),
+          const Divider(height: AppSpace.smd),
+          Flexible(
+            child: SingleChildScrollView(
+              child: widget.quickView!(context, r),
             ),
           ),
-          IconButton(
-            tooltip: 'Close',
-            icon: const Icon(Icons.close, size: 16),
-            onPressed: () =>
-                sheet ? Navigator.pop(context) : _set(() => _peeked = null),
-          ),
+          if (widget.onOpen != null) ...[
+            const SizedBox(height: AppSpace.sm),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.icon(
+                icon: const Icon(Icons.open_in_new, size: 15),
+                label: const Text('Open'),
+                onPressed: () {
+                  if (sheet) Navigator.pop(context);
+                  widget.onOpen!(r);
+                },
+              ),
+            ),
+          ],
         ],
-      ),
-      const Divider(height: AppSpace.smd),
-      Flexible(
-        child: SingleChildScrollView(child: widget.quickView!(context, r)),
-      ),
-      if (widget.onOpen != null) ...[
-        const SizedBox(height: AppSpace.sm),
-        Align(
-          alignment: Alignment.centerRight,
-          child: FilledButton.icon(
-            icon: const Icon(Icons.open_in_new, size: 15),
-            label: const Text('Open'),
-            onPressed: () {
-              if (sheet) Navigator.pop(context);
-              widget.onOpen!(r);
-            },
-          ),
-        ),
-      ],
-    ],
-  );
+      );
 }
 
 /// A table in a slot with a height: the toolbar (every child but the
@@ -1643,9 +1547,7 @@ class _TableInSlot extends MultiChildRenderObjectWidget {
 
   @override
   void updateRenderObject(
-    BuildContext context,
-    _RenderTableInSlot renderObject,
-  ) {
+      BuildContext context, _RenderTableInSlot renderObject) {
     renderObject
       ..slot = slot
       ..floor = floor
@@ -1677,9 +1579,7 @@ class _ProbedRows extends SingleChildRenderObjectWidget {
 
   @override
   void updateRenderObject(
-    BuildContext context,
-    _RenderProbedRows renderObject,
-  ) {
+      BuildContext context, _RenderProbedRows renderObject) {
     renderObject.probe = probe;
   }
 }

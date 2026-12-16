@@ -2660,9 +2660,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
         .map((d) => ((d.data() || {}).posting || {}).invoice || "")
         .filter(Boolean))];
       const invoices = {};
+      // eslint-disable-next-line global-require
+      const ta = require("../functions/traveller-allocation.js");
       await Promise.all(numbers.map(async (n) => {
-        const s = await db.collection("invoices").doc(n).get();
-        if (s.exists) invoices[n] = s.data() || {};
+        const found = await ta.invoiceByNumber(db, n);
+        if (found) invoices[n] = found;
       }));
       const waiting = {};
       for (const d of subSnap.docs) {
@@ -3380,6 +3382,66 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * reversal (who, when, why) in its history. Refused once money has
    * been received or is waiting to be verified on the invoice.
    */
+  /** Imported travellers no invoice holds yet, for the invoice editor. */
+  app.get("/admin/posting/eligible", async (req, res, next) => {
+    try {
+      const gate = await travellerGate(req, res, "bookings.view");
+      if (!gate.ok) return;
+      // eslint-disable-next-line global-require
+      const ta = require("../functions/traveller-allocation.js");
+      // eslint-disable-next-line global-require
+      const sp = require("../functions/service-posting.js");
+      const wall = await travellerWall(gate.email);
+      const travellers = await ta.eligible(db, FieldValue, {
+        services: Object.keys(sp.SERVICES), sees: wall.sees });
+      res.status(200).json({ ok: true, travellers,
+        labels: Object.fromEntries(Object.entries(sp.SERVICES)
+          .map(([k, v]) => [k, v.label])) });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Links the travellers on an invoice to it, and frees the ones taken off. */
+  app.post("/admin/posting/link-invoice", async (req, res, next) => {
+    try {
+      const gate = await travellerGate(req, res, "bookings.update");
+      if (!gate.ok) return;
+      // eslint-disable-next-line global-require
+      const ta = require("../functions/traveller-allocation.js");
+      const b = req.body || {};
+      const staff = (await db.collection("staff").doc(gate.email).get())
+        .data() || {};
+      const r = await ta.link(db, FieldValue, {
+        number: b.number, kind: b.kind === "invoice" ? "invoice" : "draft",
+        partyType: b.partyType === "b2b" ? "b2b" : "b2c",
+        agentId: b.agentId, agentName: b.agentName,
+        customerName: b.customerName, service: b.service, ids: b.ids,
+        amounts: b.amounts && typeof b.amounts === "object" ? b.amounts : {},
+        by: gate.email, byName: String(staff.name || gate.email) });
+      if (r.status === 409) {
+        res.status(409).json({ taken: r.taken, error:
+          r.taken.map((t) => `${t.name} ${t.invoice
+            ? `is already on ${t.invoice}` : t.reason}`).join(". ") +
+          ". Take them off this invoice; nothing was saved." });
+        return;
+      }
+      if (r.status !== 200) {
+        res.status(r.status).json({ error: r.error });
+        return;
+      }
+      if (r.linked > 0) {
+        await db.collection("activity").add({ user: gate.email,
+          action: "travellers linked to invoice", module: "invoices",
+          detail: `${r.linked} imported travellers on ${String(b.number)}`,
+          at: new Date().toISOString() });
+      }
+      res.status(200).json({ ok: true, linked: r.linked });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   app.post("/admin/posting/reverse", async (req, res, next) => {
     try {
       const who = await postingCaller(req, res);
@@ -3403,6 +3465,13 @@ function createApp(db, { log, auth = null, FieldValue = null,
         invRef.get(),
         db.collection("postingRows").where("posting.invoice", "==", number).get(),
         db.collection("paymentSubmissions").where("invoice", "==", number).get()]);
+      if (rowSnap.docs.some((d) =>
+        ((d.data() || {}).posting || {}).via === "invoice")) {
+        res.status(400).json({ error: "These travellers were added on the " +
+          "invoice itself. Cancel the invoice in Invoices & Receipts and " +
+          "they are free again." });
+        return;
+      }
       if (!invSnap.exists || !rowSnap.docs.length) {
         res.status(404).json({ error: "No posting was found for that invoice." });
         return;

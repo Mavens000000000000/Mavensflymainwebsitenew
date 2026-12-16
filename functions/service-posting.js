@@ -386,9 +386,13 @@ function statuses(row, invoice, submittedPkr) {
   return {
     import: row.state === "rejected" ? "Rejected"
       : failed ? "Failed" : "Imported",
-    allocation: failed ? "" : row.agentId ? "Allocated" : "Not Allocated",
-    posting: failed ? "" : posted ? "Posted to Agent Account"
-      : "Not Posted to Agent Account",
+    allocation: failed ? ""
+      : row.agentId || row.customer ? "Allocated" : "Not Allocated",
+    posting: failed ? "" : !posted ? "Not Posted to Agent Account"
+      : row.posting.via === "invoice" && row.posting.reserved
+        ? "Reserved on a draft"
+        : row.posting.account === "customer" ? "Posted to Customer Account"
+          : "Posted to Agent Account",
     payment,
     paymentPosted: payment === "Fully Paid" || payment === "Partially Paid",
     submitted: posted && (Number(submittedPkr) || 0) > 0,
@@ -482,7 +486,8 @@ function publicRow(id, d, invoice, submittedPkr) {
     id, service: r.service || "", batch: r.batch || "", line: r.line || 0,
     fields: r.fields || {}, errors: Array.isArray(r.errors) ? r.errors : [],
     state: r.state || "imported", duplicateOf: r.duplicateOf || "",
-    agentId: r.agentId || "", agentName: r.agentName || "",
+    agentId: r.agentId || "",
+    agentName: r.agentName || (r.customer ? `${r.customer} (customer)` : ""),
     allocatedBy: r.allocatedBy || "", allocatedAt: r.allocatedAt || "",
     importedBy: r.importedBy || "", importedAt: r.importedAt || "",
     source: r.source || "",

@@ -65,6 +65,92 @@ Future<PostingAgent> createPostingParty(
   return PostingAgent('${m['id']}', '${m['name']}', code: '${m['code'] ?? ''}');
 }
 
+/// An imported traveller no invoice holds yet, as the invoice editor
+/// offers it.
+class ImportedTraveller {
+  const ImportedTraveller({
+    required this.id,
+    required this.source,
+    required this.service,
+    required this.serviceLabel,
+    required this.name,
+    required this.passport,
+    required this.nationality,
+    required this.type,
+    required this.batch,
+    required this.importedAt,
+    required this.account,
+    required this.status,
+    required this.salePkr,
+    required this.title,
+    required this.details,
+    this.note = '',
+  });
+
+  factory ImportedTraveller.fromMap(Map<String, dynamic> m) =>
+      ImportedTraveller(
+        id: '${m['id'] ?? ''}',
+        source: '${m['source'] ?? ''}',
+        service: '${m['service'] ?? ''}',
+        serviceLabel: '${m['serviceLabel'] ?? ''}',
+        name: '${m['name'] ?? ''}',
+        passport: '${m['passport'] ?? ''}',
+        nationality: '${m['nationality'] ?? ''}',
+        type: '${m['type'] ?? ''}',
+        batch: '${m['batch'] ?? ''}',
+        importedAt: '${m['importedAt'] ?? ''}',
+        account: '${m['account'] ?? ''}',
+        status: '${m['status'] ?? ''}',
+        note: '${m['note'] ?? ''}',
+        salePkr: (m['salePkr'] as num?) ?? 0,
+        title: '${m['title'] ?? ''}',
+        details: [
+          for (final d in (m['details'] as List? ?? const []))
+            if (d is Map) (label: '${d['l'] ?? ''}', value: '${d['v'] ?? ''}'),
+        ],
+      );
+
+  final String id, source, service, serviceLabel, name, passport, nationality;
+  final String type, batch, importedAt, account, status, note, title;
+  final num salePkr;
+  final List<({String label, String value})> details;
+}
+
+/// Every imported traveller still free to be invoiced.
+Future<List<ImportedTraveller>> fetchEligibleTravellers() async {
+  final m =
+      await const HttpServicePostingApi()._call('/admin/posting/eligible');
+  return [
+    for (final t in (m['travellers'] as List? ?? const []))
+      if (t is Map) ImportedTraveller.fromMap(Map<String, dynamic>.from(t)),
+  ];
+}
+
+/// Makes [ids] the imported travellers of invoice [number]; any it held
+/// before and no longer lists are freed. Throws when one was taken by
+/// another invoice in the meantime.
+Future<void> linkInvoiceTravellers({
+  required String number,
+  required List<String> ids,
+  required String partyType,
+  String agentId = '',
+  String agentName = '',
+  String customerName = '',
+  String service = '',
+  Map<String, num> amounts = const {},
+}) =>
+    const HttpServicePostingApi()._call('/admin/posting/link-invoice', body: {
+      'number': number,
+      'kind': 'invoice',
+      'ids': ids,
+      'partyType': partyType,
+      'agentId': agentId,
+      'agentName': agentName,
+      'customerName': customerName,
+      'service': service,
+      'amounts': amounts,
+    });
+
 /// One imported row with its four separate statuses.
 class PostingRow {
   const PostingRow({
@@ -407,7 +493,7 @@ class HttpServicePostingApi implements ServicePostingApi {
       403 => 'Your login is not allowed to do this.',
       404 => 'This needs the latest server. Ask for the API to be deployed.',
       413 => 'The file is too large. Split it and upload each part.',
-      400 when said.isNotEmpty => said,
+      400 || 409 when said.isNotEmpty => said,
       _ => 'That did not work. Try again.',
     });
   }

@@ -89,9 +89,7 @@ enum PaymentFilter {
       case PaymentFilter.unpaid:
         return m.hasInvoice && m.receivedPkr <= 0;
       case PaymentFilter.part:
-        return m.hasInvoice &&
-            m.receivedPkr > 0 &&
-            m.outstandingPkr > 0;
+        return m.hasInvoice && m.receivedPkr > 0 && m.outstandingPkr > 0;
       case PaymentFilter.paid:
         // invoicedPkr > 0: a zero-total invoice has outstanding 0 with
         // nothing ever paid — that is not "paid in full".
@@ -160,43 +158,45 @@ List<ConfirmedBooking> applyLens(
   return switch (lens) {
     BookingLens.all => all,
     BookingLens.attention => [
-        for (final b in all)
-          if (b.tierAt(now) == AlertTier.critical ||
-              b.tierAt(now) == AlertTier.high)
-            b,
-      ],
+      for (final b in all)
+        if (b.tierAt(now) == AlertTier.critical ||
+            b.tierAt(now) == AlertTier.high)
+          b,
+    ],
     BookingLens.departingToday => [
-        for (final b in all)
-          if (b.stage.alertsLive && days(b) == 0) b,
-      ],
+      for (final b in all)
+        if (b.stage.alertsLive && days(b) == 0) b,
+    ],
     BookingLens.departingTomorrow => [
-        for (final b in all)
-          if (b.stage.alertsLive && days(b) == 1) b,
-      ],
+      for (final b in all)
+        if (b.stage.alertsLive && days(b) == 1) b,
+    ],
     BookingLens.next7 => [
-        for (final b in all)
-          if (b.stage.alertsLive &&
-              (days(b) ?? 999) >= 0 &&
-              (days(b) ?? 999) <= 7)
-            b,
-      ],
+      for (final b in all)
+        if (b.stage.alertsLive &&
+            (days(b) ?? 999) >= 0 &&
+            (days(b) ?? 999) <= 7)
+          b,
+    ],
     BookingLens.checkInsToday => [
-        for (final b in all)
-          if (b.stage.alertsLive)
-            if (b.components.any((c) =>
+      for (final b in all)
+        if (b.stage.alertsLive)
+          if (b.components.any(
+            (c) =>
                 c.kind == 'hotel' &&
                 c.startAt != null &&
-                _sameDay(c.startAt!, now)))
-              b,
-      ],
+                _sameDay(c.startAt!, now),
+          ))
+            b,
+    ],
     BookingLens.unconfirmed => [
-        for (final b in all)
-          if (b.stage.alertsLive && b.unconfirmed.isNotEmpty) b,
-      ],
+      for (final b in all)
+        if (b.stage.alertsLive && b.unconfirmed.isNotEmpty) b,
+    ],
     BookingLens.overdueTasks => [
-        for (final b in all)
-          if (b.stage.alertsLive && b.overdueTasks(now).isNotEmpty) b,
-      ],
+      for (final b in all)
+        if (b.stage.alertsLive && b.overdueTasks(now).isNotEmpty) b,
+    ],
     // "Payment outstanding" means money is still owed: no invoice
     // raised yet, a cancelled invoice (no live document stands), or a
     // live invoice with a balance. The old test stopped at the first
@@ -205,16 +205,17 @@ List<ConfirmedBooking> applyLens(
     // leads, so before the invoices stream arrives the count is the
     // old stable one and only grows to the true figure.
     BookingLens.unpaid => [
-        for (final b in all)
-          if (b.stage.alertsLive && _paymentOutstanding(b, invoices)) b,
-      ],
+      for (final b in all)
+        if (b.stage.alertsLive && _paymentOutstanding(b, invoices)) b,
+    ],
     BookingLens.refundOwed => [
-        for (final b in all) if (b.cancellation.refundOutstanding) b,
-      ],
+      for (final b in all)
+        if (b.cancellation.refundOutstanding) b,
+    ],
     BookingLens.ready => [
-        for (final b in all)
-          if (b.stage.alertsLive && b.isTravelReady) b,
-      ],
+      for (final b in all)
+        if (b.stage.alertsLive && b.isTravelReady) b,
+    ],
   };
 }
 
@@ -247,20 +248,20 @@ bool _sameDay(DateTime a, DateTime b) {
 }
 
 Color tierColour(AlertTier t) => switch (t) {
-      AlertTier.critical => cc.error,
-      AlertTier.high => cc.gold700,
-      AlertTier.watch => cc.ink500,
-      AlertTier.none => cc.textTertiary,
-    };
+  AlertTier.critical => cc.error,
+  AlertTier.high => cc.gold700,
+  AlertTier.watch => cc.ink500,
+  AlertTier.none => cc.textTertiary,
+};
 
 Color stageColour(BookingStage s) => switch (s) {
-      BookingStage.cancelled => cc.error,
-      BookingStage.onHold => cc.textTertiary,
-      BookingStage.completed => cc.success,
-      BookingStage.ready => cc.success,
-      BookingStage.travelling => cc.ink500,
-      _ => cc.gold700,
-    };
+  BookingStage.cancelled => cc.error,
+  BookingStage.onHold => cc.textTertiary,
+  BookingStage.completed => cc.success,
+  BookingStage.ready => cc.success,
+  BookingStage.travelling => cc.ink500,
+  _ => cc.gold700,
+};
 
 /// The stage as the redesign spec's chip (dot + label, spec pairs).
 /// Colours stay in the families [stageColour] already used — ice for
@@ -268,13 +269,11 @@ Color stageColour(BookingStage s) => switch (s) {
 /// cancelled — so the board reads exactly as before, in the shared
 /// grammar.
 Widget stageChip(BookingStage s) => switch (s) {
-      BookingStage.cancelled => StatusChip.cancelled(s.label),
-      BookingStage.completed ||
-      BookingStage.ready =>
-        StatusChip.confirmed(s.label),
-      BookingStage.onHold => StatusChip.draft(s.label),
-      _ => StatusChip.sent(s.label),
-    };
+  BookingStage.cancelled => StatusChip.cancelled(s.label),
+  BookingStage.completed || BookingStage.ready => StatusChip.confirmed(s.label),
+  BookingStage.onHold => StatusChip.draft(s.label),
+  _ => StatusChip.sent(s.label),
+};
 
 class AdminBookingCrmSection extends ConsumerStatefulWidget {
   const AdminBookingCrmSection({super.key});
@@ -306,6 +305,9 @@ class _AdminBookingCrmSectionState
   DateTimeRange? _booked;
   int _pageSize = 50;
 
+  /// On a phone the extra filters stay folded until asked for.
+  bool _moreFilters = false;
+
   bool get _filtered =>
       _service != null ||
       _client != null ||
@@ -321,12 +323,12 @@ class _AdminBookingCrmSectionState
       _travel != TravelWindow.any;
 
   void _clearFilters() => setState(() {
-        _service = _client = _assigned = _stage = null;
-        _agent = _vendor = _invoice = _createdBy = _currency = null;
-        _booked = null;
-        _payment = PaymentFilter.any;
-        _travel = TravelWindow.any;
-      });
+    _service = _client = _assigned = _stage = null;
+    _agent = _vendor = _invoice = _createdBy = _currency = null;
+    _booked = null;
+    _payment = PaymentFilter.any;
+    _travel = TravelWindow.any;
+  });
 
   static String _currencyOf(ConfirmedBooking b) {
     for (final c in b.components) {
@@ -350,7 +352,8 @@ class _AdminBookingCrmSectionState
     final me = ref.watch(staffSelfProvider).value;
     final canManage = staffCan(me, 'bookings.update');
     // Deleting is the CEO's and the Admin (Manager)'s alone.
-    final canDelete = me != null &&
+    final canDelete =
+        me != null &&
         (me.department == Department.superAdmin ||
             me.role == StaffRole.systemAdmin.id);
     final mine = ref.watch(myBookingsProvider);
@@ -358,15 +361,17 @@ class _AdminBookingCrmSectionState
     // Hoisted above the lens: the unpaid lens reads it too, and this
     // is the same single in-memory list the Accounts screens already
     // hold — no per-row read.
-    final invoices =
-        ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
-    final staff =
-        ref.watch(staffListProvider).value ?? const <StaffMember>[];
+    final invoices = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final staff = ref.watch(staffListProvider).value ?? const <StaffMember>[];
 
     if (!_lensChosen &&
         mine.isNotEmpty &&
-        applyLens(mine, BookingLens.attention, now, invoices: invoices)
-            .isEmpty) {
+        applyLens(
+          mine,
+          BookingLens.attention,
+          now,
+          invoices: invoices,
+        ).isEmpty) {
       _lens = BookingLens.all;
     } else if (!_lensChosen) {
       _lens = BookingLens.attention;
@@ -379,16 +384,28 @@ class _AdminBookingCrmSectionState
       ];
     }
     if (_stage != null) {
-      rows = [for (final b in rows) if (b.stage.id == _stage) b];
+      rows = [
+        for (final b in rows)
+          if (b.stage.id == _stage) b,
+      ];
     }
     if (_client != null) {
-      rows = [for (final b in rows) if (b.isB2b == (_client == 'b2b')) b];
+      rows = [
+        for (final b in rows)
+          if (b.isB2b == (_client == 'b2b')) b,
+      ];
     }
     if (_assigned != null) {
-      rows = [for (final b in rows) if (b.assignedTo == _assigned) b];
+      rows = [
+        for (final b in rows)
+          if (b.assignedTo == _assigned) b,
+      ];
     }
     if (_travel != TravelWindow.any) {
-      rows = [for (final b in rows) if (_travel.matches(b, now)) b];
+      rows = [
+        for (final b in rows)
+          if (_travel.matches(b, now)) b,
+      ];
     }
     if (_agent != null) {
       rows = [
@@ -403,10 +420,16 @@ class _AdminBookingCrmSectionState
       ];
     }
     if (_createdBy != null) {
-      rows = [for (final b in rows) if (b.createdBy == _createdBy) b];
+      rows = [
+        for (final b in rows)
+          if (b.createdBy == _createdBy) b,
+      ];
     }
     if (_currency != null) {
-      rows = [for (final b in rows) if (_currencyOf(b) == _currency) b];
+      rows = [
+        for (final b in rows)
+          if (_currencyOf(b) == _currency) b,
+      ];
     }
     if (_invoice != null) {
       rows = [
@@ -454,224 +477,260 @@ class _AdminBookingCrmSectionState
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SectionToolbar(
-          title: 'Booking CRM',
-          subtitle: 'Every confirmed booking, and what needs doing before '
-              'the customer travels.',
-          count: mine.length,
-          actions: [
-            // On a phone it is the icon alone, like Travellers by account.
-            if (!canOpenQuotationWork(ref.watch(staffSelfProvider).value))
-              ...const <Widget>[]
-            else if (MediaQuery.sizeOf(context).width >= 640) ...[
-              OutlinedButton.icon(
-                key: const ValueKey('crm-quotation-work'),
-                onPressed: () => showQuotationWork(context),
-                icon: const Icon(Icons.account_tree_outlined, size: 16),
-                label: Text(canEnterVendorCost(
-                        ref.watch(staffSelfProvider).value)
-                    ? 'Quotations and vendor costs'
-                        '${(ref.watch(costLinesWaitingProvider).value ?? 0) > 0 ? ' · ${ref.watch(costLinesWaitingProvider).value} waiting for cost' : ''}'
-                    : 'Confirmed quotations'),
-              ),
-              const SizedBox(width: AppSpace.sm),
-            ] else ...[
-              IconButton.outlined(
-                key: const ValueKey('crm-quotation-work'),
-                tooltip: canEnterVendorCost(ref.watch(staffSelfProvider).value)
-                    ? 'Quotations and vendor costs'
-                    : 'Confirmed quotations',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.account_tree_outlined, size: 17),
-                onPressed: () => showQuotationWork(context),
-              ),
-              const SizedBox(width: AppSpace.sm),
-            ],
-            SegmentedFilter(
-              options: const [
-                SegmentedOption('List'),
-                SegmentedOption('Calendar'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionToolbar(
+            title: 'Booking CRM',
+            subtitle:
+                'Every confirmed booking, and what needs doing before '
+                'the customer travels.',
+            count: mine.length,
+            actions: [
+              // On a phone it is the icon alone, like Travellers by account.
+              if (!canOpenQuotationWork(ref.watch(staffSelfProvider).value))
+                ...const <Widget>[]
+              else if (MediaQuery.sizeOf(context).width >= 640) ...[
+                OutlinedButton.icon(
+                  key: const ValueKey('crm-quotation-work'),
+                  onPressed: () => showQuotationWork(context),
+                  icon: const Icon(Icons.account_tree_outlined, size: 16),
+                  label: Text(
+                    canEnterVendorCost(ref.watch(staffSelfProvider).value)
+                        ? 'Quotations and vendor costs'
+                              '${(ref.watch(costLinesWaitingProvider).value ?? 0) > 0 ? ' · ${ref.watch(costLinesWaitingProvider).value} waiting for cost' : ''}'
+                        : 'Confirmed quotations',
+                  ),
+                ),
+                const SizedBox(width: AppSpace.sm),
+              ] else ...[
+                IconButton.outlined(
+                  key: const ValueKey('crm-quotation-work'),
+                  tooltip:
+                      canEnterVendorCost(ref.watch(staffSelfProvider).value)
+                      ? 'Quotations and vendor costs'
+                      : 'Confirmed quotations',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.account_tree_outlined, size: 17),
+                  onPressed: () => showQuotationWork(context),
+                ),
+                const SizedBox(width: AppSpace.sm),
               ],
-              selectedIndex: _calendar ? 1 : 0,
-              onChanged: (i) => setState(() => _calendar = i == 1),
-            ),
-            const SizedBox(width: AppSpace.sm),
-            // One list per account (Cash sale, customer, travel agent),
-            // uploaded once and ticked into any booking.
-            // On a phone it is the icon alone, so the toolbar is no
-            // taller than it was.
-            if (MediaQuery.sizeOf(context).width < 640)
-              IconButton.outlined(
-                key: const ValueKey('crm-traveller-lists'),
-                tooltip: 'Travellers by account',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.groups_outlined, size: 17),
-                onPressed: () =>
-                    showTravellerLists(context, canManage: canManage),
-              )
-            else
-              OutlinedButton.icon(
-                key: const ValueKey('crm-traveller-lists'),
-                icon: const Icon(Icons.groups_outlined, size: 17),
-                label: const Text('Travellers by account'),
-                onPressed: () =>
-                    showTravellerLists(context, canManage: canManage),
+              SegmentedFilter(
+                options: const [
+                  SegmentedOption('List'),
+                  SegmentedOption('Calendar'),
+                ],
+                selectedIndex: _calendar ? 1 : 0,
+                onChanged: (i) => setState(() => _calendar = i == 1),
               ),
-            const SizedBox(width: AppSpace.sm),
-            // Every traveller held, from lists and imported sheets.
-            OutlinedButton.icon(
-              key: const ValueKey('crm-traveller-register'),
-              icon: const Icon(Icons.badge_outlined, size: 17),
-              label: const Text('Traveller Register'),
-              onPressed: () =>
-                  showTravellerRegister(context, canManage: canManage),
-            ),
-            const SizedBox(width: AppSpace.sm),
-            // Every service that travels soon and what it still needs,
-            // from the same department-scoped list as the calendar.
-            OutlinedButton.icon(
-              key: const ValueKey('crm-departures'),
-              icon: const Icon(Icons.flight_takeoff_outlined, size: 17),
-              label: const Text('Departures'),
-              onPressed: () => showBookingDepartures(context),
-            ),
-            const SizedBox(width: AppSpace.sm),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.summarize_outlined, size: 17),
-              label: const Text('Reports'),
-              onPressed: () => showBookingReports(context),
-            ),
-            const SizedBox(width: AppSpace.sm),
-            if (canManage)
-              FilledButton.icon(
-                icon: const Icon(Icons.add, size: 17),
-                label: const Text('Add booking'),
-                onPressed: () async {
-                  final made = await showNewBooking(context, ref);
-                  if (made != null && context.mounted) {
-                    await showBookingDetail(context, made.number);
-                  }
-                },
-              )
-            else
-              Text('View only — changes need "bookings.update".',
-                  style: AppType.bodySmall(color: cc.textSecondary)),
-          ],
-        ),
-        const SizedBox(height: AppSpace.md),
-        // The calendar draws the same department-scoped list, NOT the
-        // lens: a saved view that silently hid two thirds of the month
-        // would be worse than no calendar at all.
-        if (_calendar)
-          Expanded(
-              child: BookingCalendar(
-            bookings: mine,
-            // Same quick-add flow as the toolbar's Add booking —
-            // the calendar's day-empty CTA is a second door into
-            // it, never a second create path. View-only users
-            // get no callback, so no CTA renders.
-            onAddBooking: canManage
-                ? () async {
-                    final made =
-                        await showNewBooking(context, ref);
-                    if (made != null && context.mounted) {
-                      await showBookingDetail(
-                          context, made.number);
-                    }
-                  }
-                : null,
-          ))
-        else ...[
-          // Layout restructure (§2.7): the 9-tile horizontal
-          // conveyor becomes one compact lens bar with counts; the
-          // Service/Status/Payment/Travel selects move into the
-          // table's own toolbar; no outer page scroll, so the
-          // sticky header actually sticks.
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(child: _lensBar(mine, now, invoices)),
               const SizedBox(width: AppSpace.sm),
-              const InfoHint(
+              // One list per account (Cash sale, customer, travel agent),
+              // uploaded once and ticked into any booking.
+              // On a phone it is the icon alone, so the toolbar is no
+              // taller than it was.
+              if (MediaQuery.sizeOf(context).width < 640)
+                IconButton.outlined(
+                  key: const ValueKey('crm-traveller-lists'),
+                  tooltip: 'Travellers by account',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.groups_outlined, size: 17),
+                  onPressed: () =>
+                      showTravellerLists(context, canManage: canManage),
+                )
+              else
+                OutlinedButton.icon(
+                  key: const ValueKey('crm-traveller-lists'),
+                  icon: const Icon(Icons.groups_outlined, size: 17),
+                  label: const Text('Travellers by account'),
+                  onPressed: () =>
+                      showTravellerLists(context, canManage: canManage),
+                ),
+              const SizedBox(width: AppSpace.sm),
+              // Every traveller held, from lists and imported sheets.
+              OutlinedButton.icon(
+                key: const ValueKey('crm-traveller-register'),
+                icon: const Icon(Icons.badge_outlined, size: 17),
+                label: const Text('Traveller Register'),
+                onPressed: () =>
+                    showTravellerRegister(context, canManage: canManage),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              // Every service that travels soon and what it still needs,
+              // from the same department-scoped list as the calendar.
+              OutlinedButton.icon(
+                key: const ValueKey('crm-departures'),
+                icon: const Icon(Icons.flight_takeoff_outlined, size: 17),
+                label: const Text('Departures'),
+                onPressed: () => showBookingDepartures(context),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.summarize_outlined, size: 17),
+                label: const Text('Reports'),
+                onPressed: () => showBookingReports(context),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              if (canManage)
+                FilledButton.icon(
+                  icon: const Icon(Icons.add, size: 17),
+                  label: const Text('Add booking'),
+                  onPressed: () async {
+                    final made = await showNewBooking(context, ref);
+                    if (made != null && context.mounted) {
+                      await showBookingDetail(context, made.number);
+                    }
+                  },
+                )
+              else
+                Text(
+                  'View only — changes need "bookings.update".',
+                  style: AppType.bodySmall(color: cc.textSecondary),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          // The calendar draws the same department-scoped list, NOT the
+          // lens: a saved view that silently hid two thirds of the month
+          // would be worse than no calendar at all.
+          if (_calendar)
+            Expanded(
+              child: BookingCalendar(
+                bookings: mine,
+                // Same quick-add flow as the toolbar's Add booking —
+                // the calendar's day-empty CTA is a second door into
+                // it, never a second create path. View-only users
+                // get no callback, so no CTA renders.
+                onAddBooking: canManage
+                    ? () async {
+                        final made = await showNewBooking(context, ref);
+                        if (made != null && context.mounted) {
+                          await showBookingDetail(context, made.number);
+                        }
+                      }
+                    : null,
+              ),
+            )
+          else ...[
+            // Layout restructure (§2.7): the 9-tile horizontal
+            // conveyor becomes one compact lens bar with counts; the
+            // Service/Status/Payment/Travel selects move into the
+            // table's own toolbar; no outer page scroll, so the
+            // sticky header actually sticks.
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: _lensBar(mine, now, invoices)),
+                const SizedBox(width: AppSpace.sm),
+                const InfoHint(
                   'This list shows your department\'s bookings and any '
                   'assigned to you. "Needs attention" is everything with '
                   'an overdue task, a supplier who has not confirmed, a '
                   'confirmation with no reference, a deadline about to '
                   'pass or a refund still owed — the rest of the views '
-                  'narrow it further.'),
-            ],
-          ),
-          const SizedBox(height: AppSpace.smd),
-          Expanded(
-            child: AppTable<ConfirmedBooking>(
-              stateKey: 'booking-crm',
-              stickyHeader: true,
-              rows: rows,
-              rowId: (b) => b.number,
-              columns: bookingCrmColumns(now, invoices, staff: staff),
-              searchHint: 'Booking, customer, PNR, invoice…',
-              exportName: 'mavensfly-bookings',
-              pageSize: _pageSize,
-              toolbarExtras: _toolbarExtras(mine, invoices),
-              onOpen: (b) => showBookingDetail(context, b.number),
-              actionsWidth: canDelete ? 108 : 76,
-              actionsFirst: true,
-              rowActions: (context, b) => [
-                if (canManage)
-                  IconButton(
-                    key: ValueKey('booking-edit-${b.number}'),
-                    tooltip: 'Open and edit',
-                    constraints:
-                        const BoxConstraints(minWidth: 32, minHeight: 32),
-                    padding: EdgeInsets.zero,
-                    icon: Icon(Icons.edit_outlined,
-                        size: 17, color: cc.textSecondary),
-                    onPressed: () => showBookingDetail(context, b.number),
-                  ),
-                if (canDelete)
-                  IconButton(
-                    key: ValueKey('booking-delete-${b.number}'),
-                    tooltip: 'Delete booking',
-                    constraints:
-                        const BoxConstraints(minWidth: 32, minHeight: 32),
-                    padding: EdgeInsets.zero,
-                    icon: Icon(Icons.delete_outline, size: 17, color: cc.error),
-                    onPressed: () => _delete([b], ask: true),
-                  ),
+                  'narrow it further.',
+                ),
               ],
-              bulkActions: [
-                if (canDelete)
-                  AppBulkAction<ConfirmedBooking>(
-                    label: 'Delete',
-                    icon: Icons.delete_outline,
-                    onRun: (chosen) => _delete(chosen),
-                  ),
-                if (canManage)
-                  AppBulkAction<ConfirmedBooking>(
-                    label: 'Cancel bookings',
-                    icon: Icons.block_outlined,
-                    onRun: (chosen) => _cancelMany(chosen),
-                  ),
-              ],
-              quickView: (context, b) =>
-                  bookingCrmPeek(b, now, invoices, staff: staff),
-              emptyTitle: _lens == BookingLens.attention
-                  ? 'Nothing needs attention'
-                  : 'Nothing here',
-              emptyHint: _lens == BookingLens.attention
-                  ? 'No confirmed booking has an overdue task, a '
-                      'deadline inside a week, or a supplier still '
-                      'to confirm. This is the state to aim for.'
-                  : 'No booking matches this view.',
             ),
-          ),
-          _loadOlder(mine.length),
+            const SizedBox(height: AppSpace.smd),
+            Expanded(
+              child: AppTable<ConfirmedBooking>(
+                stateKey: 'booking-crm',
+                stickyHeader: true,
+                rows: rows,
+                rowId: (b) => b.number,
+                // Edit and Delete sit first, so a wide table never
+                // scrolls them out of sight.
+                columns: [
+                  if (canManage)
+                    AppColumn<ConfirmedBooking>(
+                      id: 'actions',
+                      label: 'Actions',
+                      text: (_) => '',
+                      width: canDelete ? 96 : 56,
+                      minWidth: 56,
+                      searchable: false,
+                      cell: (context, b) => FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              key: ValueKey('booking-edit-${b.number}'),
+                              tooltip: 'Open and edit',
+                              constraints: const BoxConstraints(
+                                minWidth: 32,
+                                minHeight: 32,
+                              ),
+                              padding: EdgeInsets.zero,
+                              icon: Icon(
+                                Icons.edit_outlined,
+                                size: 17,
+                                color: cc.textSecondary,
+                              ),
+                              onPressed: () =>
+                                  showBookingDetail(context, b.number),
+                            ),
+                            if (canDelete)
+                              IconButton(
+                                key: ValueKey('booking-delete-${b.number}'),
+                                tooltip: 'Delete booking',
+                                constraints: const BoxConstraints(
+                                  minWidth: 32,
+                                  minHeight: 32,
+                                ),
+                                padding: EdgeInsets.zero,
+                                icon: Icon(
+                                  Icons.delete_outline,
+                                  size: 17,
+                                  color: cc.error,
+                                ),
+                                onPressed: () => _delete([b], ask: true),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ...bookingCrmColumns(now, invoices, staff: staff),
+                ],
+                searchHint: 'Booking, customer, PNR, invoice…',
+                exportName: 'mavensfly-bookings',
+                pageSize: _pageSize,
+                toolbarExtras: _toolbarExtras(mine, invoices),
+                onOpen: (b) => showBookingDetail(context, b.number),
+                bulkActions: [
+                  if (canDelete)
+                    AppBulkAction<ConfirmedBooking>(
+                      label: 'Delete',
+                      icon: Icons.delete_outline,
+                      onRun: (chosen) => _delete(chosen),
+                    ),
+                  if (canManage)
+                    AppBulkAction<ConfirmedBooking>(
+                      label: 'Cancel bookings',
+                      icon: Icons.block_outlined,
+                      onRun: (chosen) => _cancelMany(chosen),
+                    ),
+                ],
+                quickView: (context, b) =>
+                    bookingCrmPeek(b, now, invoices, staff: staff),
+                emptyTitle: _lens == BookingLens.attention
+                    ? 'Nothing needs attention'
+                    : 'Nothing here',
+                emptyHint: _lens == BookingLens.attention
+                    ? 'No confirmed booking has an overdue task, a '
+                          'deadline inside a week, or a supplier still '
+                          'to confirm. This is the state to aim for.'
+                    : 'No booking matches this view.',
+              ),
+            ),
+            _loadOlder(mine.length),
+          ],
         ],
-      ]),
+      ),
     );
   }
-
 
   /// The morning board as one compact lens bar (layout restructure
   /// §2.7): SegmentedFilter-style pills with the same [applyLens]
@@ -679,10 +738,12 @@ class _AdminBookingCrmSectionState
   /// order. Red is reserved for the two lenses that cannot wait —
   /// Departing today and Overdue tasks — so "attention" keeps a
   /// gradient instead of four red tiles shouting at once.
-  Widget _lensBar(List<ConfirmedBooking> all, DateTime now,
-      List<InvoiceDoc> invoices) {
-    int n(BookingLens l) =>
-        applyLens(all, l, now, invoices: invoices).length;
+  Widget _lensBar(
+    List<ConfirmedBooking> all,
+    DateTime now,
+    List<InvoiceDoc> invoices,
+  ) {
+    int n(BookingLens l) => applyLens(all, l, now, invoices: invoices).length;
     const order = [
       BookingLens.attention,
       BookingLens.departingToday,
@@ -699,15 +760,17 @@ class _AdminBookingCrmSectionState
     Widget pill(BookingLens lens) {
       final count = n(lens);
       final selected = lens == _lens;
-      final urgent = (lens == BookingLens.departingToday ||
+      final urgent =
+          (lens == BookingLens.departingToday ||
               lens == BookingLens.overdueTasks) &&
           count > 0;
-      final labelStyle = AppType.bodySmall(
-        color: selected ? cc.textPrimary : cc.textSecondary,
-      ).copyWith(
-        fontSize: 13,
-        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-      );
+      final labelStyle =
+          AppType.bodySmall(
+            color: selected ? cc.textPrimary : cc.textSecondary,
+          ).copyWith(
+            fontSize: 13,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+          );
       return Semantics(
         button: true,
         selected: selected,
@@ -719,51 +782,56 @@ class _AdminBookingCrmSectionState
             onTap: selected
                 ? null
                 : () => setState(() {
-                      _lens = lens;
-                      _lensChosen = true;
-                    }),
+                    _lens = lens;
+                    _lensChosen = true;
+                  }),
             borderRadius: BorderRadius.circular(AppRadius.pill),
             child: AnimatedContainer(
               duration: AppMotion.uiFast,
               curve: Curves.easeOut,
               constraints: const BoxConstraints(minHeight: 40),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
                 color: selected ? cc.surface : Colors.transparent,
                 borderRadius: BorderRadius.circular(AppRadius.pill),
                 boxShadow: selected ? AppShadows.e1 : const <BoxShadow>[],
               ),
               child: Center(
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  if (urgent) ...[
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: cc.error,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (urgent) ...[
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: cc.error,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  Text.rich(
-                    TextSpan(children: [
-                      TextSpan(text: lens.label, style: labelStyle),
+                      const SizedBox(width: 6),
+                    ],
+                    Text.rich(
                       TextSpan(
-                        text: '  $count',
-                        style: labelStyle.copyWith(
-                            color: urgent ? cc.error : cc.textTertiary,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures()
-                            ]),
+                        children: [
+                          TextSpan(text: lens.label, style: labelStyle),
+                          TextSpan(
+                            text: '  $count',
+                            style: labelStyle.copyWith(
+                              color: urgent ? cc.error : cc.textTertiary,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                    ]),
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ]),
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -800,8 +868,7 @@ class _AdminBookingCrmSectionState
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
         child: OutlinedButton.icon(
-          onPressed: () =>
-              ref.read(bookingWindowProvider.notifier).widen(),
+          onPressed: () => ref.read(bookingWindowProvider.notifier).widen(),
           icon: const Icon(Icons.history, size: 16),
           label: Text('Load older (showing the newest $window)'),
         ),
@@ -809,98 +876,115 @@ class _AdminBookingCrmSectionState
     );
   }
 
-
-
-
   /// The table-toolbar selects (layout restructure §2.7). The old
   /// View dropdown is gone — the lens bar above the table sets the
   /// same [_lens] with counts; the InfoHint sits beside it.
   /// Checks first what may go, shows the count that can and each one
   /// that cannot with its reason, and deletes only on a second yes.
-  Future<void> _delete(List<ConfirmedBooking> chosen,
-      {bool ask = false}) async {
+  Future<void> _delete(
+    List<ConfirmedBooking> chosen, {
+    bool ask = false,
+  }) async {
     final messenger = ScaffoldMessenger.of(context);
     final numbers = [for (final b in chosen) b.number];
     try {
-      final check =
-          await ref.read(bookingDeleterProvider)(numbers, dryRun: true);
+      final check = await ref.read(bookingDeleterProvider)(
+        numbers,
+        dryRun: true,
+      );
       if (!mounted) return;
       final yes = await showDialog<String>(
-          context: context,
-          builder: (d) => AlertDialog(
-                title: Text(numbers.length == 1
-                    ? 'Delete this booking?'
-                    : 'Delete ${numbers.length} bookings?'),
-                content: SizedBox(
-                  width: 520,
-                  child: SingleChildScrollView(
-                    child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                              '${numbers.length} selected · '
-                              '${check.deleted.length} can be deleted · '
-                              '${check.refused.length} protected',
-                              key: const ValueKey('booking-delete-summary'),
-                              style: AppType.body()),
-                          const SizedBox(height: AppSpace.sm),
-                          if (check.deleted.isNotEmpty)
-                            Text(
-                                'Deleted for good, with history and '
-                                'costing: ${check.deleted.join(', ')}',
-                                style: AppType.bodySmall(
-                                    color: cc.textSecondary)),
-                          if (check.refused.isNotEmpty) ...[
-                            const SizedBox(height: AppSpace.sm),
-                            Text('Cannot be deleted',
-                                style: AppType.labelSmall(color: cc.error)),
-                            for (final r in check.refused)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Text(r,
-                                    style: AppType.bodySmall(
-                                        color: cc.textSecondary)),
-                              ),
-                          ],
-                        ]),
+        context: context,
+        builder: (d) => AlertDialog(
+          title: Text(
+            numbers.length == 1
+                ? 'Delete this booking?'
+                : 'Delete ${numbers.length} bookings?',
+          ),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${numbers.length} selected · '
+                    '${check.deleted.length} can be deleted · '
+                    '${check.refused.length} protected',
+                    key: const ValueKey('booking-delete-summary'),
+                    style: AppType.body(),
                   ),
-                ),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(d),
-                      child: const Text('Keep them')),
-                  if (check.refused.isNotEmpty)
-                    OutlinedButton(
-                        key: const ValueKey('booking-delete-cancel-instead'),
-                        onPressed: () => Navigator.pop(d, 'cancel'),
-                        child: const Text('Cancel the protected ones')),
+                  const SizedBox(height: AppSpace.sm),
                   if (check.deleted.isNotEmpty)
-                    FilledButton(
-                        key: const ValueKey('booking-delete-confirm'),
-                        style: FilledButton.styleFrom(
-                            backgroundColor: cc.error),
-                        onPressed: () => Navigator.pop(d, 'delete'),
-                        child: Text('Delete ${check.deleted.length}')),
+                    Text(
+                      'Deleted for good, with history and '
+                      'costing: ${check.deleted.join(', ')}',
+                      style: AppType.bodySmall(color: cc.textSecondary),
+                    ),
+                  if (check.refused.isNotEmpty) ...[
+                    const SizedBox(height: AppSpace.sm),
+                    Text(
+                      'Cannot be deleted',
+                      style: AppType.labelSmall(color: cc.error),
+                    ),
+                    for (final r in check.refused)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          r,
+                          style: AppType.bodySmall(color: cc.textSecondary),
+                        ),
+                      ),
+                  ],
                 ],
-              ));
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d),
+              child: const Text('Keep them'),
+            ),
+            if (check.refused.isNotEmpty)
+              OutlinedButton(
+                key: const ValueKey('booking-delete-cancel-instead'),
+                onPressed: () => Navigator.pop(d, 'cancel'),
+                child: const Text('Cancel the protected ones'),
+              ),
+            if (check.deleted.isNotEmpty)
+              FilledButton(
+                key: const ValueKey('booking-delete-confirm'),
+                style: FilledButton.styleFrom(backgroundColor: cc.error),
+                onPressed: () => Navigator.pop(d, 'delete'),
+                child: Text('Delete ${check.deleted.length}'),
+              ),
+          ],
+        ),
+      );
       if (yes == 'cancel') {
-        final blocked = {
-          for (final r in check.refused) r.split(':').first,
-        };
-        await _cancelMany(
-            [for (final b in chosen) if (blocked.contains(b.number)) b]);
+        final blocked = {for (final r in check.refused) r.split(':').first};
+        await _cancelMany([
+          for (final b in chosen)
+            if (blocked.contains(b.number)) b,
+        ]);
         return;
       }
       if (yes != 'delete') return;
       final r = await ref.read(bookingDeleterProvider)(check.deleted);
-      messenger.showSnackBar(SnackBar(
-          content: Text('${r.deleted.length} booking'
-              '${r.deleted.length == 1 ? '' : 's'} deleted.'
-              '${check.refused.isEmpty ? '' : ' ${check.refused.length} protected and kept.'}')));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            '${r.deleted.length} booking'
+            '${r.deleted.length == 1 ? '' : 's'} deleted.'
+            '${check.refused.isEmpty ? '' : ' ${check.refused.length} protected and kept.'}',
+          ),
+        ),
+      );
     } catch (e) {
       messenger.showSnackBar(
-          SnackBar(backgroundColor: cc.error, content: Text('$e')));
+        SnackBar(backgroundColor: cc.error, content: Text('$e')),
+      );
     }
   }
 
@@ -913,68 +997,89 @@ class _AdminBookingCrmSectionState
         if (!b.cancellation.isCancelled) b,
     ];
     if (open.isEmpty) {
-      messenger.showSnackBar(const SnackBar(
-          content: Text('These bookings are already cancelled.')));
+      messenger.showSnackBar(
+        const SnackBar(content: Text('These bookings are already cancelled.')),
+      );
       return;
     }
     final reason = TextEditingController();
     final yes = await showDialog<bool>(
-        context: context,
-        builder: (d) => AlertDialog(
-              title: Text(open.length == 1
-                  ? 'Cancel ${open.first.number}?'
-                  : 'Cancel ${open.length} bookings?'),
-              content: SizedBox(
-                width: 460,
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(
-                      'The booking stays on record as Cancelled. Its '
-                      'invoice, receipts and ledger entries are not '
-                      'changed: a refund or reduction is posted from '
-                      'the invoice as a credit note.',
-                      style: AppType.bodySmall(color: cc.textSecondary)),
-                  const SizedBox(height: AppSpace.md),
-                  TextField(
-                    key: const ValueKey('booking-cancel-reason'),
-                    controller: reason,
-                    autofocus: true,
-                    decoration:
-                        const InputDecoration(labelText: 'Reason *'),
-                  ),
-                ]),
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(
+          open.length == 1
+              ? 'Cancel ${open.first.number}?'
+              : 'Cancel ${open.length} bookings?',
+        ),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'The booking stays on record as Cancelled. Its '
+                'invoice, receipts and ledger entries are not '
+                'changed: a refund or reduction is posted from '
+                'the invoice as a credit note.',
+                style: AppType.bodySmall(color: cc.textSecondary),
               ),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(d, false),
-                    child: const Text('Back')),
-                FilledButton(
-                    key: const ValueKey('booking-cancel-confirm'),
-                    onPressed: () => Navigator.pop(d, true),
-                    child: const Text('Cancel bookings')),
-              ],
-            ));
+              const SizedBox(height: AppSpace.md),
+              TextField(
+                key: const ValueKey('booking-cancel-reason'),
+                controller: reason,
+                autofocus: true,
+                decoration: const InputDecoration(labelText: 'Reason *'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('Back'),
+          ),
+          FilledButton(
+            key: const ValueKey('booking-cancel-confirm'),
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Cancel bookings'),
+          ),
+        ],
+      ),
+    );
     if (yes != true) return;
     if (reason.text.trim().isEmpty) {
-      messenger.showSnackBar(SnackBar(
+      messenger.showSnackBar(
+        SnackBar(
           backgroundColor: cc.error,
-          content: const Text('Say why. Nothing was cancelled.')));
+          content: const Text('Say why. Nothing was cancelled.'),
+        ),
+      );
       return;
     }
     var done = 0;
     final me = ref.read(staffSelfProvider).value;
-    final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '',
-        me?.department.id ?? '');
+    final repo = BookingRepo(
+      FirebaseFirestore.instance,
+      me?.email ?? '',
+      me?.department.id ?? '',
+    );
     try {
       for (final b in open) {
         await repo.cancel(b, reason: reason.text.trim());
         done++;
       }
-      messenger.showSnackBar(SnackBar(
-          content: Text('$done booking${done == 1 ? '' : 's'} cancelled.')));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('$done booking${done == 1 ? '' : 's'} cancelled.'),
+        ),
+      );
     } catch (e) {
-      messenger.showSnackBar(SnackBar(
+      messenger.showSnackBar(
+        SnackBar(
           backgroundColor: cc.error,
-          content: Text('$done cancelled, then it stopped: $e')));
+          content: Text('$done cancelled, then it stopped: $e'),
+        ),
+      );
     }
   }
 
@@ -991,15 +1096,18 @@ class _AdminBookingCrmSectionState
   }
 
   List<Widget> _toolbarExtras(
-      List<ConfirmedBooking> all, List<InvoiceDoc> invoices) {
-    List<String> opts(Iterable<String> v) =>
-        ({for (final x in v) if (x.isNotEmpty) x}.toList()..sort());
+    List<ConfirmedBooking> all,
+    List<InvoiceDoc> invoices,
+  ) {
+    List<String> opts(Iterable<String> v) => ({
+      for (final x in v)
+        if (x.isNotEmpty) x,
+    }.toList()..sort());
     String day(DateTime d) => '${d.day}/${d.month}/${d.year % 100}';
     final services = {
       for (final b in all)
         for (final c in b.components) c.kind,
-    }.toList()
-      ..sort();
+    }.toList()..sort();
     return [
       if (services.isNotEmpty)
         FilterDropdown<String?>(
@@ -1013,8 +1121,7 @@ class _AdminBookingCrmSectionState
         label: 'Status',
         value: _stage,
         items: [null, ...BookingStage.values.map((s) => s.id)],
-        display: (s) =>
-            s == null ? 'All' : BookingStage.byId(s).label,
+        display: (s) => s == null ? 'All' : BookingStage.byId(s).label,
         onChanged: (v) => setState(() => _stage = v),
       ),
       FilterDropdown<String?>(
@@ -1024,11 +1131,11 @@ class _AdminBookingCrmSectionState
         display: (c) => c == null
             ? 'All'
             : c == 'b2b'
-                ? 'Travel agents'
-                : 'Direct customers',
+            ? 'Travel agents'
+            : 'Direct customers',
         onChanged: (v) => setState(() => _client = v),
       ),
-      if ({for (final b in all) b.assignedTo}.isNotEmpty)
+      if ({for (final b in all) b.assignedTo}.length > 1)
         FilterDropdown<String?>(
           label: 'Assigned',
           value: _assigned,
@@ -1037,8 +1144,7 @@ class _AdminBookingCrmSectionState
             ...({
               for (final b in all)
                 if (b.assignedTo.isNotEmpty) b.assignedTo,
-            }.toList()
-              ..sort()),
+            }.toList()..sort()),
           ],
           display: (a) => a == null ? 'All' : a.split('@').first,
           onChanged: (v) => setState(() => _assigned = v),
@@ -1057,72 +1163,93 @@ class _AdminBookingCrmSectionState
         display: (t) => t.label,
         onChanged: (v) => setState(() => _travel = v),
       ),
-      OutlinedButton.icon(
-        key: const ValueKey('crm-filter-booked'),
-        onPressed: _pickBooked,
-        icon: const Icon(Icons.date_range_outlined, size: 16),
-        label: Text(_booked == null
-            ? 'Booking date'
-            : '${day(_booked!.start)} – ${day(_booked!.end)}'),
-      ),
-      FilterDropdown<String?>(
-        label: 'Agent',
-        value: _agent,
-        items: [
-          null,
-          ...opts([for (final b in all) if (b.isB2b) b.customerName]),
-        ],
-        display: (v) => v ?? 'All',
-        onChanged: (v) => setState(() => _agent = v),
-      ),
-      FilterDropdown<String?>(
-        label: 'Vendor',
-        value: _vendor,
-        items: [
-          null,
-          ...opts([
-            for (final b in all)
-              for (final c in b.components) c.supplierName,
-          ]),
-        ],
-        display: (v) => v ?? 'All',
-        onChanged: (v) => setState(() => _vendor = v),
-      ),
-      FilterDropdown<String?>(
-        label: 'Invoice',
-        value: _invoice,
-        items: const [null, 'none', 'unpaid', 'partial', 'paid', 'cancelled'],
-        display: (v) => switch (v) {
-          null => 'All',
-          'none' => 'Not invoiced',
-          'unpaid' => 'Unpaid',
-          'partial' => 'Part paid',
-          'paid' => 'Paid',
-          _ => 'Cancelled',
-        },
-        onChanged: (v) => setState(() => _invoice = v),
-      ),
-      FilterDropdown<String?>(
-        label: 'Created by',
-        value: _createdBy,
-        items: [null, ...opts([for (final b in all) b.createdBy])],
-        display: (v) => v == null ? 'All' : v.split('@').first,
-        onChanged: (v) => setState(() => _createdBy = v),
-      ),
-      FilterDropdown<String?>(
-        label: 'Currency',
-        value: _currency,
-        items: [null, ...opts([for (final b in all) _currencyOf(b)])],
-        display: (v) => v ?? 'All',
-        onChanged: (v) => setState(() => _currency = v),
-      ),
-      FilterDropdown<int>(
-        label: 'Rows',
-        value: _pageSize,
-        items: const [25, 50, 100, 200],
-        display: (v) => '$v a page',
-        onChanged: (v) => setState(() => _pageSize = v),
-      ),
+      if (MediaQuery.sizeOf(context).width < 640 && !_moreFilters)
+        TextButton.icon(
+          key: const ValueKey('crm-filter-more'),
+          onPressed: () => setState(() => _moreFilters = true),
+          icon: const Icon(Icons.tune, size: 16),
+          label: const Text('More filters'),
+        )
+      else ...[
+        OutlinedButton.icon(
+          key: const ValueKey('crm-filter-booked'),
+          onPressed: _pickBooked,
+          icon: const Icon(Icons.date_range_outlined, size: 16),
+          label: Text(
+            _booked == null
+                ? 'Booking date'
+                : '${day(_booked!.start)} – ${day(_booked!.end)}',
+          ),
+        ),
+        FilterDropdown<String?>(
+          label: 'Agent',
+          value: _agent,
+          items: [
+            null,
+            ...opts([
+              for (final b in all)
+                if (b.isB2b) b.customerName,
+            ]),
+          ],
+          display: (v) => v ?? 'All',
+          onChanged: (v) => setState(() => _agent = v),
+        ),
+        FilterDropdown<String?>(
+          label: 'Vendor',
+          value: _vendor,
+          items: [
+            null,
+            ...opts([
+              for (final b in all)
+                for (final c in b.components) c.supplierName,
+            ]),
+          ],
+          display: (v) => v ?? 'All',
+          onChanged: (v) => setState(() => _vendor = v),
+        ),
+        FilterDropdown<String?>(
+          label: 'Invoice',
+          value: _invoice,
+          items: const [null, 'none', 'unpaid', 'partial', 'paid', 'cancelled'],
+          display: (v) => switch (v) {
+            null => 'All',
+            'none' => 'Not invoiced',
+            'unpaid' => 'Unpaid',
+            'partial' => 'Part paid',
+            'paid' => 'Paid',
+            _ => 'Cancelled',
+          },
+          onChanged: (v) => setState(() => _invoice = v),
+        ),
+        FilterDropdown<String?>(
+          label: 'Created by',
+          value: _createdBy,
+          items: [
+            null,
+            ...opts([for (final b in all) b.createdBy]),
+          ],
+          display: (v) => v == null ? 'All' : v.split('@').first,
+          onChanged: (v) => setState(() => _createdBy = v),
+        ),
+        FilterDropdown<String?>(
+          label: 'Currency',
+          value: _currency,
+          items: [
+            null,
+            ...opts([for (final b in all) _currencyOf(b)]),
+          ],
+          display: (v) => v ?? 'All',
+          onChanged: (v) => setState(() => _currency = v),
+        ),
+
+        FilterDropdown<int>(
+          label: 'Rows',
+          value: _pageSize,
+          items: const [25, 50, 100, 200],
+          display: (v) => '$v a page',
+          onChanged: (v) => setState(() => _pageSize = v),
+        ),
+      ],
       if (_filtered)
         TextButton.icon(
           key: const ValueKey('crm-filter-clear'),
@@ -1132,8 +1259,6 @@ class _AdminBookingCrmSectionState
         ),
     ];
   }
-
-
 }
 
 /// The Booking CRM's columns.
@@ -1145,19 +1270,21 @@ class _AdminBookingCrmSectionState
 /// Order is the reading order of the row this replaced: when it
 /// travels, who it is, where it is up to, what it sold for.
 List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
-    DateTime now, List<InvoiceDoc> invoices,
-    {List<StaffMember> staff = const []}) {
+  DateTime now,
+  List<InvoiceDoc> invoices, {
+  List<StaffMember> staff = const [],
+}) {
   String days(ConfirmedBooking b) {
     final d = b.daysToTravel(now);
     return d == null
         ? '—'
         : d < 0
-            ? 'Travelled'
-            : d == 0
-                ? 'Today'
-                : d == 1
-                    ? 'Tomorrow'
-                    : '$d days';
+        ? 'Travelled'
+        : d == 0
+        ? 'Today'
+        : d == 1
+        ? 'Tomorrow'
+        : '$d days';
   }
 
   return [
@@ -1172,9 +1299,12 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
       sortKey: (b) => b.daysToTravel(now) ?? 1 << 30,
       cell: (context, b) {
         final tier = b.tierAt(now);
-        return Text(days(b),
-            style: AppType.bodyDense(color: tierColour(tier))
-                .copyWith(fontWeight: FontWeight.w700));
+        return Text(
+          days(b),
+          style: AppType.bodyDense(
+            color: tierColour(tier),
+          ).copyWith(fontWeight: FontWeight.w700),
+        );
       },
     ),
     AppColumn(
@@ -1201,12 +1331,7 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
       flex: 3,
       text: (b) => b.customerName.isEmpty ? b.number : b.customerName,
     ),
-    AppColumn(
-      id: 'number',
-      label: 'Booking',
-      flex: 2,
-      text: (b) => b.number,
-    ),
+    AppColumn(id: 'number', label: 'Booking', flex: 2, text: (b) => b.number),
     AppColumn(
       id: 'stage',
       label: 'Status',
@@ -1218,13 +1343,16 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
       // gives way (its label ends in an ellipsis) and READY stays whole.
       width: 228,
       text: (b) => b.stage.label,
-      cell: (context, b) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Flexible(child: stageChip(b.stage)),
-        if (b.isTravelReady) ...[
-          const SizedBox(width: 4),
-          const StatusChip.confirmed('READY'),
+      cell: (context, b) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: stageChip(b.stage)),
+          if (b.isTravelReady) ...[
+            const SizedBox(width: 4),
+            const StatusChip.confirmed('READY'),
+          ],
         ],
-      ]),
+      ),
     ),
     AppColumn(
       id: 'services',
@@ -1245,12 +1373,13 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
       cell: (context, b) {
         final p = bookingProblems(b, now);
         if (p.isEmpty) {
-          return Text('—',
-              style: AppType.bodyDense(color: cc.textTertiary));
+          return Text('—', style: AppType.bodyDense(color: cc.textTertiary));
         }
-        return Text(p.join(' · '),
-            overflow: TextOverflow.ellipsis,
-            style: AppType.bodyDense(color: cc.error));
+        return Text(
+          p.join(' · '),
+          overflow: TextOverflow.ellipsis,
+          style: AppType.bodyDense(color: cc.error),
+        );
       },
     ),
     AppColumn(
@@ -1317,14 +1446,15 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
           m.hasInvoice ? rs(m.outstandingPkr) : 'no invoice',
           softWrap: false,
           overflow: TextOverflow.ellipsis,
-          style: AppType.body(
-                  color: m.hasInvoice && m.outstandingPkr > 0
-                      ? cc.error
-                      : cc.textPrimary)
-              .copyWith(
-            fontWeight: FontWeight.w700,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
+          style:
+              AppType.body(
+                color: m.hasInvoice && m.outstandingPkr > 0
+                    ? cc.error
+                    : cc.textPrimary,
+              ).copyWith(
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
         );
       },
       // No-invoice rows sort below every real balance: their
@@ -1413,47 +1543,55 @@ String assigneeLabel(ConfirmedBooking b, List<StaffMember> staff) {
 }
 
 /// The peek: enough to decide whether to open it.
-Widget bookingCrmPeek(ConfirmedBooking b, DateTime now,
-    List<InvoiceDoc> invoices,
-    {List<StaffMember> staff = const []}) {
+Widget bookingCrmPeek(
+  ConfirmedBooking b,
+  DateTime now,
+  List<InvoiceDoc> invoices, {
+  List<StaffMember> staff = const [],
+}) {
   final m = bookingMoney(b, invoices);
   final problems = bookingProblems(b, now);
   return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     mainAxisSize: MainAxisSize.min,
     children: [
-      Text(b.customerName.isEmpty ? b.number : b.customerName,
-          style: AppType.h3().copyWith(fontSize: 15)),
+      Text(
+        b.customerName.isEmpty ? b.number : b.customerName,
+        style: AppType.h3().copyWith(fontSize: 15),
+      ),
       const SizedBox(height: 2),
       Text(b.number, style: AppType.labelSmall()),
       const SizedBox(height: AppSpace.sm),
-      Wrap(spacing: 4, runSpacing: 4, children: [
-        stageChip(b.stage),
-        if (b.isTravelReady)
-          const StatusChip.confirmed('READY'),
-        for (final c in b.components)
-          StatusPill(bookingSpecFor(c.kind).label,
-              cc.textTertiary),
-      ]),
+      Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        children: [
+          stageChip(b.stage),
+          if (b.isTravelReady) const StatusChip.confirmed('READY'),
+          for (final c in b.components)
+            StatusPill(bookingSpecFor(c.kind).label, cc.textTertiary),
+        ],
+      ),
       const SizedBox(height: AppSpace.sm),
       DetailRow('Phone', b.phone.isEmpty ? '—' : b.phone),
       DetailRow('Assigned', assigneeLabel(b, staff)),
       DetailRow('Travels', travelsLabel(b.daysToTravel(now))),
-      DetailRow('Selling',
-          rs(m.hasInvoice ? m.invoicedPkr : m.sellPkr)),
-      DetailRow('Outstanding',
-          m.hasInvoice ? rs(m.outstandingPkr) : 'no invoice raised'),
+      DetailRow('Selling', rs(m.hasInvoice ? m.invoicedPkr : m.sellPkr)),
+      DetailRow(
+        'Outstanding',
+        m.hasInvoice ? rs(m.outstandingPkr) : 'no invoice raised',
+      ),
       DetailRow('Progress', '${(b.completion * 100).round()}% done'),
       if (problems.isNotEmpty) ...[
         const SizedBox(height: AppSpace.sm),
-        Text('Needs doing',
-            style: AppType.labelSmall()
-                .copyWith(fontWeight: FontWeight.w700)),
+        Text(
+          'Needs doing',
+          style: AppType.labelSmall().copyWith(fontWeight: FontWeight.w700),
+        ),
         for (final p in problems)
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Text('• $p',
-                style: AppType.bodyDense(color: cc.error)),
+            child: Text('• $p', style: AppType.bodyDense(color: cc.error)),
           ),
       ],
     ],

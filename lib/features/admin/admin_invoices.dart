@@ -55,6 +55,9 @@ import 'quotation/quotation_detail.dart';
 import 'receive_payment_dialog.dart';
 import 'combined_receipt_dialog.dart';
 import 'traveller_lists.dart';
+import 'imported_traveller_picker.dart';
+import '../../data/service_posting.dart'
+    show ImportedTraveller, linkInvoiceTravellers;
 import 'quotation/quotation_profit.dart';
 import 'transaction_panel.dart';
 import 'invoice_service_form.dart';
@@ -2028,9 +2031,17 @@ Future<void> showInvoiceEditor(
   // is as the form wrote it; a line reworded by hand prints as typed.
   final lineDetails = <TextEditingController, (String, List<ItemDetail>)>{};
 
+  // The imported traveller record a line bills. It stays with the line
+  // when its description is edited; the record itself is never changed.
+  final lineRows = <TextEditingController, String>{};
   void addItem(
-      {String? title, int? qty, num? unit, List<ItemDetail> details = const []}) {
+      {String? title,
+      int? qty,
+      num? unit,
+      List<ItemDetail> details = const [],
+      String rowId = ''}) {
     final t = TextEditingController(text: title);
+    if (rowId.isNotEmpty) lineRows[t] = rowId;
     if (details.isNotEmpty) lineDetails[t] = (title ?? '', details);
     items.add((
       t,
@@ -2054,13 +2065,13 @@ Future<void> showInvoiceEditor(
           title: i.title,
           qty: i.qty,
           unit: fxLines ? i.unitFx : i.unitPkr,
-          details: i.details);
+          details: i.details, rowId: i.rowId);
     }
   } else if (prefillItems != null && prefillItems.isNotEmpty && prefillFx) {
     // A booking sold in SAR or USD: its prices arrive as typed, and the
     // invoice is issued in that currency at the day's rate.
     for (final i in prefillItems) {
-      addItem(title: i.title, qty: i.qty, unit: i.unitFx, details: i.details);
+      addItem(title: i.title, qty: i.qty, unit: i.unitFx, details: i.details, rowId: i.rowId);
     }
   } else if (prefillItems != null && prefillItems.isNotEmpty) {
     // H3: full prefilled lines (quotation conversion) — amounts
@@ -2072,7 +2083,7 @@ Future<void> showInvoiceEditor(
           title: i.title,
           qty: i.qty,
           unit: i.unitPkr == 0 ? null : i.unitPkr,
-          details: i.details);
+          details: i.details, rowId: i.rowId);
     }
   } else {
     addItem(title: prefillItem);
@@ -2118,6 +2129,56 @@ Future<void> showInvoiceEditor(
     messenger.showSnackBar(SnackBar(
         content: Text('$added traveller${added == 1 ? '' : 's'} added'
             '${skipped > 0 ? ', $skipped already on this invoice' : ''}.')));
+  }
+
+  // Imported travellers no invoice holds yet: each becomes a line that
+  // carries its record, so saving links the same record to this invoice.
+  Future<void> addImported(BuildContext context, StateSetter setLocal) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final on = {
+      for (final r in items)
+        if ((lineRows[r.$1] ?? '').isNotEmpty) lineRows[r.$1]!,
+    };
+    final List<ImportedTraveller>? picked = await showImportedTravellerPicker(
+        context,
+        service: kServiceOfInvoiceDept[dept] ?? '',
+        alreadyOn: on);
+    if (picked == null || picked.isEmpty || !context.mounted) return;
+    final rates = {for (final t in picked) t.salePkr};
+    final ask = await askTravellerLineRate(context,
+        count: picked.length,
+        service: serviceCategoryLabel(dept),
+        ratePkr: rates.length == 1 ? rates.single : 0);
+    if (ask == null) return;
+    var added = 0;
+    setLocal(() {
+      if (items.length == 1 &&
+          items.first.$1.text.trim().isEmpty &&
+          items.first.$3.text.trim().isEmpty) {
+        items.clear();
+      }
+      for (final t in picked) {
+        if (on.contains(t.id)) continue;
+        final rate = ask.ratePkr > 0 ? ask.ratePkr : t.salePkr;
+        addItem(
+            title: travellerLineTitle(ask.service, t.name, t.passport),
+            unit: rate == 0 ? null : rate,
+            rowId: t.id,
+            details: [
+              ItemDetail('Traveller', t.name),
+              if (t.passport.isNotEmpty) ItemDetail('Passport', t.passport),
+              for (final d in t.details)
+                if (!{'Passenger name', 'Guest name', 'Passport number'}
+                    .contains(d.label))
+                  ItemDetail(d.label, d.value),
+            ]);
+        added++;
+      }
+      if (items.isEmpty) addItem();
+    });
+    messenger.showSnackBar(SnackBar(
+        content: Text('$added imported traveller${added == 1 ? '' : 's'} '
+            'added. They are linked to this invoice when it is saved.')));
   }
 
   // Double-submit guard: "Save invoice" awaits a network write, and a
@@ -2897,10 +2958,16 @@ Future<void> showInvoiceEditor(
                         style: AppType.eyebrow(color: cc.textTertiary)),
                     const SizedBox(height: 6),
                     Wrap(spacing: AppSpace.sm, runSpacing: 6, children: [
+                    FilledButton.tonalIcon(
+                      key: const ValueKey('invoice-pick-imported'),
+                      icon: const Icon(Icons.playlist_add_check, size: 16),
+                      label: const Text('Select imported travellers'),
+                      onPressed: () => addImported(context, setLocal),
+                    ),
                     OutlinedButton.icon(
                       key: const ValueKey('invoice-type-travellers'),
                       icon: const Icon(Icons.edit_outlined, size: 16),
-                      label: const Text('Type names'),
+                      label: const Text('Add manually'),
                       onPressed: () async {
                         final typed = await askTypedTravellers(context);
                         if (typed == null || typed.isEmpty ||
@@ -2954,7 +3021,7 @@ Future<void> showInvoiceEditor(
                           size: 16),
                       label: Text(import
                           ? 'Import a new list'
-                          : 'Choose existing travellers'),
+                          : 'Traveller Register'),
                     ),
                     ]),
                   ]),
@@ -3096,6 +3163,7 @@ Future<void> showInvoiceEditor(
                   details: kept != null && kept.$1.trim() == row.$1.text.trim()
                       ? kept.$2
                       : const [],
+                  rowId: lineRows[row.$1] ?? '',
                 ));
               }
               if (parsedItems.isEmpty) {
@@ -3233,7 +3301,8 @@ Future<void> showInvoiceEditor(
                         qty: i.qty,
                         unitPkr: money2(i.unitPkr * rate),
                         unitFx: i.unitPkr,
-                        details: i.details),
+                        details: i.details,
+                        rowId: i.rowId),
                 ];
                 saveDiscount = money2(discountAmount * rate);
                 saveTotalFx = totalPkr;
@@ -3365,6 +3434,36 @@ Future<void> showInvoiceEditor(
                 setLocal(() => saving = false);
                 return;
               }
+              // The imported travellers on the lines are taken for this
+              // invoice first: one another invoice took stops the save.
+              final rowIds = [
+                for (final i in doc.items)
+                  if (i.rowId.isNotEmpty) i.rowId,
+              ];
+              final hadRows =
+                  existing?.items.any((i) => i.rowId.isNotEmpty) ?? false;
+              if (rowIds.isNotEmpty || hadRows) {
+                try {
+                  await linkInvoiceTravellers(
+                      number: docNumber,
+                      ids: rowIds,
+                      partyType: doc.partyType,
+                      agentId: doc.agentId,
+                      agentName: doc.customerName,
+                      customerName: doc.customerName,
+                      service: serviceCategoryLabel(doc.dept),
+                      amounts: {
+                        for (final i in doc.items)
+                          if (i.rowId.isNotEmpty) i.rowId: i.totalPkr,
+                      });
+                } catch (e) {
+                  setLocal(() {
+                    saving = false;
+                    showFormError('Not saved. $e');
+                  });
+                  return;
+                }
+              }
               try {
                 final saved = await container
                     .read(adminRepoProvider)
@@ -3391,6 +3490,14 @@ Future<void> showInvoiceEditor(
                 // and say so, rather than leaving the operator to guess
                 // from a button that quietly became pressable again.
                 setLocal(() => saving = false);
+                if (existing == null && rowIds.isNotEmpty) {
+                  // Nothing was saved: the travellers go back.
+                  unawaited(linkInvoiceTravellers(
+                          number: docNumber,
+                          ids: const [],
+                          partyType: doc.partyType)
+                      .catchError((_) {}));
+                }
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                   backgroundColor: cc.error,
@@ -3630,9 +3737,10 @@ String travellerLineTitle(String service, String name, String passport) =>
 Future<({String service, num ratePkr})?> askTravellerLineRate(
     BuildContext context,
     {required int count,
-    required String service}) {
+    required String service,
+    num ratePkr = 0}) {
   final what = TextEditingController(text: service);
-  final rate = TextEditingController();
+  final rate = TextEditingController(text: ratePkr > 0 ? '$ratePkr' : '');
   return showDialog<({String service, num ratePkr})>(
     context: context,
     builder: (context) => AlertDialog(
