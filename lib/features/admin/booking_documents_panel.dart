@@ -23,7 +23,10 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/pdf_deliver.dart';
+import '../../data/booking_costs.dart' show passBookingDocuments;
 import '../../data/models/booking_crm.dart';
+import '../../data/models/cms_models.dart';
+import '../../data/models/permissions.dart';
 import '../../data/notifications.dart';
 import 'admin_providers.dart';
 import 'booking_documents.dart';
@@ -46,6 +49,13 @@ class BookingDocumentsPanel extends ConsumerWidget {
     final slots = docSlots(booking, docs);
     final loose = looseDocuments(docs);
     final missing = [for (final s in slots) if (s.missing) s];
+    final passedCount = slots.where((s) => s.passed).length;
+    // Passing a missing document is the CEO's and the Admin Manager's
+    // decision; the server refuses anyone else.
+    final me = ref.watch(staffSelfProvider).value;
+    final canPass = me != null &&
+        (me.department == Department.superAdmin ||
+            me.role == StaffRole.systemAdmin.id);
 
     return AdminPanel(
       child: Padding(
@@ -61,10 +71,21 @@ class BookingDocumentsPanel extends ConsumerWidget {
                 'booking. Uploading over a file keeps the old one — a '
                 'document trail is evidence, and nothing here deletes.'),
             const Spacer(),
+            if (canPass && missing.length > 1)
+              TextButton.icon(
+                key: const ValueKey('docs-pass-all'),
+                icon: const Icon(Icons.done_all, size: 15),
+                label: Text('Pass all ${missing.length}'),
+                onPressed: () => passDocuments(context, booking,
+                    [for (final s in missing) s.passKey],
+                    what: '${missing.length} missing documents'),
+              ),
             if (missing.isNotEmpty)
               StatusPill('${missing.length} MISSING', cc.error)
             else if (slots.isNotEmpty)
-              StatusPill('COMPLETE', cc.success),
+              StatusPill(
+                  passedCount > 0 ? 'COMPLETE · $passedCount PASSED' : 'COMPLETE',
+                  cc.success),
           ]),
           const SizedBox(height: AppSpace.sm),
           if (async.hasError)
@@ -113,6 +134,7 @@ class BookingDocumentsPanel extends ConsumerWidget {
               booking: booking,
               state: s,
               canManage: canManage,
+              canPass: canPass,
             ),
           if (loose.isNotEmpty) ...[
             const SizedBox(height: AppSpace.sm),
@@ -141,22 +163,24 @@ class _SlotRow extends ConsumerWidget {
     required this.booking,
     required this.state,
     required this.canManage,
+    this.canPass = false,
   });
   final ConfirmedBooking booking;
   final DocSlotState state;
   final bool canManage;
+  final bool canPass;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = state;
-    final colour = s.filled
-        ? cc.success
-        : (s.slot.required ? cc.error : cc.textTertiary);
+    final ok = s.filled || s.passed;
+    final colour =
+        ok ? cc.success : (s.slot.required ? cc.error : cc.textTertiary);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(
-            s.filled
+            ok
                 ? Icons.check_circle
                 : (s.slot.required
                     ? Icons.error_outline
@@ -180,7 +204,11 @@ class _SlotRow extends ConsumerWidget {
                   if (s.history.isNotEmpty)
                     '${s.history.length} earlier version'
                         '${s.history.length == 1 ? '' : 's'}',
-                  if (!s.filled && s.slot.hint.isNotEmpty) s.slot.hint,
+                  if (s.passed)
+                    'Passed by ${s.passedBy}'
+                        '${s.passReason.isEmpty ? '' : ': ${s.passReason}'}'
+                  else if (!s.filled && s.slot.hint.isNotEmpty)
+                    s.slot.hint,
                 ].join(' · '),
                 style: AppType.bodySmall(color: cc.textTertiary)
                     .copyWith(fontSize: 11)),
@@ -192,6 +220,24 @@ class _SlotRow extends ConsumerWidget {
                 viewBookingDocument(context, ref, booking.number, s.current!),
             style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
             child: const Text('Open', style: TextStyle(fontSize: 11.5)),
+          ),
+        if (canPass && s.missing)
+          TextButton(
+            key: ValueKey('doc-pass-${s.passKey}'),
+            onPressed: () => passDocuments(context, booking, [s.passKey],
+                what: s.slot.label),
+            style: TextButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                foregroundColor: cc.success),
+            child: const Text('Pass', style: TextStyle(fontSize: 11.5)),
+          ),
+        if (canPass && s.passed)
+          TextButton(
+            key: ValueKey('doc-unpass-${s.passKey}'),
+            onPressed: () => passDocuments(context, booking, [s.passKey],
+                what: s.slot.label, pass: false),
+            style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+            child: const Text('Undo pass', style: TextStyle(fontSize: 11.5)),
           ),
         if (canManage)
           TextButton(
@@ -235,6 +281,59 @@ class _FileLine extends ConsumerWidget {
           ),
         ]),
       );
+}
+
+/// Passes [keys] without a file (or takes the pass back), after asking
+/// for an optional reason. Recorded with who and when.
+Future<void> passDocuments(
+    BuildContext context, ConfirmedBooking booking, List<String> keys,
+    {required String what, bool pass = true}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final reason = TextEditingController();
+  if (pass) {
+    final yes = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+              title: Text('Pass $what?'),
+              content: SizedBox(
+                width: 420,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(
+                      'It turns green and stops counting as missing. Your '
+                      'name and the time are recorded, and it can be '
+                      'undone.',
+                      style: AppType.bodySmall(color: cc.textSecondary)),
+                  const SizedBox(height: AppSpace.sm),
+                  TextField(
+                    key: const ValueKey('doc-pass-reason'),
+                    controller: reason,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                        labelText: 'Reason (optional)'),
+                  ),
+                ]),
+              ),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(d, false),
+                    child: const Text('Cancel')),
+                FilledButton(
+                    key: const ValueKey('doc-pass-confirm'),
+                    onPressed: () => Navigator.pop(d, true),
+                    child: const Text('Pass')),
+              ],
+            ));
+    if (yes != true) return;
+  }
+  try {
+    await passBookingDocuments(booking.number, keys,
+        pass: pass, reason: reason.text.trim());
+    messenger.showSnackBar(SnackBar(
+        content: Text(pass ? 'Passed: $what.' : 'Pass removed: $what.')));
+  } catch (e) {
+    messenger.showSnackBar(
+        SnackBar(backgroundColor: cc.error, content: Text('$e')));
+  }
 }
 
 /// Picks a file and stores it.

@@ -185,6 +185,25 @@ UmrahVoucherData umrahVoucherFrom(ConfirmedBooking b,
     }
   }
 
+  if (pilgrims.isEmpty) {
+    // A booking made from an invoice: each line names its traveller
+    // ("Visa · Name · Passport AB123"), once each.
+    final seen = <String>{};
+    for (final c in b.components) {
+      if (c.status == ComponentStatus.cancelled) continue;
+      final parts = [
+        for (final p in _f(c, 'title').split(' · ')) p.trim(),
+      ];
+      final at = parts.indexWhere((p) => p.startsWith('Passport '));
+      if (at < 1) continue;
+      final passport = parts[at].substring('Passport '.length).trim();
+      if (parts[at - 1].isNotEmpty && seen.add(passport.toLowerCase())) {
+        pilgrims.add(UmrahPilgrimRow(
+            name: parts[at - 1], passport: passport, pnr: pnr));
+      }
+    }
+  }
+
   final stays = <UmrahStayRow>[];
   final transport = <UmrahTransportRow>[];
   var package = '';
@@ -278,6 +297,8 @@ UmrahVoucherData umrahVoucherFrom(ConfirmedBooking b,
     adults = of('Adult');
     children = of('Child');
     infants = of('Infant');
+    // Names with no age group are counted as adults.
+    if (adults + children + infants == 0) adults = pilgrims.length;
   }
   return UmrahVoucherData(
       bookingNumber: b.number,

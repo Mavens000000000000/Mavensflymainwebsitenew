@@ -22,10 +22,13 @@ import 'widgets/admin_ui.dart' show dialogWidth;
 /// What is typed is kept on the booking when [canSave], so it is
 /// typed once.
 Future<void> showUmrahVoucher(BuildContext context, ConfirmedBooking b,
-        {BookingComponent? only, bool canSave = false}) =>
+        {BookingComponent? only,
+        bool canSave = false,
+        void Function(String kind)? onAdd}) =>
     showDialog<void>(
         context: context,
-        builder: (_) => _Dialog(booking: b, only: only, canSave: canSave));
+        builder: (_) =>
+            _Dialog(booking: b, only: only, canSave: canSave, onAdd: onAdd));
 
 const _keys = ['saudi', 'hcn', 'branch', 'group', 'remarks'];
 
@@ -50,7 +53,12 @@ final umrahVoucherSaverProvider = Provider<UmrahVoucherSaver>((ref) {
 });
 
 class _Dialog extends ConsumerStatefulWidget {
-  const _Dialog({required this.booking, this.only, this.canSave = false});
+  const _Dialog(
+      {required this.booking, this.only, this.canSave = false, this.onAdd});
+
+  /// Opens the booking's Add service form on a hotel, transport or
+  /// flight; null when the login may not add one.
+  final void Function(String kind)? onAdd;
   final bool canSave;
   final ConfirmedBooking booking;
   final BookingComponent? only;
@@ -138,6 +146,32 @@ class _State extends ConsumerState<_Dialog> {
                   '${v.transport.length} transport. No price is printed.',
                   key: const ValueKey('umrah-voucher-summary'),
                   style: AppType.bodySmall(color: cc.textSecondary)),
+              if (widget.only == null && widget.onAdd != null) ...[
+                const SizedBox(height: AppSpace.sm),
+                Text('ADD TO THE VOUCHER',
+                    style: AppType.eyebrow(color: cc.textTertiary)),
+                const SizedBox(height: 4),
+                Wrap(spacing: AppSpace.sm, runSpacing: 4, children: [
+                  for (final (kind, label, icon) in const [
+                    ('hotel', 'Hotel stay', Icons.hotel_outlined),
+                    ('transport', 'Transport', Icons.directions_bus_outlined),
+                    ('flight', 'Flight', Icons.flight_outlined),
+                  ])
+                    OutlinedButton.icon(
+                      key: ValueKey('umrah-voucher-add-$kind'),
+                      icon: Icon(icon, size: 15),
+                      label: Text('Add $label'),
+                      onPressed: () {
+                        Navigator.pop(context);
+                        widget.onAdd!(kind);
+                      },
+                    ),
+                ]),
+                Text(
+                    'Each is saved as a service of this booking, then '
+                    'printed on the voucher.',
+                    style: AppType.bodySmall(color: cc.textTertiary)),
+              ],
               const SizedBox(height: AppSpace.md),
               Text(
                   widget.canSave

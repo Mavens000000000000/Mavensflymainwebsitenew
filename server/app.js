@@ -1955,6 +1955,65 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * A booking whose invoice still stands is refused; cancel the invoice
    * first, so the ledger never points at a booking that is gone.
    */
+  /** Passes required documents without a file, or takes the pass back. */
+  app.post("/admin/bookings/doc-pass", async (req, res, next) => {
+    try {
+      const gate = await requireStaff(req, "bookings.view");
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      const staff = SUPER_ADMINS.includes(gate.email) ? null
+        : (await db.collection("staff").doc(gate.email).get()).data();
+      if (staff && staff.role !== "systemAdmin" &&
+        !["super", "superAdmin"].includes(staff.department)) {
+        res.status(403).json({ error:
+          "Only the CEO or the Admin (Manager) can pass a missing document." });
+        return;
+      }
+      const b = req.body || {};
+      const number = String(b.number || "").trim();
+      const keys = [...new Set((Array.isArray(b.keys) ? b.keys : [])
+        .map((k) => String(k || "").trim())
+        .filter((k) => /^[A-Za-z0-9_-]{1,60}\|[A-Za-z0-9_-]{1,60}$/.test(k)))]
+        .slice(0, 300);
+      const reason = String(b.reason || "").trim().slice(0, 200);
+      if (!number || number.includes("/") || !keys.length) {
+        res.status(400).json({ error: "Choose the documents to pass." });
+        return;
+      }
+      const ref = db.collection("confirmedBookings").doc(number);
+      const snap = await ref.get();
+      if (!snap.exists) {
+        res.status(404).json({ error: "That booking no longer exists." });
+        return;
+      }
+      const have = new Set(((snap.data() || {}).components || [])
+        .map((c) => String((c || {}).id || "")));
+      const at = new Date().toISOString();
+      const byName = String((staff || {}).name || gate.email.split("@")[0]);
+      const patch = {};
+      for (const k of keys) {
+        if (!have.has(k.split("|")[0])) continue;
+        patch[`docPasses.${k}`] = b.pass === false ? FieldValue.delete()
+          : { by: gate.email, byName, at, reason };
+      }
+      if (!Object.keys(patch).length) {
+        res.status(400).json({ error: "Those documents are not on this booking." });
+        return;
+      }
+      await ref.update({ ...patch, updatedAt: at });
+      await db.collection("activity").add({ user: gate.email,
+        action: b.pass === false ? "document pass removed" : "document passed",
+        module: "bookings",
+        detail: `${number} · ${Object.keys(patch).length} document(s)` +
+          `${reason ? ` · ${reason}` : ""}`, at });
+      res.status(200).json({ ok: true, changed: Object.keys(patch).length });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   app.post("/admin/bookings/delete", async (req, res, next) => {
     try {
       const gate = await requireStaff(req, "bookings.view");

@@ -576,8 +576,14 @@ class BookingDetailDialog extends ConsumerWidget {
                 key: const ValueKey('booking-umrah-voucher'),
                 icon: const Icon(Icons.mosque_outlined, size: 15),
                 label: const Text('Umrah voucher'),
-                onPressed: () =>
-                      showUmrahVoucher(context, b, canSave: canManage),
+                onPressed: () => showUmrahVoucher(context, b,
+                    canSave: canManage,
+                    // The hotel, transport and flights of the voucher
+                    // are services of the booking: added here, once.
+                    onAdd: !canManage
+                        ? null
+                        : (kind) =>
+                            _editComponent(context, repo, b, null, kind: kind)),
               ),
             if (canManage)
               TextButton.icon(
@@ -723,7 +729,7 @@ class BookingDetailDialog extends ConsumerWidget {
 
   Future<void> _editComponent(BuildContext context, BookingRepo repo,
       ConfirmedBooking b, BookingComponent? existing,
-      {bool showCosts = false, WidgetRef? ref}) async {
+      {bool showCosts = false, WidgetRef? ref, String kind = 'flight'}) async {
     // The write runs INSIDE the dialog (via onSave) and the dialog
     // closes only when it lands. Before, the dialog popped first
     // and this write ran unguarded — a failure left the operator
@@ -733,6 +739,7 @@ class BookingDetailDialog extends ConsumerWidget {
       context: context,
       builder: (_) => _ComponentEditor(
         existing: existing,
+        initialKind: kind,
         nextId: 'c${b.components.length + 1}',
         showCosts: showCosts,
         flightNumbers: flightNumberChoices(b),
@@ -1274,7 +1281,11 @@ class _ComponentEditor extends StatefulWidget {
       required this.nextId,
       this.showCosts = false,
       this.flightNumbers = const [],
+      this.initialKind = 'flight',
       required this.onSave});
+
+  /// The service a new line opens on.
+  final String initialKind;
   final BookingComponent? existing;
   final String nextId;
 
@@ -1300,7 +1311,7 @@ class _ComponentEditor extends StatefulWidget {
 }
 
 class _ComponentEditorState extends State<_ComponentEditor> {
-  late String _kind = widget.existing?.kind ?? 'flight';
+  late String _kind = widget.existing?.kind ?? widget.initialKind;
   late String _supplierId = widget.existing?.supplierId ?? '';
   int _fxEpoch = 0;
   FxPrice? _fxOf(String k) {

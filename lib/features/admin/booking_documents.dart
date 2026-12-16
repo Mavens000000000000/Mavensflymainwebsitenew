@@ -106,7 +106,17 @@ class DocSlotState {
     required this.componentLabel,
     this.current,
     this.history = const [],
+    this.passedBy = '',
+    this.passReason = '',
   });
+
+  /// Who passed this requirement without a file ('' when nobody did).
+  final String passedBy;
+  final String passReason;
+  bool get passed => passedBy.isNotEmpty && !filled;
+
+  /// The key a pass is stored under.
+  String get passKey => '$componentId|${slot.key}';
 
   final BookingDocSlot slot;
 
@@ -119,7 +129,7 @@ class DocSlotState {
   final List<BookingDocument> history;
 
   bool get filled => current != null;
-  bool get missing => !filled && slot.required;
+  bool get missing => !filled && slot.required && passedBy.isEmpty;
 
   /// The document id a new upload into this slot supersedes.
   String get supersedes => current?.id ?? '';
@@ -143,12 +153,15 @@ List<DocSlotState> docSlots(
       ]..sort((a, b) => (b.uploadedAt ?? DateTime(0))
           .compareTo(a.uploadedAt ?? DateTime(0)));
       final current = [for (final d in mine) if (d.isCurrent) d];
+      final pass = booking.docPasses['${c.id}|${slot.key}'];
       out.add(DocSlotState(
         slot: slot,
         componentId: c.id,
         componentLabel: spec.label,
         current: current.isEmpty ? null : current.first,
         history: [for (final d in mine) if (!d.isCurrent) d],
+        passedBy: pass is Map ? '${pass['byName'] ?? pass['by'] ?? ''}' : '',
+        passReason: pass is Map ? '${pass['reason'] ?? ''}' : '',
       ));
     }
   }

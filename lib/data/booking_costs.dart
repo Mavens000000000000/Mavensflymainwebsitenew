@@ -159,6 +159,41 @@ class HttpBookingCostsApi implements BookingCostsApi {
 final bookingCostsApiProvider =
     Provider<BookingCostsApi>((ref) => const HttpBookingCostsApi());
 
+/// Passes required documents of a booking without a file, or takes the
+/// pass back (CEO and Admin Manager; the server refuses anyone else).
+Future<void> passBookingDocuments(String number, List<String> keys,
+    {required bool pass, String reason = ''}) async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) throw const BookingCostsFailure('Sign in again.');
+  http.Response r;
+  try {
+    r = await http
+        .post(Uri.parse('$kApiBase/admin/bookings/doc-pass'),
+            headers: {
+              'Authorization': 'Bearer ${await user.getIdToken() ?? ''}',
+              'Content-Type': 'application/json',
+            },
+            body: json.encode({
+              'number': number,
+              'keys': keys,
+              'pass': pass,
+              'reason': reason,
+            }))
+        .timeout(const Duration(seconds: 30));
+  } catch (_) {
+    throw const BookingCostsFailure(
+        'Could not reach the server. Nothing was changed.');
+  }
+  if (r.statusCode == 200) return;
+  Map<String, dynamic> m = const {};
+  try {
+    m = Map<String, dynamic>.from(json.decode(r.body) as Map);
+  } catch (_) {}
+  throw BookingCostsFailure(r.statusCode == 404
+      ? 'This needs the latest server. Nothing was changed.'
+      : '${m['error'] ?? 'Nothing was changed. Try again.'}');
+}
+
 /// Deletes bookings for good (CEO and Admin Manager). Answers the
 /// numbers deleted and, for each one refused, why.
 final bookingDeleterProvider = Provider<
