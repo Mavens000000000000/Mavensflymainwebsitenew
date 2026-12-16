@@ -139,7 +139,7 @@ class _CardState extends ConsumerState<DepartmentRecordsCard> {
       return const SizedBox.shrink();
     }
     final r = _report;
-    Widget rows(List<DeptRecordRow> list, int total, {required bool placed}) =>
+    Widget rows(List<DeptRecordRow> list, num total, {required bool placed}) =>
         Container(
           margin: const EdgeInsets.only(top: AppSpace.sm),
           constraints: const BoxConstraints(maxHeight: 260),

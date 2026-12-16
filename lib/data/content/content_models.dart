@@ -60,13 +60,13 @@ class VisaTier {
   const VisaTier({required this.label, required this.pricePkr});
 
   final String label;
-  final int pricePkr;
+  final num pricePkr;
 
   Map<String, dynamic> toMap() => {'label': label, 'pricePkr': pricePkr};
 
   factory VisaTier.fromMap(Map<String, dynamic> m) => VisaTier(
         label: m['label'] as String? ?? '',
-        pricePkr: (m['pricePkr'] as num?)?.toInt() ?? 0,
+        pricePkr: (m['pricePkr'] as num?) ?? 0,
       );
 }
 
@@ -102,7 +102,7 @@ class VisaCountry {
   final bool enabled;
 
   /// Lowest tier price for "From PKR X" on cards; null when no tiers.
-  int? get fromPricePkr => tiers.isEmpty
+  num? get fromPricePkr => tiers.isEmpty
       ? null
       : tiers.map((t) => t.pricePkr).reduce((a, b) => a < b ? a : b);
 

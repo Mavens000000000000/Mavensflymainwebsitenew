@@ -30,7 +30,7 @@ const _views = <String, String>{
   'ready': 'Ready for posting',
   'unallocated': 'Not allocated',
   'allocated': 'Allocated',
-  'posted': 'Posted to agent account',
+  'posted': 'Posted to account',
   'pending': 'Payment pending',
   'paid': 'Fully paid',
   'failed': 'Failed or rejected',
@@ -48,12 +48,12 @@ const _steps = [
   _Step('failed', 'FIX', 'Step 2 · Fix what failed',
       'These rows have a problem. Use the pencil to correct a row, or tick '
           'it and set it aside.'),
-  _Step('unallocated', 'ALLOCATE', 'Step 3 · Choose the agent',
-      'Tick the rows of one agent, pick the travel agent, then press '
+  _Step('unallocated', 'ALLOCATE', 'Step 3 · Choose the agent or customer',
+      'Tick the rows of one agent or customer, pick the account, then press '
           'Allocate.'),
-  _Step('ready', 'POST', 'Step 4 · Post to the agent account',
-      'These rows have an agent and a rate. Tick them and post; each '
-          'becomes an invoice on the agent\'s account.'),
+  _Step('ready', 'POST', 'Step 4 · Post to the account',
+      'These rows have an account and a rate. Tick them and post; each '
+          'becomes an invoice on that agent or customer account.'),
   _Step('posted', 'DONE', 'Step 5 · Posted',
       'Posted rows with their invoice and payment status. A posting can be '
           'reversed with a reason.'),
@@ -349,7 +349,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
         if (!r.posted && !r.failed) r.id,
     ];
     if (ids.isEmpty) return _say('Tick the rows to allocate first.');
-    if (_agentId.isEmpty) return _say('Choose the travel agent first.');
+    if (_agentId.isEmpty) return _say('Choose the agent or customer first.');
     final r = await _run(() => _api.allocate(ids, _agentId));
     if (r == null || !mounted) return;
     _say('${r.done} allocated to ${_agent.text}.');
@@ -434,7 +434,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
       for (final r in b.rows)
         if (r.invoice == row.invoice) r,
     ];
-    final total = same.fold<int>(0, (a, r) => a + r.salePkr);
+    final total = same.fold<num>(0, (a, r) => a + r.salePkr);
     final reason = TextEditingController();
     final why = await showDialog<String>(
         context: context,
@@ -632,7 +632,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
   Widget _body(PostingBoard b) {
     final shown = _shown;
     final picked = _pickedRows;
-    final pickedTotal = picked.fold<int>(0, (a, r) => a + r.salePkr);
+    final pickedTotal = picked.fold<num>(0, (a, r) => a + r.salePkr);
     int count(String v) => b.rows.where((r) => _inView(v, r)).length;
     _Step? step;
     for (final st in _steps) {
@@ -734,13 +734,16 @@ class _State extends ConsumerState<ServicePostingScreen> {
             DropdownMenu<String>(
               key: const ValueKey('posting-agent-filter'),
               width: 200,
-              label: const Text('Show agent'),
+              label: const Text('Show account'),
               initialSelection: _agentFilter,
               onSelected: (v) => setState(() => _agentFilter = v ?? ''),
               dropdownMenuEntries: [
-                const DropdownMenuEntry(value: '', label: 'All agents'),
+                const DropdownMenuEntry(value: '', label: 'All accounts'),
                 for (final a in b.agents)
                   DropdownMenuEntry(value: a.id, label: a.name),
+                for (final a in b.customers)
+                  DropdownMenuEntry(
+                      value: a.id, label: '${a.name} (customer)'),
               ],
             ),
             Tooltip(
@@ -836,11 +839,14 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       width: 240,
                       enableFilter: true,
                       requestFocusOnTap: true,
-                      label: const Text('Travel agent'),
+                      label: const Text('Agent or customer'),
                       onSelected: (v) => setState(() => _agentId = v ?? ''),
                       dropdownMenuEntries: [
                         for (final a in b.agents)
                           DropdownMenuEntry(value: a.id, label: a.name),
+                        for (final a in b.customers)
+                          DropdownMenuEntry(
+                              value: a.id, label: '${a.name} (customer)'),
                       ],
                     ),
                     _stepButton(

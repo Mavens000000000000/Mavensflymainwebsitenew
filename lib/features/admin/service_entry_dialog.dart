@@ -20,8 +20,9 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/rate_table_repo.dart';
 import '../../data/service_entry_types.dart';
-import 'admin_finance.dart' show showPartyDialog, showVoucherDialog;
+import 'admin_finance.dart' show showPartyDialog;
 import 'admin_invoices.dart' show receivePaymentOn;
+import 'combined_receipt_dialog.dart' show showCombinedReceipt;
 import '../../data/document_vault.dart';
 import 'admin_providers.dart';
 import 'documents/document_widgets.dart';
@@ -97,11 +98,16 @@ class _RupeeFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    final digits = newValue.text.replaceAll(RegExp(r'\D'), '');
-    if (digits.isEmpty) return const TextEditingValue();
-    final text = money(
-      int.parse(digits.length > 12 ? digits.substring(0, 12) : digits),
-    );
+    final raw = newValue.text.replaceAll(RegExp(r'[^0-9.]'), '');
+    final dot = raw.indexOf('.');
+    final whole = (dot < 0 ? raw : raw.substring(0, dot));
+    final digits = whole.length > 12 ? whole.substring(0, 12) : whole;
+    if (digits.isEmpty && dot < 0) return const TextEditingValue();
+    final frac = dot < 0
+        ? ''
+        : '.${raw.substring(dot + 1).replaceAll('.', '')}';
+    final text = '${money(int.parse(digits.isEmpty ? '0' : digits))}'
+        '${frac.length > 3 ? frac.substring(0, 3) : frac}';
     return TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
@@ -187,10 +193,10 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
   final _cost = TextEditingController();
   final _rate = TextEditingController();
 
-  int get _costWhole =>
-      int.tryParse(_cost.text.replaceAll(RegExp(r'[,\s]'), '')) ?? 0;
+  num get _costWhole =>
+      parseAmount(_cost.text) ?? 0;
   double get _rateValue => double.tryParse(_rate.text.trim()) ?? 0;
-  int get _costPkr =>
+  num get _costPkr =>
       _currency == 'PKR' ? _costWhole : pkrFor(_costWhole, _rateValue);
 
   @override
@@ -223,7 +229,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
   Future<void> _save(EntryType type) async {
     final values = _values(type);
     final amount =
-        int.tryParse(_amount.text.replaceAll(RegExp(r'[,\s]'), '')) ?? 0;
+        parseAmount(_amount.text) ?? 0;
     var problem = _customer.text.trim().length < 2
         ? 'Enter the customer or agent.'
         : entryProblem(type, values);
@@ -246,7 +252,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       }
     }
     if (problem.isEmpty && amount <= 0) {
-      problem = 'Enter the sale amount in whole rupees.';
+      problem = 'Enter the sale amount.';
     }
     final me = ref.read(staffSelfProvider).value;
     final parties = ref.read(partiesProvider).value ?? const <Party>[];
@@ -666,7 +672,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
         if (p.enabled && p.type != 'vendor') p,
     ];
     final amount =
-        int.tryParse(_amount.text.replaceAll(RegExp(r'[,\s]'), '')) ?? 0;
+        parseAmount(_amount.text) ?? 0;
     final wide = MediaQuery.sizeOf(context).width >= 560;
     final canCost = canAllocateCosts(ref.watch(staffSelfProvider).value);
     final rates = canCost ? ref.watch(rateTableProvider).value : null;
@@ -1484,7 +1490,7 @@ class _EntryListState extends ConsumerState<ServiceEntryList> {
     required String pill,
     required List<({String l, String v})> details,
     required String meta,
-    required int amountPkr,
+    required num amountPkr,
     required Widget status,
     required bool struck,
     String money = '',
@@ -1665,12 +1671,12 @@ class _EntryListState extends ConsumerState<ServiceEntryList> {
     };
     final canVoid = ref.watch(finPermsProvider).can('void');
     final canCost = canAllocateCosts(ref.watch(staffSelfProvider).value);
-    final costs = canCost ? ledgerCostByInvoice(txns) : const <String, int>{};
+    final costs = canCost ? ledgerCostByInvoice(txns) : const <String, num>{};
     final q = _q.trim().toLowerCase();
     bool hit(Iterable<String> words) =>
         q.isEmpty || words.join(' ').toLowerCase().contains(q);
 
-    final rows = <(DateTime, Widget, int, String)>[
+    final rows = <(DateTime, Widget, num, String)>[
       for (final i in invoices)
         if (hit([
           i.customerName,
@@ -1806,7 +1812,7 @@ class _EntryListState extends ConsumerState<ServiceEntryList> {
           ),
     ]..sort((a, b) => b.$1.compareTo(a.$1));
 
-    final counts = <String, int>{};
+    final counts = <String, num>{};
     for (final r in rows) {
       counts[r.$4] = (counts[r.$4] ?? 0) + 1;
     }
@@ -1814,7 +1820,7 @@ class _EntryListState extends ConsumerState<ServiceEntryList> {
       for (final r in rows)
         if (_state == 'all' || r.$4 == _state) r,
     ];
-    final total = shown.fold<int>(0, (sum, r) => sum + r.$3);
+    final total = shown.fold<num>(0, (sum, r) => sum + r.$3);
     const states = [
       ('all', 'All'),
       ('unpaid', 'Unpaid'),
@@ -1967,179 +1973,7 @@ class _EntryListState extends ConsumerState<ServiceEntryList> {
   }
 }
 
-/// Money in, the one way: choose the invoice it pays. Money with no
-/// invoice yet (an advance) is the only thing that goes on account.
-Future<void> showReceivePayment(BuildContext context) => showDialog<void>(
-  context: context,
-  builder: (_) => const _ReceivePaymentDialog(),
-);
-
-class _ReceivePaymentDialog extends ConsumerStatefulWidget {
-  const _ReceivePaymentDialog();
-  @override
-  ConsumerState<_ReceivePaymentDialog> createState() => _ReceiveState();
-}
-
-class _ReceiveState extends ConsumerState<_ReceivePaymentDialog> {
-  String _q = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final q = _q.trim().toLowerCase();
-    final open = [
-      for (final i in ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[])
-        if (i.kind == 'invoice' &&
-            i.status != 'cancelled' &&
-            i.balancePkr > 0 &&
-            (q.isEmpty ||
-                '${i.customerName} ${i.agencyName} ${i.number} ${i.phone}'
-                    .toLowerCase()
-                    .contains(q)))
-          i,
-    ]..sort(
-        (a, b) => (b.createdAt ?? DateTime(2000)).compareTo(
-          a.createdAt ?? DateTime(2000),
-        ),
-      );
-    return Dialog(
-      clipBehavior: Clip.antiAlias,
-      backgroundColor: cc.paper,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 620, maxHeight: 640),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              color: cc.surface,
-              padding: const EdgeInsets.fromLTRB(20, 16, 8, 16),
-              child: Row(
-                children: [
-                  const _Badge(Icons.payments_outlined),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Receive payment',
-                          style: AppType.h3().copyWith(fontSize: 18),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Choose the invoice the money is for.',
-                          style: AppType.bodySmall(color: cc.textSecondary),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close, size: 20),
-                  ),
-                ],
-              ),
-            ),
-            Divider(height: 1, color: cc.line),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
-              child: TextField(
-                key: const ValueKey('receive-search'),
-                autofocus: true,
-                onChanged: (v) => setState(() => _q = v),
-                decoration: const InputDecoration(
-                  isDense: true,
-                  hintText: 'Search customer, phone or invoice number',
-                  prefixIcon: Icon(Icons.search, size: 18),
-                ),
-              ),
-            ),
-            Flexible(
-              child: open.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.all(28),
-                      child: Text(
-                        q.isEmpty
-                            ? 'No invoice has a balance to receive.'
-                            : 'No unpaid invoice matches "$_q".',
-                        style: AppType.bodySmall(color: cc.textSecondary),
-                      ),
-                    )
-                  : ListView.separated(
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                      itemCount: open.length > 40 ? 40 : open.length,
-                      separatorBuilder: (_, _) =>
-                          Divider(height: 1, color: cc.line),
-                      itemBuilder: (context, n) {
-                        final i = open[n];
-                        return ListTile(
-                          key: ValueKey('receive-${i.number}'),
-                          dense: true,
-                          title: Text(
-                            i.customerName,
-                            style: AppType.body().copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          subtitle: Text(
-                            '${i.number}'
-                            '${i.serviceCategory.isEmpty ? '' : '  ·  ${i.serviceCategory}'}'
-                            '  ·  of ${moneyPkr(i.totalPkr)}',
-                          ),
-                          trailing: Text(
-                            moneyPkr(i.balancePkr),
-                            style: AppType.body().copyWith(
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                          onTap: () async {
-                            await receivePaymentOn(context, ref, i);
-                            if (context.mounted) Navigator.pop(context);
-                          },
-                        );
-                      },
-                    ),
-            ),
-            Divider(height: 1, color: cc.line),
-            Container(
-              color: cc.surface,
-              padding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Money received before any invoice exists?',
-                      style: AppType.bodySmall(color: cc.textSecondary),
-                    ),
-                  ),
-                  TextButton(
-                    key: const ValueKey('receive-advance'),
-                    onPressed: () {
-                      final root = Navigator.of(
-                        context,
-                        rootNavigator: true,
-                      ).context;
-                      Navigator.pop(context);
-                      showVoucherDialog(
-                        root,
-                        VoucherType.receipt,
-                        partyType: 'customer',
-                      );
-                    },
-                    child: const Text('Advance on account'),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
+/// Money in: B2B or B2C, the agent or customer account, its invoices,
+/// the amount, currency, method and the cash or bank account.
+Future<void> showReceivePayment(BuildContext context) =>
+    showCombinedReceipt(context);

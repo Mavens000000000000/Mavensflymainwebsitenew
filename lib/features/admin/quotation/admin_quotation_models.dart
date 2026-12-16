@@ -81,17 +81,33 @@ enum QuotationClientType {
 /// past "Valid Until" to Expired; validity defaults to 3 days.
 enum QuotationStatus {
   draft('Draft'),
-  sent('Sent'),
+  sent('Shared', 'Sent'),
   followUp('Follow-up'),
+  underDiscussion('Under Discussion'),
+  revised('Revised'),
   confirmed('Confirmed'),
   partiallyPaid('Partially Paid'),
   fullyPaid('Fully Paid'),
   paidClosed('Paid Closed'),
+  rejected('Rejected'),
   cancelled('Cancelled'),
   expired('Expired');
 
-  const QuotationStatus(this.label);
+  const QuotationStatus(this.label, [this._wire]);
+
+  /// What staff read.
   final String label;
+  final String? _wire;
+
+  /// What the server stores ("Sent" is shown as Shared).
+  String get wire => _wire ?? label;
+
+  /// What staff may set by hand. Confirmed is reached only through
+  /// Confirm quotation (it raises the invoice); Expired is set by the
+  /// system; the paid words belong to the invoice, not the quotation.
+  static const lifecycle = [
+    draft, sent, followUp, underDiscussion, revised, rejected, cancelled,
+  ];
 
   /// The confirmed/paid family is what creates a booking when set.
   bool get isConfirmedFamily =>
@@ -328,8 +344,11 @@ class HotelLine {
     this.basis = RateBasis.perRoom,
     this.extraBeds = 0,
     this.extraBedRatePerNightSar = 0,
+    this.confirmationNo = '',
   });
 
+  /// The hotel's own confirmation number (HCN), typed once it is allotted.
+  final String confirmationNo;
   final String city;
   final String hotel;
   final String stars;
@@ -380,8 +399,10 @@ class HotelLine {
     RateBasis? basis,
     int? extraBeds,
     double? extraBedRatePerNightSar,
+    String? confirmationNo,
   }) {
     return HotelLine(
+      confirmationNo: confirmationNo ?? this.confirmationNo,
       city: city ?? this.city,
       hotel: hotel ?? this.hotel,
       stars: stars ?? this.stars,

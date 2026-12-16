@@ -511,7 +511,7 @@ class OpsFigure {
   final bool warn;
 }
 
-String _plural(int n, String one, [String? many]) =>
+String _plural(num n, String one, [String? many]) =>
     n == 1 ? '1 $one' : '$n ${many ?? '${one}s'}';
 
 /// The four transport figures for day [day] (3.4).

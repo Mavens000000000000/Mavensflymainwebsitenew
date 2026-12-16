@@ -2,6 +2,8 @@
 /// parties, double-entry vouchers and booking files (file costing).
 library;
 
+import '../../core/utils/format.dart';
+
 /// Firestore dates arrive in three shapes (Timestamp, ISO string,
 /// millis int): the web console and `FieldValue.serverTimestamp()`
 /// both write real Timestamps, while `toMap()` writes ISO strings.
@@ -69,7 +71,7 @@ class FinAccount {
 
   /// Opening balance in the account's natural direction
   /// (debit for assets/expenses, credit for the rest).
-  final int openingPkr;
+  final num openingPkr;
 
   /// Cash/bank accounts appear in receipts, payments and the cash book.
   final bool isCash;
@@ -83,7 +85,7 @@ class FinAccount {
         'parentId': parentId,
         'currency': currency,
         'notes': notes,
-        'openingPkr': openingPkr,
+        'openingPkr': money2(openingPkr),
         'isCash': isCash,
         'order': order,
         'enabled': enabled,
@@ -98,7 +100,7 @@ class FinAccount {
         parentId: m['parentId'] as String? ?? '',
         currency: m['currency'] as String? ?? 'PKR',
         notes: m['notes'] as String? ?? '',
-        openingPkr: (m['openingPkr'] as num?)?.toInt() ?? 0,
+        openingPkr: (m['openingPkr'] as num?) ?? 0,
         isCash: m['isCash'] as bool? ?? false,
         order: (m['order'] as num?)?.toInt() ?? 0,
         enabled: m['enabled'] as bool? ?? true,
@@ -184,7 +186,7 @@ class Party {
   final String note;
 
   /// Opening balance: what they owe us / what we owe the vendor.
-  final int openingPkr;
+  final num openingPkr;
   final int order;
   final bool enabled;
 
@@ -248,7 +250,7 @@ class Party {
         'address': address,
         'cnic': cnic,
         'note': note,
-        'openingPkr': openingPkr,
+        'openingPkr': money2(openingPkr),
         'order': order,
         'enabled': enabled,
         'services': services,
@@ -266,7 +268,7 @@ class Party {
         address: m['address'] as String? ?? '',
         cnic: m['cnic'] as String? ?? '',
         note: m['note'] as String? ?? '',
-        openingPkr: (m['openingPkr'] as num?)?.toInt() ?? 0,
+        openingPkr: (m['openingPkr'] as num?) ?? 0,
         order: (m['order'] as num?)?.toInt() ?? 0,
         enabled: m['enabled'] as bool? ?? true,
         services: [
@@ -328,7 +330,7 @@ class FinTxn {
   final DateTime date;
   final String debitAccountId;
   final String creditAccountId;
-  final int amountPkr;
+  final num amountPkr;
   final String? partyId;
   final String? dept;
 
@@ -378,7 +380,7 @@ class FinTxn {
 
   /// The amount in [currency], before conversion. Zero on a PKR
   /// voucher, where [amountPkr] already says everything.
-  final int amountFx;
+  final num amountFx;
 
   /// True when this voucher records a conversion worth reading.
   bool get isForeign => currency != 'PKR' && amountFx > 0;
@@ -388,7 +390,7 @@ class FinTxn {
   /// A voucher whose [amountPkr] does not match this within a rupee of
   /// rounding is describing two different transactions, and the
   /// firestore rule refuses to store one.
-  int get impliedPkr => (amountFx * fxRate).round();
+  num get impliedPkr => money2(amountFx * fxRate);
 
   final String createdBy;
   final DateTime? createdAt;
@@ -413,7 +415,7 @@ class FinTxn {
         'date': date.toUtc().toIso8601String(),
         'debitAccountId': debitAccountId,
         'creditAccountId': creditAccountId,
-        'amountPkr': amountPkr,
+        'amountPkr': money2(amountPkr),
         'partyId': partyId,
         'dept': dept,
         if (invoiceId != null && invoiceId!.isNotEmpty)
@@ -425,7 +427,7 @@ class FinTxn {
         // finTxns has to learn three new keys to stay correct.
         if (currency != 'PKR') 'currency': currency,
         if (currency != 'PKR') 'fxRate': fxRate,
-        if (currency != 'PKR') 'amountFx': amountFx,
+        if (currency != 'PKR') 'amountFx': money2(amountFx),
         'createdBy': createdBy,
         'createdAt': createdAt?.toUtc().toIso8601String() ??
             DateTime.now().toUtc().toIso8601String(),
@@ -448,7 +450,7 @@ class FinTxn {
         date: _dt(m['date']) ?? DateTime(2000),
         debitAccountId: m['debitAccountId'] as String? ?? '',
         creditAccountId: m['creditAccountId'] as String? ?? '',
-        amountPkr: (m['amountPkr'] as num?)?.toInt() ?? 0,
+        amountPkr: (m['amountPkr'] as num?) ?? 0,
         partyId: m['partyId'] as String?,
         dept: m['dept'] as String?,
         invoiceId: m['invoiceId'] as String?,
@@ -456,7 +458,7 @@ class FinTxn {
         refNo: m['refNo'] as String? ?? '',
         currency: m['currency'] as String? ?? 'PKR',
         fxRate: (m['fxRate'] as num?)?.toDouble() ?? 1,
-        amountFx: (m['amountFx'] as num?)?.toInt() ?? 0,
+        amountFx: (m['amountFx'] as num?) ?? 0,
         createdBy: m['createdBy'] as String? ?? '',
         createdAt: _dt(m['createdAt']),
         voided: m['voided'] as bool? ?? false,
@@ -498,7 +500,7 @@ class ServiceCost {
   final String label;
 
   /// Legacy single figure — used when [items] is empty.
-  final int costPkr;
+  final num costPkr;
 
   /// Cost breakdown lines: visa / hotel / transport / ticket / supplier…
   final List<CostLine> items;
@@ -507,7 +509,7 @@ class ServiceCost {
   final String attachmentName;
 
   /// Effective total backend cost.
-  int get totalCost => items.isEmpty
+  num get totalCost => items.isEmpty
       ? costPkr
       : items.fold(0, (s, c) => s + c.amountPkr);
 
@@ -528,7 +530,7 @@ class ServiceCost {
         linkedType: m['linkedType'] as String? ?? 'custom',
         linkedId: m['linkedId'] as String? ?? '',
         label: m['label'] as String? ?? '',
-        costPkr: (m['costPkr'] as num?)?.toInt() ?? 0,
+        costPkr: (m['costPkr'] as num?) ?? 0,
         items: [
           for (final c in (m['items'] as List? ?? const []))
             CostLine.fromMap(Map<String, dynamic>.from(c as Map))
@@ -620,18 +622,18 @@ class CostLine {
 
   final String description;
   final String vendor;
-  final int amountPkr;
+  final num amountPkr;
 
   Map<String, dynamic> toMap() => {
         'description': description,
         'vendor': vendor,
-        'amountPkr': amountPkr,
+        'amountPkr': money2(amountPkr),
       };
 
   factory CostLine.fromMap(Map<String, dynamic> m) => CostLine(
         description: m['description'] as String? ?? '',
         vendor: m['vendor'] as String? ?? '',
-        amountPkr: (m['amountPkr'] as num?)?.toInt() ?? 0,
+        amountPkr: (m['amountPkr'] as num?) ?? 0,
       );
 }
 
@@ -659,15 +661,15 @@ class BookingFile {
   final String phone;
   final String dept;
   final String packageTitle;
-  final int sellPkr;
+  final num sellPkr;
   final List<CostLine> costs;
   final String status;
   final String notes;
   final DateTime? createdAt;
 
-  int get totalCost =>
+  num get totalCost =>
       costs.fold(0, (sum, c) => sum + c.amountPkr);
-  int get profit => sellPkr - totalCost;
+  num get profit => sellPkr - totalCost;
 
   Map<String, dynamic> toMap() => {
         'fileNo': fileNo,
@@ -675,7 +677,7 @@ class BookingFile {
         'phone': phone,
         'dept': dept,
         'packageTitle': packageTitle,
-        'sellPkr': sellPkr,
+        'sellPkr': money2(sellPkr),
         'costs': [for (final c in costs) c.toMap()],
         'status': status,
         'notes': notes,
@@ -691,7 +693,7 @@ class BookingFile {
         phone: m['phone'] as String? ?? '',
         dept: m['dept'] as String? ?? 'umrah',
         packageTitle: m['packageTitle'] as String? ?? '',
-        sellPkr: (m['sellPkr'] as num?)?.toInt() ?? 0,
+        sellPkr: (m['sellPkr'] as num?) ?? 0,
         costs: [
           for (final c in (m['costs'] as List? ?? const []))
             CostLine.fromMap(Map<String, dynamic>.from(c as Map))
@@ -711,7 +713,7 @@ class BookingFile {
 /// — which the finance screen then reported as "needs finance posting
 /// rights", to an accountant who had them. A boundary the two sides
 /// draw differently is a boundary the client cannot warn about.
-bool fxAgreesPkr({required num fx, required num rate, required int pkr}) {
+bool fxAgreesPkr({required num fx, required num rate, required num pkr}) {
   if (fx <= 0 || rate <= 0) return false;
   return (fx * rate - pkr).abs() <= 1;
 }

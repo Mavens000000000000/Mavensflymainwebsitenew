@@ -129,7 +129,7 @@ void main() {
     });
 
     test('the In column reads 0, not gone', () {
-      expect(_column('days', today), '0');
+      expect(_column('days', today), 'Today');
     });
 
     test('the Travel date column and dayOf print the day that was picked',
@@ -150,7 +150,7 @@ void main() {
 
     test('02:30 tomorrow is 1 day away', () {
       expect(night.daysToTravel(_now), 1);
-      expect(_column('days', night), '1');
+      expect(_column('days', night), 'Tomorrow');
     });
 
     test('it is under Departing tomorrow, and not under Departing today',
@@ -168,7 +168,7 @@ void main() {
     test('a departure picked as yesterday reads gone', () {
       final b = _saved('flight', DateTime(2026, 12, 9));
       expect(b.daysToTravel(_now), -1);
-      expect(_column('days', b), 'gone');
+      expect(_column('days', b), 'Travelled');
       expect(TravelWindow.past.matches(b, _now), isTrue);
     });
 
@@ -178,7 +178,7 @@ void main() {
       final b = _saved('flight', DateTime(2026, 12, 9, 6));
       final small = DateTime(2026, 12, 10, 2);
       expect(b.daysToTravel(small), -1);
-      expect(_column('days', b, now: small), 'gone');
+      expect(_column('days', b, now: small), 'Travelled');
       expect([
         for (final x in applyLens([b], BookingLens.departingToday, small))
           x.number,

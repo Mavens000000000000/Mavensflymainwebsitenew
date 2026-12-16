@@ -1,4 +1,3 @@
-import 'website_tools.dart';
 import 'documents/document_library.dart';
 import 'service_rate_management.dart';
 import '../../core/utils/speed_log.dart';
@@ -16,7 +15,6 @@ import 'portal/department_portal.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
 import '../../data/notifications.dart';
-import 'admin_content_cms.dart';
 import 'admin_crm_insights.dart';
 import 'admin_dashboard_home.dart';
 import 'admin_finance.dart';
@@ -25,8 +23,6 @@ import 'admin_group_tickets.dart';
 import 'admin_invoices.dart';
 import 'admin_booking_crm.dart';
 import 'admin_leads.dart';
-import 'admin_marketing.dart';
-import 'admin_packages.dart';
 import '../../data/models/notify_events.dart';
 import 'admin_notify_matrix.dart';
 import 'booking_detail.dart';
@@ -38,7 +34,6 @@ import 'portal/launch_shortcut.dart';
 import 'service_posting_screen.dart';
 import 'staff_access_problem.dart';
 import 'widgets/admin_ui.dart';
-import 'admin_services_cms.dart';
 import 'admin_settings.dart';
 import 'admin_sheets.dart';
 import 'admin_staff.dart';
@@ -52,7 +47,6 @@ import 'admin_journal.dart';
 import 'admin_reconcile.dart';
 import 'general_ledger.dart';
 import 'uncosted_report.dart';
-import 'admin_visas.dart';
 import 'finance_statement.dart';
 import 'ops/hotel_checkins.dart';
 import 'ops/transport_dispatch.dart';
@@ -65,6 +59,7 @@ import 'service_catalogue.dart';
 import 'widgets/admin_quotation_button.dart';
 import 'quotation/quotation_adapter.dart' show warmQuotationPdf;
 import 'quotation/admin_quotation_builder.dart';
+import 'quotation/quotation_detail.dart' show showQuotationWork;
 import 'quotation/quotation_new_flow.dart';
 import 'widgets/admin_sidebar.dart';
 import 'widgets/admin_topbar.dart';
@@ -121,9 +116,10 @@ const kOperationsRail = <(String, List<String>)>[
 /// it publishes, and the enquiries the website brings in.
 const kWebsiteRail = <(String, List<String>)>[
   ('OVERVIEW', ['Dashboard']),
-  ('WEBSITE', ['Website Content', 'Website Tools', 'Marketing Pages']),
+  // Website editing left the Console (owner request 2026-12-16):
+  // only the Google Sheets link stays; website leads go to Sales.
+  ('WEBSITE', ['Google Sheets']),
   ('RATES FOR SALES', ['Service Rate Management', 'Group Tickets']),
-  ('PACKAGES & SERVICES', ['Packages & Services', 'Services & Rates', 'Visas']),
   // Website enquiries are not here: every lead goes to Sales.
   ('BROCHURES & MEDIA', ['Service Catalogue', 'Documents']),
 ];
@@ -247,20 +243,6 @@ bool _any(StaffMember m) => true;
 const kPartyBookSections = {'Customers', 'Travel Agents', 'Vendors'};
 
 bool _superOnly(StaffMember m) => m.department == Department.superAdmin;
-/// Storefront catalogue screens: rules admit the service departments
-/// and the owner (isServiceDept / isSuperAdmin), by department, not by
-/// permission — so the console offers them on the same terms.
-bool _serviceDepts(StaffMember m) =>
-    _superOnly(m) ||
-    m.department == Department.digitalMarketing ||
-    m.department == Department.visas ||
-    m.department == Department.hotels ||
-    m.department == Department.ticketing ||
-    m.department == Department.transport;
-bool _visaDept(StaffMember m) =>
-    _superOnly(m) ||
-    m.department == Department.visas ||
-    m.department == Department.digitalMarketing;
 /// User Management: anyone who HOLDS users.view, resolved through
 /// staffCan so department defaults count. The old check required
 /// role==deptAdmin AND a raw map read — which hid the section from an
@@ -275,7 +257,7 @@ bool _userAdmins(StaffMember m) =>
 /// rendered every ledger as silently-empty books — worse than absent.
 bool _accountsDept(StaffMember m) =>
     _superOnly(m) ||
-    (m.department == Department.accounts && staffCan(m, 'accounts.view'));
+    (m.worksAccounts && staffCan(m, 'accounts.view'));
 
 /// Agent, customer and vendor accounts: Accounts, the CEO, and the
 /// company manager (who keeps the accounts without the ledger).
@@ -318,11 +300,10 @@ final _sections = <_Section>[
   _Section(Icons.bed_outlined, 'Hotel check-ins',
       () => const HotelCheckinsSection(), _perm('bookings.view'),
       group: 'OPERATIONS'),
-  _Section(Icons.campaign_outlined, 'Marketing Pages',
-      // marketing.view was defined and never checked. Viewing campaign
-      // performance is not editing campaigns.
-      () => const AdminMarketingSection(), _perm('marketing.view'),
-      group: 'CONTENT & SYSTEM'),
+  // The Console no longer edits the public website: its packages,
+  // service rates, visa rates, marketing pages and page content left
+  // the menu (owner request 2026-12-16). Their data is untouched and
+  // the website keeps reading it; leads and Google Sheets stay.
   _Section(Icons.table_chart_outlined, 'Google Sheets',
       // `sheets.view` was defined, prerequisite-linked to sheets.manage
       // and sheets.sync, enforced in firestore.rules and granted by the
@@ -338,20 +319,9 @@ final _sections = <_Section>[
   _Section(Icons.receipt_long_outlined, 'Invoices & Receipts',
       () => const AdminInvoicesSection(), _perm('invoices.view'),
       group: 'SALES'),
-  // Outlined like every other rail icon — card_travel was the one
-  // filled glyph in a 38-item outlined set (2026-12-07 audit).
-  _Section(Icons.card_travel_outlined, 'Packages & Services',
-      () => const AdminPackagesSection(), _perm('packages.view'),
-      group: 'OPERATIONS'),
   _Section(Icons.airplane_ticket_outlined, 'Group Tickets',
       () => const AdminGroupTicketsSection(), _perm('groupTickets.view'),
       group: 'SALES'),
-  _Section(Icons.miscellaneous_services_outlined, 'Services & Rates',
-      () => const AdminServicesCms(), _serviceDepts,
-      group: 'OPERATIONS'),
-  _Section(Icons.approval_outlined, 'Visas',
-      () => const AdminVisasScreen(), _visaDept,
-      group: 'OPERATIONS'),
   // Service sheets (visa, ticket, hotel, transport): a desk imports and
   // allocates here; Accounts posts from the Posting Center.
   _Section(Icons.upload_file_outlined, 'Import & Posting',
@@ -410,10 +380,14 @@ final _sections = <_Section>[
   // vendors", and a second place that also posts sales to the ledger
   // invited double posting. The screen and its records are untouched.
   _Section(Icons.price_change_outlined, 'Service Costing',
-      () => const ServiceCostingScreen(), _accountsDept,
+      // Costing and reports are their own ticks: a person the CEO gave
+      // the Accounts desk does not get them with it.
+      () => const ServiceCostingScreen(),
+      (m) => _accountsDept(m) && staffCan(m, 'accounts.costing'),
       group: 'FINANCE'),
   _Section(Icons.assessment_outlined, 'Reports & Statements',
-      () => const FinanceReportsScreen(), _accountsDept,
+      () => const FinanceReportsScreen(),
+      (m) => _accountsDept(m) && staffCan(m, 'accounts.reports'),
       group: 'FINANCE'),
   _Section(Icons.percent_outlined, 'Tax & Charges',
       () => const TaxChargesScreen(), _accountsDept,
@@ -429,13 +403,6 @@ final _sections = <_Section>[
     _Section(Icons.manage_accounts_outlined, 'Finance Users',
         () => const FinanceUsersScreen(), _accountsDept,
         group: 'FINANCE'),
-  // ── Content & system ──
-  // Was _superOnly, while firestore.rules' canEditContent() has always
-  // allowed a content editor — so the permission was real on the server
-  // and unreachable in the UI. Nobody's access widens today: content.edit
-  // is in no existing department's defaults.
-  _Section(Icons.article_outlined, 'Website Content',
-      () => const AdminContentCms(), _perm('content.edit'), group: 'CONTENT & SYSTEM'),
   _Section(Icons.badge_outlined, 'User Management',
       () => const AdminStaffSection(), _userAdmins, group: 'CONTENT & SYSTEM'),
   _Section(Icons.chat_outlined, 'WhatsApp Templates',
@@ -816,17 +783,12 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
               _superOnly(m) ||
               m.role == StaffRole.systemAdmin.id ||
               m.department == Department.visas ||
-              m.department == Department.accounts,
+              m.worksAccounts,
           group: 'REPORTS'),
       // Files in the company Google Drive, for every desk; what a
       // login may open is decided by the server.
       _Section(Icons.folder_copy_outlined, 'Documents',
           () => const DocumentLibraryScreen(), _any,
-          group: 'CONTENT & SYSTEM'),
-      _Section(Icons.travel_explore_outlined, 'Website Tools',
-          () => const WebsiteToolsScreen(),
-          (m) =>
-              _superOnly(m) || m.department == Department.digitalMarketing,
           group: 'CONTENT & SYSTEM'),
       // The rates quotations are priced from: Admin's, never Accounts'.
       _Section(Icons.price_change_outlined, 'Service Rate Management',
@@ -881,7 +843,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     final scopedLeads = leadsValue == null
         ? null
         : (me.department == Department.superAdmin ||
-                me.department == Department.accounts
+                me.worksAccounts
             ? leadsValue
             : leadsValue
                 .where((l) => l.dept == me.department.id)
@@ -1249,6 +1211,10 @@ class _NotificationCentreState extends State<_NotificationCentre> {
           // The daily reminder for Accounts opens the list it counts.
           Navigator.pop(context);
           showUncostedReport(context);
+        } else if (n.refPath == 'quotations/work') {
+          // The Operations manager's daily count opens the work list.
+          Navigator.pop(context);
+          showQuotationWork(context);
         }
       },
       leading: Icon(
@@ -1295,7 +1261,9 @@ class _NotificationCentreState extends State<_NotificationCentre> {
             if (n.body.isNotEmpty) n.body,
             if (n.dept.isNotEmpty) Department.byId(n.dept).label,
             if (n.at != null) momentOf(n.at),
-            if (opens.isNotEmpty || n.refPath == 'reports/uncosted')
+            if (opens.isNotEmpty ||
+                n.refPath == 'reports/uncosted' ||
+                n.refPath == 'quotations/work')
               'tap to open',
           ].join(' · '),
           maxLines: 2,

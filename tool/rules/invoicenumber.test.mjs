@@ -78,9 +78,9 @@ check('the sale entry is keyed on the invoice, not on its number',
   && !doc(`finTxns/sale_${n1}`) && !doc(`finTxns/sale_${n2}`));
 
 console.log('\n2. a bulk posting to an agent on the same day');
-const SHEET = [['Traveller name', 'Passport No', 'Nationality', 'Visa type', 'Agent', 'Sale amount (PKR)'],
-  ['Ali Raza', 'AB1234567', 'Pakistani', 'Umrah', 'Al Noor Travels', '45,000'],
-  ['Sara Raza', 'AB1234568', 'Pakistani', 'Umrah', 'Al Noor Travels', '55,000']];
+const SHEET = [['Traveller name', 'Passport No', 'Nationality', 'Passport expiry', 'Visa country', 'Visa type', 'Agent', 'Sale amount (PKR)'],
+  ['Ali Raza', 'AB1234567', 'Pakistani', '2031-05-01', 'Saudi Arabia', 'Umrah', 'Al Noor Travels', '45,000'],
+  ['Sara Raza', 'AB1234568', 'Pakistani', '2031-05-01', 'Saudi Arabia', 'Umrah', 'Al Noor Travels', '55,000']];
 await call(ACC, '/admin/posting/import', { service: 'visa', source: 'g.xlsx', table: SHEET });
 let rows = (await call(ACC, '/admin/posting/rows?service=visa')).body.rows;
 const idOf = (name) => rows.find((x) => x.fields.name === name).id;

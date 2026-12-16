@@ -719,7 +719,7 @@ console.log('── 19. RUN3: families, payment word, client type, parts, agent 
     BK_CONFIRMED.join('|') ===
       'Confirmed|Partially Paid|Fully Paid|Closed');
   check('BK_CANCELLED verbatim',
-    BK_CANCELLED.join('|') === 'Cancelled|Expired');
+    BK_CANCELLED.join('|') === 'Cancelled|Expired|Rejected');
   check('bkIsConfirmed/bkIsCancelled exact-word semantics',
     bkIsConfirmed('Closed') && !bkIsConfirmed('Paid Closed') &&
     !bkIsConfirmed('Draft') && bkIsCancelled('Expired') &&

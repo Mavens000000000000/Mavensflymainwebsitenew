@@ -216,8 +216,8 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
     // Live From-prices so the marketplace reads like a catalog with real
     // numbers, not a brochure. Sample data covers the pre-CMS state.
     final pkgs = ref.watch(packagesProvider).value ?? SampleData.packages;
-    int? minPrice(PackageCategory cat) {
-      int? best;
+    num? minPrice(PackageCategory cat) {
+      num? best;
       for (final p in pkgs) {
         if (p.category != cat) continue;
         if (best == null || p.pricePkr < best) best = p.pricePkr;
@@ -226,15 +226,15 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
     }
 
     final visas = ref.watch(visaProductsProvider).value ?? const [];
-    int? visaMin;
-    int? umrahVisaMin;
+    num? visaMin;
+    num? umrahVisaMin;
     for (final v in visas) {
       final f = v.fromPricePkr;
       if (f == null) continue;
       if (visaMin == null || f < visaMin) visaMin = f;
       if (v.slug == 'saudi-arabia-umrah') umrahVisaMin = f;
     }
-    int? priceFor(String key) => switch (key) {
+    num? priceFor(String key) => switch (key) {
           'umrah' => minPrice(PackageCategory.umrah),
           'tours' => minPrice(PackageCategory.tour),
           'visas' => visaMin,
@@ -729,7 +729,7 @@ class _ListingRow extends StatelessWidget {
   final String subtitle;
   final String route;
   final String? tag;
-  final int? pricePkr;
+  final num? pricePkr;
   final String? priceSuffix;
 
   @override
@@ -847,7 +847,7 @@ class _ServiceProductCard extends StatelessWidget {
   final String tagline;
   final List<String> bullets;
   final String? image;
-  final int? fromPrice;
+  final num? fromPrice;
   final VoidCallback onDetails;
 
   @override

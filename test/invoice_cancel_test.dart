@@ -102,7 +102,7 @@ void main() {
           voided: false,
           invoiceNumber: inv,
           refundPosted: true));
-      final ar = live.fold(0, (n, t) => n + partySignedAmount(customer, t));
+      final ar = live.fold<num>(0, (n, t) => n + partySignedAmount(customer, t));
       expect(ar, 0,
           reason: 'before the fix the -ADV receipt was voided as well, '
               'and the statement showed a 300,000 debit for money that '
@@ -116,7 +116,7 @@ void main() {
           voided: false,
           invoiceNumber: inv,
           refundPosted: true));
-      var cash = 0;
+      num cash = 0;
       for (final t in live) {
         if (t.debitAccountId == kCashId) cash += t.amountPkr;
         if (t.creditAccountId == kCashId) cash -= t.amountPkr;

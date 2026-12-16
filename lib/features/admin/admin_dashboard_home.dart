@@ -12,7 +12,6 @@ import '../../data/models/finance_models.dart';
 import '../../data/models/permissions.dart';
 import '../../data/models/procurement.dart';
 import 'widgets/admin_nav_config.dart' show kProcurementDeskArchived;
-import '../../data/seed_frontend_data.dart';
 import 'admin_booking_crm.dart' show BookingLens, applyLens;
 import 'admin_hotel_desk.dart';
 import 'admin_providers.dart';
@@ -72,7 +71,7 @@ class AdminDashboardHome extends ConsumerWidget {
         // Scope to my department unless super/accounts.
         final scoped = (me != null &&
                 me.department != Department.superAdmin &&
-                me.department != Department.accounts)
+                !me.worksAccounts)
             ? all
                 .where((l) => l.dept == me.department.id)
                 .toList(growable: false)
@@ -120,14 +119,14 @@ class AdminDashboardHome extends ConsumerWidget {
         final canSeeAccounts = me != null &&
             (me.department == Department.superAdmin ||
                 me.role == StaffRole.systemAdmin.id ||
-                (me.department == Department.accounts &&
+                (me.worksAccounts &&
                     staffCan(me, 'accounts.view')));
         final canSeeProcurement = !kProcurementDeskArchived &&
             me != null &&
             staffCan(me, 'procurement.view');
 
         // Staff-wise performance from lead assignments.
-        final byStaff = <String, ({int total, int won, int open})>{};
+        final byStaff = <String, ({num total, int won, int open})>{};
         for (final l in scoped) {
           final key =
               l.assignedTo.isEmpty ? '(unassigned)' : l.assignedTo;
@@ -146,7 +145,7 @@ class AdminDashboardHome extends ConsumerWidget {
           ..sort((a, b) => byStaff[b]!.total.compareTo(byStaff[a]!.total));
 
         // Campaign-wise performance (source + campaign).
-        final byCampaign = <String, ({int total, int won})>{};
+        final byCampaign = <String, ({num total, int won})>{};
         for (final l in scoped) {
           final key = l.campaign.isNotEmpty
               ? l.campaign
@@ -266,20 +265,6 @@ class AdminDashboardHome extends ConsumerWidget {
                   ref.invalidate(hotelRequestsProvider);
                   ref.invalidate(hotelQuotesProvider);
                 },
-                onSync: isSuper
-                    ? () async {
-                        final n = await seedFrontendData();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                  content: Text(n == 0
-                                      ? 'Website content is already '
-                                          'in the backend.'
-                                      : '$n records imported from '
-                                          'the website content.')));
-                        }
-                      }
-                    : null,
                 onNewQuotation: me != null && sells
                     ? () => _openNewQuotation(context, me,
                         onOpenSection: onOpenSection)
@@ -684,7 +669,7 @@ class AdminDashboardHome extends ConsumerWidget {
                           final allItems = (me != null &&
                                   me.department !=
                                       Department.superAdmin &&
-                                  me.department != Department.accounts)
+                                  !me.worksAccounts)
                               ? allActivity
                                   .where((a) =>
                                       a.dept == me.department.id ||
@@ -808,7 +793,6 @@ class _CommandBand extends StatelessWidget {
     required this.dateLabel,
     required this.metrics,
     required this.onRefresh,
-    this.onSync,
     this.onNewQuotation,
   });
 
@@ -824,7 +808,6 @@ class _CommandBand extends StatelessWidget {
   final String dateLabel;
   final List<({String label, String value, String caption})> metrics;
   final VoidCallback onRefresh;
-  final VoidCallback? onSync;
   final VoidCallback? onNewQuotation;
 
   @override
@@ -854,13 +837,6 @@ class _CommandBand extends StatelessWidget {
           icon: const Icon(Icons.refresh, size: 16),
           label: const Text('Refresh'),
         ),
-        if (onSync != null)
-          OutlinedButton.icon(
-            style: HeroButtons.secondary(),
-            onPressed: onSync,
-            icon: const Icon(Icons.cloud_download_outlined, size: 16),
-            label: const Text('Sync website content'),
-          ),
       ],
     );
     return LayoutBuilder(builder: (context, constraints) {
@@ -1077,7 +1053,7 @@ class _MonthTrend extends StatelessWidget {
         leads.where((l) => lastMonth(l.createdAt)).length;
     final wins = leads.where((l) => thisMonth(won(l))).length;
     final winsBefore = leads.where((l) => lastMonth(won(l))).length;
-    int rate(int w, int e) => e == 0 ? 0 : (w * 100 / e).round();
+    num rate(int w, int e) => e == 0 ? 0 : (w * 100 / e).round();
     final r = rate(wins, enquiries);
     final rBefore = rate(winsBefore, enquiriesBefore);
     final e = monthTrend(enquiries, enquiriesBefore);
@@ -1522,7 +1498,7 @@ class _AccountsPulse extends ConsumerWidget {
     //
     // The missing upper bound counted a future-dated voucher in "today"
     // every day until its date finally arrived.
-    int sumToday(VoucherType t) => txns
+    num sumToday(VoucherType t) => txns
         .where((x) =>
             x.voucher == t &&
             isLiveTxn(x) &&
@@ -1531,10 +1507,10 @@ class _AccountsPulse extends ConsumerWidget {
         .fold(0, (s, x) => s + x.amountPkr);
     final receivable = parties
         .where((p) => p.isReceivable && p.enabled)
-        .fold(0, (s, p) => s + partyBalance(p, txns));
+        .fold<num>(0, (s, p) => s + partyBalance(p, txns));
     final cash = accounts
         .where((a) => a.isCash && a.enabled)
-        .fold(0, (s, a) => s + accountDisplayBalance(a, txns));
+        .fold<num>(0, (s, a) => s + accountDisplayBalance(a, txns));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2097,10 +2073,10 @@ class _CollectionCard extends ConsumerWidget {
     final parties = partiesAsync.value!;
     final received = txns
         .where((x) => x.voucher == VoucherType.receipt && isLiveTxn(x))
-        .fold(0, (s, x) => s + x.amountPkr);
+        .fold<num>(0, (s, x) => s + x.amountPkr);
     final outstanding = parties
         .where((p) => p.isReceivable && p.enabled)
-        .fold(0, (s, p) => s + partyBalance(p, txns));
+        .fold<num>(0, (s, p) => s + partyBalance(p, txns));
     final denom = received + outstanding;
     final double? rate =
         denom > 0 ? (received / denom).clamp(0.0, 1.0).toDouble() : null;

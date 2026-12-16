@@ -33,14 +33,14 @@ class RamadanOfferPackage {
   final String hotelLabel;
 
   /// Full package price in PKR (per person).
-  final int pricePkr;
+  final num pricePkr;
 
   /// 40% advance, integer PKR. Exact for the test packages
   /// (550,000 × 40 / 100 = 220,000).
   int get advancePkr => pricePkr * 40 ~/ 100;
 
   /// The 60% balance, integer PKR.
-  int get balancePkr => pricePkr - advancePkr;
+  num get balancePkr => pricePkr - advancePkr;
 
   /// The first five monthly installments. If the balance does not split
   /// evenly, the sixth (final) installment carries the remainder — the
@@ -48,14 +48,14 @@ class RamadanOfferPackage {
   int get monthlyPkr => balancePkr ~/ 6;
 
   /// The sixth (final) monthly installment.
-  int get lastMonthlyPkr => balancePkr - monthlyPkr * 5;
+  num get lastMonthlyPkr => balancePkr - monthlyPkr * 5;
 
   /// True when the balance splits into six identical installments.
   bool get hasEvenMonthly => balancePkr % 6 == 0;
 
   /// The six installment amounts, in order (five equal + final).
-  List<int> get installments =>
-      List<int>.generate(6, (i) => i < 5 ? monthlyPkr : lastMonthlyPkr);
+  List<num> get installments =>
+      List<num>.generate(6, (i) => i < 5 ? monthlyPkr : lastMonthlyPkr);
 }
 
 /// TEST packages — see the class doc. Owner replaces these with the real

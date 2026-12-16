@@ -97,13 +97,13 @@ class Quotation {
   });
 
   /// What the supplier charges. **Internal.**
-  final int costPkr;
+  final num costPkr;
 
   /// The agency's income on this booking. **Internal.**
-  final int marginPkr;
+  final num marginPkr;
 
   /// What the customer is quoted. The only one that may leave.
-  final int sellingPkr;
+  final num sellingPkr;
 
   final MarginRule rule;
 
@@ -117,7 +117,7 @@ class Quotation {
 ///
 /// Returns whole rupees. A fractional rupee on a quotation is noise, and
 /// a percentage margin produces one constantly.
-Quotation applyMargin(int costPkr, MarginRule rule) {
+Quotation applyMargin(num costPkr, MarginRule rule) {
   if (costPkr <= 0) {
     // No cost means the supplier has not answered with a number. There is
     // nothing to mark up, and inventing a selling price from zero would
@@ -129,7 +129,7 @@ Quotation applyMargin(int costPkr, MarginRule rule) {
     MarginKind.fixed => costPkr + rule.value,
     MarginKind.percent => costPkr * (1 + rule.value / 100),
   };
-  var selling = raw.round();
+  num selling = raw.round();
   if (rule.roundTo > 1) {
     selling = ((selling + rule.roundTo - 1) ~/ rule.roundTo) * rule.roundTo;
   }

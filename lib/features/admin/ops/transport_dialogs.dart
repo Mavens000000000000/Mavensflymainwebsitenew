@@ -34,7 +34,7 @@ import 'ops_writer.dart';
 import 'transport_card.dart';
 import 'trip_logic.dart';
 
-String _plural(int n, String one) => n == 1 ? '1 $one' : '$n ${one}s';
+String _plural(num n, String one) => n == 1 ? '1 $one' : '$n ${one}s';
 
 /// The trip [key] (`<number>#<cid>`) as the board shows it now, found
 /// in [bookings] by running `tripViewOf` over that booking's transport

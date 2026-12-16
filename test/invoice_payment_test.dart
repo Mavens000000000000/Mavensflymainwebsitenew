@@ -11,7 +11,7 @@ import 'package:mavensfly/data/models/cms_models.dart';
 
 InvoiceDoc invoice({
   int total = 100000,
-  int paid = 0,
+  num paid = 0,
   String status = 'unpaid',
 }) =>
     InvoiceDoc(

@@ -18,6 +18,7 @@ import '../../data/models/booking_spec.dart';
 import 'booking_repo.dart'
     show BookingSaveRefused, bookingTimelineEvent, rederiveBooking;
 import 'traveller_lists.dart';
+import 'traveller_register.dart';
 import 'widgets/admin_ui.dart';
 
 bool _sameList(List<Pilgrim> a, List<Pilgrim> b) => listEquals(
@@ -479,6 +480,28 @@ class _PilgrimsEditorState extends ConsumerState<PilgrimsEditor> {
                   'Names as printed in the passport. Type passport '
                   'numbers yourself; nothing is read from a scan.',
                   style: AppType.bodySmall(color: cc.textSecondary)),
+              const SizedBox(height: AppSpace.sm),
+              OutlinedButton.icon(
+                key: const ValueKey('pilgrims-from-register'),
+                icon: const Icon(Icons.how_to_reg_outlined, size: 16),
+                label: const Text('Pick from Traveller Register'),
+                onPressed: () async {
+                  final picked = await showTravellerRegister(context,
+                      pickFor: 'this booking');
+                  if (picked == null || !mounted) return;
+                  final have = {
+                    for (final r in _rows) r.name.text.trim().toLowerCase()
+                  };
+                  setState(() => _rows.addAll([
+                        for (final t in picked)
+                          if (have.add(t.name.trim().toLowerCase()))
+                            _Row(Pilgrim(
+                                name: t.name,
+                                passportNumber: t.passportNumber,
+                                passportExpiry: t.passportExpiry)),
+                      ]));
+                },
+              ),
               if (names.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.sm),
                 OutlinedButton.icon(

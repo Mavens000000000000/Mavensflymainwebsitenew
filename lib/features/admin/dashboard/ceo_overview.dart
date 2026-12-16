@@ -72,17 +72,17 @@ class CeoFigures {
     }
   }
 
-  int salesTodayPkr = 0, salesMonthPkr = 0, costMonthPkr = 0;
-  int collectedMonthPkr = 0, receivablePkr = 0, payablePkr = 0, cashPkr = 0;
+  num salesTodayPkr = 0, salesMonthPkr = 0, costMonthPkr = 0;
+  num collectedMonthPkr = 0, receivablePkr = 0, payablePkr = 0, cashPkr = 0;
   int unpaidInvoices = 0, uncostedSales = 0, awaitingApproval = 0;
-  final byDept = <String, int>{};
+  final byDept = <String, num>{};
 
   /// This month's invoices with a posted cost that lost money or made
   /// under [kWeakMarginPercent], worst first.
   final weakDeals =
-      <({InvoiceDoc invoice, int pkr, double percent, bool partial})>[];
+      <({InvoiceDoc invoice, num pkr, double percent, bool partial})>[];
 
-  int get profitMonthPkr => salesMonthPkr - costMonthPkr;
+  num get profitMonthPkr => salesMonthPkr - costMonthPkr;
 }
 
 class CeoOverview extends ConsumerWidget {
@@ -103,7 +103,7 @@ class CeoOverview extends ConsumerWidget {
     final f = CeoFigures(
         invoices: invoices, txns: txns, accounts: accounts, now: DateTime.now());
 
-    Widget tile(String label, int pkr,
+    Widget tile(String label, num pkr,
             {String note = '', Color? color, String open = ''}) =>
         InkWell(
           key: ValueKey('ceo-$label'),

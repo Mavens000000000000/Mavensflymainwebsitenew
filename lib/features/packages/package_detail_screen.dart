@@ -361,7 +361,7 @@ class _ItineraryRow extends StatelessWidget {
   const _ItineraryRow(
       {required this.index, required this.total, required this.text});
   final int index;
-  final int total;
+  final num total;
   final String text;
 
   @override

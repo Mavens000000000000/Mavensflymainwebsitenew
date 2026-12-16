@@ -16,8 +16,11 @@ void main() {
     final web = [for (final (_, l) in kWebsiteRail) ...l];
     final ops = [for (final (_, l) in kOperationsRail) ...l];
     expect(web, isNot(contains('Website Leads')));
-    expect(web, containsAll(['Website Content', 'Website Tools',
-      'Service Rate Management']));
+    expect(web, containsAll(['Google Sheets', 'Service Rate Management']));
+    for (final l in ['Website Content', 'Website Tools', 'Marketing Pages',
+      'Packages & Services', 'Services & Rates', 'Visas']) {
+      expect(web, isNot(contains(l)), reason: l);
+    }
     for (final l in ['Website Content', 'Website Tools', 'Marketing Pages',
       'Service Rate Management', 'Packages & Services', 'Website Leads']) {
       expect(ops, isNot(contains(l)), reason: l);

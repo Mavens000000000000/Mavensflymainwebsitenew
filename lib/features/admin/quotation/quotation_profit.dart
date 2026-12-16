@@ -24,7 +24,7 @@ bool canSeeQuotationProfit(StaffMember? me) =>
     me != null &&
     me.enabled &&
     (me.department == Department.superAdmin ||
-        (me.department == Department.accounts &&
+        (me.worksAccounts &&
             staffCan(me, 'accounts.costing')));
 
 /// The profit list as a table for Excel and PDF: one line a quotation,
@@ -59,11 +59,11 @@ bool canSeeQuotationProfit(StaffMember? me) =>
 /// The board's page from one month's profit rows: who sold most, and
 /// which invoices are still owed.
 ({
-  List<({String name, int deals, int invoicedPkr, int profitPkr})> people,
-  List<({String invoice, String customer, String by, int duePkr})> unpaid,
-  int unpaidPkr,
+  List<({String name, int deals, num invoicedPkr, num profitPkr})> people,
+  List<({String invoice, String customer, String by, num duePkr})> unpaid,
+  num unpaidPkr,
 }) boardSummary(List<QuotationProfitRow> rows) {
-  final by = <String, ({String name, int deals, int invoicedPkr, int profitPkr})>{};
+  final by = <String, ({String name, int deals, num invoicedPkr, num profitPkr})>{};
   for (final r in rows) {
     final name = r.preparedBy.isEmpty ? 'Not recorded' : r.preparedBy;
     final p = by[name] ?? (name: name, deals: 0, invoicedPkr: 0, profitPkr: 0);
@@ -90,7 +90,7 @@ bool canSeeQuotationProfit(StaffMember? me) =>
   return (
     people: people,
     unpaid: unpaid,
-    unpaidPkr: unpaid.fold<int>(0, (s, u) => s + u.duePkr),
+    unpaidPkr: unpaid.fold<num>(0, (s, u) => s + u.duePkr),
   );
 }
 
@@ -297,7 +297,7 @@ class _ProfitState extends ConsumerState<QuotationProfitDialog> {
         ],
         unpaidMore: s.unpaid.length > 10
             ? '${s.unpaid.length - 10} more unpaid, '
-                  '${moneyPkr(s.unpaid.skip(10).fold<int>(0, (a, u) => a + u.duePkr))} in all.'
+                  '${moneyPkr(s.unpaid.skip(10).fold<num>(0, (a, u) => a + u.duePkr))} in all.'
             : '',
       );
     });

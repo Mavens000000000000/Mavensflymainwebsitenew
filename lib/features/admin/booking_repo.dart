@@ -351,8 +351,8 @@ class BookingRepo {
   Future<void> cancel(
     ConfirmedBooking b, {
     required String reason,
-    int penaltyPkr = 0,
-    int refundDuePkr = 0,
+    num penaltyPkr = 0,
+    num refundDuePkr = 0,
   }) async {
     final cancellation = BookingCancellation(
       at: DateTime.now().toUtc(),

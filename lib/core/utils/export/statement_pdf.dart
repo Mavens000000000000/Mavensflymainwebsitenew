@@ -1,3 +1,4 @@
+import '../../../core/utils/format.dart';
 import 'dart:typed_data';
 
 import 'package:intl/intl.dart';
@@ -50,19 +51,19 @@ class StatementLine {
   final String voucherLabel;
   final String ref;
   final String details;
-  final int debit; // charges (owed to us / by us) — 0 when credit line
-  final int credit; // receipts/payments — 0 when debit line
-  final int balance; // running balance after this line
+  final num debit; // charges (owed to us / by us) — 0 when credit line
+  final num credit; // receipts/payments — 0 when debit line
+  final num balance; // running balance after this line
 
   /// A vendor's statement in the currency they bill in (Saudi riyals):
   /// this entry in that currency, signed like debit/credit (a bill adds,
   /// a payment takes away). Null when the entry was recorded in rupees
   /// only; it is then in no riyal figure.
-  final int? fx;
+  final num? fx;
 
   /// The running riyal balance after this line; null when no riyal
   /// column is shown.
-  final int? fxBalance;
+  final num? fxBalance;
 
   /// Rupees per one riyal on this entry, 0 when [fx] is null.
   final double fxRate;
@@ -70,7 +71,7 @@ class StatementLine {
   /// Rupees gained (+) or lost (−) because this entry settled riyals at
   /// a different rate than they were billed at; null when it settled
   /// none. For our own reading: never printed on the vendor's PDF.
-  final int? fxDiff;
+  final num? fxDiff;
 }
 
 /// Works out the exchange gain or loss on a vendor account, entry by
@@ -82,12 +83,12 @@ class StatementLine {
 /// loss. A payment made before the bill is carried the same way and
 /// settled when the bill arrives. Nothing here is posted to the ledger.
 class FxCarry {
-  int _owedFx = 0, _advFx = 0;
+  num _owedFx = 0, _advFx = 0;
   double _owedPkr = 0, _advPkr = 0;
 
   /// [fx] signed as on the statement (bill +, payment −), [pkr] the
   /// rupees of the same entry. Returns the gain (+) or loss (−).
-  int? apply(int fx, int pkr) {
+  num? apply(num fx, num pkr) {
     if (fx == 0) return null;
     final billed = fx > 0;
     var units = fx.abs();
@@ -119,7 +120,7 @@ class FxCarry {
         _advPkr += perUnit * units;
       }
     }
-    return diff?.round();
+    return diff == null ? null : money2(diff);
   }
 }
 
@@ -143,11 +144,12 @@ class FxStatement {
   }
 
   /// Exchange gain (+) or loss (−) on what was settled in the period.
-  int gain = 0;
+  num gain = 0;
   final String currency;
-  final int opening;
-  int billed = 0, paid = 0, pkrOnly = 0, pkrOnlyPkr = 0;
-  int get closing => opening + billed - paid;
+  final num opening;
+  num billed = 0, paid = 0, pkrOnlyPkr = 0;
+  int pkrOnly = 0;
+  num get closing => money2(opening + billed - paid);
 }
 
 // Statement-only extras on top of the shared mf* palette.
@@ -155,8 +157,8 @@ const _band = PdfColor.fromInt(0xFFE8F2FC);
 const _panel = PdfColor.fromInt(0xFFF2F6FC);
 const _grey = PdfColor.fromInt(0xFF69809D);
 
-final _n = NumberFormat('#,##0', 'en_PK');
-String _rs(int v) => v < 0 ? '(${_n.format(-v)})' : _n.format(v);
+final _n = MoneyFormat();
+String _rs(num v) => v < 0 ? '(${_n.format(-v)})' : _n.format(v);
 String _d(DateTime d) => DateFormat('dd MMM yyyy').format(d);
 
 /// Renders a professional party account statement (agent or customer),
@@ -167,12 +169,14 @@ Future<void> downloadPartyStatementPdf({
   required DateTime from,
   required DateTime to,
   required String scopeLabel,
-  required int opening,
+  required num opening,
   required List<StatementLine> lines,
-  required List<int> aging,
+  required List<num> aging,
   Map<String, dynamic>? docSettings,
   FxStatement? fx,
   String subHead = '',
+  String printCurrency = 'PKR',
+  double printRate = 0,
 }) async {
   final bytes = await buildPartyStatementPdfBytes(
       party: party,
@@ -184,6 +188,8 @@ Future<void> downloadPartyStatementPdf({
       aging: aging,
       fx: fx,
       subHead: subHead,
+      printCurrency: printCurrency,
+      printRate: printRate,
       docSettings: docSettings);
   await deliverPdf(bytes, 'statement-${party.name}');
 }
@@ -195,12 +201,14 @@ Future<void> openPartyStatementPdfInTab({
   required DateTime from,
   required DateTime to,
   required String scopeLabel,
-  required int opening,
+  required num opening,
   required List<StatementLine> lines,
-  required List<int> aging,
+  required List<num> aging,
   Map<String, dynamic>? docSettings,
   FxStatement? fx,
   String subHead = '',
+  String printCurrency = 'PKR',
+  double printRate = 0,
 }) async {
   final bytes = await buildPartyStatementPdfBytes(
       party: party,
@@ -212,6 +220,8 @@ Future<void> openPartyStatementPdfInTab({
       aging: aging,
       fx: fx,
       subHead: subHead,
+      printCurrency: printCurrency,
+      printRate: printRate,
       docSettings: docSettings);
   await previewPdf(bytes, 'statement-${party.name}');
 }
@@ -221,13 +231,41 @@ Future<Uint8List> buildPartyStatementPdfBytes({
   required DateTime from,
   required DateTime to,
   required String scopeLabel, // e.g. 'Visa services' / 'All departments'
-  required int opening,
+  required num opening,
   required List<StatementLine> lines,
-  required List<int> aging, // 0-30 / 31-60 / 61-90 / 90+
+  required List<num> aging, // 0-30 / 31-60 / 61-90 / 90+
   Map<String, dynamic>? docSettings,
   FxStatement? fx,
   String subHead = '',
+  String printCurrency = 'PKR',
+  double printRate = 0,
 }) async {
+  // Printed in another currency: every rupee figure is divided by the
+  // rate the operator gave. The ledger is untouched; this is a print.
+  final converted = printCurrency != 'PKR' && printRate > 0;
+  final cur = converted ? printCurrency : 'Rs';
+  if (converted) {
+    num c(num v) => money2(v / printRate);
+    opening = c(opening);
+    aging = [for (final a in aging) c(a)];
+    lines = [
+      for (final l in lines)
+        StatementLine(
+          date: l.date,
+          voucherLabel: l.voucherLabel,
+          ref: l.ref,
+          details: l.details,
+          debit: c(l.debit),
+          credit: c(l.credit),
+          balance: c(l.balance),
+          invoiceNo: l.invoiceNo,
+          passenger: l.passenger,
+          service: l.service,
+          payRef: l.payRef,
+        ),
+    ];
+    fx = null;
+  }
   final logo = await mfLogoImage();
   docSettings ??= await mfDocSettings();
   final doc = pw.Document(
@@ -236,9 +274,9 @@ Future<Uint8List> buildPartyStatementPdfBytes({
       theme: await mfDocTheme());
 
   final totalDebit =
-      lines.fold<int>(0, (acc, l) => acc + l.debit);
+      lines.fold<num>(0, (acc, l) => acc + l.debit);
   final totalCredit =
-      lines.fold<int>(0, (acc, l) => acc + l.credit);
+      lines.fold<num>(0, (acc, l) => acc + l.credit);
   final closing = lines.isEmpty ? opening : lines.last.balance;
   final isAgent = party.isAgent;
   final stmtNo =
@@ -377,16 +415,23 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           ),
         ],
       ),
+      if (converted) ...[
+        pw.SizedBox(height: 6),
+        pw.Text(
+            'All amounts are shown in $printCurrency, converted from '
+            'Pakistani rupees at Rs ${printRate == printRate.roundToDouble() ? printRate.toStringAsFixed(0) : printRate} per $printCurrency 1.',
+            style: pw.TextStyle(fontSize: 8, color: _grey)),
+      ],
       pw.SizedBox(height: 12),
       // Summary chips.
       pw.Row(children: [
-        summaryBox('Opening balance', 'Rs ${_rs(opening)}'),
+        summaryBox('Opening balance', '$cur ${_rs(opening)}'),
         summaryBox(
             isAgent || party.isCustomer ? 'Invoiced' : 'Billed',
-            'Rs ${_rs(totalDebit)}'),
+            '$cur ${_rs(totalDebit)}'),
         summaryBox(party.isReceivable ? 'Received' : 'Paid',
-            'Rs ${_rs(totalCredit)}'),
-        summaryBox('Closing balance', 'Rs ${_rs(closing)}',
+            '$cur ${_rs(totalCredit)}'),
+        summaryBox('Closing balance', '$cur ${_rs(closing)}',
             highlight: true),
       ]),
       if (fx != null) ...[
@@ -421,9 +466,9 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           'Voucher',
           'Ref',
           'Details',
-          'Debit (Rs)',
-          'Credit (Rs)',
-          'Balance (Rs)',
+          'Debit ($cur)',
+          'Credit ($cur)',
+          'Balance ($cur)',
           if (fx != null) fx.currency,
           if (fx != null) 'Balance (${fx.currency})',
         ],
@@ -557,7 +602,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                       style:
                           pw.TextStyle(fontSize: 6.5, color: _grey)),
                   pw.SizedBox(height: 2),
-                  pw.Text('Rs ${_rs(v)}',
+                  pw.Text('$cur ${_rs(v)}',
                       style: pw.TextStyle(
                           fontSize: 9.5,
                           color: mfNavy,

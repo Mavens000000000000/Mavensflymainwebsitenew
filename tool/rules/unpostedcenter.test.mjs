@@ -28,7 +28,7 @@ await db.doc('parties/V1').set({ name: 'Saudi Visa Centre', type: 'vendor', enab
 await db.doc('parties/V2').set({ name: 'Makkah Towers', type: 'vendor', enabled: true });
 
 console.log('\n1. templates carry only what identifies the record');
-check('visa: three columns', JSON.stringify(sp.template('visa')[0]) === JSON.stringify(['Passenger name', 'Passport number', 'Visa type']));
+check('visa: what tracking needs, and no more', JSON.stringify(sp.template('visa')[0]) === JSON.stringify(['Passenger name', 'Passport number', 'Nationality', 'Passport expiry', 'Visa type', 'Visa country', 'Travel date', 'Return date']));
 for (const s of Object.keys(sp.SERVICES)) {
   const t = sp.template(s);
   check(`${s}: no agent, rate or note column, and it reads back`, !t[0].some((h) => /agent|sale|amount|note/i.test(h))
@@ -39,13 +39,14 @@ check('an older sheet with every column is still read', sp.parseTable('visa', [[
 
 console.log('\n2. visa: import three columns, rate in the console, post');
 who = 'visa.desk@example.test';
-const VISA = [['Passenger name', 'Passport number', 'Visa type'],
-  ['Ali Raza', 'AB1000001', 'Umrah'], ['Sara Raza', 'AB1000002', 'Umrah'], ['Bilal Khan', 'AB1000003', 'Visit'],
-  ['Hina Shah', 'AB1000004', 'Umrah'], ['Bad Passport', '12', 'Umrah'], ['Ali Raza', 'AB1000001', 'umrah']];
+const VISA = [['Passenger name', 'Passport number', 'Nationality', 'Passport expiry', 'Visa type', 'Visa country'],
+  ['Ali Raza', 'AB1000001', 'Pakistani', '2031-05-01', 'Umrah', 'Saudi Arabia'], ['Sara Raza', 'AB1000002', 'Pakistani', '2031-05-01', 'Umrah', 'Saudi Arabia'],
+  ['Bilal Khan', 'AB1000003', 'Pakistani', '2031-05-01', 'Visit', 'Saudi Arabia'], ['Hina Shah', 'AB1000004', 'Pakistani', '2031-05-01', 'Umrah', 'Saudi Arabia'],
+  ['Bad Passport', '12', 'Pakistani', '2031-05-01', 'Umrah', 'Saudi Arabia'], ['Ali Raza', 'AB1000001', 'Pakistani', '2031-05-01', 'umrah', 'Saudi Arabia']];
 let r = await call('/admin/posting/import', { service: 'visa', source: 'v.xlsx', table: VISA, dryRun: true });
 check('preview: 4 valid, 1 invalid, the repeat marked, nothing stored', r.body.count.valid === 4 && r.body.count.invalid >= 1 && docs('postingRows').length === 0, JSON.stringify(r.body.count));
 r = await call('/admin/posting/import', { service: 'visa', source: 'v.xlsx', table: VISA });
-check('imported without nationality, agent or amount', r.status === 200 && r.body.count.valid === 4);
+check('imported without agent or amount', r.status === 200 && r.body.count.valid === 4);
 let sum = (await call('/admin/posting/summary')).body;
 check('the visa desk sees only visa counters', Object.keys(sum.services).join() === 'visa' && sum.canPost === false);
 check('counters: 6 unposted, none ready, 4 need agent and rate, 2 invalid (bad passport, repeat)', sum.all.unposted === 6 && sum.all.ready === 0 && sum.all.noAgent === 4 && sum.all.noRate === 4 && sum.all.invalid === 2 && sum.all.posted === 0, JSON.stringify(sum.all));

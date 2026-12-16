@@ -20,14 +20,14 @@ const check = (name, cond, detail = '') => {
   else { console.log(`  FAIL  ${name}${detail ? `\n        ${detail}` : ''}`); fail++; }
 };
 
-const HEAD = ['Traveller name', 'Passport No', 'Nationality', 'Visa type', 'Agent', 'Sale amount (PKR)'];
+const HEAD = ['Traveller name', 'Passport No', 'Nationality', 'Passport expiry', 'Visa country', 'Visa type', 'Agent', 'Sale amount (PKR)'];
 const SHEET = [HEAD,
-  ['Ali Raza', 'ab1234567', 'Pakistani', 'Umrah', 'Al Noor Travels', '45,000'],
-  ['Sara Raza', 'AB1234568', 'Pakistani', 'Umrah', '', '45000'],
-  ['Bilal Khan', 'AB1234569', 'Pakistani', 'Umrah', '', ''],
-  ['No Passport', '', 'Pakistani', 'Umrah', '', '45000'],
-  ['Ali Again', 'AB1234567', 'Pakistani', 'umrah', '', '45000'],
-  ['Bad Money', 'AB1234570', 'Pakistani', 'Umrah', '', 'forty'],
+  ['Ali Raza', 'ab1234567', 'Pakistani', '2031-05-01', 'Saudi Arabia', 'Umrah', 'Al Noor Travels', '45,000'],
+  ['Sara Raza', 'AB1234568', 'Pakistani', '2031-05-01', 'Saudi Arabia', 'Umrah', '', '45000'],
+  ['Bilal Khan', 'AB1234569', 'Pakistani', '2031-05-01', 'Saudi Arabia', 'Umrah', '', ''],
+  ['No Passport', '', 'Pakistani', '2031-05-01', 'Saudi Arabia', 'Umrah', '', '45000'],
+  ['Ali Again', 'AB1234567', 'Pakistani', '2031-05-01', 'Saudi Arabia', 'umrah', '', '45000'],
+  ['Bad Money', 'AB1234570', 'Pakistani', '2031-05-01', 'Saudi Arabia', 'Umrah', '', 'forty'],
 ];
 
 console.log('\n1. a sheet is checked row by row');
@@ -157,7 +157,7 @@ console.log('\n2. import, allocate, post, pay');
     // a second, wrong posting on another agent, then reversed
     who = 'visa.desk@example.test';
     await call('/admin/posting/import', { service: 'visa', source: 'wrong.csv', table: [HEAD,
-      ['Zara Wrong', 'ZZ1234567', 'Pakistani', 'Umrah', 'Madina Tours', '50000']] });
+      ['Zara Wrong', 'ZZ1234567', 'Pakistani', '2031-05-01', 'Saudi Arabia', 'Umrah', 'Madina Tours', '50000']] });
     who = 'accounts.desk@example.test';
     let l2 = (await call('/admin/posting/rows?service=visa')).body;
     const z = l2.rows.find((r) => r.fields.name === 'Zara Wrong');
@@ -247,6 +247,11 @@ console.log('\n2. import, allocate, post, pay');
   check('both post to their own sales account',
     sp.SERVICES.umrah.dept === 'umrah' && sp.SERVICES.tour.dept === 'tours');
 }
+
+console.log('\nvisa files carry what tracking needs');
+check('a visa row without nationality, passport expiry and country cannot be posted',
+  sp.missingOf('visa', { name: 'A', passportNumber: 'AB1', visaType: 'Umrah' }).join()
+    === 'Nationality,Passport expiry,Visa country');
 
 console.log(`\n# tests ${pass + fail}\n# pass ${pass}\n# fail ${fail}`);
 process.exit(fail ? 1 : 0);

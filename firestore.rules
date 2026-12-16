@@ -188,12 +188,18 @@ service cloud.firestore {
     }
     // Leads overseer: admins + accounts (works every department's
     // money) — the Dart `_isOverseer` in admin_leads.dart.
+    // Accounts by department, or by the CEO's own grant to one person
+    // (`accounts.desk`, which only the CEO can write: see /staff).
+    function worksAccounts() {
+      return myStaff().get('department', '') == 'accounts'
+        || myStaff().get('perms', {}).get('accounts.desk', false) == true;
+    }
     function isAccountsDesk() {
-      return isStaff() && myStaff().get('department', '') == 'accounts';
+      return isStaff() && worksAccounts();
     }
     function isLeadOverseer() {
       return isAdminViewer()
-        || (isStaff() && myStaff().get('department', '') == 'accounts');
+        || (isStaff() && worksAccounts());
     }
     function canSeeQuotationDoc() {
       return isAdminViewer()
@@ -310,7 +316,11 @@ service cloud.firestore {
     function canSeeInvoiceDoc() {
       return isLeadOverseer()
         || resource.data.get('dept', '') == myStaff().get('department', '')
-        || resource.data.get('createdBy', '') == request.auth.token.email;
+        || resource.data.get('createdBy', '') == request.auth.token.email
+        // Whoever posted it from the Posting Center or raised it by
+        // confirming a quotation sees their own work.
+        || resource.data.get('postedBy', '') == request.auth.token.email
+        || resource.data.get('confirmedBy', '') == request.auth.token.email;
     }
 
     // ── Public storefront content (CMS) ──────────────────────────────────
@@ -911,7 +921,9 @@ service cloud.firestore {
         || (verifiedEmail()
             && exists(staffPath())
             && get(staffPath()).data.enabled == true
-            && get(staffPath()).data.department == 'accounts');
+            && (get(staffPath()).data.department == 'accounts'
+                || get(staffPath()).data.get('perms', {})
+                     .get('accounts.desk', false) == true));
     }
     match /finAccounts/{id} {
       allow read, create, update: if isAccounts();
@@ -1348,15 +1360,30 @@ service cloud.firestore {
         && request.auth.token.email != email
         && request.resource.data.get('department', '')
             == myStaff().get('department', '')
-        && request.resource.data.get('role', 'staff') != 'systemAdmin'
-        && request.resource.data.get('perms', {}).keys()
-            .hasOnly(myStaff().get('perms', {}).keys());
+        && request.resource.data.get('role', 'staff') != 'systemAdmin';
+      // No subset rail any more: a department admin cannot write
+      // `perms` at all (startsOnDefaults / leavesAccessAlone below).
+    }
+    // Owner decision 2026-12-16: permissions are the CEO's alone. A
+    // manager or department admin may still open an account (it starts
+    // on its department's defaults: an empty map) and suspend one, but
+    // cannot write `perms`, `role` or `department` on an existing one.
+    function startsOnDefaults() {
+      return request.resource.data.get('perms', {}).keys().size() == 0
+        && request.resource.data.get('permsConfigured', false) == true
+        && request.resource.data.get('role', 'staff') != 'systemAdmin';
+    }
+    function leavesAccessAlone() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(['perms', 'permsConfigured', 'role', 'department']);
     }
     match /staff/{email} {
       allow read: if isStaff();
       allow create: if isSuperAdmin()
-        || (isStaff() && myStaff().get('role', '') == 'systemAdmin')
+        || (isStaff() && myStaff().get('role', '') == 'systemAdmin'
+            && startsOnDefaults())
         || (deptAdminOk(email)
+            && startsOnDefaults()
             && myStaff().get('perms', {}).get('users.create', false) == true
             // ── GRANTING NOTHING GRANTED EVERYTHING ──────────────────
             //
@@ -1378,12 +1405,14 @@ service cloud.firestore {
             // legitimate is affected.
             && request.resource.data.get('permsConfigured', false) == true);
       allow update: if isSuperAdmin()
-        || (isStaff() && myStaff().get('role', '') == 'systemAdmin')
+        || (isStaff() && myStaff().get('role', '') == 'systemAdmin'
+            && leavesAccessAlone())
         // The EXISTING doc must already be in the admin's department:
         // deptAdminOk validates only the INCOMING doc, so without this
         // pin a dept admin could pull another department's account
         // into their own by writing their department into the update.
         || (deptAdminOk(email)
+            && leavesAccessAlone()
             && resource.data.get('department', '')
                 == myStaff().get('department', '')
             // The same escalation by the back door: PATCHing an

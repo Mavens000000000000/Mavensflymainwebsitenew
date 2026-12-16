@@ -32,11 +32,12 @@
 /// directly rather than through a widget.
 library;
 
+import '../../core/utils/format.dart';
 import '../../data/models/cms_models.dart';
 
 /// One row of a performance table.
 class LeadPerf {
-  int total = 0;
+  num total = 0;
   int fresh = 0;
   int working = 0; // contacted / quoted
   int won = 0;
@@ -47,15 +48,15 @@ class LeadPerf {
 
   /// What the OPEN leads are estimated to be worth — fresh, contacted
   /// and quoted. The pipeline: money that has not happened yet.
-  int pipelinePkr = 0;
+  num pipelinePkr = 0;
 
   /// What the WON leads were worth. Money that did happen.
-  int wonPkr = 0;
+  num wonPkr = 0;
 
   /// What was written off with the lost ones. Kept separate rather than
   /// folded into the pipeline, because "we lost 2.4 million against that
   /// campaign" is its own sentence.
-  int lostPkr = 0;
+  num lostPkr = 0;
 
   int get pending => fresh + working;
 
@@ -63,7 +64,7 @@ class LeadPerf {
 
   /// Average value of a WON deal. Zero rather than NaN when nothing has
   /// been won — a table cell reading "NaN" is worse than one reading 0.
-  int get avgWonPkr => won == 0 ? 0 : (wonPkr / won).round();
+  num get avgWonPkr => won == 0 ? 0 : money2(wonPkr / won);
 
   void add(Lead l, DateTime today0) {
     total++;

@@ -40,6 +40,7 @@
 /// NET; the flat figure lands on it exactly.
 library;
 
+import '../../../core/utils/format.dart';
 import '../../../data/invoice_service_lines.dart' show serviceDate;
 import '../../../data/models/cms_models.dart';
 import 'admin_quotation_models.dart';
@@ -54,6 +55,7 @@ class QuotationInvoicePrefill {
     required this.partyType,
     required this.customerName,
     required this.agencyName,
+    this.agentId = '',
     required this.phone,
     required this.email,
     required this.dept,
@@ -75,6 +77,9 @@ class QuotationInvoicePrefill {
 
   /// B2B only ('' for B2C).
   final String agencyName;
+
+  /// The agent's account, for a B2B quotation.
+  final String agentId;
   final String phone;
   final String email;
 
@@ -89,20 +94,20 @@ class QuotationInvoicePrefill {
 
   /// The quotation's discount as a flat PKR figure (see library
   /// docs for why it is never carried as a percentage).
-  final int discountPkr;
+  final num discountPkr;
 
   /// Trace back to the source quotation, shown on the invoice PDF.
   final String notes;
 
   /// Sum of [items] — what the editor's Subtotal will read.
-  final int subtotalPkr;
+  final num subtotalPkr;
 
   /// subtotal - discount — what the editor's Total will read.
   /// Equals [quotationNetPkr] by construction.
-  final int totalPkr;
+  final num totalPkr;
 
   /// The saved quotation's NET TOTAL in PKR (0dp, as stored).
-  final int quotationNetPkr;
+  final num quotationNetPkr;
 }
 
 String _num(double v) =>
@@ -189,7 +194,7 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
   final discountInt = pricing.discountPkr.round();
 
   final items = <InvoiceItem>[];
-  void addLine(String title, int pkr, [List<(String, String)> facts = const []]) {
+  void addLine(String title, num pkr, [List<(String, String)> facts = const []]) {
     if (pkr <= 0) return;
     items.add(InvoiceItem(title: title, qty: 1, unitPkr: pkr, details: [
       for (final (l, v) in facts)
@@ -209,6 +214,7 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
       ('Nights', '${h.nights ?? 0}'),
       ('Rooms', '${h.rooms}'),
       ('Guests', '${h.pax}'),
+      ('Hotel confirmation no. (HCN)', h.confirmationNo),
     ]);
   }
   for (final v in draft.visas) {
@@ -223,7 +229,7 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
     final total = lineTotal(t);
     addLine(
         _transportTitle(t),
-        _isPkr(t.currency) ? total.round() : (total * roe).round(),
+        _isPkr(t.currency) ? total.round() : money2(total * roe),
         [
           ('Service', t.service),
           ('Route', t.route),
@@ -235,7 +241,7 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
     final total = serviceLineTotal(s);
     addLine(
         _serviceTitle(s),
-        _isPkr(s.currency) ? total.round() : (total * roe).round(),
+        _isPkr(s.currency) ? total.round() : money2(total * roe),
         [
           ('Service', s.service),
           ('Sector', s.route),
@@ -251,12 +257,12 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
   // adjusted line positive — if it ever could not be, the
   // discount absorbs the difference instead and the total still
   // equals the NET.
-  var discount = discountInt;
+  num discount = discountInt;
   if (items.isNotEmpty) {
-    final rawSubtotal = items.fold(0, (sum, i) => sum + i.totalPkr);
+    final rawSubtotal = items.fold<num>(0, (sum, i) => sum + i.totalPkr);
     final drift = (netInt + discountInt) - rawSubtotal;
     if (drift != 0) {
-      var largest = 0;
+      int largest = 0;
       for (var i = 1; i < items.length; i++) {
         if (items[i].unitPkr > items[largest].unitPkr) largest = i;
       }
@@ -275,7 +281,7 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
     }
   }
 
-  final subtotal = items.fold(0, (sum, i) => sum + i.totalPkr);
+  final subtotal = items.fold<num>(0, (sum, i) => sum + i.totalPkr);
   final header = draft.header;
   final isB2b = draft.clientType == QuotationClientType.b2b;
   final phone = header.contact.isNotEmpty
@@ -298,6 +304,7 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
         ? header.agentOrAgency
         : header.customer,
     agencyName: isB2b ? header.agentOrAgency : '',
+    agentId: isB2b ? header.agentId : '',
     phone: phone,
     email: header.email,
     dept: _deptFor(draft.type),

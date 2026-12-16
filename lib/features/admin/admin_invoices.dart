@@ -5,6 +5,12 @@
 /// PDF, edit and status actions.
 library;
 
+import '../../core/utils/format.dart';
+import 'daily_roe.dart';
+import '../../data/fx_api.dart';
+import 'fx_payment_dialog.dart';
+import '../../data/traveller_lists.dart' show ListedTraveller;
+import 'traveller_register.dart';
 import '../../data/safeguards_api.dart';
 import '../../data/airports.dart';
 import '../../data/document_vault.dart';
@@ -55,6 +61,7 @@ import 'invoice_service_form.dart';
 import 'uncosted_report.dart';
 import 'invoice_posting_queue.dart';
 import 'sales_performance.dart';
+import 'widgets/fx_convert.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
@@ -152,7 +159,7 @@ class _AdminInvoicesSectionState
         // Department scoping (accounts/super see everything).
         if (me != null &&
             me.department != Department.superAdmin &&
-            me.department != Department.accounts) {
+            !me.worksAccounts) {
           docs = docs
               .where((d) => d.dept == me.department.id)
               .toList(growable: false);
@@ -227,7 +234,7 @@ class _AdminInvoicesSectionState
             all.where((d) => d.kind == 'invoice').toList(growable: false);
         final outstanding = invoices
             .where((d) => d.status != 'cancelled')
-            .fold(0, (s, d) => s + (d.balancePkr > 0 ? d.balancePkr : 0));
+            .fold<num>(0, (s, d) => s + (d.balancePkr > 0 ? d.balancePkr : 0));
         // Collected = every receipt, plus the paid amount recorded
         // on invoices that has NO receipt document behind it. The
         // mark-paid flow writes both (a receipt AND invoice.paidPkr),
@@ -244,24 +251,24 @@ class _AdminInvoicesSectionState
         // and excluding the whole paidPkr would drop the advance
         // from Collected. So the dedupe is per-invoice arithmetic:
         // receipts in full, plus whatever paidPkr exceeds them.
-        final receiptedByInvoice = <String, int>{};
+        final receiptedByInvoice = <String, num>{};
         for (final d in all) {
           if (d.kind != 'receipt') continue;
           final inv = (d.relatedNumber ?? '').isNotEmpty
               ? d.relatedNumber!
               : d.number
                   .replaceFirst('RCP', 'INV')
-                  .replaceAll(RegExp(r'-P\d+$'), '');
+                  .replaceAll(RegExp(r'-P[\d.]+$'), '');
           receiptedByInvoice[inv] =
               (receiptedByInvoice[inv] ?? 0) + d.totalPkr;
         }
         final collectedTotal = receiptedByInvoice.values
-                .fold(0, (s, v) => s + v) +
+                .fold<num>(0, (s, v) => s + v) +
             invoices
                 .where((d) => d.status != 'cancelled')
-                .fold(0, (s, d) {
+                .fold<num>(0, (s, d) {
               final unreceipted =
-                  d.paidPkr - (receiptedByInvoice[d.number] ?? 0);
+                  money2(d.paidPkr - (receiptedByInvoice[d.number] ?? 0));
               return s + (unreceipted > 0 ? unreceipted : 0);
             });
         // Virtualized: the header is item 0 and each document tile is
@@ -278,16 +285,17 @@ class _AdminInvoicesSectionState
                     'tracking.',
                 count: docs.length,
                 actions: [
+                  const DailyRoeButton(),
                   OutlinedButton.icon(
                     key: const ValueKey('invoices-payment-queue'),
                     onPressed: () => showPaymentQueue(context),
                     icon: const Icon(Icons.verified_outlined, size: 16),
-                    label: Text(me?.department == Department.accounts ||
+                    label: Text((me?.worksAccounts ?? false) ||
                             me?.department == Department.superAdmin
                         ? 'Payments to verify'
                         : 'Payments submitted'),
                   ),
-                  if (me?.department == Department.accounts ||
+                  if ((me?.worksAccounts ?? false) ||
                       me?.department == Department.superAdmin ||
                       me?.role == 'systemAdmin')
                     OutlinedButton.icon(
@@ -310,7 +318,7 @@ class _AdminInvoicesSectionState
                       icon: const Icon(Icons.trending_up, size: 16),
                       label: const Text('Quotation profit'),
                     ),
-                  if (me?.department == Department.accounts ||
+                  if ((me?.worksAccounts ?? false) ||
                       me?.department == Department.superAdmin ||
                       me?.role == StaffRole.systemAdmin.id)
                     OutlinedButton.icon(
@@ -325,7 +333,7 @@ class _AdminInvoicesSectionState
                     icon: const Icon(Icons.verified_outlined, size: 16),
                     label: const Text('Approvals'),
                   ),
-                  if (me?.department == Department.accounts ||
+                  if ((me?.worksAccounts ?? false) ||
                       me?.department == Department.superAdmin)
                     OutlinedButton.icon(
                       key: const ValueKey('invoices-books'),
@@ -333,7 +341,7 @@ class _AdminInvoicesSectionState
                       icon: const Icon(Icons.lock_clock_outlined, size: 16),
                       label: const Text('Month-end'),
                     ),
-                  if (me?.department == Department.accounts ||
+                  if ((me?.worksAccounts ?? false) ||
                       me?.department == Department.superAdmin)
                     OutlinedButton.icon(
                       key: const ValueKey('invoices-shared-numbers'),
@@ -402,7 +410,7 @@ class _AdminInvoicesSectionState
                   children: [
                     _slimStat('Outstanding', formatPkr(outstanding),
                         color: cc.error),
-                    _slimStat('Collected', formatPkr(collectedTotal.toInt()),
+                    _slimStat('Collected', formatPkr(collectedTotal),
                         color: cc.success),
                     _slimStat('Invoices', '${invoices.length}',
                         caption: all.length >= 250
@@ -783,6 +791,10 @@ class _AdminInvoicesSectionState
           // formatPkr, not a raw interpolation: the peek showed
           // "PKR 101000" while the table beside it showed
           // "PKR 101,000" — one money shape everywhere.
+          if (d.isForeign)
+            DetailRow('Issued in',
+                '${d.currency} ${MoneyFormat().format(d.totalFx)} '
+                'at 1 ${d.currency} = PKR ${d.fxRate}'),
           DetailRow('Total', formatPkr(d.totalPkr)),
           DetailRow('Paid', formatPkr(d.paidPkr)),
           DetailRow('Outstanding', formatPkr(d.balancePkr)),
@@ -901,7 +913,7 @@ String invoiceNumberOfReceipt(InvoiceDoc d) =>
         ? d.relatedNumber!
         : d.number
             .replaceFirst('RCP', 'INV')
-            .replaceAll(RegExp(r'-P\d+$'), '');
+            .replaceAll(RegExp(r'-P[\d.]+$'), '');
 
 /// Receipts by the number of their invoice, oldest first.
 Map<String, List<InvoiceDoc>> receiptsByInvoice(Iterable<InvoiceDoc> all) {
@@ -921,7 +933,7 @@ Map<String, List<InvoiceDoc>> receiptsByInvoice(Iterable<InvoiceDoc> all) {
 bool canEditInvoices(StaffMember? me) =>
     me != null &&
     (me.department == Department.superAdmin ||
-        me.department == Department.accounts ||
+        me.worksAccounts ||
         staffCan(me, 'invoices.edit') ||
         staffCan(me, 'invoices.create'));
 
@@ -943,7 +955,7 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
         Map<String, List<FinTxn>>? costBills,
 
         /// Posted vendor cost by invoice number; adds the Profit column.
-        Map<String, int>? costTotals,
+        Map<String, num>? costTotals,
 
         /// Each invoice's receipts; when given, a column counts them.
         Map<String, List<InvoiceDoc>>? receiptsOf,
@@ -1221,7 +1233,6 @@ class _InvoiceDetailDialogState
   // Busy flags live in State, not in build: this dialog watches the
   // invoices stream, so a build-local flag reset on every emission
   // and re-enabled Mark paid mid-write (audit P-04).
-  bool _markingPaid = false;
   bool _recordingPayment = false;
   bool _deleting = false;
 
@@ -1237,7 +1248,7 @@ class _InvoiceDetailDialogState
     // Posting a receipt is Accounts' work (and the CEO's): the ledger
     // refuses everybody else. A selling desk submits the payment for
     // verification under Payments and status.
-    final postsReceipts = me?.department == Department.accounts ||
+    final postsReceipts = (me?.worksAccounts ?? false) ||
         me?.department == Department.superAdmin;
     final bank = ref.watch(paymentSettingsProvider).value;
     final settings = ref.watch(docSettingsProvider).value;
@@ -1282,6 +1293,9 @@ class _InvoiceDetailDialogState
               if (doc.paidAt != null)
                 DetailRow('Paid on', _fmt.format(doc.paidAt!)),
               DetailRow('Payment method', doc.paymentMethod ?? ''),
+              if (isReceipt && doc.currency != 'PKR' && doc.totalFx > 0)
+                DetailRow('Received in',
+                    '${doc.currency} ${doc.totalFx} at ${doc.fxRate} = PKR ${doc.paidPkr}'),
               DetailRow('Against invoice', doc.relatedNumber ?? ''),
               const Divider(height: AppSpace.lg * 2),
               Text('LINE ITEMS',
@@ -1562,16 +1576,37 @@ class _InvoiceDetailDialogState
         // conditions: Mark paid settles the whole balance in one
         // receipt; Record payment receipts ONE instalment — amount,
         // date, method, reference — through the same posting path.
+        // An invoice in SAR or USD is paid in that currency: today's
+        // rate and the exchange difference are posted with it.
         if (!isReceipt &&
             postsReceipts &&
+            doc.isForeign &&
             doc.status != 'paid' &&
             doc.status != 'cancelled' &&
-            doc.totalPkr - doc.paidPkr > 0)
-          OutlinedButton.icon(
+            doc.balancePkr > 0)
+          FilledButton.icon(
+            key: const ValueKey('invoice-fx-payment'),
+            icon: const Icon(Icons.currency_exchange, size: 16),
+            label: Text('Receive payment (${doc.currency})'),
+            onPressed: () async {
+              final posted = await showForeignPayment(context, doc);
+              if (posted && context.mounted) Navigator.pop(context);
+            },
+          ),
+        if (!isReceipt &&
+            postsReceipts &&
+            !doc.isForeign &&
+            doc.status != 'paid' &&
+            doc.status != 'cancelled' &&
+            doc.balancePkr > 0)
+          // The one way to take money on an invoice: part or whole,
+          // with its date, cash or bank account, currency and rate.
+          // The one-press "Mark paid" that asked none of that is gone.
+          FilledButton.icon(
             icon: const Icon(Icons.payments_outlined, size: 16),
             label: Text(_recordingPayment
                 ? 'Recording…'
-                : 'Record payment'),
+                : 'Receive payment'),
             onPressed: _recordingPayment
                 ? null
                 : () async {
@@ -1585,6 +1620,9 @@ class _InvoiceDetailDialogState
                         receipt = await repo.recordInvoicePayment(
                           doc,
                           amountPkr: payment.amountPkr,
+                          currency: payment.currency,
+                          fxRate: payment.fxRate,
+                          amountFx: payment.amountFx,
                           method: payment.method,
                           paidAt: payment.paidAt,
                           reference: payment.reference,
@@ -1638,72 +1676,6 @@ class _InvoiceDetailDialogState
                     }
                   },
           ),
-        if (!isReceipt &&
-            postsReceipts &&
-            doc.status != 'paid' &&
-            doc.status != 'cancelled' &&
-            doc.totalPkr - doc.paidPkr > 0)
-          FilledButton.icon(
-                    icon: const Icon(Icons.task_alt, size: 16),
-                    label: Text(_markingPaid
-                        ? 'Marking paid…'
-                        : 'Mark paid › receipt'),
-                    onPressed: _markingPaid
-                        ? null
-                        : () async {
-                            setState(() => _markingPaid = true);
-                            try {
-                              // Captured BEFORE the await: reaching
-                              // back through a context after the
-                              // dialog has closed is how a result
-                              // ends up reported to nobody.
-                              final messenger =
-                                  ScaffoldMessenger.of(context);
-                              final method = await _askMethod(
-                                  context, doc.totalPkr - doc.paidPkr);
-                              if (method == null) return;
-              InvoiceDoc receipt;
-              try {
-                receipt = await repo.markInvoicePaid(doc, method);
-              } catch (e) {
-                // The receipt voucher posts BEFORE the invoice flips to
-                // paid, so a failure here leaves the invoice unpaid and
-                // this button still available — a retry finishes the
-                // job instead of doubling it. Saying so is the
-                // difference between a retry and a support call.
-                messenger.showSnackBar(SnackBar(
-                    content: Text('${doc.number} not marked paid — '
-                        '${e is StateError ? e.message : e}'),
-                    backgroundColor: cc.error));
-                return;
-              }
-              // The money is posted at this point. The receipt PDF is
-              // attempted BEFORE the dialog closes, and a render
-              // failure is reported by name — previously the dialog
-              // popped first and a failed render left posted money
-              // with no receipt and no message.
-              try {
-                await printInvoicePdf(receipt,
-                    bankDetails: bank, docSettings: settings);
-              } catch (e) {
-                messenger.showSnackBar(SnackBar(
-                    content: Text('${doc.number} is marked paid and '
-                        'receipt ${receipt.number} is posted, but its '
-                        'PDF could not be prepared — reprint it from '
-                        'the list. ($e)'),
-                    backgroundColor: cc.error,
-                    duration: const Duration(seconds: 10)));
-              }
-                              if (context.mounted) {
-                                Navigator.pop(context);
-                              }
-                            } finally {
-                              if (mounted) {
-                                setState(() => _markingPaid = false);
-                              }
-                            }
-                          },
-                  ),
         // §7: cancel + refund is a first-class B2C money path — voids
         // the ledger vouchers (audit trail stays) instead of deleting,
         // and returns received money through a proper refund posting.
@@ -1767,7 +1739,7 @@ class _InvoiceDetailDialogState
                     payload: {
                       'docId': doc.id,
                       'doc': doc.toMap(),
-                      'refundPkr': doc.paidPkr,
+                      'refundPkr': money2(doc.paidPkr),
                     })) {
                   return;
                 }
@@ -1840,7 +1812,7 @@ class _InvoiceDetailDialogState
     );
   }
 
-  Widget _totalRow(String label, int amount,
+  Widget _totalRow(String label, num amount,
       {bool bold = false, Color? color}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
@@ -1869,48 +1841,6 @@ class _InvoiceDetailDialogState
     );
   }
 
-  Future<String?> _askMethod(BuildContext context, int amountPkr) {
-    return showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        // The amount is read back before money posts (audit H-11) —
-        // "Payment received via" alone never said how much.
-        title: Text('Payment of ${formatPkr(amountPkr)} received via'),
-        children: [
-          // Premium selector rows (icon chip + label + chevron)
-          // instead of bare SimpleDialogOption text — same three
-          // values returned, display only.
-          for (final (m, icon) in [
-            ('Bank Transfer', Icons.account_balance_outlined),
-            ('Cash', Icons.payments_outlined),
-            ('Card', Icons.credit_card_outlined),
-          ])
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, m),
-              child: Row(children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    gradient: AppColors.inkGradient,
-                    borderRadius:
-                        BorderRadius.circular(AppRadius.sm),
-                  ),
-                  child: Icon(icon, size: 17, color: cc.gold300),
-                ),
-                const SizedBox(width: AppSpace.smd),
-                Expanded(
-                    child: Text(m,
-                        style: AppType.h3()
-                            .copyWith(fontSize: 14))),
-                Icon(Icons.chevron_right,
-                    size: 18, color: cc.textTertiary),
-              ]),
-            ),
-        ],
-      ),
-    );
-  }
 
   Future<InvoicePayment?> _askPayment(
           BuildContext context, InvoiceDoc doc) =>
@@ -1940,6 +1870,9 @@ Future<void> receivePaymentOn(
     final receipt = await ref.read(adminRepoProvider).recordInvoicePayment(
           doc,
           amountPkr: payment.amountPkr,
+          currency: payment.currency,
+          fxRate: payment.fxRate,
+          amountFx: payment.amountFx,
           method: payment.method,
           paidAt: payment.paidAt,
           reference: payment.reference,
@@ -1955,7 +1888,7 @@ Future<void> receivePaymentOn(
         : '';
     messenger.showSnackBar(SnackBar(
         duration: Duration(seconds: files.isEmpty ? 4 : 8),
-        content: Text('${formatPkr(payment.amountPkr)} received on '
+        content: Text('${payment.currency == 'PKR' ? '' : '${payment.currency} ${payment.amountFx} at ${payment.fxRate} = '}${formatPkr(payment.amountPkr)} received on '
             '${doc.number} into ${payment.accountName}. Receipt '
             '${receipt.number}.${files.isEmpty ? '' : ' $files'}')));
   } catch (e) {
@@ -1988,12 +1921,13 @@ Future<void> showInvoiceEditor(
     String? prefillAgency,
     String? prefillCategory,
     String prefillAgentId = '',
-    int? prefillDiscountPkr,
+    num? prefillDiscountPkr,
     String? prefillNotes,
     List<InvoiceItem>? prefillItems,
     List<InvoiceItem>? appendItems,
     String quotationNumber = '',
     String bookingNumber = '',
+    String prefillCurrency = 'PKR',
     Future<void> Function(InvoiceDoc saved)? onSaved}) async {
   final me = container.read(staffSelfProvider).value;
   var isB2b = (existing?.partyType ?? partyType) == 'b2b';
@@ -2009,7 +1943,7 @@ Future<void> showInvoiceEditor(
   var dealtBy = invoiceOwner(existing, me);
   final mayChooseDealer = me != null &&
       (me.department == Department.superAdmin ||
-          me.department == Department.accounts ||
+          me.worksAccounts ||
           me.role == StaffRole.systemAdmin.id);
   var agentLinkedName = existing?.agentId.isNotEmpty == true
       ? existing!.customerName
@@ -2058,7 +1992,11 @@ Future<void> showInvoiceEditor(
   final category = TextEditingController(
       text: existing?.serviceCategory ?? prefillCategory);
   final discount = TextEditingController(
-      text: '${existing?.discountPkr ?? prefillDiscountPkr ?? 0}');
+      text: existing != null &&
+              existing.isForeign &&
+              existing.items.any((i) => i.unitFx > 0)
+          ? '${existing.discountFx}'
+          : '${existing?.discountPkr ?? prefillDiscountPkr ?? 0}');
   final discountPct =
       TextEditingController(text: '${existing?.discountPct ?? 0}');
   final margin =
@@ -2091,7 +2029,7 @@ Future<void> showInvoiceEditor(
   final lineDetails = <TextEditingController, (String, List<ItemDetail>)>{};
 
   void addItem(
-      {String? title, int? qty, int? unit, List<ItemDetail> details = const []}) {
+      {String? title, int? qty, num? unit, List<ItemDetail> details = const []}) {
     final t = TextEditingController(text: title);
     if (details.isNotEmpty) lineDetails[t] = (title ?? '', details);
     items.add((
@@ -2101,10 +2039,28 @@ Future<void> showInvoiceEditor(
     ));
   }
 
+  final prefillFx = existing == null &&
+      prefillCurrency != 'PKR' &&
+      prefillItems != null &&
+      prefillItems.isNotEmpty &&
+      prefillItems.every((i) => i.unitFx > 0);
+  // Prices typed in SAR or USD on an invoice made in that currency.
+  final fxLines = existing != null &&
+      existing.isForeign &&
+      existing.items.any((i) => i.unitFx > 0);
   if (existing != null && existing.items.isNotEmpty) {
     for (final i in existing.items) {
       addItem(
-          title: i.title, qty: i.qty, unit: i.unitPkr, details: i.details);
+          title: i.title,
+          qty: i.qty,
+          unit: fxLines ? i.unitFx : i.unitPkr,
+          details: i.details);
+    }
+  } else if (prefillItems != null && prefillItems.isNotEmpty && prefillFx) {
+    // A booking sold in SAR or USD: its prices arrive as typed, and the
+    // invoice is issued in that currency at the day's rate.
+    for (final i in prefillItems) {
+      addItem(title: i.title, qty: i.qty, unit: i.unitFx, details: i.details);
     }
   } else if (prefillItems != null && prefillItems.isNotEmpty) {
     // H3: full prefilled lines (quotation conversion) — amounts
@@ -2170,6 +2126,46 @@ Future<void> showInvoiceEditor(
   // one impatient finger, observed live on 13 Aug. One flag, set
   // before the first await, ends the class.
   var saving = false;
+  // An invoice issued in SAR or USD: prices are typed in that currency
+  // and kept in rupees at the day's rate, fixed when it is saved. One
+  // made from a quotation keeps its rupee lines and its own rate.
+  // The invoice's own date: the sale is posted to the ledger on it.
+  var invoiceDate = existing?.createdAt ?? DateTime.now();
+  var currency = prefillFx
+      ? prefillCurrency
+      : existing == null || fxLines
+          ? existing?.currency ?? 'PKR'
+          : 'PKR';
+  StateSetter? repaint;
+  FxStamp? fxStamp = fxLines
+      ? FxStamp(
+          currency: existing.currency,
+          rate: existing.fxRate,
+          source: existing.rateSource)
+      : null;
+  var fxLoading = prefillFx;
+  if (prefillFx) {
+    container
+        .read(fxApiProvider)
+        .rate(currency, date: invoiceDate.toIso8601String().substring(0, 10))
+        .then<FxStamp?>((v) => v)
+        .catchError((_) => null)
+        .then((got) {
+      fxStamp = got;
+      fxLoading = false;
+      repaint?.call(() {});
+    });
+  }
+  final fxRateBox = TextEditingController();
+  final fxReason = TextEditingController();
+  bool foreign() => currency != 'PKR';
+  double fxRateNow() {
+    final typed = parseDecimalInput(fxRateBox.text);
+    if (fxRateBox.text.trim().isNotEmpty && typed.isValid) {
+      return typed.value ?? 0;
+    }
+    return fxStamp?.value ?? 0;
+  }
   // Save refusals render at the top of the form and the form scrolls
   // to them. A refusal the operator cannot see is a Save button that
   // "does nothing" — the old silent `return` on an empty name or an
@@ -2194,22 +2190,22 @@ Future<void> showInvoiceEditor(
   // the scroll's bottom, so Total moves in view while the first
   // line is being typed. Same computation, new position.
   Widget liveTotalsBar() => Builder(builder: (context) {
-        int liveMoney(TextEditingController c) =>
+        num liveMoney(TextEditingController c) =>
             parseMoneyInput(c.text).value ?? 0;
-        final liveSubtotal = items.fold(0, (s, row) {
+        final liveSubtotal = items.fold<num>(0, (s, row) {
           if (row.$1.text.trim().isEmpty) return s;
           final qty = parseMoneyInput(row.$2.text).value ?? 1;
           return s + qty * liveMoney(row.$3);
         });
         final livePct = parseDecimalInput(discountPct.text).value ?? 0;
         final liveDiscount =
-            (liveSubtotal * livePct / 100).round() + liveMoney(discount);
+            money2((liveSubtotal * livePct / 100).round() + liveMoney(discount));
         final liveTotal = liveSubtotal -
             liveDiscount +
             liveMoney(margin) +
             liveMoney(tax);
         final livePaid = liveMoney(paid);
-        Widget line(String label, int v, {bool bold = false}) => Padding(
+        Widget line(String label, num v, {bool bold = false}) => Padding(
               padding: const EdgeInsets.only(bottom: 2),
               child: Row(children: [
                 Expanded(
@@ -2217,7 +2213,10 @@ Future<void> showInvoiceEditor(
                         style: bold
                             ? AppType.h3().copyWith(fontSize: 14)
                             : AppType.bodySmall())),
-                Text(formatPkr(v),
+                Text(
+                    foreign()
+                        ? '$currency ${MoneyFormat().format(v)}'
+                        : formatPkr(v),
                     style: bold
                         ? AppType.h3().copyWith(fontSize: 14)
                         : AppType.bodySmall()),
@@ -2240,6 +2239,15 @@ Future<void> showInvoiceEditor(
             if (liveMoney(tax) > 0) line('Tax / fees', liveMoney(tax)),
             const Divider(height: 10),
             line('Total', liveTotal, bold: true),
+            if (foreign() && fxRateNow() > 0)
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                    '${formatPkr(money2(liveTotal * fxRateNow()))} at '
+                    '1 $currency = PKR ${fxRateNow()}',
+                    key: const ValueKey('invoice-fx-pkr'),
+                    style: AppType.bodySmall(color: cc.textSecondary)),
+              ),
             if (livePaid > 0) ...[
               line('Paid (advance)', livePaid),
               line('Balance', liveTotal - livePaid),
@@ -2253,7 +2261,9 @@ Future<void> showInvoiceEditor(
   return showDialog(
     context: context,
     builder: (context) => StatefulBuilder(
-      builder: (context, setLocal) => CallbackShortcuts(
+      builder: (context, setLocal) {
+        repaint = setLocal;
+        return CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.enter, control: true):
               () => saveNow?.call(),
@@ -2631,6 +2641,118 @@ Future<void> showInvoiceEditor(
                     hint: 'Add a service with its ready form, or one '
                         'line for each traveller.',
                     children: [
+                if (existing == null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpace.smd),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: EntryDateButton(
+                        key: const ValueKey('invoice-date'),
+                        label: 'Invoice date',
+                        value: invoiceDate,
+                        onPicked: (d) => setLocal(() => invoiceDate = d),
+                      ),
+                    ),
+                  ),
+                if (existing == null || fxLines) ...[
+                  AdaptiveRow(spacing: AppSpace.smd, children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        key: const ValueKey('invoice-currency'),
+                        initialValue: currency,
+                        decoration: const InputDecoration(
+                            labelText: 'Invoice currency', isDense: true),
+                        items: [
+                          for (final c in const ['PKR', 'SAR', 'USD', 'AED'])
+                            DropdownMenuItem(value: c, child: Text(c)),
+                          if (!const ['PKR', 'SAR', 'USD', 'AED']
+                              .contains(currency))
+                            DropdownMenuItem(
+                                value: currency, child: Text(currency)),
+                        ],
+                        onChanged: fxLines
+                            ? null
+                            : (v) async {
+                                final c = v ?? 'PKR';
+                                setLocal(() {
+                                  currency = c;
+                                  fxStamp = null;
+                                  fxRateBox.clear();
+                                  fxLoading = c != 'PKR';
+                                });
+                                if (c == 'PKR') return;
+                                FxStamp? got;
+                                try {
+                                  got = await container
+                                      .read(fxApiProvider)
+                                      .rate(c,
+                                          date: invoiceDate
+                                              .toIso8601String()
+                                              .substring(0, 10));
+                                } catch (_) {}
+                                if (currency != c) return;
+                                setLocal(() {
+                                  fxStamp = got;
+                                  fxLoading = false;
+                                });
+                              },
+                      ),
+                    ),
+                    if (foreign() &&
+                        !fxLines &&
+                        (fxStamp?.canOverride ?? false)) ...[
+                      Expanded(
+                        child: TextField(
+                            key: const ValueKey('invoice-fx-rate'),
+                            controller: fxRateBox,
+                            keyboardType: TextInputType.number,
+                            onChanged: (_) => setLocal(() {}),
+                            decoration: InputDecoration(
+                                labelText: 'Different rate (optional)',
+                                hintText: fxStamp?.rate ?? '',
+                                isDense: true)),
+                      ),
+                      Expanded(
+                        child: TextField(
+                            key: const ValueKey('invoice-fx-reason'),
+                            controller: fxReason,
+                            decoration: const InputDecoration(
+                                labelText: 'Reason for the rate',
+                                isDense: true)),
+                      ),
+                    ],
+                  ]),
+                  if (foreign())
+                    Padding(
+                      padding: const EdgeInsets.only(
+                          top: 6, bottom: AppSpace.sm),
+                      child: Text(
+                          fxLoading
+                              ? 'Getting today\'s rate…'
+                              : fxStamp == null || fxStamp!.missing
+                                  ? (fxStamp?.message.isNotEmpty ?? false
+                                      ? fxStamp!.message
+                                      : 'There is no $currency rate for '
+                                          'today. Add it in Daily ROE '
+                                          'Management first.')
+                                  : fxLines
+                                      ? 'Prices are in $currency. The '
+                                          'rate on this invoice stays '
+                                          '1 $currency = PKR '
+                                          '${fxStamp!.rate}.'
+                                      : 'Prices are in $currency. '
+                                          '1 $currency = PKR '
+                                          '${fxStamp!.rate} (today\'s '
+                                          'rate), fixed on this invoice '
+                                          'when it is saved.',
+                          key: const ValueKey('invoice-fx-note'),
+                          style: AppType.bodySmall(
+                              color: !fxLoading &&
+                                      (fxStamp == null || fxStamp!.missing)
+                                  ? cc.error
+                                  : cc.textSecondary)),
+                    ),
+                ],
                 // A ready form per service writes the line: no typing
                 // of descriptions, nights or totals.
                 Align(
@@ -2661,7 +2783,10 @@ Future<void> showInvoiceEditor(
                                 addItem(
                                     title: l.title,
                                     qty: l.qty,
-                                    unit: l.unitPkr,
+                                    // The forms price in rupees.
+                                    unit: foreign() && fxRateNow() > 0
+                                        ? money2(l.unitPkr / fxRateNow())
+                                        : l.unitPkr,
                                     details: l.details);
                               }
                               if (category.text.trim().isEmpty) {
@@ -2711,7 +2836,7 @@ Future<void> showInvoiceEditor(
                         // row above is removed, the field state must
                         // follow its controller, not its position.
                         key: ValueKey(row.$3),
-                        label: 'Price PKR',
+                        label: 'Price $currency',
                         controller: row.$3,
                         hintText: 'e.g. 250,000',
                         onChanged: (_) => setLocal(() {}),
@@ -2791,22 +2916,34 @@ Future<void> showInvoiceEditor(
                           ? 'invoice-import-travellers'
                           : 'invoice-add-travellers'),
                       onPressed: () async {
-                        final picked = await showDialog<TravellerPick>(
-                          context: context,
-                          builder: (_) => TravellerListDialog(
-                            canManage: true,
-                            pickFor: 'this invoice',
-                            initialAccountName: name.text.trim(),
-                            importFirst: import,
-                          ),
-                        );
-                        if (picked == null ||
-                            picked.travellers.isEmpty ||
+                        // Existing travellers come from the one
+                        // register (saved lists and imported sheets);
+                        // a new file goes through the list importer.
+                        List<ListedTraveller>? chosen;
+                        if (import) {
+                          final picked = await showDialog<TravellerPick>(
+                            context: context,
+                            builder: (_) => TravellerListDialog(
+                              canManage: true,
+                              pickFor: 'this invoice',
+                              initialAccountName: name.text.trim(),
+                              importFirst: true,
+                            ),
+                          );
+                          chosen = picked?.travellers;
+                        } else {
+                          chosen = await showTravellerRegister(context,
+                              pickFor: 'this invoice',
+                              account: name.text.trim(),
+                              canManage: true);
+                        }
+                        if (chosen == null ||
+                            chosen.isEmpty ||
                             !context.mounted) {
                           return;
                         }
                         await addTravellers(context, setLocal, [
-                          for (final t in picked.travellers)
+                          for (final t in chosen)
                             (name: t.name, passport: t.passportNumber),
                         ]);
                       },
@@ -2817,7 +2954,7 @@ Future<void> showInvoiceEditor(
                           size: 16),
                       label: Text(import
                           ? 'Import a new list'
-                          : 'Pick saved travellers'),
+                          : 'Choose existing travellers'),
                     ),
                     ]),
                   ]),
@@ -2954,7 +3091,7 @@ Future<void> showInvoiceEditor(
                 final kept = lineDetails[row.$1];
                 parsedItems.add(InvoiceItem(
                   title: row.$1.text.trim(),
-                  qty: qtyP.value ?? 1,
+                  qty: qtyP.whole ?? 1,
                   unitPkr: priceP.value!,
                   details: kept != null && kept.$1.trim() == row.$1.text.trim()
                       ? kept.$2
@@ -2970,7 +3107,7 @@ Future<void> showInvoiceEditor(
               // Empty means "none" for the optional money fields, as
               // before — but a non-empty amount that does not parse
               // blocks instead of silently becoming Rs 0.
-              int? optionalMoney(TextEditingController c, String label) {
+              num? optionalMoney(TextEditingController c, String label) {
                 final p = parseMoneyInput(c.text);
                 if (!p.isValid) {
                   setLocal(() => showFormError('$label: ${p.error}'));
@@ -3007,16 +3144,33 @@ Future<void> showInvoiceEditor(
                     'Discount % must be between 0 and 100.'));
                 return;
               }
+              if (foreign() &&
+                  (marginAmount != 0 ||
+                      taxAmount != 0 ||
+                      paidAmount != 0 ||
+                      pct != 0)) {
+                setLocal(() => showFormError('On a $currency invoice, '
+                    'add charges and tax as their own lines, give the '
+                    'discount as an amount, and record the payment after '
+                    'saving. Clear those boxes.'));
+                return;
+              }
+              if (foreign() && (fxStamp == null || fxStamp!.missing) &&
+                  fxRateBox.text.trim().isEmpty) {
+                setLocal(() => showFormError('There is no $currency rate '
+                    'for today. Add it in Daily ROE Management first.'));
+                return;
+              }
               // Overpayment guard (audit D2): the Mark-paid path
               // already refuses to receipt more than the balance;
               // the editor did not, so Paid 150,000 on a 100,000
               // invoice saved with a −50,000 balance and posted the
               // full 150,000 as cash. Block it here, before anything
               // posts — same figures InvoiceDoc.totalPkr applies.
-              final subtotal = parsedItems.fold(
+              final subtotal = parsedItems.fold<num>(
                   0, (s, item) => s + item.totalPkr);
               final discountTotal =
-                  (subtotal * pct / 100).round() + discountAmount;
+                  money2((subtotal * pct / 100).round() + discountAmount);
               final totalPkr =
                   subtotal - discountTotal + marginAmount + taxAmount;
               if (paidAmount > totalPkr) {
@@ -3037,7 +3191,66 @@ Future<void> showInvoiceEditor(
                 offlineNumber = allocated == null;
                 if (!context.mounted) return;
               }
+              // A foreign invoice: the rate is fixed now, and every
+              // price is kept in rupees at it beside the price typed.
+              var saveItems = parsedItems;
+              var saveDiscount = discountAmount;
+              var saveFxRate = existing?.fxRate ?? '';
+              var saveRateSource = existing?.rateSource ?? '';
+              num saveTotalFx = 0;
+              if (foreign()) {
+                var stamp = fxStamp;
+                try {
+                  if (!fxLines) {
+                    stamp = await container.read(fxApiProvider).apply(
+                        currency,
+                        rate: fxRateBox.text.trim(),
+                        reason: fxReason.text.trim(),
+                        document: docNumber);
+                  }
+                } on FxFailure catch (e) {
+                  setLocal(() {
+                    saving = false;
+                    showFormError(e.message);
+                  });
+                  return;
+                }
+                final rate = stamp?.value ?? 0;
+                if (rate <= 0) {
+                  setLocal(() {
+                    saving = false;
+                    showFormError('There is no $currency rate for today. '
+                        'Add it in Daily ROE Management, then save.');
+                  });
+                  return;
+                }
+                saveFxRate = stamp!.rate;
+                saveRateSource = stamp.source;
+                saveItems = [
+                  for (final i in parsedItems)
+                    InvoiceItem(
+                        title: i.title,
+                        qty: i.qty,
+                        unitPkr: money2(i.unitPkr * rate),
+                        unitFx: i.unitPkr,
+                        details: i.details),
+                ];
+                saveDiscount = money2(discountAmount * rate);
+                saveTotalFx = totalPkr;
+              } else if (existing != null && existing.isForeign) {
+                // Made from a quotation: its rate stands; the foreign
+                // total follows the rupee total.
+                saveTotalFx = existing.fxRateValue > 0
+                    ? money2(totalPkr / existing.fxRateValue)
+                    : existing.totalFx;
+              }
               final draft = InvoiceDoc(
+                currency: foreign() ? currency : existing?.currency ?? 'PKR',
+                fxRate: saveFxRate,
+                totalFx: saveTotalFx,
+                discountFx: foreign() ? discountAmount : 0,
+                rateSource: saveRateSource,
+                amendments: existing?.amendments ?? const [],
                 number: docNumber,
                 partyType: isB2b ? 'b2b' : 'b2c',
                 customerName: name.text.trim(),
@@ -3047,8 +3260,8 @@ Future<void> showInvoiceEditor(
                 email: email.text.trim(),
                 dept: dept,
                 serviceCategory: category.text.trim(),
-                items: parsedItems,
-                discountPkr: discountAmount,
+                items: saveItems,
+                discountPkr: saveDiscount,
                 discountPct: pct,
                 marginPkr: marginAmount,
                 taxPkr: taxAmount,
@@ -3071,7 +3284,7 @@ Future<void> showInvoiceEditor(
                 // The person who raised it stays its owner when
                 // somebody else edits or posts it later.
                 createdBy: dealtBy,
-                createdAt: existing?.createdAt,
+                createdAt: existing?.createdAt ?? invoiceDate,
                 paidAt: existing?.paidAt,
                 quotationNumber: existing?.quotationNumber.isNotEmpty == true
                     ? existing!.quotationNumber
@@ -3143,7 +3356,7 @@ Future<void> showInvoiceEditor(
               final sure = await confirmDialog(context,
                   title: 'Save this invoice?',
                   message: 'Invoice $docNumber for ${name.text.trim()} '
-                      '— total ${formatPkr(doc.totalPkr)}'
+                      '— total ${doc.isForeign ? '${doc.currency} ${MoneyFormat().format(doc.totalFx)} (${formatPkr(doc.totalPkr)} at ${doc.fxRate})' : formatPkr(doc.totalPkr)}'
                       '${paidAmount > 0 ? ', paid ${formatPkr(paidAmount)}, balance ${formatPkr(doc.balancePkr)}' : ''} '
                       'will be saved and posted to the ledger.',
                   confirmLabel: 'Save invoice',
@@ -3192,7 +3405,8 @@ Future<void> showInvoiceEditor(
         ],
       ),
       ),
-      ),
+      );
+      },
     ),
   );
 }
@@ -3413,13 +3627,13 @@ String travellerLineTitle(String service, String name, String passport) =>
 
 /// What the lines for [count] travellers say and cost: the service in
 /// words and one rate for each (0 = typed line by line afterwards).
-Future<({String service, int ratePkr})?> askTravellerLineRate(
+Future<({String service, num ratePkr})?> askTravellerLineRate(
     BuildContext context,
     {required int count,
     required String service}) {
   final what = TextEditingController(text: service);
   final rate = TextEditingController();
-  return showDialog<({String service, int ratePkr})>(
+  return showDialog<({String service, num ratePkr})>(
     context: context,
     builder: (context) => AlertDialog(
       title: Text('$count traveller${count == 1 ? '' : 's'} to add'),
@@ -3440,7 +3654,7 @@ Future<({String service, int ratePkr})?> askTravellerLineRate(
             autofocus: true,
             keyboardType: TextInputType.number,
             inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'[0-9,]')),
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]')),
             ],
             decoration: const InputDecoration(
                 labelText: 'Rate for each (PKR)',
@@ -3456,7 +3670,7 @@ Future<({String service, int ratePkr})?> askTravellerLineRate(
           key: const ValueKey('traveller-line-add'),
           onPressed: () => Navigator.pop(context, (
             service: what.text.trim().isEmpty ? service : what.text.trim(),
-            ratePkr: int.tryParse(rate.text.replaceAll(',', '')) ?? 0,
+            ratePkr: parseAmount(rate.text) ?? 0,
           )),
           child: const Text('Add lines'),
         ),

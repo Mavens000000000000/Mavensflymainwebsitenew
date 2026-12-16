@@ -3,6 +3,7 @@
 /// (`functions/payment-submissions.js`).
 library;
 
+import '../core/utils/format.dart';
 import 'server_status.dart';
 import 'dart:convert';
 
@@ -15,7 +16,7 @@ import 'api_base.dart';
 const kPaymentMethods = ['Bank Transfer', 'Cash', 'Card'];
 
 String _s(Object? v) => v == null ? '' : '$v';
-int _i(Object? v) => (v as num?)?.toInt() ?? 0;
+num _amt(Object? v) => (v as num?) ?? 0;
 
 class PaymentSubmission {
   const PaymentSubmission({
@@ -42,7 +43,7 @@ class PaymentSubmission {
   final String id;
   final String invoice;
   final String customer;
-  final int amountPkr;
+  final num amountPkr;
   final String paidOn;
   final String method;
   final String reference;
@@ -75,7 +76,7 @@ class PaymentSubmission {
         id: _s(m['id']),
         invoice: _s(m['invoice']),
         customer: _s(m['customer']),
-        amountPkr: _i(m['amountPkr']),
+        amountPkr: _amt(m['amountPkr']),
         paidOn: _s(m['paidOn']),
         method: _s(m['method']),
         reference: _s(m['reference']),
@@ -99,7 +100,7 @@ class VendorPosting {
   final String ref;
   final String vendor;
   final String description;
-  final int amountPkr;
+  final num amountPkr;
   final String date;
   final String by;
 }
@@ -129,19 +130,19 @@ class TransactionStatus {
   final String invoice;
   final String quotation;
   final String booking;
-  final int totalPkr;
-  final int paidPkr;
-  final int pendingPkr;
-  final int outstandingPkr;
+  final num totalPkr;
+  final num paidPkr;
+  final num pendingPkr;
+  final num outstandingPkr;
 
   /// invoice, payment and, for finance logins, vendor and reconciliation.
   final Map<String, String> badges;
   final List<String>? problems;
   final String? saleRef;
-  final List<({String ref, String date, int amountPkr})> receipts;
+  final List<({String ref, String date, num amountPkr})> receipts;
   final List<VendorPosting>? vendors;
-  final int? costPkr;
-  final int? profitPkr;
+  final num? costPkr;
+  final num? profitPkr;
   final String reconBy;
   final String reconAt;
   final String reconNote;
@@ -153,10 +154,10 @@ class TransactionStatus {
       invoice: _s(m['invoice']),
       quotation: _s(m['quotation']),
       booking: _s(m['booking']),
-      totalPkr: _i(m['totalPkr']),
-      paidPkr: _i(m['paidPkr']),
-      pendingPkr: _i(m['pendingPkr']),
-      outstandingPkr: _i(m['outstandingPkr']),
+      totalPkr: _amt(m['totalPkr']),
+      paidPkr: _amt(m['paidPkr']),
+      pendingPkr: _amt(m['pendingPkr']),
+      outstandingPkr: _amt(m['outstandingPkr']),
       badges: {
         for (final e in (m['badges'] as Map? ?? const {}).entries)
           '${e.key}': '${e.value}',
@@ -170,7 +171,7 @@ class TransactionStatus {
           (
             ref: _s((r as Map)['ref']),
             date: _s(r['date']),
-            amountPkr: _i(r['amountPkr'])
+            amountPkr: _amt(r['amountPkr'])
           ),
       ],
       vendors: m['vendors'] is List
@@ -180,13 +181,13 @@ class TransactionStatus {
                     _s((v as Map)['ref']),
                     _s(v['vendor']),
                     _s(v['description']),
-                    _i(v['amountPkr']),
+                    _amt(v['amountPkr']),
                     _s(v['date']),
                     _s(v['by'])),
             ]
           : null,
-      costPkr: m['costPkr'] == null ? null : _i(m['costPkr']),
-      profitPkr: m['profitPkr'] == null ? null : _i(m['profitPkr']),
+      costPkr: m['costPkr'] == null ? null : _amt(m['costPkr']),
+      profitPkr: m['profitPkr'] == null ? null : _amt(m['profitPkr']),
       reconBy: _s(recon?['by']),
       reconAt: _s(recon?['at']),
       reconNote: _s(recon?['note']),
@@ -204,7 +205,7 @@ class PaymentFailure implements Exception {
 abstract class PaymentApi {
   Future<String> submit({
     required String invoice,
-    required int amountPkr,
+    required num amountPkr,
     required String paidOn,
     required String method,
     String reference = '',
@@ -282,7 +283,7 @@ class HttpPaymentApi implements PaymentApi {
   @override
   Future<String> submit({
     required String invoice,
-    required int amountPkr,
+    required num amountPkr,
     required String paidOn,
     required String method,
     String reference = '',
@@ -293,7 +294,7 @@ class HttpPaymentApi implements PaymentApi {
   }) async {
     final m = await _call('/admin/payments/submit', body: {
       'invoice': invoice,
-      'amountPkr': amountPkr,
+      'amountPkr': money2(amountPkr),
       'paidOn': paidOn,
       'method': method,
       'reference': reference,

@@ -33,6 +33,7 @@
 /// than a convention somebody has to remember.
 library;
 
+import '../../core/utils/format.dart';
 import 'hotel_procurement.dart' show VendorQuote;
 
 /// PKR per one unit of a foreign currency — `settings/currencyRates`,
@@ -122,7 +123,7 @@ sealed class QuoteCost {
   /// Their own figure, in their own currency — kept for labelling, so
   /// the desk can say "SAR 1,500 = PKR 111,000" instead of asserting a
   /// rupee number with no provenance.
-  final int native;
+  final num native;
 
   bool get isKnown => this is CostInPkr;
 }
@@ -136,7 +137,7 @@ class CostInPkr extends QuoteCost {
     this.rateUsed,
   });
 
-  final int pkr;
+  final num pkr;
   final FxBasis basis;
 
   /// PKR per unit at the moment this was worked out. Null for a native
@@ -205,7 +206,7 @@ QuoteCost costOf(VendorQuote q, FxRates rates) {
   final rate = rates.rateFor(code);
   if (rate != null && rate > 0) {
     return CostInPkr(
-        pkr: (native * rate).round(), basis: FxBasis.converted,
+        pkr: money2(native * rate), basis: FxBasis.converted,
         currency: currency, native: native, rateUsed: rate);
   }
   return CostUnknown(

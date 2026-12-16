@@ -679,15 +679,18 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
         isSuper || me?.role == StaffRole.systemAdmin.id;
     // Delegated administration: dept admins stay inside their own
     // department and can only grant permissions they hold themselves.
-    final lockDept = !isSystemAdmin;
-    if (lockDept && me != null) _dept = me.department;
-    bool grantable(String perm) =>
-        isSystemAdmin || staffCan(me, perm);
+    // Owner decision 2026-12-16: permissions, role and department are
+    // the CEO's alone (firestore.rules refuses anyone else). A manager
+    // may still open an account, which starts on its department's
+    // defaults, and suspend one.
+    final lockDept = !isSystemAdmin || (!isSuper && e != null);
+    if (!isSystemAdmin && me != null) _dept = me.department;
+    bool grantable(String perm) => isSuper;
     // A new account, or one saved with no map, starts on what its
     // department and role need: the ticks show what it will really hold.
     if (!_seeded && me != null) {
       _seeded = true;
-      if (!_custom) _recommend(grantable);
+      if (!_custom) _recommend((_) => true);
     }
     final everything = _role == StaffRole.systemAdmin.id;
     final recommended = recommendedPerms(_dept, _role).toSet();
@@ -842,7 +845,7 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                       ? null
                       : (v) => setState(() {
                             _dept = v ?? Department.operations;
-                            if (!_custom) _recommend(grantable);
+                            if (!_custom) _recommend((_) => true);
                           }),
                 ),
                 const SizedBox(height: AppSpace.md),
@@ -878,7 +881,7 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                         ? null
                         : (v) => setState(() {
                               _dept = v ?? Department.sales;
-                              if (!_custom) _recommend(grantable);
+                              if (!_custom) _recommend((_) => true);
                             }),
                   ),
                 ),
@@ -900,13 +903,15 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                             _role == StaffRole.systemAdmin.id)
                           DropdownMenuItem(
                               value: r.id,
-                              enabled: r != StaffRole.systemAdmin ||
-                                  isSystemAdmin,
+                              enabled:
+                                  r != StaffRole.systemAdmin || isSuper,
                               child: Text(r.label)),
                     ],
-                    onChanged: (v) => setState(() {
+                    onChanged: !isSuper && e != null
+                        ? null
+                        : (v) => setState(() {
                       _role = v ?? 'staff';
-                      if (!_custom) _recommend(grantable);
+                      if (!_custom) _recommend((_) => true);
                     }),
                   ),
                 ),
@@ -948,6 +953,26 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                   ),
                 ]),
               ],
+              if (!isSuper)
+                Container(
+                  key: const ValueKey('perm-ceo-only'),
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(top: AppSpace.md),
+                  padding: const EdgeInsets.all(AppSpace.smd),
+                  decoration: BoxDecoration(
+                    color: cc.gold100,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    border: Border.all(color: cc.line),
+                  ),
+                  child: Text(
+                      e == null
+                          ? 'This account starts on the usual permissions '
+                              'of its department. Only the CEO can add or '
+                              'remove a permission.'
+                          : 'Only the CEO can change this person\'s '
+                              'permissions, role or department.',
+                      style: AppType.body(color: cc.textPrimary)),
+                ),
               _section(
                   'Permissions',
                   everything
@@ -958,7 +983,7 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                           : 'Set for ${_dept.label}, '
                               '${StaffRole.byId(_role).label}. Tick or '
                               'untick to change.'),
-              if (everything)
+              if (everything) ...[
                 Container(
                   key: const ValueKey('perm-everything'),
                   width: double.infinity,
@@ -979,9 +1004,22 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                               'and Accounts. Individual permissions do '
                               'not apply to this role.',
                       style: AppType.body(color: cc.textPrimary)),
-                )
-              else ...[
-                if (_custom)
+                ),
+                // What a manager does not hold unless the CEO says so.
+                if (isSuper && _dept != Department.accounts)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpace.sm),
+                    child: Wrap(spacing: 6, runSpacing: 6, children: [
+                      _permChip('accounts.costing',
+                          'Also: costing and profit', grantable),
+                      _permChip('accounts.reports',
+                          'Also: financial reports', grantable),
+                      _permChip('accounts.desk',
+                          'Also: work as Accounts', grantable),
+                    ]),
+                  ),
+              ] else ...[
+                if (_custom && isSuper)
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
@@ -1039,6 +1077,8 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
   }
 
   Future<void> _save(BuildContext context, StaffMember? me) async {
+    final isSuper = me?.department == Department.superAdmin;
+    final isSuperSaving = isSuper;
     final email = _email.text.trim().toLowerCase();
     if (_name.text.trim().isEmpty || !email.contains('@')) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -1059,7 +1099,7 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
       await ref.read(adminRepoProvider).saveStaff(StaffMember(
             email: email,
             name: _name.text.trim(),
-            department: _dept,
+            department: isSuper || e == null ? _dept : e!.department,
             enabled: _enabled,
             createdAt: e?.createdAt,
             // E.164 or nothing. Storing what was typed is how
@@ -1069,12 +1109,14 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
             jobTitle: _jobTitle.text.trim(),
             branch: _branch.text.trim(),
             reportingManager: _manager.text.trim(),
-            role: _role,
+            role: isSuper ? _role : (e?.role ?? _role),
             // Prerequisites applied at the SAVE, not only in the
             // editor. On production one account held bookings.cancel
             // and NOT bookings.view — a right to press a button on a
             // screen it could not open — and nothing said a word.
-            perms: _role == StaffRole.systemAdmin.id && !_custom
+            perms: !isSuperSaving
+                ? (e?.perms ?? const {})
+                : _role == StaffRole.systemAdmin.id && !_custom
                 ? const {}
                 : withPermPrerequisites({
                     for (final entry in _perms.entries)
@@ -1085,7 +1127,7 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
             // is indistinguishable from an account nobody has configured
             // yet — and the server treats the latter as "allow", so
             // locking someone down to nothing granted them everything.
-            permsConfigured: true,
+            permsConfigured: isSuper ? true : (e?.permsConfigured ?? true),
             mustChangePassword:
                 e == null ? true : e!.mustChangePassword,
             // Enforced here as well as in the UI: validation that

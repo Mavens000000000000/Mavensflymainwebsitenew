@@ -9,6 +9,7 @@
 /// "not wired into a screen yet" note was stale and is gone.
 library;
 
+import '../../../core/utils/format.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/design/console_palette.dart';
@@ -517,14 +518,17 @@ class _KeepInViewState extends State<_KeepInView> {
 class MoneyParseResult {
   const MoneyParseResult._(this.value, this.error);
 
-  const MoneyParseResult.ok(int value) : this._(value, null);
+  const MoneyParseResult.ok(num value) : this._(value, null);
 
   const MoneyParseResult.empty() : this._(null, null);
 
   const MoneyParseResult.invalid(String error) : this._(null, error);
 
   /// The parsed amount in whole rupees; null when empty or invalid.
-  final int? value;
+  final num? value;
+
+  /// The amount as a whole number, for a field that counts things.
+  int? get whole => value?.round();
 
   /// Why the input cannot be used, in words for the operator.
   final String? error;
@@ -545,16 +549,16 @@ MoneyParseResult parseMoneyInput(String raw,
     negative = true;
     digits = digits.substring(1);
   }
-  if (!RegExp(r'^\d+$').hasMatch(digits)) {
+  if (!RegExp(r'^\d+(\.\d{0,2})?$').hasMatch(digits)) {
     return const MoneyParseResult.invalid(
-        'Enter an amount using digits only — commas are fine, '
-        'e.g. 45,000.');
+        'Enter an amount in digits, with up to two decimal places, '
+        'e.g. 45,000 or 15,111.20.');
   }
   if (negative && !allowNegative) {
     return const MoneyParseResult.invalid(
         'This amount cannot be negative.');
   }
-  final value = int.tryParse(digits);
+  final value = digits.length > 16 ? null : parseAmount(digits);
   if (value == null) {
     return const MoneyParseResult.invalid('That amount is too large.');
   }
@@ -585,7 +589,7 @@ class MoneyField extends StatefulWidget {
 
   /// Seeds the field with a comma-formatted amount when the
   /// controller starts empty.
-  final int? initialValue;
+  final num? initialValue;
 
   /// Fires on every keystroke with the fresh parse, so a form can
   /// enable its save button only on a usable amount.
@@ -642,7 +646,7 @@ class _MoneyFieldState extends State<MoneyField> {
         TextField(
           controller: _controller,
           enabled: widget.enabled,
-          keyboardType: TextInputType.number,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
           style: AppType.bodyDense(color: cc.textPrimary).copyWith(
               fontSize: 14,
               fontFeatures: const [FontFeature.tabularFigures()]),

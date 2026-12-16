@@ -544,6 +544,12 @@ class DocStrings {
           ? u(size, color, bold: bold, height: height)
           : th.s(size, color, bold: bold, ls: ls, height: height);
 
+  pw.TextStyle b(double size, PdfColor color,
+          {bool bold = false, double? height}) =>
+      urdu
+          ? u(size, color, bold: bold, height: height)
+          : th.b(size, color, bold: bold, height: height);
+
   pw.TextStyle barT(double size, PdfColor color) =>
       urdu ? u(size, color, bold: true) : th.barT(size, color);
 
@@ -817,6 +823,14 @@ class DocStrings {
       'TRAVELLERS': 'مسافر',
       'PRICE': 'قیمت',
       'BASIS': 'بنیاد',
+      'ROOMS': 'کمرے',
+      'QTY': 'تعداد',
+      'TYPE': 'قسم',
+      'TRAVELLER TYPE': 'مسافر کی قسم',
+      'FLIGHT': 'پرواز',
+      'SERVICE': 'سروس',
+      'TOUR': 'دورہ',
+      'HCN': 'ہوٹل کنفرمیشن نمبر',
     };
     final ur = map[kicker.toUpperCase()];
     return ur == null ? kicker : pick(kicker, ur);
@@ -874,6 +888,12 @@ class DocStrings {
         return pick('Fully Paid', 'مکمل ادا شدہ');
       case QuotationStatus.paidClosed:
         return pick('Paid Closed', 'ادائیگی مکمل');
+      case QuotationStatus.underDiscussion:
+        return pick('Under Discussion', 'زیر غور');
+      case QuotationStatus.revised:
+        return pick('Revised', 'ترمیم شدہ');
+      case QuotationStatus.rejected:
+        return pick('Rejected', 'مسترد');
       case QuotationStatus.cancelled:
         return pick('Cancelled', 'منسوخ');
       case QuotationStatus.expired:

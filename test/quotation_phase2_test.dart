@@ -359,10 +359,10 @@ void main() {
     });
 
     test('step counts are computed from the real builder shape', () {
-      expect(quotationStepCount(QuotationType.umrahFullPackage), 7);
-      expect(quotationStepCount(QuotationType.hotel), 4);
-      expect(quotationStepCount(QuotationType.umrahVisa), 4);
-      expect(quotationStepCount(QuotationType.customOther), 7);
+      expect(quotationStepCount(QuotationType.umrahFullPackage), 8);
+      expect(quotationStepCount(QuotationType.hotel), 5);
+      expect(quotationStepCount(QuotationType.umrahVisa), 5);
+      expect(quotationStepCount(QuotationType.customOther), 8);
     });
   });
 
@@ -399,7 +399,7 @@ void main() {
     expect(find.text('NEW QUOTATION'), findsOneWidget);
     expect(find.text('What are you quoting?'), findsOneWidget);
     expect(find.text('Umrah Full Package'), findsOneWidget);
-    expect(find.text('7 steps'), findsWidgets);
+    expect(find.text('8 steps'), findsWidgets);
     // Nothing is chosen yet: no customer page, no result.
     expect(find.text('Who is this quotation for?'), findsNothing);
 
@@ -407,7 +407,7 @@ void main() {
     await tester.tap(find.text('Hotel'));
     await tester.pumpAndSettle();
     expect(find.text('Who is this quotation for?'), findsOneWidget);
-    expect(find.text('4-step builder · number issued on save'), findsOneWidget);
+    expect(find.text('5-step builder · number issued on save'), findsOneWidget);
 
     // Create stays disabled until a name is typed (pax defaults to 2).
     // The button is the console's gradient primary since 6 December
@@ -500,13 +500,15 @@ void main() {
     // Follow-up needed 1. (findsWidgets: 'CONFIRMED' also appears
     // in the status filter's item list rendering.)
     expect(find.text('DRAFTS'), findsOneWidget);
-    expect(find.text('SENT TO CUSTOMER'), findsOneWidget);
+    expect(find.text('SHARED'), findsWidgets);
     expect(find.text('CONFIRMED'), findsWidgets);
-    expect(find.text('FOLLOW-UP NEEDED'), findsOneWidget);
+    expect(find.text('PENDING CONFIRMATION'), findsOneWidget);
+    expect(find.text('REJECTED OR EXPIRED'), findsOneWidget);
 
-    // PDF chip both ways.
-    expect(find.text('PDF stored'), findsWidgets);
-    expect(find.text('No PDF yet'), findsWidgets);
+    // No PDF column: the row carries Download PDF and Send email.
+    expect(find.text('Send email'), findsWidgets);
+    expect(find.text('PDF stored'), findsNothing);
+    expect(find.text('No PDF yet'), findsNothing);
 
     // Visible row actions (owner directive).
     expect(find.text('Open / Edit'), findsWidgets);
@@ -542,7 +544,7 @@ void main() {
     expect(find.text('Continue where you left off'), findsOneWidget);
     expect(find.textContaining('Sample Customer'), findsWidgets);
     expect(find.text('Continue building'), findsOneWidget);
-    expect(find.textContaining('Step 2 of 7'), findsOneWidget);
+    expect(find.textContaining('Step 2 of 8'), findsOneWidget);
 
     // Discard asks first since 5 December (b4968db2): one mis-tap
     // under "Continue building" must not lose a quotation in
@@ -751,7 +753,7 @@ void main() {
     await tester.tap(find.text('Issue voucher').last);
     await tester.pumpAndSettle();
     expect(fake.voucherCalls, 1);
-    expect(find.text('Issued this session'), findsOneWidget);
+    expect(find.text('Vouchers issued just now'), findsOneWidget);
     expect(find.text('MFLY-VCH-2026-0001'), findsWidgets);
   });
 }

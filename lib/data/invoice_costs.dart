@@ -5,6 +5,7 @@
 /// reversal (`…-REV`) and a new line.
 library;
 
+import '../core/utils/format.dart';
 import 'finance_providers.dart';
 import 'models/cms_models.dart';
 import 'models/finance_models.dart';
@@ -223,18 +224,18 @@ class InvoiceCostTotals {
             .fold(0, (s, l) => s + l.bill.amountPkr),
         hasCost = lines.any((l) => l.counts);
 
-  final int salePkr;
-  final int costPkr;
-  final int awaitingPkr;
+  final num salePkr;
+  final num costPkr;
+  final num awaitingPkr;
 
   /// False until at least one approved, unreversed cost exists: until
   /// then there is no profit figure, not a profit equal to the sale.
   final bool hasCost;
-  int get profitPkr => salePkr - costPkr;
+  num get profitPkr => salePkr - costPkr;
 }
 
 /// Confirmed cost per invoice number, for every invoice that has one.
-Map<String, int> ledgerCostByInvoice(List<FinTxn> txns) {
+Map<String, num> ledgerCostByInvoice(List<FinTxn> txns) {
   final reversed = {
     for (final t in txns)
       if (t.voucher == VoucherType.journal &&
@@ -242,7 +243,7 @@ Map<String, int> ledgerCostByInvoice(List<FinTxn> txns) {
           t.refNo.endsWith('-REV'))
         t.refNo,
   };
-  final out = <String, int>{};
+  final out = <String, num>{};
   for (final t in txns) {
     if (t.voucher != VoucherType.bill || !isLiveTxn(t)) continue;
     final at = t.refNo.lastIndexOf('-COST-');
@@ -255,8 +256,8 @@ Map<String, int> ledgerCostByInvoice(List<FinTxn> txns) {
 
 /// Sale less posted vendor cost, or null when no cost is posted.
 /// [partial] is true while some service line has no cost yet.
-({int pkr, double percent, bool partial})? invoiceProfit(InvoiceDoc d,
-    Map<String, int> costTotals, Map<String, List<FinTxn>>? costBills) {
+({num pkr, double percent, bool partial})? invoiceProfit(InvoiceDoc d,
+    Map<String, num> costTotals, Map<String, List<FinTxn>>? costBills) {
   final cost = costTotals[d.number];
   if (d.kind != 'invoice' || cost == null) return null;
   final pkr = d.revenuePkr - cost;
@@ -319,9 +320,9 @@ String? costLineProblem({
   required InvoiceDoc invoice,
   required String vendorId,
   required String service,
-  required int amountPkr,
+  required num amountPkr,
   required String currency,
-  required int fxAmount,
+  required num fxAmount,
   required double fxRate,
 }) {
   if (invoice.kind != 'invoice' || invoice.status == 'cancelled') {
@@ -346,13 +347,13 @@ FinTxn buildCostBill({
   required String vendorId,
   required String vendorName,
   required String service,
-  required int amountPkr,
+  required num amountPkr,
   required String by,
   required bool approved,
   required DateTime now,
   String note = '',
   String currency = 'PKR',
-  int fxAmount = 0,
+  num fxAmount = 0,
   double fxRate = 1,
 }) =>
     FinTxn(
@@ -409,4 +410,27 @@ FinTxn buildCostReversal(FinTxn bill,
     );
 
 /// PKR for a foreign amount at a rate, to the whole rupee.
-int pkrFor(int fxAmount, double fxRate) => (fxAmount * fxRate).round();
+num pkrFor(num fxAmount, double fxRate) => money2(fxAmount * fxRate);
+
+/// Shares [total] over [weights] (each line's sale price): whole
+/// rupees that add up to [total] exactly. Equal shares when no line
+/// carries a weight.
+List<num> splitCostTotal(num total, List<num> weights) {
+  final n = weights.length;
+  final paisa = (total * 100).round();
+  if (n == 0 || paisa <= 0) return List<num>.filled(n, 0);
+  final sum = weights.fold<num>(0, (a, w) => a + (w > 0 ? w : 0));
+  final w = sum == 0
+      ? List<num>.filled(n, 1)
+      : <num>[for (final x in weights) x > 0 ? x : 0];
+  final all = sum == 0 ? n : sum;
+  final out = [for (final x in w) (paisa * x / all).floor()];
+  var left = paisa - out.fold<int>(0, (a, b) => a + b);
+  for (var i = 0; left > 0; i = (i + 1) % n) {
+    if (w[i] > 0) {
+      out[i]++;
+      left--;
+    }
+  }
+  return [for (final v in out) money2(v / 100)];
+}

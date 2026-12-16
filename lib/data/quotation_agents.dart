@@ -33,7 +33,7 @@ class QuotationAgent {
       company: '${m['company'] ?? ''}',
       city: '${m['city'] ?? ''}',
       salesAgent: '${m['salesAgent'] ?? ''}',
-      balancePkr: (m['balancePkr'] as num?)?.toInt(),
+      balancePkr: (m['balancePkr'] as num?),
       invoices: (m['invoices'] as num?)?.toInt() ?? 0,
       lastInvoice: '${m['lastInvoice'] ?? ''}');
 
@@ -52,7 +52,7 @@ class QuotationAgent {
 
   /// What the agent owes, or null when this login may not open the
   /// agent's statement.
-  final int? balancePkr;
+  final num? balancePkr;
   final int invoices;
   final String lastInvoice;
 
@@ -70,7 +70,7 @@ class QuotationAgent {
   String get history {
     final b = balancePkr;
     if (b == null) return '';
-    String n(int v) => v.toString().replaceAllMapped(
+    String n(num v) => v.toString().replaceAllMapped(
         RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
     return [
       b > 0

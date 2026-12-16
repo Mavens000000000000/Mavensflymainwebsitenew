@@ -9,7 +9,7 @@ class HotelRate {
   final String name;
   final String distance;
   final String category; // Economy | Premium | 5-Star
-  final int perNightPkr;
+  final num perNightPkr;
 }
 
 const hotelRates = <HotelRate>[
@@ -36,7 +36,7 @@ class FlightRoute {
   final String from;
   final String to;
   final String airlineHint;
-  final int fromPkr;
+  final num fromPkr;
   final String? tag; // e.g. 'UMRAH', 'POPULAR'
 }
 
@@ -63,7 +63,7 @@ class TransportOption {
   final String vehicle;
   final String capacity;
   final String route;
-  final int fromPkr;
+  final num fromPkr;
   final String icon; // 'car' | 'suv' | 'van' | 'bus'
 }
 
@@ -87,7 +87,7 @@ class VisaRate {
   const VisaRate(this.country, this.type, this.fromPkr, this.days);
   final String country;
   final String type;
-  final int fromPkr;
+  final num fromPkr;
   final String days;
 }
 

@@ -64,9 +64,9 @@ class AgentStatementLine {
           details: [
             for (final d in (m['details'] as List? ?? const [])) '$d',
           ],
-          debit: (m['debit'] as num?)?.toInt() ?? 0,
-          credit: (m['credit'] as num?)?.toInt() ?? 0,
-          balance: (m['balance'] as num?)?.toInt() ?? 0);
+          debit: (m['debit'] as num?) ?? 0,
+          credit: (m['credit'] as num?) ?? 0,
+          balance: (m['balance'] as num?) ?? 0);
 
   /// `yyyy-MM-dd`.
   final String date;
@@ -81,9 +81,9 @@ class AgentStatementLine {
   /// What the entry is for: each service with its traveller, passport,
   /// sector and dates; a receipt's invoice and method.
   final List<String> details;
-  final int debit;
-  final int credit;
-  final int balance;
+  final num debit;
+  final num credit;
+  final num balance;
 }
 
 class AgentStatement {
@@ -100,10 +100,10 @@ class AgentStatement {
   factory AgentStatement.fromMap(Map<String, dynamic> m) => AgentStatement(
         account: StatementAccount.fromMap(
             Map<String, dynamic>.from(m['account'] as Map? ?? const {})),
-        opening: (m['opening'] as num?)?.toInt() ?? 0,
-        invoiced: (m['invoiced'] as num?)?.toInt() ?? 0,
-        received: (m['received'] as num?)?.toInt() ?? 0,
-        balance: (m['balance'] as num?)?.toInt() ?? 0,
+        opening: (m['opening'] as num?) ?? 0,
+        invoiced: (m['invoiced'] as num?) ?? 0,
+        received: (m['received'] as num?) ?? 0,
+        balance: (m['balance'] as num?) ?? 0,
         lines: [
           for (final l in (m['lines'] as List? ?? const []))
             if (l is Map)
@@ -111,7 +111,7 @@ class AgentStatement {
         ],
         aging: [
           for (final a in (m['aging'] as List? ?? const [0, 0, 0, 0]))
-            (a as num).toInt(),
+            (a as num),
         ],
         services: [
           for (final v in (m['services'] as List? ?? const [])) '$v',
@@ -119,16 +119,16 @@ class AgentStatement {
       );
 
   final StatementAccount account;
-  final int opening;
-  final int invoiced;
-  final int received;
+  final num opening;
+  final num invoiced;
+  final num received;
 
   /// What the account owes; negative when we owe them.
-  final int balance;
+  final num balance;
   final List<AgentStatementLine> lines;
 
   /// Outstanding by age: 0–30, 31–60, 61–90, over 90 days.
-  final List<int> aging;
+  final List<num> aging;
 
   /// The services this account has entries under.
   final List<String> services;

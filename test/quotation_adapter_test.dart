@@ -1218,8 +1218,8 @@ void main() {
       final transport = FakeQuotationTransport({
         'quotationMasters': (_) {
           throw const QuotationAdapterException(
-            'Masters need the approved script update — showing the local '
-            'copy for now.',
+            'The saved rates could not be loaded from the console. '
+            'Showing the local copy for now.',
             code: 'masters_deploy_gated',
           );
         },

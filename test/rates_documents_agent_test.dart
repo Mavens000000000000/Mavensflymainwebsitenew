@@ -298,14 +298,17 @@ void main() {
     }
 
     expect(head(QuotationType.groupTicket), [
-      'GROUP TICKETS', 'Group Tickets', 'CLASS', 'BASIS', 'SEATS',
+      'GROUP TICKETS', 'Group Tickets', 'FLIGHT', 'CLASS', 'BASIS', 'SEATS',
       'GROUP TICKETS SUBTOTAL'
     ]);
     expect(head(QuotationType.airTicket).take(2), ['FLIGHTS', 'Flights']);
     expect(head(QuotationType.tourPackage).take(3), ['TOURS', 'Tours', 'TOUR']);
     expect(head(QuotationType.hajjPackage).first, 'HAJJ PACKAGE');
     expect(head(null),
-        ['SERVICES', 'Services', 'SERVICE', 'BASIS', 'QTY', 'SERVICES SUBTOTAL']);
+        [
+      'SERVICES', 'Services', 'SERVICE', 'TYPE', 'BASIS', 'QTY',
+      'SERVICES SUBTOTAL'
+    ]);
     final flight = buildQuotationSections(
         hotels: const [],
         visas: const [],

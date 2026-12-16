@@ -323,8 +323,8 @@ class _EditorState extends ConsumerState<TicketChangeEditor> {
     super.dispose();
   }
 
-  int _n(TextEditingController c) =>
-      int.tryParse(c.text.replaceAll(',', '').trim()) ?? 0;
+  num _n(TextEditingController c) =>
+      parseAmount(c.text) ?? 0;
 
   TicketChange get _value => TicketChange(
         id: DateTime.now().microsecondsSinceEpoch.toRadixString(36),
@@ -373,7 +373,7 @@ class _EditorState extends ConsumerState<TicketChangeEditor> {
           controller: c,
           enabled: !_saving,
           keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,]'))],
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))],
           decoration: InputDecoration(labelText: label, isDense: true),
           onChanged: (_) => setState(() {}),
         ),

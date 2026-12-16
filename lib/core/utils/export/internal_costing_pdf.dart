@@ -21,6 +21,7 @@
 /// the desk.
 library;
 
+import '../../../core/utils/format.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -30,7 +31,7 @@ import '../../../features/procurement/quote_comparison.dart';
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
 
-final _money = NumberFormat('#,##0', 'en_PK');
+final _money = MoneyFormat();
 final _date = DateFormat('d MMM y');
 final _dateTime = DateFormat('d MMM y, h:mm a');
 
@@ -38,7 +39,7 @@ const _warnRed = PdfColor.fromInt(0xFFB3261E);
 const _warnBg = PdfColor.fromInt(0xFFFDECEA);
 const _panel = PdfColor.fromInt(0xFFF2F6FA);
 
-String _pkr(int n) => n > 0 ? 'PKR ${_money.format(n)}' : '—';
+String _pkr(num n) => n > 0 ? 'PKR ${_money.format(n)}' : '—';
 
 /// Renders and opens the print/save dialog for the internal sheet.
 ///

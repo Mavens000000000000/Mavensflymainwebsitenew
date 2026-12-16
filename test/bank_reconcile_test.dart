@@ -91,9 +91,9 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('RECONCILED'), findsOneWidget);
 
-    await t.enterText(field, '130,000.50');
+    await t.enterText(field, '130,000.505');
     await t.pumpAndSettle();
-    expect(find.textContaining('whole rupees'), findsOneWidget);
+    expect(find.textContaining('as an amount'), findsOneWidget);
     expect(find.text('RECONCILED'), findsNothing);
   });
 

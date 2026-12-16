@@ -108,8 +108,9 @@ const CLIENT_TYPES = ["B2B", "B2C"];
  * the caller sent, verbatim.
  */
 const STATUSES = [
-  "Draft", "Sent", "Follow-up", "Confirmed", "Partially Paid",
-  "Fully Paid", "Paid Closed", "Closed", "Cancelled", "Expired",
+  "Draft", "Sent", "Follow-up", "Under Discussion", "Revised", "Confirmed",
+  "Partially Paid", "Fully Paid", "Paid Closed", "Closed", "Rejected",
+  "Cancelled", "Expired",
 ];
 
 /** The 5 workbook masters (S1 §18-§22). Dart asks for 4 kinds;
@@ -387,6 +388,11 @@ async function writeQuotation(db, { number, quotation, theme = "premium",
         savedBy: String(prev.updatedBy || prev.createdBy || ""),
         quotation: before });
     doc.revision = revision;
+    // A shared quotation that is changed is a revised offer.
+    if (["Sent", "Follow-up", "Under Discussion"].includes(prevStatus)) {
+      doc.status = "Revised";
+      doc.quotation = { ...storedQuotation, status: "Revised" };
+    }
     const rs = (n) => `Rs ${Math.round(Number(n) || 0)
       .toLocaleString("en-US")}`;
     await writeQuotationAudit(db, { action: `Revision ${revision}`, number,
@@ -395,9 +401,29 @@ async function writeQuotation(db, { number, quotation, theme = "premium",
         ? "Details changed; the total is the same. The earlier version is kept."
         : `Total changed from ${rs(prev.netTotalPkr)} to ${rs(netTotalPkr)}. ` +
           "The earlier version is kept." });
+    // The invoice was raised from the earlier version and is not
+    // rewritten here: it is amended in Invoices & Receipts.
+    if (prev.invoiceNumber) {
+      doc.amendedAfterInvoice = true;
+      await writeQuotationAudit(db, { action: "AMENDED", number, actor: by,
+        now, detail: `Changed after invoice ${prev.invoiceNumber} was ` +
+          "raised. The invoice is unchanged: amend it in Invoices & " +
+          "Receipts if the sale changed." });
+    }
   }
   await ref.set(doc, { merge: true });
-  return { created: !existing.exists, status: effectiveStatus, revision };
+  // A hotel confirmation number typed after the invoice was raised goes
+  // on the invoice line and the booking too.
+  if (existing.exists && (existing.data() || {}).invoiceNumber) {
+    try {
+      // eslint-disable-next-line global-require
+      await require("./hcn-link.js").syncHcn(db, { quotation: number,
+        from: "quotation", now });
+    } catch (e) {
+      console.error("hcn sync failed", String(e).slice(0, 200));
+    }
+  }
+  return { created: !existing.exists, status: doc.status, revision };
 }
 
 /**
@@ -653,7 +679,7 @@ const BK_CONFIRMED = ["Confirmed", "Partially Paid", "Fully Paid",
 
 /** The sheet's cancelled family, verbatim (Bookings.gs 84): a
  * voucher on these prints CANCELLED, never APPROVED. */
-const BK_CANCELLED = ["Cancelled", "Expired"];
+const BK_CANCELLED = ["Cancelled", "Expired", "Rejected"];
 
 /** bkIsConfirmed_ (Bookings.gs 101). bkTxt_'s body is absent from
  * every pull; it is read as String + trim (the sheet's statuses are
@@ -1333,8 +1359,7 @@ async function runNativeQuotationAction({ db, log = null, postGateway,
       const checked = validatePdfBase64(params.pdfBase64);
       if (checked.error) return failed("invalid_pdf", checked.error);
       return failed("pdf_store_disabled",
-        "PDFs are no longer stored in Drive — use Download or Print " +
-        "to get the PDF.");
+        "The console makes the PDF itself: use Download or Print.");
     }
 
     if (action === "quotationMasters") {
@@ -1698,7 +1723,7 @@ async function runNativeQuotationAction({ db, log = null, postGateway,
  */
 
 /** Statuses the sheet's expireStaleQuotations_ flips (proven). */
-const EXPIRABLE_STATUSES = ["Sent", "Follow-up"];
+const EXPIRABLE_STATUSES = ["Sent", "Follow-up", "Under Discussion", "Revised"];
 
 /** Expiry scan chunk size (the sheet's patch 01 proved 100-row
  * chunks; the native job pages the same way). */

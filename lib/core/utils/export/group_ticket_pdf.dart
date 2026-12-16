@@ -1,4 +1,4 @@
-import 'package:intl/intl.dart';
+import '../../../core/utils/format.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
@@ -6,7 +6,7 @@ import '../../../data/models/group_ticket.dart';
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
 
-final _money = NumberFormat('#,##0', 'en_PK');
+final _money = MoneyFormat();
 
 /// Branded fare sheet for one group ticket — clean, light, print-ready.
 Future<void> printGroupTicketPdf(GroupTicket t) async {

@@ -156,6 +156,17 @@ function main() {
       error: String(e) }));
   remindUncosted();
   setInterval(remindUncosted, 15 * 60 * 1000).unref();
+  // And each Operations manager, which confirmed quotation lines
+  // still wait for a supplier and cost.
+  const remindQuoteCosts = () =>
+    // eslint-disable-next-line global-require
+    require("../functions/quotation-cost-reminder.js")
+      .runQuotationCostReminder(db)
+      .then((r) => r.sent && log.info("quotation cost reminder", r))
+      .catch((e) => log.error("quotation cost reminder failed", {
+        error: String(e) }));
+  remindQuoteCosts();
+  setInterval(remindQuoteCosts, 15 * 60 * 1000).unref();
   // And give every existing party the match keys, so the customer
   // dropdown stops growing a near-duplicate on every mistyped phone.
   // And file every earlier voucher under its party's sub-head.
@@ -220,6 +231,26 @@ function main() {
       emulator: process.env.FIRESTORE_EMULATOR_HOST || null,
     });
   });
+
+  // The proxy in front (Traefik) keeps idle connections open for 90 s.
+  // Node's default is 5 s: it closed a connection the proxy was about
+  // to reuse, and that request came back as 502 "server unavailable"
+  // although nothing was down. Outlive the proxy.
+  server.keepAliveTimeout = 95 * 1000;
+  server.headersTimeout = 100 * 1000;
+  // A request that never finishes must not hold memory for ever.
+  server.requestTimeout = 120 * 1000;
+
+  // Memory on record every five minutes, and a warning well before the
+  // heap limit, so a restart is explained by the log before it.
+  setInterval(() => {
+    const m = process.memoryUsage();
+    const mb = (n) => Math.round(n / 1048576);
+    const line = { rssMb: mb(m.rss), heapUsedMb: mb(m.heapUsed),
+      heapTotalMb: mb(m.heapTotal), uptimeMin: Math.round(process.uptime() / 60) };
+    if (line.heapUsedMb > 190) log.error("memory high", line);
+    else log.info("memory", line);
+  }, 5 * 60 * 1000).unref();
 
   const shutdown = (signal) => {
     log.info("shutting down", { signal });

@@ -413,7 +413,7 @@ void main() {
       'end: _end,',
       'startAt: dates.startAt,',
       'endAt: dates.endAt,',
-      'fields: dates.fields,',
+      '...dates.fields,',
     ]) {
       expect(editor, contains(piece), reason: piece);
     }

@@ -26,7 +26,7 @@ bool canUploadBrochures(StaffMember? me) =>
           'operations', 'umrah', 'visas', 'hotels', 'ticketing',
           'groupTickets', 'transport', 'tours',
         }.contains(me.department.id) ||
-        (me.department == Department.accounts &&
+        (me.worksAccounts &&
             me.role == StaffRole.deptAdmin.id));
 
 class BrochureFailure implements Exception {

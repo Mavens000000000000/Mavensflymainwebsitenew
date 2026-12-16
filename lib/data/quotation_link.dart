@@ -18,6 +18,7 @@ const kCostCurrencies = ['PKR', 'SAR', 'USD'];
 
 String _s(Object? v) => v == null ? '' : '$v';
 int _i(Object? v) => (v as num?)?.toInt() ?? 0;
+num _amt(Object? v) => (v as num?) ?? 0;
 Map<String, dynamic> _m(Object? v) =>
     v is Map ? Map<String, dynamic>.from(v) : const {};
 List<Map<String, dynamic>> _l(Object? v) =>
@@ -92,9 +93,9 @@ class QuotationCost {
         vendorName: _s(m['vendorName']),
         service: _s(m['service']),
         currency: _s(m['currency']),
-        amount: _i(m['amount']),
+        amount: _amt(m['amount']),
         rate: (m['rate'] as num?)?.toDouble() ?? 1,
-        amountPkr: _i(m['amountPkr']),
+        amountPkr: _amt(m['amountPkr']),
         status: _s(m['status']),
         reference: _s(m['reference']),
         note: _s(m['note']),
@@ -111,9 +112,9 @@ class QuotationCost {
   final String vendorName;
   final String service;
   final String currency;
-  final int amount;
+  final num amount;
   final double rate;
-  final int amountPkr;
+  final num amountPkr;
 
   /// entered, posted or withdrawn.
   final String status;
@@ -138,8 +139,8 @@ class QuotationCost {
 
 typedef VendorSum = ({
   String vendor,
-  int enteredPkr,
-  int postedPkr,
+  num enteredPkr,
+  num postedPkr,
   int entries
 });
 typedef TimelineEvent = ({
@@ -231,7 +232,7 @@ class QuotationDetail {
       date: _s(q['date']),
       preparedBy: _s(q['preparedBy']),
       revision: _i(q['revision']),
-      netTotalPkr: _i(q['netTotalPkr']),
+      netTotalPkr: _amt(q['netTotalPkr']),
       totalPax: _i(q['totalPax']),
       agent: _s(q['agent']),
       agentCode: _s(q['agentCode']),
@@ -261,8 +262,8 @@ class QuotationDetail {
               for (final v in _l(m['vendors']))
                 (
                   vendor: _s(v['vendor']),
-                  enteredPkr: _i(v['enteredPkr']),
-                  postedPkr: _i(v['postedPkr']),
+                  enteredPkr: _amt(v['enteredPkr']),
+                  postedPkr: _amt(v['postedPkr']),
                   entries: _i(v['entries']),
                 ),
             ]
@@ -330,7 +331,7 @@ class QuotationDetail {
   /// How many times it was changed after leaving Draft. Each earlier
   /// version is kept on the server.
   final int revision;
-  final int netTotalPkr;
+  final num netTotalPkr;
   final int totalPax;
   final String agent;
   final String agentCode;
@@ -379,25 +380,25 @@ class QuotationProfit {
   });
 
   factory QuotationProfit.fromMap(Map<String, dynamic> m) => QuotationProfit(
-        invoicedPkr: _i(m['invoicedPkr']),
-        collectedPkr: _i(m['collectedPkr']),
-        postedCostPkr: _i(m['postedCostPkr']),
-        waitingCostPkr: _i(m['waitingCostPkr']),
-        profitPkr: _i(m['profitPkr']),
-        expectedProfitPkr: _i(m['expectedProfitPkr']),
+        invoicedPkr: _amt(m['invoicedPkr']),
+        collectedPkr: _amt(m['collectedPkr']),
+        postedCostPkr: _amt(m['postedCostPkr']),
+        waitingCostPkr: _amt(m['waitingCostPkr']),
+        profitPkr: _amt(m['profitPkr']),
+        expectedProfitPkr: _amt(m['expectedProfitPkr']),
         marginPct:
             m['marginPct'] is num ? (m['marginPct'] as num).toDouble() : null,
         state: _s(m['state']),
       );
 
-  final int invoicedPkr;
-  final int collectedPkr;
-  final int postedCostPkr;
+  final num invoicedPkr;
+  final num collectedPkr;
+  final num postedCostPkr;
 
   /// Entered by Operations, not posted by Accounts yet.
-  final int waitingCostPkr;
-  final int profitPkr;
-  final int expectedProfitPkr;
+  final num waitingCostPkr;
+  final num profitPkr;
+  final num expectedProfitPkr;
 
   /// Null when nothing is invoiced.
   final double? marginPct;
@@ -427,8 +428,47 @@ typedef QuotationWorkRow = ({
   String takeOff,
   String preparedBy,
   String invoiceNumber,
-  QuotationBadges badges
+  QuotationBadges badges,
+  List<QuotationWorkLine> lines,
+  List<QuotationCost> otherCosts,
 });
+
+/// One line of a confirmed quotation with the vendor costs on it.
+typedef QuotationWorkLine = ({QuotationLineRef ref, List<QuotationCost> costs});
+
+/// Conversion of one service type, or of B2B / B2C.
+typedef ConversionSplitRow = ({
+  String name,
+  int quotations,
+  int confirmed,
+  num confirmedPkr,
+  int conversionPct,
+});
+
+ConversionSplitRow _split(Map<String, dynamic> m) => (
+      name: _s(m['name']),
+      quotations: _i(m['quotations']),
+      confirmed: _i(m['confirmed']),
+      confirmedPkr: _amt(m['confirmedPkr']),
+      conversionPct: _i(m['conversionPct']),
+    );
+
+/// The by-service and by-client figures of the last performance answer.
+class QuotationConversionSplit {
+  const QuotationConversionSplit(
+      {this.byService = const [],
+      this.byClient = const [],
+      this.people = const [],
+      this.types = const []});
+  final List<ConversionSplitRow> byService;
+  final List<ConversionSplitRow> byClient;
+
+  /// The employees and service types with a quotation in the period.
+  final List<String> people;
+  final List<String> types;
+
+  static QuotationConversionSplit last = const QuotationConversionSplit();
+}
 
 class QuotationPerfRow {
   const QuotationPerfRow({
@@ -439,6 +479,7 @@ class QuotationPerfRow {
     this.lost = 0,
     this.invoiced = 0,
     this.quotedPkr = 0,
+    this.confirmedPkr = 0,
     this.invoicedPkr = 0,
     this.collectedPkr = 0,
     this.conversionPct = 0,
@@ -451,9 +492,10 @@ class QuotationPerfRow {
         confirmed: _i(m['confirmed']),
         lost: _i(m['lost']),
         invoiced: _i(m['invoiced']),
-        quotedPkr: _i(m['quotedPkr']),
-        invoicedPkr: _i(m['invoicedPkr']),
-        collectedPkr: _i(m['collectedPkr']),
+        quotedPkr: _amt(m['quotedPkr']),
+        confirmedPkr: _amt(m['confirmedPkr']),
+        invoicedPkr: _amt(m['invoicedPkr']),
+        collectedPkr: _amt(m['collectedPkr']),
         conversionPct: (m['conversionPct'] as num?)?.toDouble() ?? 0,
       );
 
@@ -463,9 +505,10 @@ class QuotationPerfRow {
   final int confirmed;
   final int lost;
   final int invoiced;
-  final int quotedPkr;
-  final int invoicedPkr;
-  final int collectedPkr;
+  final num quotedPkr;
+  final num confirmedPkr;
+  final num invoicedPkr;
+  final num collectedPkr;
   final double conversionPct;
 }
 
@@ -486,7 +529,7 @@ abstract class QuotationLinkApi {
     required String vendorId,
     required String service,
     required String currency,
-    required int amount,
+    required num amount,
     double rate = 1,
     String reference = '',
     String note = '',
@@ -500,7 +543,11 @@ abstract class QuotationLinkApi {
   Future<({bool posted, bool needsPosting})> costAction(
       String id, String action);
   Future<({List<QuotationPerfRow> rows, bool everyone})> performance(
-      {String from = '', String to = ''});
+      {String from = '',
+      String to = '',
+      String by = '',
+      String type = '',
+      String client = ''});
 
   /// Confirmed quotations with what each earned, and the total.
   /// [people] are the salespeople with a quotation in the period.
@@ -510,6 +557,23 @@ abstract class QuotationLinkApi {
         QuotationProfit total,
         List<String> people
       })> profit({String from = '', String to = '', String by = ''});
+}
+
+/// Carries a confirmation number typed on a booking to its invoice
+/// line and its quotation. Best effort: the booking itself is saved.
+Future<void> syncHotelConfirmation(String bookingNumber) async {
+  try {
+    final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    if (token == null) return;
+    await http
+        .post(Uri.parse('$kApiBase/admin/hcn-sync'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: json.encode({'booking': bookingNumber}))
+        .timeout(const Duration(seconds: 30));
+  } catch (_) {}
 }
 
 class HttpQuotationLinkApi implements QuotationLinkApi {
@@ -547,7 +611,7 @@ class HttpQuotationLinkApi implements QuotationLinkApi {
     throw QuotationLinkFailure(switch (r.statusCode) {
       401 => 'Sign in again.',
       403 => 'Your account is not allowed to do this.',
-      400 || 404 when said.isNotEmpty => said,
+      400 || 404 || 409 when said.isNotEmpty => said,
       _ => 'That did not work. Try again.',
     });
   }
@@ -602,7 +666,7 @@ class HttpQuotationLinkApi implements QuotationLinkApi {
     required String vendorId,
     required String service,
     required String currency,
-    required int amount,
+    required num amount,
     double rate = 1,
     String reference = '',
     String note = '',
@@ -631,6 +695,19 @@ class HttpQuotationLinkApi implements QuotationLinkApi {
             preparedBy: _s(r['preparedBy']),
             invoiceNumber: _s(r['invoiceNumber']),
             badges: QuotationBadges.fromMap(_m(r['badges'])),
+            lines: [
+              for (final l in _l(r['lines']))
+                (
+                  ref: QuotationLineRef(_s(l['key']), _s(l['category']),
+                      _s(l['title']), _s(l['service'])),
+                  costs: [
+                    for (final c in _l(l['costs'])) QuotationCost.fromMap(c)
+                  ],
+                ),
+            ],
+            otherCosts: [
+              for (final c in _l(r['otherCosts'])) QuotationCost.fromMap(c)
+            ],
           ),
       ];
 
@@ -644,11 +721,24 @@ class HttpQuotationLinkApi implements QuotationLinkApi {
 
   @override
   Future<({List<QuotationPerfRow> rows, bool everyone})> performance(
-      {String from = '', String to = ''}) async {
+      {String from = '',
+      String to = '',
+      String by = '',
+      String type = '',
+      String client = ''}) async {
     final m = await _call('/admin/quotation-performance', query: {
       if (from.isNotEmpty) 'from': from,
       if (to.isNotEmpty) 'to': to,
+      if (by.isNotEmpty) 'by': by,
+      if (type.isNotEmpty) 'type': type,
+      if (client.isNotEmpty) 'client': client,
     });
+    QuotationConversionSplit.last = QuotationConversionSplit(
+      byService: [for (final r in _l(m['byType'])) _split(r)],
+      byClient: [for (final r in _l(m['byClient'])) _split(r)],
+      people: [for (final x in (m['people'] as List? ?? const [])) '$x'],
+      types: [for (final x in (m['types'] as List? ?? const [])) '$x'],
+    );
     return (
       rows: [for (final r in _l(m['rows'])) QuotationPerfRow.fromMap(r)],
       everyone: m['everyone'] == true,
@@ -687,3 +777,15 @@ class HttpQuotationLinkApi implements QuotationLinkApi {
 
 final quotationLinkApiProvider =
     Provider<QuotationLinkApi>((ref) => const HttpQuotationLinkApi());
+
+/// Confirmed quotation lines still waiting for a supplier and cost,
+/// for whoever enters vendor costs. 0 when the list cannot be read.
+final costLinesWaitingProvider = FutureProvider.autoDispose<int>((ref) async {
+  try {
+    final rows = await ref.read(quotationLinkApiProvider).work();
+    return rows.fold<int>(
+        0, (a, r) => a + r.lines.where((l) => l.costs.isEmpty).length);
+  } catch (_) {
+    return 0;
+  }
+});

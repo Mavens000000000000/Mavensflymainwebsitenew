@@ -1,3 +1,4 @@
+import '../../core/utils/format.dart';
 import '../airports.dart';
 
 // CMS + CRM models. Every entity carries `enabled` and `order` so the
@@ -203,6 +204,11 @@ class StaffMember {
   final bool enabled;
   final DateTime? createdAt;
 
+  /// Accounts by department, or by the CEO's own grant to this person
+  /// (`accounts.desk`): the finance screens, ledgers and postings.
+  bool get worksAccounts =>
+      department == Department.accounts || perms['accounts.desk'] == true;
+
   /// Mobile number — becomes the notification number once verified.
   final String phone;
   final String jobTitle;
@@ -391,7 +397,7 @@ class RateOption {
   final String id;
   final String serviceId;
   final String label; // e.g. "28 Days Visa"
-  final int pricePkr;
+  final num pricePkr;
   final String detail; // e.g. "Processing 3–7 working days"
   final int order;
   final bool enabled;
@@ -399,7 +405,7 @@ class RateOption {
   Map<String, dynamic> toMap() => {
         'serviceId': serviceId,
         'label': label,
-        'pricePkr': pricePkr,
+        'pricePkr': money2(pricePkr),
         'detail': detail,
         'order': order,
         'enabled': enabled,
@@ -410,7 +416,7 @@ class RateOption {
         id: id,
         serviceId: m['serviceId'] as String? ?? '',
         label: m['label'] as String? ?? '',
-        pricePkr: (m['pricePkr'] as num?)?.toInt() ?? 0,
+        pricePkr: (m['pricePkr'] as num?) ?? 0,
         detail: m['detail'] as String? ?? '',
         order: (m['order'] as num?)?.toInt() ?? 0,
         enabled: m['enabled'] as bool? ?? true,
@@ -705,17 +711,22 @@ class InvoiceItem {
       {required this.title,
       this.qty = 1,
       required this.unitPkr,
+      this.unitFx = 0,
       this.details = const []});
 
   final String title;
   final int qty;
-  final int unitPkr;
+  final num unitPkr;
+
+  /// The price as typed on an invoice issued in SAR or USD; 0 on a
+  /// rupee invoice. [unitPkr] is this at the invoice's rate.
+  final num unitFx;
 
   /// Everything the service form was told, fact by fact, for the PDF
   /// and the statements. Empty on a line that was typed by hand.
   final List<ItemDetail> details;
 
-  int get totalPkr => qty * unitPkr;
+  num get totalPkr => money2(qty * unitPkr);
 
   /// The first words of the line: `Air ticket`, `Hotel`.
   String get heading => title.split(' · ').first.trim();
@@ -732,7 +743,8 @@ class InvoiceItem {
   Map<String, dynamic> toMap() => {
         'title': title,
         'qty': qty,
-        'unitPkr': unitPkr,
+        'unitPkr': money2(unitPkr),
+        if (unitFx > 0) 'unitFx': money2(unitFx),
         if (details.isNotEmpty)
           'details': [
             for (final d in details) {'l': d.label, 'v': d.value},
@@ -742,7 +754,8 @@ class InvoiceItem {
   factory InvoiceItem.fromMap(Map<String, dynamic> m) => InvoiceItem(
         title: m['title'] as String? ?? '',
         qty: (m['qty'] as num?)?.toInt() ?? 1,
-        unitPkr: (m['unitPkr'] as num?)?.toInt() ?? 0,
+        unitPkr: (m['unitPkr'] as num?) ?? 0,
+        unitFx: (m['unitFx'] as num?) ?? 0,
         details: [
           for (final d in (m['details'] as List? ?? const []))
             if (d is Map && '${d['v'] ?? ''}'.trim().isNotEmpty)
@@ -787,7 +800,34 @@ class InvoiceDoc {
     this.payerName = '',
     this.bookingNumber = '',
     this.receiptGroup = '',
+    this.currency = 'PKR',
+    this.fxRate = '',
+    this.totalFx = 0,
+    this.discountFx = 0,
+    this.rateSource = '',
+    this.amendments = const [],
   });
+
+  /// The currency the invoice was issued in. The books stay in rupees:
+  /// every PKR figure here is that amount at [fxRate], the rate fixed
+  /// on the day the invoice was made and never changed afterwards.
+  final String currency;
+  final String fxRate;
+  final num totalFx;
+  final num discountFx;
+
+  /// daily, override, quotation or invoice (a receipt).
+  final String rateSource;
+
+  /// Changes made after a quotation was confirmed, kept as saved.
+  final List<dynamic> amendments;
+
+  bool get isForeign => currency != 'PKR' && fxRate.isNotEmpty;
+  double get fxRateValue => double.tryParse(fxRate) ?? 0;
+
+  /// What is still owed, in the invoice's own currency.
+  num get balanceFx =>
+      !isForeign || fxRateValue <= 0 ? 0 : money2(balancePkr / fxRateValue);
 
   final String id;
   final String number;
@@ -806,19 +846,19 @@ class InvoiceDoc {
   final List<InvoiceItem> items;
 
   /// Flat discount in PKR, applied after the percentage discount.
-  final int discountPkr;
+  final num discountPkr;
 
   /// Percentage discount on the subtotal (0–100).
   final double discountPct;
 
   /// Extra margin / service charges added on top.
-  final int marginPkr;
+  final num marginPkr;
 
   /// Tax / government fees.
-  final int taxPkr;
+  final num taxPkr;
 
   /// Amount already received against this document.
-  final int paidPkr;
+  final num paidPkr;
   final String status; // unpaid | partial | paid | cancelled
   final String notes;
 
@@ -854,16 +894,16 @@ class InvoiceDoc {
               '${i.details.isEmpty ? i.title : '${i.heading} - ${i.detailRows.join(' · ')}'}',
       ];
 
-  int get subtotalPkr =>
-      items.fold(0, (sum, item) => sum + item.totalPkr);
+  num get subtotalPkr =>
+      money2(items.fold<num>(0, (sum, item) => sum + item.totalPkr));
 
-  int get discountTotalPkr =>
-      (subtotalPkr * discountPct / 100).round() + discountPkr;
+  num get discountTotalPkr =>
+      money2((subtotalPkr * discountPct / 100).round() + discountPkr);
 
   /// Grand total: subtotal − discounts + margin + tax. What the
   /// customer owes.
-  int get totalPkr =>
-      subtotalPkr - discountTotalPkr + marginPkr + taxPkr;
+  num get totalPkr =>
+      money2(subtotalPkr - discountTotalPkr + marginPkr + taxPkr);
 
   /// What the agency actually EARNED on this invoice — the total less
   /// the tax it is merely collecting.
@@ -880,9 +920,9 @@ class InvoiceDoc {
   /// discount on a package price is a trade discount — it is how the
   /// price was arrived at, not an expense — so revenue is correctly
   /// recorded net of it. Tax is different in kind, not in degree.
-  int get revenuePkr => totalPkr - taxPkr;
+  num get revenuePkr => money2(totalPkr - taxPkr);
 
-  int get balancePkr => totalPkr - paidPkr;
+  num get balancePkr => money2(totalPkr - paidPkr);
 
   /// How much the customer actually handed over AT INVOICING, given how
   /// much has since been settled by a numbered receipt.
@@ -907,7 +947,7 @@ class InvoiceDoc {
   ///
   /// Clamped at zero: a hand-edited invoice whose receipts exceed its
   /// paid figure should post no advance, not a negative one.
-  int advanceGiven(int settledPkr) =>
+  num advanceGiven(num settledPkr) =>
       (paidPkr - settledPkr).clamp(0, paidPkr);
 
   Map<String, dynamic> toMap() => {
@@ -922,11 +962,11 @@ class InvoiceDoc {
         'dept': dept,
         'serviceCategory': serviceCategory,
         'items': items.map((i) => i.toMap()).toList(),
-        'discountPkr': discountPkr,
+        'discountPkr': money2(discountPkr),
         'discountPct': discountPct,
-        'marginPkr': marginPkr,
-        'taxPkr': taxPkr,
-        'paidPkr': paidPkr,
+        'marginPkr': money2(marginPkr),
+        'taxPkr': money2(taxPkr),
+        'paidPkr': money2(paidPkr),
         'status': status,
         'notes': notes,
         'terms': terms,
@@ -940,6 +980,12 @@ class InvoiceDoc {
         if (payerName.isNotEmpty) 'payerName': payerName,
         if (bookingNumber.isNotEmpty) 'bookingNumber': bookingNumber,
         if (receiptGroup.isNotEmpty) 'receiptGroup': receiptGroup,
+        if (currency != 'PKR') 'currency': currency,
+        if (currency != 'PKR') 'fxRate': fxRate,
+        if (currency != 'PKR') 'totalFx': money2(totalFx),
+        if (currency != 'PKR' && discountFx > 0) 'discountFx': money2(discountFx),
+        if (currency != 'PKR') 'rateSource': rateSource,
+        if (amendments.isNotEmpty) 'amendments': amendments,
       };
 
   factory InvoiceDoc.fromMap(String id, Map<String, dynamic> m) =>
@@ -959,11 +1005,11 @@ class InvoiceDoc {
           for (final i in (m['items'] as List? ?? const []))
             InvoiceItem.fromMap(Map<String, dynamic>.from(i)),
         ],
-        discountPkr: (m['discountPkr'] as num?)?.toInt() ?? 0,
+        discountPkr: (m['discountPkr'] as num?) ?? 0,
         discountPct: (m['discountPct'] as num?)?.toDouble() ?? 0,
-        marginPkr: (m['marginPkr'] as num?)?.toInt() ?? 0,
-        taxPkr: (m['taxPkr'] as num?)?.toInt() ?? 0,
-        paidPkr: (m['paidPkr'] as num?)?.toInt() ?? 0,
+        marginPkr: (m['marginPkr'] as num?) ?? 0,
+        taxPkr: (m['taxPkr'] as num?) ?? 0,
+        paidPkr: (m['paidPkr'] as num?) ?? 0,
         status: m['status'] as String? ?? 'unpaid',
         notes: m['notes'] as String? ?? '',
         terms: m['terms'] as String? ?? '',
@@ -976,6 +1022,12 @@ class InvoiceDoc {
         payerName: m['payerName'] as String? ?? '',
         bookingNumber: m['bookingNumber'] as String? ?? '',
         receiptGroup: m['receiptGroup'] as String? ?? '',
+        currency: m['currency'] as String? ?? 'PKR',
+        fxRate: '${m['fxRate'] ?? ''}',
+        totalFx: m['totalFx'] as num? ?? 0,
+        discountFx: (m['discountFx'] as num?) ?? 0,
+        rateSource: m['rateSource'] as String? ?? '',
+        amendments: m['amendments'] as List? ?? const [],
       );
 }
 
@@ -1119,11 +1171,11 @@ class Lead {
   /// which is exactly too late to be a pipeline number. A booking's own
   /// total is used when nothing has been typed, because that one IS
   /// known.
-  int get valuePkr {
+  num get valuePkr {
     final typed = raw['valuePkr'];
-    if (typed is num && typed > 0) return typed.round();
+    if (typed is num && typed > 0) return typed;
     final booked = raw['totalPkr'];
-    if (booked is num && booked > 0) return booked.round();
+    if (booked is num && booked > 0) return booked;
     return 0;
   }
   String get paymentStatus =>

@@ -19,6 +19,7 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/booking_spec.dart';
+import 'traveller_register.dart';
 
 /// Holds a text controller per field and the chosen value per dropdown.
 ///
@@ -94,12 +95,34 @@ class BookingFieldInputs {
   /// One input per field, in spec order. [onChanged] is the caller's
   /// `setState` — a dropdown cannot repaint itself.
   List<Widget> widgets(VoidCallback onChanged, {bool dense = true}) => [
-        for (final f in spec.fields)
+        for (final f in spec.fields) ...[
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpace.xxs),
             child: field(f, onChanged, dense: dense),
           ),
+          if (f.key == 'travellers')
+            RegisterNamesButton(
+                names: _text[f.key]!,
+                pickFor: spec.label,
+                onPicked: (picked) {
+                  _fillFrom(picked.first);
+                  onChanged();
+                }),
+        ],
       ];
+
+  /// A file about one passport (a visa) takes the picked traveller's
+  /// passport details where nothing has been typed yet.
+  void _fillFrom(dynamic t) {
+    void put(String key, String v) {
+      final c = _text[key];
+      if (c != null && c.text.trim().isEmpty && v.isNotEmpty) c.text = v;
+    }
+
+    put('passportNumber', '${t.passportNumber}');
+    put('passportExpiry', '${t.passportExpiry}');
+    put('nationality', '${t.nationality}');
+  }
 
   Widget field(BookingField f, VoidCallback onChanged,
       {bool dense = true}) {

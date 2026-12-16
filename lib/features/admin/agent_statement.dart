@@ -53,7 +53,7 @@ String statementServiceLabel(String id) {
 }
 
 /// `Rs` on the customer's side: what they owe, or what we owe them.
-String balanceWords(int balance) => balance > 0
+String balanceWords(num balance) => balance > 0
     ? 'Owes us ${moneyPkr(balance)}'
     : balance < 0
         ? 'We owe ${moneyPkr(-balance)}'
@@ -390,7 +390,7 @@ class _State extends ConsumerState<AgentStatementView> {
             if (s.balance > 0)
               fact(
                   'Older than 30 days',
-                  moneyPkr(s.aging.skip(1).fold<int>(0, (a, b) => a + b)),
+                  moneyPkr(s.aging.skip(1).fold<num>(0, (a, b) => a + b)),
                   colour: s.aging.skip(1).any((a) => a > 0) ? cc.error : null),
           ]),
           const SizedBox(height: AppSpace.sm),

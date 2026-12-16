@@ -126,7 +126,7 @@ class Departure {
 
   /// What still has to be done, in the order the desk does it.
   late final List<String> gaps = () {
-    String n(int count, String one, String many) =>
+    String n(num count, String one, String many) =>
         '$count ${count == 1 ? one : many}';
     final p = pilgrims;
     return [
@@ -376,7 +376,7 @@ class _BookingDeparturesState extends State<BookingDepartures> {
   Widget _card(BuildContext context, Departure d) {
     final b = d.booking;
     final p = d.pilgrims;
-    Widget fact(String label, int done, int total) => Text(
+    Widget fact(String label, int done, num total) => Text(
       total == 0 ? '$label: none' : '$label $done of $total',
       style: AppType.bodySmall(
         color: total > 0 && done == total ? cc.success : cc.textSecondary,

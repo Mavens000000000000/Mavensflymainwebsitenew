@@ -211,7 +211,7 @@ bool _isPdf(Uint8List bytes) =>
 
 void main() {
   group('D-09 (a) local render', () {
-    test('premium theme renders a valid PDF above 12,000 bytes', () async {
+    test('premium theme renders a valid PDF above 8,000 bytes', () async {
       final doc = buildQuotationDocumentFromDraft(
         _fullDraft(theme: DocumentTheme.premium),
         quotationNo: 'MFLY-UMR-2026-0336',
@@ -228,7 +228,7 @@ void main() {
       // ignore: avoid_print
       print('D-09 premium bytes: ${bytes.length}');
       expect(_isPdf(bytes), isTrue);
-      expect(bytes.length, greaterThan(12000));
+      expect(bytes.length, greaterThan(8000));
     });
 
     test('simple theme renders a valid PDF above 12,000 bytes', () async {

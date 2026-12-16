@@ -37,89 +37,106 @@ pw.Document buildSimpleQuotationDocument(QuotationDocument doc) {
   final cross = L.rtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start;
 
   pw.Widget page1Body() => pw.Column(
-        crossAxisAlignment: cross,
-        children: [
-          sampleBanner(L, show: doc.isSample),
-          pw.SizedBox(height: 4),
-          _topMetaRow(doc, L),
-          pw.SizedBox(height: 3),
-          _contactStrip(doc.company, L),
-          pw.SizedBox(height: 5),
-          navyBar(L.customerTripDetails, L),
-          _customerGrid(doc, L),
-          pw.SizedBox(height: 5),
-          for (final s in doc.sections) ...[
-            navyBar(L.rsAuto(s.title), L),
-            serviceTable(s, L,
-                dense: true,
-                amountHeader: L.pick('TOTAL (SAR)', 'رقم (ریال)')),
-            pw.SizedBox(height: 4),
-          ],
-        ],
-      );
+    crossAxisAlignment: cross,
+    children: [
+      sampleBanner(L, show: doc.isSample),
+      pw.SizedBox(height: 4),
+      _topMetaRow(doc, L),
+      pw.SizedBox(height: 3),
+      _contactStrip(doc.company, L),
+      pw.SizedBox(height: 5),
+      navyBar(L.customerTripDetails, L),
+      _customerGrid(doc, L),
+      pw.SizedBox(height: 5),
+      for (final s in doc.sections) ...[
+        navyBar(L.rsAuto(s.title), L),
+        serviceTable(
+          s,
+          L,
+          dense: true,
+          amountHeader: L.pick('TOTAL (SAR)', 'رقم (ریال)'),
+        ),
+        pw.SizedBox(height: 4),
+      ],
+    ],
+  );
 
   pw.Widget page2Body() => pw.Column(
-        crossAxisAlignment: cross,
-        children: [
-          sampleBanner(L, show: doc.isSample),
-          pw.SizedBox(height: 4),
-          pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: rtl([
-              pw.Expanded(child: _priceSummary(doc, L)),
-              pw.SizedBox(width: 8),
-              pw.Expanded(child: _payments(doc, L)),
-            ], L),
-          ),
-          pw.SizedBox(height: 5),
-          _netTotalBand(doc, L),
-          pw.SizedBox(height: 5),
-          navyBar(L.importantNotes, L),
-          _termsBullets(doc.terms, L),
-          pw.Spacer(),
-          _footer(doc, L),
-        ],
-      );
+    crossAxisAlignment: cross,
+    children: [
+      sampleBanner(L, show: doc.isSample),
+      pw.SizedBox(height: 4),
+      pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: rtl([
+          pw.Expanded(child: _priceSummary(doc, L)),
+          // A proposal has no payments: the panel is for a
+          // quotation that already carries some.
+          if (doc.pricing.payments.isNotEmpty) ...[
+            pw.SizedBox(width: 8),
+            pw.Expanded(child: _payments(doc, L)),
+          ],
+        ], L),
+      ),
+      pw.SizedBox(height: 5),
+      _netTotalBand(doc, L),
+      pw.SizedBox(height: 5),
+      navyBar(L.importantNotes, L),
+      _termsBullets(doc.terms, L),
+      pw.Spacer(),
+      _footer(doc, L),
+    ],
+  );
 
   if (!L.rtl) {
     // English: dense single page (mirrors the 0287 sample).
-    pdf.addPage(pw.Page(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.all(14),
-      build: (_) => pw.Column(
-        crossAxisAlignment: cross,
-        children: [
-          page1Body(),
-          pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Expanded(child: _priceSummary(doc, L)),
-              pw.SizedBox(width: 8),
-              pw.Expanded(child: _payments(doc, L)),
-            ],
-          ),
-          pw.SizedBox(height: 5),
-          _netTotalBand(doc, L),
-          pw.SizedBox(height: 5),
-          navyBar(L.importantNotes, L),
-          _termsBullets(doc.terms, L),
-          pw.Spacer(),
-          _footer(doc, L),
-        ],
+    pdf.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(14),
+        build: (_) => pw.Column(
+          crossAxisAlignment: cross,
+          children: [
+            page1Body(),
+            pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Expanded(child: _priceSummary(doc, L)),
+                // A proposal has no payments: the panel is for a
+                // quotation that already carries some.
+                if (doc.pricing.payments.isNotEmpty) ...[
+                  pw.SizedBox(width: 8),
+                  pw.Expanded(child: _payments(doc, L)),
+                ],
+              ],
+            ),
+            pw.SizedBox(height: 5),
+            _netTotalBand(doc, L),
+            pw.SizedBox(height: 5),
+            navyBar(L.importantNotes, L),
+            _termsBullets(doc.terms, L),
+            pw.Spacer(),
+            _footer(doc, L),
+          ],
+        ),
       ),
-    ));
+    );
   } else {
     // Urdu: two pages for readability (taller script metrics).
-    pdf.addPage(pw.Page(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.all(14),
-      build: (_) => page1Body(),
-    ));
-    pdf.addPage(pw.Page(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.all(14),
-      build: (_) => page2Body(),
-    ));
+    pdf.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(14),
+        build: (_) => page1Body(),
+      ),
+    );
+    pdf.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(14),
+        build: (_) => page2Body(),
+      ),
+    );
   }
 
   return pdf;
@@ -132,17 +149,22 @@ Future<Uint8List> buildQuotationPdfSimple(QuotationDocument doc) =>
 /// Top meta row: logo lockup | navy title bar | 2×2 meta grid.
 pw.Widget _topMetaRow(QuotationDocument doc, DocStrings l) {
   pw.Widget metaCell(String label, String value) => pw.Column(
-        crossAxisAlignment:
-            l.rtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
-        children: [
-          pw.Text(l.urdu ? label : label.toUpperCase(),
-              textAlign: blockAlign(l),
-              style: l.s(6, DocPdfColors.muted, bold: true, ls: 0.8)),
-          pw.Text(value,
-              textAlign: blockAlign(l),
-              style: l.s(7.5, DocPdfColors.navy, bold: true)),
-        ],
-      );
+    crossAxisAlignment: l.rtl
+        ? pw.CrossAxisAlignment.end
+        : pw.CrossAxisAlignment.start,
+    children: [
+      pw.Text(
+        l.urdu ? label : label.toUpperCase(),
+        textAlign: blockAlign(l),
+        style: l.s(6, DocPdfColors.muted, bold: true, ls: 0.8),
+      ),
+      pw.Text(
+        value,
+        textAlign: blockAlign(l),
+        style: l.s(7.5, DocPdfColors.navy, bold: true),
+      ),
+    ],
+  );
 
   return pw.Row(
     crossAxisAlignment: pw.CrossAxisAlignment.center,
@@ -155,37 +177,47 @@ pw.Widget _topMetaRow(QuotationDocument doc, DocStrings l) {
           decoration: pw.BoxDecoration(
             gradient: DocPdfColors.navyGradientSimple(),
           ),
-          padding:
-              const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+          padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 9),
           child: pw.Center(
-            child: pw.Text(l.rs(doc.documentTitle),
-                textAlign: pw.TextAlign.center,
-                style: l.barT(9.5, PdfColors.white)),
+            child: pw.Text(
+              l.rs(doc.documentTitle),
+              textAlign: pw.TextAlign.center,
+              style: l.barT(9.5, PdfColors.white),
+            ),
           ),
         ),
       ),
       pw.SizedBox(width: 10),
       pw.Column(
-        crossAxisAlignment:
-            l.rtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
+        crossAxisAlignment: l.rtl
+            ? pw.CrossAxisAlignment.end
+            : pw.CrossAxisAlignment.start,
         children: [
-          pw.Row(children: rtl([
-            pw.SizedBox(
+          pw.Row(
+            children: rtl([
+              pw.SizedBox(
                 width: 88,
-                child: metaCell(l.clientType, l.clientTypeLine(doc.clientType))),
-            pw.SizedBox(
+                child: metaCell(l.clientType, l.clientTypeLine(doc.clientType)),
+              ),
+              pw.SizedBox(
                 width: 118,
-                child: metaCell(l.quotationNo, _docNo(doc, l))),
-          ], l)),
+                child: metaCell(l.quotationNo, _docNo(doc, l)),
+              ),
+            ], l),
+          ),
           pw.SizedBox(height: 4),
-          pw.Row(children: rtl([
-            pw.SizedBox(
+          pw.Row(
+            children: rtl([
+              pw.SizedBox(
                 width: 88,
-                child: metaCell(l.date, l.dateFmt(doc.generatedDate))),
-            pw.SizedBox(
+                child: metaCell(l.date, l.dateFmt(doc.generatedDate)),
+              ),
+              pw.SizedBox(
                 width: 118,
-                child: metaCell(l.status, l.statusLabel(doc.status))),
-          ], l)),
+                child: metaCell(l.status, l.statusLabel(doc.status)),
+              ),
+            ], l),
+          ),
         ],
       ),
     ], l),
@@ -193,55 +225,58 @@ pw.Widget _topMetaRow(QuotationDocument doc, DocStrings l) {
 }
 
 pw.Widget _contactStrip(DocumentCompany c, DocStrings l) => pw.Text(
-      l.urdu
-          ? l.seq([
-              l.rsAuto(c.address),
-              '/',
-              l.contactLine(c.managerPhone, c.supportPhone),
-              '/',
-              c.email,
-              '·',
-              c.website,
-            ])
-          : '${c.address} / Umrah Manager ${c.managerPhone} · Umrah Support ${c.supportPhone} / ${c.email} · ${c.website}',
-      textAlign: blockAlign(l),
-      style: l.s(6.5, DocPdfColors.muted),
-    );
+  l.urdu
+      ? l.seq([
+          l.rsAuto(c.address),
+          '/',
+          l.contactLine(c.managerPhone, c.supportPhone),
+          '/',
+          c.email,
+          '·',
+          c.website,
+        ])
+      : '${c.address} / Umrah Manager ${c.managerPhone} · Umrah Support ${c.supportPhone} / ${c.email} · ${c.website}',
+  textAlign: blockAlign(l),
+  style: l.s(6.5, DocPdfColors.muted),
+);
 
 String _docNo(QuotationDocument doc, DocStrings l) =>
     doc.quotationNo.isEmpty ? l.issuedOnSave : doc.quotationNo;
 
 /// Dense labeled grid of customer + trip fields.
 pw.Widget _customerGrid(QuotationDocument doc, DocStrings l) {
-  final cross =
-      l.rtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start;
-  pw.Widget cell(String label, String value, {int flex = 1}) =>
-      pw.Expanded(
-        flex: flex,
-        child: pw.Padding(
-          padding: const pw.EdgeInsets.fromLTRB(6, 2.5, 6, 2.5),
-          child: pw.Column(
-            crossAxisAlignment: cross,
-            children: [
-              pw.Text(l.urdu ? label : label.toUpperCase(),
-                  textAlign: blockAlign(l),
-                  style: l.s(5.8, DocPdfColors.muted, bold: true, ls: 0.6)),
-              l.para(value.isEmpty ? '-' : value,
-                  textAlign: blockAlign(l),
-                  style: l.s(6.8, DocPdfColors.ink)),
-            ],
+  final cross = l.rtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start;
+  pw.Widget cell(String label, String value, {int flex = 1}) => pw.Expanded(
+    flex: flex,
+    child: pw.Padding(
+      padding: const pw.EdgeInsets.fromLTRB(6, 2.5, 6, 2.5),
+      child: pw.Column(
+        crossAxisAlignment: cross,
+        children: [
+          pw.Text(
+            l.urdu ? label : label.toUpperCase(),
+            textAlign: blockAlign(l),
+            style: l.s(5.8, DocPdfColors.muted, bold: true, ls: 0.6),
           ),
-        ),
-      );
+          l.para(
+            value.isEmpty ? '-' : value,
+            textAlign: blockAlign(l),
+            style: l.s(6.8, DocPdfColors.ink),
+          ),
+        ],
+      ),
+    ),
+  );
 
   pw.Widget row(List<pw.Widget> cells) => pw.Row(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: rtl(cells, l),
-      );
+    crossAxisAlignment: pw.CrossAxisAlignment.start,
+    children: rtl(cells, l),
+  );
 
   return pw.Container(
     decoration: pw.BoxDecoration(
-        border: pw.Border.all(color: DocPdfColors.hairline, width: 0.5)),
+      border: pw.Border.all(color: DocPdfColors.hairline, width: 0.5),
+    ),
     child: pw.Column(
       children: [
         row([
@@ -252,12 +287,18 @@ pw.Widget _customerGrid(QuotationDocument doc, DocStrings l) {
           cell(l.city, doc.city),
         ]),
         row([
-          cell(l.pick('Adults / Children / Infants', 'بڑے / بچے / شیر خوار'),
-              l.paxLineText(doc.adults, doc.children, doc.infants)),
+          cell(
+            l.pick('Adults / Children / Infants', 'بڑے / بچے / شیر خوار'),
+            l.paxLineText(doc.adults, doc.children, doc.infants),
+          ),
           cell(l.takeoff, l.dateFmt(doc.takeOff)),
           cell(l.ret, l.dateFmt(doc.returnDate)),
-          cell(l.tripDays,
-              doc.tripDays == null ? '-' : l.pick('${doc.tripDays} days', '${doc.tripDays} دن')),
+          cell(
+            l.tripDays,
+            doc.tripDays == null
+                ? '-'
+                : l.pick('${doc.tripDays} days', '${doc.tripDays} دن'),
+          ),
           cell(l.preparedBy, doc.preparedBy),
         ]),
         row([
@@ -285,12 +326,16 @@ pw.Widget _priceSummary(QuotationDocument doc, DocStrings l) {
         child: pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: rtl([
-            pw.Text(label,
-                textAlign: blockAlign(l),
-                style: l.s(6.8, DocPdfColors.ink)),
-            pw.Text(value,
-                textAlign: l.rtl ? pw.TextAlign.left : pw.TextAlign.right,
-                style: l.s(6.8, DocPdfColors.ink, bold: strong)),
+            pw.Text(
+              label,
+              textAlign: blockAlign(l),
+              style: l.s(6.8, DocPdfColors.ink),
+            ),
+            pw.Text(
+              value,
+              textAlign: l.rtl ? pw.TextAlign.left : pw.TextAlign.right,
+              style: l.s(6.8, DocPdfColors.ink, bold: strong),
+            ),
           ], l),
         ),
       );
@@ -304,31 +349,44 @@ pw.Widget _priceSummary(QuotationDocument doc, DocStrings l) {
   }
   rows.addAll([
     line(l.grossTotalSar, l.moneySar(p.grossTotalSar), strong: true),
-    line(l.roe, l.pick('1 SAR = PKR ${pdfMoney(p.roe)}',
-        '1 ریال = ${pdfMoney(p.roe)} روپے')),
+    line(
+      l.roe,
+      l.pick(
+        '1 SAR = PKR ${pdfMoney(p.roe)}',
+        '1 ریال = ${pdfMoney(p.roe)} روپے',
+      ),
+    ),
     line(l.sarServicesInPkr, l.moneyPkr(sarInPkr)),
     line(l.pkrPricedItems, l.moneyPkr(pkrPriced)),
     line(l.grossTotalPkr, l.moneyPkr(p.grossTotalPkr), strong: true),
-    line(l.discountLine(l.discountTypeLabel(p.discountType)),
-        l.seq(['-', l.moneyPkr(p.discountPkr)])),
+    line(
+      l.discountLine(l.discountTypeLabel(p.discountType)),
+      l.seq(['-', l.moneyPkr(p.discountPkr)]),
+    ),
     if (p.adultRatePkr != null)
-      line(l.adultPackageRate,
-          l.seq([
-            l.moneyPkr(p.adultRatePkr!),
-            if (p.adultRateSar != null) ...['·', l.moneySar(p.adultRateSar!)],
-          ])),
+      line(
+        l.adultPackageRate,
+        l.seq([
+          l.moneyPkr(p.adultRatePkr!),
+          if (p.adultRateSar != null) ...['·', l.moneySar(p.adultRateSar!)],
+        ]),
+      ),
     if (p.childRatePkr != null)
-      line(l.childPackageRate,
-          l.seq([
-            l.moneyPkr(p.childRatePkr!),
-            if (p.childRateSar != null) ...['·', l.moneySar(p.childRateSar!)],
-          ])),
+      line(
+        l.childPackageRate,
+        l.seq([
+          l.moneyPkr(p.childRatePkr!),
+          if (p.childRateSar != null) ...['·', l.moneySar(p.childRateSar!)],
+        ]),
+      ),
   ]);
 
   return pw.Column(
-      crossAxisAlignment:
-          l.rtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
-      children: rows);
+    crossAxisAlignment: l.rtl
+        ? pw.CrossAxisAlignment.end
+        : pw.CrossAxisAlignment.start,
+    children: rows,
+  );
 }
 
 /// PAYMENTS column: Date/Method/Reference/Amount rows + totals + note.
@@ -336,18 +394,17 @@ pw.Widget _payments(QuotationDocument doc, DocStrings l) {
   final p = doc.pricing;
   const fs = 6.8;
 
-  final headerCells = [
-    l.date,
-    l.method,
-    l.reference,
-    l.amountPkr,
-  ]
-      .map((t) => pw.Padding(
-            padding: const pw.EdgeInsets.all(2.5),
-            child: pw.Text(l.urdu ? t : t.toUpperCase(),
-                textAlign: pw.TextAlign.center,
-                style: l.s(6, DocPdfColors.navy, bold: true, ls: 0.4)),
-          ))
+  final headerCells = [l.date, l.method, l.reference, l.amountPkr]
+      .map(
+        (t) => pw.Padding(
+          padding: const pw.EdgeInsets.all(2.5),
+          child: pw.Text(
+            l.urdu ? t : t.toUpperCase(),
+            textAlign: pw.TextAlign.center,
+            style: l.s(6, DocPdfColors.navy, bold: true, ls: 0.4),
+          ),
+        ),
+      )
       .toList();
 
   final widths = <int, pw.TableColumnWidth>{
@@ -365,12 +422,14 @@ pw.Widget _payments(QuotationDocument doc, DocStrings l) {
       children: rtl(headerCells, l),
     ),
     for (final pay in p.payments)
-      pw.TableRow(children: rtl([
-        _payCell(l.dateFmt(pay.date), fs, l),
-        _payCell(l.rsAuto(pay.method), fs, l),
-        _payCell(pay.reference, fs, l),
-        _payCell(l.moneyPkr(pay.amountPkr), fs, l, amount: true),
-      ], l)),
+      pw.TableRow(
+        children: rtl([
+          _payCell(l.dateFmt(pay.date), fs, l),
+          _payCell(l.rsAuto(pay.method), fs, l),
+          _payCell(pay.reference, fs, l),
+          _payCell(l.moneyPkr(pay.amountPkr), fs, l, amount: true),
+        ], l),
+      ),
   ];
 
   pw.Widget totalLine(String label, String value, {bool strong = false}) =>
@@ -379,56 +438,67 @@ pw.Widget _payments(QuotationDocument doc, DocStrings l) {
         child: pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: rtl([
-            pw.Text(label,
-                textAlign: blockAlign(l),
-                style: l.s(fs, DocPdfColors.ink, bold: strong)),
-            pw.Text(value,
-                textAlign: l.rtl ? pw.TextAlign.left : pw.TextAlign.right,
-                style: l.s(fs, DocPdfColors.ink, bold: strong)),
+            pw.Text(
+              label,
+              textAlign: blockAlign(l),
+              style: l.s(fs, DocPdfColors.ink, bold: strong),
+            ),
+            pw.Text(
+              value,
+              textAlign: l.rtl ? pw.TextAlign.left : pw.TextAlign.right,
+              style: l.s(fs, DocPdfColors.ink, bold: strong),
+            ),
           ], l),
         ),
       );
 
   return pw.Column(
-    crossAxisAlignment:
-        l.rtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
+    crossAxisAlignment: l.rtl
+        ? pw.CrossAxisAlignment.end
+        : pw.CrossAxisAlignment.start,
     children: [
       navyBar(l.payments, l),
       pw.Table(
-        border:
-            pw.TableBorder.all(color: DocPdfColors.hairline, width: 0.5),
+        border: pw.TableBorder.all(color: DocPdfColors.hairline, width: 0.5),
         columnWidths: effWidths,
         children: bodyRows,
       ),
       pw.SizedBox(height: 3),
       totalLine(l.totalReceived, l.moneyPkr(p.totalReceivedPkr)),
-      totalLine(l.remainingBalance, l.moneyPkr(p.remainingPkr),
-          strong: true),
+      totalLine(l.remainingBalance, l.moneyPkr(p.remainingPkr), strong: true),
       pw.SizedBox(height: 3),
-      l.para(doc.company.paymentNote,
-          textAlign: blockAlign(l),
-          style: l.s(6, DocPdfColors.muted, height: 1.3)),
+      l.para(
+        doc.company.paymentNote,
+        textAlign: blockAlign(l),
+        style: l.s(6, DocPdfColors.muted, height: 1.3),
+      ),
     ],
   );
 }
 
-pw.Widget _payCell(String value, double fs, DocStrings l,
-        {bool amount = false}) =>
-    pw.Padding(
-      padding: const pw.EdgeInsets.all(2.5),
-      child: pw.Text(value.isEmpty ? '-' : value,
-          textAlign: amount
-              ? (l.rtl ? pw.TextAlign.left : pw.TextAlign.right)
-              : pw.TextAlign.center,
-          style: l.s(fs, DocPdfColors.ink)),
-    );
+pw.Widget _payCell(
+  String value,
+  double fs,
+  DocStrings l, {
+  bool amount = false,
+}) => pw.Padding(
+  padding: const pw.EdgeInsets.all(2.5),
+  child: pw.Text(
+    value.isEmpty ? '-' : value,
+    textAlign: amount
+        ? (l.rtl ? pw.TextAlign.left : pw.TextAlign.right)
+        : pw.TextAlign.center,
+    style: l.s(fs, DocPdfColors.ink),
+  ),
+);
 
 /// Full-width navy NET TOTAL band + plain-language pay summary.
 pw.Widget _netTotalBand(QuotationDocument doc, DocStrings l) {
   final p = doc.pricing;
   return pw.Column(
-    crossAxisAlignment:
-        l.rtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
+    crossAxisAlignment: l.rtl
+        ? pw.CrossAxisAlignment.end
+        : pw.CrossAxisAlignment.start,
     children: [
       pw.Container(
         width: double.infinity,
@@ -439,25 +509,36 @@ pw.Widget _netTotalBand(QuotationDocument doc, DocStrings l) {
         child: pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: rtl([
-            pw.Text(l.netTotalPkr,
-                textAlign: blockAlign(l),
-                style: l.barT(9, PdfColors.white)),
-            pw.Text(l.moneyPkr(p.netTotalPkr),
-                style: l.s(11, DocPdfColors.gold, bold: true)),
-            pw.Text(l.sarEquivalent(pdfMoney(netSarDisplay(p))),
-                style: l.s(7.5, DocPdfColors.onNavyMuted)),
+            pw.Text(
+              l.netTotalPkr,
+              textAlign: blockAlign(l),
+              style: l.barT(9, PdfColors.white),
+            ),
+            pw.Text(
+              l.moneyPkr(p.netTotalPkr),
+              style: l.s(11, DocPdfColors.gold, bold: true),
+            ),
+            pw.Text(
+              l.sarEquivalent(pdfMoney(netSarDisplay(p))),
+              style: l.s(7.5, DocPdfColors.onNavyMuted),
+            ),
           ], l),
         ),
       ),
-      // Plain-language one-liner (client-understanding fix).
-      pw.Padding(
-        padding: const pw.EdgeInsets.only(top: 3),
-        child: pw.Text(
-            l.simplePaySummary(l.moneyPkr(p.netTotalPkr),
-                l.moneyPkr(p.totalReceivedPkr), l.moneyPkr(p.remainingPkr)),
+      // Plain-language one-liner, once money has been received.
+      if (p.payments.isNotEmpty)
+        pw.Padding(
+          padding: const pw.EdgeInsets.only(top: 3),
+          child: pw.Text(
+            l.simplePaySummary(
+              l.moneyPkr(p.netTotalPkr),
+              l.moneyPkr(p.totalReceivedPkr),
+              l.moneyPkr(p.remainingPkr),
+            ),
             textAlign: blockAlign(l),
-            style: l.s(7, DocPdfColors.navy, bold: true, height: 1.35)),
-      ),
+            style: l.s(7, DocPdfColors.navy, bold: true, height: 1.35),
+          ),
+        ),
     ],
   );
 }
@@ -467,28 +548,31 @@ pw.Widget _termsBullets(List<String> terms, DocStrings l) {
   if (terms.isEmpty) return pw.SizedBox();
   final mid = (terms.length / 2).ceil();
   pw.Widget col(List<String> slice) => pw.Expanded(
-        child: pw.Column(
-          crossAxisAlignment:
-              l.rtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
-          children: [
-            for (final term in slice)
-              pw.Padding(
-                padding: const pw.EdgeInsets.only(bottom: 2),
-                child: pw.Row(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: rtl([
-                    dotBullet(DocPdfColors.navy, size: 3.5),
-                    pw.Expanded(
-                        child: l.para(term,
-                            textAlign: blockAlign(l),
-                            style: l.s(6.5, DocPdfColors.ink,
-                                height: 1.3))),
-                  ], l),
+    child: pw.Column(
+      crossAxisAlignment: l.rtl
+          ? pw.CrossAxisAlignment.end
+          : pw.CrossAxisAlignment.start,
+      children: [
+        for (final term in slice)
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 2),
+            child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: rtl([
+                dotBullet(DocPdfColors.navy, size: 3.5),
+                pw.Expanded(
+                  child: l.para(
+                    term,
+                    textAlign: blockAlign(l),
+                    style: l.s(6.5, DocPdfColors.ink, height: 1.3),
+                  ),
                 ),
-              ),
-          ],
-        ),
-      );
+              ], l),
+            ),
+          ),
+      ],
+    ),
+  );
   return pw.Padding(
     padding: const pw.EdgeInsets.only(top: 4),
     child: pw.Row(
@@ -508,32 +592,36 @@ pw.Widget _footer(QuotationDocument doc, DocStrings l) {
     child: pw.Column(
       children: [
         pw.Text(
-            l.pick('${c.name} · ${c.address}',
-                '${c.name} · ${c.address}'),
-            textAlign: pw.TextAlign.center,
-            style: l.s(6.5, DocPdfColors.muted)),
+          l.pick('${c.name} · ${c.address}', '${c.name} · ${c.address}'),
+          textAlign: pw.TextAlign.center,
+          style: l.s(6.5, DocPdfColors.muted),
+        ),
         pw.Text(
-            l.pick('${c.managerPhone} / ${c.supportPhone}',
-                '${c.managerPhone} / ${c.supportPhone}'),
-            textAlign: pw.TextAlign.center,
-            style: l.s(6.5, DocPdfColors.muted)),
+          l.pick(
+            '${c.managerPhone} / ${c.supportPhone}',
+            '${c.managerPhone} / ${c.supportPhone}',
+          ),
+          textAlign: pw.TextAlign.center,
+          style: l.s(6.5, DocPdfColors.muted),
+        ),
         pw.SizedBox(height: 2),
         pw.Text(
-            l.urdu
-                ? l.seq([
-                    l.preparedBy,
-                    l.rsAuto(doc.preparedBy),
-                    '·',
-                    l.quotationNo,
-                    _docNo(doc, l),
-                    '·',
-                    l.dateFmt(doc.generatedDate),
-                    '·',
-                    l.computerGenerated,
-                  ])
-                : 'Prepared by ${doc.preparedBy} · Quotation ${_docNo(doc, l)} · ${l.dateFmt(doc.generatedDate)} · ${l.computerGenerated}',
-            textAlign: pw.TextAlign.center,
-            style: l.s(6.5, DocPdfColors.muted)),
+          l.urdu
+              ? l.seq([
+                  l.preparedBy,
+                  l.rsAuto(doc.preparedBy),
+                  '·',
+                  l.quotationNo,
+                  _docNo(doc, l),
+                  '·',
+                  l.dateFmt(doc.generatedDate),
+                  '·',
+                  l.computerGenerated,
+                ])
+              : 'Prepared by ${doc.preparedBy} · Quotation ${_docNo(doc, l)} · ${l.dateFmt(doc.generatedDate)} · ${l.computerGenerated}',
+          textAlign: pw.TextAlign.center,
+          style: l.s(6.5, DocPdfColors.muted),
+        ),
       ],
     ),
   );

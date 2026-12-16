@@ -2,6 +2,7 @@
 /// the screen, on branded A4 landscape with a repeating column header.
 library;
 
+import '../../../core/utils/format.dart';
 import 'dart:typed_data';
 
 import 'package:intl/intl.dart';
@@ -26,10 +27,10 @@ class LedgerPdfLine {
   });
   final DateTime date;
   final String type, ref, account, party, description, status;
-  final int debit, credit;
+  final num debit, credit;
 
   /// Running balance; null when several accounts are printed together.
-  final int? balance;
+  final num? balance;
 }
 
 const _band = PdfColor.fromInt(0xFFE8F2FC);
@@ -39,8 +40,8 @@ const _zebra = PdfColor.fromInt(0xFFF8FAFD);
 const _red = PdfColor.fromInt(0xFFB42318);
 const _green = PdfColor.fromInt(0xFF067647);
 
-final _n = NumberFormat('#,##0', 'en_PK');
-String _rs(int v) => v < 0 ? '(${_n.format(-v)})' : _n.format(v);
+final _n = MoneyFormat();
+String _rs(num v) => v < 0 ? '(${_n.format(-v)})' : _n.format(v);
 String _d(DateTime d) => DateFormat('dd MMM yyyy').format(d);
 
 Future<Uint8List> buildLedgerPdfBytes({
@@ -56,10 +57,10 @@ Future<Uint8List> buildLedgerPdfBytes({
   String status = 'Posted',
   String entryType = 'All entries',
   String search = '',
-  required int opening,
-  required int totalDebit,
-  required int totalCredit,
-  int? closing,
+  required num opening,
+  required num totalDebit,
+  required num totalCredit,
+  num? closing,
   required List<LedgerPdfLine> lines,
   String printedBy = '',
   Map<String, dynamic>? docSettings,

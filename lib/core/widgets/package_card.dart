@@ -1,7 +1,7 @@
+import '../../core/utils/format.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../data/models/travel_package.dart';
 import '../../features/shortlist/shortlist.dart';
@@ -13,11 +13,10 @@ import 'geometric_pattern.dart';
 import 'hover_lift.dart';
 import 'smart_image.dart';
 
-final _pkr =
-    NumberFormat.currency(locale: 'en_PK', symbol: 'PKR ', decimalDigits: 0);
-final _plain = NumberFormat('#,##0', 'en_PK');
+final _pkr = MoneyFormat();
+final _plain = MoneyFormat();
 
-String formatPkr(int amount) => _pkr.format(amount);
+String formatPkr(num amount) => 'PKR ${_pkr.format(amount)}';
 
 /// Editorial price lockup: small gold currency code over a serif amount.
 /// Converts from PKR into the visitor's selected display currency.
@@ -28,7 +27,7 @@ class PriceText extends ConsumerWidget {
       this.size = 26,
       this.onDark = false});
 
-  final int amount;
+  final num amount;
   final double size;
   final bool onDark;
 

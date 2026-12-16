@@ -2,6 +2,9 @@
 /// vendor costs to post and services with no cost, each one press away.
 library;
 
+import '../invoice_posting_queue.dart';
+import '../posting_waiting_bookings.dart';
+import '../booking_providers.dart';
 import '../../../data/service_posting.dart';
 import '../service_posting_screen.dart';
 import 'package:flutter/material.dart';
@@ -64,7 +67,7 @@ class _State extends ConsumerState<AccountsQueue> {
     });
   }
 
-  Widget _tile(String key, IconData icon, String label, int? count,
+  Widget _tile(String key, IconData icon, String label, num? count,
           VoidCallback onTap) =>
       OutlinedButton(
         key: ValueKey('accounts-queue-$key'),
@@ -133,6 +136,36 @@ class _State extends ConsumerState<AccountsQueue> {
                     child: Scaffold(body: ServicePostingScreen())));
             ref.invalidate(postingSummaryProvider);
           }),
+          // Saved in Invoices or raised from a quotation, but not yet
+          // in the ledger: counted here wherever it was made.
+          _tile(
+              'ledger',
+              Icons.receipt_long_outlined,
+              'Invoices not in the ledger',
+              ref.watch(pendingLedgerInvoicesProvider).length,
+              () => showDialog<void>(
+                  context: context,
+                  builder: (_) => const Dialog(
+                      child: SizedBox(
+                          width: 980,
+                          child: SingleChildScrollView(
+                              padding: EdgeInsets.all(16),
+                              child: InvoicePostingQueue()))))),
+          // Booked in Booking CRM and still without an invoice.
+          _tile(
+              'bookings',
+              Icons.event_note_outlined,
+              'Bookings without an invoice',
+              bookingsWaitingToPost(ref.watch(myBookingsProvider)).length,
+              () => showDialog<void>(
+                  context: context,
+                  builder: (_) => const Dialog(
+                      child: SizedBox(
+                          width: 980,
+                          height: 620,
+                          child: Padding(
+                              padding: EdgeInsets.all(16),
+                              child: WaitingBookingsPanel()))))),
           _tile('uncosted', Icons.rule_outlined, 'Invoices not fully costed',
               uncosted, () => showUncostedReport(context)),
           _tile('spend', Icons.payments_outlined, 'Vendor spend', null,

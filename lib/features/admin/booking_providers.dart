@@ -111,14 +111,14 @@ class BookingMoney {
     required this.invoiceStatus,
   });
 
-  final int sellPkr;
-  final int costPkr;
+  final num sellPkr;
+  final num costPkr;
 
   /// The invoice total, or zero when there is no invoice yet.
-  final int invoicedPkr;
+  final num invoicedPkr;
 
   /// What the customer has actually paid, from the invoice.
-  final int receivedPkr;
+  final num receivedPkr;
 
   final bool hasInvoice;
   final String invoiceStatus;
@@ -128,13 +128,13 @@ class BookingMoney {
   /// while the invoice total sat beside it, the margin disagreed
   /// with the costing panel and the margin report by exactly the
   /// difference between the estimate and the invoice.
-  int get marginPkr => (hasInvoice ? invoicedPkr : sellPkr) - costPkr;
+  num get marginPkr => (hasInvoice ? invoicedPkr : sellPkr) - costPkr;
 
   /// What the customer still owes. Against the INVOICE when one exists,
   /// because that is the document they were sent and the number the
   /// ledger agrees with; against the component total otherwise, which
   /// is an estimate and is labelled as one in the UI.
-  int get outstandingPkr =>
+  num get outstandingPkr =>
       (hasInvoice ? invoicedPkr : sellPkr) - receivedPkr;
 
   bool get isPaid => hasInvoice && outstandingPkr <= 0;
@@ -205,7 +205,7 @@ List<ConfirmedBooking> visibleBookings(
   if (me.department == Department.superAdmin ||
       me.role == StaffRole.systemAdmin.id ||
       // Accounts work every department's money.
-      me.department == Department.accounts) {
+      me.worksAccounts) {
     return all;
   }
   final mine = me.department.id;
@@ -247,7 +247,7 @@ List<ConfirmedBooking> visibleBookings(
 /// it.
 bool canSeeBookingCosts(StaffMember? me) {
   if (me == null || !me.enabled) return false;
-  if (me.department == Department.accounts) return true;
+  if (me.worksAccounts) return true;
   // Owner decision 2026-12-13: Admin (Manager) sees them too.
   if (me.role == 'systemAdmin') return true;
   return staffCan(me, 'accounts.costing');
@@ -270,19 +270,21 @@ bool canOpenQuotationWork(StaffMember? me) =>
     me != null &&
     me.enabled &&
     (me.department == Department.superAdmin ||
-        me.department == Department.accounts ||
+        me.worksAccounts ||
         me.role == StaffRole.systemAdmin.id ||
         const {
           'operations', 'umrah', 'visas', 'hotels', 'ticketing',
           'groupTickets', 'transport', 'tours',
         }.contains(me.department.id));
 
-/// Who enters and reads what a vendor charges on a quotation: Accounts
-/// an Admin (Manager) and the CEO (owner decisions 2026-12-12; the
-/// gateway enforces it).
+/// Who enters and reads what a vendor charges on a quotation: Accounts,
+/// the Operations manager, an Admin (Manager) and the CEO (owner
+/// decisions 2026-12-12 and 2026-12-16; the gateway enforces it).
 bool canEnterVendorCost(StaffMember? me) =>
     me != null &&
     me.enabled &&
     (me.department == Department.superAdmin ||
         me.role == StaffRole.systemAdmin.id ||
-        me.department == Department.accounts);
+        me.worksAccounts ||
+        (me.department.id == 'operations' &&
+            me.role == StaffRole.deptAdmin.id));

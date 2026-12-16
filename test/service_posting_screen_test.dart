@@ -145,8 +145,8 @@ class _FakeApi implements ServicePostingApi {
   @override
   Future<PostingOutcome> post(List<String> ids,
       {String agentId = '',
-      Map<String, int> rates = const {},
-      Map<String, ({String vendorId, int costPkr})> costs = const {},
+      Map<String, num> rates = const {},
+      Map<String, ({String vendorId, num costPkr})> costs = const {},
       String departure = '',
       String returnDate = ''}) async {
     travel = (departure, returnDate);
@@ -221,7 +221,7 @@ void main() {
     expect(find.text('Next: fix 1 failed'), findsNothing);
     await t.tap(find.byKey(const ValueKey('posting-view-unallocated')));
     await t.pump();
-    expect(find.text('Step 3 · Choose the agent'), findsOneWidget);
+    expect(find.text('Step 3 · Choose the agent or customer'), findsOneWidget);
     expect(find.text('Ali Raza'), findsNothing);
     expect(find.text('Sara Raza'), findsOneWidget);
   });

@@ -641,7 +641,18 @@ class _TravellerDialogState extends State<_TravellerDialog> {
             children: [
               DetailRow('Passport number', r.passportNumber),
               DetailRow('Agent', r.agentName),
-              DetailRow('Visa type', r.visaType),
+              DetailRow('Nationality', r.nationality),
+              DetailRow('Passport expiry', r.passportExpiry),
+              DetailRow('Visa type',
+                  [r.visaType, r.country].where((v) => v.isNotEmpty).join(' · ')),
+              if (r.applicationDate.isNotEmpty)
+                DetailRow('Application date', r.applicationDate),
+              if (r.visaNumber.isNotEmpty)
+                DetailRow('Visa number', r.visaNumber),
+              if (r.issueDate.isNotEmpty)
+                DetailRow('Visa issue date', r.issueDate),
+              if (r.visaExpiry.isNotEmpty)
+                DetailRow('Visa expiry', r.visaExpiry),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
                 child: Align(

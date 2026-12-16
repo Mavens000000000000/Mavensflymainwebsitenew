@@ -40,9 +40,9 @@ class TicketChange {
         kind: TicketChangeKind.byId(m['kind']),
         componentId: '${m['componentId'] ?? ''}',
         passenger: '${m['passenger'] ?? ''}',
-        farePkr: (m['farePkr'] as num?)?.toInt() ?? 0,
-        airlinePenaltyPkr: (m['airlinePenaltyPkr'] as num?)?.toInt() ?? 0,
-        ourChargePkr: (m['ourChargePkr'] as num?)?.toInt() ?? 0,
+        farePkr: (m['farePkr'] as num?) ?? 0,
+        airlinePenaltyPkr: (m['airlinePenaltyPkr'] as num?) ?? 0,
+        ourChargePkr: (m['ourChargePkr'] as num?) ?? 0,
         newDate: '${m['newDate'] ?? ''}',
         note: '${m['note'] ?? ''}',
         by: '${m['by'] ?? ''}',
@@ -62,9 +62,9 @@ class TicketChange {
 
   /// A refund: the ticket amount the airline refunds, before its
   /// penalty. A reissue or date change: the fare difference.
-  final int farePkr;
-  final int airlinePenaltyPkr;
-  final int ourChargePkr;
+  final num farePkr;
+  final num airlinePenaltyPkr;
+  final num ourChargePkr;
 
   /// The new travel date of a reissue or date change, `yyyy-MM-dd`.
   final String newDate;
@@ -81,12 +81,12 @@ class TicketChange {
 
   /// A refund: what goes back to the customer. Otherwise what the
   /// customer pays.
-  int get customerPkr => isRefund
+  num get customerPkr => isRefund
       ? farePkr - airlinePenaltyPkr - ourChargePkr
       : farePkr + airlinePenaltyPkr + ourChargePkr;
 
   /// A refund: what the airline returns to us. Otherwise what we pay it.
-  int get airlinePkr =>
+  num get airlinePkr =>
       isRefund ? farePkr - airlinePenaltyPkr : farePkr + airlinePenaltyPkr;
 
   TicketChange settled(String at, String by) => TicketChange.fromMap(
@@ -154,8 +154,8 @@ class TicketChangeTotals {
         airlinePenaltiesPkr =
             list.fold(0, (s, c) => s + c.airlinePenaltyPkr);
 
-  final int refundsToPayPkr;
-  final int toCollectPkr;
-  final int ourChargesPkr;
-  final int airlinePenaltiesPkr;
+  final num refundsToPayPkr;
+  final num toCollectPkr;
+  final num ourChargesPkr;
+  final num airlinePenaltiesPkr;
 }

@@ -14,8 +14,11 @@ import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/models/finance_models.dart';
+import 'admin_finance.dart' show showVoucherDialog;
 import 'admin_providers.dart';
 import 'widgets/entry_shell.dart';
+import 'widgets/fx_convert.dart';
 
 Future<void> showCombinedReceipt(BuildContext context, {InvoiceDoc? startWith}) =>
     showDialog<void>(
@@ -32,7 +35,7 @@ String receiptAccountKey(InvoiceDoc d) => d.agentId.isNotEmpty
 
 /// Shares [amountPkr] over [dues] (already in the order to pay them):
 /// each takes what it is owed until the money runs out.
-List<int> shareOldestFirst(int amountPkr, List<int> dues) {
+List<num> shareOldestFirst(num amountPkr, List<num> dues) {
   var left = amountPkr < 0 ? 0 : amountPkr;
   return [
     for (final due in dues)
@@ -80,7 +83,7 @@ const _months = [
 ];
 String _day(DateTime? d) =>
     d == null ? '' : '${d.day} ${_months[d.month - 1]} ${d.year}';
-int _pkr(String v) => int.tryParse(v.replaceAll(RegExp(r'[,\s]'), '')) ?? 0;
+num _pkr(String v) => parseAmount(v) ?? 0;
 
 class CombinedReceiptDialog extends ConsumerStatefulWidget {
   const CombinedReceiptDialog({super.key, this.startWith});
@@ -133,6 +136,9 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
       _share.putIfAbsent(id, TextEditingController.new);
 
   /// Shares the amount over the ticked invoices, oldest first.
+  /// Paid in another currency: what was handed over and its rate.
+  FxPrice? _fx;
+
   void _spread(List<InvoiceDoc> ticked) {
     final parts =
         shareOldestFirst(_pkr(_amount.text), [for (final d in ticked) d.balancePkr]);
@@ -147,7 +153,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
     final shares = [
       for (final d in ticked) (invoice: d, amountPkr: _pkr(_ctl(d.id).text)),
     ];
-    final allocated = shares.fold<int>(0, (a, s) => a + s.amountPkr);
+    final allocated = shares.fold<num>(0, (a, s) => a + s.amountPkr);
     final accounts = ref.read(finAccountsProvider).value ?? const [];
     final account = accounts.where((a) => a.id == _accountId).firstOrNull;
     final over = shares
@@ -240,6 +246,8 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
             accountId: account!.id,
             payerName: _payer.text.trim(),
             remarks: _remarks.text.trim(),
+            currency: _fx?.currency ?? 'PKR',
+            fxRate: double.tryParse(_fx?.rate ?? '') ?? 0,
           );
       if (!mounted) return;
       Navigator.pop(context);
@@ -276,34 +284,96 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
         (byAccount[receiptAccountKey(d)] ??= []).add(d);
       }
     }
-    final mine = byAccount[_account] ?? const <InvoiceDoc>[];
+    // Every account of the chosen kind from the Agent or Customer
+    // Master, with its unpaid invoices; then any invoice whose account
+    // is not in the master. An agent is never listed under B2C.
+    final masters = [
+      for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
+        if (p.enabled && p.type == (_type == 'b2b' ? 'agent' : 'customer')) p,
+    ];
+    final rows = <({
+      String key,
+      String name,
+      String code,
+      String phone,
+      String partyId,
+      List<String> keys,
+      List<InvoiceDoc> invoices
+    })>[];
+    final used = <String>{};
+    for (final p in masters) {
+      final keys = <String>[];
+      if (_type == 'b2b') {
+        keys.add('a:${p.id}');
+      }
+      keys.addAll([
+        for (final k in byAccount.keys)
+          if (k.startsWith('c:$_type:${p.name.trim().toLowerCase()}:')) k,
+      ]);
+      final found = [
+        for (final k in keys)
+          if (byAccount.containsKey(k) && used.add(k)) k,
+      ];
+      rows.add((
+        key: found.isEmpty ? 'p:${p.id}' : found.first,
+        name: p.name,
+        code: p.code,
+        phone: p.phone,
+        partyId: p.id,
+        keys: found,
+        invoices: [for (final k in found) ...byAccount[k]!]
+          ..sort((x, y) => (x.createdAt ?? DateTime(2000))
+              .compareTo(y.createdAt ?? DateTime(2000))),
+      ));
+    }
+    for (final e in byAccount.entries) {
+      if (used.contains(e.key)) continue;
+      rows.add((
+        key: e.key,
+        name: e.value.first.customerName,
+        code: '',
+        phone: e.value.first.phone,
+        partyId: '',
+        keys: [e.key],
+        invoices: e.value,
+      ));
+    }
+
+    final mine = rows
+            .where((r) => r.keys.contains(_account))
+            .firstOrNull
+            ?.invoices ??
+        const <InvoiceDoc>[];
     final ticked = [
       for (final d in mine)
         if (_picked.contains(d.id)) d,
     ];
     final amount = _pkr(_amount.text);
     final allocated =
-        ticked.fold<int>(0, (a, d) => a + _pkr(_ctl(d.id).text));
-    final due = ticked.fold<int>(0, (a, d) => a + d.balancePkr);
-    final digits = [FilteringTextInputFormatter.allow(RegExp(r'[0-9,]'))];
+        ticked.fold<num>(0, (a, d) => a + _pkr(_ctl(d.id).text));
+    final due = ticked.fold<num>(0, (a, d) => a + d.balancePkr);
+    final digits = [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))];
     final tab = AppType.bodySmall().copyWith(
         fontFeatures: const [FontFeature.tabularFigures()]);
 
     Widget accountList() {
       final q = _q.trim().toLowerCase();
       final shown = [
-        for (final e in byAccount.entries)
+        for (final r in rows)
           if (q.isEmpty ||
               [
-                e.value.first.customerName,
-                e.value.first.agencyName,
-                e.value.first.phone,
-                for (final d in e.value) d.number,
+                r.name,
+                r.code,
+                r.phone,
+                for (final d in r.invoices) ...[d.number, d.agencyName],
               ].join(' ').toLowerCase().contains(q))
-            e,
-      ]..sort((a, b) => a.value.first.customerName
-          .toLowerCase()
-          .compareTo(b.value.first.customerName.toLowerCase()));
+            r,
+      ]..sort((a, b) {
+          if (a.invoices.isEmpty != b.invoices.isEmpty) {
+            return a.invoices.isEmpty ? 1 : -1;
+          }
+          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        });
       return Column(mainAxisSize: MainAxisSize.min, children: [
         TextField(
           key: const ValueKey('combined-search'),
@@ -311,8 +381,8 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
           decoration: InputDecoration(
               isDense: true,
               hintText: _type == 'b2b'
-                  ? 'Search agent, phone or invoice number'
-                  : 'Search customer, phone or invoice number',
+                  ? 'Search agent name, agent code, phone or invoice number'
+                  : 'Search customer name, code, phone or invoice number',
               prefixIcon: const Icon(Icons.search, size: 18)),
         ),
         const SizedBox(height: 8),
@@ -320,15 +390,17 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
-                byAccount.isEmpty
-                    ? 'No ${_type == 'b2b' ? 'agent' : 'customer'} has an '
-                        'unpaid invoice.'
+                rows.isEmpty
+                    ? _type == 'b2b'
+                        ? 'No travel agent is saved yet. Add one under '
+                            'Travel Agents.'
+                        : 'No customer is saved yet. Add one under Customers.'
                     : 'Nothing matches "$_q".',
                 style: AppType.bodySmall(color: cc.textSecondary)),
           ),
-        for (final e in shown.take(40))
+        for (final r in shown.take(60))
           ListTile(
-            key: ValueKey('combined-account-${e.key}'),
+            key: ValueKey('combined-account-${r.key}'),
             dense: true,
             contentPadding: const EdgeInsets.symmetric(horizontal: 8),
             leading: Icon(
@@ -337,24 +409,44 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                     : Icons.person_outline,
                 size: 20,
                 color: cc.textSecondary),
-            title: Text(e.value.first.customerName,
+            title: Text(
+                r.code.isEmpty ? r.name : '${r.name}  ·  ${r.code}',
                 style: AppType.body().copyWith(fontWeight: FontWeight.w600)),
             subtitle: Text(
-                '${e.value.length} unpaid invoice'
-                '${e.value.length == 1 ? '' : 's'}'
-                '${e.value.first.phone.isEmpty ? '' : ' · ${e.value.first.phone}'}',
+                [
+                  r.invoices.isEmpty
+                      ? 'No unpaid invoice · receive as an advance on account'
+                      : '${r.invoices.length} unpaid invoice'
+                          '${r.invoices.length == 1 ? '' : 's'}',
+                  if (r.phone.isNotEmpty) r.phone,
+                ].join(' · '),
                 style: AppType.bodySmall(color: cc.textTertiary)),
             trailing: Text(
-                moneyPkr(e.value.fold<int>(0, (a, d) => a + d.balancePkr)),
+                r.invoices.isEmpty
+                    ? 'Advance'
+                    : moneyPkr(
+                        r.invoices.fold<num>(0, (a, d) => a + d.balancePkr)),
                 style: tab.copyWith(
-                    fontWeight: FontWeight.w700, color: cc.warning)),
-            onTap: () => setState(() {
-              _account = e.key;
-              _picked
-                ..clear()
-                ..addAll(e.value.map((d) => d.id));
-              _error = '';
-            }),
+                    fontWeight: FontWeight.w700,
+                    color: r.invoices.isEmpty ? cc.textTertiary : cc.warning)),
+            onTap: () {
+              if (r.invoices.isEmpty) {
+                final root =
+                    Navigator.of(context, rootNavigator: true).context;
+                Navigator.pop(context);
+                showVoucherDialog(root, VoucherType.receipt,
+                    partyType: _type == 'b2b' ? 'agent' : 'customer',
+                    partyId: r.partyId);
+                return;
+              }
+              setState(() {
+                _account = r.key;
+                _picked
+                  ..clear()
+                  ..addAll(r.invoices.map((d) => d.id));
+                _error = '';
+              });
+            },
           ),
       ]);
     }
@@ -425,9 +517,9 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
 
     return EntryDialogShell(
       icon: Icons.payments_outlined,
-      title: 'One payment for several invoices',
+      title: 'Receive payment',
       subtitle: _account.isEmpty || mine.isEmpty
-          ? 'Choose who paid, then tick the invoices the money is for.'
+          ? 'Choose B2B or B2C, then the account that paid.'
           : '${mine.first.customerName}  ·  ${mine.length} unpaid '
               'invoice${mine.length == 1 ? '' : 's'}',
       maxWidth: 760,
@@ -470,7 +562,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
             key: const ValueKey('combined-post'),
             onPressed: _busy ? null : () => _post(ticked),
             icon: const Icon(Icons.check, size: 18),
-            label: Text(_busy ? 'Posting…' : 'Post one receipt'),
+            label: Text(_busy ? 'Posting…' : 'Post payment'),
           ),
       ],
       body: SingleChildScrollView(
@@ -483,11 +575,11 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                     ButtonSegment(
                         value: 'b2b',
                         icon: Icon(Icons.business_outlined, size: 18),
-                        label: Text('B2B · Travel agent')),
+                        label: Text('B2B · Agent payment')),
                     ButtonSegment(
                         value: 'b2c',
                         icon: Icon(Icons.person_outline, size: 18),
-                        label: Text('B2C · Customer')),
+                        label: Text('B2C · Customer payment')),
                   ],
                   selected: {_type},
                   onSelectionChanged: (v) => setState(() => _type = v.first),
@@ -505,6 +597,18 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                     'PAYMENT',
                     Icons.payments_outlined,
                     Wrap(spacing: gap, runSpacing: gap, children: [
+                      SizedBox(
+                        width: inner,
+                        child: FxConvert(
+                          what: 'Payment',
+                          pkr: _amount,
+                          onChanged: (p) => setState(() {
+                            _fx = p;
+                            _error = '';
+                            _spread(ticked);
+                          }),
+                        ),
+                      ),
                       cell(TextField(
                         key: const ValueKey('combined-amount'),
                         controller: _amount,

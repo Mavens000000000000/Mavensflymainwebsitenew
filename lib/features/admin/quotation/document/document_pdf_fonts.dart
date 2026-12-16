@@ -123,6 +123,8 @@ class DocPdfFonts {
   static pw.Font? _bar;
   static pw.Font? _urdu;
   static pw.Font? _urduBold;
+  static pw.Font? _brand;
+  static pw.Font? _brandBold;
   static pw.MemoryImage? _logoWhite;
   static pw.MemoryImage? _logoNavy;
 
@@ -168,6 +170,7 @@ class DocPdfFonts {
       for (final n in const [
         'serif', 'serif-italic', 'serif-medium', 'sans', 'sans-medium', //
         'simple', 'simple-bold', 'simple-italic', 'bar', 'urdu', 'urdu-bold',
+        'brand', 'brand-bold',
       ])
         font('fonts/$n.ttf'),
     ]);
@@ -184,6 +187,8 @@ class DocPdfFonts {
     _bar = fonts[8];
     _urdu = fonts[9];
     _urduBold = fonts[10];
+    _brand = fonts[11];
+    _brandBold = fonts[12];
     _logoWhite = logos[0];
     _logoNavy = logos[1];
 
@@ -213,6 +218,10 @@ class DocPdfFonts {
   /// to the same ExtraLight face, so emphasized text rendered at 250.
   static pw.Font get sansBold => _sansMedium ?? pw.Font.helveticaBold();
   static pw.Font get sansItalic => _sans ?? pw.Font.helveticaOblique();
+
+  /// The website's own face (Inter), for the quotation.
+  static pw.Font get brand => _brand ?? pw.Font.helvetica();
+  static pw.Font get brandBold => _brandBold ?? pw.Font.helveticaBold();
 
   static pw.Font get simple => _simple ?? pw.Font.helvetica();
   static pw.Font get simpleBold => _simpleBold ?? pw.Font.helveticaBold();

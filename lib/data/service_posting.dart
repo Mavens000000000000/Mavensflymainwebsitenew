@@ -103,7 +103,7 @@ class PostingRow {
   final String postError;
   final String costVendorId;
   final String costVendor;
-  final int costPkr;
+  final num costPkr;
   final String importedBy;
 
   final String id;
@@ -119,7 +119,7 @@ class PostingRow {
   final String invoice;
   final String postedBy;
   final String postedAt;
-  final int paidPkr;
+  final num paidPkr;
   final String importStatus;
   final String allocation;
   final String posting;
@@ -134,7 +134,7 @@ class PostingRow {
   bool get failed => state != 'imported';
   bool get posted => invoice.isNotEmpty;
   bool get ready => !failed && !posted && block.isEmpty;
-  int get salePkr => (fields['salePkr'] as num?)?.toInt() ?? 0;
+  num get salePkr => (fields['salePkr'] as num?) ?? 0;
   String text(String key) => '${fields[key] ?? ''}';
 
   factory PostingRow.fromJson(Map<String, dynamic> m) {
@@ -156,7 +156,7 @@ class PostingRow {
       invoice: '${p['invoice'] ?? ''}',
       postedBy: '${p['by'] ?? ''}',
       postedAt: '${p['at'] ?? ''}',
-      paidPkr: (m['paidPkr'] as num?)?.toInt() ?? 0,
+      paidPkr: (m['paidPkr'] as num?) ?? 0,
       importStatus: '${s['import'] ?? ''}',
       allocation: '${s['allocation'] ?? ''}',
       posting: '${s['posting'] ?? ''}',
@@ -167,7 +167,7 @@ class PostingRow {
       costVendorId: m['cost'] is Map ? '${m['cost']['vendorId'] ?? ''}' : '',
       costVendor: m['cost'] is Map ? '${m['cost']['vendorName'] ?? ''}' : '',
       costPkr: m['cost'] is Map
-          ? (m['cost']['costPkr'] as num?)?.toInt() ?? 0
+          ? (m['cost']['costPkr'] as num?) ?? 0
           : 0,
       importedBy: '${m['importedBy'] ?? ''}',
       reversals: [
@@ -185,7 +185,7 @@ class PostingReversal {
   final String invoice;
   final String agent;
   final int rows;
-  final int totalPkr;
+  final num totalPkr;
   final String by;
   final String at;
   final String reason;
@@ -194,7 +194,7 @@ class PostingReversal {
       '${m['invoice'] ?? ''}',
       '${m['agentName'] ?? ''}',
       (m['rows'] as num?)?.toInt() ?? 0,
-      (m['totalPkr'] as num?)?.toInt() ?? 0,
+      (m['totalPkr'] as num?) ?? 0,
       '${m['byName'] ?? m['by'] ?? ''}',
       '${m['at'] ?? ''}',
       '${m['reason'] ?? ''}');
@@ -206,7 +206,7 @@ class PostingBatch {
   final String source;
   final String by;
   final String at;
-  final int total;
+  final num total;
   final int valid;
   final int invalid;
   final int duplicates;
@@ -260,7 +260,7 @@ class PreviewRow {
 class ImportResult {
   const ImportResult(this.total, this.valid, this.invalid, this.duplicates,
       this.rows);
-  final int total;
+  final num total;
   final int valid;
   final int invalid;
   final int duplicates;
@@ -274,7 +274,7 @@ class PostingDone {
   final String invoice;
   final String agent;
   final int rows;
-  final int totalPkr;
+  final num totalPkr;
 }
 
 /// What one press of Post did: what posted, what was already posted,
@@ -304,7 +304,7 @@ class PostingCount {
       this.noVendor = 0,
       this.invalid = 0,
       this.failed = 0});
-  final int total, posted, unposted, ready, incomplete;
+  final num total, posted, unposted, ready, incomplete;
   final int noAgent, noRate, noVendor, invalid, failed;
 
   factory PostingCount.fromJson(Object? v) {
@@ -353,8 +353,8 @@ abstract class ServicePostingApi {
       {bool reject = false});
   Future<PostingOutcome> post(List<String> ids,
       {String agentId = '',
-      Map<String, int> rates = const {},
-      Map<String, ({String vendorId, int costPkr})> costs = const {},
+      Map<String, num> rates = const {},
+      Map<String, ({String vendorId, num costPkr})> costs = const {},
       String departure = '',
       String returnDate = ''});
 
@@ -366,6 +366,7 @@ abstract class ServicePostingApi {
 }
 
 int _i(Object? v) => (v as num?)?.toInt() ?? 0;
+num _amt(Object? v) => (v as num?) ?? 0;
 
 class HttpServicePostingApi implements ServicePostingApi {
   const HttpServicePostingApi();
@@ -502,8 +503,8 @@ class HttpServicePostingApi implements ServicePostingApi {
   @override
   Future<PostingOutcome> post(List<String> ids,
       {String agentId = '',
-      Map<String, int> rates = const {},
-      Map<String, ({String vendorId, int costPkr})> costs = const {},
+      Map<String, num> rates = const {},
+      Map<String, ({String vendorId, num costPkr})> costs = const {},
       String departure = '',
       String returnDate = ''}) async {
     final m = await _call('/admin/posting/post', body: {
@@ -522,7 +523,7 @@ class HttpServicePostingApi implements ServicePostingApi {
       postings: [
         for (final p in (m['postings'] as List? ?? const []))
           PostingDone('${p['ref']}', '${p['invoice']}', '${p['agent']}',
-              _i(p['rows']), _i(p['totalPkr'])),
+              _i(p['rows']), _amt(p['totalPkr'])),
       ],
       already: _i(m['already']),
       blocked: [

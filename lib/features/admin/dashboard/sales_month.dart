@@ -76,8 +76,8 @@ class _State extends ConsumerState<SalesMonth> {
   Widget build(BuildContext context) {
     final rows = _rows;
     if (rows == null) return const SizedBox.shrink();
-    int sum(int Function(QuotationPerfRow) f) =>
-        rows.fold(0, (s, r) => s + f(r));
+    num sum(num Function(QuotationPerfRow) f) =>
+        rows.fold<num>(0, (s, r) => s + f(r));
     final made = sum((r) => r.quotations);
     final confirmed = sum((r) => r.confirmed);
     final pct = made == 0 ? 0 : (confirmed * 100 / made).round();

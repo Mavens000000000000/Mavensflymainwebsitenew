@@ -359,6 +359,20 @@ void main() {
         await t.pumpWidget(ProviderScope(
           overrides: [
             travellerListApiProvider.overrideWithValue(_Travellers()),
+            // The picker is the whole Traveller Register now.
+            travellerRegisterLoaderProvider.overrideWithValue(() async =>
+                const [
+                  RegisterTraveller(
+                      key: 't1',
+                      name: 'Ali Raza',
+                      passportNumber: 'AB1234567',
+                      account: 'Al Noor Travels'),
+                  RegisterTraveller(
+                      key: 't2',
+                      name: 'Sara Raza',
+                      passportNumber: 'CD7654321',
+                      account: 'Al Noor Travels'),
+                ]),
           ],
           child: MaterialApp(
             home: Scaffold(
@@ -379,10 +393,10 @@ void main() {
         await t.tap(find.byKey(const ValueKey('svc-pick-travellers')));
         await t.pumpAndSettle();
         // Opens on the invoice's own account.
-        await t.tap(find.byKey(const ValueKey('traveller-tick-t1')));
-        await t.tap(find.byKey(const ValueKey('traveller-tick-t2')));
+        await t.tap(find.byKey(const ValueKey('register-row-t1')));
+        await t.tap(find.byKey(const ValueKey('register-row-t2')));
         await t.pumpAndSettle();
-        await t.tap(find.byKey(const ValueKey('traveller-pick-done')));
+        await t.tap(find.byKey(const ValueKey('register-use')));
         await t.pumpAndSettle();
         return lines;
       };

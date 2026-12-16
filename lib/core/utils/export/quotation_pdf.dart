@@ -10,6 +10,7 @@
 /// code path from the vendor's raw rate to this page.
 library;
 
+import '../../../core/utils/format.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -19,7 +20,7 @@ import '../../../data/models/procurement.dart';
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
 
-final _money = NumberFormat('#,##0', 'en_PK');
+final _money = MoneyFormat();
 final _date = DateFormat('d MMMM y');
 
 const _band = PdfColor.fromInt(0xFFE8F2FC);
@@ -87,7 +88,7 @@ List<_Seg> _ticketSegments(Map<String, dynamic> ticket) {
 String quotationWhatsAppMessage({
   required HotelRequest request,
   required VendorQuote quote,
-  required int sellingPkr,
+  required num sellingPkr,
 }) {
   final serviceLine = switch (request.service) {
     'transport' => 'transport in ${request.city}',
@@ -110,7 +111,7 @@ String quotationWhatsAppMessage({
 Future<void> printQuotationPdf({
   required HotelRequest request,
   required VendorQuote quote,
-  required int sellingPkr,
+  required num sellingPkr,
   Map<String, dynamic>? docSettings,
   Map<String, dynamic>? bankDetails,
 }) async {

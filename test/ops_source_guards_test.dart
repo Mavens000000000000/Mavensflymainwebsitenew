@@ -254,7 +254,7 @@ String _sha256(List<int> data) {
 /// its sales agent) is the super admin's to set.
 const _frozen = <String, String>{
   'firestore.rules':
-      'b54358ea752ed3fb751096f0f5ff478907a503cd65ff8f2c3412decfb22a48a8',
+      'ada131b2ffb7758b7282715144adcee02bb2709e4d78de93be6b4d597e551045',
   'firestore.indexes.json':
       '5dc8e2074fbbd0b25c2e39fea91f6d0eb0d74b96e3e3280f22eaa175020437d9',
   'functions/booking-alerts.js':
@@ -272,7 +272,7 @@ const _frozen = <String, String>{
   'server/triggers.js':
       'a773d49a85e6a08e1baf0a58042eae434fcfc095ff53f7c5af0ce7765f8e8cb4',
   'lib/features/admin/booking_providers.dart':
-      '3f4c7e171e9c9ae2556f5f50792c56f0aa4cad0e5609c364dc38073f5fa1212f',
+      'c844af3d4d3a36594aa1bd71f044bb0aa1a27b220bd3ec79c8b4df6a0ca47680',
   'lib/features/admin/widgets/app_table.dart':
       'a3cede7943f51e75df9951871ffbd114cb45474a05f82bc02be9c3ee7e7b64f5',
 };

@@ -43,7 +43,7 @@ class LeadCountsStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget card(String key, String label, int value, {Color? color}) =>
+    Widget card(String key, String label, num value, {Color? color}) =>
         InkWell(
           key: ValueKey('lead-count-$key'),
           borderRadius: BorderRadius.circular(AppRadius.md),

@@ -21,6 +21,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/payment_submissions.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/fx_convert.dart';
 
 Future<void> showTransaction(BuildContext context, InvoiceDoc doc) =>
     showDialog<void>(
@@ -610,7 +611,7 @@ class SubmitPaymentDialog extends StatefulWidget {
       required this.openPkr,
       required this.api});
   final String invoice;
-  final int openPkr;
+  final num openPkr;
   final PaymentApi api;
 
   @override
@@ -639,10 +640,12 @@ class _SubmitState extends State<SubmitPaymentDialog> {
   String get _date =>
       '${_paidOn.year}-${_paidOn.month.toString().padLeft(2, '0')}-${_paidOn.day.toString().padLeft(2, '0')}';
 
+  FxPrice? _fx;
+
   Future<void> _send() async {
-    final amount = int.tryParse(_amount.text.replaceAll(',', '').trim());
+    final amount = parseAmount(_amount.text);
     if (amount == null || amount <= 0) {
-      setState(() => _error = 'Enter the amount in whole rupees.');
+      setState(() => _error = 'Enter the amount.');
       return;
     }
     setState(() {
@@ -657,7 +660,11 @@ class _SubmitState extends State<SubmitPaymentDialog> {
           method: _method,
           reference: _reference.text.trim(),
           account: _account.text.trim(),
-          remarks: _remarks.text.trim(),
+          remarks: [
+            if (_fx != null)
+              'Paid in ${_fx!.currency} ${_fx!.amount} at ${_fx!.rate}',
+            if (_remarks.text.trim().isNotEmpty) _remarks.text.trim(),
+          ].join(' · '),
           receiptName: _receipt?.name ?? '',
           receiptDataUri: _receipt?.dataUri ?? '');
       if (mounted) Navigator.pop(context, true);
@@ -684,6 +691,10 @@ class _SubmitState extends State<SubmitPaymentDialog> {
                   'it counts as received.',
                   style: AppType.bodySmall(color: cc.textSecondary)),
               const SizedBox(height: AppSpace.smd),
+              FxConvert(
+                  what: 'Payment',
+                  pkr: _amount,
+                  onChanged: (p) => setState(() => _fx = p)),
               TextField(
                   key: const ValueKey('payment-amount'),
                   controller: _amount,

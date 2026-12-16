@@ -4,6 +4,7 @@
 library;
 
 
+import '../../../core/utils/format.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -1294,15 +1295,15 @@ class _FocusRingState extends State<_FocusRing> {
 // the ledger screens already follow and a leading minus is the thing
 // people miss.
 
-final _rsFmt = NumberFormat('#,##0');
+final _rsFmt = MoneyFormat();
 
 /// `Rs 45,000` — and `(Rs 45,000)` when it is negative.
-String rs(int v) =>
+String rs(num v) =>
     v < 0 ? '(Rs ${_rsFmt.format(-v)})' : 'Rs ${_rsFmt.format(v)}';
 
 /// The number alone, for a cell whose column header already carries the
 /// unit. Still parenthesises a negative.
-String rsBare(int v) =>
+String rsBare(num v) =>
     v < 0 ? '(${_rsFmt.format(-v)})' : _rsFmt.format(v);
 
 // Dates ran to NINE formats across the console, on both 12- and 24-hour

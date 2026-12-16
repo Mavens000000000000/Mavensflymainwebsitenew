@@ -63,8 +63,9 @@ function invoiceTotal(invoice) {
     a + (Number(i.qty == null ? 1 : i.qty) || 0) * (Number(i.unitPkr) || 0), 0);
   const discount = Math.round(subtotal * (Number(invoice.discountPct) || 0) /
     100) + (Number(invoice.discountPkr) || 0);
-  return subtotal - discount + (Number(invoice.marginPkr) || 0) +
-    (Number(invoice.taxPkr) || 0);
+  return Math.round((subtotal - discount +
+    (Number(invoice.marginPkr) || 0) +
+    (Number(invoice.taxPkr) || 0)) * 100) / 100;
 }
 
 /**
@@ -79,9 +80,9 @@ function validateSubmission(body, invoice, pendingPkr, today) {
   if (invoice.status === "cancelled") {
     return { ok: false, error: "This invoice is cancelled." };
   }
-  const amount = Number(b.amountPkr);
-  if (!Number.isInteger(amount) || amount <= 0) {
-    return { ok: false, error: "Enter the amount in whole rupees." };
+  const amount = Math.round(Number(b.amountPkr) * 100) / 100;
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { ok: false, error: "Enter the amount." };
   }
   const total = invoiceTotal(invoice);
   const paid = Number(invoice.paidPkr) || 0;

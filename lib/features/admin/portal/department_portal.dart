@@ -163,7 +163,7 @@ const kOperationsDesks = {
 bool canEnterWorkspace(StaffMember m, Workspace w) {
   final owner = m.department == Department.superAdmin;
   return switch (w) {
-    Workspace.finance => owner || m.department == Department.accounts,
+    Workspace.finance => owner || m.worksAccounts,
     Workspace.sales => owner ||
         (m.department != Department.accounts &&
             m.department != Department.operations &&

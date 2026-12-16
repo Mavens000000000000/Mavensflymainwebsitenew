@@ -1,3 +1,4 @@
+import '../../../core/utils/format.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -6,7 +7,7 @@ import '../../../data/models/travel_package.dart';
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
 
-final _money = NumberFormat('#,##0', 'en_PK');
+final _money = MoneyFormat();
 
 /// Shared footer with the print date preserved as the note line.
 pw.Widget _footer([Map<String, dynamic>? docSettings]) => mfDocFooter(
@@ -198,7 +199,7 @@ Future<void> printBookingPdf({
   required String reference,
   required TravelPackage package,
   required int travelers,
-  required int totalPkr,
+  required num totalPkr,
   DateTime? checkIn,
   DateTime? checkOut,
   required String paymentMethod,

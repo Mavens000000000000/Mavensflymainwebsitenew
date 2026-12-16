@@ -38,7 +38,7 @@ class _BankReconcileScreenState
     super.dispose();
   }
 
-  String _rs(int v) => 'PKR ${NumberFormat('#,##0').format(v)}';
+  String _rs(num v) => 'PKR ${MoneyFormat().format(v)}';
 
   @override
   Widget build(BuildContext context) {
@@ -68,15 +68,15 @@ class _BankReconcileScreenState
                 .toList()
           ..sort((a, b) => b.date.compareTo(a.date)));
 
-    int signed(FinTxn t) =>
+    num signed(FinTxn t) =>
         t.debitAccountId == account!.id ? t.amountPkr : -t.amountPkr;
     final opening = account?.openingPkr ?? 0;
     final book =
-        opening + rows.fold<int>(0, (s, t) => s + signed(t));
+        opening + rows.fold<num>(0, (s, t) => s + signed(t));
     final cleared = opening +
         rows
             .where((t) => t.reconciled)
-            .fold<int>(0, (s, t) => s + signed(t));
+            .fold<num>(0, (s, t) => s + signed(t));
     // The closing balance is judged by the ledger's one parser
     // (parsePkr), not by stripping every non-digit: the old strip
     // turned "250,000.50" into 25000050 — a 100× figure the
@@ -86,7 +86,7 @@ class _BankReconcileScreenState
     // parsePkr refuses negatives and an overdrawn account still has
     // to reconcile.
     final statementText = _statement.text.trim();
-    int? statement;
+    num? statement;
     String? statementError;
     if (statementText.isEmpty) {
       statement = 0;
@@ -102,8 +102,8 @@ class _BankReconcileScreenState
       }
       final parsed = parsePkr(magnitude);
       if (parsed == null) {
-        statementError = 'Enter the closing balance in whole rupees, '
-            'e.g. 250,000';
+        statementError = 'Enter the closing balance as an amount, '
+            'e.g. 250,000 or 250,000.50';
       } else {
         statement = negative ? -parsed : parsed;
       }

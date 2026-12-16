@@ -2,6 +2,7 @@
 /// entry and the invoice's paid figure follow.
 library;
 
+import '../../core/utils/format.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,10 +21,10 @@ import 'admin_providers.dart';
 
 /// What the form needs of the ledger: the amount the receipt stands
 /// at, and the invoice's total and paid figure.
-typedef ReceiptFacts = ({int amountPkr, int totalPkr, int paidPkr});
+typedef ReceiptFacts = ({num amountPkr, num totalPkr, num paidPkr});
 
 typedef ReceiptSave = Future<void> Function(
-    {required int amountPkr,
+    {required num amountPkr,
     required String method,
     required DateTime paidAt,
     required String reference});
@@ -69,7 +70,7 @@ Future<bool> showReceiptEditor(
                         payload: {
                           'docId': receipt.id,
                           'doc': receipt.toMap(),
-                          'amountPkr': amountPkr,
+                          'amountPkr': money2(amountPkr),
                           'method': method,
                           'paidAt': paidAt.toIso8601String(),
                           'reference': reference,
@@ -144,7 +145,7 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
   Future<void> _save() async {
     final f = _facts;
     if (f == null) return;
-    final amount = int.tryParse(_amount.text.replaceAll(',', '').trim()) ?? 0;
+    final amount = parseAmount(_amount.text) ?? 0;
     final problem = receiptEditError(
         amountPkr: amount,
         oldAmountPkr: f.amountPkr,

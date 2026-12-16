@@ -25,7 +25,7 @@ function invoiceTotal(d) {
     s + (Number((i || {}).qty == null ? 1 : i.qty) || 0) *
       num((i || {}).unitPkr), 0);
   const disc = Math.round(sub * num(d.discountPct) / 100) + num(d.discountPkr);
-  return sub - disc + num(d.marginPkr) + num(d.taxPkr);
+  return Math.round((sub - disc + num(d.marginPkr) + num(d.taxPkr)) * 100) / 100;
 }
 
 const C = (key, label, type = "text") => ({ key, label, type });
@@ -157,7 +157,7 @@ const CONFIRMED = ["Confirmed", "Partially Paid", "Fully Paid",
 /** May [scope] open a report of this access class? [perms]: the map. */
 function canOpen(access, scope, perms = {}) {
   if (!scope || !scope.hasIdentity) return false;
-  const wide = scope.isAdmin || scope.department === "accounts";
+  const wide = scope.isAdmin || (scope.worksAccounts === true || scope.department === "accounts");
   if (access === "finance") return wide;
   if (wide) return true;
   if (access === "sales") {
@@ -238,7 +238,7 @@ function txnRow(d, parties) {
 /** The rows of [key] this login may read, before any filter. */
 function baseRows(key, data, scope, today) {
   const def = REPORTS[key];
-  const wide = scope.isAdmin || scope.department === "accounts";
+  const wide = scope.isAdmin || (scope.worksAccounts === true || scope.department === "accounts");
   const mineQ = (r) => wide || (r.staff !== "" && r.staff === scope.name) ||
     (r.by !== "" && r.by === scope.email);
   const quotes = () => (data.quotations || []).map((d) => quotationRow(d))

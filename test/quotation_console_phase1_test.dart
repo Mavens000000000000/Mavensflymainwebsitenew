@@ -295,9 +295,9 @@ Future<void> _addPricedVisaLine(WidgetTester tester) async {
 }
 
 Future<void> _goToLastStep(WidgetTester tester) async {
-  await tester.ensureVisible(find.text('Payments & review'));
+  await tester.ensureVisible(find.text('Review & save'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Payments & review'));
+  await tester.tap(find.text('Review & save'));
   await tester.pumpAndSettle();
 }
 

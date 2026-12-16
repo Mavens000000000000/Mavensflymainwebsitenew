@@ -20,6 +20,7 @@ import '../../data/doc_numbers.dart';
 import '../../data/document_vault.dart';
 import 'documents/document_widgets.dart';
 import '../../data/finance_providers.dart';
+import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/models/booking.dart';
 import '../../data/admin_api.dart' show syncPartyAccounts;
@@ -48,7 +49,7 @@ import 'widgets/voucher_pdf_button.dart';
 /// accounts, double-entry vouchers, customer/vendor ledgers with aging,
 /// file costing and live reports (trial balance, P&L, cash book).
 
-final _n = NumberFormat('#,##0');
+final _n = MoneyFormat();
 // The shared one (widgets/admin_ui.dart). Kept as a local alias so the
 // hundred-odd call sites in this file stay as they are while there is
 // only ONE definition of what a rupee looks like in this product.
@@ -106,7 +107,7 @@ class VouchersScreen extends StatelessWidget {
 bool isPartyBookOnly(StaffMember? m) =>
     m != null &&
     m.role == StaffRole.systemAdmin.id &&
-    m.department != Department.accounts &&
+    !m.worksAccounts &&
     m.department != Department.superAdmin;
 
 /// Master records screen for one party type: customer | agent | vendor.
@@ -162,14 +163,14 @@ class BankCashScreen extends ConsumerWidget {
     final cashAccounts =
         accounts.where((a) => a.isCash && a.enabled).toList();
     final total = cashAccounts.fold(
-        0, (s, a) => s + accountDisplayBalance(a, txns));
+        0, (num s, a) => s + accountDisplayBalance(a, txns));
     final now = DateTime.now();
     final cashIds = {for (final a in cashAccounts) a.id};
     final nameById = {for (final a in accounts) a.id: a.name};
     // This month's movement, per account and across all of them. A
     // transfer between two own accounts is neither money in nor out.
-    final monthIn = <String, int>{}, monthOut = <String, int>{};
-    var allIn = 0, allOut = 0;
+    final monthIn = <String, num>{}, monthOut = <String, num>{};
+    num allIn = 0, allOut = 0;
     for (final t in txns) {
       if (t.voided || t.date.year != now.year || t.date.month != now.month) {
         continue;
@@ -578,24 +579,24 @@ class _OverviewTab extends ConsumerWidget {
     final cashAccounts =
         accounts.where((a) => a.isCash && a.enabled).toList();
     final cashTotal = cashAccounts.fold(
-        0, (acc, a) => acc + accountDisplayBalance(a, txns));
+        0, (num acc, a) => acc + accountDisplayBalance(a, txns));
     final receivable = parties
         .where((p) => p.isReceivable && p.enabled)
-        .fold(0, (acc, p) => acc + partyBalance(p, txns));
+        .fold<num>(0, (acc, p) => acc + partyBalance(p, txns));
     final payable = parties
         .where((p) => !p.isReceivable && p.enabled)
-        .fold(0, (acc, p) => acc + partyBalance(p, txns));
+        .fold<num>(0, (acc, p) => acc + partyBalance(p, txns));
 
     final now = DateTime.now();
     final monthStart = DateTime(now.year, now.month, 1);
     final pnl = profitAndLoss(accounts, txns, monthStart, now);
     final openFiles = files.where((f) => f.status == 'open').toList();
-    final fileProfit = files.fold(0, (acc, f) => acc + f.profit);
+    final fileProfit = files.fold<num>(0, (acc, f) => acc + f.profit);
     final salesEntries = pnl.income.entries
         .where((e) => e.key.group == 'Sales')
         .toList();
     final salesTotal =
-        salesEntries.fold(0, (acc, e) => acc + e.value);
+        salesEntries.fold<num>(0, (acc, e) => acc + e.value);
 
     // Slivers, not one scroll column: band + cards in one sliver,
     // the two panels in the next at NATURAL content height — the
@@ -1118,9 +1119,9 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
                 : LayoutBuilder(builder: (context, box) {
                     final table = box.maxWidth >= 900;
                     final compact = box.maxWidth < 1160;
-                    int sum(bool Function(FinTxn) test) => shown
+                    num sum(bool Function(FinTxn) test) => shown
                         .where((t) => !t.voided && test(t))
-                        .fold(0, (a, t) => a + t.amountPkr);
+                        .fold<num>(0, (a, t) => a + t.amountPkr);
                     final waitingApproval =
                         shown.where((t) => !t.approved && !t.voided).length;
                     // What the vouchers on screen add up to; voided
@@ -1682,11 +1683,11 @@ class _VoucherTile extends ConsumerWidget {
 /// department (ticketing/visa/umrah… postings) and a party type
 /// ('customer' B2C / 'agent' B2B receipts & sales).
 void showVoucherDialog(BuildContext context, VoucherType type,
-    {String? dept, String? partyType}) {
+    {String? dept, String? partyType, String? partyId}) {
   showDialog<void>(
     context: context,
-    builder: (_) =>
-        _VoucherDialog(type: type, initialDept: dept, partyType: partyType),
+    builder: (_) => _VoucherDialog(
+        type: type, initialDept: dept, partyType: partyType, partyId: partyId),
   );
 }
 
@@ -1694,8 +1695,10 @@ void showVoucherDialog(BuildContext context, VoucherType type,
 /// selected voucher needs and writes the correct debit/credit pair.
 class _VoucherDialog extends ConsumerStatefulWidget {
   const _VoucherDialog(
-      {required this.type, this.initialDept, this.partyType});
+      {required this.type, this.initialDept, this.partyType, this.partyId});
 
+  /// The account the dialog opens on, when the caller already chose it.
+  final String? partyId;
   final VoucherType type;
   final String? initialDept;
 
@@ -1723,7 +1726,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   String _method = 'Cash';
   String _currency = 'PKR';
   DateTime _date = DateTime.now();
-  String? _partyId;
+  late String? _partyId = widget.partyId;
   late String _dept = widget.initialDept ?? 'umrah';
 
   /// A vendor payment only: the service it paid for, '' = not said.
@@ -1741,6 +1744,40 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   /// the first attempt had already posted — and the ledger got two.
   String? _refNo;
 
+  // The day's rate for the currency chosen, from Daily ROE Management.
+  FxStamp? _fxStamp;
+  final _fxReason = TextEditingController();
+
+  String get _fxDay => _date.toIso8601String().substring(0, 10);
+
+  /// Fills the rate box with the daily rate of the voucher's date.
+  Future<void> _loadFxRate() async {
+    final c = _currency;
+    final day = _fxDay;
+    if (c == 'PKR') {
+      setState(() => _fxStamp = null);
+      return;
+    }
+    FxStamp? got;
+    try {
+      got = await ref.read(fxApiProvider).rate(c, date: day);
+    } catch (_) {}
+    if (!mounted || c != _currency || day != _fxDay) return;
+    setState(() {
+      _fxStamp = got;
+      if (got != null && !got.missing) {
+        _fxRate.text = got.rate;
+        _syncFxToPkr();
+      }
+    });
+  }
+
+  bool get _fxRateChanged {
+    final s = _fxStamp;
+    if (s == null || s.missing) return true;
+    return _fxRateValue != s.value;
+  }
+
   VoucherType get type => widget.type;
 
   @override
@@ -1749,6 +1786,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     _desc.dispose();
     _fxAmount.dispose();
     _fxRate.dispose();
+    _fxReason.dispose();
     _reference.dispose();
     super.dispose();
   }
@@ -1857,7 +1895,10 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                     // is routinely dated forward.
                     lastDate: DateTime(DateTime.now().year + 2),
                   );
-                  if (d != null) setState(() => _date = d);
+                  if (d != null) {
+                    setState(() => _date = d);
+                    _loadFxRate();
+                  }
                 },
                 child: InputDecorator(
                   decoration: const InputDecoration(
@@ -2041,59 +2082,45 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                 const SizedBox(height: AppSpace.md),
               ],
               if (type == VoucherType.transfer) ...[
-                DropdownButtonFormField<String>(
-                  initialValue: _creditId,
-                  decoration:
-                      const InputDecoration(labelText: 'From account *'),
-                  items: [
-                    for (final a in cashAccounts)
-                      DropdownMenuItem(value: a.id, child: Text(a.name)),
-                  ],
+                AccountPickerField(
+                  key: const ValueKey('voucher-from-account'),
+                  accounts: cashAccounts,
+                  value: _creditId,
+                  label: 'From account *',
                   onChanged: (v) => setState(() => _creditId = v),
                 ),
                 const SizedBox(height: AppSpace.md),
-                DropdownButtonFormField<String>(
-                  initialValue: _debitId,
-                  decoration:
-                      const InputDecoration(labelText: 'To account *'),
-                  items: [
-                    for (final a in cashAccounts)
-                      DropdownMenuItem(value: a.id, child: Text(a.name)),
-                  ],
+                AccountPickerField(
+                  key: const ValueKey('voucher-to-account'),
+                  accounts: cashAccounts,
+                  value: _debitId,
+                  label: 'To account *',
                   onChanged: (v) => setState(() => _debitId = v),
                 ),
                 const SizedBox(height: AppSpace.md),
               ],
               if (type == VoucherType.journal) ...[
-                DropdownButtonFormField<String>(
-                  initialValue: _debitId,
-                  decoration: const InputDecoration(
-                      labelText: 'Debit account *'),
-                  items: [
-                    // Journal Clearing excluded (the compound
-                    // journal screen already excludes it): posting
-                    // to it directly breaks the nets-to-zero
-                    // invariant every compound entry relies on.
-                    for (final a in accounts.where((a) =>
-                        a.enabled && a.name != 'Journal Clearing'))
-                      DropdownMenuItem(
-                          value: a.id,
-                          child: Text('${a.name} (${a.type.label})')),
+                // Journal Clearing excluded: posting to it directly
+                // breaks the nets-to-zero invariant of compound entries.
+                AccountPickerField(
+                  key: const ValueKey('voucher-debit-account'),
+                  accounts: [
+                    for (final a in accounts)
+                      if (a.enabled && a.name != 'Journal Clearing') a,
                   ],
+                  value: _debitId,
+                  label: 'Debit account *',
                   onChanged: (v) => setState(() => _debitId = v),
                 ),
                 const SizedBox(height: AppSpace.md),
-                DropdownButtonFormField<String>(
-                  initialValue: _creditId,
-                  decoration: const InputDecoration(
-                      labelText: 'Credit account *'),
-                  items: [
-                    for (final a in accounts.where((a) =>
-                        a.enabled && a.name != 'Journal Clearing'))
-                      DropdownMenuItem(
-                          value: a.id,
-                          child: Text('${a.name} (${a.type.label})')),
+                AccountPickerField(
+                  key: const ValueKey('voucher-credit-account'),
+                  accounts: [
+                    for (final a in accounts)
+                      if (a.enabled && a.name != 'Journal Clearing') a,
                   ],
+                  value: _creditId,
+                  label: 'Credit account *',
                   onChanged: (v) => setState(() => _creditId = v),
                 ),
                 const SizedBox(height: AppSpace.md),
@@ -2142,19 +2169,32 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
               DropdownButtonFormField<String>(
                 initialValue: _currency,
                 decoration: const InputDecoration(
-                    labelText: 'Billed in',
-                    helperText: 'The books stay in PKR — this records '
-                        'what the supplier actually invoiced'),
-                items: const [
-                  DropdownMenuItem(value: 'PKR', child: Text('PKR only')),
+                    labelText: 'Currency of this amount',
+                    helperText: 'Choose SAR, USD or another currency to '
+                        'type the amount in it. The rupee amount is worked '
+                        'out at the daily rate.'),
+                items: [
+                  const DropdownMenuItem(
+                      value: 'PKR', child: Text('PKR — Pakistani Rupee')),
                   DropdownMenuItem(value: 'SAR', child: Text('SAR — '
                       'Saudi Riyal')),
                   DropdownMenuItem(value: 'USD', child: Text('USD — '
                       'US Dollar')),
                   DropdownMenuItem(value: 'AED', child: Text('AED — '
                       'UAE Dirham')),
+                  // Any other currency switched on in Daily ROE.
+                  for (final c in ref.watch(fxCurrenciesProvider).value ??
+                      const <FxCurrency>[])
+                    if (c.active &&
+                        !const ['PKR', 'SAR', 'USD', 'AED'].contains(c.code))
+                      DropdownMenuItem(
+                          value: c.code,
+                          child: Text('${c.code} — ${c.name}')),
                 ],
-                onChanged: (v) => setState(() => _currency = v ?? 'PKR'),
+                onChanged: (v) {
+                  setState(() => _currency = v ?? 'PKR');
+                  _loadFxRate();
+                },
               ),
               if (_currency != 'PKR') ...[
                 const SizedBox(height: AppSpace.md),
@@ -2176,6 +2216,11 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                       child: TextField(
                         controller: _fxRate,
                         keyboardType: TextInputType.number,
+                        // The daily rate; only a login allowed to may
+                        // type a different one.
+                        readOnly: _fxStamp != null &&
+                            !_fxStamp!.missing &&
+                            !_fxStamp!.canOverride,
                         onChanged: (_) => setState(_syncFxToPkr),
                         decoration: InputDecoration(
                             labelText: 'Rate (PKR per 1 $_currency) *'),
@@ -2183,6 +2228,31 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                     ),
                   ],
                 ),
+                if (_fxStamp != null) ...[
+                  const SizedBox(height: AppSpace.sm),
+                  Text(
+                      _fxStamp!.missing
+                          ? 'There is no $_currency rate for $_fxDay in '
+                              'Daily ROE Management.'
+                              '${_fxStamp!.canOverride ? ' Type the rate and the reason.' : ' Ask Accounts to add it.'}'
+                          : 'Daily rate for $_fxDay: 1 $_currency = PKR '
+                              '${_fxStamp!.rate}.'
+                              '${_fxStamp!.canOverride ? '' : ' Your login uses the daily rate.'}',
+                      key: const ValueKey('voucher-fx-daily'),
+                      style: AppType.bodySmall(
+                          color: _fxStamp!.missing
+                              ? cc.error
+                              : cc.textSecondary)),
+                  if (_fxRateChanged && _fxStamp!.canOverride) ...[
+                    const SizedBox(height: AppSpace.sm),
+                    TextField(
+                        key: const ValueKey('voucher-fx-reason'),
+                        controller: _fxReason,
+                        decoration: const InputDecoration(
+                            labelText: 'Reason for a different rate *',
+                            isDense: true)),
+                  ],
+                ],
                 const SizedBox(height: AppSpace.sm),
                 Text(
                   _fxNote(),
@@ -2405,7 +2475,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   /// parse int-only while the save rounded, so a valid decimal
   /// PKR figure was refused as "do not come to the PKR figure"
   /// (audit M-3).
-  int? get _pkrTypedValue {
+  num? get _pkrTypedValue {
     final typed = _amount.text.replaceAll(',', '').trim();
     if (typed.isEmpty) return null;
     final asInt = int.tryParse(typed);
@@ -2415,7 +2485,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     // typing the word crashed the dialog instead of refusing.
     final asDouble = double.tryParse(typed);
     if (asDouble == null || !asDouble.isFinite) return null;
-    return asDouble.round();
+    return money2(asDouble);
   }
 
   // FX figures go through the shared decimal parser (the Tax
@@ -2423,9 +2493,9 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   // as unusable and _save names the field, instead of silently
   // stopping the PKR auto-fill (audit N-3). The stored FX amount
   // stays whole units, as the model holds it.
-  int? get _fxAmountValue {
+  num? get _fxAmountValue {
     final p = parseDecimalInput(_fxAmount.text);
-    return p.isValid ? p.value?.round() : null;
+    return p.isValid && p.value != null ? money2(p.value!) : null;
   }
 
   double? get _fxRateValue {
@@ -2443,7 +2513,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     final fx = _fxAmountValue;
     final rate = _fxRateValue;
     if (fx == null || rate == null || fx <= 0 || rate <= 0) return;
-    _amount.text = '${(fx * rate).round()}';
+    _amount.text = '${money2(fx * rate)}';
   }
 
   bool _fxAgrees() {
@@ -2464,7 +2534,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       return 'Enter the invoiced amount and the rate — the PKR figure '
           'above is filled in for you.';
     }
-    final implied = (fx * rate).round();
+    final implied = money2(fx * rate);
     return _fxAgrees()
         ? '$_currency $fx × $rate = ${_rs(implied)} — posted to the '
             'ledger in rupees.'
@@ -2533,6 +2603,25 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     // behind the read-back.
     if (_error != null) setState(() => _error = null);
     final refNo = _refNo ??= docNumber('MF-VCH');
+    // A foreign amount is posted at the daily rate of its date. A
+    // different rate is the server's to allow: it needs the right and
+    // a reason, and is kept on record.
+    if (_currency != 'PKR' && _fxRateChanged) {
+      try {
+        await ref.read(fxApiProvider).apply(_currency,
+            date: _fxDay,
+            rate: _fxRate.text.trim(),
+            reason: _fxReason.text.trim(),
+            document: refNo);
+      } on FxFailure catch (e) {
+        if (mounted) setState(() => _error = e.message);
+        return;
+      } catch (_) {
+        // No server to ask (offline test bench): the form's own checks
+        // stand.
+      }
+      if (!context.mounted) return;
+    }
     final partyName = _partyId == null
         ? null
         : (ref.read(partiesProvider).value ?? const <Party>[])
@@ -2651,7 +2740,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       if (existing.docs.isNotEmpty) {
         final stored = existing.docs.first.data();
         final storedAmount =
-            (stored['amountPkr'] as num?)?.toInt();
+            (stored['amountPkr'] as num?);
         final storedParty = stored['partyId'] as String?;
         final sameAmount = storedAmount == amount;
         final sameParty = storedParty == _partyId;
@@ -4203,8 +4292,8 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     final shown = _status == 'all'
         ? files
         : files.where((f) => f.status == _status).toList();
-    final sell = shown.fold(0, (s, f) => s + f.sellPkr);
-    final cost = shown.fold(0, (s, f) => s + f.totalCost);
+    final sell = shown.fold<num>(0, (s, f) => s + f.sellPkr);
+    final cost = shown.fold<num>(0, (s, f) => s + f.totalCost);
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
@@ -4446,8 +4535,8 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
   // pattern): an unusable figure reads as 0 in the margin header
   // only — _save blocks on it with the reason named, instead of
   // the old silent `?? 0` saving a Rs 0 file (audit H-19/M-8).
-  int get _sellVal => parseMoneyInput(_sell.text).value ?? 0;
-  int get _costVal => _costs.fold(
+  num get _sellVal => parseMoneyInput(_sell.text).value ?? 0;
+  num get _costVal => _costs.fold(
       0,
       (s, c) =>
           s +
@@ -4925,7 +5014,7 @@ class _AccountsTab extends ConsumerWidget {
                     if (list.isEmpty) continue;
                     rows.add(ReportPdfRow(
                         [type.label.toUpperCase()], ReportRowKind.group));
-                    var sum = 0;
+                    num sum = 0;
                     for (final a in list) {
                       final bal = accountDisplayBalance(a, txns);
                       sum += bal;
@@ -5008,7 +5097,7 @@ class _AccountsTab extends ConsumerWidget {
                         Text(
                             _rs(tree
                                 .where((n) => n.account.type == type)
-                                .fold<int>(
+                                .fold<num>(
                                     0,
                                     (s, n) =>
                                         s +
@@ -5049,7 +5138,7 @@ class _AccountsTab extends ConsumerWidget {
                                               k.depth == 1 &&
                                               k.account.parentId ==
                                                   n.account.id)
-                                          .fold<int>(
+                                          .fold<num>(
                                               0,
                                               (s, k) =>
                                                   s +
@@ -5097,7 +5186,7 @@ class _AccountsTab extends ConsumerWidget {
       List<FinTxn> txns,
       {required int depth,
       required int kids,
-      required int total,
+      required num total,
       int? filed}) {
     final head = kids > 0;
     return Material(
@@ -5770,8 +5859,8 @@ class _ReportsTab extends ConsumerWidget {
     final rowsData = trialBalance(accounts, txns)
         .where((r) => r.debit != 0 || r.credit != 0)
         .toList();
-    final totalDr = rowsData.fold(0, (s, r) => s + r.debit);
-    final totalCr = rowsData.fold(0, (s, r) => s + r.credit);
+    final totalDr = rowsData.fold<num>(0, (s, r) => s + r.debit);
+    final totalCr = rowsData.fold<num>(0, (s, r) => s + r.credit);
     final grouped = trialBySubHead(rowsData, accounts);
     final rows = [
       for (final g in grouped)
@@ -5809,8 +5898,8 @@ class _ReportsTab extends ConsumerWidget {
             out.add(ReportPdfRow([
               'Total ${type.label.toLowerCase()}',
               '',
-              _n.format(list.fold(0, (s, r) => s + r.debit)),
-              _n.format(list.fold(0, (s, r) => s + r.credit)),
+              _n.format(list.fold<num>(0, (s, r) => s + r.debit)),
+              _n.format(list.fold<num>(0, (s, r) => s + r.credit)),
             ], ReportRowKind.total));
           }
           out.add(ReportPdfRow(
@@ -5855,7 +5944,7 @@ class _ReportsTab extends ConsumerWidget {
     final opex = pnl.expenses.entries
         .where((e) => e.key.group != 'Cost of Sales')
         .toList();
-    final cosTotal = cos.fold(0, (s, e) => s + e.value);
+    final cosTotal = cos.fold<num>(0, (s, e) => s + e.value);
     final grossProfit = pnl.totalIncome - cosTotal;
     final rows = <List<String>>[
       ['INCOME', ''],
@@ -5898,9 +5987,9 @@ class _ReportsTab extends ConsumerWidget {
           .toList();
     }
     final inflow =
-        book.where((r) => r.signed > 0).fold(0, (s, r) => s + r.signed);
+        book.where((r) => r.signed > 0).fold<num>(0, (s, r) => s + r.signed);
     final outflow =
-        book.where((r) => r.signed < 0).fold(0, (s, r) => s - r.signed);
+        book.where((r) => r.signed < 0).fold<num>(0, (s, r) => s - r.signed);
     final rows = [
       for (final r in book)
         [
@@ -5959,8 +6048,8 @@ class _ReportsTab extends ConsumerWidget {
     if (range == null || !context.mounted) return;
     final txns = ref.read(finTxnsProvider).value ?? const [];
     final data = salesByPeriod(txns, range.$1, range.$2, byMonth: byMonth);
-    final total = data.fold(0, (s, r) => s + r.amount);
-    final count = data.fold(0, (s, r) => s + r.count);
+    final total = data.fold<num>(0, (s, r) => s + r.amount);
+    final count = data.fold<num>(0, (s, r) => s + r.count);
     final rows = [
       for (final r in data)
         [r.period, '${r.count}', _n.format(r.amount)],
@@ -5978,7 +6067,7 @@ class _ReportsTab extends ConsumerWidget {
   void _fileProfit(BuildContext context, WidgetRef ref,
       {required bool byDept}) {
     final files = ref.read(bookingFilesProvider).value ?? const [];
-    final groups = <String, ({int sell, int cost, int count})>{};
+    final groups = <String, ({num sell, num cost, int count})>{};
     for (final f in files) {
       final key = byDept
           ? Department.byId(f.dept).label
@@ -5993,7 +6082,7 @@ class _ReportsTab extends ConsumerWidget {
     final keys = groups.keys.toList()
       ..sort((a, b) => (groups[b]!.sell - groups[b]!.cost)
           .compareTo(groups[a]!.sell - groups[a]!.cost));
-    var sell = 0, cost = 0;
+    num sell = 0, cost = 0;
     final rows = <List<String>>[];
     for (final k in keys) {
       final g = groups[k]!;
@@ -6029,7 +6118,7 @@ class _ReportsTab extends ConsumerWidget {
     final txns = ref.read(finTxnsProvider).value ?? const [];
     final parties = ref.read(partiesProvider).value ?? const [];
     final typeById = {for (final p in parties) p.id: p.type};
-    final buckets = <String, ({int amount, int count})>{};
+    final buckets = <String, ({num amount, int count})>{};
     for (final t in txns) {
       if (t.voided ||
           !t.approved ||
@@ -6048,7 +6137,7 @@ class _ReportsTab extends ConsumerWidget {
           (amount: prev.amount + t.amountPkr, count: prev.count + 1);
     }
     final total =
-        buckets.values.fold(0, (s, b) => s + b.amount);
+        buckets.values.fold<num>(0, (s, b) => s + b.amount);
     final rows = [
       for (final e in buckets.entries)
         [
@@ -6073,13 +6162,13 @@ class _ReportsTab extends ConsumerWidget {
       {required bool receivable}) {
     final parties = ref.read(partiesProvider).value ?? const [];
     final txns = ref.read(finTxnsProvider).value ?? const [];
-    final entries = <(Party, int)>[
+    final entries = <(Party, num)>[
       for (final p
           in parties.where((p) => p.enabled && p.isReceivable == receivable))
         (p, partyBalance(p, txns)),
     ]..removeWhere((e) => e.$2 <= 0);
     entries.sort((a, b) => b.$2.compareTo(a.$2));
-    final total = entries.fold(0, (s, e) => s + e.$2);
+    final total = entries.fold<num>(0, (s, e) => s + e.$2);
     final rows = [
       for (final (p, bal) in entries)
         [p.name, Party.labelFor(p.type), p.phone, _n.format(bal)],
@@ -6101,11 +6190,11 @@ class _ReportsTab extends ConsumerWidget {
     final shown = parties
         .where((p) => p.enabled && p.isReceivable == customers)
         .toList();
-    final totals = [0, 0, 0, 0];
+    final totals = <num>[0, 0, 0, 0];
     final rows = <List<String>>[];
     for (final p in shown) {
       final aging = partyAging(p, txns, now);
-      final total = aging.fold(0, (a, b) => a + b);
+      final total = aging.fold<num>(0, (a, b) => a + b);
       if (total == 0) continue;
       for (var i = 0; i < 4; i++) {
         totals[i] += aging[i];
@@ -6119,7 +6208,7 @@ class _ReportsTab extends ConsumerWidget {
     rows.add([
       'TOTAL',
       for (final t in totals) _n.format(t),
-      _n.format(totals.fold(0, (a, b) => a + b)),
+      _n.format(totals.fold<num>(0, (a, b) => a + b)),
     ]);
     _showReport(
         context,
@@ -6137,7 +6226,7 @@ class _ReportsTab extends ConsumerWidget {
     final sales = pnl.income.entries
         .where((e) => e.key.group == 'Sales')
         .toList();
-    final total = sales.fold(0, (s, e) => s + e.value);
+    final total = sales.fold<num>(0, (s, e) => s + e.value);
     final rows = [
       for (final e in sales)
         [

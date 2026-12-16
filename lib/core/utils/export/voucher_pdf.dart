@@ -1,3 +1,4 @@
+import '../../../core/utils/format.dart';
 import 'dart:typed_data';
 
 import 'package:intl/intl.dart';
@@ -9,7 +10,7 @@ import '../../../data/models/finance_models.dart';
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
 
-final _money = NumberFormat('#,##0', 'en_PK');
+final _money = MoneyFormat();
 final _rate = NumberFormat('#,##0.00', 'en_PK');
 final _dateFmt = DateFormat('d MMM y');
 
@@ -68,7 +69,13 @@ const _white = PdfColor.fromInt(0xFFFFFFFF);
 /// / Crore), Title Case like the approved proforma:
 /// 23330 -> "Twenty-Three Thousand Three Hundred Thirty Rupees Only".
 /// A pure conversion of the record's amount — nothing is hardcoded.
-String voucherAmountInWords(int amount) => '${_words(amount)} Rupees Only';
+String voucherAmountInWords(num amount) {
+  final paisa = ((amount.abs() * 100).round()) % 100;
+  final whole = (amount.abs() * 100).round() ~/ 100 * (amount < 0 ? -1 : 1);
+  return paisa == 0
+      ? '${_words(whole)} Rupees Only'
+      : '${_words(whole)} Rupees and ${_words(paisa)} Paisa Only';
+}
 
 const _ones = [
   'Zero',

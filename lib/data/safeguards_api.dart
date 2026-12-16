@@ -3,6 +3,7 @@
 /// company WhatsApp number.
 library;
 
+import '../core/utils/format.dart';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -36,7 +37,7 @@ class Books {
 
   /// The last closed month, `2026-11`; '' when none is.
   final String closedThrough;
-  final int approvalLimitPkr;
+  final num approvalLimitPkr;
   final bool accountsMayReopen;
   final int overdueDays;
 
@@ -53,7 +54,7 @@ class Books {
       monthKey(date).compareTo(closedThrough) <= 0;
 
   /// True when a change of [amountPkr] must wait for an approver.
-  bool needsApproval(int amountPkr) =>
+  bool needsApproval(num amountPkr) =>
       !canApprove && amountPkr.abs() > approvalLimitPkr;
 }
 
@@ -124,7 +125,7 @@ typedef FieldChange = ({String field, String from, String to});
 
 /// What differs between two versions of an invoice, in words.
 List<FieldChange> invoiceChanges(InvoiceDoc before, InvoiceDoc after) {
-  String rs(int v) => 'Rs ${NumberFormat('#,##0').format(v)}';
+  String rs(num v) => 'Rs ${MoneyFormat().format(v)}';
   String lines(InvoiceDoc d) => [
         for (final i in d.items) '${i.title} (${rs(i.totalPkr)})',
       ].join('; ');
@@ -182,14 +183,14 @@ Future<void> requestApproval(
         {required String type,
         required String recordId,
         required String number,
-        required int amountPkr,
+        required num amountPkr,
         required String summary,
         required Map<String, dynamic> payload}) =>
     _call('approvals', body: {
       'type': type,
       'recordId': recordId,
       'number': number,
-      'amountPkr': amountPkr,
+      'amountPkr': money2(amountPkr),
       'summary': summary,
       'payload': payload,
     });

@@ -516,7 +516,7 @@ class _VisaApplyScreenState extends ConsumerState<VisaApplyScreen> {
 
   // ---- step 3: payment -----------------------------------------------------
 
-  Widget _buildPaymentStep(VisaCountry v, int total) {
+  Widget _buildPaymentStep(VisaCountry v, num total) {
     return _StepPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -882,7 +882,7 @@ class _Confirmation extends StatelessWidget {
   /// The application's own MF-REQ-… reference (not the Firestore id).
   final String reference;
   final int travelers;
-  final int total;
+  final num total;
   final bool payLater;
 
   @override

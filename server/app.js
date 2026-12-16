@@ -36,6 +36,10 @@
  * mount it on an ephemeral port against the emulator.
  */
 
+/** Accounts by department, or by the CEO's grant to one person. */
+const worksAccounts = (staff) => !!staff &&
+  (staff.department === "accounts" ||
+    (staff.perms || {})["accounts.desk"] === true);
 const express = require("express");
 const { trackByPhone, trackByRef } = require("../functions/track");
 const { postGateway } = require("../functions/request-fanout");
@@ -917,7 +921,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const isAdmin = !!staff && staff.role === "systemAdmin";
     const ok = !!staff && staff.enabled === true && (isAdmin
       ? (!["accounts.costing", "accounts.reports"].includes(permission) ||
-          staff.department === "accounts")
+          worksAccounts(staff))
       : (legacyStaff(staff) ||
         ((staff.perms || {})[permission] === true) ||
         deptDefaultHolds(staff, permission)));
@@ -1326,7 +1330,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const staff = email
       ? (await db.collection("staff").doc(email).get()).data()
       : null;
-    const deptOk = ["sales", "umrah", "visas", "accounts"]
+    const deptOk = worksAccounts(staff) || ["sales", "umrah", "visas"]
       .includes(String((staff || {}).department || ""));
     const ok = !!staff && staff.enabled === true &&
       (staff.role === "systemAdmin" || legacyStaff(staff) ||
@@ -1492,7 +1496,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       const staff = ((await db.collection("staff").doc(gate.email).get())
         .data()) || {};
-      const all = ["superAdmin", "accounts"].includes(staff.department)
+      const all = staff.department === "superAdmin" || worksAccounts(staff)
         || staff.role === "systemAdmin";
       // eslint-disable-next-line global-require
       const { postInvoiceSale } = require("../functions/invoice-ledger.js");
@@ -1523,7 +1527,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const staff = gate.ok ? ((await db.collection("staff").doc(gate.email)
         .get()).data() || {}) : {};
       if (!gate.ok || !(SUPER_ADMINS.includes(gate.email)
-          || staff.department === "accounts")) {
+          || worksAccounts(staff))) {
         res.status(gate.ok ? 403 : gate.status).json({
           error: gate.ok ? "Only Accounts can read this list." : gate.error });
         return;
@@ -1793,7 +1797,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const staff = SUPER_ADMINS.includes(gate.email) ? null
       : (await db.collection("staff").doc(gate.email).get()).data() || {};
     const all = !staff || staff.role === "systemAdmin" ||
-      staff.department === "accounts" ||
+      worksAccounts(staff) ||
       ["super", "superAdmin"].includes(staff.department);
     if (all) return { st, allowed: null };
     const department = String(staff.department || "");
@@ -1946,6 +1950,112 @@ function createApp(db, { log, auth = null, FieldValue = null,
     return ok ? { ok: true, email } : denied;
   };
 
+  /**
+   * Deletes bookings for good: the CEO and the Admin (Manager) only.
+   * A booking whose invoice still stands is refused; cancel the invoice
+   * first, so the ledger never points at a booking that is gone.
+   */
+  app.post("/admin/bookings/delete", async (req, res, next) => {
+    try {
+      const gate = await requireStaff(req, "bookings.view");
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      const staff = SUPER_ADMINS.includes(gate.email) ? null
+        : (await db.collection("staff").doc(gate.email).get()).data();
+      if (staff && staff.role !== "systemAdmin" &&
+        !["super", "superAdmin"].includes(staff.department)) {
+        res.status(403).json({ error:
+          "Only the CEO or the Admin (Manager) can delete a booking." });
+        return;
+      }
+      const numbers = [...new Set((Array.isArray((req.body || {}).numbers)
+        ? req.body.numbers : []).map((n) => String(n || "").trim())
+        .filter((n) => n && n.length <= 80 && !n.includes("/")))].slice(0, 100);
+      if (!numbers.length) {
+        res.status(400).json({ error: "Tick at least one booking." });
+        return;
+      }
+      const dryRun = (req.body || {}).dryRun === true;
+      const deleted = [];
+      const refused = [];
+      const eligible = [];
+      for (const number of numbers) {
+        const ref = db.collection("confirmedBookings").doc(number);
+        // eslint-disable-next-line no-await-in-loop
+        const snap = await ref.get();
+        if (!snap.exists) continue;
+        const b = snap.data() || {};
+        const invNo = String(b.invoiceNumber || "");
+        let inv = null;
+        if (invNo) {
+          // eslint-disable-next-line no-await-in-loop
+          const byNo = await db.collection("invoices")
+            .where("number", "==", invNo).limit(1).get();
+          inv = byNo.empty
+            // eslint-disable-next-line no-await-in-loop
+            ? (await db.collection("invoices").doc(invNo).get()).data() || null
+            : byNo.docs[0].data();
+        }
+        const reasons = [];
+        if (inv && inv.status !== "cancelled") {
+          reasons.push(`Invoice ${invNo} still stands` +
+            (Number(inv.paidPkr || 0) > 0 ? " and has payments received" : ""));
+        } else if (inv && Number(inv.paidPkr || 0) > 0) {
+          reasons.push(`Cancelled invoice ${invNo} holds payment history`);
+        }
+        // eslint-disable-next-line no-await-in-loop
+        const linked = await db.collection("invoices")
+          .where("bookingNumber", "==", number).get();
+        for (const d of linked.docs) {
+          const x = d.data() || {};
+          if (String(x.number || d.id) === invNo) continue;
+          if (x.status !== "cancelled" || Number(x.paidPkr || 0) > 0) {
+            reasons.push(`Invoice ${x.number || d.id} is raised on it`);
+          }
+        }
+        const ops = b.ops && typeof b.ops === "object" ? b.ops : {};
+        if (Object.values(ops).some((o) => o && o.status)) {
+          reasons.push("A check-in or transport trip has been marked on it");
+        }
+        if (reasons.length) {
+          refused.push({ number, customer: String(b.customerName || ""),
+            reason: `${reasons.join("; ")}. Cancel the booking instead: ` +
+              "its history stays." });
+          continue;
+        }
+        if (dryRun) {
+          eligible.push(number);
+          continue;
+        }
+        // eslint-disable-next-line no-await-in-loop
+        const events = await ref.collection("timeline").get();
+        for (const e of events.docs) {
+          // eslint-disable-next-line no-await-in-loop
+          await e.ref.delete();
+        }
+        // eslint-disable-next-line no-await-in-loop
+        await db.collection("bookingCosts").doc(number).delete();
+        // eslint-disable-next-line no-await-in-loop
+        await ref.delete();
+        // eslint-disable-next-line no-await-in-loop
+        await db.collection("activity").add({ user: gate.email,
+          action: "booking deleted", module: "bookings",
+          detail: `${number} · ${String(b.customerName || "")}`,
+          at: new Date().toISOString() });
+        deleted.push(number);
+      }
+      if (dryRun) {
+        res.status(200).json({ ok: true, eligible, refused });
+        return;
+      }
+      res.status(200).json({ ok: true, deleted, refused });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   app.get("/admin/booking-costs", async (req, res, next) => {
     try {
       const gate = await costingGate(req);
@@ -2006,7 +2116,17 @@ function createApp(db, { log, auth = null, FieldValue = null,
     return type ? { id, name: String(p.name || ""), type } : null;
   };
   const travellerGate = async (req, res, permission) => {
-    const gate = await requireStaff(req, permission);
+    // Reading travellers is also for whoever raises invoices or posts:
+    // a traveller is picked there, never typed a second time.
+    const ways = permission === "bookings.view"
+      ? ["bookings.view", "invoices.create", "accounts.post", "accounts.view"]
+      : [permission];
+    let gate = null;
+    for (const p of ways) {
+      // eslint-disable-next-line no-await-in-loop
+      gate = await requireStaff(req, p);
+      if (gate.ok || gate.status !== 403) break;
+    }
     if (!gate.ok) res.status(gate.status).json({ error: gate.error });
     return gate;
   };
@@ -2054,7 +2174,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const staff = gate.ok ? ((await db.collection("staff").doc(gate.email)
         .get()).data() || {}) : {};
       if (!gate.ok || !(SUPER_ADMINS.includes(gate.email)
-          || staff.department === "accounts")) {
+          || worksAccounts(staff))) {
         res.status(gate.ok ? 403 : gate.status).json({
           error: gate.ok ? "Only Accounts can file entries." : gate.error });
         return;
@@ -2231,6 +2351,44 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
+  /** The Traveller Register: every traveller held, one line a person. */
+  app.get("/admin/traveller-register", async (req, res, next) => {
+    try {
+      const gate = await travellerGate(req, res, "bookings.view");
+      if (!gate.ok) return;
+      // eslint-disable-next-line global-require
+      const sp = require("../functions/service-posting.js");
+      const wall = await travellerWall(gate.email);
+      const desk = { visas: "visa", ticketing: "ticket", hotels: "hotel",
+        transport: "transport", umrah: "umrah", tours: "tour" }[wall.department];
+      const [listSnap, partySnap, rowSnap] = await Promise.all([
+        sharedScan("accountTravellers"),
+        sharedScan("parties"),
+        sharedScan("postingRows")]);
+      const listed = [];
+      for (const d of listSnap.docs) {
+        // eslint-disable-next-line no-await-in-loop
+        if (await wall.sees(d.data() || {})) listed.push(d.data() || {});
+      }
+      const accounts = {};
+      for (const d of partySnap.docs) accounts[d.id] = d.data() || {};
+      accounts.cash = accounts.cash || { name: "Walk-in / cash customer",
+        type: "customer" };
+      const labels = {};
+      for (const k of ["visa", "ticket", "hotel", "transport", "umrah", "tour"]) {
+        try { labels[k] = sp.serviceOf(k).label; } catch (_) { labels[k] = k; }
+      }
+      const rows = rowSnap.docs.map((d) => d.data() || {})
+        .filter((r) => wall.all || !desk || r.service === desk);
+      // eslint-disable-next-line global-require
+      const travellers = require("../functions/traveller-register.js")
+        .buildRegister({ listed, accounts, rows, labels });
+      res.status(200).json({ ok: true, travellers });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   /** The travellers kept under one account, by name. */
   app.get("/admin/travellers", async (req, res, next) => {
     try {
@@ -2402,7 +2560,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const staff = owner ? { name: "CEO", department: "super" }
       : ((await db.collection("staff").doc(gate.email).get()).data() || {});
     const department = String(staff.department || "");
-    const finance = owner || department === "accounts" ||
+    const finance = owner || worksAccounts(staff) ||
       staff.role === "systemAdmin";
     const [post, update] = await Promise.all([
       requireStaff(req, "accounts.post"), requireStaff(req, "bookings.update")]);
@@ -2814,10 +2972,12 @@ function createApp(db, { log, auth = null, FieldValue = null,
         return;
       }
       const agentId = sp.clip(body.agentId, 80);
+      // B2B or B2C: a sheet is allocated to an agent or a direct customer.
       const agent = agentId
-        ? (await postingAgents()).find((a) => a.id === agentId) : null;
+        ? [...await postingAgents(), ...await postingCustomers()]
+          .find((a) => a.id === agentId) : null;
       if (agentId && !agent) {
-        res.status(400).json({ error: "Choose a travel agent from the list." });
+        res.status(400).json({ error: "Choose an agent or customer from the list." });
         return;
       }
       const reject = body.reject === true;
@@ -2876,7 +3036,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
         return;
       }
       const body = req.body || {};
-      const type = body.type === "vendor" ? "vendor" : "customer";
+      const type = ["vendor", "agent"].includes(body.type) ? body.type
+        : "customer";
       const clip = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
       const name = clip(body.name, 80);
       if (name.length < 2) {
@@ -3073,7 +3234,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
               // Counts for the sales agent the CEO linked to this agent.
               terms: "", createdBy: String((agent || {}).salesAgent || "")
                 || who.email, createdAt: at, paidAt: null,
-              paymentMethod: null, relatedNumber: null, postingRef: ref });
+              paymentMethod: null, relatedNumber: null, postingRef: ref,
+              // Whoever posted it sees it in their own invoice list.
+              postedBy: who.email });
             // Keyed on the invoice's id (a posting's invoice id is its
             // number), create-only.
             tx.create(saleRef, {
@@ -3119,7 +3282,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
                   return t.ok && t.next ? { travel: t.next } : {};
                 })() : {}),
                 posting: { ref, invoice: number, txn: `sale_${number}`,
-                  amountPkr: Math.round(Number(row.fields.salePkr) || 0),
+                  amountPkr: Math.round((Number(row.fields.salePkr) || 0) * 100) / 100,
                   by: who.email, byName: who.name, at } });
             }
             tx.set(db.collection("activity").doc(), { user: who.email,
@@ -3399,7 +3562,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       staff.role === "deptAdmin" && staff.enabled === true;
     sc.PERMS.forEach((p, i) => { can[p] = (held[i] && named(p)) ||
       (salesAdmin && sc.SALES_ADMIN_PERMS.includes(p)); });
-    if (staff.department === "accounts" && staff.enabled === true) {
+    if (worksAccounts(staff) && staff.enabled === true) {
       can["rates.view"] = true;
     }
     if (!sc.PERMS.some((p) => can[p])) {
@@ -3987,7 +4150,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const owner = SUPER_ADMINS.includes(gate.email);
     const staff = owner ? { name: "CEO", department: "super" }
       : ((await db.collection("staff").doc(gate.email).get()).data() || {});
-    const accounts = owner || staff.department === "accounts";
+    const accounts = owner || worksAccounts(staff);
     const manager = staff.role === "systemAdmin";
     const costs = owner || (accounts &&
       (await requireStaff(req, "accounts.costing")).ok);
@@ -4330,6 +4493,22 @@ function createApp(db, { log, auth = null, FieldValue = null,
    */
   const OPS_DESKS = ["operations", "umrah", "visas", "hotels", "ticketing",
     "groupTickets", "transport", "tours"];
+  /*
+   * A whole-collection read for a list screen, shared: several people
+   * opening the same screen within a few seconds are served by one
+   * read instead of one each. Memory and Firestore load stay flat when
+   * the office opens at once. Never used where a posting decides.
+   */
+  const scans = new Map();
+  const sharedScan = (name, ttlMs = 3000) => {
+    const hit = scans.get(name);
+    if (hit && Date.now() - hit.at < ttlMs) return hit.promise;
+    const promise = db.collection(name).get();
+    scans.set(name, { at: Date.now(), promise });
+    promise.catch(() => scans.delete(name));
+    return promise;
+  };
+
   const linkCaller = async (req, res, perms) => {
     const who = await payCaller(req, res, perms || ["quotations.view",
       "quotations.manage", "invoices.view", "accounts.view", "bookings.view"]);
@@ -4339,7 +4518,13 @@ function createApp(db, { log, auth = null, FieldValue = null,
     // What a vendor charges us is entered and read by Accounts and
     // the CEO only (owner decision 2026-12-12); Operations desks keep
     // the work list, without the costs.
-    who.see.vendorCost = who.accounts === true || who.manager === true;
+    // 2026-12-16: the Operations manager enters them too. Posting
+    // to the vendor ledger stays with Accounts.
+    who.opsManager = who.department === "operations" &&
+      (((await db.collection("staff").doc(who.email).get()).data() || {})
+        .role === "deptAdmin");
+    who.see.vendorCost = who.accounts === true || who.manager === true ||
+      who.opsManager === true;
     // What the customer pays is not an Operations figure: a booking
     // carries no amounts, and neither does this for a desk that may
     // not read invoices.
@@ -4448,7 +4633,24 @@ function createApp(db, { log, auth = null, FieldValue = null,
         .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")))
         .slice(0, 200);
       const linked = await linkedTo(rows.map((q) => q.number), who);
-      res.status(200).json({ ok: true, rows: linked.map((l) => ({
+      // eslint-disable-next-line global-require
+      const qn = require("../functions/quotation-native.js");
+      // Every line of the quotation with the costs entered on it.
+      const costing = (l) => {
+        const lines = ql.quotationLines(qn.explodeServices(
+          (l.q.quotation && typeof l.q.quotation === "object")
+            ? l.q.quotation : {}));
+        const live = l.costs.filter((c) => c.status !== "withdrawn");
+        const keys = new Set(lines.map((x) => x.key));
+        return { lines: lines.map((x) => ({ ...x,
+          costs: live.filter((c) => c.lineKey === x.key)
+            .map((c) => ql.publicCost(c.id, c)) })),
+        otherCosts: live.filter((c) => !keys.has(c.lineKey))
+          .map((c) => ql.publicCost(c.id, c)) };
+      };
+      res.status(200).json({ ok: true, canEnterCost: who.see.vendorCost,
+        rows: linked.map((l) => ({
+        ...(who.see.vendorCost ? costing(l) : {}),
         number: l.q.number, customer: String(l.q.customer || ""),
         type: String(l.q.type || ""), date: String(l.q.date || "").slice(0, 10),
         preparedBy: String(l.q.preparedBy || ""),
@@ -4680,7 +4882,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           date: String(q.date || "").slice(0, 10),
           preparedBy: String(q.preparedBy || ""),
           netTotalPkr: who.see.money
-            ? Math.round(Number(q.netTotalPkr) || 0) : null,
+            ? Math.round((Number(q.netTotalPkr) || 0) * 100) / 100 : null,
           revision: Number(q.revision) || 0,
           totalPax: Number(q.totalPax) || 0,
           agent: String((payload.agent || {}).name || ""),
@@ -4745,7 +4947,129 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
+  /**
+   * The Vendor Master by name, for every form that names a supplier.
+   * Names and services only: no balance, no cost.
+   */
+  const VENDOR_ADDERS = ["accounts.post", "procurement.vendors"];
+  const VENDOR_SERVICES = ["ticketing", "hotels", "transport", "visas",
+    "umrah", "tours"];
+  app.get("/admin/vendor-names", async (req, res, next) => {
+    try {
+      const gate = await requireStaffAny(req, ["bookings.view",
+        "bookings.update", "accounts.post", "accounts.view",
+        "quotations.manage", "invoices.create"]);
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      const snap = await db.collection("parties")
+        .where("type", "==", "vendor").get();
+      // Adding a vendor is for Accounts, the vendor desk, an admin and
+      // the CEO; the CEO may give "Manage vendors" to anyone else.
+      const canAdd = (await requireStaffAny(req, VENDOR_ADDERS)).ok;
+      res.status(200).json({ ok: true, canAdd, vendors: snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() || {}) }))
+        .filter((p) => p.enabled !== false && String(p.name || "").trim())
+        .map((p) => ({ id: p.id, name: String(p.name).trim(),
+          code: String(p.code || ""),
+          city: String(p.address || "").slice(0, 60),
+          services: Array.isArray(p.services)
+            ? p.services.filter((x) => typeof x === "string") : [] }))
+        .sort((a, b) => a.name.localeCompare(b.name)) });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** A new vendor added from a form goes into the one Vendor Master. */
+  app.post("/admin/vendor-names", express.json(), async (req, res, next) => {
+    try {
+      const gate = await requireStaffAny(req, VENDOR_ADDERS);
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.status === 403
+          ? "Your login cannot add a vendor. Ask Accounts or the CEO."
+          : gate.error });
+        return;
+      }
+      const clip = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+      const name = clip((req.body || {}).name, 80);
+      const asked = clip((req.body || {}).service, 30).toLowerCase();
+      // A booking says hotel, flight or hajj; the Vendor Master keeps
+      // its own six services.
+      const service = VENDOR_SERVICES.includes(asked) ? asked
+        : ({ hotel: "hotels", flight: "ticketing", groupticket: "ticketing",
+          ticket: "ticketing", visa: "visas", hajj: "umrah",
+          tour: "tours" })[asked] || "";
+      if (name.length < 2) {
+        res.status(400).json({ error: "Write the vendor's name." });
+        return;
+      }
+      const nameKey = name.toLowerCase().replace(/[^a-z0-9 ]/g, " ")
+        .replace(/\s+/g, " ").trim();
+      const same = (await db.collection("parties")
+        .where("type", "==", "vendor").get()).docs.find((d) => {
+        const p = d.data() || {};
+        return (p.nameKey || String(p.name || "").toLowerCase().trim()) === nameKey;
+      });
+      let id = same ? same.id : "";
+      // A vendor already in the master that is used for a new service
+      // is marked as supplying it.
+      if (same && service) {
+        const has = Array.isArray((same.data() || {}).services)
+          ? same.data().services : [];
+        if (!has.includes(service)) {
+          await same.ref.update({ services: [...has, service] });
+        }
+      }
+      if (!same) {
+        const phone = clip((req.body || {}).phone, 30);
+        const digits = phone.replace(/[^0-9]/g, "");
+        const at = new Date().toISOString();
+        const ref = await db.collection("parties").add({ name, type: "vendor",
+          phone, email: "", address: clip((req.body || {}).city, 60),
+          cnic: "", note: "",
+          phoneKey: digits.length > 10 ? digits.slice(-10) : digits, nameKey,
+          openingPkr: 0, order: 0, enabled: true,
+          services: service ? [service] : [],
+          createdBy: gate.email, createdAt: at });
+        id = ref.id;
+        await db.collection("activity").add({ user: gate.email,
+          action: "vendor added from a booking form", detail: name, at,
+          module: "vendors" });
+      }
+      // eslint-disable-next-line global-require
+      const code = await require("../functions/party-codes.js")
+        .ensurePartyCode(db, id);
+      res.status(200).json({ ok: true, id, existed: !!same, code,
+        name: same ? String((same.data() || {}).name || name) : name });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   /** Accounts enters what a line costs and whom it is owed to. */
+  app.post("/admin/hcn-sync", async (req, res, next) => {
+    try {
+      const edit = await requireStaff(req, "bookings.update");
+      if (!edit.ok) {
+        res.status(edit.status).json({ error: edit.error });
+        return;
+      }
+      const booking = String((req.body || {}).booking || "").trim();
+      if (!booking || booking.length > 80 || booking.includes("/")) {
+        res.status(400).json({ error: "The booking has no number." });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const out = await require("../functions/hcn-link.js")
+        .syncHcn(db, { booking, from: "booking" });
+      res.status(200).json(out);
+    } catch (e) {
+      next(e);
+    }
+  });
+
   app.post("/admin/quotation-costs/save", async (req, res, next) => {
     try {
       const who = await linkCaller(req, res, ["bookings.update",
@@ -4779,9 +5103,28 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const vp = vSnap && vSnap.exists ? vSnap.data() || {} : null;
       const vendor = vp && vp.type === "vendor" && vp.enabled !== false
         ? { id: vid, name: String(vp.name || "") } : null;
+      // eslint-disable-next-line global-require
+      const fx = require("../functions/fx.js");
+      let fxStamp = null;
+      if (["SAR", "USD"].includes(body.currency) || (body.currency &&
+          body.currency !== "PKR")) {
+        const out = await fx.resolve(db, { currency: body.currency,
+          date: pkToday(), override: body.rate ? { rate: body.rate,
+            reason: body.rateReason || body.note ||
+              "Rate agreed with the vendor" } : null,
+          who, mayOverride: true, document: `${number} vendor cost` });
+        if (!out.ok) {
+          res.status(out.status).json({ error: out.error,
+            missingRate: out.missingRate === true });
+          return;
+        }
+        fxStamp = out.value;
+        body.rate = Number(fxStamp.fxRate);
+      }
       const v = ql.validateCost(body, ql.quotationLines(qn.explodeServices(
         (q.quotation && typeof q.quotation === "object") ? q.quotation : {})),
-      vendor);
+      vendor, (await fx.listCurrencies(db)).filter((c) => c.active)
+        .map((c) => c.code));
       if (!v.ok) {
         res.status(400).json({ error: v.error });
         return;
@@ -4790,6 +5133,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const now = new Date().toISOString();
       const batch = db.batch();
       batch.set(db.collection("quotationCosts").doc(id), { ...v.value,
+        ...(fxStamp ? { rateSource: fxStamp.rateSource,
+          autoRate: fxStamp.autoRate || "" } : {}),
         quotation: number, status: "entered", enteredBy: who.email,
         enteredByName: who.name, dept: who.department, enteredAt: now,
         history: [{ what: "Vendor cost entered", by: who.name, at: now }] });
@@ -4935,11 +5280,389 @@ function createApp(db, { log, auth = null, FieldValue = null,
   });
 
   /** Quotations and what became of them, per person. */
+  /**
+   * Confirm a quotation: one invoice, posted to the agent's or the
+   * customer's ledger, and the quotation set to Confirmed. Pressing
+   * it again answers with the invoice already standing.
+   */
+  app.post("/admin/quotation-confirm", express.json({ limit: "1mb" }),
+    async (req, res, next) => {
+      try {
+        const who = await linkCaller(req, res, ["quotations.manage",
+          "invoices.create"]);
+        if (!who) return;
+        const gate = await requireStaff(req, "invoices.create");
+        if (!gate.ok) {
+          res.status(403).json({ error: "Your login may not confirm a " +
+            "quotation: it needs permission to raise invoices." });
+          return;
+        }
+        // Operations fulfils a sale; it does not make or change one.
+        if (who.department === "operations" && !who.see.finance) {
+          res.status(403).json({ error: "not authorised" });
+          return;
+        }
+        const body = req.body || {};
+        const number = String(body.number || "").trim().slice(0, 80);
+        const snap = number && !number.includes("/")
+          ? await db.collection("quotations").doc(number).get() : null;
+        if (!snap || !snap.exists || !who.sees(snap.data() || {})) {
+          res.status(404).json({ error: "This quotation is not available " +
+            "to you." });
+          return;
+        }
+        // eslint-disable-next-line global-require
+        const qn = require("../functions/quotation-native.js");
+        // eslint-disable-next-line global-require
+        const { nextInvoiceNumber } = require("../functions/doc-number.js");
+        // eslint-disable-next-line global-require
+        const { postInvoiceSale } = require("../functions/invoice-ledger.js");
+        const staff = ((await db.collection("staff").doc(gate.email).get())
+          .data()) || {};
+        const out = await require("../functions/quotation-confirm.js")
+          .confirmQuotation(db, { number, invoice: body.invoice,
+            by: gate.email }, {
+            nextInvoiceNumber,
+            setConfirmed: async (n) => {
+              const cur = String(((await db.collection("quotations").doc(n)
+                .get()).data() || {}).status || "");
+              if (qn.bkIsConfirmed(cur)) return {};
+              const r = await qn.runNativeQuotationAction({ db, log,
+                action: "quotationStatus",
+                params: { quotationNo: n, status: "Confirmed" },
+                by: gate.email, viewer: { email: gate.email, staff } });
+              return r.status === "done" ? (r.result || {})
+                : { error: r.error || "status not changed" };
+            },
+            postSale: async (id) => {
+              const o = await postInvoiceSale(db, id,
+                { email: gate.email, all: true });
+              if (o.status === 200) {
+                try {
+                  await require("../functions/invoice-booking.js")
+                    .ensureInvoiceBooking(db, id);
+                } catch (e) {
+                  console.error("invoice booking failed",
+                    String(e).slice(0, 300));
+                }
+              }
+              return o;
+            },
+            audit: (a) => qn.writeQuotationAudit(db,
+              { ...a, actor: gate.email, now: new Date() }, log),
+          });
+        res.status(out.status).json(out.body);
+      } catch (e) {
+        next(e);
+      }
+    });
+
+  /** A confirmed quotation was changed: its invoice is brought to match. */
+  app.post("/admin/quotation-amend", express.json({ limit: "1mb" }),
+    async (req, res, next) => {
+      try {
+        const who = await linkCaller(req, res, ["quotations.manage",
+          "invoices.create"]);
+        if (!who) return;
+        const gate = await requireStaff(req, "invoices.create");
+        if (!gate.ok) {
+          res.status(403).json({ error: "Your login may not change an " +
+            "invoice: it needs permission to raise invoices." });
+          return;
+        }
+        // Operations fulfils a sale; it does not make or change one.
+        if (who.department === "operations" && !who.see.finance) {
+          res.status(403).json({ error: "not authorised" });
+          return;
+        }
+        const body = req.body || {};
+        const number = String(body.number || "").trim().slice(0, 80);
+        const snap = number && !number.includes("/")
+          ? await db.collection("quotations").doc(number).get() : null;
+        if (!snap || !snap.exists || !who.sees(snap.data() || {})) {
+          res.status(404).json({ error: "This quotation is not available " +
+            "to you." });
+          return;
+        }
+        // eslint-disable-next-line global-require
+        const qn = require("../functions/quotation-native.js");
+        // eslint-disable-next-line global-require
+        const { postInvoiceSale } = require("../functions/invoice-ledger.js");
+        // eslint-disable-next-line global-require
+        const out = await require("../functions/quotation-amend.js")
+          .amendQuotation(db, { number, invoice: body.invoice,
+            reason: body.reason, by: gate.email }, {
+            postSale: (id) => postInvoiceSale(db, id,
+              { email: gate.email, all: true }),
+            audit: (a) => qn.writeQuotationAudit(db,
+              { ...a, actor: gate.email, now: new Date() }, log),
+          });
+        res.status(out.status).json(out.body);
+      } catch (e) {
+        next(e);
+      }
+    });
+
+  /*
+   * Currencies and the daily rate of exchange (functions/fx.js). Every
+   * signed-in staff member reads them. The CEO, an Admin (Manager), the
+   * Accounts manager, the Operations manager and anyone given
+   * `fx.manage` change them. `fxCurrencies`, `fxDailyRates` and
+   * `fxOverrides` are opened by no Firestore rule.
+   */
+  const fxCaller = async (req, res) => {
+    const gate = await requireStaffAny(req, ["accounts.view",
+      "invoices.view", "quotations.view", "bookings.view", "rates.view",
+      "crm.view"]);
+    if (!gate.ok) {
+      res.status(gate.status).json({ error: gate.error });
+      return null;
+    }
+    const owner = SUPER_ADMINS.includes(gate.email);
+    const staff = owner ? { name: "CEO", department: "super" }
+      : ((await db.collection("staff").doc(gate.email).get()).data() || {});
+    const deptAdmin = staff.role === "deptAdmin";
+    const granted = (staff.perms || {})["fx.manage"] === true;
+    const manage = owner || staff.role === "systemAdmin" || granted ||
+      (deptAdmin && ["accounts", "operations"].includes(staff.department));
+    // A rate typed over the daily one on a transaction.
+    const override = manage || worksAccounts(staff) ||
+      (staff.perms || {})["fx.override"] === true;
+    return { email: gate.email, name: String(staff.name || gate.email),
+      department: String(staff.department || ""), manage, override,
+      seeAll: owner || staff.role === "systemAdmin" ||
+        worksAccounts(staff) };
+  };
+
+  app.get("/admin/fx/overview", async (req, res, next) => {
+    try {
+      const who = await fxCaller(req, res);
+      if (!who) return;
+      // eslint-disable-next-line global-require
+      const fx = require("../functions/fx.js");
+      const day = fx.isDate(req.query.date) ? String(req.query.date)
+        : pkToday();
+      const [currencies, snap, ov] = await Promise.all([
+        fx.listCurrencies(db), db.collection("fxDailyRates").get(),
+        who.manage || who.seeAll
+          ? db.collection("fxOverrides").get() : { docs: [] }]);
+      const rates = snap.docs.map((d) => ({ id: d.id, ...(d.data() || {}) }))
+        .sort((a, b) => String(b.date).localeCompare(String(a.date)) ||
+          String(a.from).localeCompare(String(b.from)));
+      const current = [];
+      const missing = [];
+      for (const c of currencies.filter((x) => x.active &&
+        x.code !== fx.BASE)) {
+        const r = fx.pickRate(rates, c.code, day);
+        if (r) current.push({ currency: c.code, ...r });
+        else {
+          // eslint-disable-next-line no-await-in-loop
+          const s = await fx.standingRate(db, c.code);
+          if (s) current.push({ currency: c.code, rate: s,
+            source: "standing", date: "" });
+          else missing.push(c.code);
+        }
+      }
+      res.status(200).json({ ok: true, base: fx.BASE, date: day, currencies,
+        current, missing, rates: rates.slice(0, 500),
+        overrides: ov.docs.map((d) => d.data() || {})
+          .sort((a, b) => String(b.at).localeCompare(String(a.at)))
+          .slice(0, 200),
+        can: { manage: who.manage, override: who.override } });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** The rate a transaction in this currency on this date would use. */
+  app.get("/admin/fx/rate", async (req, res, next) => {
+    try {
+      const who = await fxCaller(req, res);
+      if (!who) return;
+      // eslint-disable-next-line global-require
+      const fx = require("../functions/fx.js");
+      const out = await fx.resolve(db, { currency: req.query.currency,
+        date: fx.isDate(req.query.date) ? req.query.date : pkToday(), who });
+      if (!out.ok) {
+        res.status(200).json({ ok: true, missing: out.missingRate === true,
+          error: out.error, can: { manage: who.manage,
+            override: who.override } });
+        return;
+      }
+      res.status(200).json({ ok: true, missing: false, ...out.value,
+        can: { manage: who.manage, override: who.override } });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * The rate stamped on a document being saved: the daily rate, or the
+   * one typed over it by someone allowed to, with the reason on record.
+   */
+  app.post("/admin/fx/apply", express.json(), async (req, res, next) => {
+    try {
+      const who = await fxCaller(req, res);
+      if (!who) return;
+      // eslint-disable-next-line global-require
+      const fx = require("../functions/fx.js");
+      const b = req.body || {};
+      const out = await fx.resolve(db, { currency: b.currency,
+        date: fx.isDate(b.date) ? b.date : pkToday(),
+        override: b.rate != null && b.rate !== ""
+          ? { rate: b.rate, reason: b.reason } : null,
+        who, mayOverride: who.override,
+        document: String(b.document || "").slice(0, 120) });
+      if (!out.ok) {
+        res.status(out.status).json({ error: out.error,
+          missingRate: out.missingRate === true });
+        return;
+      }
+      res.status(200).json({ ok: true, ...out.value });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** A payment received in a foreign invoice's own currency. */
+  app.post("/admin/fx/settle", express.json(), async (req, res, next) => {
+    try {
+      const who = await fxCaller(req, res);
+      if (!who) return;
+      const gate = await requireStaff(req, "accounts.post");
+      if (!gate.ok && !who.seeAll) {
+        res.status(403).json({ error: "Only Accounts records a payment." });
+        return;
+      }
+      const b = req.body || {};
+      // eslint-disable-next-line global-require
+      const sg = require("../functions/safeguards.js");
+      const books = await sg.readBooks(db);
+      // eslint-disable-next-line global-require
+      const out = await require("../functions/fx-ledger.js").settleInvoice(db,
+        { invoiceId: b.invoiceId, receivedFx: b.receivedFx, method: b.method,
+          rate: b.rate, reason: b.reason, who, mayOverride: who.override,
+          accountId: b.accountId,
+          // The day the money came in, when the operator chose one.
+          ...(/^\d{4}-\d{2}-\d{2}$/.test(String(b.date || "")) &&
+            Number.isFinite(Date.parse(`${b.date}T07:00:00Z`)) &&
+            Date.parse(`${b.date}T07:00:00Z`) <= Date.now() + 86400000
+            ? { now: new Date(`${b.date}T07:00:00Z`) } : {}) },
+        { isClosed: (d) => sg.isClosed(books, d),
+          // eslint-disable-next-line global-require
+          partyIdFor: require("../functions/invoice-ledger.js").partyIdFor });
+      res.status(out.status).json(out.body);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Everything recorded in a foreign currency, and the exchange result. */
+  app.get("/admin/fx/report", async (req, res, next) => {
+    try {
+      const who = await fxCaller(req, res);
+      if (!who) return;
+      if (!who.manage && !who.seeAll) {
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const fx = require("../functions/fx.js");
+      // eslint-disable-next-line global-require
+      const out = await require("../functions/fx-ledger.js").currencyReport(db,
+        { from: fx.isDate(req.query.from) ? String(req.query.from) : "",
+          to: fx.isDate(req.query.to) ? String(req.query.to) : "" });
+      res.status(200).json({ ok: true, ...out });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  app.post("/admin/fx/rates", express.json(), async (req, res, next) => {
+    try {
+      const who = await fxCaller(req, res);
+      if (!who) return;
+      if (!who.manage) {
+        res.status(403).json({ error: "Your login may not change the " +
+          "daily rates." });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const fx = require("../functions/fx.js");
+      const v = fx.validateRate(req.body, await fx.listCurrencies(db));
+      if (!v.ok) {
+        res.status(400).json({ error: v.error });
+        return;
+      }
+      const id = fx.rateId(v.value);
+      const ref = db.collection("fxDailyRates").doc(id);
+      const prev = (await ref.get()).data();
+      const at = new Date().toISOString();
+      const withdraw = (req.body || {}).withdraw === true;
+      const doc = { ...v.value, status: withdraw ? "withdrawn" : "approved",
+        createdBy: prev ? prev.createdBy : who.email,
+        createdByName: prev ? prev.createdByName : who.name,
+        createdAt: prev ? prev.createdAt : at,
+        updatedBy: who.email, updatedByName: who.name, updatedAt: at,
+        history: [...((prev || {}).history || []), { rate: v.value.rate,
+          remarks: v.value.remarks, by: who.name, at,
+          what: withdraw ? "withdrawn" : prev ? "changed" : "added",
+          ...(prev ? { was: prev.rate } : {}) }].slice(-50) };
+      const batch = db.batch();
+      batch.set(ref, doc);
+      batch.set(db.collection("activity").doc(), { user: who.email,
+        action: `Daily rate ${doc.history[doc.history.length - 1].what}`,
+        detail: `${v.value.from} to ${v.value.to} ${v.value.rate} from ` +
+          `${v.value.date}${prev ? ` (was ${prev.rate})` : ""}`,
+        at, module: "fx" });
+      await batch.commit();
+      res.status(200).json({ ok: true, id });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  app.post("/admin/fx/currencies", express.json(), async (req, res, next) => {
+    try {
+      const who = await fxCaller(req, res);
+      if (!who) return;
+      if (!who.manage) {
+        res.status(403).json({ error: "Your login may not change the " +
+          "currency list." });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const fx = require("../functions/fx.js");
+      const v = fx.validateCurrency(req.body);
+      if (!v.ok) {
+        res.status(400).json({ error: v.error });
+        return;
+      }
+      const at = new Date().toISOString();
+      const { code: c, ...rest } = v.value;
+      const batch = db.batch();
+      batch.set(db.collection("fxCurrencies").doc(c),
+        { ...rest, updatedBy: who.email, updatedAt: at });
+      batch.set(db.collection("activity").doc(), { user: who.email,
+        action: "Currency saved", detail: `${c} ${rest.name} ` +
+          `${rest.active ? "on" : "off"}`, at, module: "fx" });
+      await batch.commit();
+      res.status(200).json({ ok: true });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   app.get("/admin/quotation-performance", async (req, res, next) => {
     try {
       const who = await linkCaller(req, res, ["quotations.view",
         "quotations.manage", "accounts.reports"]);
       if (!who) return;
+      // Sales figures are not an Operations desk's to read.
+      if (who.opsDesk && !who.see.finance && !who.opsManager) {
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
       // eslint-disable-next-line global-require
       const ql = require("../functions/quotation-link.js");
       // eslint-disable-next-line global-require
@@ -4958,14 +5681,28 @@ function createApp(db, { log, auth = null, FieldValue = null,
           return (!from || d >= from) && (!to || d <= to);
         })
         .map((q) => ({ number: q.number, status: q.status,
-          preparedBy: q.preparedBy, netTotalPkr: q.netTotalPkr }));
+          preparedBy: q.preparedBy, netTotalPkr: q.netTotalPkr,
+          type: ql.typeLabel(q.type), clientType: q.clientType }));
+      // The lists to pick from come from the whole period; the
+      // figures from what is picked.
+      const uniq = (f) => [...new Set(quotations.map((q) =>
+        String(q[f] || "").trim()).filter(Boolean))].sort();
+      const options = { people: uniq("preparedBy"), types: uniq("type") };
+      const pick = { by: "preparedBy", type: "type", client: "clientType" };
+      const picked = quotations.filter((q) => Object.keys(pick).every((k) => {
+        const want = String(req.query[k] || "").trim().slice(0, 120);
+        return !want || String(q[pick[k]] || "").trim() === want;
+      }));
       const invoices = inv.docs.map((d) => d.data() || {})
         .filter((i) => i.quotationNumber)
         .map((i) => ({ quotationNumber: i.quotationNumber, kind: i.kind,
           status: i.status, totalPkr: ps.invoiceTotal(i),
           paidPkr: Number(i.paidPkr) || 0 }));
       res.status(200).json({ ok: true, everyone: all,
-        rows: ql.performance(quotations, invoices) });
+        ...options,
+        rows: ql.performance(picked, invoices),
+        byType: ql.conversionBy(picked, "type", invoices),
+        byClient: ql.conversionBy(picked, "clientType", invoices) });
     } catch (e) {
       next(e);
     }
@@ -5971,6 +6708,17 @@ function createApp(db, { log, auth = null, FieldValue = null,
           // Quotations run on this system's own database only. The
           // Google Sheet engine is no longer reachable from here
           // (owner decision 2026-12-11).
+          // Confirmed is reached through Confirm quotation only: that
+          // step raises the one invoice. A bare status change would
+          // leave a "confirmed" quotation with no sale behind it.
+          if (action === "quotationStatus" &&
+              ["Confirmed", "Partially Paid", "Fully Paid", "Paid Closed",
+                "Closed"].includes(String(params.status || ""))) {
+            await finish({ status: "failed", code: "use_confirm",
+              error: "Use Confirm quotation: it raises the invoice and " +
+                "sets the quotation to Confirmed." });
+            return;
+          }
           let out;
           {
             // eslint-disable-next-line global-require

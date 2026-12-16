@@ -18,25 +18,26 @@ Widget _host(Widget child) => MaterialApp(
 
 void main() {
   group('quotationPdfShareLink', () {
-    test('stored URL wins', () {
+    test('a link kept with the record is offered', () {
       expect(
         quotationPdfShareLink(
-          pdfUrl: 'https://drive.example/q.pdf',
+          pdfUrl: 'https://files.example/q.pdf',
           driveFileId: 'file-1',
         ),
-        'https://drive.example/q.pdf',
+        'https://files.example/q.pdf',
       );
     });
 
-    test('Drive view link from the file id when no URL stored', () {
+    test('a Google Drive or Sheet link is never offered', () {
+      expect(quotationPdfShareLink(pdfUrl: '', driveFileId: 'file-1'), isNull);
       expect(
-        quotationPdfShareLink(pdfUrl: '', driveFileId: 'file-1'),
-        'https://drive.google.com/file/d/file-1/view',
-      );
+          quotationPdfShareLink(
+              pdfUrl: 'https://drive.google.com/file/d/x/view'),
+          isNull);
       expect(
-        quotationPdfShareLink(driveFileId: 'file-1'),
-        'https://drive.google.com/file/d/file-1/view',
-      );
+          quotationPdfShareLink(
+              pdfUrl: 'https://docs.google.com/spreadsheets/d/x'),
+          isNull);
     });
 
     test('null when nothing is stored (never a made-up link)', () {
@@ -162,13 +163,13 @@ void main() {
       }
       // The honest reason is visible (caption) and on the tooltips.
       expect(
-        find.text('PDF not available yet — open the quotation to download it'),
+        find.text('Open the quotation to download it'),
         findsOneWidget,
       );
       expect(find.byType(Tooltip), findsWidgets);
     });
 
-    testWidgets('panel: Drive file id alone enables the actions',
+    testWidgets('panel: an old Drive file id opens nothing',
         (tester) async {
       await tester.pumpWidget(_host(const QuotationPdfActions(
         number: 'MFLY-UMR-2026-0352',
@@ -181,7 +182,7 @@ void main() {
           matching: find.byType(OutlinedButton),
         ),
       );
-      expect(button.onPressed, isNotNull);
+      expect(button.onPressed, isNull);
     });
 
     testWidgets('copy link writes the link to the clipboard',
@@ -238,7 +239,7 @@ void main() {
       expect(menu.enabled, isFalse);
       expect(
         menu.tooltip,
-        'PDF not available yet — open the quotation to download it',
+        'Open the quotation to download it',
       );
     });
 

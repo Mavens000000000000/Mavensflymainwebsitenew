@@ -23,11 +23,13 @@
 /// so the cumulative figure strictly grows with every payment.
 library;
 
+import '../core/utils/format.dart';
+
 /// The receipt number (and voucher reference) for one instalment:
 /// the invoice's RCP number, suffixed with the cumulative paid
 /// figure after this payment. `MF-INV-260821-000001` paid to 65,000
 /// so far › `MF-RCP-260821-000001-P65000`.
-String instalmentReceiptNumber(String invoiceNumber, int paidAfterPkr) =>
+String instalmentReceiptNumber(String invoiceNumber, num paidAfterPkr) =>
     '${invoiceNumber.replaceFirst('INV', 'RCP')}-P$paidAfterPkr';
 
 /// The reference prefix every instalment voucher of one invoice
@@ -42,9 +44,9 @@ String instalmentRefPrefix(String invoiceNumber) =>
 /// and the editor's overpayment guard make: nothing, more than is
 /// owed, or against a cancelled invoice.
 String? paymentAmountError({
-  required int amountPkr,
-  required int totalPkr,
-  required int paidPkr,
+  required num amountPkr,
+  required num totalPkr,
+  required num paidPkr,
   required String status,
 }) {
   if (status == 'cancelled') {
@@ -54,7 +56,7 @@ String? paymentAmountError({
   if (amountPkr <= 0) {
     return 'Type the amount received — it must be more than zero.';
   }
-  final outstanding = totalPkr - paidPkr;
+  final outstanding = money2(totalPkr - paidPkr);
   if (outstanding <= 0) {
     return 'Nothing is outstanding on this invoice — no payment was '
         'recorded.';
@@ -72,8 +74,8 @@ String? paymentAmountError({
 /// (audit D5): cancelled is never resurrected, paid in full is
 /// 'paid', anything between is 'partial'.
 String statusAfterPayment({
-  required int totalPkr,
-  required int paidAfterPkr,
+  required num totalPkr,
+  required num paidAfterPkr,
   required String status,
 }) {
   if (status == 'cancelled') return 'cancelled';
@@ -88,16 +90,16 @@ String statusAfterPayment({
 /// [paidPkr] is everything received on the invoice so far, this
 /// receipt included.
 String? receiptEditError({
-  required int amountPkr,
-  required int oldAmountPkr,
-  required int totalPkr,
-  required int paidPkr,
+  required num amountPkr,
+  required num oldAmountPkr,
+  required num totalPkr,
+  required num paidPkr,
 }) {
   if (amountPkr <= 0) {
     return 'Enter the amount received. To take a receipt out '
         'altogether, delete it.';
   }
-  final paidAfter = paidPkr - oldAmountPkr + amountPkr;
+  final paidAfter = money2(paidPkr - oldAmountPkr + amountPkr);
   if (paidAfter > totalPkr) {
     return 'That would make PKR $paidAfter received on an invoice of '
         'PKR $totalPkr.';
@@ -107,7 +109,7 @@ String? receiptEditError({
 
 /// The number of the receipt that settles an invoice: the plain
 /// `…RCP…` one, unless a receipt already holds it.
-String receiptNumberForSettling(String invoiceNumber, int totalPkr,
+String receiptNumberForSettling(String invoiceNumber, num totalPkr,
         {required bool plainTaken}) =>
     plainTaken
         ? instalmentReceiptNumber(invoiceNumber, totalPkr)

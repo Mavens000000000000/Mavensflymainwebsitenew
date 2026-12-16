@@ -19,16 +19,16 @@ typedef VendorSpendRow = ({
   Party vendor,
 
   /// Cost booked in the period by cost service id; '' = anything else.
-  Map<String, int> byService,
-  int bookedPkr,
-  int paidPkr,
+  Map<String, num> byService,
+  num bookedPkr,
+  num paidPkr,
 
   /// Paid in the period by the service the payment named; '' = a
   /// payment that did not say.
-  Map<String, int> paidByService,
+  Map<String, num> paidByService,
 
   /// What is owed to the vendor today, whatever the period.
-  int owedPkr,
+  num owedPkr,
 });
 
 /// Vendors with a cost booked or a payment made from [from] to [to]
@@ -43,9 +43,9 @@ List<VendorSpendRow> vendorSpend(
   };
   final out = <VendorSpendRow>[];
   for (final v in parties.where((p) => p.type == 'vendor')) {
-    final by = <String, int>{};
-    final paidBy = <String, int>{};
-    var paid = 0;
+    final by = <String, num>{};
+    final paidBy = <String, num>{};
+    num paid = 0;
     for (final t in txns) {
       if (t.partyId != v.id || !isLiveTxn(t)) continue;
       if (t.date.isBefore(from) || t.date.isAfter(end)) continue;
@@ -66,7 +66,7 @@ List<VendorSpendRow> vendorSpend(
         by[s] = (by[s] ?? 0) + t.amountPkr;
       }
     }
-    final booked = by.values.fold(0, (a, b) => a + b);
+    final booked = by.values.fold<num>(0, (a, b) => a + b);
     if (booked == 0 && paid == 0) continue;
     out.add((
       vendor: v,
@@ -133,7 +133,7 @@ class _VendorSpendState extends ConsumerState<VendorSpendDialog> {
             (x.byService[s] ?? 0) != 0 || (x.paidByService[s] ?? 0) != 0))
           s,
     ];
-    int sum(int Function(VendorSpendRow) f) => all.fold(0, (a, x) => a + f(x));
+    num sum(num Function(VendorSpendRow) f) => all.fold<num>(0, (a, x) => a + f(x));
     final booked = sum((x) => x.bookedPkr);
     final paid = sum((x) => x.paidPkr);
     final headers = [

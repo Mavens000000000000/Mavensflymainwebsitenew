@@ -141,7 +141,7 @@ void main() {
       expect(buckets[3], 20); // remainder of the old charge → 90+
       expect(buckets[0], 50); // fresh charge untouched → 0–30
       expect(buckets[1] + buckets[2], 0);
-      expect(buckets.fold(0, (a, b) => a + b),
+      expect(buckets.fold<num>(0, (a, b) => a + b),
           partyBalance(customer, txns));
     });
   });
@@ -163,8 +163,8 @@ void main() {
 
     test('trial balance always balances', () {
       final rowsData = trialBalance(accounts, txns);
-      final dr = rowsData.fold(0, (s, r) => s + r.debit);
-      final cr = rowsData.fold(0, (s, r) => s + r.credit);
+      final dr = rowsData.fold<num>(0, (s, r) => s + r.debit);
+      final cr = rowsData.fold<num>(0, (s, r) => s + r.credit);
       expect(dr, cr);
     });
 
@@ -208,7 +208,7 @@ void main() {
           accounts, txns, DateTime(2026, 7, 1), DateTime(2026, 7, 31));
       // receipt into cash, transfer out of cash, transfer into bank.
       expect(book.length, 3);
-      final net = book.fold(0, (s, r) => s + r.signed);
+      final net = book.fold<num>(0, (s, r) => s + r.signed);
       expect(net, 1000); // 1000 in, 400 moved cash→bank nets to zero
     });
 
@@ -227,7 +227,7 @@ void main() {
       final umrahOnly = salesByPeriod(
           txns, DateTime(2026, 7, 1), DateTime(2026, 8, 31),
           dept: 'umrah');
-      expect(umrahOnly.fold(0, (s, r) => s + r.amount), 5000);
+      expect(umrahOnly.fold<num>(0, (s, r) => s + r.amount), 5000);
     });
   });
 

@@ -10,7 +10,7 @@
 ///
 /// and the desk has to count digits to tell four hundred and eighty
 /// thousand from forty-eight. Every PDF in this project already knew
-/// better — `NumberFormat('#,##0', 'en_PK')` appears in six of them,
+/// better — `NumberFormat('#,##0.##', 'en_PK')` appears in six of them,
 /// copied out each time — so the one surface people work in all day was
 /// the only one without it.
 ///
@@ -18,15 +18,15 @@
 /// so the console and the documents can share one answer to "how does
 /// this company write a number".
 ///
-/// PKR only, and no decimals: this business quotes and invoices in whole
-/// rupees, and a trailing `.00` on every figure in a dense table is
-/// noise that pushes the columns that matter off the edge.
+/// Amounts carry up to two decimal places (owner decision 2026-12-16).
+/// A whole amount prints without `.00`, so a dense table of round
+/// figures reads as it always did.
 library;
 
 import 'package:intl/intl.dart';
 
-final _grouped = NumberFormat('#,##0', 'en_PK');
-final _signed = NumberFormat('+#,##0;-#,##0', 'en_PK');
+final _grouped = MoneyFormat();
+final _signed = MoneyFormat(signed: true);
 
 /// `480000` → `480,000`. The plain grouping, for a money column that
 /// already says PKR in its header.
@@ -56,8 +56,8 @@ String percentOf(double fraction) =>
 ///
 /// `'25,000'`, `'PKR 25,000'`, `'Rs. 25,000/-'` and `'25000.00'` are all
 /// 25000. Null — and the caller says so, row by row — for anything that
-/// is not a whole-rupee amount: paisa (`'12500.50'`), a negative, or no
-/// digits at all.
+/// is not an amount: a negative, more than two decimal places, or no
+/// digits at all. `'12500.50'` is 12500.5.
 ///
 /// The visa import used to strip every non-digit and parse what was
 /// left, so `'25,000.00'` — the default two-decimal format of every
@@ -65,7 +65,7 @@ String percentOf(double fraction) =>
 /// against the customer's receivable, a hundred times the sale, with
 /// the minus on a credit note silently discarded. The journal screen
 /// had the same line.
-int? parsePkr(String raw) {
+num? parsePkr(String raw) {
   var s = raw.trim();
   if (s.isEmpty) return null;
   // Pakistani notation writes a closing "/-" after the figure. It is
@@ -86,10 +86,48 @@ int? parsePkr(String raw) {
   if (dot >= 0) {
     final fraction = s.substring(dot + 1);
     if (fraction.contains('.')) return null;
-    // Paisa are not a thing this ledger records: a real fraction is a
-    // row to reject, not a number to round.
-    if (fraction.replaceAll('0', '').isNotEmpty) return null;
+    // Up to two decimal places are an amount; a third is a typo.
+    if (fraction.length > 2 && fraction.substring(2).replaceAll('0', '').isNotEmpty) {
+      return null;
+    }
+    if (fraction.replaceAll('0', '').isNotEmpty) {
+      final v = double.tryParse(s);
+      return v == null ? null : money2(v);
+    }
     s = s.substring(0, dot);
   }
   return s.isEmpty ? null : int.tryParse(s);
+}
+
+
+/// An amount held to two decimal places; a whole amount stays an int,
+/// so `15000` is stored and compared exactly as before.
+num money2(num v) {
+  final p = (v * 100).round();
+  return p % 100 == 0 ? p ~/ 100 : p / 100;
+}
+
+/// What an operator typed as an amount: `15,111.20` → 15111.2, null
+/// when it is not a number. At most two decimal places are kept.
+num? parseAmount(String text) {
+  final t = text.replaceAll(RegExp(r'[,\s]'), '').trim();
+  if (t.isEmpty) return null;
+  final v = double.tryParse(t);
+  return v == null || !v.isFinite ? null : money2(v);
+}
+
+
+/// Groups an amount: `15000` → `15,000`, `15111.2` → `15,111.20`. A
+/// whole amount prints without decimals; any other prints two.
+class MoneyFormat {
+  MoneyFormat({this.signed = false});
+  final bool signed;
+  static final _whole = NumberFormat('#,##0', 'en_PK');
+  static final _paisa = NumberFormat('#,##0.00', 'en_PK');
+
+  String format(num v) {
+    final m = money2(v);
+    final body = (m is int ? _whole : _paisa).format(m.abs());
+    return m < 0 ? '-$body' : (signed ? '+$body' : body);
+  }
 }

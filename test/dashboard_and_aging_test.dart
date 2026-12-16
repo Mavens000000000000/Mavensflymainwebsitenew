@@ -48,7 +48,7 @@ FinTxn txn({
     );
 
 /// The dashboard tile, as the screen now computes it.
-int sumToday(List<FinTxn> txns, VoucherType t) {
+num sumToday(List<FinTxn> txns, VoucherType t) {
   final today1 = today0.add(const Duration(days: 1));
   return txns
       .where((x) =>
@@ -56,7 +56,7 @@ int sumToday(List<FinTxn> txns, VoucherType t) {
           isLiveTxn(x) &&
           !x.date.isBefore(today0) &&
           x.date.isBefore(today1))
-      .fold(0, (s, x) => s + x.amountPkr);
+      .fold<num>(0, (s, x) => s + x.amountPkr);
 }
 
 void main() {
@@ -107,7 +107,7 @@ void main() {
       final byPeriod = salesByPeriod(
           txns, today0, today0.add(const Duration(days: 1)));
       final periodTotal =
-          byPeriod.fold<int>(0, (s, b) => s + b.amount);
+          byPeriod.fold<num>(0, (s, b) => s + b.amount);
       expect(sumToday(txns, VoucherType.sale), periodTotal,
           reason: 'two tiles on one screen disagreeing is the defect');
     });
@@ -139,7 +139,7 @@ void main() {
       final rangeEnd = DateTime(2026, 8, 31).add(const Duration(days: 1));
       final aging = partyAging(party, txns,
           rangeEnd.subtract(const Duration(milliseconds: 1)));
-      final total = aging.fold<int>(0, (s, b) => s + b);
+      final total = aging.fold<num>(0, (s, b) => s + b);
       expect(total, 0,
           reason: 'the customer owes nothing, and the closing balance '
               'on the same page says so');
@@ -147,7 +147,7 @@ void main() {
 
     test('and the old cut is what produced the contradiction', () {
       final aging = partyAging(party, txns, DateTime(2026, 8, 31));
-      final total = aging.fold<int>(0, (s, b) => s + b);
+      final total = aging.fold<num>(0, (s, b) => s + b);
       expect(total, 80000,
           reason: 'this is the number that used to print beside '
               '"Closing balance Rs 0"');
@@ -158,7 +158,7 @@ void main() {
       final rangeEnd = DateTime(2026, 8, 30).add(const Duration(days: 1));
       final aging = partyAging(party, txns,
           rangeEnd.subtract(const Duration(milliseconds: 1)));
-      final total = aging.fold<int>(0, (s, b) => s + b);
+      final total = aging.fold<num>(0, (s, b) => s + b);
       expect(total, 80000,
           reason: 'an August-30 statement must not show a payment made '
               'on the 31st');

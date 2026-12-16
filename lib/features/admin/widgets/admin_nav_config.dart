@@ -220,24 +220,6 @@ const kAdminNavItems = <AdminNavItem>[
       permissionKey: 'bookings.view',
       group: 'OPERATIONS'),
   AdminNavItem(
-      icon: Icons.card_travel,
-      label: 'Packages & Services',
-      builderKey: 'packages',
-      permissionKey: 'packages.view',
-      group: 'OPERATIONS'),
-  AdminNavItem(
-      icon: Icons.miscellaneous_services_outlined,
-      label: 'Services & Rates',
-      builderKey: 'services',
-      permissionKey: 'serviceDepts',
-      group: 'OPERATIONS'),
-  AdminNavItem(
-      icon: Icons.approval_outlined,
-      label: 'Visas',
-      builderKey: 'visas',
-      permissionKey: 'visaDept',
-      group: 'OPERATIONS'),
-  AdminNavItem(
       icon: Icons.upload_file_outlined,
       label: 'Import & Posting',
       builderKey: 'importPosting',
@@ -356,22 +338,10 @@ const kAdminNavItems = <AdminNavItem>[
       group: 'FINANCE'),
   // ── CONTENT & SYSTEM ───────────────────────────────────────────────
   AdminNavItem(
-      icon: Icons.campaign_outlined,
-      label: 'Marketing Pages',
-      builderKey: 'marketing',
-      permissionKey: 'marketing.view',
-      group: 'CONTENT & SYSTEM'),
-  AdminNavItem(
       icon: Icons.table_chart_outlined,
       label: 'Google Sheets',
       builderKey: 'sheets',
       permissionKey: 'sheets.view',
-      group: 'CONTENT & SYSTEM'),
-  AdminNavItem(
-      icon: Icons.article_outlined,
-      label: 'Website Content',
-      builderKey: 'contentCms',
-      permissionKey: 'content.edit',
       group: 'CONTENT & SYSTEM'),
   AdminNavItem(
       icon: Icons.badge_outlined,

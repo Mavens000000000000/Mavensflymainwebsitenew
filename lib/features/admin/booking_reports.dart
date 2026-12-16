@@ -356,11 +356,11 @@ ReportTable buildBookingReport(
   BookingReport report,
   List<ConfirmedBooking> bookings,
   DateTime now, {
-  Map<String, int> invoiceTotals = const {},
-  Map<String, int> invoicePaid = const {},
+  Map<String, num> invoiceTotals = const {},
+  Map<String, num> invoicePaid = const {},
   /// Gross balance per invoice — see invoiceOutstandingTotals for why
   /// this cannot be derived from the two maps above.
-  Map<String, int> invoiceOutstanding = const {},
+  Map<String, num> invoiceOutstanding = const {},
   ReportPeriod period = ReportPeriod.any,
 }) {
   final selected = [
@@ -491,8 +491,8 @@ ReportTable _serviceTable(
 }
 
 ReportTable _marginTable(List<ConfirmedBooking> bookings,
-    Map<String, int> totals, Map<String, int> paid,
-    Map<String, int> outstanding) {
+    Map<String, num> totals, Map<String, num> paid,
+    Map<String, num> outstanding) {
   return ReportTable(
     const [
       'Booking', 'Customer', 'Service(s)', 'Department', 'Travel',
@@ -542,14 +542,14 @@ ReportTable _marginTable(List<ConfirmedBooking> bookings,
 /// the monthly table rather than a fourth report.
 ReportTable _profitBy(
   List<ConfirmedBooking> bookings,
-  Map<String, int> invoiceTotals, {
+  Map<String, num> invoiceTotals, {
   required String Function(ConfirmedBooking b) key,
   required String keyHeader,
   bool sortKeys = false,
 }) {
-  final count = <String, int>{};
-  final sell = <String, int>{};
-  final cost = <String, int>{};
+  final count = <String, num>{};
+  final sell = <String, num>{};
+  final cost = <String, num>{};
   for (final b in bookings) {
     final k = key(b);
     final invoiced = invoiceTotals[b.invoiceNumber] ?? 0;
@@ -566,7 +566,7 @@ ReportTable _profitBy(
     keys.sort((a, b) => (sell[b] ?? 0).compareTo(sell[a] ?? 0));
   }
 
-  String pct(int s, int p) => s == 0 ? '' : '${(p / s * 100).round()}%';
+  String pct(num s, num p) => s == 0 ? '' : '${(p / s * 100).round()}%';
   final rows = <List<String>>[
     for (final k in keys)
       () {
@@ -575,9 +575,9 @@ ReportTable _profitBy(
         return [k, '${count[k]}', '$s', '$c', '${s - c}', pct(s, s - c)];
       }(),
   ];
-  final totalSell = sell.values.fold(0, (a, b) => a + b);
-  final totalCost = cost.values.fold(0, (a, b) => a + b);
-  final totalCount = count.values.fold(0, (a, b) => a + b);
+  final totalSell = sell.values.fold<num>(0, (a, b) => a + b);
+  final totalCost = cost.values.fold<num>(0, (a, b) => a + b);
+  final totalCount = count.values.fold<num>(0, (a, b) => a + b);
   if (rows.isNotEmpty) {
     rows.add([
       'TOTAL',
@@ -665,13 +665,13 @@ String reportNote(
 /// Cancelled invoices are excluded, exactly as the invoices screen
 /// excludes them from its own totals: a void document must not become a
 /// booking's Selling figure.
-Map<String, int> invoiceSellingTotals(Iterable<InvoiceDoc> invoices) => {
+Map<String, num> invoiceSellingTotals(Iterable<InvoiceDoc> invoices) => {
       for (final i in invoices)
         if (i.status != 'cancelled') i.number: i.revenuePkr,
     };
 
 /// What each invoiced booking has actually been paid, same exclusion.
-Map<String, int> invoicePaidTotals(Iterable<InvoiceDoc> invoices) => {
+Map<String, num> invoicePaidTotals(Iterable<InvoiceDoc> invoices) => {
       for (final i in invoices)
         if (i.status != 'cancelled') i.number: i.paidPkr,
     };
@@ -692,7 +692,7 @@ Map<String, int> invoicePaidTotals(Iterable<InvoiceDoc> invoices) => {
 /// `balancePkr` is `totalPkr - paidPkr`: gross against gross, which is
 /// also what the booking's own detail panel and the invoices screen
 /// show, so the three now agree.
-Map<String, int> invoiceOutstandingTotals(Iterable<InvoiceDoc> invoices) => {
+Map<String, num> invoiceOutstandingTotals(Iterable<InvoiceDoc> invoices) => {
       for (final i in invoices)
         if (i.status != 'cancelled') i.number: i.balancePkr,
     };

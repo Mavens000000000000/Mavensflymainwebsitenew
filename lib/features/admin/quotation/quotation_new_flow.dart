@@ -71,11 +71,11 @@ const _serviceIcon = <QuotationType, IconData>{
   QuotationType.customOther: Icons.grid_view_outlined,
 };
 
-/// Real builder step count for a type: the three fixed steps
-/// (Type & customer, Price summary, Payments & review) plus one per
-/// visible block. Computed, never hardcoded, so the card can never
-/// promise a step count the builder does not have.
-int quotationStepCount(QuotationType t) => 3 + t.sections.length;
+/// Real builder step count for a type: the four fixed steps
+/// (Customer, Travellers & dates, Price summary, Payments & review)
+/// plus one per visible block. Computed, never hardcoded, so the card
+/// can never promise a step count the builder does not have.
+int quotationStepCount(QuotationType t) => 4 + t.sections.length;
 
 class _NewQuotationDialog extends StatefulWidget {
   const _NewQuotationDialog({required this.viewer, required this.loadAgents});

@@ -204,8 +204,8 @@ void main() {
     await tester.enterText(pax, '2');
     await tester.enterText(rate, '100');
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Payments & review'));
-    await tester.tap(find.text('Payments & review'));
+    await tester.ensureVisible(find.text('Review & save'));
+    await tester.tap(find.text('Review & save'));
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(AdminQuotationBuilder),

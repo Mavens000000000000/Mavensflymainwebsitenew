@@ -189,7 +189,7 @@ class _AdminQuotationBookingsState extends State<AdminQuotationBookings>
       children: [
         SectionToolbar(
           title: 'Bookings & vouchers',
-          subtitle: 'Confirmed work — money-free by design',
+          subtitle: 'Confirmed bookings and their vouchers',
           control: widget.tabControl,
         ),
         const SizedBox(height: AppSpace.sm),
@@ -521,6 +521,8 @@ Widget _bookingStatusChip(QuotationStatus s) {
     case QuotationStatus.sent:
       return StatusChip.sent(s.label);
     case QuotationStatus.followUp:
+    case QuotationStatus.underDiscussion:
+    case QuotationStatus.revised:
       return StatusChip.followUp(s.label);
     case QuotationStatus.confirmed:
     case QuotationStatus.partiallyPaid:
@@ -528,6 +530,7 @@ Widget _bookingStatusChip(QuotationStatus s) {
     case QuotationStatus.paidClosed:
       return StatusChip.confirmed(s.label);
     case QuotationStatus.cancelled:
+    case QuotationStatus.rejected:
       return StatusChip.cancelled(s.label);
     case QuotationStatus.expired:
       return StatusChip.custom(
@@ -763,9 +766,7 @@ class _VouchersTabState extends State<_VouchersTab> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Vouchers are price-free with an APPROVED stamp. Any '
-                      'amount in the voucher view-model is refused before a '
-                      'MFLY-VCH-YYYY-NNNN number is issued.',
+                      'A voucher shows the services only, never a price.',
                       style: AppType.bodySmall(color: cc.ink700),
                     ),
                   ),
@@ -865,21 +866,20 @@ class _VouchersTabState extends State<_VouchersTab> {
                       customer: '',
                       kindLabel: 'Voucher',
                       pdfUrl: _issued!.pdfUrl,
+                      onDemandTitle: _issued!.voucherNo,
+                      onDemandPdfBytes: () => renderSavedVoucherPdf(
+                        widget.adapter,
+                        quotationNo: _issued!.quotationNo,
+                        voucherNo: _issued!.voucherNo,
+                        scope: _issued!.scope,
+                      ),
                     ),
                   ],
                 ),
               ),
             if (widget.sessionIssued.isNotEmpty) ...[
               const SizedBox(height: 20),
-              Text('Issued this session', style: AppType.h3()),
-              const SizedBox(height: 4),
-              Text(
-                'Vouchers issued here stay listed for re-download and '
-                'sharing. The full voucher log stays in the system '
-                'record — a console history view needs a read action '
-                'that does not exist yet.',
-                style: AppType.bodySmall(color: cc.textSecondary),
-              ),
+              Text('Vouchers issued just now', style: AppType.h3()),
               const SizedBox(height: 8),
               for (final v in widget.sessionIssued)
                 Container(
@@ -916,6 +916,13 @@ class _VouchersTabState extends State<_VouchersTab> {
                         customer: '',
                         kindLabel: 'Voucher',
                         pdfUrl: v.pdfUrl,
+                        onDemandTitle: v.voucherNo,
+                        onDemandPdfBytes: () => renderSavedVoucherPdf(
+                          widget.adapter,
+                          quotationNo: v.quotationNo,
+                          voucherNo: v.voucherNo,
+                          scope: v.scope,
+                        ),
                       ),
                     ],
                   ),

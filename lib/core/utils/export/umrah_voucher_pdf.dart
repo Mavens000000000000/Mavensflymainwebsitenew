@@ -128,7 +128,7 @@ class UmrahVoucherData {
     return counted > 0 ? counted : pilgrims.length;
   }
 
-  int get totalNights => stays.fold(0, (s, r) => s + r.nights);
+  num get totalNights => stays.fold(0, (s, r) => s + r.nights);
 }
 
 String _f(BookingComponent c, String key) => '${c.fields[key] ?? ''}'.trim();

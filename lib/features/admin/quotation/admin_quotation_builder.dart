@@ -30,6 +30,7 @@
 /// locally from the same draft.
 library;
 
+import '../../../data/fx_api.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import '../../../core/utils/export/umrah_voucher_pdf.dart';
 import 'dart:async';
@@ -37,8 +38,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey, rootBundle;
-import 'package:flutter_riverpod/flutter_riverpod.dart'
-    show ProviderScope;
 
 import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
@@ -50,7 +49,12 @@ import '../../../core/utils/export/print_language.dart';
 import '../../../data/admin_api.dart' show quotationShareLink;
 import '../../../data/models/cms_models.dart';
 import '../../../data/models/permissions.dart' show staffCan;
-import '../admin_invoices.dart' show showInvoiceEditor;
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
+import '../admin_providers.dart' show invoicesProvider;
+import '../transaction_panel.dart' show showTransaction;
+import '../../../data/document_email.dart' show DocEmailKind;
+import '../widgets/send_email_dialog.dart' show showSendDocumentEmail;
+import 'quotation_confirm.dart';
 import '../widgets/admin_ui.dart';
 import '../widgets/console_components.dart';
 import 'admin_quotation_models.dart';
@@ -98,6 +102,7 @@ class AdminQuotationBuilder extends StatefulWidget {
     QuotationAdapter? adapter,
     this.initialDraft,
     this.initialStep = 0,
+    this.confirmQuotation = confirmQuotationOnServer,
     this.onSaved,
     this.draftStore,
     this.loadAgents = fetchQuotationAgents,
@@ -122,11 +127,14 @@ class AdminQuotationBuilder extends StatefulWidget {
   /// returns to the step the user left).
   final int initialStep;
 
+  /// Sends Confirm quotation to the server. Tests pass their own.
+  final QuotationConfirmCall confirmQuotation;
+
   /// Phase 2 (item 7, optimistic list): called on every successful
   /// save with the saved draft + result, so the list can update its
   /// row immediately instead of blanking to a spinner.
   final void Function(QuotationDraft draft, QuotationSaveResult result)?
-      onSaved;
+  onSaved;
 
   /// Autosave store (Phase 2, item 9). Injectable for tests; defaults
   /// to the localStorage-backed store.
@@ -178,6 +186,21 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   // silently. The model keeps the last good value while flagged.
   final Set<String> _invalidNumFields = {};
   bool _roeInvalid = false;
+  bool _roeTouched = false;
+  int _roeSeed = 0;
+
+  /// A new quotation starts at today's SAR rate from Daily ROE.
+  Future<void> _loadDailyRoe() async {
+    try {
+      final s = await const FxApi().rate('SAR');
+      if (!mounted || _roeTouched || s.missing || s.value <= 0) return;
+      setState(() {
+        _roe = s.value;
+        _roeSeed++;
+      });
+    } catch (_) {}
+  }
+
   bool _discountInvalid = false;
 
   bool get _numericBlocked =>
@@ -287,10 +310,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   /// Plain-words label for a save stage.
   static String _stageLabel(QuotationSaveStage stage) => switch (stage) {
-        QuotationSaveStage.saving => 'Saving quotation…',
-        QuotationSaveStage.rendering => 'Rendering PDF…',
-        QuotationSaveStage.storing => 'Preparing PDF…',
-      };
+    QuotationSaveStage.saving => 'Saving quotation…',
+    QuotationSaveStage.rendering => 'Rendering PDF…',
+    QuotationSaveStage.storing => 'Preparing PDF…',
+  };
 
   /// Stage + elapsed for a busy button/line, e.g.
   /// "Rendering PDF… (12s)". Seconds show once they mean something.
@@ -323,7 +346,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   late QuotationStatus _newStatus;
   bool _statusBusy = false;
   String? _statusError;
-  QuotationStatusResult? _statusResult;
 
   // Reopen hydration (Step E follow-up, 2026-11-28): when the
   // builder opens an EXISTING quotation, the saved record loads
@@ -365,17 +387,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   final List<int> _serviceKeys = [];
 
   // Step 7 "add payment" form state.
-  DateTime? _payDate;
-  String _payMethod = 'Bank transfer';
-  late final TextEditingController _payRefCtrl;
-  late final TextEditingController _payAmountCtrl;
-  String? _payError;
 
   /// Bumped after a payment is added so the MoneyField (B5) rebuilds
   /// with a fresh parse state — clearing the controller alone would
   /// leave its "Will be saved as …" preview describing a payment
   /// that was already recorded.
-  int _payFieldEpoch = 0;
 
   /// Per-quotation proforma theme override. Defaults to the backend's
   /// admin-only `DocumentSettings.documentTheme` (premium); the wired-up
@@ -405,8 +421,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   final List<QuotationPayment> _payments = [];
 
   static bool _hasMoreCustomer(QuotationHeader h) => [
-        h.contact, h.nationality, h.city, h.documentTitle, h.remarks, //
-      ].any((v) => v.trim().isNotEmpty);
+    h.contact, h.nationality, h.city, h.documentTitle, h.remarks, //
+  ].any((v) => v.trim().isNotEmpty);
 
   /// Step 1's optional fields stay folded until asked for, or until
   /// one of them already holds something.
@@ -436,8 +452,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     _agentCtrl = TextEditingController(text: _header.agentOrAgency);
     _agentCodeCtrl = TextEditingController(text: _header.agentCode);
     _docTitleCtrl = TextEditingController(text: _header.documentTitle);
-    _payRefCtrl = TextEditingController();
-    _payAmountCtrl = TextEditingController();
     _draftStore = widget.draftStore ?? QuotationDraftStore();
     _loadMasters();
     _loadRecent();
@@ -448,11 +462,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       _step = widget.initialStep;
     } else if (widget.header.quotationNo.isNotEmpty) {
       _loadExisting();
-    } else if (_autosaveEnabled) {
-      // Fresh new quotation: if a previous session left an autosaved
-      // draft, offer it (never apply silently — the user may have
-      // started this one on purpose, e.g. via the popup flow).
-      _restoreOffer = _draftStore.load(widget.viewer.name);
+    } else {
+      _loadDailyRoe();
+      if (_autosaveEnabled) {
+        // Fresh new quotation: if a previous session left an autosaved
+        // draft, offer it (never apply silently — the user may have
+        // started this one on purpose, e.g. via the popup flow).
+        _restoreOffer = _draftStore.load(widget.viewer.name);
+      }
     }
     _startAutosave();
     // E-13 baseline: whatever the builder opened with. Hydration
@@ -479,8 +496,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     _agentCtrl.dispose();
     _agentCodeCtrl.dispose();
     _docTitleCtrl.dispose();
-    _payRefCtrl.dispose();
-    _payAmountCtrl.dispose();
     _contentScrollCtrl.dispose();
     super.dispose();
   }
@@ -507,7 +522,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   }
 
   Future<(MasterKind, List<MasterRow>?, String?)> _fetchMaster(
-      MasterKind kind) async {
+    MasterKind kind,
+  ) async {
     try {
       final rows = await widget.adapter.getMasters(kind);
       return (kind, rows, null);
@@ -517,7 +533,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       return (
         kind,
         null,
-        'Could not load the service rates. You can still type each line by hand.'
+        'Could not load the service rates. You can still type each line by hand.',
       );
     }
   }
@@ -531,36 +547,36 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   // changed.
 
   String _kindLabel(MasterKind kind) => switch (kind) {
-        MasterKind.hotel => 'Hotels',
-        MasterKind.visa => 'Visa',
-        MasterKind.transport => 'Transport & Ziyarat',
-        MasterKind.service => 'Services',
-      };
+    MasterKind.hotel => 'Hotels',
+    MasterKind.visa => 'Visa',
+    MasterKind.transport => 'Transport & Ziyarat',
+    MasterKind.service => 'Services',
+  };
 
   IconData _kindIcon(MasterKind kind) => switch (kind) {
-        MasterKind.hotel => Icons.hotel_outlined,
-        MasterKind.visa => Icons.badge_outlined,
-        MasterKind.transport => Icons.directions_bus_outlined,
-        MasterKind.service => Icons.flight_outlined,
-      };
+    MasterKind.hotel => Icons.hotel_outlined,
+    MasterKind.visa => Icons.badge_outlined,
+    MasterKind.transport => Icons.directions_bus_outlined,
+    MasterKind.service => Icons.flight_outlined,
+  };
 
   /// The master's own detail line — the same composition the
   /// masters screen shows (city · stars · room / duration /
   /// route · vehicle / route). Empty parts are dropped, never
   /// rendered as dangling separators.
   String _masterDetail(MasterRow m) => switch (m.kind) {
-        MasterKind.hotel => [
-            if (m.city.isNotEmpty) m.city,
-            if (m.stars.isNotEmpty) m.stars,
-            if (m.roomType.isNotEmpty) m.roomType,
-          ].join(' · '),
-        MasterKind.visa => m.duration,
-        MasterKind.transport => [
-            if (m.route.isNotEmpty) m.route,
-            if (m.vehicle.isNotEmpty) m.vehicle,
-          ].join(' · '),
-        MasterKind.service => m.route,
-      };
+    MasterKind.hotel => [
+      if (m.city.isNotEmpty) m.city,
+      if (m.stars.isNotEmpty) m.stars,
+      if (m.roomType.isNotEmpty) m.roomType,
+    ].join(' · '),
+    MasterKind.visa => m.duration,
+    MasterKind.transport => [
+      if (m.route.isNotEmpty) m.route,
+      if (m.vehicle.isNotEmpty) m.vehicle,
+    ].join(' · '),
+    MasterKind.service => m.route,
+  };
 
   /// Recent quotations for the workspace strip — the same adapter
   /// call and the same viewer scope as the list screen (ADMIN sees
@@ -571,10 +587,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       final rows = await widget.adapter.listQuotations();
       if (!mounted) return;
       final isAdmin = widget.viewer.department == Department.superAdmin;
-      final scoped = rows
-          .where((r) => isAdmin || r.preparedBy == widget.viewer.name)
-          .toList()
-        ..sort((a, b) => b.date.compareTo(a.date));
+      final scoped =
+          rows
+              .where((r) => isAdmin || r.preparedBy == widget.viewer.name)
+              .toList()
+            ..sort((a, b) => b.date.compareTo(a.date));
       setState(() {
         _recentLoading = false;
         _recentError = null;
@@ -640,6 +657,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       case QuotationStatus.sent:
         return StatusChip.sent(s.label);
       case QuotationStatus.followUp:
+      case QuotationStatus.underDiscussion:
+      case QuotationStatus.revised:
         return StatusChip.followUp(s.label);
       case QuotationStatus.confirmed:
       case QuotationStatus.partiallyPaid:
@@ -647,6 +666,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       case QuotationStatus.paidClosed:
         return StatusChip.confirmed(s.label);
       case QuotationStatus.cancelled:
+      case QuotationStatus.rejected:
         return StatusChip.cancelled(s.label);
       case QuotationStatus.expired:
         return StatusChip.custom(
@@ -778,8 +798,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       ..addAll([for (var i = 0; i < _visas.length; i++) _nextLineKey++]);
     _transportKeys
       ..clear()
-      ..addAll(
-          [for (var i = 0; i < _transport.length; i++) _nextLineKey++]);
+      ..addAll([for (var i = 0; i < _transport.length; i++) _nextLineKey++]);
     _serviceKeys
       ..clear()
       ..addAll([for (var i = 0; i < _services.length; i++) _nextLineKey++]);
@@ -794,16 +813,22 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         child: LinearProgressIndicator(),
       );
     }
-    final String? message = _existingError ??
+    final String? message =
+        _existingError ??
         (_existingSummaryOnly
             ? 'This is an older record whose lines were not migrated '
-                'into this system — only its summary is here, so the '
-                'fields below start blank. Do not save from this '
-                'screen unless you mean to replace the saved quotation.'
+                  'into this system — only its summary is here, so the '
+                  'fields below start blank. Do not save from this '
+                  'screen unless you mean to replace the saved quotation.'
             : null);
     if (message == null) return const SizedBox.shrink();
     return Container(
-      margin: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm, AppSpace.md, 0),
+      margin: const EdgeInsets.fromLTRB(
+        AppSpace.md,
+        AppSpace.sm,
+        AppSpace.md,
+        0,
+      ),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: cc.warning.withValues(alpha: .1),
@@ -863,8 +888,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     discountValue: _discountValue,
   );
 
-  double get _received => _payments.fold(0.0, (s, p) => s + p.amountPkr);
-
   /// Readiness check — the checks the QUOTATION tab shows before save.
   /// Pure function in document_wiring (testable): a blank line totals 0
   /// and does NOT count as priced.
@@ -881,10 +904,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     // the last good value in the model — Save must stay off until
     // the operator fixes the highlighted field, never price off
     // the stale value silently.
-    (
-      label: 'Valid numbers (fix highlighted fields)',
-      ok: !_numericBlocked,
-    ),
+    (label: 'Valid numbers (fix highlighted fields)', ok: !_numericBlocked),
     // S1-01: the reopen banner always SAID "do not save over this
     // quotation until it loads" — now the gate enforces it. While
     // an existing quotation is still loading, after its load
@@ -893,9 +913,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     // saved record with blank/partial lines.
     (
       label: 'Saved quotation finished loading',
-      ok: !_loadingExisting &&
-          _existingError == null &&
-          !_existingSummaryOnly,
+      ok: !_loadingExisting && _existingError == null && !_existingSummaryOnly,
     ),
     // H1 (2026-12-06): a hotel stay whose check-out is not after
     // check-in must never save. Nights clamp to 0 in the model so
@@ -926,8 +944,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// quotation) always wins. Server expiry behaviour is unchanged.
   DateTime _defaultValidUntil() {
     final now = DateTime.now();
-    return DateTime(now.year, now.month, now.day)
-        .add(const Duration(days: 3));
+    return DateTime(now.year, now.month, now.day).add(const Duration(days: 3));
   }
 
   /// The draft Save sends to the adapter (contract JSON shape).
@@ -983,7 +1000,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         // number so the server upserts the SAME record. Without it
         // every edit-save issued a fresh number and forked the
         // quotation (0374 → 0375 in staging verification).
-        retryQuotationNo: retryNo ??
+        retryQuotationNo:
+            retryNo ??
             (_header.quotationNo.isNotEmpty ? _header.quotationNo : null),
         onStage: (stage) {
           if (mounted) setState(() => _saveStage = stage);
@@ -1004,6 +1022,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       // (Phase 2, item 7).
       _finishAutosave();
       widget.onSaved?.call(_draft(), result);
+      if (mounted) unawaited(_afterSave(result.quotationNo));
     } on QuotationAdapterException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -1090,10 +1109,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     Expanded(
                       child: Text(
                         'Cannot save yet',
-                        style: AppType.h2(color: cc.textPrimary).copyWith(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                        ),
+                        style: AppType.h2(
+                          color: cc.textPrimary,
+                        ).copyWith(fontSize: 20, fontWeight: FontWeight.w800),
                       ),
                     ),
                   ],
@@ -1104,8 +1122,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   style: AppType.body(color: cc.textSecondary),
                 ),
                 const SizedBox(height: 12),
-                for (final item in missing)
-                  _blockedSaveRow(dlgCtx, item.label),
+                for (final item in missing) _blockedSaveRow(dlgCtx, item.label),
                 const SizedBox(height: 8),
                 Align(
                   alignment: Alignment.centerRight,
@@ -1146,8 +1163,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               children: [
                 Text(
                   label,
-                  style: AppType.body(color: cc.textPrimary)
-                      .copyWith(fontWeight: FontWeight.w700),
+                  style: AppType.body(
+                    color: cc.textPrimary,
+                  ).copyWith(fontWeight: FontWeight.w700),
                 ),
                 if (!jumpable)
                   Padding(
@@ -1188,54 +1206,233 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     final no = _header.quotationNo;
     if (no.isEmpty) {
       showRootSnack(
-          'Save the quotation first — an invoice is built from the '
-          'saved quotation.',
-          error: true);
+        'Save the quotation first — an invoice is built from the '
+        'saved quotation.',
+        error: true,
+      );
       return;
     }
     if (_loadingExisting || _saving) {
-      showRootSnack('Wait for the quotation to finish loading first.',
-          error: true);
+      showRootSnack(
+        'Wait for the quotation to finish loading first.',
+        error: true,
+      );
       return;
     }
     if (_numericBlocked) {
       showRootSnack(
-          'Fix the highlighted amounts first — an invoice cannot be '
-          'built from figures that do not parse.',
-          error: true);
+        'Fix the highlighted amounts first — an invoice cannot be '
+        'built from figures that do not parse.',
+        error: true,
+      );
       return;
     }
     if (_hasUnsavedEdits) {
       showRootSnack(
-          'You have unsaved changes. Save the quotation first, then '
-          'create the invoice so the amounts match the saved '
-          'quotation.',
-          error: true);
+        'You have unsaved changes. Save the quotation first, then '
+        'create the invoice so the amounts match the saved '
+        'quotation.',
+        error: true,
+      );
       return;
     }
-    final prefill =
-        quotationToInvoicePrefill(_draft(), quotationNo: no);
+    final prefill = quotationToInvoicePrefill(_draft(), quotationNo: no);
     if (prefill.items.isEmpty) {
       showRootSnack(
-          'This quotation has no priced lines — there is nothing '
-          'to invoice.',
-          error: true);
+        'This quotation has no priced lines — there is nothing '
+        'to invoice.',
+        error: true,
+      );
       return;
     }
-    await showInvoiceEditor(
+    final done = await showConfirmQuotation(
       context,
-      ProviderScope.containerOf(context),
-      partyType: prefill.partyType,
-      prefillName: prefill.customerName,
-      prefillPhone: prefill.phone,
-      prefillDept: prefill.dept,
-      prefillEmail: prefill.email,
-      prefillAgency: prefill.agencyName,
-      prefillCategory: prefill.serviceCategory,
-      prefillDiscountPkr: prefill.discountPkr,
-      prefillNotes: prefill.notes,
-      prefillItems: prefill.items,
+      number: no,
+      prefill: prefill,
+      confirm: widget.confirmQuotation,
     );
+    if (done == null || !mounted) return;
+    setState(() {
+      _status = QuotationStatus.confirmed;
+      _newStatus = QuotationStatus.confirmed;
+      _statusError = null;
+    });
+    if (done.invoiceNumber.isNotEmpty) await _offerPayment(done.invoiceNumber);
+  }
+
+  /// What to do with a quotation that was just saved: send it, or
+  /// confirm it when the customer has accepted. Nothing here is a
+  /// payment; that comes after confirmation, on the invoice.
+  Future<void> _afterSave(String no) async {
+    final confirmed = _status.isConfirmedFamily;
+    final mayConfirm = staffCan(widget.viewer, 'invoices.create');
+    final next = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const ValueKey('quotation-saved-dialog'),
+        title: Text('Quotation saved: $no'),
+        content: SizedBox(
+          width: 440,
+          child: Text(
+            confirmed
+                ? 'The changes are saved. The invoice is not changed '
+                      'until you update it.'
+                : 'This is a proposal. Nothing is invoiced and no payment '
+                      'is due yet. Send it to the '
+                      '${_clientType == QuotationClientType.b2b ? 'agent' : 'customer'}'
+                      ', and confirm it when they accept.',
+            style: AppType.body(color: cc.textSecondary),
+          ),
+        ),
+        actionsOverflowButtonSpacing: 8,
+        actions: [
+          TextButton(
+            key: const ValueKey('quotation-saved-stay'),
+            onPressed: () => Navigator.pop(ctx, 'stay'),
+            child: const Text('Keep editing'),
+          ),
+          TextButton(
+            key: const ValueKey('quotation-saved-back'),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Back to quotations'),
+          ),
+          OutlinedButton.icon(
+            key: const ValueKey('quotation-saved-pdf'),
+            onPressed: () => Navigator.pop(ctx, 'pdf'),
+            icon: const Icon(Icons.download_outlined, size: 16),
+            label: const Text('Download PDF'),
+          ),
+          OutlinedButton.icon(
+            key: const ValueKey('quotation-saved-email'),
+            onPressed: () => Navigator.pop(ctx, 'email'),
+            icon: const Icon(Icons.outgoing_mail, size: 16),
+            label: const Text('Send email'),
+          ),
+          if (_status == QuotationStatus.draft)
+            OutlinedButton.icon(
+              key: const ValueKey('quotation-saved-shared'),
+              onPressed: () => Navigator.pop(ctx, 'shared'),
+              icon: const Icon(Icons.send_outlined, size: 16),
+              label: const Text('Mark as shared'),
+            ),
+          if (confirmed && mayConfirm)
+            FilledButton.icon(
+              key: const ValueKey('quotation-saved-amend'),
+              onPressed: () => Navigator.pop(ctx, 'amend'),
+              icon: const Icon(Icons.receipt_long_outlined, size: 16),
+              label: const Text('Update the invoice to match'),
+            ),
+          if (!confirmed && mayConfirm)
+            FilledButton.icon(
+              key: const ValueKey('quotation-saved-confirm'),
+              onPressed: () => Navigator.pop(ctx, 'confirm'),
+              icon: const Icon(Icons.verified_outlined, size: 16),
+              label: const Text('Customer accepted: confirm'),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || next == 'stay') return;
+    if (next == 'pdf') {
+      await _exportPdf();
+      if (mounted && _status == QuotationStatus.draft) {
+        _newStatus = QuotationStatus.sent;
+        await _changeStatus();
+      }
+    } else if (next == 'email') {
+      final sent = await showSendDocumentEmail(
+        context,
+        kind: DocEmailKind.quotation,
+        number: no,
+        to: _header.email.trim(),
+        customerName: _header.customer,
+        amountText: rs(_pricing.netTotalPkr.round()),
+        buildPdf: () async =>
+            (await renderSavedQuotationPdf(widget.adapter, no)).$1,
+      );
+      if (sent && mounted && _status == QuotationStatus.draft) {
+        _newStatus = QuotationStatus.sent;
+        await _changeStatus();
+      }
+    } else if (next == 'shared') {
+      _newStatus = QuotationStatus.sent;
+      await _changeStatus();
+      if (mounted && _statusError == null) {
+        showRootSnack('Marked as shared.');
+      } else if (mounted) {
+        showRootSnack(_statusError!, error: true);
+      }
+    } else if (next == 'confirm') {
+      await _createInvoice();
+    } else if (next == 'amend') {
+      final prefill = quotationToInvoicePrefill(_draft(), quotationNo: no);
+      if (prefill.items.isEmpty) {
+        showRootSnack('This quotation has no priced lines.', error: true);
+      } else {
+        await showAmendQuotation(
+          context,
+          number: no,
+          invoiceNumber: '',
+          prefill: prefill,
+        );
+      }
+    }
+    // Saved and dealt with: back to the quotations list.
+    if (mounted) unawaited(Navigator.of(context).maybePop());
+  }
+
+  /// After confirmation only: the invoice exists, so a payment can be
+  /// recorded against it.
+  Future<void> _offerPayment(String invoiceNumber) async {
+    final pay = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const ValueKey('quotation-payment-offer'),
+        title: Text('Invoice $invoiceNumber raised'),
+        content: const SizedBox(
+          width: 420,
+          child: Text(
+            'Has the customer paid anything? You can record the '
+            'payment now, or later from Invoices & Receipts.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Later'),
+          ),
+          FilledButton.icon(
+            key: const ValueKey('quotation-payment-now'),
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.payments_outlined, size: 16),
+            label: const Text('Record payment'),
+          ),
+        ],
+      ),
+    );
+    if (pay != true || !mounted) return;
+    InvoiceDoc? doc;
+    try {
+      final c = ProviderScope.containerOf(context, listen: false);
+      for (var i = 0; i < 12 && doc == null; i++) {
+        for (final d
+            in c.read(invoicesProvider).value ?? const <InvoiceDoc>[]) {
+          if (d.number == invoiceNumber) doc = d;
+        }
+        if (doc == null) {
+          await Future<void>.delayed(const Duration(milliseconds: 400));
+        }
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    if (doc == null) {
+      showRootSnack(
+        'Open invoice $invoiceNumber in Invoices & Receipts to '
+        'record the payment.',
+      );
+      return;
+    }
+    await showTransaction(context, doc);
   }
 
   /// Change the quotation's status through the adapter. A confirmed
@@ -1243,49 +1440,59 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Future<void> _changeStatus() async {
     final no = _header.quotationNo;
     if (no.isEmpty) {
-      setState(() => _statusError =
-          'Save the quotation first — a status needs its MFLY number.');
+      setState(
+        () => _statusError =
+            'Save the quotation first — a status needs its MFLY number.',
+      );
       return;
     }
     if (_statusBusy) return;
     // S1-01: the loaded status lands with hydration — changing it
     // mid-load would act on a stale value.
     if (_loadingExisting) {
-      setState(() => _statusError =
-          'Wait for the saved quotation to finish loading first.');
+      setState(
+        () => _statusError =
+            'Wait for the saved quotation to finish loading first.',
+      );
       return;
     }
     // S1-08: re-submitting the current status does nothing useful.
     if (_newStatus == _status) {
-      setState(() => _statusError =
-          'This quotation is already ${_status.label}.');
+      setState(
+        () => _statusError = 'This quotation is already ${_status.label}.',
+      );
       return;
     }
     // S1-08: name the consequence before it happens — a confirmed
     // status creates the booking, a cancellation ends the quotation.
     if (_newStatus.isConfirmedFamily && !_status.isConfirmedFamily) {
-      final ok = await confirmDialog(context,
-          title: 'Create booking?',
-          message: 'Setting this quotation to ${_newStatus.label} '
-              'creates its booking (MFLY-BKG-…) for '
-              '${_header.customer.isEmpty ? 'this customer' : _header.customer}. '
-              'Continue?',
-          confirmLabel: 'Create booking',
-          destructive: false);
+      final ok = await confirmDialog(
+        context,
+        title: 'Create booking?',
+        message:
+            'Setting this quotation to ${_newStatus.label} '
+            'creates its booking (MFLY-BKG-…) for '
+            '${_header.customer.isEmpty ? 'this customer' : _header.customer}. '
+            'Continue?',
+        confirmLabel: 'Create booking',
+        destructive: false,
+      );
       if (!ok || !mounted) return;
     } else if (_newStatus == QuotationStatus.cancelled) {
-      final ok = await confirmDialog(context,
-          title: 'Cancel quotation?',
-          message: 'Cancel quotation $no? It will no longer be a '
-              'live quotation for '
-              '${_header.customer.isEmpty ? 'this customer' : _header.customer}.',
-          confirmLabel: 'Cancel quotation');
+      final ok = await confirmDialog(
+        context,
+        title: 'Cancel quotation?',
+        message:
+            'Cancel quotation $no? It will no longer be a '
+            'live quotation for '
+            '${_header.customer.isEmpty ? 'this customer' : _header.customer}.',
+        confirmLabel: 'Cancel quotation',
+      );
       if (!ok || !mounted) return;
     }
     setState(() {
       _statusBusy = true;
       _statusError = null;
-      _statusResult = null;
     });
     try {
       final result = await widget.adapter.changeStatus(
@@ -1295,7 +1502,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       if (!mounted) return;
       setState(() {
         _statusBusy = false;
-        _statusResult = result;
         _status = result.status;
         _newStatus = result.status;
         _header = _header.copyWith(status: result.status);
@@ -1350,9 +1556,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         if (!DocPdfFonts.fallbackWarned) {
           DocPdfFonts.markFallbackWarned();
           showRootSnack(
-              'Brand fonts could not be loaded, so PDFs are using '
-              'fallback fonts. Urdu text may not render correctly.',
-              error: true);
+            'Brand fonts could not be loaded, so PDFs are using '
+            'fallback fonts. Urdu text may not render correctly.',
+            error: true,
+          );
         }
       }
       _fontsReady = true;
@@ -1464,9 +1671,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// from a half-loaded (or summary-only) reopen would print
   /// blank lines as if they were the quotation.
   bool _documentBlocked(ScaffoldMessengerState messenger) {
-    if (_loadingExisting ||
-        _existingError != null ||
-        _existingSummaryOnly) {
+    if (_loadingExisting || _existingError != null || _existingSummaryOnly) {
       messenger.showSnackBar(
         const SnackBar(
           content: Text(
@@ -1511,10 +1716,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Future<void> _exportPdf() async {
     final messenger = ScaffoldMessenger.of(context);
     if (_documentBlocked(messenger)) return;
-    await _runDocument(() => runPdfGuarded(() async {
-          final (bytes, title) = await _renderQuotationBytes();
-          await deliverPdf(bytes, title);
-        }));
+    await _runDocument(
+      () => runPdfGuarded(() async {
+        final (bytes, title) = await _renderQuotationBytes();
+        await deliverPdf(bytes, title);
+      }),
+    );
   }
 
   /// Preview PDF — renders the current draft locally and opens it in
@@ -1523,10 +1730,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Future<void> _previewPdf() async {
     final messenger = ScaffoldMessenger.of(context);
     if (_documentBlocked(messenger)) return;
-    await _runDocument(() => runPdfGuarded(() async {
-          final (bytes, title) = await _renderQuotationBytes();
-          await previewPdf(bytes, title);
-        }));
+    await _runDocument(
+      () => runPdfGuarded(() async {
+        final (bytes, title) = await _renderQuotationBytes();
+        await previewPdf(bytes, title);
+      }),
+    );
   }
 
   /// Print PDF — renders the current draft locally and sends it to
@@ -1534,10 +1743,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Future<void> _printPdf() async {
     final messenger = ScaffoldMessenger.of(context);
     if (_documentBlocked(messenger)) return;
-    await _runDocument(() => runPdfGuarded(() async {
-          final (bytes, title) = await _renderQuotationBytes();
-          await printPdf(bytes, title);
-        }));
+    await _runDocument(
+      () => runPdfGuarded(() async {
+        final (bytes, title) = await _renderQuotationBytes();
+        await printPdf(bytes, title);
+      }),
+    );
   }
 
   /// Preview voucher — price-free by construction. Builds the
@@ -1547,10 +1758,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Future<void> _previewVoucher() async {
     final messenger = ScaffoldMessenger.of(context);
     if (_documentBlocked(messenger)) return;
-    await _runDocument(() => runPdfGuarded(() async {
-          final (bytes, title) = await _renderVoucherBytes();
-          await previewPdf(bytes, title);
-        }, label: 'voucher'));
+    await _runDocument(
+      () => runPdfGuarded(() async {
+        final (bytes, title) = await _renderVoucherBytes();
+        await previewPdf(bytes, title);
+      }, label: 'voucher'),
+    );
   }
 
   /// The Umrah voucher of what is on this quotation: hotels, transport
@@ -1558,19 +1771,24 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Future<void> _umrahVoucher() async {
     final messenger = ScaffoldMessenger.of(context);
     if (_documentBlocked(messenger)) return;
-    await _runDocument(() => runPdfGuarded(() async {
-          final flights = [
-            for (final s in _services)
-              if (RegExp('flight|ticket|air', caseSensitive: false)
-                  .hasMatch('${s.service} ${s.category}'))
-                UmrahFlightRow(
-                    flight: s.details,
-                    sector: s.route,
-                    departs: s.date == null
-                        ? ''
-                        : DateFormat('dd MMM yyyy').format(s.date!)),
-          ];
-          await previewUmrahVoucherPdf(UmrahVoucherData(
+    await _runDocument(
+      () => runPdfGuarded(() async {
+        final flights = [
+          for (final s in _services)
+            if (RegExp(
+              'flight|ticket|air',
+              caseSensitive: false,
+            ).hasMatch('${s.service} ${s.category}'))
+              UmrahFlightRow(
+                flight: s.details,
+                sector: s.route,
+                departs: s.date == null
+                    ? ''
+                    : DateFormat('dd MMM yyyy').format(s.date!),
+              ),
+        ];
+        await previewUmrahVoucherPdf(
+          UmrahVoucherData(
             bookingNumber: _header.quotationNo.isEmpty
                 ? 'Not saved yet'
                 : _header.quotationNo,
@@ -1581,22 +1799,26 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             stays: [
               for (final h in _hotels)
                 UmrahStayRow(
-                    hotel: h.hotel,
-                    city: h.city,
-                    roomType: h.roomType,
-                    checkIn: h.checkIn,
-                    checkOut: h.checkOut,
-                    nights: h.nights ?? 0),
+                  hotel: h.hotel,
+                  city: h.city,
+                  roomType: h.roomType,
+                  checkIn: h.checkIn,
+                  checkOut: h.checkOut,
+                  nights: h.nights ?? 0,
+                ),
             ],
             transport: [
               for (final t in _transport)
                 UmrahTransportRow(
-                    name: t.route.isNotEmpty ? t.route : t.service,
-                    type: t.vehicle),
+                  name: t.route.isNotEmpty ? t.route : t.service,
+                  type: t.vehicle,
+                ),
             ],
             outbound: flights,
-          ));
-        }, label: 'Umrah voucher'));
+          ),
+        );
+      }, label: 'Umrah voucher'),
+    );
   }
 
   /// Print voucher — same price-free preview document, sent to the
@@ -1606,10 +1828,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Future<void> _printVoucher() async {
     final messenger = ScaffoldMessenger.of(context);
     if (_documentBlocked(messenger)) return;
-    await _runDocument(() => runPdfGuarded(() async {
-          final (bytes, title) = await _renderVoucherBytes();
-          await printPdf(bytes, title);
-        }, label: 'voucher'));
+    await _runDocument(
+      () => runPdfGuarded(() async {
+        final (bytes, title) = await _renderVoucherBytes();
+        await printPdf(bytes, title);
+      }, label: 'voucher'),
+    );
   }
 
   /// The voucher scope follows the quotation type: a full package gets a
@@ -1656,25 +1880,26 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// save gate ([_readiness]) is untouched. Aligned with [_steps]:
   /// customer, then each visible block, then price, then review.
   List<QuotationStepState> _stepStates() => [
-        customerStepState(header: _header, clientType: _clientType),
-        if (_type.showsHotels) hotelsStepState(_hotels),
-        if (_type.showsVisas) visasStepState(_visas),
-        if (_type.showsTransport) transportStepState(_transport),
-        if (_type.showsOther) servicesStepState(_services),
-        priceStepState(
-          hotels: _hotels,
-          visas: _visas,
-          transport: _transport,
-          services: _services,
-        ),
-        reviewStepState(_readiness),
-      ];
+    partyStepState(header: _header, clientType: _clientType),
+    tripStepState(_header),
+    if (_type.showsHotels) hotelsStepState(_hotels),
+    if (_type.showsVisas) visasStepState(_visas),
+    if (_type.showsTransport) transportStepState(_transport),
+    if (_type.showsOther) servicesStepState(_services),
+    priceStepState(
+      hotels: _hotels,
+      visas: _visas,
+      transport: _transport,
+      services: _services,
+    ),
+    reviewStepState(_readiness),
+  ];
 
   /// Step index of a line block in [_steps] order (customer first,
   /// then each visible block, then price, then review). Used only
   /// to aim the save-hint jump at the step that owns a field.
   int _stepIndexForBlock(String block) {
-    var i = 1; // after Type & customer
+    var i = 2; // after Customer and Travellers & dates
     if (_type.showsHotels) {
       if (block == 'hotel') return i;
       i++;
@@ -1698,8 +1923,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// owns the first missing/invalid item. Navigation only —
   /// validity and the save gate are read, never changed.
   void _jumpToFirstMissing() {
-    final missing =
-        _readiness.where((r) => !r.ok).map((r) => r.label).toList();
+    final missing = _readiness.where((r) => !r.ok).map((r) => r.label).toList();
     if (missing.isEmpty) return;
     _jumpToMissing(missing.first);
   }
@@ -1733,13 +1957,18 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       }
     } else if (label == 'At least one priced line') {
       // First visible line block owns "priced line".
-      target = _stepIndexForBlock(_type.showsHotels
-          ? 'hotel'
-          : _type.showsVisas
-              ? 'visa'
-              : _type.showsTransport
-                  ? 'trn'
-                  : 'svc');
+      target = _stepIndexForBlock(
+        _type.showsHotels
+            ? 'hotel'
+            : _type.showsVisas
+            ? 'visa'
+            : _type.showsTransport
+            ? 'trn'
+            : 'svc',
+      );
+    } else if (label == 'Adults/Children/Infants pax' ||
+        label == 'Take-off and return dates') {
+      target = 1;
     } else {
       target = 0;
     }
@@ -1796,9 +2025,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     final label = _autosaveUnavailable
         ? 'Autosave unavailable'
         : at == null
-            ? 'Autosave on'
-            : 'Autosaved ${at.hour.toString().padLeft(2, '0')}:'
-                '${at.minute.toString().padLeft(2, '0')}';
+        ? 'Autosave on'
+        : 'Autosaved ${at.hour.toString().padLeft(2, '0')}:'
+              '${at.minute.toString().padLeft(2, '0')}';
     // The chip rides the builder's quiet bar (cc.surface), so it is
     // a mist pill with the palette's own tones: dark green/amber on
     // the light bar by day, the lightened pair on the dark bar at
@@ -1818,16 +2047,18 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                  _autosaveUnavailable
-                      ? Icons.cloud_off_outlined
-                      : Icons.cloud_done_outlined,
-                  size: 14,
-                  color: chipTone),
+                _autosaveUnavailable
+                    ? Icons.cloud_off_outlined
+                    : Icons.cloud_done_outlined,
+                size: 14,
+                color: chipTone,
+              ),
               const SizedBox(width: 5),
               Text(
                 label,
-                style: AppType.bodySmall(color: cc.textSecondary)
-                    .copyWith(fontWeight: FontWeight.w600, fontSize: 11.5),
+                style: AppType.bodySmall(
+                  color: cc.textSecondary,
+                ).copyWith(fontWeight: FontWeight.w600, fontSize: 11.5),
               ),
             ],
           ),
@@ -1873,10 +2104,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   child: SingleChildScrollView(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _summaryTop(),
-                        _summaryMoney(),
-                      ],
+                      children: [_summaryTop(), _summaryMoney()],
                     ),
                   ),
                 ),
@@ -1901,26 +2129,30 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       children: [
         Row(
           children: [
-            const Icon(Icons.receipt_long_outlined,
-                size: 18, color: AppColors.gold300),
+            const Icon(
+              Icons.receipt_long_outlined,
+              size: 18,
+              color: AppColors.gold300,
+            ),
             const SizedBox(width: 8),
-            Text('Summary',
-                style: AppType.h3(color: Colors.white)
-                    .copyWith(fontSize: 17, fontWeight: FontWeight.w800)),
+            Text(
+              'Summary',
+              style: AppType.h3(
+                color: Colors.white,
+              ).copyWith(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
           ],
         ),
         const SizedBox(height: AppSpace.smd),
         _summaryKv('Service', _type.label),
         _summaryKv(
           'Customer',
-          _header.customer.trim().isEmpty
-              ? '—'
-              : _header.customer.trim(),
+          _header.customer.trim().isEmpty ? '—' : _header.customer.trim(),
         ),
         _summaryKv(
           'Pax',
           '${_header.totalPax} (${_header.adults}A / '
-          '${_header.children}C / ${_header.infants}I)',
+              '${_header.children}C / ${_header.infants}I)',
         ),
         _summaryKv('Valid until', '3 days from the save date'),
       ],
@@ -1959,8 +2191,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         // lightest stop (ink500), 7.6:1 on ink800.
         Text(
           'NET TOTAL',
-          style: AppType.eyebrow(color: AppColors.gold300)
-              .copyWith(fontSize: 11, letterSpacing: 1.6),
+          style: AppType.eyebrow(
+            color: AppColors.gold300,
+          ).copyWith(fontSize: 11, letterSpacing: 1.6),
         ),
         const SizedBox(height: 4),
         FittedBox(
@@ -1975,33 +2208,34 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         const SizedBox(height: 2),
         Text(
           'NET (SAR) ${_grouped(p.netTotalSar)} · ROE $_roe',
-          style: AppType.bodySmall(
-              color: Colors.white.withValues(alpha: .78)),
+          style: AppType.bodySmall(color: Colors.white.withValues(alpha: .78)),
         ),
         if (_autosaveEnabled) ...[
           const SizedBox(height: AppSpace.smd),
           Row(
             children: [
-              Icon(Icons.cloud_done_outlined,
-                  size: 14,
-                  color: _autosaveUnavailable
-                      ? ConsoleDark.warning
-                      : ConsoleDark.success),
+              Icon(
+                Icons.cloud_done_outlined,
+                size: 14,
+                color: _autosaveUnavailable
+                    ? ConsoleDark.warning
+                    : ConsoleDark.success,
+              ),
               const SizedBox(width: 5),
               Expanded(
                 child: Text(
                   _autosaveUnavailable
                       ? 'Draft autosave unavailable on this device'
                       : at == null
-                          ? 'Draft autosave on'
-                          : 'Draft autosaved · '
-                              '${at.hour.toString().padLeft(2, '0')}:'
-                              '${at.minute.toString().padLeft(2, '0')}',
+                      ? 'Draft autosave on'
+                      : 'Draft autosaved · '
+                            '${at.hour.toString().padLeft(2, '0')}:'
+                            '${at.minute.toString().padLeft(2, '0')}',
                   style: AppType.bodySmall(
-                          color: _autosaveUnavailable
-                              ? ConsoleDark.warning
-                              : ConsoleDark.success)
-                      .copyWith(fontWeight: FontWeight.w600, fontSize: 11.5),
+                    color: _autosaveUnavailable
+                        ? ConsoleDark.warning
+                        : ConsoleDark.success,
+                  ).copyWith(fontWeight: FontWeight.w600, fontSize: 11.5),
                 ),
               ),
             ],
@@ -2011,8 +2245,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         Text(
           'Rates + ROE freeze on save — later master changes never '
           're-price this quotation.',
-          style: AppType.bodySmall(
-              color: Colors.white.withValues(alpha: .62)),
+          style: AppType.bodySmall(color: Colors.white.withValues(alpha: .62)),
         ),
       ],
     );
@@ -2045,7 +2278,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               style: OutlinedButton.styleFrom(
                 foregroundColor: Colors.white,
                 side: BorderSide(
-                    color: Colors.white.withValues(alpha: .55), width: 1.5),
+                  color: Colors.white.withValues(alpha: .55),
+                  width: 1.5,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
@@ -2058,10 +2293,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   : () {
                       if (_restoreOffer != null) {
                         showRootSnack(
-                            'Restore or discard the autosaved draft '
-                            'offered above first — saving now would '
-                            'replace it.',
-                            error: true);
+                          'Restore or discard the autosaved draft '
+                          'offered above first — saving now would '
+                          'replace it.',
+                          error: true,
+                        );
                         return;
                       }
                       final wrote = _autosaveTick();
@@ -2069,13 +2305,15 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                         showRootSnack('Draft saved.');
                       } else if (_autosaveUnavailable) {
                         showRootSnack(
-                            'Draft could not be stored on this '
-                            'device — browser storage is unavailable.',
-                            error: true);
+                          'Draft could not be stored on this '
+                          'device — browser storage is unavailable.',
+                          error: true,
+                        );
                       } else {
                         showRootSnack(
-                            'Nothing new to save — the draft is '
-                            'unchanged.');
+                          'Nothing new to save — the draft is '
+                          'unchanged.',
+                        );
                       }
                     },
               icon: const Icon(Icons.save_outlined, size: 16),
@@ -2115,14 +2353,16 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             child: Text(
               label,
               style: AppType.bodySmall(
-                  color: Colors.white.withValues(alpha: .62)),
+                color: Colors.white.withValues(alpha: .62),
+              ),
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: AppType.bodySmall(color: Colors.white)
-                  .copyWith(fontWeight: FontWeight.w700),
+              style: AppType.bodySmall(
+                color: Colors.white,
+              ).copyWith(fontWeight: FontWeight.w700),
             ),
           ),
         ],
@@ -2141,7 +2381,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         ? 'an unnamed customer'
         : d.header.customer.trim();
     return Container(
-      margin: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.smd, AppSpace.md, 0),
+      margin: const EdgeInsets.fromLTRB(
+        AppSpace.md,
+        AppSpace.smd,
+        AppSpace.md,
+        0,
+      ),
       padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
       decoration: BoxDecoration(
         color: cc.surface,
@@ -2168,8 +2413,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               '(${d.type.label}, saved '
               '${autosaveAgeLabel(offer.savedAt, DateTime.now())}). '
               'Restore it, or discard it and start fresh.',
-              style: AppType.bodySmall(color: cc.textPrimary)
-                  .copyWith(height: 1.35),
+              style: AppType.bodySmall(
+                color: cc.textPrimary,
+              ).copyWith(height: 1.35),
             ),
           ),
           const SizedBox(width: 8),
@@ -2187,19 +2433,23 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             // E-15: restoring over typing already done in this
             // fresh builder asks first — the restore replaces it.
             onPressed: () async {
-              final hasTyping = _header.customer.trim().isNotEmpty ||
+              final hasTyping =
+                  _header.customer.trim().isNotEmpty ||
                   _hotels.isNotEmpty ||
                   _visas.isNotEmpty ||
                   _transport.isNotEmpty ||
                   _services.isNotEmpty ||
                   _payments.isNotEmpty;
               if (hasTyping) {
-                final ok = await confirmDialog(context,
-                    title: 'Replace what you typed?',
-                    message: 'Restoring the autosaved draft replaces '
-                        'what you have typed in this builder so far.',
-                    confirmLabel: 'Restore draft',
-                    destructive: false);
+                final ok = await confirmDialog(
+                  context,
+                  title: 'Replace what you typed?',
+                  message:
+                      'Restoring the autosaved draft replaces '
+                      'what you have typed in this builder so far.',
+                  confirmLabel: 'Restore draft',
+                  destructive: false,
+                );
                 if (!ok || !mounted) return;
               }
               setState(() {
@@ -2227,383 +2477,404 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       canPop: _allowPop || !_hasUnsavedEdits,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        final ok = await confirmDialog(context,
-            title: 'Discard unsaved changes?',
-            message: 'This quotation has changes that have not been '
-                'saved. Leave without saving them?',
-            confirmLabel: 'Discard changes');
+        final ok = await confirmDialog(
+          context,
+          title: 'Discard unsaved changes?',
+          message:
+              'This quotation has changes that have not been '
+              'saved. Leave without saving them?',
+          confirmLabel: 'Discard changes',
+        );
         if (ok && context.mounted) {
           setState(() => _allowPop = true);
           Navigator.of(context).pop();
         }
       },
       child: Scaffold(
-      backgroundColor: cc.paper,
-      appBar: AppBar(
-        // The console's quiet bar: surface, heading ink and a
-        // hairline, like the top bar of every other console screen.
-        // The colours are set here and not left to the theme because
-        // this screen is pushed on the root navigator, whose
-        // AppBarTheme is a fixed white: at night that would be a
-        // white bar on a dark page. The NET TOTAL receipt keeps the
-        // navy, as this screen's one navy band.
-        backgroundColor: cc.surface,
-        foregroundColor: cc.ink800,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        shape: Border(bottom: BorderSide(color: cc.line)),
-        title: Text(
-          _header.quotationNo.isEmpty
-              ? 'New quotation — ${_type.label}'
-              : '${_header.quotationNo} — ${_type.label}',
-          style: AppType.h3(color: cc.ink800),
+        backgroundColor: cc.paper,
+        appBar: AppBar(
+          // The console's quiet bar: surface, heading ink and a
+          // hairline, like the top bar of every other console screen.
+          // The colours are set here and not left to the theme because
+          // this screen is pushed on the root navigator, whose
+          // AppBarTheme is a fixed white: at night that would be a
+          // white bar on a dark page. The NET TOTAL receipt keeps the
+          // navy, as this screen's one navy band.
+          backgroundColor: cc.surface,
+          foregroundColor: cc.ink800,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          shape: Border(bottom: BorderSide(color: cc.line)),
+          title: Text(
+            _header.quotationNo.isEmpty
+                ? 'New quotation — ${_type.label}'
+                : '${_header.quotationNo} — ${_type.label}',
+            style: AppType.h3(color: cc.ink800),
+          ),
+          actions: [_autosaveChip(), _actionMenu()],
         ),
-        actions: [_autosaveChip(), _actionMenu()],
-      ),
-      // Keyboard shortcuts (Phase 2, item 15): Ctrl+S save,
-      // Ctrl+Enter next/save, Ctrl+P print, Esc back. The save
-      // shortcut answers the same way as the button — it saves when
-      // ready, otherwise it shows what is missing. A shortcut can
-      // never save what the button would refuse, and it never
-      // stays silent either.
-      body: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.keyS, control: true): () {
-            _saveOrExplain();
-          },
-          const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
-            if (isLast) {
+        // Keyboard shortcuts (Phase 2, item 15): Ctrl+S save,
+        // Ctrl+Enter next/save, Ctrl+P print, Esc back. The save
+        // shortcut answers the same way as the button — it saves when
+        // ready, otherwise it shows what is missing. A shortcut can
+        // never save what the button would refuse, and it never
+        // stays silent either.
+        body: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.keyS, control: true): () {
               _saveOrExplain();
-            } else {
-              setState(() => _step++);
-            }
+            },
+            const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
+              if (isLast) {
+                _saveOrExplain();
+              } else {
+                setState(() => _step++);
+              }
+            },
+            const SingleActivator(LogicalKeyboardKey.keyP, control: true):
+                _printPdf,
+            const SingleActivator(LogicalKeyboardKey.escape): () {
+              if (_step > 0) {
+                setState(() => _step--);
+              } else {
+                Navigator.of(context).maybePop();
+              }
+            },
           },
-          const SingleActivator(LogicalKeyboardKey.keyP, control: true):
-              _printPdf,
-          const SingleActivator(LogicalKeyboardKey.escape): () {
-            if (_step > 0) {
-              setState(() => _step--);
-            } else {
-              Navigator.of(context).maybePop();
-            }
-          },
-        },
-        child: Focus(
-          autofocus: true,
-          child: Column(
-            children: [
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    // B5 (spec §4.3): on wide screens the builder is
-                    // a three-column flow — vertical step rail, step
-                    // content, sticky summary. Below the breakpoint
-                    // it keeps its stacked shape: horizontal rail on
-                    // top, summary card after the step content. The
-                    // step logic, shortcuts and action bar are the
-                    // same in both shapes.
-                    final wide = constraints.maxWidth >= 1150;
-                    final phone = constraints.maxWidth < 600;
-                    final contentScroll = SingleChildScrollView(
-                      controller: _contentScrollCtrl,
-                      padding: EdgeInsets.all(phone ? 8 : AppSpace.md),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 960),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              // E2: the working surface is the raised
-                              // layer of the screen — rail and page
-                              // sit flat beneath it, so the eye lands
-                              // on the step being worked.
-                              Container(
-                                key: _stepContentKey,
-                                padding: EdgeInsets.all(phone ? 14 : 28),
-                                decoration: BoxDecoration(
-                                  color: cc.surface,
-                                  borderRadius:
-                                      BorderRadius.circular(AppRadius.xl),
-                                  border: Border.all(color: cc.line),
-                                  // e2 is the console's raised-card
-                                  // shadow; the heavier rest shadow
-                                  // belongs to the public pages.
-                                  boxShadow: AppShadows.e2,
-                                ),
-                                // S1-01: while the saved record is
-                                // still loading, fields do not take
-                                // input — typing now would be silently
-                                // overwritten when hydration lands.
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    // Sheet header: which step this
-                                    // is, in the card itself — the
-                                    // rail says it too, but the
-                                    // working surface should name
-                                    // its own job.
-                                    Row(children: [
-                                      Container(
-                                        width: 46,
-                                        height: 46,
-                                        decoration: BoxDecoration(
-                                          gradient:
-                                              AppColors.inkGradient,
-                                          borderRadius:
-                                              BorderRadius.circular(
-                                                  AppRadius.sm),
-                                          boxShadow: const [
-                                            BoxShadow(
-                                              color: Color(0x2E102748),
-                                              blurRadius: 10,
-                                              offset: Offset(0, 4),
-                                            ),
-                                          ],
-                                        ),
-                                        child: Icon(step.icon,
-                                            size: 22,
-                                            color: AppColors.gold300),
-                                      ),
-                                      const SizedBox(width: AppSpace.smd),
-                                      Expanded(
-                                        child: Text(step.title,
-                                            style: AppType.h3(
-                                                    color:
-                                                        cc.textPrimary)
-                                                .copyWith(
-                                                    fontSize: 22,
-                                                    fontWeight:
-                                                        FontWeight.w800,
-                                                    letterSpacing: -0.3)),
-                                      ),
-                                      Container(
-                                        padding:
-                                            const EdgeInsets.symmetric(
-                                                horizontal: 12,
-                                                vertical: 6),
-                                        decoration: BoxDecoration(
-                                          color: cc.gold100,
-                                          borderRadius:
-                                              BorderRadius.circular(
-                                                  AppRadius.pill),
-                                          border: Border.all(
-                                              color: cc.gold200),
-                                        ),
-                                        child: Text(
-                                          'Step ${_step + 1} of '
-                                          '${steps.length}',
-                                          style: AppType.bodySmall(
-                                                  color: cc.gold700)
-                                              .copyWith(
-                                                  fontSize: 11.5,
-                                                  fontWeight:
-                                                      FontWeight.w700),
-                                        ),
-                                      ),
-                                    ]),
-                                    const SizedBox(height: AppSpace.md),
-                                    // Gradient rule instead of a
-                                    // hairline: the brand sweep
-                                    // fading out is the card's one
-                                    // decorative line.
-                                    Container(
-                                      height: 3,
-                                      decoration: BoxDecoration(
-                                        gradient: LinearGradient(
-                                          colors: [
-                                            cc.gold500,
-                                            cc.gold500
-                                                .withValues(alpha: 0),
-                                          ],
-                                        ),
-                                        borderRadius:
-                                            BorderRadius.circular(2),
-                                      ),
+          child: Focus(
+            autofocus: true,
+            child: Column(
+              children: [
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      // B5 (spec §4.3): on wide screens the builder is
+                      // a three-column flow — vertical step rail, step
+                      // content, sticky summary. Below the breakpoint
+                      // it keeps its stacked shape: horizontal rail on
+                      // top, summary card after the step content. The
+                      // step logic, shortcuts and action bar are the
+                      // same in both shapes.
+                      final wide = constraints.maxWidth >= 1150;
+                      final phone = constraints.maxWidth < 600;
+                      final contentScroll = SingleChildScrollView(
+                        controller: _contentScrollCtrl,
+                        padding: EdgeInsets.all(phone ? 8 : AppSpace.md),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 960),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                // E2: the working surface is the raised
+                                // layer of the screen — rail and page
+                                // sit flat beneath it, so the eye lands
+                                // on the step being worked.
+                                Container(
+                                  key: _stepContentKey,
+                                  padding: EdgeInsets.all(phone ? 14 : 28),
+                                  decoration: BoxDecoration(
+                                    color: cc.surface,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.xl,
                                     ),
-                                    const SizedBox(height: AppSpace.md),
-                                    AbsorbPointer(
-                                      absorbing: _loadingExisting,
-                                      // Step-enter transition: fade
-                                      // + 8px rise at the console's
-                                      // UI token. The child is built
-                                      // once per build — no second
-                                      // copy of the fields is ever
-                                      // mounted, so controllers and
-                                      // focus are untouched.
-                                      child: TweenAnimationBuilder<double>(
-                                        key: ValueKey(_step),
-                                        tween: Tween(begin: 0, end: 1),
-                                        duration: AppMotion.uiBase,
-                                        curve: Curves.easeOutCubic,
-                                        builder: (context, t, child) =>
-                                            Opacity(
-                                          opacity: t,
-                                          child: Transform.translate(
-                                            offset:
-                                                Offset(0, 8 * (1 - t)),
-                                            child: child,
+                                    border: Border.all(color: cc.line),
+                                    // e2 is the console's raised-card
+                                    // shadow; the heavier rest shadow
+                                    // belongs to the public pages.
+                                    boxShadow: AppShadows.e2,
+                                  ),
+                                  // S1-01: while the saved record is
+                                  // still loading, fields do not take
+                                  // input — typing now would be silently
+                                  // overwritten when hydration lands.
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      // Sheet header: which step this
+                                      // is, in the card itself — the
+                                      // rail says it too, but the
+                                      // working surface should name
+                                      // its own job.
+                                      Row(
+                                        children: [
+                                          Container(
+                                            width: 46,
+                                            height: 46,
+                                            decoration: BoxDecoration(
+                                              gradient: AppColors.inkGradient,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    AppRadius.sm,
+                                                  ),
+                                              boxShadow: const [
+                                                BoxShadow(
+                                                  color: Color(0x2E102748),
+                                                  blurRadius: 10,
+                                                  offset: Offset(0, 4),
+                                                ),
+                                              ],
+                                            ),
+                                            child: Icon(
+                                              step.icon,
+                                              size: 22,
+                                              color: AppColors.gold300,
+                                            ),
+                                          ),
+                                          const SizedBox(width: AppSpace.smd),
+                                          Expanded(
+                                            child: Text(
+                                              step.title,
+                                              style:
+                                                  AppType.h3(
+                                                    color: cc.textPrimary,
+                                                  ).copyWith(
+                                                    fontSize: 22,
+                                                    fontWeight: FontWeight.w800,
+                                                    letterSpacing: -0.3,
+                                                  ),
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 6,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: cc.gold100,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    AppRadius.pill,
+                                                  ),
+                                              border: Border.all(
+                                                color: cc.gold200,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              'Step ${_step + 1} of '
+                                              '${steps.length}',
+                                              style:
+                                                  AppType.bodySmall(
+                                                    color: cc.gold700,
+                                                  ).copyWith(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: AppSpace.md),
+                                      // Gradient rule instead of a
+                                      // hairline: the brand sweep
+                                      // fading out is the card's one
+                                      // decorative line.
+                                      Container(
+                                        height: 3,
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            colors: [
+                                              cc.gold500,
+                                              cc.gold500.withValues(alpha: 0),
+                                            ],
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            2,
                                           ),
                                         ),
-                                        child: step.content,
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(height: AppSpace.md),
+                                      AbsorbPointer(
+                                        absorbing: _loadingExisting,
+                                        // Step-enter transition: fade
+                                        // + 8px rise at the console's
+                                        // UI token. The child is built
+                                        // once per build — no second
+                                        // copy of the fields is ever
+                                        // mounted, so controllers and
+                                        // focus are untouched.
+                                        child: TweenAnimationBuilder<double>(
+                                          key: ValueKey(_step),
+                                          tween: Tween(begin: 0, end: 1),
+                                          duration: AppMotion.uiBase,
+                                          curve: Curves.easeOutCubic,
+                                          builder: (context, t, child) =>
+                                              Opacity(
+                                                opacity: t,
+                                                child: Transform.translate(
+                                                  offset: Offset(
+                                                    0,
+                                                    8 * (1 - t),
+                                                  ),
+                                                  child: child,
+                                                ),
+                                              ),
+                                          child: step.content,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              if (!wide) ...[
-                                const SizedBox(height: AppSpace.md),
-                                _summaryPanel(isLast: isLast),
-                                const SizedBox(height: AppSpace.md),
-                                // Quotation Workspace: recent work
-                                // sits under the summary on narrow
-                                // screens (right column on wide).
-                                _recentQuotationsStrip(),
+                                // On a phone the pinned bar already
+                                // shows the total and Next, so the full
+                                // summary waits for the last two steps.
+                                if (!wide && _step >= steps.length - 2) ...[
+                                  const SizedBox(height: AppSpace.md),
+                                  _summaryPanel(isLast: isLast),
+                                ],
+                                if (!wide && _step == 0) ...[
+                                  const SizedBox(height: AppSpace.md),
+                                  _recentQuotationsStrip(),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
-                      ),
-                    );
-                    if (!wide) {
-                      return Column(
+                      );
+                      if (!wide) {
+                        return Column(
+                          children: [
+                            // Custom step rail — the builder's signature.
+                            // Numbered markers are legitimate here: the
+                            // quotation flow is a genuine sequence where
+                            // order carries information.
+                            _StepRail(
+                              steps: steps,
+                              states: _stepStates(),
+                              current: _step,
+                              onTap: (i) => setState(() => _step = i),
+                            ),
+                            _restoreBanner(),
+                            _existingBanner(),
+                            Expanded(child: contentScroll),
+                          ],
+                        );
+                      }
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // Custom step rail — the builder's signature.
-                          // Numbered markers are legitimate here: the
-                          // quotation flow is a genuine sequence where
-                          // order carries information.
                           _StepRail(
                             steps: steps,
                             states: _stepStates(),
                             current: _step,
                             onTap: (i) => setState(() => _step = i),
+                            vertical: true,
                           ),
-                          _restoreBanner(),
-                          _existingBanner(),
-                          Expanded(child: contentScroll),
-                        ],
-                      );
-                    }
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _StepRail(
-                          steps: steps,
-                          states: _stepStates(),
-                          current: _step,
-                          onTap: (i) => setState(() => _step = i),
-                          vertical: true,
-                        ),
-                        Expanded(
-                          child: Column(
-                            children: [
-                              _restoreBanner(),
-                              _existingBanner(),
-                              Expanded(child: contentScroll),
-                            ],
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            0,
-                            AppSpace.lg,
-                            AppSpace.lg,
-                            AppSpace.lg,
-                          ),
-                          // Slice-09 §2.3 change 1: no independent
-                          // scroll around the summary — the panel
-                          // pins its NET TOTAL block itself and
-                          // only its KV block may scroll on
-                          // overflow (see _summaryPanel pinned).
-                          // Quotation Workspace: the recent strip
-                          // shares this column under the summary;
-                          // the summary keeps its pinned NET block
-                          // because it still gets bounded height.
-                          child: SizedBox(
-                            width: 320,
+                          Expanded(
                             child: Column(
                               children: [
-                                Expanded(
-                                  child: _summaryPanel(
-                                      isLast: isLast, pinned: true),
-                                ),
-                                const SizedBox(height: AppSpace.md),
-                                // Capped so the strip can never
-                                // squeeze the Summary panel to zero
-                                // on short rails (2026-12-06).
-                                ConstrainedBox(
-                                  constraints:
-                                      const BoxConstraints(maxHeight: 260),
-                                  child: _recentQuotationsStrip(capped: true),
-                                ),
+                                _restoreBanner(),
+                                _existingBanner(),
+                                Expanded(child: contentScroll),
                               ],
                             ),
                           ),
-                        ),
-                      ],
-                    );
-                  },
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              0,
+                              AppSpace.lg,
+                              AppSpace.lg,
+                              AppSpace.lg,
+                            ),
+                            // Slice-09 §2.3 change 1: no independent
+                            // scroll around the summary — the panel
+                            // pins its NET TOTAL block itself and
+                            // only its KV block may scroll on
+                            // overflow (see _summaryPanel pinned).
+                            // Quotation Workspace: the recent strip
+                            // shares this column under the summary;
+                            // the summary keeps its pinned NET block
+                            // because it still gets bounded height.
+                            child: SizedBox(
+                              width: 320,
+                              child: Column(
+                                children: [
+                                  Expanded(
+                                    child: _summaryPanel(
+                                      isLast: isLast,
+                                      pinned: true,
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppSpace.md),
+                                  // Capped so the strip can never
+                                  // squeeze the Summary panel to zero
+                                  // on short rails (2026-12-06).
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxHeight: 260,
+                                    ),
+                                    child: _recentQuotationsStrip(capped: true),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
                 ),
-              ),
-          // Slice-09 §2.3 change 2: below the wide breakpoint the
-          // summary card sits after the form, so on long steps the
-          // NET TOTAL scrolls out of sight exactly while pricing
-          // lines are edited. This compact bar keeps the same
-          // _pricing values pinned above the action bar instead.
-          // Display-only — it computes nothing of its own.
-          if (MediaQuery.sizeOf(context).width < 1150)
-            _NetTotalBar(
-              netTotalPkr: _pricing.netTotalPkr.round(),
-              netTotalSar: _pricing.netTotalSar,
-              roe: _roe,
+                // Slice-09 §2.3 change 2: below the wide breakpoint the
+                // summary card sits after the form, so on long steps the
+                // NET TOTAL scrolls out of sight exactly while pricing
+                // lines are edited. This compact bar keeps the same
+                // _pricing values pinned above the action bar instead.
+                // Display-only — it computes nothing of its own.
+                if (MediaQuery.sizeOf(context).width < 1150)
+                  _NetTotalBar(
+                    netTotalPkr: _pricing.netTotalPkr.round(),
+                    netTotalSar: _pricing.netTotalSar,
+                    roe: _roe,
+                  ),
+                // Sticky action bar (E2): the quotation's actions are always
+                // one tap away, never scrolled out of reach.
+                _ActionBar(
+                  canGoBack: _step > 0,
+                  onBack: () => setState(() => _step--),
+                  isLast: isLast,
+                  onNext: () => setState(() => _step++),
+                  saving: _saving,
+                  savingLabel: _busyLabel(_saveStage),
+                  // Item 10: the hint shows on EVERY step, not only the
+                  // last — staff learn what is missing while they can
+                  // still fix it in place.
+                  saveHint: _saveHint,
+                  // Slice-09 §2.3 change 3: tapping the hint jumps to
+                  // the step/field that is missing (navigation only).
+                  onSaveHintTap: _saveHint == null ? null : _jumpToFirstMissing,
+                  // H-3: save outcome rides the sticky bar too — a
+                  // Ctrl+S / app-bar save from any step must report
+                  // where the operator is looking, not only on the
+                  // last step's panel.
+                  saveError: _saveError,
+                  savedNumber: _saved?.quotationNo,
+                  onRetrySave: _retryNumber == null
+                      ? null
+                      : () => _save(retryNo: _retryNumber),
+                  // 2026-12-07: every Save tap answers — ready saves,
+                  // not-ready shows the popup naming what is missing.
+                  onSave: _saveOrExplain,
+                  onPreviewPdf: _previewPdf,
+                  onPrintPdf: _printPdf,
+                  onExportPdf: _exportPdf,
+                  onPreviewVoucher: _previewVoucher,
+                  onPrintVoucher: _printVoucher,
+                  onUmrahVoucher: _umrahVoucher,
+                  // H3: shown only once the quotation is saved (has its
+                  // MFLY number) and the viewer may raise invoices.
+                  onCreateInvoice:
+                      _header.quotationNo.isNotEmpty &&
+                          staffCan(widget.viewer, 'invoices.create')
+                      ? _createInvoice
+                      : null,
+                ),
+              ],
             ),
-          // Sticky action bar (E2): the quotation's actions are always
-          // one tap away, never scrolled out of reach.
-          _ActionBar(
-            canGoBack: _step > 0,
-            onBack: () => setState(() => _step--),
-            isLast: isLast,
-            onNext: () => setState(() => _step++),
-            saving: _saving,
-            savingLabel: _busyLabel(_saveStage),
-            // Item 10: the hint shows on EVERY step, not only the
-            // last — staff learn what is missing while they can
-            // still fix it in place.
-            saveHint: _saveHint,
-            // Slice-09 §2.3 change 3: tapping the hint jumps to
-            // the step/field that is missing (navigation only).
-            onSaveHintTap: _saveHint == null ? null : _jumpToFirstMissing,
-            // H-3: save outcome rides the sticky bar too — a
-            // Ctrl+S / app-bar save from any step must report
-            // where the operator is looking, not only on the
-            // last step's panel.
-            saveError: _saveError,
-            savedNumber: _saved?.quotationNo,
-            onRetrySave: _retryNumber == null
-                ? null
-                : () => _save(retryNo: _retryNumber),
-            // 2026-12-07: every Save tap answers — ready saves,
-            // not-ready shows the popup naming what is missing.
-            onSave: _saveOrExplain,
-            onPreviewPdf: _previewPdf,
-            onPrintPdf: _printPdf,
-            onExportPdf: _exportPdf,
-            onPreviewVoucher: _previewVoucher,
-            onPrintVoucher: _printVoucher,
-            onUmrahVoucher: _umrahVoucher,
-            // H3: shown only once the quotation is saved (has its
-            // MFLY number) and the viewer may raise invoices.
-            onCreateInvoice: _header.quotationNo.isNotEmpty &&
-                    staffCan(widget.viewer, 'invoices.create')
-                ? _createInvoice
-                : null,
-          ),
-        ],
           ),
         ),
-      ),
       ),
     );
   }
@@ -2644,30 +2915,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       },
       itemBuilder: (_) => const [
         PopupMenuItem(value: 'save', child: Text('Save quotation')),
-        PopupMenuItem(
-          value: 'previewPdf',
-          child: Text('Preview PDF'),
-        ),
-        PopupMenuItem(
-          value: 'printPdf',
-          child: Text('Print PDF'),
-        ),
-        PopupMenuItem(
-          value: 'downloadPdf',
-          child: Text('Download PDF'),
-        ),
-        PopupMenuItem(
-          value: 'previewVoucher',
-          child: Text('Preview voucher'),
-        ),
-        PopupMenuItem(
-          value: 'printVoucher',
-          child: Text('Print voucher'),
-        ),
-        PopupMenuItem(
-          value: 'umrahVoucher',
-          child: Text('Umrah voucher'),
-        ),
+        PopupMenuItem(value: 'previewPdf', child: Text('Preview PDF')),
+        PopupMenuItem(value: 'printPdf', child: Text('Print PDF')),
+        PopupMenuItem(value: 'downloadPdf', child: Text('Download PDF')),
+        PopupMenuItem(value: 'previewVoucher', child: Text('Preview voucher')),
+        PopupMenuItem(value: 'printVoucher', child: Text('Print voucher')),
+        PopupMenuItem(value: 'umrahVoucher', child: Text('Umrah voucher')),
       ],
     );
   }
@@ -2677,9 +2930,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   List<({String title, IconData icon, Widget content})> _steps() {
     return [
       (
-        title: 'Type & customer',
+        title: 'Customer',
         icon: Icons.person_outline,
         content: _typeAndCustomer(),
+      ),
+      (
+        title: 'Travellers & dates',
+        icon: Icons.groups_outlined,
+        content: _travellersAndDates(),
       ),
       if (_type.showsHotels)
         (title: 'Hotels', icon: Icons.hotel_outlined, content: _hotelBlock()),
@@ -2703,7 +2961,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         content: _priceSummary(),
       ),
       (
-        title: 'Payments & review',
+        title: 'Review & save',
         icon: Icons.receipt_long_outlined,
         content: _paymentsAndReview(),
       ),
@@ -2720,13 +2978,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _typeBar(),
-        const SizedBox(height: AppSpace.smd),
-        _metaStrip(),
         const SizedBox(height: AppSpace.md),
         _fieldLabel('Client type'),
         SegmentedFilter(
           options: [
-            for (final c in QuotationClientType.values) SegmentedOption(c.label),
+            for (final c in QuotationClientType.values)
+              SegmentedOption(c.label),
           ],
           selectedIndex: QuotationClientType.values.indexOf(_clientType),
           onChanged: (i) =>
@@ -2739,8 +2996,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         ),
         if (_clientType == QuotationClientType.b2b) ...[
           const SizedBox(height: 16),
-          _sectionHeader(Icons.storefront_outlined, 'Agent *',
-              subtitle: 'From Agent Management. Needed to save.'),
+          _sectionHeader(
+            Icons.storefront_outlined,
+            'Agent *',
+            subtitle: 'From Agent Management. Needed to save.',
+          ),
           QuotationAgentPicker(
             agentId: _header.agentId,
             agentName: _header.agentOrAgency,
@@ -2767,13 +3027,17 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               _whatsappCtrl.text = _header.whatsapp;
               _emailCtrl.text = _header.email;
             }),
-            onCleared: () => setState(() =>
-                _header = _header.copyWith(agentId: '', agentCode: '')),
+            onCleared: () => setState(
+              () => _header = _header.copyWith(agentId: '', agentCode: ''),
+            ),
           ),
         ],
         const SizedBox(height: 16),
-        _sectionHeader(Icons.person_outline, 'Customer',
-            subtitle: 'Who this price is for'),
+        _sectionHeader(
+          Icons.person_outline,
+          'Customer',
+          subtitle: 'Who this price is for',
+        ),
         _textField(
           label: _clientType == QuotationClientType.b2b
               ? 'Customer / traveller name'
@@ -2791,49 +3055,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               setState(() => _header = _header.copyWith(whatsapp: v)),
           helper: 'For sending the quotation and updates.',
         ),
-        _sectionHeader(Icons.groups_outlined, 'Travellers',
-            subtitle: 'How many people are travelling'),
-        _fieldRow([
-          _stepper(
-            label: 'Adults',
-            sub: '12+ years',
-            value: _header.adults,
-            onChanged: (v) =>
-                setState(() => _header = _header.copyWith(adults: v)),
-          ),
-          _stepper(
-            label: 'Children',
-            sub: '2–11 years',
-            value: _header.children,
-            onChanged: (v) =>
-                setState(() => _header = _header.copyWith(children: v)),
-          ),
-          _stepper(
-            label: 'Infants',
-            sub: 'under 2 years',
-            value: _header.infants,
-            onChanged: (v) =>
-                setState(() => _header = _header.copyWith(infants: v)),
-          ),
-        ]),
-        _kv('Total travellers', '${_header.totalPax}'),
-        _sectionHeader(Icons.flight_takeoff_outlined, 'Trip dates',
-            subtitle: 'When they fly out and back'),
-        _fieldRow([
-          _dateButton(
-            label: 'Take-off date',
-            value: _header.takeOff,
-            onPick: (d) =>
-                setState(() => _header = _header.copyWith(takeOff: d)),
-          ),
-          _dateButton(
-            label: 'Return date',
-            value: _header.returnDate,
-            onPick: (d) =>
-                setState(() => _header = _header.copyWith(returnDate: d)),
-          ),
-        ]),
-        _kv('Trip days', '${_header.tripDays ?? '—'}'),
         const SizedBox(height: 12),
         _moreToggle(
           expanded: _moreCustomerOpen,
@@ -2873,7 +3094,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           _textField(
             label: 'City',
             controller: _cityCtrl,
-            onChanged: (v) => setState(() => _header = _header.copyWith(city: v)),
+            onChanged: (v) =>
+                setState(() => _header = _header.copyWith(city: v)),
             helper: 'The customer\u2019s home city.',
           ),
           _textField(
@@ -2883,8 +3105,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 setState(() => _header = _header.copyWith(documentTitle: v)),
             helper: 'Shown on the PDF. Leave blank for the default title.',
           ),
-          _sectionHeader(Icons.notes_outlined, 'Notes',
-              subtitle: 'Anything the desk should remember'),
+          _sectionHeader(
+            Icons.notes_outlined,
+            'Notes',
+            subtitle: 'Anything the desk should remember',
+          ),
           _textField(
             label: 'Remarks',
             controller: _remarksCtrl,
@@ -2892,7 +3117,67 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 setState(() => _header = _header.copyWith(remarks: v)),
             helper: 'Anything the desk should remember. Optional.',
           ),
+          const SizedBox(height: AppSpace.sm),
+          _metaStrip(),
         ],
+      ],
+    );
+  }
+
+  /// Step 2: how many travel, and when. Nothing else.
+  Widget _travellersAndDates() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionHeader(
+          Icons.groups_outlined,
+          'Travellers',
+          subtitle: 'How many people are travelling',
+        ),
+        _fieldRow([
+          _stepper(
+            label: 'Adults',
+            sub: '12+ years',
+            value: _header.adults,
+            onChanged: (v) =>
+                setState(() => _header = _header.copyWith(adults: v)),
+          ),
+          _stepper(
+            label: 'Children',
+            sub: '2–11 years',
+            value: _header.children,
+            onChanged: (v) =>
+                setState(() => _header = _header.copyWith(children: v)),
+          ),
+          _stepper(
+            label: 'Infants',
+            sub: 'under 2 years',
+            value: _header.infants,
+            onChanged: (v) =>
+                setState(() => _header = _header.copyWith(infants: v)),
+          ),
+        ]),
+        _kv('Total travellers', '${_header.totalPax}'),
+        _sectionHeader(
+          Icons.flight_takeoff_outlined,
+          'Trip dates',
+          subtitle: 'When they fly out and back',
+        ),
+        _fieldRow([
+          _dateButton(
+            label: 'Take-off date',
+            value: _header.takeOff,
+            onPick: (d) =>
+                setState(() => _header = _header.copyWith(takeOff: d)),
+          ),
+          _dateButton(
+            label: 'Return date',
+            value: _header.returnDate,
+            onPick: (d) =>
+                setState(() => _header = _header.copyWith(returnDate: d)),
+          ),
+        ]),
+        _kv('Trip days', '${_header.tripDays ?? '—'}'),
       ],
     );
   }
@@ -2930,7 +3215,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             actionLabel: 'Add hotel line',
             onAction: () => _editHotelLine(null),
           ),
-        for (var i = 0; i < _hotels.length; i++) _hotelSummaryRow(_hotels[i], i),
+        for (var i = 0; i < _hotels.length; i++)
+          _hotelSummaryRow(_hotels[i], i),
         if (_hotels.isNotEmpty)
           _addLineButton('Add hotel line', () => _editHotelLine(null)),
       ],
@@ -2995,8 +3281,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         );
         pickEpoch++;
         nameCtrl.text = m.name;
-        nameCtrl.selection =
-            TextSelection.collapsed(offset: nameCtrl.text.length);
+        nameCtrl.selection = TextSelection.collapsed(
+          offset: nameCtrl.text.length,
+        );
         pickedName = m.name;
         showOptions = false;
         dlgInvalid.remove('hotel-$k-rate');
@@ -3014,9 +3301,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           final nights = draft.nights;
           final digest = total > 0 && nights != null
               ? 'SAR ${_grouped(draft.rateSar)} × '
-                  '${perRoom ? '${draft.rooms} ${_plural(draft.rooms, 'room', 'rooms')}' : '${draft.pax} ${_plural(draft.pax, 'traveller', 'travellers')}'}'
-                  ' × $nights ${_plural(nights, 'night', 'nights')}'
-                  '${draft.extraBeds > 0 ? ' + ${draft.extraBeds} ${_plural(draft.extraBeds, 'extra bed', 'extra beds')}' : ''}'
+                    '${perRoom ? '${draft.rooms} ${_plural(draft.rooms, 'room', 'rooms')}' : '${draft.pax} ${_plural(draft.pax, 'traveller', 'travellers')}'}'
+                    ' × $nights ${_plural(nights, 'night', 'nights')}'
+                    '${draft.extraBeds > 0 ? ' + ${draft.extraBeds} ${_plural(draft.extraBeds, 'extra bed', 'extra beds')}' : ''}'
               : '';
           final moreDigest = [
             if (draft.city.isNotEmpty) draft.city,
@@ -3027,23 +3314,23 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               '${draft.extraBeds} ${_plural(draft.extraBeds, 'extra bed', 'extra beds')}',
           ].join(' · ');
           Widget roomsField() => _dlgIntField(
-                fieldKey: 'hotel-$k-rooms',
-                label: 'Rooms',
-                initialValue: draft.rooms,
-                invalid: dlgInvalid,
-                setDlg: setDlg,
-                onChanged: (v) => draft = draft.copyWith(rooms: v),
-                helper: 'Rooms booked.',
-              );
+            fieldKey: 'hotel-$k-rooms',
+            label: 'Rooms',
+            initialValue: draft.rooms,
+            invalid: dlgInvalid,
+            setDlg: setDlg,
+            onChanged: (v) => draft = draft.copyWith(rooms: v),
+            helper: 'Rooms booked.',
+          );
           Widget paxField() => _dlgIntField(
-                fieldKey: 'hotel-$k-pax',
-                label: 'Travellers in room',
-                initialValue: draft.pax,
-                invalid: dlgInvalid,
-                setDlg: setDlg,
-                onChanged: (v) => draft = draft.copyWith(pax: v),
-                helper: 'Prices the line when basis is not Per Room.',
-              );
+            fieldKey: 'hotel-$k-pax',
+            label: 'Travellers in room',
+            initialValue: draft.pax,
+            invalid: dlgInvalid,
+            setDlg: setDlg,
+            onChanged: (v) => draft = draft.copyWith(pax: v),
+            helper: 'Prices the line when basis is not Per Room.',
+          );
           return _lineDialogShell(
             dlgCtx: dlgCtx,
             title: isNew ? 'Add hotel line' : 'Edit hotel line',
@@ -3100,6 +3387,18 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 ),
               ]),
               _kv('Nights (auto)', '${draft.nights ?? '—'}'),
+              _fieldRow([
+                _keyedTextField(
+                  fieldKey: 'hotel-$k-hcn',
+                  label: 'Hotel confirmation no. (HCN)',
+                  initialValue: draft.confirmationNo,
+                  onChanged: (v) =>
+                      setDlg(() => draft = draft.copyWith(confirmationNo: v)),
+                  helper:
+                      'Add when the hotel allots it. Prints on the '
+                      'voucher and the quotation.',
+                ),
+              ]),
               // H1: reversed/same-day stay — nights clamp to 0 so
               // the total cannot go negative, and quotation Save
               // stays blocked (see _readiness) until dates are fixed.
@@ -3146,10 +3445,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     label: 'Meters from Haram',
                     initialValue: draft.metersFromHaram,
                     onChanged: (v) => setDlg(
-                        () => draft = draft.copyWith(metersFromHaram: v)),
+                      () => draft = draft.copyWith(metersFromHaram: v),
+                    ),
                     helper: 'Distance from Haram, e.g. 300 m.',
                   ),
                 ]),
+
                 _fieldRow([
                   if (perRoom) paxField() else roomsField(),
                   _dlgIntField(
@@ -3197,12 +3498,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           SegmentedOption('Per Person'),
                         ],
                         selectedIndex: perRoom ? 0 : 1,
-                        onChanged: (i) => setDlg(() => draft =
-                            draft.copyWith(
-                              basis: i == 0
-                                  ? RateBasis.perRoom
-                                  : RateBasis.perPerson,
-                            )),
+                        onChanged: (i) => setDlg(
+                          () => draft = draft.copyWith(
+                            basis: i == 0
+                                ? RateBasis.perRoom
+                                : RateBasis.perPerson,
+                          ),
+                        ),
                       ),
                       _helperText(
                         'Per Room prices by rooms; Per Person by '
@@ -3325,18 +3627,16 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           pickWarning = null;
           dlgInvalid.remove('visa-$k-rate');
         } else {
-          draft = draft.copyWith(
-            visaType: m.name,
-            duration: m.duration,
-          );
+          draft = draft.copyWith(visaType: m.name, duration: m.duration);
           pickWarning =
               'This visa master is priced in $cur — visa lines are SAR '
               'only; add it as a Service line or fix the master.';
         }
         pickEpoch++;
         nameCtrl.text = m.name;
-        nameCtrl.selection =
-            TextSelection.collapsed(offset: nameCtrl.text.length);
+        nameCtrl.selection = TextSelection.collapsed(
+          offset: nameCtrl.text.length,
+        );
         pickedName = m.name;
         showOptions = false;
       });
@@ -3351,7 +3651,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           final warning = pickWarning;
           final digest = total > 0
               ? 'SAR ${_grouped(draft.rateSar)} × ${draft.pax} '
-                  '${_plural(draft.pax, 'traveller', 'travellers')}'
+                    '${_plural(draft.pax, 'traveller', 'travellers')}'
               : '';
           return _lineDialogShell(
             dlgCtx: dlgCtx,
@@ -3457,8 +3757,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         for (var i = 0; i < _transport.length; i++)
           _transportSummaryRow(_transport[i], i),
         if (_transport.isNotEmpty)
-          _addLineButton(
-              'Add transport line', () => _editTransportLine(null)),
+          _addLineButton('Add transport line', () => _editTransportLine(null)),
       ],
     );
   }
@@ -3478,7 +3777,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       totalText: '${t.currency} ${_grouped(total)}',
       priced: transportLineIsPriced(t),
       started:
-          t.service.trim().isNotEmpty || t.route.trim().isNotEmpty || t.rate > 0,
+          t.service.trim().isNotEmpty ||
+          t.route.trim().isNotEmpty ||
+          t.rate > 0,
       onTap: () => _editTransportLine(i),
       onDelete: () => _deleteLineWithUndo(
         lines: _transport,
@@ -3514,8 +3815,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         );
         pickEpoch++;
         nameCtrl.text = m.name;
-        nameCtrl.selection =
-            TextSelection.collapsed(offset: nameCtrl.text.length);
+        nameCtrl.selection = TextSelection.collapsed(
+          offset: nameCtrl.text.length,
+        );
         pickedName = m.name;
         showOptions = false;
         dlgInvalid.remove('trn-$k-rate');
@@ -3580,8 +3882,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               _dateButton(
                 label: 'Travel date',
                 value: draft.date,
-                onPick: (d) =>
-                    setDlg(() => draft = draft.copyWith(date: d)),
+                onPick: (d) => setDlg(() => draft = draft.copyWith(date: d)),
               ),
               _moreToggle(
                 expanded: moreOpen,
@@ -3675,61 +3976,70 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   /// The service block's wording for the chosen service: a flight is a
   /// sector and a fare, a tour a destination and a date.
-  ({String title, String noun, String name, String route, String routeHelp,
-      String date, String note, IconData icon}) get _svcWords =>
-      switch (_type) {
-        QuotationType.airTicket => (
-            title: 'Flights',
-            noun: 'flight',
-            name: 'Airline / fare',
-            route: 'Sector',
-            routeHelp: 'e.g. LHE › JED › LHE.',
-            date: 'Departure date',
-            note: 'One line per fare: sector, class, date and fare per seat.',
-            icon: Icons.flight_outlined,
-          ),
-        QuotationType.groupTicket => (
-            title: 'Group tickets',
-            noun: 'group fare',
-            name: 'Group / airline',
-            route: 'Sector',
-            routeHelp: 'e.g. LHE › JED › LHE.',
-            date: 'Departure date',
-            note: 'One line per group: sector, date, seats and fare per seat.',
-            icon: Icons.groups_outlined,
-          ),
-        QuotationType.tourPackage => (
-            title: 'Tours',
-            noun: 'tour',
-            name: 'Tour / package',
-            route: 'Destination',
-            routeHelp: 'e.g. Istanbul, Baku.',
-            date: 'Start date',
-            note: 'One line per tour: destination, start date and price.',
-            icon: Icons.tour_outlined,
-          ),
-        QuotationType.hajjPackage => (
-            title: 'Hajj package & services',
-            noun: 'service',
-            name: 'Package / service',
-            route: 'Route / details',
-            routeHelp: 'e.g. LHE › JED.',
-            date: 'Date',
-            note: 'The Hajj package itself, flights and any extra service.',
-            icon: Icons.mosque_outlined,
-          ),
-        _ => (
-            title: 'Flights, tours & other services',
-            noun: 'service',
-            name: 'Service',
-            route: 'Route',
-            routeHelp: 'e.g. LHE › JED.',
-            date: 'Travel date',
-            note: 'Tap a line to edit it. Type the service name — matching '
-                'catalog entries appear; no match, the typed name is used.',
-            icon: Icons.flight_outlined,
-          ),
-      };
+  ({
+    String title,
+    String noun,
+    String name,
+    String route,
+    String routeHelp,
+    String date,
+    String note,
+    IconData icon,
+  })
+  get _svcWords => switch (_type) {
+    QuotationType.airTicket => (
+      title: 'Flights',
+      noun: 'flight',
+      name: 'Airline / fare',
+      route: 'Sector',
+      routeHelp: 'e.g. LHE › JED › LHE.',
+      date: 'Departure date',
+      note: 'One line per fare: sector, class, date and fare per seat.',
+      icon: Icons.flight_outlined,
+    ),
+    QuotationType.groupTicket => (
+      title: 'Group tickets',
+      noun: 'group fare',
+      name: 'Group / airline',
+      route: 'Sector',
+      routeHelp: 'e.g. LHE › JED › LHE.',
+      date: 'Departure date',
+      note: 'One line per group: sector, date, seats and fare per seat.',
+      icon: Icons.groups_outlined,
+    ),
+    QuotationType.tourPackage => (
+      title: 'Tours',
+      noun: 'tour',
+      name: 'Tour / package',
+      route: 'Destination',
+      routeHelp: 'e.g. Istanbul, Baku.',
+      date: 'Start date',
+      note: 'One line per tour: destination, start date and price.',
+      icon: Icons.tour_outlined,
+    ),
+    QuotationType.hajjPackage => (
+      title: 'Hajj package & services',
+      noun: 'service',
+      name: 'Package / service',
+      route: 'Route / details',
+      routeHelp: 'e.g. LHE › JED.',
+      date: 'Date',
+      note: 'The Hajj package itself, flights and any extra service.',
+      icon: Icons.mosque_outlined,
+    ),
+    _ => (
+      title: 'Flights, tours & other services',
+      noun: 'service',
+      name: 'Service',
+      route: 'Route',
+      routeHelp: 'e.g. LHE › JED.',
+      date: 'Travel date',
+      note:
+          'Tap a line to edit it. Type the service name — matching '
+          'catalog entries appear; no match, the typed name is used.',
+      icon: Icons.flight_outlined,
+    ),
+  };
 
   /// The service rates this type picks from (all of them when the type
   /// names no category, or when Admin has filed none under it yet).
@@ -3737,8 +4047,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     final all = _masters[MasterKind.service] ?? const <MasterRow>[];
     final cat = _type.serviceCategory.toLowerCase();
     if (cat.isEmpty) return all;
-    final own =
-        all.where((m) => m.category.trim().toLowerCase() == cat).toList();
+    final own = all
+        .where((m) => m.category.trim().toLowerCase() == cat)
+        .toList();
     return own.isEmpty ? all : own;
   }
 
@@ -3781,7 +4092,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       totalText: '${s.currency} ${_grouped(total)}',
       priced: serviceLineIsPriced(s),
       started:
-          s.service.trim().isNotEmpty || s.route.trim().isNotEmpty || s.rate > 0,
+          s.service.trim().isNotEmpty ||
+          s.route.trim().isNotEmpty ||
+          s.rate > 0,
       onTap: () => _editServiceLine(i),
       onDelete: () => _deleteLineWithUndo(
         lines: _services,
@@ -3820,8 +4133,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         );
         pickEpoch++;
         nameCtrl.text = m.name;
-        nameCtrl.selection =
-            TextSelection.collapsed(offset: nameCtrl.text.length);
+        nameCtrl.selection = TextSelection.collapsed(
+          offset: nameCtrl.text.length,
+        );
         pickedName = m.name;
         showOptions = false;
         dlgInvalid.remove('svc-$k-rate');
@@ -3882,8 +4196,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 }),
                 onPick: (m) => applyPick(m, setDlg),
                 onBrowse: () async {
-                  final m = await _browseMasters(MasterKind.service,
-                      rows: _serviceRatesForType());
+                  final m = await _browseMasters(
+                    MasterKind.service,
+                    rows: _serviceRatesForType(),
+                  );
                   if (m != null) applyPick(m, setDlg);
                 },
               ),
@@ -3917,8 +4233,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     fieldKey: 'svc-$k-class',
                     label: 'Travel class',
                     initialValue: draft.travelClass,
-                    onChanged: (v) => setDlg(
-                        () => draft = draft.copyWith(travelClass: v)),
+                    onChanged: (v) =>
+                        setDlg(() => draft = draft.copyWith(travelClass: v)),
                     helper: 'e.g. Economy, Business.',
                   ),
                   _keyedTextField(
@@ -4014,10 +4330,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     required VoidCallback onTap,
     required VoidCallback onDelete,
   }) {
-    final markColor =
-        priced ? cc.success : (started ? cc.warning : cc.textTertiary);
-    final markLabel =
-        priced ? 'Priced' : (started ? 'Not priced yet' : 'Empty');
+    final markColor = priced
+        ? cc.success
+        : (started ? cc.warning : cc.textTertiary);
+    final markLabel = priced
+        ? 'Priced'
+        : (started ? 'Not priced yet' : 'Empty');
     // Premium v2: the line reads as a rich card — tinted icon disc,
     // status as a tinted pill (not a bare dot), the price set big,
     // and a hover lift so the tap target answers the pointer.
@@ -4031,8 +4349,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(
-                  color: hover ? cc.gold400 : cc.line,
-                  width: hover ? 1.5 : 1),
+                color: hover ? cc.gold400 : cc.line,
+                width: hover ? 1.5 : 1,
+              ),
               boxShadow: hover ? AppShadows.e1 : const <BoxShadow>[],
             ),
             child: InkWell(
@@ -4062,10 +4381,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                             title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: AppType.body(color: cc.textPrimary)
-                                .copyWith(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700),
+                            style: AppType.body(color: cc.textPrimary).copyWith(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                           if (digest.isNotEmpty)
                             Padding(
@@ -4074,19 +4393,23 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                                 digest,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style:
-                                    AppType.bodySmall(color: cc.textTertiary),
+                                style: AppType.bodySmall(
+                                  color: cc.textTertiary,
+                                ),
                               ),
                             ),
                           Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 3),
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
                               decoration: BoxDecoration(
                                 color: markColor.withValues(alpha: .12),
-                                borderRadius:
-                                    BorderRadius.circular(AppRadius.pill),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.pill,
+                                ),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -4104,8 +4427,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                                     markLabel,
                                     style: AppType.bodySmall(color: markColor)
                                         .copyWith(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700),
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                   ),
                                 ],
                               ),
@@ -4118,18 +4442,20 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     Text(
                       totalText,
                       softWrap: false,
-                      style: AppType.price(color: cc.textPrimary)
-                          .copyWith(fontSize: 16.5),
+                      style: AppType.price(
+                        color: cc.textPrimary,
+                      ).copyWith(fontSize: 16.5),
                     ),
                     IconButton(
                       icon: const Icon(Icons.delete_outline, size: 18),
                       tooltip: 'Remove line',
-                      constraints:
-                          const BoxConstraints(minWidth: 44, minHeight: 44),
+                      constraints: const BoxConstraints(
+                        minWidth: 44,
+                        minHeight: 44,
+                      ),
                       onPressed: onDelete,
                     ),
-                    Icon(Icons.chevron_right,
-                        size: 20, color: cc.textTertiary),
+                    Icon(Icons.chevron_right, size: 20, color: cc.textTertiary),
                   ],
                 ),
               ),
@@ -4193,8 +4519,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   Expanded(
                     child: Text(
                       title,
-                      style: AppType.h2(color: cc.textPrimary)
-                          .copyWith(fontSize: 20, fontWeight: FontWeight.w800),
+                      style: AppType.h2(
+                        color: cc.textPrimary,
+                      ).copyWith(fontSize: 20, fontWeight: FontWeight.w800),
                     ),
                   ),
                   Container(
@@ -4239,8 +4566,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           child: OutlinedButton(
                             style: OutlinedButton.styleFrom(
                               shape: RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.circular(AppRadius.sm),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.sm,
+                                ),
                               ),
                             ),
                             onPressed: onCancel,
@@ -4328,7 +4656,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Widget _dlgIntField({
     required String fieldKey,
     required String label,
-    required int initialValue,
+    required num initialValue,
     required ValueChanged<int> onChanged,
     required Set<String> invalid,
     required void Function(VoidCallback) setDlg,
@@ -4391,10 +4719,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     final matches = query.isEmpty
         ? const <MasterRow>[]
         : all
-            .where((m) =>
-                m.name.toLowerCase().contains(query) ||
-                m.city.toLowerCase().contains(query))
-            .toList();
+              .where(
+                (m) =>
+                    m.name.toLowerCase().contains(query) ||
+                    m.city.toLowerCase().contains(query),
+              )
+              .toList();
     final shown = matches.take(6).toList();
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -4405,10 +4735,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           Row(
             children: [
               Expanded(child: _fieldLabel(label)),
-              TextButton(
-                onPressed: onBrowse,
-                child: const Text('Browse all'),
-              ),
+              TextButton(onPressed: onBrowse, child: const Text('Browse all')),
             ],
           ),
           SizedBox(
@@ -4455,7 +4782,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   if (matches.length > shown.length)
                     Padding(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
                       child: Text(
                         '+${matches.length - shown.length} more — keep typing',
                         style: AppType.bodySmall(color: cc.textTertiary),
@@ -4465,12 +4794,17 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               ),
             ),
           if (picked)
-            _helperText('Filled from Service Rates — edit any value below if needed.')
+            _helperText(
+              'Filled from Service Rates — edit any value below if needed.',
+            )
           else
-            _helperText('Type to search the service rates, or just type the name.'),
+            _helperText(
+              'Type to search the service rates, or just type the name.',
+            ),
           if (widget.adapter.mastersIsMock)
             _helperText(
-                'Sample rates shown until the live service rates are connected.'),
+              'Sample rates shown until the live service rates are connected.',
+            ),
         ],
       ),
     );
@@ -4507,8 +4841,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     m.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppType.body(color: cc.textPrimary)
-                        .copyWith(fontWeight: FontWeight.w600),
+                    style: AppType.body(
+                      color: cc.textPrimary,
+                    ).copyWith(fontWeight: FontWeight.w600),
                   ),
                   if (detail.isNotEmpty)
                     Text(
@@ -4524,8 +4859,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             Text(
               rate > 0 ? '${m.currency} ${_grouped(rate)}' : '—',
               softWrap: false,
-              style: AppType.price(color: cc.textPrimary)
-                  .copyWith(fontSize: 15),
+              style: AppType.price(
+                color: cc.textPrimary,
+              ).copyWith(fontSize: 15),
             ),
           ],
         ),
@@ -4537,8 +4873,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// kind, searchable, tap to pick. Returns the picked row (or
   /// null on cancel) — the editor applies it exactly like a
   /// type-ahead pick.
-  Future<MasterRow?> _browseMasters(MasterKind kind,
-      {List<MasterRow>? rows}) async {
+  Future<MasterRow?> _browseMasters(
+    MasterKind kind, {
+    List<MasterRow>? rows,
+  }) async {
     final scoped = rows;
     final searchCtrl = TextEditingController();
     var query = '';
@@ -4551,10 +4889,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           final rows = q.isEmpty
               ? all
               : all
-                  .where((m) =>
-                      m.name.toLowerCase().contains(q) ||
-                      m.city.toLowerCase().contains(q))
-                  .toList();
+                    .where(
+                      (m) =>
+                          m.name.toLowerCase().contains(q) ||
+                          m.city.toLowerCase().contains(q),
+                    )
+                    .toList();
           return Dialog(
             backgroundColor: cc.surface,
             shape: RoundedRectangleBorder(
@@ -4606,28 +4946,26 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                             child: CircularProgressIndicator(),
                           )
                         : rows.isEmpty
-                            ? Padding(
-                                padding: const EdgeInsets.all(24),
-                                child: Text(
-                                  all.isEmpty
-                                      ? 'No rates for this kind yet. Admin adds them in Service Rate Management.'
-                                      : 'No match — try another spelling.',
-                                  style: AppType.body(
-                                      color: cc.textSecondary),
-                                ),
-                              )
-                            : ListView.separated(
-                                shrinkWrap: true,
-                                padding:
-                                    const EdgeInsets.fromLTRB(8, 0, 8, 12),
-                                itemCount: rows.length,
-                                separatorBuilder: (_, _) =>
-                                    Divider(height: 1, color: cc.line),
-                                itemBuilder: (_, i) => _masterOptionRow(
-                                  rows[i],
-                                  (m) => Navigator.of(dlgCtx).pop(m),
-                                ),
-                              ),
+                        ? Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(
+                              all.isEmpty
+                                  ? 'No rates for this kind yet. Admin adds them in Service Rate Management.'
+                                  : 'No match — try another spelling.',
+                              style: AppType.body(color: cc.textSecondary),
+                            ),
+                          )
+                        : ListView.separated(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                            itemCount: rows.length,
+                            separatorBuilder: (_, _) =>
+                                Divider(height: 1, color: cc.line),
+                            itemBuilder: (_, i) => _masterOptionRow(
+                              rows[i],
+                              (m) => Navigator.of(dlgCtx).pop(m),
+                            ),
+                          ),
                   ),
                 ],
               ),
@@ -4695,6 +5033,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       height: 52,
                       child: TextFormField(
                         style: AppType.body(color: cc.textPrimary),
+                        key: ValueKey('quotation-roe-$_roeSeed'),
                         initialValue: '$_roe',
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
@@ -4706,6 +5045,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                         decoration: _inputDecoration(error: _roeInvalid),
                         onChanged: (v) {
                           final r = _parseDecimalInput(v);
+                          _roeTouched = true;
                           setState(() {
                             if (r.value != null && r.value! > 0) {
                               _roe = r.value!;
@@ -4930,11 +5270,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           Expanded(
             child: Text(
               label,
-              style: AppType.bodySmall(
-                color: strong ? cc.textPrimary : cc.textSecondary,
-              ).copyWith(
-                fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
-              ),
+              style:
+                  AppType.bodySmall(
+                    color: strong ? cc.textPrimary : cc.textSecondary,
+                  ).copyWith(
+                    fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
+                  ),
             ),
           ),
           // Grouped tabular figures keep money columns aligned.
@@ -4953,178 +5294,17 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   // ── Payments & review ────────────────────────────────────────────────
 
-  /// Adds the payment form's row. Amount must be more than 0; a bad
-  /// amount shows a plain-words error and adds nothing.
-  ///
-  /// B5: the amount parses through the shared MoneyField parser
-  /// (console_components.dart) — commas are accepted ("45,000" is
-  /// 45000, where double.tryParse used to reject it), decimals and
-  /// letters are refused with the field's own inline reason, and
-  /// the saved value is the same whole-rupee amount as before.
-  void _addPayment() {
-    final parsed = parseMoneyInput(_payAmountCtrl.text);
-    final amount = parsed.value;
-    if (amount == null || amount <= 0) {
-      // Invalid text already carries the field's inline error; an
-      // empty field (or 0) gets the plain-words reason here.
-      setState(
-        () => _payError =
-            parsed.isValid ? 'Enter an amount more than 0, in PKR.' : null,
-      );
-      return;
-    }
-    setState(() {
-      _payments.add(
-        QuotationPayment(
-          date: _payDate ?? DateTime.now(),
-          method: _payMethod,
-          reference: _payRefCtrl.text.trim(),
-          amountPkr: amount.toDouble(),
-          recordedBy: widget.viewer.name,
-        ),
-      );
-      _payError = null;
-      _payRefCtrl.clear();
-      _payAmountCtrl.clear();
-      _payFieldEpoch++;
-      _payDate = null;
-    });
-  }
-
   Widget _paymentsAndReview() {
     final p = _pricing;
-    final remaining = p.netTotalPkr - _received;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _blockTitle('Payments'),
         _blockNote(
-          'Add each payment as it arrives: date, method, reference, '
-          'amount in PKR.',
+          'A quotation is a proposal: nothing is invoiced and no payment '
+          'is taken here. Save it, share it, and confirm it when the '
+          'customer accepts. Payment is recorded on the invoice after '
+          'confirmation.',
         ),
-        Card(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            side: BorderSide(color: cc.line),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                if (_payments.isEmpty)
-                  Text(
-                    'No payments added yet — add the first one below.',
-                    style: AppType.bodySmall(color: cc.textTertiary),
-                  ),
-                for (var i = 0; i < _payments.length; i++)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '${_fmtDate(_payments[i].date)} — ${_payments[i].method}',
-                              style: AppType.bodySmall(color: cc.textPrimary),
-                            ),
-                            if (_payments[i].reference.isNotEmpty)
-                              Text(
-                                _payments[i].reference,
-                                style: AppType.bodySmall(
-                                    color: cc.textTertiary),
-                              ),
-                          ],
-                        ),
-                      ),
-                      Text(
-                        rs(_payments[i].amountPkr.round()),
-                        softWrap: false,
-                        style: AppType.price(color: cc.textPrimary)
-                            .copyWith(fontSize: 14),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline, size: 18),
-                        tooltip: 'Remove payment',
-                        constraints: const BoxConstraints(
-                          minWidth: 44,
-                          minHeight: 44,
-                        ),
-                        onPressed: () => _deletePaymentWithUndo(i),
-                      ),
-                    ],
-                  ),
-                const Divider(),
-                _moneyRow('Total Received (PKR)', _received, 'PKR'),
-                _moneyRow(
-                  'Remaining Balance (PKR)',
-                  remaining,
-                  'PKR',
-                  strong: true,
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        _blockTitle('Add a payment'),
-        _dateButton(
-          label: 'Payment date',
-          value: _payDate,
-          onPick: (d) => setState(() => _payDate = d),
-        ),
-        _fieldRow([
-          _dropdownField<String>(
-            label: 'Method',
-            value: _payMethod,
-            items: const ['Bank transfer', 'Cash at office', 'Other'],
-            display: (m) => m,
-            onChanged: (m) {
-              if (m != null) setState(() => _payMethod = m);
-            },
-          ),
-          _textField(
-            label: 'Reference',
-            controller: _payRefCtrl,
-            // S1-21: typing here clears a stale payment error too,
-            // like the amount field already does.
-            onChanged: (_) {
-              if (_payError != null) setState(() => _payError = null);
-            },
-            helper: 'Bank reference, if any.',
-          ),
-        ]),
-        // B5: the shared MoneyField — comma-tolerant, with the
-        // "Will be saved as Rs …" preview, so the amount the
-        // operator sees is the amount _addPayment records.
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              MoneyField(
-                key: ValueKey('pay-amount-$_payFieldEpoch'),
-                label: 'Amount (PKR)',
-                controller: _payAmountCtrl,
-                hintText: 'e.g. 45,000',
-                onChanged: (_) => setState(() => _payError = null),
-              ),
-              _helperText('Amount the customer paid, in PKR.'),
-            ],
-          ),
-        ),
-        if (_payError != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(_payError!, style: AppType.bodySmall(color: cc.error)),
-          ),
-        OutlinedButton.icon(
-          onPressed: _addPayment,
-          icon: const Icon(Icons.add, size: 18),
-          label: const Text('Add payment'),
-        ),
-        const SizedBox(height: 16),
         _blockTitle('Review before save'),
         Card(
           elevation: 0,
@@ -5179,17 +5359,20 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       color: cc.gold100,
                       borderRadius: BorderRadius.circular(AppRadius.xs),
                     ),
-                    child: Icon(Icons.description_outlined,
-                        size: 16, color: cc.gold600),
+                    child: Icon(
+                      Icons.description_outlined,
+                      size: 16,
+                      color: cc.gold600,
+                    ),
                   ),
                   const SizedBox(width: AppSpace.sm),
                   Text('Document', style: AppType.h3(color: cc.textPrimary)),
                 ],
               ),
-              _miniHeader('Proforma theme'),
+              _miniHeader('Quotation format'),
               Text(
-                'Which proforma renders on Download PDF. Premium is '
-                'the default.',
+                'Choose how the quotation PDF looks. Premium is the '
+                'default.',
                 style: AppType.bodySmall(color: cc.textTertiary),
               ),
               const SizedBox(height: AppSpace.sm),
@@ -5201,8 +5384,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                         padding: const EdgeInsets.only(right: 8),
                         child: ConsoleSelectCard(
                           label: t == DocumentTheme.premium
-                              ? 'Premium — 4-page magazine'
-                              : 'Simple — 1-page dense',
+                              ? 'Premium — clear and spacious'
+                              : 'Simple — one compact page',
                           selected: _theme == t,
                           onSelected: (v) {
                             if (v) setState(() => _theme = t);
@@ -5253,12 +5436,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 QuotationPdfActions(
                   number: _saved?.quotationNo ?? _header.quotationNo,
                   customer: _header.customer,
-                  pdfUrl: _saved?.pdfUrl ??
+                  pdfUrl:
+                      _saved?.pdfUrl ??
                       (_storedPdfUrl.isEmpty ? null : _storedPdfUrl),
-                  driveFileId: _saved?.driveFileId ??
-                      (_storedDriveFileId.isEmpty
-                          ? null
-                          : _storedDriveFileId),
+                  driveFileId:
+                      _saved?.driveFileId ??
+                      (_storedDriveFileId.isEmpty ? null : _storedDriveFileId),
                   whatsappPhone: _header.whatsapp,
                   email: _header.email,
                   // Quotations saved since the 2026-12-05 Drive
@@ -5278,7 +5461,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   // M6 (2026-12-07): Copy link without a stored PDF —
                   // the server's tokenised summary URL.
                   onCopyShareLink: () => quotationShareLink(
-                      _saved?.quotationNo ?? _header.quotationNo),
+                    _saved?.quotationNo ?? _header.quotationNo,
+                  ),
                 ),
                 const SizedBox(height: AppSpace.sm),
                 Text(
@@ -5310,9 +5494,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     Expanded(
                       child: Text(
                         _saveHint!,
-                        style: AppType.bodySmall(color: cc.warning).copyWith(
-                          decoration: TextDecoration.underline,
-                        ),
+                        style: AppType.bodySmall(
+                          color: cc.warning,
+                        ).copyWith(decoration: TextDecoration.underline),
                       ),
                     ),
                     const SizedBox(width: AppSpace.sm),
@@ -5406,106 +5590,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           'MFLY number.',
           style: AppType.bodySmall(color: cc.textTertiary),
         ),
-        const SizedBox(height: 16),
-        // Status change as its own clear card.
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(AppSpace.md + 4),
-          decoration: BoxDecoration(
-            color: cc.surface,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            border: Border.all(color: cc.line),
-            boxShadow: AppShadows.e1,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: cc.gold100,
-                      borderRadius: BorderRadius.circular(AppRadius.xs),
-                    ),
-                    child: Icon(Icons.flag_outlined,
-                        size: 16, color: cc.gold600),
-                  ),
-                  const SizedBox(width: AppSpace.sm),
-                  Text('Change status',
-                      style: AppType.h3(color: cc.textPrimary)),
-                ],
-              ),
-              const SizedBox(height: AppSpace.sm),
-              Text(
-                'A confirmed status creates the booking. Save the '
-                'quotation first — a status needs its MFLY number.',
-                style: AppType.bodySmall(color: cc.textTertiary),
-              ),
-              const SizedBox(height: AppSpace.smd),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: _dropdownField<QuotationStatus>(
-                      label: 'New status',
-                      value: _newStatus,
-                      items: QuotationStatus.values,
-                      display: (s) => s.label,
-                      onChanged: (s) {
-                        if (s != null) setState(() => _newStatus = s);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 30),
-                    child: OutlinedButton(
-                      // S1-08: off when nothing would change, and while
-                      // hydration is still landing (S1-01).
-                      onPressed: (_header.quotationNo.isEmpty ||
-                              _statusBusy ||
-                              _loadingExisting ||
-                              _newStatus == _status)
-                          ? null
-                          : _changeStatus,
-                      child:
-                          Text(_statusBusy ? 'Updating…' : 'Update status'),
-                    ),
-                  ),
-                ],
-              ),
-              if (_statusError != null)
-                Text(_statusError!,
-                    style: AppType.bodySmall(color: cc.error)),
-              if (_statusResult != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Status updated to ${_statusResult!.status.label}.',
-                        style: AppType.bodySmall(color: cc.success)
-                            .copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      if (_statusResult!.bookingNo != null)
-                        Text(
-                          'Booking created: ${_statusResult!.bookingNo}',
-                          style: AppType.bodySmall(color: cc.textPrimary),
-                        ),
-                      if (_statusResult!.bookingError != null)
-                        Text(
-                          'Status saved, but the booking could not be created: '
-                          '${_statusResult!.bookingError}',
-                          style: AppType.bodySmall(color: cc.warning),
-                        ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
       ],
     );
   }
@@ -5536,39 +5620,37 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// bare outline on white read as a raw web form. Focus is a 2px
   /// ice ring (gold500 — 4.32:1 on the fill, non-text UI needs 3:1)
   /// so the active field is unmistakable at a glance.
-  InputDecoration _inputDecoration({String? hint, bool error = false}) =>
-      InputDecoration(
-        hintText: hint,
-        hintStyle: AppType.body(color: cc.textTertiary),
-        isDense: true,
-        filled: true,
-        fillColor: cc.ink50,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          borderSide: BorderSide(color: error ? cc.error : cc.line),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          borderSide: BorderSide(color: error ? cc.error : cc.line),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          borderSide: BorderSide(
-            color: error ? cc.error : cc.gold500,
-            width: 2,
-          ),
-        ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          borderSide: BorderSide(color: cc.error),
-        ),
-        focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          borderSide: BorderSide(color: cc.error, width: 2),
-        ),
-      );
+  InputDecoration _inputDecoration({
+    String? hint,
+    bool error = false,
+  }) => InputDecoration(
+    hintText: hint,
+    hintStyle: AppType.body(color: cc.textTertiary),
+    isDense: true,
+    filled: true,
+    fillColor: cc.ink50,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      borderSide: BorderSide(color: error ? cc.error : cc.line),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      borderSide: BorderSide(color: error ? cc.error : cc.line),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      borderSide: BorderSide(color: error ? cc.error : cc.gold500, width: 2),
+    ),
+    errorBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      borderSide: BorderSide(color: cc.error),
+    ),
+    focusedErrorBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      borderSide: BorderSide(color: cc.error, width: 2),
+    ),
+  );
 
   Widget _fieldLabel(String label) => Padding(
     padding: const EdgeInsets.only(bottom: 7),
@@ -5596,15 +5678,16 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// under a short plain label (Hotel / Stay / Price) so a long
   /// form reads as a few small groups, not one wall of boxes.
   Widget _miniHeader(String t) => Padding(
-        padding: const EdgeInsets.only(top: 10, bottom: 6),
-        child: Text(
-          t.toUpperCase(),
-          style: AppType.eyebrow(color: cc.textTertiary)
-              .copyWith(fontSize: 10.5, letterSpacing: 1.2),
-        ),
-      );
+    padding: const EdgeInsets.only(top: 10, bottom: 6),
+    child: Text(
+      t.toUpperCase(),
+      style: AppType.eyebrow(
+        color: cc.textTertiary,
+      ).copyWith(fontSize: 10.5, letterSpacing: 1.2),
+    ),
+  );
 
-  String _plural(int n, String one, String many) => n == 1 ? one : many;
+  String _plural(num n, String one, String many) => n == 1 ? one : many;
 
   /// "More details" disclosure row. Collapsed by default; the
   /// digest keeps hidden values visible in one short line, so
@@ -5638,8 +5721,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   const SizedBox(width: 6),
                   Text(
                     'More details',
-                    style: AppType.bodySmall(color: cc.gold600)
-                        .copyWith(fontWeight: FontWeight.w700),
+                    style: AppType.bodySmall(
+                      color: cc.gold600,
+                    ).copyWith(fontWeight: FontWeight.w700),
                   ),
                   if (!expanded && digest.isNotEmpty) ...[
                     const SizedBox(width: 8),
@@ -5664,10 +5748,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// Line total strip at the card bottom: the total is always
   /// visible (open or collapsed, "More details" open or shut),
   /// with a one-line digest of how it is counted.
-  Widget _lineTotalStrip({
-    required String amountText,
-    required String digest,
-  }) {
+  Widget _lineTotalStrip({required String amountText, required String digest}) {
     // Premium v2: the line's money rides a navy-gradient band (the
     // receipt's smaller sibling) so the popup foot carries weight.
     return Container(
@@ -5686,8 +5767,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               children: [
                 Text(
                   'LINE TOTAL',
-                  style: AppType.eyebrow(color: AppColors.gold300)
-                      .copyWith(fontSize: 10.5, letterSpacing: 1.3),
+                  style: AppType.eyebrow(
+                    color: AppColors.gold300,
+                  ).copyWith(fontSize: 10.5, letterSpacing: 1.3),
                 ),
                 if (digest.isNotEmpty)
                   Text(
@@ -5695,8 +5777,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppType.bodySmall(
-                            color: Colors.white.withValues(alpha: .78))
-                        .copyWith(fontSize: 11.5),
+                      color: Colors.white.withValues(alpha: .78),
+                    ).copyWith(fontSize: 11.5),
                   ),
               ],
             ),
@@ -5731,8 +5813,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   ({double? value, String? error}) _parseDecimalInput(String raw) {
     final shared = parseDecimalInput(raw);
     if (shared.isValid) return (value: shared.value, error: null);
-    final cleaned =
-        raw.trim().replaceAll(',', '').replaceAll(' ', '');
+    final cleaned = raw.trim().replaceAll(',', '').replaceAll(' ', '');
     final legacy = double.tryParse(cleaned);
     if (legacy != null && legacy.isFinite && legacy >= 0) {
       return (value: legacy, error: null);
@@ -5761,9 +5842,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// non-negative values.
   ({int? value, String? error}) _parseIntInput(String raw) {
     final shared = parseMoneyInput(raw);
-    if (shared.isValid) return (value: shared.value, error: null);
-    final cleaned =
-        raw.trim().replaceAll(',', '').replaceAll(' ', '');
+    if (shared.isValid) return (value: shared.whole, error: null);
+    final cleaned = raw.trim().replaceAll(',', '').replaceAll(' ', '');
     final legacy = int.tryParse(cleaned);
     if (legacy != null && legacy >= 0) {
       return (value: legacy, error: null);
@@ -5819,45 +5899,23 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     });
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(SnackBar(
-      content: Text('$label removed.'),
-      action: SnackBarAction(
-        label: 'Undo',
-        onPressed: () {
-          if (!mounted) return;
-          setState(() {
-            final at = index > lines.length ? lines.length : index;
-            lines.insert(at, removed);
-            keys.insert(at, removedKey);
-            _invalidNumFields.addAll(droppedFlags);
-          });
-        },
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('$label removed.'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () {
+            if (!mounted) return;
+            setState(() {
+              final at = index > lines.length ? lines.length : index;
+              lines.insert(at, removed);
+              keys.insert(at, removedKey);
+              _invalidNumFields.addAll(droppedFlags);
+            });
+          },
+        ),
       ),
-    ));
-  }
-
-  /// S1-19 (payments): same undo for a recorded payment row.
-  /// Payments carry no line key or validity flags — the object
-  /// itself is the whole state.
-  void _deletePaymentWithUndo(int index) {
-    final removed = _payments[index];
-    setState(() => _payments.removeAt(index));
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(SnackBar(
-      content: const Text('Payment removed.'),
-      action: SnackBarAction(
-        label: 'Undo',
-        onPressed: () {
-          if (!mounted) return;
-          setState(() {
-            final at =
-                index > _payments.length ? _payments.length : index;
-            _payments.insert(at, removed);
-          });
-        },
-      ),
-    ));
+    );
   }
 
   /// One-line, capped rendering of an error for operator-facing
@@ -5997,7 +6055,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Widget _keyedIntField({
     required String fieldKey,
     required String label,
-    required int initialValue,
+    required num initialValue,
     required ValueChanged<int> onChanged,
     String? helper,
   }) {
@@ -6042,7 +6100,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     // 140px each and wrapped every hint over three lines.
     if (MediaQuery.sizeOf(context).width < 600) {
       return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
     }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -6105,27 +6165,24 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       decoration: BoxDecoration(
                         color: set ? cc.gold600 : cc.surface,
                         shape: BoxShape.circle,
-                        border: Border.all(
-                            color: set ? cc.gold600 : cc.line),
+                        border: Border.all(color: set ? cc.gold600 : cc.line),
                       ),
-                      child: Icon(Icons.calendar_today_outlined,
-                          size: 17,
-                          color: set ? Colors.white : cc.ink600),
+                      child: Icon(
+                        Icons.calendar_today_outlined,
+                        size: 17,
+                        color: set ? Colors.white : cc.ink600,
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         value == null ? 'Choose date' : _fmtDate(value),
                         style: AppType.body(
-                                color: set
-                                    ? cc.textPrimary
-                                    : cc.textTertiary)
-                            .copyWith(
-                                fontSize: 15, fontWeight: FontWeight.w700),
+                          color: set ? cc.textPrimary : cc.textTertiary,
+                        ).copyWith(fontSize: 15, fontWeight: FontWeight.w700),
                       ),
                     ),
-                    Icon(Icons.chevron_right,
-                        size: 20, color: cc.textTertiary),
+                    Icon(Icons.chevron_right, size: 20, color: cc.textTertiary),
                   ],
                 ),
               ),
@@ -6147,8 +6204,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     // Premium v2: each traveller count is a friendly card with big
     // round −/+ buttons (44px) and a plain-words caption, instead
     // of bare icon buttons on a hairline row.
-    Widget stepButton(IconData icon, String tip, VoidCallback? onTap,
-        {required bool filled}) {
+    Widget stepButton(
+      IconData icon,
+      String tip,
+      VoidCallback? onTap, {
+      required bool filled,
+    }) {
       return Material(
         color: filled ? cc.gold600 : cc.surface,
         shape: CircleBorder(
@@ -6168,8 +6229,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 color: onTap == null
                     ? cc.textTertiary
                     : filled
-                        ? Colors.white
-                        : cc.ink600,
+                    ? Colors.white
+                    : cc.ink600,
               ),
             ),
           ),
@@ -6195,14 +6256,16 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               children: [
                 Text(
                   label,
-                  style: AppType.body(color: cc.textPrimary)
-                      .copyWith(fontWeight: FontWeight.w700, fontSize: 15),
+                  style: AppType.body(
+                    color: cc.textPrimary,
+                  ).copyWith(fontWeight: FontWeight.w700, fontSize: 15),
                 ),
                 if (sub != null)
                   Text(
                     sub,
-                    style: AppType.bodySmall(color: cc.textTertiary)
-                        .copyWith(fontSize: 12),
+                    style: AppType.bodySmall(
+                      color: cc.textTertiary,
+                    ).copyWith(fontSize: 12),
                   ),
               ],
             ),
@@ -6218,12 +6281,17 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             child: Text(
               '$value',
               textAlign: TextAlign.center,
-              style: AppType.price(color: cc.textPrimary)
-                  .copyWith(fontSize: 19),
+              style: AppType.price(
+                color: cc.textPrimary,
+              ).copyWith(fontSize: 19),
             ),
           ),
-          stepButton(Icons.add, 'One more', () => onChanged(value + 1),
-              filled: true),
+          stepButton(
+            Icons.add,
+            'One more',
+            () => onChanged(value + 1),
+            filled: true,
+          ),
         ],
       ),
     );
@@ -6297,19 +6365,23 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     if (_recentLoading) {
       rowsPart = Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
-        child: Row(children: [
-          const SizedBox(
-            width: 16,
-            height: 16,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-          const SizedBox(width: AppSpace.sm),
-          Text('Loading…', style: AppType.bodySmall(color: cc.textTertiary)),
-        ]),
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            Text('Loading…', style: AppType.bodySmall(color: cc.textTertiary)),
+          ],
+        ),
       );
     } else if (_recentError != null) {
-      rowsPart = Text(_recentError!,
-          style: AppType.bodySmall(color: cc.textTertiary));
+      rowsPart = Text(
+        _recentError!,
+        style: AppType.bodySmall(color: cc.textTertiary),
+      );
     } else if (_recent.isEmpty) {
       rowsPart = Text(
         'No quotations yet — this will be the first.',
@@ -6347,14 +6419,20 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   shape: BoxShape.circle,
                   border: Border.all(color: cc.gold200),
                 ),
-                child:
-                    Icon(Icons.history_outlined, size: 17, color: cc.gold600),
+                child: Icon(
+                  Icons.history_outlined,
+                  size: 17,
+                  color: cc.gold600,
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text('Recent quotations',
-                    style: AppType.h3(color: cc.textPrimary)
-                        .copyWith(fontSize: 16, fontWeight: FontWeight.w800)),
+                child: Text(
+                  'Recent quotations',
+                  style: AppType.h3(
+                    color: cc.textPrimary,
+                  ).copyWith(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
               ),
               Container(
                 decoration: BoxDecoration(
@@ -6364,8 +6442,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 child: IconButton(
                   icon: const Icon(Icons.refresh, size: 18),
                   tooltip: 'Refresh recent quotations',
-                  constraints:
-                      const BoxConstraints(minWidth: 44, minHeight: 44),
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
                   onPressed: _recentLoading ? null : _loadRecent,
                 ),
               ),
@@ -6406,8 +6486,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       softWrap: false,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppType.price(color: cc.textPrimary)
-                          .copyWith(fontSize: 13.5),
+                      style: AppType.price(
+                        color: cc.textPrimary,
+                      ).copyWith(fontSize: 13.5),
                     ),
                     Text(
                       '${r.customer.isEmpty ? '—' : r.customer} · ${r.type.label}',
@@ -6426,8 +6507,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   const SizedBox(height: 4),
                   Text(
                     rs(r.netTotalPkr.round()),
-                    style: AppType.price(color: cc.textPrimary)
-                        .copyWith(fontSize: 14),
+                    style: AppType.price(
+                      color: cc.textPrimary,
+                    ).copyWith(fontSize: 14),
                   ),
                 ],
               ),
@@ -6446,8 +6528,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       children: [
         Text(
           t,
-          style: AppType.h3(color: cc.textPrimary)
-              .copyWith(fontSize: 19, fontWeight: FontWeight.w800),
+          style: AppType.h3(
+            color: cc.textPrimary,
+          ).copyWith(fontSize: 19, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 6),
         Container(
@@ -6485,7 +6568,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           runSpacing: gap,
           children: [
             for (final t in QuotationType.values)
-              SizedBox(width: tileW, child: _typeTile(t, onPicked: onPicked)),
+              SizedBox(
+                width: tileW,
+                child: _typeTile(t, onPicked: onPicked),
+              ),
           ],
         );
       },
@@ -6493,17 +6579,17 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   }
 
   IconData _typeIcon(QuotationType t) => switch (t) {
-        QuotationType.umrahFullPackage => Icons.mosque_outlined,
-        QuotationType.hotel => Icons.hotel_outlined,
-        QuotationType.umrahVisa => Icons.badge_outlined,
-        QuotationType.transportZiyarat => Icons.directions_bus_outlined,
-        QuotationType.tourPackage => Icons.tour_outlined,
-        QuotationType.visitVisa => Icons.public_outlined,
-        QuotationType.airTicket => Icons.confirmation_number_outlined,
-        QuotationType.groupTicket => Icons.groups_outlined,
-        QuotationType.hajjPackage => Icons.mosque_outlined,
-        QuotationType.customOther => Icons.category_outlined,
-      };
+    QuotationType.umrahFullPackage => Icons.mosque_outlined,
+    QuotationType.hotel => Icons.hotel_outlined,
+    QuotationType.umrahVisa => Icons.badge_outlined,
+    QuotationType.transportZiyarat => Icons.directions_bus_outlined,
+    QuotationType.tourPackage => Icons.tour_outlined,
+    QuotationType.visitVisa => Icons.public_outlined,
+    QuotationType.airTicket => Icons.confirmation_number_outlined,
+    QuotationType.groupTicket => Icons.groups_outlined,
+    QuotationType.hajjPackage => Icons.mosque_outlined,
+    QuotationType.customOther => Icons.category_outlined,
+  };
 
   /// One type tile: icon chip, label, code. Selected = navy fill +
   /// ice ring + check (the fill and ring ARE the state, colour is
@@ -6568,9 +6654,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           child: Icon(
                             _typeIcon(t),
                             size: 17,
-                            color: selected
-                                ? AppColors.gold300
-                                : cc.gold600,
+                            color: selected ? AppColors.gold300 : cc.gold600,
                           ),
                         ),
                         const Spacer(),
@@ -6578,13 +6662,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           t.label,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: AppType.body(
-                            color: selected ? Colors.white : cc.textPrimary,
-                          ).copyWith(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            height: 1.15,
-                          ),
+                          style:
+                              AppType.body(
+                                color: selected ? Colors.white : cc.textPrimary,
+                              ).copyWith(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                height: 1.15,
+                              ),
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -6659,8 +6744,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   ),
                 ],
               ),
-              child: Icon(_typeIcon(_type),
-                  size: 22, color: AppColors.gold300),
+              child: Icon(_typeIcon(_type), size: 22, color: AppColors.gold300),
             ),
             const SizedBox(width: AppSpace.smd),
             Expanded(
@@ -6671,8 +6755,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 children: [
                   Text(
                     'QUOTATION TYPE',
-                    style: AppType.eyebrow(color: cc.textTertiary)
-                        .copyWith(fontSize: 10, letterSpacing: 1.4),
+                    style: AppType.eyebrow(
+                      color: cc.textTertiary,
+                    ).copyWith(fontSize: 10, letterSpacing: 1.4),
                   ),
                   const SizedBox(height: 3),
                   Row(
@@ -6680,9 +6765,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       Flexible(
                         child: Text(
                           _type.label,
-                          style: AppType.body(color: cc.textPrimary)
-                              .copyWith(
-                                  fontSize: 17, fontWeight: FontWeight.w800),
+                          style: AppType.body(
+                            color: cc.textPrimary,
+                          ).copyWith(fontSize: 17, fontWeight: FontWeight.w800),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -6690,7 +6775,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 2),
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: cc.ink50,
                           borderRadius: BorderRadius.circular(AppRadius.xs),
@@ -6698,9 +6785,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                         ),
                         child: Text(
                           _type.code,
-                          style: AppType.bodySmall(color: cc.ink600)
-                              .copyWith(
-                                  fontSize: 11, fontWeight: FontWeight.w700),
+                          style: AppType.bodySmall(
+                            color: cc.ink600,
+                          ).copyWith(fontSize: 11, fontWeight: FontWeight.w700),
                         ),
                       ),
                     ],
@@ -6758,15 +6845,19 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                         gradient: AppColors.inkGradient,
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.swap_horiz,
-                          size: 20, color: AppColors.gold300),
+                      child: const Icon(
+                        Icons.swap_horiz,
+                        size: 20,
+                        color: AppColors.gold300,
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         'Quotation type',
-                        style: AppType.h2(color: cc.textPrimary)
-                            .copyWith(fontSize: 20, fontWeight: FontWeight.w800),
+                        style: AppType.h2(
+                          color: cc.textPrimary,
+                        ).copyWith(fontSize: 20, fontWeight: FontWeight.w800),
                       ),
                     ),
                     Container(
@@ -6794,9 +6885,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               Flexible(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                  child: _typeTiles(
-                    onPicked: () => Navigator.of(dlgCtx).pop(),
-                  ),
+                  child: _typeTiles(onPicked: () => Navigator.of(dlgCtx).pop()),
                 ),
               ),
             ],
@@ -6812,37 +6901,37 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// as a form dump; as chips they read at a glance.
   Widget _metaStrip() {
     Widget chip(String label, String value) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: cc.mist,
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-          ),
-          child: Text.rich(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: cc.mist,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Text.rich(
+        TextSpan(
+          children: [
             TextSpan(
-              children: [
-                TextSpan(
-                  text: '$label  ',
-                  style: AppType.bodySmall(color: cc.textTertiary)
-                      .copyWith(fontSize: 11.5, fontWeight: FontWeight.w600),
-                ),
-                TextSpan(
-                  text: value,
-                  style: AppType.bodySmall(color: cc.textPrimary)
-                      .copyWith(fontSize: 11.5, fontWeight: FontWeight.w700),
-                ),
-              ],
+              text: '$label  ',
+              style: AppType.bodySmall(
+                color: cc.textTertiary,
+              ).copyWith(fontSize: 11.5, fontWeight: FontWeight.w600),
             ),
-          ),
-        );
+            TextSpan(
+              text: value,
+              style: AppType.bodySmall(
+                color: cc.textPrimary,
+              ).copyWith(fontSize: 11.5, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+      ),
+    );
     return Wrap(
       spacing: AppSpace.sm,
       runSpacing: AppSpace.sm,
       children: [
         chip(
           'Quotation No',
-          _header.quotationNo.isEmpty
-              ? 'Issued on save'
-              : _header.quotationNo,
+          _header.quotationNo.isEmpty ? 'Issued on save' : _header.quotationNo,
         ),
         chip('Status', _status.label),
         if (_header.preparedBy.trim().isNotEmpty)
@@ -6877,14 +6966,16 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             children: [
               Text(
                 title,
-                style: AppType.body(color: cc.textPrimary)
-                    .copyWith(fontSize: 16, fontWeight: FontWeight.w800),
+                style: AppType.body(
+                  color: cc.textPrimary,
+                ).copyWith(fontSize: 16, fontWeight: FontWeight.w800),
               ),
               if (subtitle != null)
                 Text(
                   subtitle,
-                  style: AppType.bodySmall(color: cc.textTertiary)
-                      .copyWith(fontSize: 12),
+                  style: AppType.bodySmall(
+                    color: cc.textTertiary,
+                  ).copyWith(fontSize: 12),
                 ),
             ],
           ),
@@ -6928,9 +7019,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         children: [
           Row(
             children: [
-              Text('Readiness check',
-                  style: AppType.h3(color: cc.textPrimary)
-                      .copyWith(fontSize: 16, fontWeight: FontWeight.w800)),
+              Text(
+                'Readiness check',
+                style: AppType.h3(
+                  color: cc.textPrimary,
+                ).copyWith(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
               const Spacer(),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -6998,59 +7092,56 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     String? sub,
     String? actionLabel,
     VoidCallback? onAction,
-  }) =>
-      Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.lg,
-          vertical: 28,
+  }) => Container(
+    width: double.infinity,
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: 28),
+    decoration: BoxDecoration(
+      color: cc.surface,
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      border: Border.all(color: cc.line),
+      boxShadow: AppShadows.e1,
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 68,
+          height: 68,
+          decoration: BoxDecoration(
+            color: cc.gold100,
+            shape: BoxShape.circle,
+            border: Border.all(color: cc.gold200, width: 1.5),
+          ),
+          child: Icon(icon, size: 30, color: cc.gold600),
         ),
-        decoration: BoxDecoration(
-          color: cc.surface,
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          border: Border.all(color: cc.line),
-          boxShadow: AppShadows.e1,
+        const SizedBox(height: AppSpace.md),
+        Text(
+          line,
+          textAlign: TextAlign.center,
+          style: AppType.body(
+            color: cc.textPrimary,
+          ).copyWith(fontSize: 16, fontWeight: FontWeight.w700),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 68,
-              height: 68,
-              decoration: BoxDecoration(
-                color: cc.gold100,
-                shape: BoxShape.circle,
-                border: Border.all(color: cc.gold200, width: 1.5),
-              ),
-              child: Icon(icon, size: 30, color: cc.gold600),
-            ),
-            const SizedBox(height: AppSpace.md),
-            Text(
-              line,
-              textAlign: TextAlign.center,
-              style: AppType.body(color: cc.textPrimary)
-                  .copyWith(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
-            if (sub != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                sub,
-                textAlign: TextAlign.center,
-                style: AppType.bodySmall(color: cc.textTertiary),
-              ),
-            ],
-            if (actionLabel != null && onAction != null) ...[
-              const SizedBox(height: AppSpace.md),
-              GradientPrimaryButton(
-                label: actionLabel,
-                icon: Icons.add,
-                onPressed: onAction,
-              ),
-            ],
-          ],
-        ),
-      );
+        if (sub != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            sub,
+            textAlign: TextAlign.center,
+            style: AppType.bodySmall(color: cc.textTertiary),
+          ),
+        ],
+        if (actionLabel != null && onAction != null) ...[
+          const SizedBox(height: AppSpace.md),
+          GradientPrimaryButton(
+            label: actionLabel,
+            icon: Icons.add,
+            onPressed: onAction,
+          ),
+        ],
+      ],
+    ),
+  );
 
   Widget _addLineButton(String label, VoidCallback onPressed) => Padding(
     padding: const EdgeInsets.only(top: 4),
@@ -7112,8 +7203,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 String _grouped(double v) {
   final neg = v < 0;
   final abs = v.abs();
-  final s =
-      abs == abs.roundToDouble() ? abs.toStringAsFixed(0) : abs.toStringAsFixed(2);
+  final s = abs == abs.roundToDouble()
+      ? abs.toStringAsFixed(0)
+      : abs.toStringAsFixed(2);
   final parts = s.split('.');
   final intPart = parts[0];
   final buf = StringBuffer();
@@ -7129,28 +7221,25 @@ String _grouped(double v) {
 /// The validity reasons themselves are unchanged (they live in
 /// quotation_step_validity.dart); this only rewords the display.
 String _railGuidance(String reason) => switch (reason) {
-      'customer name missing' => 'Add customer name',
-      'travellers missing' => 'Add travellers',
-      'travel dates missing' => 'Add travel dates',
-      'agent details missing' => 'Choose the agent',
-      'stay dates missing' => 'Add stay dates',
-      'check-out must be after check-in' => 'Fix stay dates',
-      'hotel line: check-out must be after check-in missing' =>
-        'Fix stay dates',
-      'rate missing' => 'Add a rate',
-      'duration missing' => 'Add duration',
-      'no priced lines yet' => 'Price a line first',
-      'adults/children/infants pax missing' => 'Add travellers',
-      'take-off and return dates missing' => 'Add travel dates',
-      'at least one priced line missing' => 'Price a line first',
-      'agent chosen from agent management (b2b) missing' =>
-        'Choose the agent',
-      'valid numbers (fix highlighted fields) missing' =>
-        'Fix highlighted fields',
-      'saved quotation finished loading missing' => 'Wait for loading',
-      'client type b2c missing' => 'Check client type',
-      _ => reason,
-    };
+  'customer name missing' => 'Add customer name',
+  'travellers missing' => 'Add travellers',
+  'travel dates missing' => 'Add travel dates',
+  'agent details missing' => 'Choose the agent',
+  'stay dates missing' => 'Add stay dates',
+  'check-out must be after check-in' => 'Fix stay dates',
+  'hotel line: check-out must be after check-in missing' => 'Fix stay dates',
+  'rate missing' => 'Add a rate',
+  'duration missing' => 'Add duration',
+  'no priced lines yet' => 'Price a line first',
+  'adults/children/infants pax missing' => 'Add travellers',
+  'take-off and return dates missing' => 'Add travel dates',
+  'at least one priced line missing' => 'Price a line first',
+  'agent chosen from agent management (b2b) missing' => 'Choose the agent',
+  'valid numbers (fix highlighted fields) missing' => 'Fix highlighted fields',
+  'saved quotation finished loading missing' => 'Wait for loading',
+  'client type b2c missing' => 'Check client type',
+  _ => reason,
+};
 
 /// Step rail for the quotation builder — numbered markers for a
 /// genuine sequence. Phase 2 (item 10): the marker now carries
@@ -7244,8 +7333,9 @@ class _StepRail extends StatelessWidget {
                     Container(
                       width: 28,
                       height: 3,
-                      margin:
-                          const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.sm,
+                      ),
                       decoration: BoxDecoration(
                         color: i <= current ? cc.gold500 : cc.line,
                         borderRadius: BorderRadius.circular(2),
@@ -7256,7 +7346,8 @@ class _StepRail extends StatelessWidget {
                     title: steps[i].title,
                     state: _stateAt(i),
                     current: i == current,
-                    done: i < current &&
+                    done:
+                        i < current &&
                         _stateAt(i).validity == QuotationStepValidity.valid,
                     onTap: () => onTap(i),
                   ),
@@ -7285,53 +7376,57 @@ class _StepRail extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(children: [
-          Expanded(
-            child: Text(
-              'Step ${current + 1} of $total',
-              style: AppType.bodySmall(color: cc.textSecondary)
-                  .copyWith(fontSize: 11.5, fontWeight: FontWeight.w600),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Step ${current + 1} of $total',
+                style: AppType.bodySmall(
+                  color: cc.textSecondary,
+                ).copyWith(fontSize: 11.5, fontWeight: FontWeight.w600),
+              ),
             ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: cc.gold100,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-              border: Border.all(color: cc.gold200),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: cc.gold100,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                border: Border.all(color: cc.gold200),
+              ),
+              child: Text(
+                '$done ready',
+                style: AppType.bodySmall(
+                  color: cc.gold700,
+                ).copyWith(fontSize: 11, fontWeight: FontWeight.w700),
+              ),
             ),
-            child: Text(
-              '$done ready',
-              style: AppType.bodySmall(color: cc.gold700)
-                  .copyWith(fontSize: 11, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ]),
+          ],
+        ),
         const SizedBox(height: 8),
         LayoutBuilder(
           builder: (context, constraints) {
-            return Stack(children: [
-              Container(
-                height: 6,
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: cc.mist,
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
-              AnimatedContainer(
-                duration: AppMotion.uiBase,
-                curve: Curves.easeOutCubic,
-                height: 6,
-                width: constraints.maxWidth * frac,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [cc.gold600, cc.gold400],
+            return Stack(
+              children: [
+                Container(
+                  height: 6,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: cc.mist,
+                    borderRadius: BorderRadius.circular(3),
                   ),
-                  borderRadius: BorderRadius.circular(3),
                 ),
-              ),
-            ]);
+                AnimatedContainer(
+                  duration: AppMotion.uiBase,
+                  curve: Curves.easeOutCubic,
+                  height: 6,
+                  width: constraints.maxWidth * frac,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(colors: [cc.gold600, cc.gold400]),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ],
+            );
           },
         ),
       ],
@@ -7385,7 +7480,8 @@ class _StepRail extends StatelessWidget {
                 title: steps[i].title,
                 state: _stateAt(i),
                 current: i == current,
-                done: i < current &&
+                done:
+                    i < current &&
                     _stateAt(i).validity == QuotationStepValidity.valid,
                 onTap: () => onTap(i),
                 vertical: true,
@@ -7441,28 +7537,30 @@ class _RailStep extends StatelessWidget {
       children: [
         Text(
           title,
-          style: AppType.bodySmall(
-            color: onGradient
-                ? Colors.white
-                : current
+          style:
+              AppType.bodySmall(
+                color: onGradient
+                    ? Colors.white
+                    : current
                     ? cc.ink800
                     : done
-                        ? cc.textPrimary
-                        : cc.textTertiary,
-          ).copyWith(
-            fontSize: 12.5,
-            fontWeight: current
-                ? FontWeight.w700
-                : done
+                    ? cc.textPrimary
+                    : cc.textTertiary,
+              ).copyWith(
+                fontSize: 12.5,
+                fontWeight: current
+                    ? FontWeight.w700
+                    : done
                     ? FontWeight.w600
                     : FontWeight.w500,
-          ),
+              ),
         ),
         if (!current && incomplete && state.reason != null)
           Text(
             _railGuidance(state.reason!),
-            style: AppType.bodySmall(color: cc.warning)
-                .copyWith(fontSize: 10.5, fontWeight: FontWeight.w600),
+            style: AppType.bodySmall(
+              color: cc.warning,
+            ).copyWith(fontSize: 10.5, fontWeight: FontWeight.w600),
           ),
       ],
     );
@@ -7471,78 +7569,78 @@ class _RailStep extends StatelessWidget {
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.pill),
-      // In the vertical rail the current step also gets a filled
-      // background pill, so the active screen is obvious at a
-      // glance — the marker alone was too quiet at rail width.
-      // Ink (not Container) so the splash still paints over it.
-      child: Ink(
-        decoration: onGradient
-            ? BoxDecoration(
-                gradient: AppColors.inkGradient,
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x2E102748),
-                    blurRadius: 10,
-                    offset: Offset(0, 4),
-                  ),
-                ],
-              )
-            : null,
-        child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: AppSpace.sm,
-          vertical: vertical ? AppSpace.sm : AppSpace.xs,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                // B5 (spec §4.3): the active marker is ice. gold600
-                // (ice600) rather than gold500 — white on gold500
-                // measures 4.32:1, under AA for the number. On the
-                // gradient pill (vertical rail) the marker flips to
-                // a white disc with a navy number.
-                color: onGradient
-                    ? Colors.white
-                    : current
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        // In the vertical rail the current step also gets a filled
+        // background pill, so the active screen is obvious at a
+        // glance — the marker alone was too quiet at rail width.
+        // Ink (not Container) so the splash still paints over it.
+        child: Ink(
+          decoration: onGradient
+              ? BoxDecoration(
+                  gradient: AppColors.inkGradient,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x2E102748),
+                      blurRadius: 10,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                )
+              : null,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: AppSpace.sm,
+              vertical: vertical ? AppSpace.sm : AppSpace.xs,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    // B5 (spec §4.3): the active marker is ice. gold600
+                    // (ice600) rather than gold500 — white on gold500
+                    // measures 4.32:1, under AA for the number. On the
+                    // gradient pill (vertical rail) the marker flips to
+                    // a white disc with a navy number.
+                    color: onGradient
+                        ? Colors.white
+                        : current
                         ? cc.gold600
                         : done
-                            ? cc.success
-                            : cc.mist,
-                border: (!current && incomplete)
-                    ? Border.all(color: cc.warning, width: 2)
-                    : null,
-              ),
-              alignment: Alignment.center,
-              child: done
-                  ? const Icon(Icons.check, size: 16, color: Colors.white)
-                  : Text(
-                      '${index + 1}',
-                      style: AppType.bodySmall(
-                        color: onGradient
-                            ? AppColors.ink800
-                            : current
+                        ? cc.success
+                        : cc.mist,
+                    border: (!current && incomplete)
+                        ? Border.all(color: cc.warning, width: 2)
+                        : null,
+                  ),
+                  alignment: Alignment.center,
+                  child: done
+                      ? const Icon(Icons.check, size: 16, color: Colors.white)
+                      : Text(
+                          '${index + 1}',
+                          style: AppType.bodySmall(
+                            color: onGradient
+                                ? AppColors.ink800
+                                : current
                                 ? Colors.white
                                 : incomplete
-                                    ? cc.warning
-                                    : cc.textSecondary,
-                      ).copyWith(fontWeight: FontWeight.w700),
-                    ),
+                                ? cc.warning
+                                : cc.textSecondary,
+                          ).copyWith(fontWeight: FontWeight.w700),
+                        ),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                if (vertical) Expanded(child: label) else label,
+              ],
             ),
-            const SizedBox(width: AppSpace.sm),
-            if (vertical) Expanded(child: label) else label,
-          ],
+          ),
         ),
-        ),
-      ),
       ),
     );
   }
@@ -7672,15 +7770,17 @@ class _ActionBar extends StatelessWidget {
                           child: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
                               shape: RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.circular(AppRadius.sm),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.sm,
+                                ),
                               ),
                             ),
                             onPressed: onCreateInvoice,
                             icon: const Icon(
-                                Icons.receipt_long_outlined,
-                                size: 16),
-                            label: const Text('Create invoice'),
+                              Icons.receipt_long_outlined,
+                              size: 16,
+                            ),
+                            label: const Text('Confirm quotation'),
                           ),
                         ),
                       // One Document menu instead of competing
@@ -7710,7 +7810,10 @@ class _ActionBar extends StatelessWidget {
                             value: 'previewPdf',
                             child: ListTile(
                               dense: true,
-                              leading: Icon(Icons.visibility_outlined, size: 18),
+                              leading: Icon(
+                                Icons.visibility_outlined,
+                                size: 18,
+                              ),
                               title: Text('Preview PDF'),
                             ),
                           ),
@@ -7726,8 +7829,10 @@ class _ActionBar extends StatelessWidget {
                             value: 'downloadPdf',
                             child: ListTile(
                               dense: true,
-                              leading:
-                                  Icon(Icons.picture_as_pdf_outlined, size: 18),
+                              leading: Icon(
+                                Icons.picture_as_pdf_outlined,
+                                size: 18,
+                              ),
                               title: Text('Download PDF'),
                             ),
                           ),
@@ -7736,8 +7841,10 @@ class _ActionBar extends StatelessWidget {
                             value: 'previewVoucher',
                             child: ListTile(
                               dense: true,
-                              leading:
-                                  Icon(Icons.receipt_long_outlined, size: 18),
+                              leading: Icon(
+                                Icons.receipt_long_outlined,
+                                size: 18,
+                              ),
                               title: Text('Preview voucher'),
                             ),
                           ),
@@ -7761,9 +7868,7 @@ class _ActionBar extends StatelessWidget {
                         ],
                         child: Container(
                           height: 52,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
                           decoration: BoxDecoration(
                             border: Border.all(color: cc.lineStrong),
                             borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -7831,11 +7936,7 @@ class _ActionBar extends StatelessWidget {
               padding: const EdgeInsets.only(top: 8),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.check_circle_outline,
-                    size: 16,
-                    color: cc.success,
-                  ),
+                  Icon(Icons.check_circle_outline, size: 16, color: cc.success),
                   const SizedBox(width: 6),
                   Text(
                     'Saved. Quotation number: $savedNumber',
@@ -7858,13 +7959,16 @@ class _ActionBar extends StatelessWidget {
                 onTap: onSaveHintTap,
                 borderRadius: BorderRadius.circular(AppRadius.sm),
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: cc.warning.withValues(alpha: .10),
                     borderRadius: BorderRadius.circular(AppRadius.sm),
                     border: Border.all(
-                        color: cc.warning.withValues(alpha: .35)),
+                      color: cc.warning.withValues(alpha: .35),
+                    ),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -7874,17 +7978,16 @@ class _ActionBar extends StatelessWidget {
                       Expanded(
                         child: Text(
                           saveHint!,
-                          style: AppType.bodySmall(color: cc.warning)
-                              .copyWith(
-                                  decoration: onSaveHintTap == null
-                                      ? null
-                                      : TextDecoration.underline),
+                          style: AppType.bodySmall(color: cc.warning).copyWith(
+                            decoration: onSaveHintTap == null
+                                ? null
+                                : TextDecoration.underline,
+                          ),
                         ),
                       ),
                       if (onSaveHintTap != null) ...[
                         const SizedBox(width: AppSpace.sm),
-                        Icon(Icons.arrow_forward,
-                            size: 14, color: cc.warning),
+                        Icon(Icons.arrow_forward, size: 14, color: cc.warning),
                       ],
                     ],
                   ),
@@ -7912,7 +8015,7 @@ class _NetTotalBar extends StatelessWidget {
 
   /// NET TOTAL in PKR, already rounded exactly as the summary
   /// panel rounds it.
-  final int netTotalPkr;
+  final num netTotalPkr;
 
   /// NET (SAR), formatted to whole SAR like the summary panel.
   final double netTotalSar;
@@ -7951,17 +8054,19 @@ class _NetTotalBar extends StatelessWidget {
               children: [
                 Text(
                   'NET TOTAL',
-                  style: AppType.eyebrow(color: AppColors.gold300)
-                      .copyWith(fontSize: 10, letterSpacing: 1.4),
+                  style: AppType.eyebrow(
+                    color: AppColors.gold300,
+                  ).copyWith(fontSize: 10, letterSpacing: 1.4),
                 ),
                 if (MediaQuery.sizeOf(context).width >= 600)
-                Text(
-                  'NET (SAR) ${_grouped(netTotalSar)} · ROE $roe',
-                  style: AppType.bodySmall(
-                      color: Colors.white.withValues(alpha: .78)),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                  Text(
+                    'NET (SAR) ${_grouped(netTotalSar)} · ROE $roe',
+                    style: AppType.bodySmall(
+                      color: Colors.white.withValues(alpha: .78),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
               ],
             ),
           ),

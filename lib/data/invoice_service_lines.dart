@@ -3,6 +3,7 @@
 /// description, quantity and price are written for it.
 library;
 
+import '../core/utils/format.dart';
 import 'airports.dart';
 import 'package:intl/intl.dart';
 
@@ -181,7 +182,7 @@ InvoiceItem airTicketLine({
   String baggage = '',
   List<FlightLeg> onward = const [],
   String passport = '',
-  required int farePkr,
+  required num farePkr,
 }) =>
     InvoiceItem(
       details: _facts([
@@ -241,13 +242,13 @@ const kBookingClasses = ['Economy', 'Premium Economy', 'Business', 'First'];
 /// What a service costs the company and what it is sold for:
 /// cost in the vendor's currency at [rate] rupees, plus charges in
 /// rupees, plus the margin. A PKR cost has a rate of 1.
-({int costPkr, int totalCostPkr, int sellingPkr}) priceFromCost({
+({num costPkr, num totalCostPkr, num sellingPkr}) priceFromCost({
   required double cost,
   double rate = 1,
-  int chargesPkr = 0,
-  int marginPkr = 0,
+  num chargesPkr = 0,
+  num marginPkr = 0,
 }) {
-  final costPkr = (cost * (rate <= 0 ? 1 : rate)).round();
+  final costPkr = money2(cost * (rate <= 0 ? 1 : rate));
   final total = costPkr + chargesPkr;
   return (costPkr: costPkr, totalCostPkr: total, sellingPkr: total + marginPkr);
 }
@@ -271,7 +272,8 @@ InvoiceItem hotelLine({
   String mealPlan = '',
   int guests = 0,
   String guestNames = '',
-  required int ratePerNightPkr,
+  String confirmationNo = '',
+  required num ratePerNightPkr,
 }) {
   final nights = hotelNights(checkIn, checkOut);
   final r = rooms < 1 ? 1 : rooms;
@@ -286,6 +288,7 @@ InvoiceItem hotelLine({
       ('Check-out', serviceDate(checkOut)),
       ('Nights', '$nights'),
       ('Rooms', '$r'),
+      ('Hotel confirmation no. (HCN)', confirmationNo),
       ..._travellerFacts(guestNames),
     ]),
     title: _join([
@@ -308,7 +311,7 @@ InvoiceItem visaLine({
   String duration = '',
   int travellers = 1,
   String travellerNames = '',
-  required int feePkr,
+  required num feePkr,
 }) =>
     InvoiceItem(
       details: _facts([
@@ -329,7 +332,7 @@ InvoiceItem transportLine({
   DateTime? date,
   int vehicles = 1,
   String passengers = '',
-  required int ratePkr,
+  required num ratePkr,
 }) =>
     InvoiceItem(
       details: _facts([
@@ -357,7 +360,7 @@ InvoiceItem packageLine({
   String madinahHotel = '',
   int travellers = 1,
   String travellerNames = '',
-  required int pricePerPersonPkr,
+  required num pricePerPersonPkr,
 }) =>
     InvoiceItem(
       details: _facts([

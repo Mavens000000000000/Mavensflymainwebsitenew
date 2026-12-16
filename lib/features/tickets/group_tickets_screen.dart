@@ -1,6 +1,6 @@
+import '../../core/utils/format.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../core/constants/brand_images.dart';
 import '../../core/design/tokens.dart';
@@ -12,7 +12,7 @@ import '../../core/widgets/responsive.dart';
 import '../../data/group_tickets_providers.dart';
 import '../../data/models/group_ticket.dart';
 
-final _money = NumberFormat('#,##0');
+final _money = MoneyFormat();
 
 /// Public Group Tickets page: live blocked-seat fares managed from the
 /// admin Group Tickets module, each with a WhatsApp booking CTA.

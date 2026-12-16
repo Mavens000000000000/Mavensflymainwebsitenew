@@ -15,12 +15,17 @@
 /// a filtered work list rather than a chart.
 library;
 
+import 'traveller_register.dart';
+import '../../data/quotation_link.dart' show costLinesWaitingProvider;
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'booking_repo.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../data/booking_costs.dart' show bookingDeleterProvider;
 import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
 import '../../data/models/cms_models.dart';
@@ -288,9 +293,48 @@ class _AdminBookingCrmSectionState
   bool _lensChosen = false;
   bool _calendar = false;
   String? _service;
+  String? _client;
+  String? _assigned;
   String? _stage;
   PaymentFilter _payment = PaymentFilter.any;
   TravelWindow _travel = TravelWindow.any;
+  String? _agent;
+  String? _vendor;
+  String? _invoice;
+  String? _createdBy;
+  String? _currency;
+  DateTimeRange? _booked;
+  int _pageSize = 50;
+
+  bool get _filtered =>
+      _service != null ||
+      _client != null ||
+      _assigned != null ||
+      _stage != null ||
+      _agent != null ||
+      _vendor != null ||
+      _invoice != null ||
+      _createdBy != null ||
+      _currency != null ||
+      _booked != null ||
+      _payment != PaymentFilter.any ||
+      _travel != TravelWindow.any;
+
+  void _clearFilters() => setState(() {
+        _service = _client = _assigned = _stage = null;
+        _agent = _vendor = _invoice = _createdBy = _currency = null;
+        _booked = null;
+        _payment = PaymentFilter.any;
+        _travel = TravelWindow.any;
+      });
+
+  static String _currencyOf(ConfirmedBooking b) {
+    for (final c in b.components) {
+      final v = '${c.fields['sellCurrency'] ?? ''}';
+      if (v.isNotEmpty) return v;
+    }
+    return 'PKR';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -305,6 +349,10 @@ class _AdminBookingCrmSectionState
     }
     final me = ref.watch(staffSelfProvider).value;
     final canManage = staffCan(me, 'bookings.update');
+    // Deleting is the CEO's and the Admin (Manager)'s alone.
+    final canDelete = me != null &&
+        (me.department == Department.superAdmin ||
+            me.role == StaffRole.systemAdmin.id);
     final mine = ref.watch(myBookingsProvider);
     final now = DateTime.now().toUtc();
     // Hoisted above the lens: the unpaid lens reads it too, and this
@@ -333,8 +381,53 @@ class _AdminBookingCrmSectionState
     if (_stage != null) {
       rows = [for (final b in rows) if (b.stage.id == _stage) b];
     }
+    if (_client != null) {
+      rows = [for (final b in rows) if (b.isB2b == (_client == 'b2b')) b];
+    }
+    if (_assigned != null) {
+      rows = [for (final b in rows) if (b.assignedTo == _assigned) b];
+    }
     if (_travel != TravelWindow.any) {
       rows = [for (final b in rows) if (_travel.matches(b, now)) b];
+    }
+    if (_agent != null) {
+      rows = [
+        for (final b in rows)
+          if (b.isB2b && b.customerName == _agent) b,
+      ];
+    }
+    if (_vendor != null) {
+      rows = [
+        for (final b in rows)
+          if (b.components.any((c) => c.supplierName == _vendor)) b,
+      ];
+    }
+    if (_createdBy != null) {
+      rows = [for (final b in rows) if (b.createdBy == _createdBy) b];
+    }
+    if (_currency != null) {
+      rows = [for (final b in rows) if (_currencyOf(b) == _currency) b];
+    }
+    if (_invoice != null) {
+      rows = [
+        for (final b in rows)
+          if ((bookingMoney(b, invoices).hasInvoice
+                  ? bookingMoney(b, invoices).invoiceStatus
+                  : 'none') ==
+              _invoice)
+            b,
+      ];
+    }
+    if (_booked != null) {
+      final from = _booked!.start;
+      final to = _booked!.end.add(const Duration(days: 1));
+      rows = [
+        for (final b in rows)
+          if (b.createdAt != null &&
+              !b.createdAt!.toLocal().isBefore(from) &&
+              b.createdAt!.toLocal().isBefore(to))
+            b,
+      ];
     }
     if (_payment != PaymentFilter.any) {
       rows = [
@@ -379,6 +472,7 @@ class _AdminBookingCrmSectionState
                 label: Text(canEnterVendorCost(
                         ref.watch(staffSelfProvider).value)
                     ? 'Quotations and vendor costs'
+                        '${(ref.watch(costLinesWaitingProvider).value ?? 0) > 0 ? ' · ${ref.watch(costLinesWaitingProvider).value} waiting for cost' : ''}'
                     : 'Confirmed quotations'),
               ),
               const SizedBox(width: AppSpace.sm),
@@ -424,6 +518,15 @@ class _AdminBookingCrmSectionState
                 onPressed: () =>
                     showTravellerLists(context, canManage: canManage),
               ),
+            const SizedBox(width: AppSpace.sm),
+            // Every traveller held, from lists and imported sheets.
+            OutlinedButton.icon(
+              key: const ValueKey('crm-traveller-register'),
+              icon: const Icon(Icons.badge_outlined, size: 17),
+              label: const Text('Traveller Register'),
+              onPressed: () =>
+                  showTravellerRegister(context, canManage: canManage),
+            ),
             const SizedBox(width: AppSpace.sm),
             // Every service that travels soon and what it still needs,
             // from the same department-scoped list as the calendar.
@@ -509,8 +612,48 @@ class _AdminBookingCrmSectionState
               columns: bookingCrmColumns(now, invoices, staff: staff),
               searchHint: 'Booking, customer, PNR, invoice…',
               exportName: 'mavensfly-bookings',
-              toolbarExtras: _toolbarExtras(mine),
+              pageSize: _pageSize,
+              toolbarExtras: _toolbarExtras(mine, invoices),
               onOpen: (b) => showBookingDetail(context, b.number),
+              actionsWidth: canDelete ? 108 : 76,
+              actionsFirst: true,
+              rowActions: (context, b) => [
+                if (canManage)
+                  IconButton(
+                    key: ValueKey('booking-edit-${b.number}'),
+                    tooltip: 'Open and edit',
+                    constraints:
+                        const BoxConstraints(minWidth: 32, minHeight: 32),
+                    padding: EdgeInsets.zero,
+                    icon: Icon(Icons.edit_outlined,
+                        size: 17, color: cc.textSecondary),
+                    onPressed: () => showBookingDetail(context, b.number),
+                  ),
+                if (canDelete)
+                  IconButton(
+                    key: ValueKey('booking-delete-${b.number}'),
+                    tooltip: 'Delete booking',
+                    constraints:
+                        const BoxConstraints(minWidth: 32, minHeight: 32),
+                    padding: EdgeInsets.zero,
+                    icon: Icon(Icons.delete_outline, size: 17, color: cc.error),
+                    onPressed: () => _delete([b], ask: true),
+                  ),
+              ],
+              bulkActions: [
+                if (canDelete)
+                  AppBulkAction<ConfirmedBooking>(
+                    label: 'Delete',
+                    icon: Icons.delete_outline,
+                    onRun: (chosen) => _delete(chosen),
+                  ),
+                if (canManage)
+                  AppBulkAction<ConfirmedBooking>(
+                    label: 'Cancel bookings',
+                    icon: Icons.block_outlined,
+                    onRun: (chosen) => _cancelMany(chosen),
+                  ),
+              ],
               quickView: (context, b) =>
                   bookingCrmPeek(b, now, invoices, staff: staff),
               emptyTitle: _lens == BookingLens.attention
@@ -672,7 +815,186 @@ class _AdminBookingCrmSectionState
   /// The table-toolbar selects (layout restructure §2.7). The old
   /// View dropdown is gone — the lens bar above the table sets the
   /// same [_lens] with counts; the InfoHint sits beside it.
-  List<Widget> _toolbarExtras(List<ConfirmedBooking> all) {
+  /// Checks first what may go, shows the count that can and each one
+  /// that cannot with its reason, and deletes only on a second yes.
+  Future<void> _delete(List<ConfirmedBooking> chosen,
+      {bool ask = false}) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final numbers = [for (final b in chosen) b.number];
+    try {
+      final check =
+          await ref.read(bookingDeleterProvider)(numbers, dryRun: true);
+      if (!mounted) return;
+      final yes = await showDialog<String>(
+          context: context,
+          builder: (d) => AlertDialog(
+                title: Text(numbers.length == 1
+                    ? 'Delete this booking?'
+                    : 'Delete ${numbers.length} bookings?'),
+                content: SizedBox(
+                  width: 520,
+                  child: SingleChildScrollView(
+                    child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                              '${numbers.length} selected · '
+                              '${check.deleted.length} can be deleted · '
+                              '${check.refused.length} protected',
+                              key: const ValueKey('booking-delete-summary'),
+                              style: AppType.body()),
+                          const SizedBox(height: AppSpace.sm),
+                          if (check.deleted.isNotEmpty)
+                            Text(
+                                'Deleted for good, with history and '
+                                'costing: ${check.deleted.join(', ')}',
+                                style: AppType.bodySmall(
+                                    color: cc.textSecondary)),
+                          if (check.refused.isNotEmpty) ...[
+                            const SizedBox(height: AppSpace.sm),
+                            Text('Cannot be deleted',
+                                style: AppType.labelSmall(color: cc.error)),
+                            for (final r in check.refused)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(r,
+                                    style: AppType.bodySmall(
+                                        color: cc.textSecondary)),
+                              ),
+                          ],
+                        ]),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(d),
+                      child: const Text('Keep them')),
+                  if (check.refused.isNotEmpty)
+                    OutlinedButton(
+                        key: const ValueKey('booking-delete-cancel-instead'),
+                        onPressed: () => Navigator.pop(d, 'cancel'),
+                        child: const Text('Cancel the protected ones')),
+                  if (check.deleted.isNotEmpty)
+                    FilledButton(
+                        key: const ValueKey('booking-delete-confirm'),
+                        style: FilledButton.styleFrom(
+                            backgroundColor: cc.error),
+                        onPressed: () => Navigator.pop(d, 'delete'),
+                        child: Text('Delete ${check.deleted.length}')),
+                ],
+              ));
+      if (yes == 'cancel') {
+        final blocked = {
+          for (final r in check.refused) r.split(':').first,
+        };
+        await _cancelMany(
+            [for (final b in chosen) if (blocked.contains(b.number)) b]);
+        return;
+      }
+      if (yes != 'delete') return;
+      final r = await ref.read(bookingDeleterProvider)(check.deleted);
+      messenger.showSnackBar(SnackBar(
+          content: Text('${r.deleted.length} booking'
+              '${r.deleted.length == 1 ? '' : 's'} deleted.'
+              '${check.refused.isEmpty ? '' : ' ${check.refused.length} protected and kept.'}')));
+    } catch (e) {
+      messenger.showSnackBar(
+          SnackBar(backgroundColor: cc.error, content: Text('$e')));
+    }
+  }
+
+  /// Cancels the ticked bookings with one reason. The record, its
+  /// invoice and its ledger entries stay; a refund is a credit note.
+  Future<void> _cancelMany(List<ConfirmedBooking> chosen) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final open = [
+      for (final b in chosen)
+        if (!b.cancellation.isCancelled) b,
+    ];
+    if (open.isEmpty) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('These bookings are already cancelled.')));
+      return;
+    }
+    final reason = TextEditingController();
+    final yes = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+              title: Text(open.length == 1
+                  ? 'Cancel ${open.first.number}?'
+                  : 'Cancel ${open.length} bookings?'),
+              content: SizedBox(
+                width: 460,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(
+                      'The booking stays on record as Cancelled. Its '
+                      'invoice, receipts and ledger entries are not '
+                      'changed: a refund or reduction is posted from '
+                      'the invoice as a credit note.',
+                      style: AppType.bodySmall(color: cc.textSecondary)),
+                  const SizedBox(height: AppSpace.md),
+                  TextField(
+                    key: const ValueKey('booking-cancel-reason'),
+                    controller: reason,
+                    autofocus: true,
+                    decoration:
+                        const InputDecoration(labelText: 'Reason *'),
+                  ),
+                ]),
+              ),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(d, false),
+                    child: const Text('Back')),
+                FilledButton(
+                    key: const ValueKey('booking-cancel-confirm'),
+                    onPressed: () => Navigator.pop(d, true),
+                    child: const Text('Cancel bookings')),
+              ],
+            ));
+    if (yes != true) return;
+    if (reason.text.trim().isEmpty) {
+      messenger.showSnackBar(SnackBar(
+          backgroundColor: cc.error,
+          content: const Text('Say why. Nothing was cancelled.')));
+      return;
+    }
+    var done = 0;
+    final me = ref.read(staffSelfProvider).value;
+    final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '',
+        me?.department.id ?? '');
+    try {
+      for (final b in open) {
+        await repo.cancel(b, reason: reason.text.trim());
+        done++;
+      }
+      messenger.showSnackBar(SnackBar(
+          content: Text('$done booking${done == 1 ? '' : 's'} cancelled.')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+          backgroundColor: cc.error,
+          content: Text('$done cancelled, then it stopped: $e')));
+    }
+  }
+
+  Future<void> _pickBooked() async {
+    final now = DateTime.now();
+    final r = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year + 1, 12, 31),
+      initialDateRange: _booked,
+      helpText: 'Booked between',
+    );
+    if (r != null) setState(() => _booked = r);
+  }
+
+  List<Widget> _toolbarExtras(
+      List<ConfirmedBooking> all, List<InvoiceDoc> invoices) {
+    List<String> opts(Iterable<String> v) =>
+        ({for (final x in v) if (x.isNotEmpty) x}.toList()..sort());
+    String day(DateTime d) => '${d.day}/${d.month}/${d.year % 100}';
     final services = {
       for (final b in all)
         for (final c in b.components) c.kind,
@@ -695,6 +1017,32 @@ class _AdminBookingCrmSectionState
             s == null ? 'All' : BookingStage.byId(s).label,
         onChanged: (v) => setState(() => _stage = v),
       ),
+      FilterDropdown<String?>(
+        label: 'Client',
+        value: _client,
+        items: const [null, 'b2b', 'b2c'],
+        display: (c) => c == null
+            ? 'All'
+            : c == 'b2b'
+                ? 'Travel agents'
+                : 'Direct customers',
+        onChanged: (v) => setState(() => _client = v),
+      ),
+      if ({for (final b in all) b.assignedTo}.isNotEmpty)
+        FilterDropdown<String?>(
+          label: 'Assigned',
+          value: _assigned,
+          items: [
+            null,
+            ...({
+              for (final b in all)
+                if (b.assignedTo.isNotEmpty) b.assignedTo,
+            }.toList()
+              ..sort()),
+          ],
+          display: (a) => a == null ? 'All' : a.split('@').first,
+          onChanged: (v) => setState(() => _assigned = v),
+        ),
       FilterDropdown<PaymentFilter>(
         label: 'Payment',
         value: _payment,
@@ -709,6 +1057,79 @@ class _AdminBookingCrmSectionState
         display: (t) => t.label,
         onChanged: (v) => setState(() => _travel = v),
       ),
+      OutlinedButton.icon(
+        key: const ValueKey('crm-filter-booked'),
+        onPressed: _pickBooked,
+        icon: const Icon(Icons.date_range_outlined, size: 16),
+        label: Text(_booked == null
+            ? 'Booking date'
+            : '${day(_booked!.start)} – ${day(_booked!.end)}'),
+      ),
+      FilterDropdown<String?>(
+        label: 'Agent',
+        value: _agent,
+        items: [
+          null,
+          ...opts([for (final b in all) if (b.isB2b) b.customerName]),
+        ],
+        display: (v) => v ?? 'All',
+        onChanged: (v) => setState(() => _agent = v),
+      ),
+      FilterDropdown<String?>(
+        label: 'Vendor',
+        value: _vendor,
+        items: [
+          null,
+          ...opts([
+            for (final b in all)
+              for (final c in b.components) c.supplierName,
+          ]),
+        ],
+        display: (v) => v ?? 'All',
+        onChanged: (v) => setState(() => _vendor = v),
+      ),
+      FilterDropdown<String?>(
+        label: 'Invoice',
+        value: _invoice,
+        items: const [null, 'none', 'unpaid', 'partial', 'paid', 'cancelled'],
+        display: (v) => switch (v) {
+          null => 'All',
+          'none' => 'Not invoiced',
+          'unpaid' => 'Unpaid',
+          'partial' => 'Part paid',
+          'paid' => 'Paid',
+          _ => 'Cancelled',
+        },
+        onChanged: (v) => setState(() => _invoice = v),
+      ),
+      FilterDropdown<String?>(
+        label: 'Created by',
+        value: _createdBy,
+        items: [null, ...opts([for (final b in all) b.createdBy])],
+        display: (v) => v == null ? 'All' : v.split('@').first,
+        onChanged: (v) => setState(() => _createdBy = v),
+      ),
+      FilterDropdown<String?>(
+        label: 'Currency',
+        value: _currency,
+        items: [null, ...opts([for (final b in all) _currencyOf(b)])],
+        display: (v) => v ?? 'All',
+        onChanged: (v) => setState(() => _currency = v),
+      ),
+      FilterDropdown<int>(
+        label: 'Rows',
+        value: _pageSize,
+        items: const [25, 50, 100, 200],
+        display: (v) => '$v a page',
+        onChanged: (v) => setState(() => _pageSize = v),
+      ),
+      if (_filtered)
+        TextButton.icon(
+          key: const ValueKey('crm-filter-clear'),
+          onPressed: _clearFilters,
+          icon: const Icon(Icons.filter_alt_off_outlined, size: 16),
+          label: const Text('Clear all'),
+        ),
     ];
   }
 
@@ -728,14 +1149,22 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
     {List<StaffMember> staff = const []}) {
   String days(ConfirmedBooking b) {
     final d = b.daysToTravel(now);
-    return d == null ? '—' : (d < 0 ? 'gone' : '$d');
+    return d == null
+        ? '—'
+        : d < 0
+            ? 'Travelled'
+            : d == 0
+                ? 'Today'
+                : d == 1
+                    ? 'Tomorrow'
+                    : '$d days';
   }
 
   return [
     AppColumn(
       id: 'days',
-      label: 'In',
-      width: 62,
+      label: 'Travels',
+      width: 86,
       text: days,
       // Sorts by the NUMBER of days, not by the string — "gone",
       // "—" and "9" do not order themselves. No date sorts last,

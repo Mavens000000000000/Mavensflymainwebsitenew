@@ -1,0 +1,618 @@
+/// Cost entry in three steps for one invoice: enter what each service
+/// cost (line by line, the same for all, or one bill shared out),
+/// check the total and profit, post everything at once. Accounts and
+/// the CEO only; each line still gets its own vendor-ledger entry.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/design/console_palette.dart';
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../core/utils/format.dart';
+import '../../data/finance_providers.dart';
+import '../../data/fx_api.dart';
+import '../../data/invoice_costs.dart';
+import '../../data/models/cms_models.dart';
+import '../../data/models/finance_models.dart';
+import 'admin_providers.dart';
+import 'invoice_costs_dialog.dart';
+import 'widgets/admin_ui.dart';
+import 'widgets/fx_convert.dart';
+import 'widgets/search_picker.dart';
+
+Future<void> showCostEntrySteps(BuildContext context, InvoiceDoc invoice) =>
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => CostEntrySteps(invoice: invoice),
+    );
+
+class _Row {
+  _Row(this.line, this.service, this.title, this.salePkr);
+  final int line;
+  final String service;
+  final String title;
+  final num salePkr;
+  bool on = true;
+  String vendorId = '';
+  final amount = TextEditingController();
+  num get whole => parseAmount(amount.text) ?? 0;
+}
+
+class CostEntrySteps extends ConsumerStatefulWidget {
+  const CostEntrySteps({super.key, required this.invoice});
+  final InvoiceDoc invoice;
+
+  @override
+  ConsumerState<CostEntrySteps> createState() => _StepsState();
+}
+
+class _StepsState extends ConsumerState<CostEntrySteps> {
+  final _rows = <_Row>[];
+  int _step = 0;
+  String _currency = 'PKR';
+  final _rate = TextEditingController();
+  String _allVendor = '';
+  final _allAmount = TextEditingController();
+  final _billTotal = TextEditingController();
+  bool _everyVendor = false;
+  DateTime _costDate = DateTime.now();
+  bool _busy = false;
+  String? _error;
+  int _posted = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final inv = widget.invoice;
+    final lines = invoiceCostLines(
+        inv.number, ref.read(finTxnsProvider).value ?? const <FinTxn>[]);
+    for (var i = 0; i < inv.items.length; i++) {
+      final c = costChoicesForLine(inv.items[i].title, fallback: inv.dept);
+      final own = [
+        for (final l in lines)
+          if (!l.reversed && costLineIndexOf(l.bill.description) == i) l,
+      ];
+      for (final s in c.services) {
+        final has = c.services.length == 1
+            ? own.isNotEmpty
+            : own.any((l) => costServiceOf(l.bill) == s);
+        if (has) continue;
+        _rows.add(_Row(
+            i,
+            s,
+            c.services.length == 1
+                ? inv.items[i].title
+                : '${inv.items[i].title} · '
+                    '${costChoiceLabel(s, package: c.package)}',
+            inv.items[i].totalPkr ~/ c.services.length));
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final r in _rows) {
+      r.amount.dispose();
+    }
+    _rate.dispose();
+    _allAmount.dispose();
+    _billTotal.dispose();
+    super.dispose();
+  }
+
+  double get _fx => double.tryParse(_rate.text.trim()) ?? 0;
+  num _pkr(_Row r) => _currency == 'PKR' ? r.whole : pkrFor(r.whole, _fx);
+  List<_Row> get _ticked => [
+        for (final r in _rows)
+          if (r.on) r,
+      ];
+  num get _totalPkr => _ticked.fold<num>(0, (a, r) => a + _pkr(r));
+
+  Future<void> _pickCurrency(String c) async {
+    setState(() {
+      _currency = c;
+      _rate.text = '';
+      _error = null;
+    });
+    if (c == 'PKR') return;
+    try {
+      final s = await ref.read(fxApiProvider).rate(c);
+      if (!mounted || _currency != c || _rate.text.isNotEmpty) return;
+      if (!s.missing && s.value > 0) setState(() => _rate.text = s.rate);
+    } catch (_) {
+      // No daily rate: the operator types one.
+    }
+  }
+
+  void _applyAll() => setState(() {
+        final amount = _allAmount.text.trim();
+        for (final r in _ticked) {
+          if (_allVendor.isNotEmpty) r.vendorId = _allVendor;
+          if (amount.isNotEmpty) r.amount.text = amount;
+        }
+        _error = null;
+      });
+
+  void _split() {
+    final total = parseAmount(_billTotal.text) ?? 0;
+    final rows = _ticked;
+    if (total <= 0 || rows.isEmpty) {
+      return setState(() => _error =
+          'Write the bill total and tick the services it covers.');
+    }
+    final shares = splitCostTotal(total, <num>[for (final r in rows) r.salePkr]);
+    setState(() {
+      for (var i = 0; i < rows.length; i++) {
+        rows[i].amount.text = '${shares[i]}';
+        if (_allVendor.isNotEmpty) rows[i].vendorId = _allVendor;
+      }
+      _error = null;
+    });
+  }
+
+  String? _problem() {
+    final rows = _ticked;
+    if (rows.isEmpty) return 'Tick at least one service.';
+    for (final r in rows) {
+      final p = costLineProblem(
+        invoice: widget.invoice,
+        vendorId: r.vendorId,
+        service: r.service,
+        amountPkr: _pkr(r),
+        currency: _currency,
+        fxAmount: r.whole,
+        fxRate: _fx,
+      );
+      if (p != null) return '${r.title}: $p';
+    }
+    return null;
+  }
+
+  Future<void> _postAll(List<Party> vendors) async {
+    final inv = widget.invoice;
+    final rows = _ticked;
+    final perms = ref.read(finPermsProvider);
+    final writer = ref.read(invoiceCostWriterProvider);
+    final first = nextCostNumber(
+        inv.number, ref.read(finTxnsProvider).value ?? const <FinTxn>[]);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    var done = 0;
+    try {
+      for (final r in rows) {
+        final vendor = vendors.firstWhere((v) => v.id == r.vendorId);
+        final bill = buildCostBill(
+          invoice: inv,
+          n: first + done,
+          vendorId: vendor.id,
+          vendorName: vendor.name,
+          service: r.service,
+          amountPkr: _pkr(r),
+          by: perms.email,
+          approved: perms.can('approve'),
+          now: _costDate,
+          note: costLineTag(r.line, inv.items[r.line].title),
+          currency: _currency,
+          fxAmount: r.whole,
+          fxRate: _fx,
+        );
+        await writer.post(bill,
+            logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
+                '${vendor.name}');
+        done++;
+        r.on = false;
+      }
+    } on CostPostRefused catch (e) {
+      _error = e.message;
+    } catch (_) {
+      _error = 'Check your connection and try again.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _posted += done;
+      if (_error != null) {
+        _error = '$done of ${rows.length} costs were posted, then: $_error '
+            'Post the rest again; nothing is entered twice.';
+        _step = 1;
+      } else {
+        _step = 2;
+      }
+    });
+  }
+
+  Widget _head() => Row(children: [
+        for (final (i, label) in const [
+          (0, '1 · Enter costs'),
+          (1, '2 · Check'),
+          (2, '3 · Posted'),
+        ]) ...[
+          Container(
+            key: ValueKey('cost-step-$i'),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: _step == i ? cc.gold100 : cc.surface,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              border: Border.all(color: _step == i ? cc.gold600 : cc.line),
+            ),
+            child: Text(label,
+                style: AppType.bodySmall(color: cc.textPrimary).copyWith(
+                    fontWeight:
+                        _step == i ? FontWeight.w700 : FontWeight.w400)),
+          ),
+          const SizedBox(width: 6),
+        ],
+      ]);
+
+  Widget _enter(List<Party> vendors) {
+    final digits = [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))];
+    List<PickOption> options(String service, String keep) => [
+          for (final v in vendorsForService(vendors, service,
+              servicesOf: (v) => v.services,
+              all: _everyVendor,
+              keep: (v) => v.id == keep))
+            PickOption(v.id, v.name, subtitle: v.phone, tag: v.code),
+        ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Wrap(
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: 130,
+              child: DropdownButtonFormField<String>(
+                key: const ValueKey('steps-currency'),
+                initialValue: _currency,
+                decoration: const InputDecoration(
+                    labelText: 'Costs are in', isDense: true),
+                items: const [
+                  DropdownMenuItem(value: 'PKR', child: Text('PKR')),
+                  DropdownMenuItem(value: 'SAR', child: Text('SAR')),
+                  DropdownMenuItem(value: 'USD', child: Text('USD')),
+                  DropdownMenuItem(value: 'AED', child: Text('AED')),
+                ],
+                onChanged: (v) => _pickCurrency(v ?? 'PKR'),
+              ),
+            ),
+            if (_currency != 'PKR')
+              SizedBox(
+                width: 190,
+                child: TextField(
+                  key: const ValueKey('steps-rate'),
+                  controller: _rate,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                      isDense: true,
+                      labelText: 'ROE (PKR per 1 $_currency)'),
+                ),
+              ),
+            EntryDateButton(
+              key: const ValueKey('steps-date'),
+              label: 'Cost date',
+              value: _costDate,
+              onPicked: (d) => setState(() => _costDate = d),
+            ),
+            FilterChip(
+              key: const ValueKey('steps-every-vendor'),
+              label: const Text('Show every vendor'),
+              selected: _everyVendor,
+              onSelected: (v) => setState(() => _everyVendor = v),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpace.sm),
+        Container(
+          padding: const EdgeInsets.all(AppSpace.smd),
+          decoration: BoxDecoration(
+            color: cc.surface,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            border: Border.all(color: cc.line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('FILL THE TICKED SERVICES AT ONCE',
+                  style: AppType.eyebrow(color: cc.textTertiary)),
+              const SizedBox(height: AppSpace.sm),
+              Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 240,
+                    child: SearchPickerField(
+                      key: ValueKey('steps-all-vendor-$_allVendor'),
+                      label: 'Vendor for all',
+                      hint: 'Search and choose',
+                      icon: Icons.storefront_outlined,
+                      value: _allVendor,
+                      options: [
+                        for (final v in vendors)
+                          PickOption(v.id, v.name,
+                              subtitle: v.phone, tag: v.code),
+                      ],
+                      onChanged: (v) =>
+                          setState(() => _allVendor = v),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 150,
+                    child: TextField(
+                      key: const ValueKey('steps-all-amount'),
+                      controller: _allAmount,
+                      inputFormatters: digits,
+                      decoration: InputDecoration(
+                          isDense: true,
+                          labelText: 'Cost each ($_currency)'),
+                    ),
+                  ),
+                  OutlinedButton(
+                    key: const ValueKey('steps-apply-all'),
+                    onPressed: _applyAll,
+                    child: const Text('Same for all'),
+                  ),
+                  SizedBox(
+                    width: 170,
+                    child: TextField(
+                      key: const ValueKey('steps-bill-total'),
+                      controller: _billTotal,
+                      inputFormatters: digits,
+                      decoration: InputDecoration(
+                          isDense: true,
+                          labelText: 'One bill total ($_currency)'),
+                    ),
+                  ),
+                  OutlinedButton(
+                    key: const ValueKey('steps-split'),
+                    onPressed: _split,
+                    child: const Text('Share it out'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                  '"Share it out" divides one supplier bill over the '
+                  'ticked services by their sale price. Every figure can '
+                  'still be changed below.',
+                  style: AppType.bodySmall(color: cc.textSecondary)),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpace.sm),
+        for (final (n, r) in _rows.indexed)
+          Padding(
+            key: ValueKey('steps-row-$n'),
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              children: [
+                Checkbox(
+                  value: r.on,
+                  onChanged: (v) => setState(() => r.on = v ?? false),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(r.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.bodySmall(color: cc.textPrimary)
+                              .copyWith(fontWeight: FontWeight.w600)),
+                      Text(
+                          '${kCostServices[r.service]} · sold '
+                          '${moneyPkr(r.salePkr)}',
+                          style:
+                              AppType.bodySmall(color: cc.textSecondary)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                SizedBox(
+                  width: 230,
+                  child: SearchPickerField(
+                    key: ValueKey('steps-vendor-$n-${r.vendorId}'),
+                    label: 'Vendor *',
+                    hint: 'Choose',
+                    icon: Icons.storefront_outlined,
+                    value: r.vendorId,
+                    options: options(r.service, r.vendorId),
+                    onChanged: (v) => setState(() => r.vendorId = v),
+                  ),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                SizedBox(
+                  width: 130,
+                  child: TextField(
+                    key: ValueKey('steps-amount-$n'),
+                    controller: r.amount,
+                    enabled: r.on,
+                    inputFormatters: digits,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                        isDense: true, labelText: 'Cost ($_currency)'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _check(Map<String, String> nameOf) {
+    final byVendor = <String, num>{};
+    for (final r in _ticked) {
+      byVendor[r.vendorId] = (byVendor[r.vendorId] ?? 0) + _pkr(r);
+    }
+    final sale = _ticked.fold<num>(0, (a, r) => a + r.salePkr);
+    Widget fact(String label, String value, {Color? colour, Key? key}) =>
+        Padding(
+          padding: const EdgeInsets.only(right: AppSpace.xl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(label, style: AppType.bodySmall(color: cc.textSecondary)),
+              Text(value,
+                  key: key,
+                  style: AppType.body(color: colour ?? cc.textPrimary)
+                      .copyWith(fontWeight: FontWeight.w700)),
+            ],
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Wrap(runSpacing: AppSpace.sm, children: [
+          fact('Services', '${_ticked.length}'),
+          fact('Sold for', moneyPkr(sale)),
+          fact('Cost to post', moneyPkr(_totalPkr),
+              key: const ValueKey('steps-total')),
+          fact('Profit on these', moneyPkr(sale - _totalPkr),
+              colour: sale - _totalPkr < 0 ? cc.error : cc.success,
+              key: const ValueKey('steps-profit')),
+        ]),
+        if (_currency != 'PKR')
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+                'Entered in $_currency at Rs ${_rate.text.trim()} per '
+                '$_currency 1. Both amounts are kept on each entry.',
+                style: AppType.bodySmall(color: cc.textSecondary)),
+          ),
+        const SizedBox(height: AppSpace.md),
+        Text('OWED TO EACH VENDOR',
+            style: AppType.eyebrow(color: cc.textTertiary)),
+        const SizedBox(height: 4),
+        for (final e in byVendor.entries)
+          Text('${nameOf[e.key] ?? 'Vendor'}  ·  ${moneyPkr(e.value)}',
+              style: AppType.body(color: cc.textPrimary)),
+        const SizedBox(height: AppSpace.md),
+        Text('LINES', style: AppType.eyebrow(color: cc.textTertiary)),
+        const SizedBox(height: 4),
+        for (final r in _ticked)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Text(
+                '${r.title}  ·  ${nameOf[r.vendorId] ?? ''}  ·  '
+                '${_currency == 'PKR' ? '' : '$_currency ${r.whole} = '}'
+                '${moneyPkr(_pkr(r))}',
+                style: AppType.bodySmall(color: cc.textPrimary)),
+          ),
+        const SizedBox(height: AppSpace.sm),
+        Text(
+            'Each line gets its own entry in the vendor ledger, so one '
+            'can be reversed without the others. A posted cost is not '
+            'edited: a mistake is reversed and entered again.',
+            style: AppType.bodySmall(color: cc.textSecondary)),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inv = widget.invoice;
+    final parties = ref.watch(partiesProvider).value ?? const <Party>[];
+    final vendors = [
+      for (final p in parties)
+        if (p.type == 'vendor' && p.enabled) p,
+    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final nameOf = {for (final p in parties) p.id: p.name};
+    return AlertDialog(
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Enter costs', style: AppType.h2Page()),
+          const SizedBox(height: AppSpace.xs),
+          Text('Invoice ${inv.number} · ${inv.customerName}',
+              style: AppType.bodySmall(color: cc.textSecondary)),
+          const SizedBox(height: AppSpace.sm),
+          _head(),
+        ],
+      ),
+      content: SizedBox(
+        width: dialogWidth(context, 860),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_rows.isEmpty && _step != 2)
+                Text('Every service on this invoice already has a cost.',
+                    key: const ValueKey('steps-none'),
+                    style: AppType.body(color: cc.textSecondary))
+              else if (_step == 0)
+                _enter(vendors)
+              else if (_step == 1)
+                _check(nameOf)
+              else
+                Text(
+                    '$_posted ${_posted == 1 ? 'cost was' : 'costs were'} '
+                    'posted to the vendor ledger.',
+                    key: const ValueKey('steps-done'),
+                    style: AppType.body(color: cc.textPrimary)
+                        .copyWith(fontWeight: FontWeight.w700)),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpace.sm),
+                  child: Text(_error!,
+                      key: const ValueKey('steps-error'),
+                      style: AppType.bodySmall(color: cc.error)
+                          .copyWith(fontWeight: FontWeight.w700)),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context),
+          child: Text(_step == 2 ? 'Close' : 'Cancel'),
+        ),
+        if (_step == 1)
+          OutlinedButton(
+            onPressed: _busy ? null : () => setState(() => _step = 0),
+            child: const Text('Back'),
+          ),
+        if (_step == 0 && _rows.isNotEmpty)
+          FilledButton(
+            key: const ValueKey('steps-next'),
+            onPressed: () {
+              final p = _problem();
+              setState(() {
+                _error = p;
+                if (p == null) _step = 1;
+              });
+            },
+            child: const Text('Next: check'),
+          ),
+        if (_step == 1)
+          FilledButton(
+            key: const ValueKey('steps-post'),
+            onPressed: _busy || _ticked.isEmpty
+                ? null
+                : () => _postAll(vendors),
+            child: Text(_busy
+                ? 'Posting…'
+                : 'Post ${_ticked.length} '
+                    '${_ticked.length == 1 ? 'cost' : 'costs'}'),
+          ),
+      ],
+    );
+  }
+}

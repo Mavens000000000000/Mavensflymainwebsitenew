@@ -39,7 +39,7 @@ void main() {
     final r = buildLedger(txns: txns, accounts: accounts);
     final e = ledgerEntries(r.lines);
     expect(e.map((t) => t.id), ['1', '2', '3', '4']);
-    expect(e.fold<int>(0, (s, t) => s + t.amountPkr), r.debit);
+    expect(e.fold<num>(0, (s, t) => s + t.amountPkr), r.debit);
   });
 
   test('an invoice folds its sale, receipts and vendor costs together', () {

@@ -189,7 +189,7 @@ class HotelRequest {
   /// allowlist (request-fanout.js VENDOR_FIELDS): what a customer will
   /// pay is not a supplier's business, and the day an intake field is
   /// added it must not start reaching suppliers by default.
-  final int budgetPkr;
+  final num budgetPkr;
   final String notes;
   final RequestStatus status;
   final List<StatusEvent> timeline;
@@ -299,7 +299,7 @@ class HotelRequest {
         stars: (m['stars'] as num?)?.toInt() ?? 0,
         mealPlan: m['mealPlan'] as String? ?? '',
         maxDistance: m['maxDistance'] as String? ?? '',
-        budgetPkr: (m['budgetPkr'] as num?)?.toInt() ?? 0,
+        budgetPkr: (m['budgetPkr'] as num?) ?? 0,
         notes: m['notes'] as String? ?? '',
         status: RequestStatus.byId(m['status'] as String?),
         timeline: [
@@ -368,7 +368,7 @@ class VendorQuote {
   /// split by passenger type) it is the single rate the supplier wrote,
   /// unchanged. It is never derived by multiplying an older figure out:
   /// a per-head fare nobody quoted is not a fact.
-  final int rate;
+  final num rate;
 
   /// [rate] in rupees, as the server worked it out at pull time and
   /// stamped on the document — 0 when it never did (a quote entered by
@@ -376,7 +376,7 @@ class VendorQuote {
   /// server's table had no rate for). Never read this directly: ask
   /// `costOf(quote, rates)` in lib/data/models/fx.dart, which knows what
   /// a 0 here means and what to do about it.
-  final int ratePkr;
+  final num ratePkr;
 
   /// What the supplier says their number covers — "per night", "per
   /// person", "total". Written by functions/vendor-pull.js:858 and, until
@@ -484,12 +484,12 @@ class VendorQuote {
         vendorId: m['vendorId'] as String? ?? '',
         vendorName: m['vendorName'] as String? ?? '',
         available: m['available'] as bool? ?? true,
-        rate: (m['rate'] as num?)?.toInt() ?? 0,
+        rate: (m['rate'] as num?) ?? 0,
         // The server's own conversion, taken at pull time against the
         // table as it stood then (functions/vendor-pull.js:866). Read
         // at last: the desk priced `rate` in whatever currency the
         // supplier wrote and quoted the customer that number.
-        ratePkr: (m['ratePkr'] as num?)?.toInt() ?? 0,
+        ratePkr: (m['ratePkr'] as num?) ?? 0,
         rateBasis: m['rateBasis'] as String? ?? '',
         adultRate: (m['adultRate'] as num?)?.toInt() ?? 0,
         childRate: (m['childRate'] as num?)?.toInt() ?? 0,

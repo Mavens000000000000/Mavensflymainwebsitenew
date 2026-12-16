@@ -101,14 +101,14 @@ class UmrahEstimate {
   /// Difference between this departure city's published fare and the
   /// Lahore fare the packages are quoted against. Negative for Karachi,
   /// which is cheaper to Jeddah on the published card.
-  final int departureAdjustment;
+  final num departureAdjustment;
 
   final int travellers;
   final bool departureKnown;
 
-  int get perPerson => basePrice + extraNightsCost + departureAdjustment;
-  int get totalLow => perPerson * travellers;
-  int get totalHigh => (totalLow * _rangeTop).round();
+  num get perPerson => basePrice + extraNightsCost + departureAdjustment;
+  num get totalLow => perPerson * travellers;
+  num get totalHigh => (totalLow * _rangeTop).round();
 }
 
 /// Rooms are shared two to a room — the basis every package on this site
@@ -126,7 +126,7 @@ UmrahEstimate estimateUmrah({
   final requested = makkahNights + madinahNights;
   final extra = requested > pkg.nights ? requested - pkg.nights : 0;
 
-  int nightlyRate(String city) {
+  num nightlyRate(String city) {
     final matches = hotelRates
         .where((h) => h.city == city && h.category == tier.rateKey)
         .toList();
@@ -154,7 +154,7 @@ UmrahEstimate estimateUmrah({
               .map((c) => c.name)
               .firstOrNull);
 
-  int fareFrom(String? from) {
+  num fareFrom(String? from) {
     if (from == null) return 0;
     final f = flightRoutes.where((r) => r.to == 'Jeddah' && r.from == from);
     return f.isEmpty
@@ -178,7 +178,7 @@ UmrahEstimate estimateUmrah({
   );
 }
 
-String formatPkrShort(int n) {
+String formatPkrShort(num n) {
   final s = n.toString();
   final b = StringBuffer();
   for (var i = 0; i < s.length; i++) {
@@ -314,7 +314,7 @@ class _UmrahEstimatorSectionState
       );
 
   Widget _result(UmrahEstimate e) {
-    final rows = <(String, int, String?)>[
+    final rows = <(String, num, String?)>[
       (
         e.basePackage,
         e.basePrice,

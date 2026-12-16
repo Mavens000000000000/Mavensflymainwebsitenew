@@ -156,7 +156,7 @@ class PilgrimSummary {
             .length,
         noRoom = list.where((p) => p.room.isEmpty).length;
 
-  final int total;
+  final num total;
   final int visasIssued;
   final int visasRejected;
   final int ticketsIssued;

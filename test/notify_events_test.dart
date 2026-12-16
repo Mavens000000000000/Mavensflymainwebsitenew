@@ -239,8 +239,8 @@ void main() {
 
     test('and one with nothing to open does not promise a tap', () {
       expect(
-          dash.contains("if (opens.isNotEmpty || "
-              "n.refPath == 'reports/uncosted')\n              'tap to open'"),
+          dash.contains("n.refPath == 'quotations/work')\n"
+              "              'tap to open'"),
           isTrue);
     });
 

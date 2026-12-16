@@ -64,7 +64,7 @@ class _DuplicatesDialogState extends State<_DuplicatesDialog> {
         for (final i in invoices)
           _line(
               '${i['partyType'] == 'b2b' ? 'Agent' : 'Customer'}: '
-              '${i['customerName']} · ${formatPkr((i['totalPkr'] as num?)?.round() ?? 0)}'
+              '${i['customerName']} · ${formatPkr((i['totalPkr'] as num?) ?? 0)}'
               ' · ${i['status']} · ${_day(i['createdAt'])}'
               ' · by ${i['createdBy']}'
               '${'${i['postingRef']}'.isEmpty ? '' : ' · ${i['postingRef']}'}'
@@ -76,7 +76,7 @@ class _DuplicatesDialogState extends State<_DuplicatesDialog> {
         if (entries.isEmpty) _line('None.', color: cc.error),
         for (final e in entries)
           _line('${e['voucher']} ${e['refNo']} · '
-              '${formatPkr((e['amountPkr'] as num?)?.round() ?? 0)} · '
+              '${formatPkr((e['amountPkr'] as num?) ?? 0)} · '
               '${_day(e['date'])}${e['voided'] == true ? ' · VOIDED' : ''}'
               ' · ${e['description']}'
               '\n   entry ${e['id']} · belongs to record '

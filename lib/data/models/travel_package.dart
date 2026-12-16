@@ -1,3 +1,4 @@
+import '../../core/utils/format.dart';
 import '../../core/i18n/app_lang.dart';
 
 enum PackageCategory { umrah, tour }
@@ -81,7 +82,7 @@ class TravelPackage {
   final String title;
   final String subtitle;
   final String description;
-  final int pricePkr;
+  final num pricePkr;
   final String currency;
   final int nights;
   final List<String> inclusions;
@@ -134,7 +135,7 @@ class TravelPackage {
       title: map['title'] as String? ?? '',
       subtitle: map['subtitle'] as String? ?? '',
       description: map['description'] as String? ?? '',
-      pricePkr: (map['pricePkr'] as num?)?.toInt() ?? 0,
+      pricePkr: (map['pricePkr'] as num?) ?? 0,
       currency: map['currency'] as String? ?? 'PKR',
       nights: (map['nights'] as num?)?.toInt() ?? 0,
       inclusions: List<String>.from(map['inclusions'] as List? ?? const []),
@@ -169,7 +170,7 @@ class TravelPackage {
         'title': title,
         'subtitle': subtitle,
         'description': description,
-        'pricePkr': pricePkr,
+        'pricePkr': money2(pricePkr),
         'currency': currency,
         'nights': nights,
         'inclusions': inclusions,

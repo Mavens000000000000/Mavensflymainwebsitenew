@@ -14,6 +14,7 @@ import '../../core/utils/export/statement_pdf.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/document_email.dart';
 import '../../data/finance_providers.dart';
+import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/models/cms_models.dart'
     show InvoiceDoc, kServiceCategories, serviceCategoryLabel, serviceCategoryOf;
@@ -29,7 +30,7 @@ import 'widgets/send_email_dialog.dart';
 /// is Dr Exchange Loss, Cr the vendor's payable; a gain the reverse.
 typedef FxDiffPoster = Future<AutoPostResult> Function(
     {required String refNo,
-    required int amountPkr,
+    required num amountPkr,
     required bool loss,
     required String partyId,
     required String description});
@@ -111,9 +112,39 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   // "not in ledger yet" and both post (audit H-14).
   bool _importing = false;
 
+  /// The currency the statement is printed in, and rupees per one of
+  /// it. PKR prints the ledger as it is.
+  String _printCur = 'PKR';
+  final _printRate = TextEditingController();
+  double get _printRateValue =>
+      _printCur == 'PKR' ? 0 : (double.tryParse(_printRate.text.trim()) ?? 0);
+
+  @override
+  void dispose() {
+    _printRate.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickPrintCurrency(String cur) async {
+    setState(() {
+      _printCur = cur;
+      _printRate.text = '';
+    });
+    if (cur == 'PKR') return;
+    try {
+      final stamp = await ref.read(fxApiProvider).rate(cur);
+      if (!mounted || _printCur != cur || _printRate.text.isNotEmpty) return;
+      if (!stamp.missing && stamp.value > 0) {
+        setState(() => _printRate.text = stamp.rate);
+      }
+    } catch (_) {
+      // No daily rate to offer: the operator types one.
+    }
+  }
+
   static final _d = DateFormat('d MMM yy');
-  static final _n = NumberFormat('#,##0', 'en_PK');
-  String _rs(int v) => v < 0 ? '(${_n.format(-v)})' : _n.format(v);
+  static final _n = MoneyFormat();
+  String _rs(num v) => v < 0 ? '(${_n.format(-v)})' : _n.format(v);
 
   DateTimeRange get _effectiveRange =>
       _range ??
@@ -151,7 +182,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   /// is Dr Exchange Loss, Cr the vendor's payable; a gain the reverse.
   /// The reference is the vendor and the period, so the same period can
   /// never be posted twice; a correction voids the entry.
-  Future<void> _postFx(Party party, int gain, DateTimeRange range) async {
+  Future<void> _postFx(Party party, num gain, DateTimeRange range) async {
     final loss = gain < 0;
     final amount = gain.abs();
     String d(DateTime x) => x.toIso8601String().substring(0, 10);
@@ -173,8 +204,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                       Text(
                           loss
                               ? 'Debit   Exchange Loss   Rs ${_n.format(amount)}\n'
-                                  'Credit  Accounts Payable, ${party.name}   Rs ${_n.format(amount)}'
-                              : 'Debit   Accounts Payable, ${party.name}   Rs ${_n.format(amount)}\n'
+                                  'Credit  Accounts ${party.isReceivable ? 'Receivable' : 'Payable'}, ${party.name}   Rs ${_n.format(amount)}'
+                              : 'Debit   Accounts ${party.isReceivable ? 'Receivable' : 'Payable'}, ${party.name}   Rs ${_n.format(amount)}\n'
                                   'Credit  Exchange Gain   Rs ${_n.format(amount)}',
                           key: const ValueKey('statement-fx-entry'),
                           style: AppType.bodySmall()
@@ -182,8 +213,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                       const SizedBox(height: 10),
                       Text(
                           'One journal entry, reference $refNo. The '
-                          'vendor\'s rupee balance moves by this amount; '
-                          'the riyal balance does not change. To correct '
+                          '${party.isReceivable ? 'customer' : 'vendor'}\'s rupee balance moves by this amount; '
+                          'the ${party.isReceivable ? 'foreign-currency' : 'riyal'} balance does not change. To correct '
                           'it later, void the entry.',
                           style: AppType.bodySmall(color: cc.textSecondary)),
                     ]),
@@ -201,13 +232,25 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     if (ok != true || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final r = await ref.read(fxDiffPosterProvider)(
-          refNo: refNo,
-          amountPkr: amount,
-          loss: loss,
-          partyId: party.id,
-          description: 'Exchange ${loss ? 'loss' : 'gain'} on '
-              '${party.name}, ${d(range.start)} to ${d(range.end)}');
+      final description = 'Exchange ${loss ? 'loss' : 'gain'} on '
+          '${party.name}, ${d(range.start)} to ${d(range.end)}';
+      // A customer's difference moves the receivable, a vendor's the
+      // payable.
+      final r = party.isReceivable
+          ? await ref.read(adminRepoProvider).autoPost(
+              voucher: VoucherType.journal,
+              refNo: refNo,
+              amountPkr: amount,
+              debitAccountId: loss ? kFxLossId : kAccountsReceivableId,
+              creditAccountId: loss ? kAccountsReceivableId : kFxGainId,
+              partyId: party.id,
+              description: description)
+          : await ref.read(fxDiffPosterProvider)(
+              refNo: refNo,
+              amountPkr: amount,
+              loss: loss,
+              partyId: party.id,
+              description: description);
       messenger.showSnackBar(SnackBar(
           content: Text(switch (r) {
         AutoPostResult.posted => 'Exchange ${loss ? 'loss' : 'gain'} of Rs '
@@ -245,14 +288,15 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
 
     // Statement math: opening = party opening + everything in scope
     // before the range; lines = in-scope vouchers inside the range.
-    int opening = 0;
+    num opening = 0;
     // A vendor's riyal side: what was recorded in SAR on each entry.
-    int fxOpening = 0;
+    num fxOpening = 0;
     var anyFx = false;
+    var stmtCur = kVendorStatementCurrency;
     // Exchange gain (+) or loss (−) already posted inside the period.
-    var fxPosted = 0;
+    num fxPosted = 0;
     final lines = <StatementLine>[];
-    List<int> aging = const [0, 0, 0, 0];
+    List<num> aging = const [0, 0, 0, 0];
     if (party != null) {
       opening = party.openingPkr;
       final invoiceByNumber = <String, InvoiceDoc>{
@@ -268,15 +312,28 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               _inScope(t))
           .toList()
         ..sort((a, b) => a.date.compareTo(b.date));
+      // The currency this party is billed in: the one most of its
+      // foreign entries carry. A customer invoiced in SAR or USD has
+      // the same second set of figures as a vendor.
+      final seen = <String, int>{};
+      for (final t in mine) {
+        if (t.currency != 'PKR' && t.amountFx > 0) {
+          seen[t.currency] = (seen[t.currency] ?? 0) + 1;
+        }
+      }
+      if (seen.isNotEmpty) {
+        stmtCur = (seen.entries.toList()
+              ..sort((a, b) => b.value.compareTo(a.value)))
+            .first
+            .key;
+      }
       var bal = opening;
-      var fxBal = 0;
+      num fxBal = 0;
       final carry = FxCarry();
       for (final t in mine) {
         final signed = partySignedAmount(party, t);
         if (signed == 0) continue;
-        final fx = !party.isReceivable &&
-                t.currency == kVendorStatementCurrency &&
-                t.amountFx > 0
+        final fx = t.currency == stmtCur && t.amountFx > 0
             ? (signed > 0 ? t.amountFx : -t.amountFx)
             : null;
         if (fx != null && !t.date.isAfter(rangeEnd)) anyFx = true;
@@ -287,11 +344,18 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         if (isFxPost &&
             !t.date.isBefore(range.start) &&
             t.date.isBefore(rangeEnd)) {
-          fxPosted += -signed;
+          fxPosted += party.isReceivable ? signed : -signed;
         }
-        final fxDiff = fx == null || !t.date.isBefore(rangeEnd)
+        // A vendor settled for fewer rupees is a gain; a customer who
+        // paid fewer rupees than billed is a loss.
+        final carried = fx == null || !t.date.isBefore(rangeEnd)
             ? null
             : carry.apply(fx, signed.abs());
+        final fxDiff = carried == null
+            ? null
+            : party.isReceivable
+                ? -carried
+                : carried;
         if (t.date.isBefore(range.start)) {
           opening += signed;
           bal = opening;
@@ -346,10 +410,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           rangeEnd.subtract(const Duration(milliseconds: 1)));
     }
     final closing = lines.isEmpty ? opening : lines.last.balance;
-    final totalDebit = lines.fold<int>(0, (a, l) => a + l.debit);
-    final totalCredit = lines.fold<int>(0, (a, l) => a + l.credit);
+    final totalDebit = lines.fold<num>(0, (a, l) => a + l.debit);
+    final totalCredit = lines.fold<num>(0, (a, l) => a + l.credit);
     final fx = party != null && anyFx
-        ? FxStatement(kVendorStatementCurrency, fxOpening, lines)
+        ? FxStatement(stmtCur, fxOpening, lines)
         : null;
     final fxToPost = fx == null ? 0 : fx.gain - fxPosted;
 
@@ -470,6 +534,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     aging: aging,
                     docSettings: ref.read(docSettingsProvider).value,
                     fx: fx,
+                    printCurrency: _printCur,
+                    printRate: _printRateValue,
                   ),
                 ),
                 icon: const Icon(Icons.outgoing_mail, size: 16),
@@ -499,6 +565,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     aging: aging,
                     docSettings: ref.read(docSettingsProvider).value,
                     fx: fx,
+                    printCurrency: _printCur,
+                    printRate: _printRateValue,
                   ),
                 ),
                 icon: const Icon(Icons.chat_outlined, size: 16),
@@ -525,6 +593,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     docSettings:
                         ref.read(docSettingsProvider).value,
                     fx: fx,
+                    printCurrency: _printCur,
+                    printRate: _printRateValue,
                   ),
                   label: 'statement PDF',
                 ),
@@ -546,6 +616,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     docSettings:
                         ref.read(docSettingsProvider).value,
                     fx: fx,
+                    printCurrency: _printCur,
+                    printRate: _printRateValue,
                   ),
                   label: 'statement PDF',
                 ),
@@ -602,6 +674,44 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 ),
               ),
             ],
+            // Print in rupees, or in another currency at a typed rate.
+            SizedBox(
+              width: 130,
+              child: DropdownButtonFormField<String>(
+                key: const ValueKey('statement-print-currency'),
+                initialValue: _printCur,
+                decoration: const InputDecoration(
+                    labelText: 'Print in', isDense: true),
+                items: [
+                  for (final c in <String>{
+                    'PKR',
+                    for (final c
+                        in ref.watch(fxCurrenciesProvider).value ??
+                            const <FxCurrency>[])
+                      c.code,
+                    'SAR', 'USD', 'AED',
+                  })
+                    DropdownMenuItem(value: c, child: Text(c)),
+                ],
+                onChanged: (v) => _pickPrintCurrency(v ?? 'PKR'),
+              ),
+            ),
+            if (_printCur != 'PKR')
+              SizedBox(
+                width: 190,
+                child: TextField(
+                  key: const ValueKey('statement-print-rate'),
+                  controller: _printRate,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    labelText: 'ROE (PKR per 1 $_printCur)',
+                    errorText: _printRateValue > 0 ? null : 'Enter the rate',
+                  ),
+                ),
+              ),
             OutlinedButton.icon(
               onPressed: () async {
                 final picked = await showDateRangePicker(
@@ -901,7 +1011,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 if (fx != null) ...[
                   _totalStat('Billed in ${fx.currency}',
                       '${fx.currency} ${_rs(fx.billed)}'),
-                  _totalStat('Paid in ${fx.currency}',
+                  _totalStat(
+                      '${party.isReceivable ? 'Received' : 'Paid'} in ${fx.currency}',
                       '${fx.currency} ${_rs(fx.paid)}'),
                   _totalStat('Closing in ${fx.currency}',
                       '${fx.currency} ${_rs(fx.closing)}',
@@ -919,12 +1030,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               child: Text(
                   'Exchange ${fx.gain < 0 ? 'loss' : 'gain'} of Rs '
                   '${_n.format(fx.gain.abs())} in this period: the '
-                  '${fx.currency} settled cost '
-                  '${fx.gain < 0 ? 'more' : 'fewer'} rupees than they were '
-                  'billed for. '
+                  '${party.isReceivable ? '${fx.currency} received came to ${fx.gain < 0 ? 'fewer' : 'more'} rupees than they were billed for. ' : '${fx.currency} settled cost ${fx.gain < 0 ? 'more' : 'fewer'} rupees than they were billed for. '}'
                   '${fxPosted == 0 ? '' : 'Posted to the ledger so far: Rs ${_n.format(fxPosted.abs())} ${fxPosted < 0 ? 'loss' : 'gain'}. '}'
                   '${fxToPost == 0 ? 'All of it is posted.' : 'Still to post: Rs ${_n.format(fxToPost.abs())} ${fxToPost < 0 ? 'loss' : 'gain'}; until then it stays inside the rupee closing balance.'} '
-                  'It is not printed on the vendor\'s PDF.',
+                  'It is not printed on the ${party.isReceivable ? 'customer' : 'vendor'}\'s PDF.',
                   key: const ValueKey('statement-fx-gain'),
                   style: AppType.bodySmall(color: cc.textSecondary)),
             ),
@@ -952,7 +1061,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   'recorded in rupees only (Rs ${_rs(fx.pkrOnlyPkr)}) and '
                   '${fx.pkrOnly == 1 ? 'is' : 'are'} not in the '
                   '${fx.currency} figures. Enter the ${fx.currency} amount '
-                  'and rate on a vendor payment to keep the two in step.',
+                  'and rate on a ${party.isReceivable ? 'receipt' : 'vendor payment'} to keep the two in step.',
                   key: const ValueKey('statement-fx-note'),
                   style: AppType.bodySmall(color: cc.warning)),
             ),
@@ -1290,7 +1399,7 @@ String statementInvoiceNo(FinTxn t, Map<String, InvoiceDoc> invoiceByNumber) {
   for (final d in invoiceByNumber.values) {
     if (viaId.isNotEmpty && d.id == viaId) return d.number;
   }
-  final m = RegExp(r'^(.*)RCP(.*?)(-P\d+)?$').firstMatch(t.refNo);
+  final m = RegExp(r'^(.*)RCP(.*?)(-P[\d.]+)?$').firstMatch(t.refNo);
   if (m != null) {
     final guess = '${m[1]}INV${m[2]}';
     if (invoiceByNumber.containsKey(guess)) return guess;

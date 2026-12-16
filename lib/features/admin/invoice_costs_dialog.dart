@@ -20,6 +20,8 @@ import '../../data/models/permissions.dart';
 import '../../data/rate_table_repo.dart';
 import 'admin_finance.dart' show showPartyDialog;
 import 'admin_providers.dart';
+import 'cost_entry_steps.dart';
+import 'widgets/fx_convert.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
@@ -89,7 +91,7 @@ typedef CostPrefill = ({
   String vendorId,
   String service,
   String currency,
-  int amount,
+  num amount,
   double rate,
   String note,
 
@@ -202,10 +204,13 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   double _num(TextEditingController c) =>
       double.tryParse(c.text.replaceAll(',', '').trim()) ?? 0;
 
-  int get _pkr => _currency == 'PKR' ? _whole : pkrFor(_whole, _num(_rate));
+  /// The day the cost belongs to in the vendor ledger.
+  DateTime _costDate = DateTime.now();
+
+  num get _pkr => _currency == 'PKR' ? _whole : pkrFor(_whole, _num(_rate));
 
   /// The amount box as a whole number (rupees, or whole riyals/dollars).
-  int get _whole => _num(_amount).round();
+  num get _whole => money2(_num(_amount));
 
   Future<void> _guard(Future<void> Function() work, String done) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -247,7 +252,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       amountPkr: _pkr,
       by: perms.email,
       approved: perms.can('approve'),
-      now: DateTime.now(),
+      now: _costDate,
       note: _fullNote,
       currency: _currency,
       fxAmount: _whole,
@@ -283,6 +288,99 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           : 'Cost saved. It counts once a finance approver approves it.',
     );
     if (_error == null && mounted) {
+      _amount.clear();
+      _note.clear();
+      setState(() {
+        _line = null;
+        _other = false;
+      });
+    }
+  }
+
+  /// The lines of the same service that have no cost yet, other than
+  /// the one the form is open on.
+  List<int> _sameUncosted(List<InvoiceCostLine> lines) {
+    if (_line == null) return const [];
+    final costed = {
+      for (final l in lines)
+        if (!l.reversed) costLineIndexOf(l.bill.description),
+    };
+    return [
+      for (var i = 0; i < widget.invoice.items.length; i++)
+        if (i != _line &&
+            !costed.contains(i) &&
+            _choices(i).services.contains(_service))
+          i,
+    ];
+  }
+
+  /// The cost in the form, posted once against this line and every
+  /// other line of the same service still without a cost: eight visas
+  /// from one vendor at one price are entered once, not eight times.
+  Future<void> _postAll(List<FinTxn> txns, List<Party> vendors,
+      List<InvoiceCostLine> lines) async {
+    final inv = widget.invoice;
+    final problem = costLineProblem(
+      invoice: inv,
+      vendorId: _vendorId,
+      service: _service,
+      amountPkr: _pkr,
+      currency: _currency,
+      fxAmount: _whole,
+      fxRate: _num(_rate),
+    );
+    if (problem != null) return setState(() => _error = problem);
+    final targets = [_line!, ..._sameUncosted(lines)]..sort();
+    final vendor = vendors.firstWhere((v) => v.id == _vendorId);
+    final perms = ref.read(finPermsProvider);
+    final each = _pkr;
+    final sure = await confirmDialog(
+      context,
+      title: 'Post this cost on ${targets.length} services?',
+      message: '${moneyPkr(each)} each, ${moneyPkr(each * targets.length)} '
+          'in all, will be owed to ${vendor.name} for '
+          '${targets.length} ${kCostServices[_service]} lines on invoice '
+          '${inv.number}. Each line gets its own entry in the vendor '
+          'ledger, so one can be reversed without the others.',
+      confirmLabel: 'Post ${targets.length} costs',
+      destructive: false,
+    );
+    if (!sure || !mounted) return;
+    final first = nextCostNumber(inv.number, txns);
+    final extra = _note.text.trim();
+    var done = 0;
+    await _guard(() async {
+      for (final i in targets) {
+        final bill = buildCostBill(
+          invoice: inv,
+          n: first + done,
+          vendorId: vendor.id,
+          vendorName: vendor.name,
+          service: _service,
+          amountPkr: each,
+          by: perms.email,
+          approved: perms.can('approve'),
+          now: _costDate,
+          note: [
+            costLineTag(i, inv.items[i].title),
+            if (extra.isNotEmpty) extra,
+          ].join(' — '),
+          currency: _currency,
+          fxAmount: _whole,
+          fxRate: _num(_rate),
+        );
+        await ref.read(invoiceCostWriterProvider).post(bill,
+            logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
+                '${vendor.name}');
+        done++;
+      }
+    }, 'Cost posted on ${targets.length} services to ${vendor.name}.');
+    if (!mounted) return;
+    if (_error != null && done > 0) {
+      setState(() => _error = '$done of ${targets.length} were posted, then: '
+          '$_error Post the rest again; nothing is entered twice.');
+    }
+    if (_error == null) {
       _amount.clear();
       _note.clear();
       setState(() {
@@ -565,6 +663,36 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                   ),
                 ),
               const SizedBox(height: AppSpace.md),
+              // First thing on the screen: one vendor and one cost for
+              // every service, or one supplier bill shared out, in one go.
+              if (inv.items.length > 1 && inv.status != 'cancelled')
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: AppSpace.md),
+                  padding: const EdgeInsets.all(AppSpace.sm2),
+                  decoration: BoxDecoration(
+                      color: cc.mist,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(color: cc.line)),
+                  child: Row(children: [
+                    Expanded(
+                      child: Text(
+                          'Cost every service on this invoice in one go: the '
+                          'same vendor and cost for all, or one supplier bill '
+                          'shared out.',
+                          style: AppType.bodySmall(color: cc.textSecondary)),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    FilledButton.icon(
+                      key: const ValueKey('cost-steps'),
+                      onPressed: _busy
+                          ? null
+                          : () => showCostEntrySteps(context, inv),
+                      icon: const Icon(Icons.playlist_add_check, size: 18),
+                      label: const Text('Enter all costs at once'),
+                    ),
+                  ]),
+                ),
               if (inv.items.isNotEmpty) ...[
                 Text(
                   'SERVICES ON THIS INVOICE',
@@ -804,6 +932,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                                 }),
                         ),
                       ),
+                      EntryDateButton(
+                        key: const ValueKey('cost-date'),
+                        label: 'Cost date',
+                        value: _costDate,
+                        onPicked: (d) => setState(() => _costDate = d),
+                      ),
                       SizedBox(
                         width: 200,
                         child: TextField(
@@ -911,6 +1045,16 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                 ? null
                 : () => _post(txns, vendors),
             child: Text(_busy ? 'Posting…' : 'Post cost'),
+          ),
+        if (inv.status != 'cancelled' &&
+            _line != null &&
+            txns != null &&
+            _sameUncosted(lines).isNotEmpty)
+          FilledButton.tonal(
+            key: const ValueKey('cost-post-all'),
+            onPressed: _busy ? null : () => _postAll(txns, vendors, lines),
+            child: Text('Post same cost on all '
+                '${_sameUncosted(lines).length + 1} uncosted'),
           ),
       ],
     );

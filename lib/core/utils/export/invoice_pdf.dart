@@ -1,3 +1,4 @@
+import '../../../core/utils/format.dart';
 import '../../../data/airports.dart';
 import '../speed_log.dart';
 import 'dart:typed_data';
@@ -10,7 +11,7 @@ import '../../../data/models/cms_models.dart';
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
 
-final _money = NumberFormat('#,##0', 'en_PK');
+final _money = MoneyFormat();
 final _date = DateFormat('d MMMM y');
 
 const _band = PdfColor.fromInt(0xFFE8F2FC);
@@ -90,7 +91,7 @@ Future<Uint8List> buildInvoicePdfBytes(
 
   pw.Widget totalLine(
     String label,
-    int amount, {
+    num amount, {
     bool bold = false,
     PdfColor? color,
   }) {
@@ -428,6 +429,16 @@ Future<Uint8List> buildInvoicePdfBytes(
                       doc.totalPkr,
                       bold: true,
                     ),
+                    if (doc.isForeign)
+                      pw.Align(
+                        alignment: pw.Alignment.centerRight,
+                        child: pw.Text(
+                          '${doc.currency} ${_money.format(doc.totalFx)} '
+                          'at 1 ${doc.currency} = PKR ${doc.fxRate}',
+                          style: const pw.TextStyle(
+                              fontSize: 8.5, color: mfMuted),
+                        ),
+                      ),
                     if (!isReceipt && doc.paidPkr > 0) ...[
                       totalLine('Paid', doc.paidPkr),
                       totalLine(

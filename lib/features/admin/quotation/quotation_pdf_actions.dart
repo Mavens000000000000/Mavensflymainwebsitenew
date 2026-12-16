@@ -57,14 +57,13 @@ import '../../../core/design/typography.dart';
 import '../../../core/utils/app_messenger.dart';
 import '../../../core/utils/export/pdf_deliver.dart';
 
-/// The shareable link for a stored PDF: the stored URL when present,
-/// else the Drive view link for the file id, else null (not stored).
+/// The link kept with the record, when it has one. The console makes
+/// every PDF itself, on Download or Print: a Google Drive or Sheet
+/// link left on an old record is never offered.
 String? quotationPdfShareLink({String? pdfUrl, String? driveFileId}) {
   final url = (pdfUrl ?? '').trim();
-  if (url.isNotEmpty) return url;
-  final id = (driveFileId ?? '').trim();
-  if (id.isNotEmpty) return 'https://drive.google.com/file/d/$id/view';
-  return null;
+  if (url.isEmpty || url.contains('google.com')) return null;
+  return url;
 }
 
 /// Short share message: document number + customer name + link.
@@ -184,11 +183,11 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
   bool _busy = false;
 
   String get _notStoredTip => widget.kindLabel == 'Voucher'
-      ? 'PDF not available yet'
-      : 'PDF not available yet — open the quotation to download it';
+      ? 'Open the quotation to download this voucher'
+      : 'Open the quotation to download it';
 
   static const _noLinkToShareTip =
-      'No stored PDF link to share — download the PDF instead';
+      'Use Copy link, or download the PDF and send it';
 
   String? get _link => quotationPdfShareLink(
       pdfUrl: widget.pdfUrl, driveFileId: widget.driveFileId);

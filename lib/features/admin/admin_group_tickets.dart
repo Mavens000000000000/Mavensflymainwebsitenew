@@ -6,11 +6,11 @@
 /// PDF per ticket.
 library;
 
+import '../../core/utils/format.dart';
 import '../../data/document_vault.dart' show DocLink;
 import 'documents/document_widgets.dart' show DocumentsIconButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
@@ -28,7 +28,7 @@ import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
-final _money = NumberFormat('#,##0');
+final _money = MoneyFormat();
 
 Color _ticketStatusColor(String s) => switch (s) {
       'filling' => StatusTone.waiting,
@@ -68,7 +68,7 @@ class _AdminGroupTicketsSectionState
     final me = ref.watch(staffSelfProvider).value;
     final seesCost = me != null &&
         (me.department == Department.superAdmin ||
-            me.department == Department.accounts);
+            me.worksAccounts);
     // The module defines create/edit/export permissions, but only
     // Delete was gated — a view-only user saw working New / Edit /
     // Import / Export controls. Gate them the same way Delete is.
@@ -902,7 +902,7 @@ class _GroupTicketEditorState
     final me = ref.watch(staffSelfProvider).value;
     final seesCost = me != null &&
         (me.department == Department.superAdmin ||
-            me.department == Department.accounts);
+            me.worksAccounts);
     // T-M4: leaving with unsaved edits asks first. Dirty is judged
     // at pop time against the open-time snapshot, because typing
     // in these fields does not rebuild the dialog — a build-time
@@ -1264,13 +1264,13 @@ class _GroupTicketEditorState
             // named. The old `int.tryParse ?? 0` silently published
             // Rs 0 prices (audit F-11) and flipped a group to
             // soldOut on a seats typo (M-6).
-            int? wholeField(TextEditingController c, String label) {
+            num? wholeField(TextEditingController c, String label) {
               final p = parseMoneyInput(c.text);
               if (!p.isValid) {
                 setState(() => _error = '$label: ${p.error}');
                 return null;
               }
-              return p.value ?? 0;
+              return p.whole ?? 0;
             }
 
             final seatsAvailable =
@@ -1318,8 +1318,8 @@ class _GroupTicketEditorState
               airline: segments.first.airline,
               cabinClass: _cabin,
               baggage: _baggage.text.trim(),
-              seatsTotal: seatsTotal,
-              seatsAvailable: seatsAvailable,
+              seatsTotal: seatsTotal.round(),
+              seatsAvailable: seatsAvailable.round(),
               costPrice: costPrice,
               sellingPrice: sellingPrice,
               currency: _currency.text.trim().isEmpty

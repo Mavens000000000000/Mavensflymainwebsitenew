@@ -71,4 +71,35 @@ void main() {
     final flat = words.replaceAll(RegExp(r'\s+'), ' ');
     expect(flat, contains('Islamabad (ISB) › Bahrain (BAH)'));
   });
+
+  test('a statement printed in riyals divides every figure by the rate',
+      () async {
+    const agent = Party(id: 'a1', name: 'Karwan Travels Lahore', type: 'agent');
+    final text = _words(
+        await buildPartyStatementPdfBytes(
+            party: agent,
+            from: DateTime(2026, 12, 1),
+            to: DateTime(2026, 12, 31),
+            scopeLabel: 'All services',
+            opening: 0,
+            lines: [
+              StatementLine(
+                  date: DateTime(2026, 12, 14),
+                  voucherLabel: 'Invoice',
+                  ref: 'MF-INV-1',
+                  details: 'Umrah',
+                  debit: 1500000,
+                  credit: 0,
+                  balance: 1500000),
+            ],
+            aging: const [1500000, 0, 0, 0],
+            docSettings: const {},
+            printCurrency: 'SAR',
+            printRate: 75),
+        'stmt-sar.pdf');
+    if (text == null) return;
+    expect(text, contains('SAR 20,000'));
+    expect(text, contains('Rs 75 per SAR 1'));
+    expect(text, isNot(contains('1,500,000')));
+  });
 }

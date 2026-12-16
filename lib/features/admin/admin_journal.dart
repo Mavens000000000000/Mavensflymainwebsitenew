@@ -1,3 +1,4 @@
+import '../../core/utils/format.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/doc_numbers.dart';
 import '../../data/finance_providers.dart';
+import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
@@ -38,7 +40,7 @@ class _JLine {
   /// exactly as before — but the MoneyField now shows WHY inline on
   /// the offending line instead of the entry silently reading
   /// "OUT BY Rs X" with no culprit named (audit M-4).
-  int get value => parseMoneyInput(amount.text).value ?? 0;
+  num get value => parseMoneyInput(amount.text).value ?? 0;
 }
 
 class JournalEntryScreen extends ConsumerStatefulWidget {
@@ -67,8 +69,34 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
   /// (audit P-01; the voucher dialog's _refNo pattern).
   String? _refNo;
 
+  /// The currency the lines are typed in, and rupees per one of it.
+  /// The ledger is posted in rupees at this rate and keeps both.
+  String _cur = 'PKR';
+  final _roe = TextEditingController();
+  double get _rate =>
+      _cur == 'PKR' ? 1 : (double.tryParse(_roe.text.trim()) ?? 0);
+  num _toPkr(num v) => _cur == 'PKR' ? v : money2(v * _rate);
+
+  Future<void> _pickCurrency(String c) async {
+    setState(() {
+      _cur = c;
+      _roe.text = '';
+    });
+    if (c == 'PKR') return;
+    try {
+      final stamp = await ref.read(fxApiProvider).rate(c, date: DateFormat('yyyy-MM-dd').format(_date));
+      if (!mounted || _cur != c || _roe.text.isNotEmpty) return;
+      if (!stamp.missing && stamp.value > 0) {
+        setState(() => _roe.text = stamp.rate);
+      }
+    } catch (_) {
+      // No daily rate: the operator types one.
+    }
+  }
+
   @override
   void dispose() {
+    _roe.dispose();
     _description.dispose();
     _scroll.dispose();
     for (final l in _lines) {
@@ -77,15 +105,16 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     super.dispose();
   }
 
-  int get _drTotal =>
-      _lines.where((l) => l.debit).fold(0, (s, l) => s + l.value);
-  int get _crTotal =>
-      _lines.where((l) => !l.debit).fold(0, (s, l) => s + l.value);
+  num get _drTotal =>
+      money2(_lines.where((l) => l.debit).fold<num>(0, (s, l) => s + l.value));
+  num get _crTotal =>
+      money2(_lines.where((l) => !l.debit).fold<num>(0, (s, l) => s + l.value));
   bool get _balanced =>
+      _rate > 0 &&
       _drTotal > 0 && _drTotal == _crTotal &&
       _lines.every((l) => l.accountId != null && l.value > 0);
 
-  String _rs(int v) => 'PKR ${NumberFormat('#,##0').format(v)}';
+  String _rs(num v) => '$_cur ${MoneyFormat().format(v)}';
 
   String? _existingClearingId(List<FinAccount> accounts) {
     for (final a in accounts) {
@@ -115,7 +144,8 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     final sure = await confirmDialog(context,
         title: 'Post this journal?',
         message:
-            '${_lines.length} lines · ${_rs(_drTotal)} balanced. '
+            '${_lines.length} lines · ${_rs(_drTotal)} balanced'
+            '${_cur == 'PKR' ? '' : ' = PKR ${MoneyFormat().format(_toPkr(_drTotal))} at $_rate per $_cur 1'}. '
             'Posted entries can be voided for the audit trail, '
             'never edited.',
         confirmLabel: 'Post journal',
@@ -169,6 +199,17 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                   'directly.',
             ).toMap());
       }
+      // Rupees per line at the entry's rate; a rounding rupee is put
+      // on the last line of the lighter side so the entry balances.
+      final pkr = [for (final l in _lines) _toPkr(l.value)];
+      if (_cur != 'PKR') {
+        num dr = 0, cr = 0;
+        for (var i = 0; i < _lines.length; i++) {
+          _lines[i].debit ? dr += pkr[i] : cr += pkr[i];
+        }
+        final i = _lines.lastIndexWhere((l) => l.debit == (dr < cr));
+        if (i >= 0) pkr[i] = money2(pkr[i] + (dr - cr).abs());
+      }
       for (final l in _lines) {
         batch.set(
             db.collection('finTxns').doc(),
@@ -177,7 +218,10 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
               date: _date,
               debitAccountId: l.debit ? l.accountId! : clearingId,
               creditAccountId: l.debit ? clearingId : l.accountId!,
-              amountPkr: l.value,
+              amountPkr: pkr[_lines.indexOf(l)],
+              currency: _cur,
+              fxRate: _cur == 'PKR' ? 1 : _rate,
+              amountFx: _cur == 'PKR' ? 0 : l.value,
               description:
                   '${_description.text.trim()} (compound $refNo)',
               refNo: refNo,
@@ -227,6 +271,8 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
   void _reset() => setState(() {
         _savedRef = null;
         _refNo = null;
+        _cur = 'PKR';
+        _roe.clear();
         _description.clear();
         for (final l in _lines) {
           l.dispose();
@@ -324,7 +370,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
       // state with its line when lines are removed.
       final amount = MoneyField(
         key: ObjectKey(l),
-        label: 'Amount (PKR)',
+        label: 'Amount ($_cur)',
         controller: l.amount,
         hintText: 'e.g. 45,000',
         onChanged: (_) => setState(() {}),
@@ -406,7 +452,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
           ]),
         );
 
-    Widget figure(String label, int value, {Color? color}) => Padding(
+    Widget figure(String label, num value, {Color? color}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 5),
           child: Row(children: [
             Expanded(
@@ -471,6 +517,45 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                           ),
                         );
                       }),
+                      SizedBox(
+                        width: 130,
+                        child: DropdownButtonFormField<String>(
+                          key: const ValueKey('journal-currency'),
+                          initialValue: _cur,
+                          decoration: const InputDecoration(
+                              labelText: 'Currency', isDense: true),
+                          items: [
+                            for (final c in <String>{
+                              'PKR', 'SAR', 'USD', 'AED',
+                              for (final c in ref
+                                      .watch(fxCurrenciesProvider)
+                                      .value ??
+                                  const <FxCurrency>[])
+                                if (c.active) c.code,
+                            })
+                              DropdownMenuItem(value: c, child: Text(c)),
+                          ],
+                          onChanged: (v) => _pickCurrency(v ?? 'PKR'),
+                        ),
+                      ),
+                      if (_cur != 'PKR')
+                        SizedBox(
+                          width: 200,
+                          child: TextField(
+                            key: const ValueKey('journal-roe'),
+                            controller: _roe,
+                            keyboardType:
+                                const TextInputType.numberWithOptions(
+                                    decimal: true),
+                            onChanged: (_) => setState(() {}),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              labelText: 'ROE (PKR per 1 $_cur)',
+                              helperText: 'Posted in rupees at this rate.',
+                              errorText: _rate > 0 ? null : 'Enter the rate',
+                            ),
+                          ),
+                        ),
                       OutlinedButton.icon(
                         onPressed: () async {
                           final picked = await showDatePicker(
@@ -659,7 +744,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
 
   /// One side's running total in the pinned bar: letterspaced label
   /// over a tabular figure, so the two totals line up digit for digit.
-  Widget _total(String label, int value) {
+  Widget _total(String label, num value) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,

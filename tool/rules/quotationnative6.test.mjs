@@ -115,9 +115,9 @@ console.log('── 2. Sent + Draft re-save -> stays Sent ──');
   check('same number (no second issue)',
     second.result.quotationNo === no);
   const doc = getDoc(db, no);
-  check('top-level status stays Sent', doc.status === 'Sent', doc.status);
-  check('payload status stays Sent (reopen cannot drift)',
-    doc.quotation.status === 'Sent', doc.quotation.status);
+  check('a shared quotation that is changed becomes Revised, never Draft', doc.status === 'Revised', doc.status);
+  check('payload status follows (reopen cannot drift)',
+    doc.quotation.status === 'Revised', doc.quotation.status);
   check('edited content still landed',
     doc.customer === 'TEST Edited Name' &&
     doc.quotation.customer.name === 'TEST Edited Name');
@@ -125,8 +125,8 @@ console.log('── 2. Sent + Draft re-save -> stays Sent ──');
     .filter(([k]) => k.startsWith('quotationAudit/'))
     .map(([, v]) => v)
     .filter((v) => v.action === 'UPDATE');
-  check('UPDATE audit records stored status Sent',
-    updates.length === 1 && updates[0].detail === 'status Sent',
+  check('UPDATE audit records stored status Revised',
+    updates.length === 1 && updates[0].detail === 'status Revised',
     JSON.stringify(updates));
 }
 

@@ -58,8 +58,8 @@ void main() {
     expect(lines.last.debit, 1500000 + 200 - 300);
     // The lines that are accounts still add up to the same totals.
     final accounts = lines.where((l) => !l.total);
-    expect(accounts.fold<int>(0, (s, l) => s + l.debit), 1500700);
-    expect(accounts.fold<int>(0, (s, l) => s + l.credit), 300);
+    expect(accounts.fold<num>(0, (s, l) => s + l.debit), 1500700);
+    expect(accounts.fold<num>(0, (s, l) => s + l.credit), 300);
   });
 
   test('sub-heads whose parent has no balance are still grouped', () {

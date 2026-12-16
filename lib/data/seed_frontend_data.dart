@@ -5,6 +5,7 @@
 /// it is still empty — real data is never overwritten.
 library;
 
+import '../core/utils/format.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'content/services_data.dart';
@@ -68,12 +69,12 @@ Future<int> seedFrontendData() async {
     }
 
     var rateOrder = 0;
-    void rate(String serviceId, String label, int pricePkr,
+    void rate(String serviceId, String label, num pricePkr,
         String detail) {
       batch.set(db.collection('rates').doc(), {
         'serviceId': serviceId,
         'label': label,
-        'pricePkr': pricePkr,
+        'pricePkr': money2(pricePkr),
         'detail': detail,
         'order': rateOrder++,
         'enabled': true,

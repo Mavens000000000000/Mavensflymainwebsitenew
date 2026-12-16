@@ -117,8 +117,8 @@ class GroupTicket {
   final int seatsAvailable;
 
   /// Internal purchase cost — shown only to accounts/super admin.
-  final int costPrice;
-  final int sellingPrice;
+  final num costPrice;
+  final num sellingPrice;
   final String currency;
   final String status;
   final String notes;
@@ -184,8 +184,8 @@ class GroupTicket {
         baggage: m['baggage'] as String? ?? '',
         seatsTotal: (m['seatsTotal'] as num?)?.toInt() ?? 0,
         seatsAvailable: (m['seatsAvailable'] as num?)?.toInt() ?? 0,
-        costPrice: (m['costPrice'] as num?)?.toInt() ?? 0,
-        sellingPrice: (m['sellingPrice'] as num?)?.toInt() ?? 0,
+        costPrice: (m['costPrice'] as num?) ?? 0,
+        sellingPrice: (m['sellingPrice'] as num?) ?? 0,
         currency: m['currency'] as String? ?? 'PKR',
         status: m['status'] as String? ?? 'available',
         notes: m['notes'] as String? ?? '',

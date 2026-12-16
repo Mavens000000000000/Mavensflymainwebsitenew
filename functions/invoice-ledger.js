@@ -14,6 +14,33 @@ const SALES = { umrah: "sales_umrah", tours: "sales_tours",
   visas: "sales_visas", ticketing: "sales_ticketing",
   hotels: "sales_hotels", transport: "sales_transport" };
 
+/** The service a line names in its first words, or "". */
+function serviceOfTitle(title) {
+  const t = String(title || "").trim().toLowerCase();
+  if (t.startsWith("hotel")) return "hotels";
+  if (t.startsWith("visa")) return "visas";
+  if (t.startsWith("transport")) return "transport";
+  if (t.startsWith("air ticket") || t.startsWith("group ticket") ||
+    t.startsWith("ticket")) return "ticketing";
+  if (t.startsWith("umrah") || t.startsWith("hajj")) return "umrah";
+  if (t.startsWith("tour")) return "tours";
+  return "";
+}
+
+/**
+ * The income account of a sale: its department's when the department
+ * sells one service; otherwise the one service every line names (a
+ * hotel sold by the Sales desk is hotel income); else other income.
+ */
+function salesAccountOf(inv) {
+  const dept = String((inv || {}).dept || "");
+  if (SALES[dept]) return SALES[dept];
+  const named = new Set((Array.isArray((inv || {}).items) ? inv.items : [])
+    .map((i) => serviceOfTitle((i || {}).title)));
+  if (named.size === 1 && SALES[[...named][0]]) return SALES[[...named][0]];
+  return "other_income";
+}
+
 const phoneKeyOf = (raw) => {
   const d = String(raw || "").replace(/[^0-9]/g, "");
   return d.length > 10 ? d.slice(-10) : d;
@@ -23,14 +50,14 @@ const nameKeyOf = (raw) => String(raw || "").toLowerCase()
 
 /** The invoice's figures, as InvoiceDoc computes them. */
 function totals(inv) {
-  const n = (v) => Math.round(Number(v) || 0);
+  const n = (v) => Math.round((Number(v) || 0) * 100) / 100;
   const subtotal = (inv.items || []).reduce(
     (a, i) => a + n(i.qty === undefined ? 1 : i.qty) * n(i.unitPkr), 0);
   const discount = Math.round(subtotal * (Number(inv.discountPct) || 0) / 100)
     + n(inv.discountPkr);
   const tax = n(inv.taxPkr);
-  const total = subtotal - discount + n(inv.marginPkr) + tax;
-  return { total, tax, revenue: total - tax, paid: n(inv.paidPkr) };
+  const total = n(subtotal - discount + n(inv.marginPkr) + tax);
+  return { total, tax, revenue: n(total - tax), paid: n(inv.paidPkr) };
 }
 
 async function partyIdFor(db, inv) {
@@ -82,6 +109,26 @@ async function postInvoiceSale(db, id, who) {
   if (!number || t.revenue <= 0) {
     return { status: 200, body: { ok: true, posted: false } };
   }
+  // An invoice issued in SAR or USD is posted in rupees at the rate
+  // stamped on it, and the entry keeps the original amount and rate.
+  // No rate, no posting: a foreign invoice is never posted at zero.
+  const cur = String(inv.currency || "PKR").toUpperCase();
+  let fxFields = {};
+  if (cur !== "PKR") {
+    // eslint-disable-next-line global-require
+    const fx = require("./fx.js");
+    if (fx.rateMicro(inv.fxRate) == null) {
+      return { status: 409, body: { missingRate: true, error:
+        `Invoice ${number} is in ${cur} and has no rate of exchange. ` +
+        "Add the rate in Daily ROE Management, then save the invoice." } };
+    }
+    // eslint-disable-next-line global-require
+    const rateOk = await require("./fx-ledger.js").checkInvoiceRate(db, inv);
+    if (!rateOk.ok) return { status: 409, body: { error: rateOk.error } };
+    fxFields = { currency: cur, fxRate: Number(inv.fxRate),
+      amountFx: Number(inv.totalFx) || 0,
+      rateSource: String(inv.rateSource || "daily") };
+  }
   const partyId = await partyIdFor(db, inv);
   const dept = String(inv.dept || "");
   const at = new Date().toISOString();
@@ -93,8 +140,8 @@ async function postInvoiceSale(db, id, who) {
   // Filed under the party's sub-head of the chart.
   const arId = partyId ? subHeadOf((await db.collection("parties")
     .doc(partyId).get()).data() || {}) : "ar";
-  const saleFields = { amountPkr: t.revenue, debitAccountId: arId,
-    creditAccountId: SALES[dept] || "other_income",
+  const saleFields = { ...fxFields, amountPkr: t.revenue, debitAccountId: arId,
+    creditAccountId: salesAccountOf(inv),
     description: `Invoice ${number} — ${inv.customerName || ""}` };
   const taxFields = { amountPkr: t.tax, debitAccountId: arId,
     creditAccountId: "taxes_payable",
@@ -182,4 +229,4 @@ async function postInvoiceSale(db, id, who) {
     revenuePkr: t.revenue, taxPkr: t.tax } };
 }
 
-module.exports = { postInvoiceSale, totals };
+module.exports = { salesAccountOf, postInvoiceSale, totals, partyIdFor };

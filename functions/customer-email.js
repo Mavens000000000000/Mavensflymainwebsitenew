@@ -48,7 +48,7 @@ function validEmail(raw) {
 }
 
 const money = (n) =>
-  `PKR ${Number(n || 0).toLocaleString("en-PK", { maximumFractionDigits: 0 })}`;
+  `PKR ${Number(n || 0).toLocaleString("en-PK", { maximumFractionDigits: 2 })}`;
 
 /**
  * The message itself.

@@ -67,7 +67,7 @@ abstract final class LazyPdf {
     required String reference,
     required TravelPackage package,
     required int travelers,
-    required int totalPkr,
+    required num totalPkr,
     DateTime? checkIn,
     DateTime? checkOut,
     required String paymentMethod,

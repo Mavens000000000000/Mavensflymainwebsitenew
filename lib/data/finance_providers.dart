@@ -1,3 +1,4 @@
+import '../core/utils/format.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -88,7 +89,7 @@ bool isLiveTxn(FinTxn t) => !t.voided && t.approved;
 
 /// Raw ledger balance of an account: opening + Σdebits − Σcredits,
 /// expressed debit-positive. Voided/unapproved vouchers never count.
-int accountLedgerBalance(FinAccount a, List<FinTxn> txns) {
+num accountLedgerBalance(FinAccount a, List<FinTxn> txns) {
   final openingSigned = switch (a.type) {
     AccountType.asset || AccountType.expense => a.openingPkr,
     _ => -a.openingPkr, // liabilities/equity/income open on the credit side
@@ -99,12 +100,12 @@ int accountLedgerBalance(FinAccount a, List<FinTxn> txns) {
     if (t.debitAccountId == a.id) bal += t.amountPkr;
     if (t.creditAccountId == a.id) bal -= t.amountPkr;
   }
-  return bal;
+  return money2(bal);
 }
 
 /// Balance in the account's natural direction (what a bookkeeper expects
 /// to read: positive cash, positive payables, positive sales).
-int accountDisplayBalance(FinAccount a, List<FinTxn> txns) {
+num accountDisplayBalance(FinAccount a, List<FinTxn> txns) {
   final raw = accountLedgerBalance(a, txns);
   return switch (a.type) {
     AccountType.asset || AccountType.expense => raw,
@@ -116,18 +117,18 @@ int accountDisplayBalance(FinAccount a, List<FinTxn> txns) {
 /// still owe the vendor. Signed charges: sale/bill increase, receipt/
 /// payment decrease; journals against the party follow debit/credit on
 /// the AR/AP control accounts.
-int partyBalance(Party p, List<FinTxn> txns) {
+num partyBalance(Party p, List<FinTxn> txns) {
   var bal = p.openingPkr;
   for (final t in txns) {
     if (!isLiveTxn(t) || t.partyId != p.id) continue;
     bal += _partySigned(p, t);
   }
-  return bal;
+  return money2(bal);
 }
 
 /// Public wrapper for statement builders: the signed effect of one
 /// voucher on a party's balance (+ = they owe more / we owe more).
-int partySignedAmount(Party p, FinTxn t) => _partySigned(p, t);
+num partySignedAmount(Party p, FinTxn t) => _partySigned(p, t);
 
 /// What a statement line calls the voucher.
 ///
@@ -145,7 +146,7 @@ String statementVoucherLabel(Party p, FinTxn t) {
   return t.voucher.label;
 }
 
-int _partySigned(Party p, FinTxn t) {
+num _partySigned(Party p, FinTxn t) {
   if (p.isReceivable) {
     // Customers and B2B agents.
     return switch (t.voucher) {
@@ -172,9 +173,9 @@ int _partySigned(Party p, FinTxn t) {
 /// FIFO aging of a party's outstanding balance into standard buckets:
 /// 0–30 / 31–60 / 61–90 / 90+ days. Payments settle the oldest charges
 /// first; the remainder of each charge ages from its voucher date.
-List<int> partyAging(Party p, List<FinTxn> txns, DateTime asOf) {
-  final charges = <({DateTime date, int amount})>[];
-  var payments = 0;
+List<num> partyAging(Party p, List<FinTxn> txns, DateTime asOf) {
+  final charges = <({DateTime date, num amount})>[];
+  num payments = 0;
   if (p.openingPkr > 0) {
     charges.add((date: DateTime(2000), amount: p.openingPkr));
   } else {
@@ -197,7 +198,7 @@ List<int> partyAging(Party p, List<FinTxn> txns, DateTime asOf) {
       payments += -signed;
     }
   }
-  final buckets = [0, 0, 0, 0];
+  final buckets = <num>[0, 0, 0, 0];
   for (final c in charges) {
     var remaining = c.amount;
     if (payments > 0) {
@@ -223,8 +224,8 @@ List<int> partyAging(Party p, List<FinTxn> txns, DateTime asOf) {
 class TrialRow {
   const TrialRow(this.account, this.debit, this.credit);
   final FinAccount account;
-  final int debit;
-  final int credit;
+  final num debit;
+  final num credit;
 }
 
 List<TrialRow> trialBalance(
@@ -244,8 +245,8 @@ class TrialLine {
   const TrialLine(this.label, this.debit, this.credit,
       {this.row, this.total = false});
   final String label;
-  final int debit;
-  final int credit;
+  final num debit;
+  final num credit;
   final TrialRow? row;
   final bool total;
 }
@@ -272,7 +273,7 @@ List<TrialLine> trialBySubHead(List<TrialRow> rows, List<FinAccount> accounts) {
     }
     if (kids.isEmpty) return;
     final net = (parent == null ? 0 : parent.debit - parent.credit) +
-        kids.fold<int>(0, (s, k) => s + k.debit - k.credit);
+        kids.fold<num>(0, (s, k) => s + k.debit - k.credit);
     out.add(TrialLine('Total ${names[parentId] ?? 'sub-heads'}',
         net > 0 ? net : 0, net < 0 ? -net : 0,
         total: true));
@@ -294,23 +295,23 @@ List<TrialLine> trialBySubHead(List<TrialRow> rows, List<FinAccount> accounts) {
 /// expense accounts (openings excluded — P&L is movement, not balance).
 class PnlResult {
   const PnlResult(this.income, this.expenses);
-  final Map<FinAccount, int> income;
-  final Map<FinAccount, int> expenses;
+  final Map<FinAccount, num> income;
+  final Map<FinAccount, num> expenses;
 
-  int get totalIncome => income.values.fold(0, (a, b) => a + b);
-  int get totalExpenses => expenses.values.fold(0, (a, b) => a + b);
-  int get netProfit => totalIncome - totalExpenses;
+  num get totalIncome => income.values.fold<num>(0, (a, b) => a + b);
+  num get totalExpenses => expenses.values.fold<num>(0, (a, b) => a + b);
+  num get netProfit => totalIncome - totalExpenses;
 }
 
 PnlResult profitAndLoss(List<FinAccount> accounts, List<FinTxn> txns,
     DateTime from, DateTime to) {
-  final income = <FinAccount, int>{};
-  final expenses = <FinAccount, int>{};
+  final income = <FinAccount, num>{};
+  final expenses = <FinAccount, num>{};
   for (final a in accounts.where((a) => a.enabled)) {
     if (a.type != AccountType.income && a.type != AccountType.expense) {
       continue;
     }
-    var movement = 0;
+    num movement = 0;
     for (final t in txns) {
       if (!isLiveTxn(t) || t.date.isBefore(from) || t.date.isAfter(to)) {
         continue;
@@ -330,7 +331,7 @@ PnlResult profitAndLoss(List<FinAccount> accounts, List<FinTxn> txns,
 
 /// Cash book: every voucher touching cash/bank accounts in a period,
 /// with the signed cash effect.
-List<({FinTxn txn, FinAccount account, int signed})> cashBook(
+List<({FinTxn txn, FinAccount account, num signed})> cashBook(
     List<FinAccount> accounts,
     List<FinTxn> txns,
     DateTime from,
@@ -338,7 +339,7 @@ List<({FinTxn txn, FinAccount account, int signed})> cashBook(
   final cashAccounts = {
     for (final a in accounts.where((a) => a.isCash && a.enabled)) a.id: a
   };
-  final rows = <({FinTxn txn, FinAccount account, int signed})>[];
+  final rows = <({FinTxn txn, FinAccount account, num signed})>[];
   for (final t in txns) {
     if (!isLiveTxn(t) || t.date.isBefore(from) || t.date.isAfter(to)) continue;
     final dr = cashAccounts[t.debitAccountId];
@@ -355,24 +356,24 @@ List<({FinTxn txn, FinAccount account, int signed})> cashBook(
 class BalanceSheetResult {
   const BalanceSheetResult(this.assets, this.liabilities, this.equity,
       this.retainedProfit);
-  final Map<FinAccount, int> assets;
-  final Map<FinAccount, int> liabilities;
-  final Map<FinAccount, int> equity;
-  final int retainedProfit;
+  final Map<FinAccount, num> assets;
+  final Map<FinAccount, num> liabilities;
+  final Map<FinAccount, num> equity;
+  final num retainedProfit;
 
-  int get totalAssets => assets.values.fold(0, (a, b) => a + b);
-  int get totalLiabilities =>
-      liabilities.values.fold(0, (a, b) => a + b);
-  int get totalEquity =>
-      equity.values.fold(0, (a, b) => a + b) + retainedProfit;
+  num get totalAssets => assets.values.fold<num>(0, (a, b) => a + b);
+  num get totalLiabilities =>
+      liabilities.values.fold<num>(0, (a, b) => a + b);
+  num get totalEquity =>
+      equity.values.fold<num>(0, (a, b) => a + b) + retainedProfit;
 }
 
 BalanceSheetResult balanceSheet(
     List<FinAccount> accounts, List<FinTxn> txns) {
-  final assets = <FinAccount, int>{};
-  final liabilities = <FinAccount, int>{};
-  final equity = <FinAccount, int>{};
-  var profit = 0;
+  final assets = <FinAccount, num>{};
+  final liabilities = <FinAccount, num>{};
+  final equity = <FinAccount, num>{};
+  num profit = 0;
   for (final a in accounts.where((a) => a.enabled)) {
     final bal = accountDisplayBalance(a, txns);
     switch (a.type) {
@@ -392,10 +393,10 @@ BalanceSheetResult balanceSheet(
 }
 
 /// Sales vouchers grouped per day (or per month when [byMonth]).
-List<({String period, int amount, int count})> salesByPeriod(
+List<({String period, num amount, int count})> salesByPeriod(
     List<FinTxn> txns, DateTime from, DateTime to,
     {bool byMonth = false, String? dept}) {
-  final buckets = <String, ({int amount, int count})>{};
+  final buckets = <String, ({num amount, int count})>{};
   for (final t in txns) {
     if (!isLiveTxn(t) ||
         t.voucher != VoucherType.sale ||

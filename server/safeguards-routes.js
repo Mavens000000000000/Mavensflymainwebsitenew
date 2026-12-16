@@ -18,6 +18,8 @@ module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMIN
     const s = (await db.collection("staff").doc(gate.email).get()).data() || {};
     return { email: gate.email, name: String(s.name || gate.email),
       department: String(s.department || ""), role: String(s.role || ""),
+      accounts: s.department === "accounts" ||
+        (s.perms || {})["accounts.desk"] === true,
       super: SUPER_ADMINS.includes(gate.email) };
   };
   const route = (method, path, fn, json = true) => {
@@ -41,7 +43,7 @@ module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMIN
   route("get", "/admin/books", async (who) => ({ status: 200, body: {
     ok: true, ...(await sg.readBooks(db)),
     whatsapp: sg.whatsappConfigured(), canApprove: who.super || who.role === "systemAdmin",
-    isCeo: who.super, isAccounts: who.department === "accounts" } }));
+    isCeo: who.super, isAccounts: who.accounts === true } }));
   route("post", "/admin/books/close", (who, req) =>
     sg.closeMonth(db, who, String((req.body || {}).month || "")));
   route("post", "/admin/books/reopen", (who, req) => sg.reopenMonth(db, who,

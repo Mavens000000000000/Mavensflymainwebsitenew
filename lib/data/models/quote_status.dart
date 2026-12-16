@@ -70,7 +70,7 @@ VendorStatus vendorStatusOf({
   required bool delivered,
   required bool hasQuote,
   bool available = false,
-  int rate = 0,
+  num rate = 0,
   ReviewDecision decision = ReviewDecision.pending,
 }) {
   // A decision outranks everything: once a person has ruled on a quote,

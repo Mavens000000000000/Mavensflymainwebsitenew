@@ -62,6 +62,13 @@ class VisaTraveller {
         name = '${m['name'] ?? ''}',
         passportNumber = '${m['passportNumber'] ?? ''}',
         visaType = '${m['visaType'] ?? ''}',
+        nationality = '${m['nationality'] ?? ''}',
+        country = '${m['country'] ?? ''}',
+        passportExpiry = '${m['passportExpiry'] ?? ''}',
+        visaNumber = '${m['visaNumber'] ?? ''}',
+        applicationDate = '${m['applicationDate'] ?? ''}',
+        issueDate = '${m['issueDate'] ?? ''}',
+        visaExpiry = '${m['visaExpiry'] ?? ''}',
         departure = '${m['departure'] ?? ''}',
         returnDate = '${m['return'] ?? ''}',
         plannedDays = (m['plannedDays'] as num?)?.toInt(),
@@ -93,6 +100,13 @@ class VisaTraveller {
   final String name;
   final String passportNumber;
   final String visaType;
+  final String nationality;
+  final String country;
+  final String passportExpiry;
+  final String visaNumber;
+  final String applicationDate;
+  final String issueDate;
+  final String visaExpiry;
   final String departure;
   final String returnDate;
   final int? plannedDays;

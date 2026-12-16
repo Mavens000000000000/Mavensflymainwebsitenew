@@ -168,9 +168,18 @@ function reportRow(id, row, today) {
   const last = revs[revs.length - 1] || null;
   if (!live && !last) return null;
   const f = r.fields || {};
-  const t = r.travel || {};
+  // The dates typed at posting win; the row's own travel and return
+  // dates stand in until somebody types them.
+  const typed = r.travel || {};
+  const t = { ...typed,
+    departure: typed.departure || f.travelDate || "",
+    return: typed.return || f.returnDate || "" };
   return {
     id, posted: !!live,
+    nationality: f.nationality || "", country: f.country || "",
+    passportExpiry: f.passportExpiry || "", visaNumber: f.visaNumber || "",
+    applicationDate: f.applicationDate || "", issueDate: f.issueDate || "",
+    visaExpiry: f.visaExpiry || "",
     ref: live ? live.ref || "" : last.ref || "",
     invoice: live ? live.invoice || "" : last.invoice || "",
     postedAt: live ? live.at || "" : last.postedAt || "",

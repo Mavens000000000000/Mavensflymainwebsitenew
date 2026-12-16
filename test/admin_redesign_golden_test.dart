@@ -214,7 +214,7 @@ void main() {
     // Jump to the review step via the step rail, then scroll the
     // readiness checklist into view. Demo header: 1 check ready (B2C
     // default), 4 pending — both button states render.
-    await t.tap(find.text('Payments & review'));
+    await t.tap(find.text('Review & save'));
     await t.pumpAndSettle();
     await t.scrollUntilVisible(
       find.text('Readiness check'),

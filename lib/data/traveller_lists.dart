@@ -429,5 +429,77 @@ class HttpTravellerListApi implements TravellerListApi {
   }
 }
 
+/// One person in the Traveller Register, with where they came from
+/// and how far they have got.
+class RegisterTraveller {
+  const RegisterTraveller(
+      {required this.key,
+      required this.name,
+      this.passportNumber = '',
+      this.passportExpiry = '',
+      this.nationality = '',
+      this.account = '',
+      this.accountType = '',
+      this.services = const [],
+      this.batches = const [],
+      this.invoices = const [],
+      this.bookings = const [],
+      this.status = 'Saved',
+      this.sources = const []});
+
+  factory RegisterTraveller.fromMap(Map<String, dynamic> m) {
+    List<String> l(String k) =>
+        [for (final x in (m[k] as List? ?? const [])) '$x'];
+    return RegisterTraveller(
+        key: '${m['key'] ?? ''}',
+        name: '${m['name'] ?? ''}',
+        passportNumber: '${m['passportNumber'] ?? ''}',
+        passportExpiry: '${m['passportExpiry'] ?? ''}',
+        nationality: '${m['nationality'] ?? ''}',
+        account: '${m['account'] ?? ''}',
+        accountType: '${m['accountType'] ?? ''}',
+        services: l('services'),
+        batches: l('batches'),
+        invoices: l('invoices'),
+        bookings: l('bookings'),
+        status: '${m['status'] ?? 'Saved'}',
+        sources: l('sources'));
+  }
+
+  final String key;
+  final String name;
+  final String passportNumber;
+  final String passportExpiry;
+  final String nationality;
+  final String account;
+  final String accountType;
+  final List<String> services;
+  final List<String> batches;
+  final List<String> invoices;
+  final List<String> bookings;
+
+  /// Saved, Imported, Agent linked or Posted.
+  final String status;
+  final List<String> sources;
+
+  ListedTraveller toListed() => ListedTraveller(
+      id: key,
+      name: name,
+      passportNumber: passportNumber,
+      passportExpiry: passportExpiry,
+      nationality: nationality);
+}
+
+/// Loads the Traveller Register from the server.
+final travellerRegisterLoaderProvider =
+    Provider<Future<List<RegisterTraveller>> Function()>((ref) => () async {
+          final m = await const HttpTravellerListApi()
+              ._call('/admin/traveller-register');
+          return [
+            for (final t in (m['travellers'] as List? ?? const []))
+              RegisterTraveller.fromMap(Map<String, dynamic>.from(t as Map)),
+          ];
+        });
+
 final travellerListApiProvider =
     Provider<TravellerListApi>((ref) => const HttpTravellerListApi());

@@ -53,7 +53,7 @@ function money(raw) {
   const s = clip(raw, 30).replace(/(rs\.?|pkr|,|\s)/gi, "");
   if (!s) return 0;
   const n = Number(s);
-  return Number.isFinite(n) && n >= 0 && n < 1e10 ? Math.round(n) : null;
+  return Number.isFinite(n) && n >= 0 && n < 1e10 ? Math.round(n * 100) / 100 : null;
 }
 
 const F = (key, label, type, aliases, required = false) =>
@@ -74,17 +74,32 @@ const SERVICES = {
         "travellername", "pilgrimname", "paxname", "nameasperpassport"], true),
       F("passportNumber", "Passport number", "passport", ["passport",
         "passportno", "ppno", "ppnumber"], true),
-      F("nationality", "Nationality", "text", ["country"]),
+      F("nationality", "Nationality", "text", ["nationalityaspassport"]),
+      F("country", "Visa country", "text", ["country", "destination",
+        "visacountry", "countryofvisa"]),
       F("dateOfBirth", "Date of birth", "date", ["dob", "birthdate"]),
       F("passportExpiry", "Passport expiry", "date", ["expiry", "expirydate",
         "dateofexpiry", "doe"]),
       F("visaType", "Visa type", "text", ["visa", "type", "visacategory"],
         true),
       F("visaNumber", "Visa number", "text", ["visano"]),
+      F("applicationDate", "Application date", "date", ["applied",
+        "applieddate", "submissiondate", "submitted"]),
+      F("issueDate", "Visa issue date", "date", ["issued", "issuedate",
+        "dateofissue"]),
+      F("visaExpiry", "Visa expiry", "date", ["visaexpirydate",
+        "visavalidtill", "validtill", "validuntil"]),
+      F("travelDate", "Travel date", "date", ["departure", "departuredate",
+        "traveldate"]),
+      F("returnDate", "Return date", "date", ["return", "returndate"]),
       F("group", "Group", "text", ["groupname", "groupno", "groupnumber"]),
       AGENT, SALE, NOTE,
     ],
-    template: ["name", "passportNumber", "visaType"], need: [],
+    // A visa file that can be tracked: whose passport, valid until
+    // when, for which country.
+    template: ["name", "passportNumber", "nationality", "passportExpiry",
+      "visaType", "country", "travelDate", "returnDate"],
+    need: ["nationality", "passportExpiry", "country"],
     key: (f) => `${f.passportNumber}|${f.visaType.toLowerCase()}`,
     title: (f) => `${f.visaType} visa — ${f.name}`,
   },
@@ -346,8 +361,8 @@ function invoiceTotal(inv) {
     a + (Number(i.qty == null ? 1 : i.qty) || 0) * (Number(i.unitPkr) || 0), 0);
   const discount = Math.round(subtotal * (Number(inv.discountPct) || 0) / 100) +
     (Number(inv.discountPkr) || 0);
-  return subtotal - discount + (Number(inv.marginPkr) || 0) +
-    (Number(inv.taxPkr) || 0);
+  return Math.round((subtotal - discount + (Number(inv.marginPkr) || 0) +
+    (Number(inv.taxPkr) || 0)) * 100) / 100;
 }
 
 /**
@@ -456,7 +471,8 @@ function invoiceItem(service, row) {
     .map((x) => ({ l: x.label, v: String(f[x.key] == null ? "" : f[x.key]) }))
     .filter((d) => d.v && d.v !== "0");
   return { title: s.title(f).slice(0, 200), qty: 1,
-    unitPkr: Math.round(Number(f.salePkr) || 0), details };
+    unitPkr: Math.round((Number(f.salePkr) || 0) * 100) / 100,
+    details };
 }
 
 /** What the console is shown of one stored row. */

@@ -59,6 +59,32 @@ QuotationStepState customerStepState({
   return _valid;
 }
 
+/// Step 1 — Customer: the name, and the agent when B2B.
+QuotationStepState partyStepState({
+  required QuotationHeader header,
+  required QuotationClientType clientType,
+}) {
+  final b2b = clientType == QuotationClientType.b2b;
+  if (header.customer.trim().isEmpty) {
+    return b2b && header.agentId.isNotEmpty
+        ? _incomplete('customer name missing')
+        : _todo;
+  }
+  if (b2b && !quotationAgentReady(header)) {
+    return _incomplete('agent details missing');
+  }
+  return _valid;
+}
+
+/// Step 2 — Travellers & dates.
+QuotationStepState tripStepState(QuotationHeader header) {
+  final dated = header.takeOff != null || header.returnDate != null;
+  if (header.takeOff != null && header.returnDate != null) {
+    return header.totalPax > 0 ? _valid : _incomplete('travellers missing');
+  }
+  return dated ? _incomplete('travel dates missing') : _todo;
+}
+
 /// Hotels block. Valid when at least one stay is priced; incomplete
 /// when stays exist but none is priced (rate or dates missing).
 /// H1 (2026-12-06): a stay whose check-out is not after check-in

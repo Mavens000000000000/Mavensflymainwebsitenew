@@ -33,7 +33,7 @@ class DeskMetrics {
   /// empties makes the row jump about as work moves through it.
   final Map<RequestStatus, int> byStatus;
 
-  final int total;
+  final num total;
   final int quotesReceived;
 
   /// Requests that have gone out and have no quote back yet.
@@ -52,8 +52,8 @@ class DeskMetrics {
   /// there to answer "how long do I normally wait".
   final Duration? medianResponse;
 
-  final int lowestQuotePkr;
-  final int highestQuotePkr;
+  final num lowestQuotePkr;
+  final num highestQuotePkr;
 
   bool get hasQuotes => quotesReceived > 0;
 }
@@ -93,7 +93,7 @@ DeskMetrics deskMetrics({
   // became "the lowest quote on the desk". Every figure here is a
   // converted one now, and a quote nobody can convert is left out
   // rather than counted as a small number.
-  final pkrCosts = <int>[];
+  final pkrCosts = <num>[];
   for (final q in quotes) {
     if (!q.available) continue;
     final c = costOf(q, rates);

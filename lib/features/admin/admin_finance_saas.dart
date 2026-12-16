@@ -18,7 +18,6 @@ import 'booking_providers.dart' show myBookingsProvider;
 import 'posting_waiting_bookings.dart';
 import 'finance_notes.dart';
 import 'service_entry_dialog.dart';
-import 'combined_receipt_dialog.dart';
 import 'service_posting_screen.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
@@ -94,7 +93,7 @@ class PostingCenterScreen extends ConsumerWidget {
             padding: EdgeInsets.symmetric(horizontal: AppSpace.md),
             tabs: [
               Tab(key: ValueKey('posting-tab-single'), text: 'Bookings & payments'),
-              Tab(key: ValueKey('posting-tab-bulk'), text: 'Agent sheet import'),
+              Tab(key: ValueKey('posting-tab-bulk'), text: 'Sheet import (B2B & B2C)'),
             ],
           ),
           const Expanded(
@@ -132,14 +131,9 @@ class _SingleEntries extends ConsumerWidget {
           (
             Icons.payments_outlined,
             'Receive payment',
-            'Against an invoice, or an advance on account.',
+            'B2B agent or B2C customer: one or several invoices, or an '
+                'advance on account.',
             () => showReceivePayment(context)
-          ),
-          (
-            Icons.library_add_check_outlined,
-            'One payment for several invoices',
-            'Tick the invoices, enter one amount, post one receipt.',
-            () => showCombinedReceipt(context)
           ),
         ]
       ),
@@ -238,7 +232,7 @@ class _SingleEntries extends ConsumerWidget {
         );
 
     final waiting = bookingsWaitingToPost(ref.watch(myBookingsProvider));
-    final waitingPkr = waiting.fold<int>(0, (a, b) => a + b.sellPkr);
+    final waitingPkr = waiting.fold<num>(0, (a, b) => a + b.sellPkr);
     final oldest = waiting.isEmpty ? null : waiting.first;
     final oldestDays = oldest?.updatedAt == null
         ? null
@@ -254,7 +248,7 @@ class _SingleEntries extends ConsumerWidget {
         if (a.isCash && a.enabled) a,
     ];
     final cashTotal =
-        cash.fold<int>(0, (s, a) => s + accountLedgerBalance(a, txns));
+        cash.fold<num>(0, (s, a) => s + accountLedgerBalance(a, txns));
 
     final other = WorkPanel(
       key: const ValueKey('posting-other-work'),
@@ -327,7 +321,7 @@ class _SingleEntries extends ConsumerWidget {
                 '${pending.length}',
                 pending.isEmpty
                     ? 'Every voucher is approved'
-                    : moneyPkr(pending.fold<int>(0, (s, t) => s + t.amountPkr)),
+                    : moneyPkr(pending.fold<num>(0, (s, t) => s + t.amountPkr)),
                 Icons.fact_check_outlined,
                 color: pending.isEmpty ? cc.success : cc.warning,
                 id: 'kpi-approval'),
@@ -417,7 +411,7 @@ class _ServiceCostingScreenState
       String id,
       String label,
       String detail,
-      int sellPkr
+      num sellPkr
     })>[
       for (final p in packages)
         (
@@ -447,7 +441,7 @@ class _ServiceCostingScreenState
                 i.detail.toLowerCase().contains(q))
             .toList();
 
-    var totalSell = 0, totalCost = 0, costedCount = 0;
+    num totalSell = 0, totalCost = 0, costedCount = 0;
     for (final i in shown) {
       final c = costByKey['${i.type}_${i.id}'];
       totalSell += i.sellPkr;
@@ -616,7 +610,7 @@ class _ServiceCostingScreenState
         String id,
         String label,
         String detail,
-        int sellPkr
+        num sellPkr
       }) item,
       ServiceCost? existing) async {
     final note = TextEditingController(text: existing?.note);
@@ -646,7 +640,7 @@ class _ServiceCostingScreenState
     }
     String? costError;
     var saving = false;
-    int totalOf() => lines.fold(
+    num totalOf() => lines.fold(
         0,
         (s, l) =>
             s +
@@ -1755,7 +1749,7 @@ class FinanceUsersScreen extends ConsumerWidget {
     if (!perms.admin) return const _AdminOnly();
     final users = ref.watch(financeUsersProvider).value ?? const [];
     final staff = (ref.watch(staffListProvider).value ?? const [])
-        .where((s) => s.department == Department.accounts)
+        .where((s) => s.worksAccounts)
         .toList();
 
     return Padding(
@@ -2120,8 +2114,8 @@ class _BankBalances extends ConsumerWidget {
     final balances = [
       for (final a in accounts) (a, accountLedgerBalance(a, txns)),
     ];
-    final total = balances.fold<int>(0, (sum, b) => sum + b.$2);
-    Widget line(IconData icon, String name, int pkr, {bool strong = false}) =>
+    final total = balances.fold<num>(0, (sum, b) => sum + b.$2);
+    Widget line(IconData icon, String name, num pkr, {bool strong = false}) =>
         Container(
           key: ValueKey('bank-balance-$name'),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),

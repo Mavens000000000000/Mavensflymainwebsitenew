@@ -152,7 +152,7 @@ function canSee(who, d) {
   if (d.group === "company") return false;
   if (d.dept && d.dept === who.department) return true;
   switch (d.group) {
-    case "finance": return who.department === "accounts";
+    case "finance": return (who.accounts === true || who.department === "accounts");
     case "operations": return OPS_DEPTS.includes(who.department);
     case "sales": return SALES_DEPTS.includes(who.department);
     default: return false;
@@ -163,7 +163,7 @@ function canSee(who, d) {
 function canManage(who, d) {
   if (!who || !d) return false;
   if (who.owner || who.manager) return true;
-  if (d.group === "finance") return who.department === "accounts";
+  if (d.group === "finance") return (who.accounts === true || who.department === "accounts");
   return who.deptAdmin === true && !!d.dept && d.dept === who.department;
 }
 

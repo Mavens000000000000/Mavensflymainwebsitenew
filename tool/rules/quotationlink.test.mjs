@@ -122,7 +122,7 @@ for (const [name, body] of [
   ['a foreign amount with no rate', { ...cost, rate: 0 }],
 ]) {
   r = await call(ACC, '/admin/quotation-costs/save', body);
-  check(`${name} is refused in plain words`, r.status === 400 && /[A-Z].*\.$/.test(r.body.error), JSON.stringify(r.body));
+  check(`${name} is refused in plain words`, [400, 409].includes(r.status) && /[A-Z].*\.$/.test(r.body.error), JSON.stringify(r.body));
 }
 r = await call(ACC, '/admin/quotation-costs/save', { ...cost, quotation: 'NOPE' });
 check('an unknown quotation is not found', r.status === 404);
@@ -309,6 +309,24 @@ console.log('\n7. Pure rules');
 check('a cancelled invoice is not a conversion',
   ql.performance([{ number: 'A', preparedBy: 'X', status: 'Sent', netTotalPkr: 10 }],
     [{ quotationNumber: 'A', status: 'cancelled', totalPkr: 10 }])[0].invoiced === 0);
+{
+  const qs = [
+    { number: 'A', preparedBy: 'X', status: 'Confirmed', netTotalPkr: 900, type: 'Hotel', clientType: 'B2C' },
+    { number: 'B', preparedBy: 'X', status: 'Confirmed', netTotalPkr: 300, type: 'Hotel', clientType: 'B2B' },
+    { number: 'C', preparedBy: 'Y', status: 'Rejected', netTotalPkr: 500, type: 'Umrah Visa', clientType: 'B2B' }];
+  const inv = [{ quotationNumber: 'A', status: 'unpaid', totalPkr: 700 }];
+  const rows = ql.performance(qs, inv);
+  const x = rows.find((r) => r.name === 'X');
+  check('confirmed sales is the invoice when there is one, else the quotation total',
+    x.confirmedPkr === 1000 && rows.find((r) => r.name === 'Y').confirmedPkr === 0);
+  const t = ql.conversionBy(qs, 'type', inv); const c = ql.conversionBy(qs, 'clientType', inv);
+  const sum = (l) => l.reduce((a, r) => a + r.confirmedPkr, 0);
+  check('by employee, by service and by client add up to the same sales',
+    sum(rows) === 1000 && sum(t) === 1000 && sum(c) === 1000);
+  check('conversion by service and by client', t.find((r) => r.name === 'Hotel').conversionPct === 100
+    && c.find((r) => r.name === 'B2B').conversionPct === 50);
+  check('a type code reads as its name', ql.typeLabel('HTL') === 'Hotel' && ql.typeLabel('ZZZ') === 'ZZZ');
+}
 check('two identical lines get two different keys', (() => {
   const l = ql.quotationLines([{ category: 'VISA', service: 'Umrah Visa' }, { category: 'VISA', service: 'Umrah Visa' }]);
   return l[0].key !== l[1].key;

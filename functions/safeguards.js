@@ -52,7 +52,7 @@ async function note(db, who, action, summary) {
 }
 
 async function closeMonth(db, who, month, now = new Date()) {
-  if (!(who.super || who.department === "accounts")) {
+  if (!(who.super || (who.accounts === true || who.department === "accounts"))) {
     return { status: 403, body: { error: "Only Accounts closes a month." } };
   }
   if (!MONTH.test(month || "")) {
@@ -77,7 +77,7 @@ async function closeMonth(db, who, month, now = new Date()) {
 
 async function reopenMonth(db, who, month, reason) {
   const books = await readBooks(db);
-  if (!(who.super || (who.department === "accounts" && books.accountsMayReopen))) {
+  if (!(who.super || ((who.accounts === true || who.department === "accounts") && books.accountsMayReopen))) {
     return { status: 403, body: { error: books.accountsMayReopen
       ? "Only the CEO or Accounts reopens a month."
       : "Only the CEO reopens a closed month." } };
@@ -156,7 +156,7 @@ const mayApprove = (who) => who.super || who.role === "systemAdmin";
 
 async function requestApproval(db, who, input) {
   const type = text(input.type, 20);
-  const amountPkr = Math.round(Number(input.amountPkr) || 0);
+  const amountPkr = Math.round((Number(input.amountPkr) || 0) * 100) / 100;
   const books = await readBooks(db);
   if (!TYPES.includes(type) || !text(input.recordId)) {
     return { status: 400, body: { error: "Unknown request." } };

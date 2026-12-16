@@ -686,7 +686,7 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
       builder: (context, _) {
         var count = 0;
         var invalid = 0;
-        int? lowest;
+        num? lowest;
         final seen = <String>{};
         for (final line in _lines(_tiers)) {
           // Same acceptance as the save: a line without |, an

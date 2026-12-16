@@ -76,7 +76,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   /// so a customer quoting it found nothing in the tracker and staff
   /// searching for it found nothing in the CRM.
   String _confirmedRef = '';
-  int _confirmedTotal = 0;
+  num _confirmedTotal = 0;
 
   /// Manual traveler count — any group size, entered by the customer.
   int get _travelers {
@@ -95,7 +95,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
   // ---- pricing -----------------------------------------------------------
 
-  ({int subtotal, int discount, int tax, int total}) _pricing(
+  ({num subtotal, num discount, num tax, num total}) _pricing(
       TravelPackage package, double taxPct, double discountPct) {
     final subtotal = package.pricePkr * _travelers;
     final discount = (subtotal * discountPct / 100).round();
@@ -211,10 +211,10 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   // ---- submit ------------------------------------------------------------
 
   Future<void> _submit(TravelPackage package,
-      List<DocRequirement> requirements, int total,
+      List<DocRequirement> requirements, num total,
       // Passed rather than re-derived: settings/pricing.taxPct is read
       // once in build() and this is the component of `total` it made.
-      {required int taxPkr}) async {
+      {required num taxPkr}) async {
     setState(() => _submitting = true);
     String? receiptData;
     if (_receiptBytes != null) {
@@ -422,8 +422,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   }
 
   Widget _buildNavButtons(TravelPackage package,
-      List<DocRequirement> requirements, bool cardEnabled, int total,
-      {required int taxPkr}) {
+      List<DocRequirement> requirements, bool cardEnabled, num total,
+      {required num taxPkr}) {
     final last = _step == 2;
     return Row(
       children: [
@@ -1226,7 +1226,7 @@ class _SummaryCard extends StatelessWidget {
   final TravelPackage package;
   final int travelers;
   final DateTimeRange? dates;
-  final ({int subtotal, int discount, int tax, int total}) pricing;
+  final ({num subtotal, num discount, num tax, num total}) pricing;
   final double taxPct;
   final double discountPct;
 
@@ -1331,7 +1331,7 @@ class _Confirmation extends StatelessWidget {
   /// The booking's own MF-REQ-… reference (Booking.requestRef).
   final String reference;
   final PaymentMethod method;
-  final int total;
+  final num total;
   final int travelers;
   final DateTimeRange? dates;
 

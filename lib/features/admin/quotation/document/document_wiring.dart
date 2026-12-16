@@ -222,9 +222,11 @@ List<DocumentSection> buildQuotationSections({
           title: h.hotel.isEmpty ? 'Hotel' : h.hotel,
           subtitle:
               '${h.city} · ${h.stars} · ${_date(h.checkIn)} - ${_date(h.checkOut)}',
-          detail: h.metersFromHaram.isEmpty
-              ? ''
-              : '${h.metersFromHaram} from Haram',
+          detail: [
+            if (h.metersFromHaram.isNotEmpty) '${h.metersFromHaram} from Haram',
+            if (h.confirmationNo.trim().isNotEmpty)
+              'HCN ${h.confirmationNo.trim()}',
+          ].join(' · '),
           columns: [h.roomType, '$nights', '${h.rooms}'],
           rateLabel: 'SAR ${_fmt(h.rateSar)}',
           amountSar: total,
@@ -237,6 +239,8 @@ List<DocumentSection> buildQuotationSections({
             ('CHECK-IN', _date(h.checkIn)),
             ('CHECK-OUT', _date(h.checkOut)),
             ('NIGHTS', '$nights'),
+            if (h.confirmationNo.trim().isNotEmpty)
+              ('HCN', h.confirmationNo.trim()),
             ('ROOM', h.rooms > 1 ? '${h.roomType} × ${h.rooms}' : h.roomType),
           ],
         ),
@@ -278,7 +282,7 @@ List<DocumentSection> buildQuotationSections({
         DocumentLine(
           title: v.visaType.isEmpty ? 'Visa' : v.visaType,
           subtitle: v.duration,
-          columns: [v.visaType, v.category, '${v.pax}'],
+          columns: [v.category, '${v.pax}'],
           rateLabel: 'SAR ${_fmt(v.rateSar)}',
           amountSar: total,
         ),
@@ -289,7 +293,7 @@ List<DocumentSection> buildQuotationSections({
         number: num(),
         kicker: 'VISA',
         title: 'Visa',
-        columns: const ['SERVICE', 'TRAVELLERS', 'QTY'],
+        columns: const ['VISA', 'TRAVELLER TYPE', 'TRAVELLERS'],
         lines: lines,
         subtotalSar: sub,
         subtotalLabel: 'VISA SUBTOTAL',
@@ -312,7 +316,7 @@ List<DocumentSection> buildQuotationSections({
           title: t.service.isEmpty ? 'Transport' : t.service,
           subtitle: t.route,
           detail: t.vehicle,
-          columns: [t.service, t.basis.label, '${t.qty}'],
+          columns: [t.basis.label, '${t.qty}'],
           rateLabel: pkr
               ? 'PKR ${_fmt(total)} @ ${_fmt(roe)}'
               : 'SAR ${_fmt(total)}',
@@ -403,7 +407,12 @@ List<DocumentSection> buildQuotationSections({
             : const [],
         kicker: svcKicker,
         title: svcTitle,
-        columns: [svcColumn, 'BASIS', flight ? 'SEATS' : 'QTY'],
+        columns: [
+          flight ? 'FLIGHT' : svcColumn,
+          flight ? 'CLASS' : 'TYPE',
+          'BASIS',
+          flight ? 'SEATS' : 'QTY',
+        ],
         lines: lines,
         subtotalSar: sub,
         subtotalLabel: '$svcKicker SUBTOTAL',

@@ -731,8 +731,54 @@ console.log('\n── 7. Confirmed bookings: staff only, and never public ──
   await check('a deptAdmin creates staff in their own department', () =>
     assertSucceeds(setDoc(doc(da, 'staff/new@mavensfly.dev'), {
       email: 'new@mavensfly.dev', department: 'sales', enabled: true,
+      role: 'staff', perms: {}, permsConfigured: true,
+    })));
+  // Owner decision 2026-12-16: permissions are the CEO's alone.
+  await check('a deptAdmin can no longer tick a permission on a new '
+    + 'account, even one they hold', () =>
+    assertFails(setDoc(doc(da, 'staff/new1b@mavensfly.dev'), {
+      email: 'new1b@mavensfly.dev', department: 'sales', enabled: true,
       role: 'staff', perms: { 'crm.view': true }, permsConfigured: true,
     })));
+  await check('nor change one on an existing account', () =>
+    assertFails(updateDoc(doc(da, 'staff/junior@mavensfly.dev'),
+      { perms: { 'crm.view': true, 'crm.edit': true },
+        permsConfigured: true })));
+  await check('the CEO can: the Accounts desk for one sales person', () =>
+    assertSucceeds(updateDoc(
+      doc(as('m.mukhtar.ali445@gmail.com'), 'staff/junior@mavensfly.dev'),
+      { perms: { 'crm.view': true, 'accounts.desk': true,
+          'accounts.view': true, 'accounts.post': true },
+        permsConfigured: true })));
+  await check('and that person now reads the chart of accounts', () =>
+    assertSucceeds(getDocs(collection(as('junior@mavensfly.dev'),
+      'finAccounts'))));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'staff/mgr@mavensfly.dev'), {
+      email: 'mgr@mavensfly.dev', department: 'sales', enabled: true,
+      role: 'systemAdmin', perms: {}, permsConfigured: true,
+    });
+  });
+  const mgr = as('mgr@mavensfly.dev');
+  await check('an Admin (Manager) cannot change a permission either', () =>
+    assertFails(updateDoc(doc(mgr, 'staff/junior@mavensfly.dev'),
+      { perms: { 'crm.view': true, 'accounts.costing': true } })));
+  await check('nor move someone to Accounts or make them a manager', () =>
+    assertFails(updateDoc(doc(mgr, 'staff/junior@mavensfly.dev'),
+      { department: 'accounts' })));
+  await check('but can still suspend, and open an account on its '
+    + 'department defaults', async () => {
+    await assertSucceeds(updateDoc(doc(mgr, 'staff/junior@mavensfly.dev'),
+      { phone: '+923001234567' }));
+    await assertSucceeds(setDoc(doc(mgr, 'staff/newhire@mavensfly.dev'), {
+      email: 'newhire@mavensfly.dev', department: 'visas', enabled: true,
+      role: 'staff', perms: {}, permsConfigured: true,
+    }));
+    await assertFails(setDoc(doc(mgr, 'staff/newhire2@mavensfly.dev'), {
+      email: 'newhire2@mavensfly.dev', department: 'visas', enabled: true,
+      role: 'staff', perms: { 'accounts.desk': true }, permsConfigured: true,
+    }));
+  });
   await check('a deptAdmin can only grant permissions they HOLD', () =>
     assertFails(setDoc(doc(da, 'staff/new2@mavensfly.dev'), {
       email: 'new2@mavensfly.dev', department: 'sales', enabled: true,

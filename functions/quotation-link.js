@@ -66,7 +66,7 @@ function quotationLines(services) {
 }
 
 /** Checks a cost Operations enters against the quotation's lines. */
-function validateCost(body, lines, vendor) {
+function validateCost(body, lines, vendor, allowed) {
   const b = body || {};
   const lineKey = clip(b.lineKey, 40) || GENERAL;
   const line = lines.find((l) => l.key === lineKey);
@@ -85,11 +85,12 @@ function validateCost(body, lines, vendor) {
   }
   const service = own || asked;
   if (!service) return { ok: false, error: "Choose the service." };
-  const currency = CURRENCIES.includes(b.currency) ? b.currency : "";
+  const currency = (allowed || CURRENCIES).includes(b.currency)
+    ? b.currency : "";
   if (!currency) return { ok: false, error: "Choose the currency." };
   const amount = Number(b.amount);
-  if (!Number.isInteger(amount) || amount <= 0) {
-    return { ok: false, error: "Enter the amount as a whole number." };
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { ok: false, error: "Enter the amount." };
   }
   const rate = currency === "PKR" ? 1 : Number(b.rate);
   if (!(rate > 0) || rate > 100000) {
@@ -98,7 +99,7 @@ function validateCost(body, lines, vendor) {
   return { ok: true, value: { lineKey,
     lineTitle: line ? line.title : "Whole quotation",
     vendorId: vendor.id, vendorName: vendor.name, service, currency, amount,
-    rate, amountPkr: Math.round(amount * rate),
+    rate, amountPkr: Math.round(amount * rate * 100) / 100,
     reference: clip(b.reference, 80), note: clip(b.note, 300) } };
 }
 
@@ -234,28 +235,76 @@ function timeline({ audit = [], invoices = [], payments = [], costs = [],
  * Quotations and what became of them, per person. A quotation counts
  * once, by its number; a cancelled invoice is not a conversion.
  */
-function performance(quotations, invoices) {
+const WON = ["Confirmed", "Partially Paid", "Fully Paid", "Paid Closed"];
+const TYPE_LABELS = { UMR: "Umrah Full Package", HAJ: "Hajj Package",
+  HTL: "Hotel", VSA: "Umrah Visa", TRN: "Transport+Ziyarat",
+  TUR: "Tour Package", VIS: "Visit Visa", TKT: "Air Ticket",
+  GRP: "Group Ticket", OTH: "Custom/Other" };
+const typeLabel = (code) => TYPE_LABELS[String(code || "")] ||
+  String(code || "");
+
+/** What stands invoiced on each quotation; cancelled is not counted. */
+function invoicedBy(invoices) {
   const byQ = {};
-  for (const i of invoices) {
+  for (const i of invoices || []) {
     const n = String(i.quotationNumber || "");
     if (!n || i.kind === "receipt" || i.status === "cancelled") continue;
     const cur = byQ[n] || (byQ[n] = { totalPkr: 0, paidPkr: 0 });
     cur.totalPkr += Number(i.totalPkr) || 0;
     cur.paidPkr += Number(i.paidPkr) || 0;
   }
+  return byQ;
+}
+
+/**
+ * The confirmed sale of a quotation: its invoice, since that is what
+ * was sold; the quotation's own total when it has no invoice yet.
+ */
+function confirmedSale(q, byQ) {
+  const inv = byQ[String(q.number || "")];
+  return Math.round((inv ? inv.totalPkr : Number(q.netTotalPkr) || 0) * 100) / 100;
+}
+
+/** Conversion by one field of the quotation (type, clientType). */
+function conversionBy(quotations, field, invoices) {
+  const byQ = invoicedBy(invoices);
+  const rows = {};
+  for (const q of quotations) {
+    const k = String(q[field] || "").trim() || "Not set";
+    const r = rows[k] || (rows[k] = { name: k, quotations: 0, confirmed: 0,
+      confirmedPkr: 0 });
+    r.quotations += 1;
+    if (WON.includes(String(q.status || ""))) {
+      r.confirmed += 1;
+      r.confirmedPkr += confirmedSale(q, byQ);
+    }
+  }
+  return Object.values(rows).map((r) => ({ ...r,
+    conversionPct: Math.round((r.confirmed / r.quotations) * 100) }))
+    .sort((x, y) => y.quotations - x.quotations);
+}
+
+function performance(quotations, invoices) {
+  const byQ = invoicedBy(invoices);
   const rows = {};
   for (const q of quotations) {
     const who = String(q.preparedBy || "").trim() || "Not named";
     const r = rows[who] || (rows[who] = { name: who, quotations: 0, sent: 0,
-      confirmed: 0, lost: 0, invoiced: 0, quotedPkr: 0, invoicedPkr: 0,
+      confirmed: 0, lost: 0, invoiced: 0, quotedPkr: 0, confirmedPkr: 0,
+      invoicedPkr: 0,
       collectedPkr: 0 });
     const st = String(q.status || "");
     r.quotations += 1;
-    r.quotedPkr += Math.round(Number(q.netTotalPkr) || 0);
+    r.quotedPkr += Math.round((Number(q.netTotalPkr) || 0) * 100) / 100;
     if (st !== "Draft") r.sent += 1;
     if (["Confirmed", "Partially Paid", "Fully Paid", "Paid Closed"]
-      .includes(st)) r.confirmed += 1;
-    if (st === "Cancelled" || st === "Expired") r.lost += 1;
+      .includes(st)) {
+      r.confirmed += 1;
+      r.confirmedPkr += confirmedSale(q, byQ);
+    }
+    if (["Cancelled", "Expired", "Rejected"].includes(st)) r.lost += 1;
+    if (st === "Rejected") r.rejected = (r.rejected || 0) + 1;
+    if (st === "Expired") r.expired = (r.expired || 0) + 1;
     const inv = byQ[String(q.number || "")];
     if (inv) {
       r.invoiced += 1;
@@ -311,7 +360,7 @@ function profitTotal(rows) {
 
 /** Agents for the B2B picker, matched to what is typed. */
 function agentBalance(party, txns, signed, liveTxn) {
-  let balance = Math.round(Number(party.openingPkr) || 0);
+  let balance = Math.round((Number(party.openingPkr) || 0) * 100) / 100;
   let invoices = 0;
   let last = "";
   for (const t of txns) {
@@ -334,6 +383,7 @@ function quotationFromNote(notes) {
 }
 
 module.exports = {
+  conversionBy, typeLabel,
   quotationFromNote, SERVICES, CURRENCIES, GENERAL, clip, newCostId,
   serviceForLine,
   quotationLines, validateCost, billFor, quotationBadges, publicCost,

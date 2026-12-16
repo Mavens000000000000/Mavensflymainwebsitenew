@@ -567,9 +567,9 @@ void main() {
       await _pumpBuilder(tester, fake);
       await _addPricedVisaLine(tester);
 
-      await tester.ensureVisible(find.text('Payments & review'));
+      await tester.ensureVisible(find.text('Review & save'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Payments & review'));
+      await tester.tap(find.text('Review & save'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save quotation'));
       await tester.pumpAndSettle();
@@ -593,9 +593,9 @@ void main() {
       await _pumpBuilder(tester, fake);
       await _addPricedVisaLine(tester);
 
-      await tester.ensureVisible(find.text('Payments & review'));
+      await tester.ensureVisible(find.text('Review & save'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Payments & review'));
+      await tester.tap(find.text('Review & save'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save quotation'));
       await tester.pumpAndSettle();
@@ -628,9 +628,9 @@ void main() {
       await _pumpBuilder(tester, fake);
       await _addPricedVisaLine(tester);
 
-      await tester.ensureVisible(find.text('Payments & review'));
+      await tester.ensureVisible(find.text('Review & save'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Payments & review'));
+      await tester.tap(find.text('Review & save'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save quotation'));
       await tester.pumpAndSettle();

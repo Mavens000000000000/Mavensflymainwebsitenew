@@ -4,6 +4,7 @@
 /// login is shown (`functions/quotation-link.js`).
 library;
 
+import '../../../data/fx_api.dart';
 import '../../../data/document_vault.dart';
 import '../documents/document_widgets.dart';
 import 'package:flutter/material.dart';
@@ -578,7 +579,8 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
     if (d.invoices.isEmpty) {
       return ListView(
         children: [
-          _empty('No invoice has been made from this quotation.'),
+          _empty('This quotation is still a proposal: no invoice has been '
+              'made from it. Confirm it when the customer accepts.'),
           if (d.canInvoice && widget.onCreateInvoice != null)
             Align(
               alignment: Alignment.centerLeft,
@@ -590,8 +592,8 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
                         await widget.onCreateInvoice!();
                         if (mounted) await _load();
                       },
-                icon: const Icon(Icons.receipt_long_outlined, size: 18),
-                label: const Text('Create invoice'),
+                icon: const Icon(Icons.verified_outlined, size: 18),
+                label: const Text('Confirm quotation'),
               ),
             ),
         ],
@@ -1404,6 +1406,13 @@ class _CostEntryState extends State<CostEntryDialog> {
   @override
   void initState() {
     super.initState();
+    const FxApi().overview().then((o) {
+      final codes = [
+        for (final c in o.currencies)
+          if (c.active) c.code
+      ];
+      if (mounted && codes.isNotEmpty) setState(() => _currencies = codes);
+    }).catchError((Object _) {});
     widget.api
         .vendors()
         .then((v) {
@@ -1430,8 +1439,37 @@ class _CostEntryState extends State<CostEntryDialog> {
     super.dispose();
   }
 
+  /// The currencies switched on in Daily ROE Management.
+  List<String> _currencies = kCostCurrencies;
+  String _rateNote = '';
+
+  /// Fills the rate from the daily rate of exchange; it stays editable.
+  Future<void> _autoRate() async {
+    final cur = _currency;
+    if (cur == 'PKR') return;
+    setState(() => _rateNote = 'Looking up the daily rate…');
+    try {
+      final r = await const FxApi().rate(cur);
+      if (!mounted || _currency != cur) return;
+      setState(() {
+        if (r.missing) {
+          _rate.clear();
+          _rateNote = 'No daily $cur rate. Add it in Daily ROE Management, '
+              'or type the rate agreed with the vendor.';
+        } else {
+          _rate.text = r.rate;
+          _rateNote = 'Daily rate ${r.rate}'
+              '${r.rateDate.isEmpty ? '' : ' from ${r.rateDate}'}. '
+              'A different rate is recorded as a manual override.';
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _rateNote = '');
+    }
+  }
+
   Future<void> _save() async {
-    final amount = int.tryParse(_amount.text.replaceAll(',', '').trim()) ?? 0;
+    final amount = parseAmount(_amount.text) ?? 0;
     final rate = _currency == 'PKR'
         ? 1.0
         : double.tryParse(_rate.text.replaceAll(',', '').trim()) ?? 0;
@@ -1473,8 +1511,11 @@ class _CostEntryState extends State<CostEntryDialog> {
     final rateField = TextField(
       key: const ValueKey('cost-rate'),
       controller: _rate,
-      keyboardType: TextInputType.number,
-      decoration: dec('Rupees per $_currency'),
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: dec('Rupees per $_currency').copyWith(
+        helperText: _rateNote.isEmpty ? null : _rateNote,
+        helperMaxLines: 3,
+      ),
     );
     return AlertDialog(
       insetPadding: phone
@@ -1610,10 +1651,13 @@ class _CostEntryState extends State<CostEntryDialog> {
                       initialValue: _currency,
                       decoration: dec('Currency'),
                       items: [
-                        for (final c in kCostCurrencies)
+                        for (final c in _currencies)
                           DropdownMenuItem(value: c, child: Text(c)),
                       ],
-                      onChanged: (v) => setState(() => _currency = v ?? 'PKR'),
+                      onChanged: (v) {
+                        setState(() => _currency = v ?? 'PKR');
+                        _autoRate();
+                      },
                     ),
                   ),
                   const SizedBox(width: AppSpace.sm),
@@ -1701,6 +1745,98 @@ class _WorkState extends ConsumerState<QuotationWorkDialog> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _cost(QuotationWorkRow r, String lineKey) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => CostEntryDialog(
+        quotation: r.number,
+        lines: [for (final l in r.lines) l.ref],
+        api: ref.read(quotationLinkApiProvider),
+        initialLine: lineKey,
+      ),
+    );
+    if (saved == true) {
+      showRootSnack('Vendor cost entered. Accounts posts it to the vendor '
+          'ledger next.');
+      await _load();
+    }
+  }
+
+  /// Every line of the quotation: the supplier and actual cost on it,
+  /// or the button to enter them.
+  Widget _lines(QuotationWorkRow r) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      AppSpace.smd, 0, AppSpace.smd, AppSpace.sm),
+    child: Column(
+      children: [
+        for (final l in r.lines)
+          Container(
+            key: ValueKey('work-line-${r.number}-${l.ref.key}'),
+            margin: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: cc.mist,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              border: Border.all(color: cc.line),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l.ref.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.bodySmall(color: cc.textPrimary)
+                            .copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        [
+                          kCostServices[lineService(l.ref)] ?? l.ref.category,
+                          if (l.costs.isEmpty)
+                            'no supplier or cost yet'
+                          else
+                            for (final c in l.costs)
+                              '${c.vendorName} ${moneyPkr(c.amountPkr)}'
+                                  ' (${c.statusLabel})',
+                        ].join('  ·  '),
+                        style: AppType.bodySmall(
+                          color: l.costs.isEmpty ? cc.warning : cc.success,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                OutlinedButton(
+                  key: ValueKey('work-cost-${r.number}-${l.ref.key}'),
+                  onPressed: () => _cost(r, l.ref.key),
+                  child: Text(l.costs.isEmpty ? 'Enter cost' : 'Add another'),
+                ),
+              ],
+            ),
+          ),
+        if (r.otherCosts.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Other costs: ${[
+                  for (final c in r.otherCosts)
+                    '${c.vendorName} ${moneyPkr(c.amountPkr)} '
+                        '(${c.statusLabel})',
+                ].join('  ·  ')}',
+                style: AppType.bodySmall(color: cc.textSecondary),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+
   Widget _who(QuotationWorkRow r) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -1744,8 +1880,9 @@ class _WorkState extends ConsumerState<QuotationWorkDialog> {
                 ? 'Confirmed quotations and vendor costs'
                 : 'Confirmed quotations',
             subtitle: costs
-                ? 'Accounts enters what each service costs and the vendor '
-                      'it is owed to, then posts it to the vendor ledger.'
+                ? 'Every confirmed quotation line. Enter the supplier and '
+                      'the actual cost on each; Accounts then posts it to '
+                      'the vendor ledger.'
                 : 'Every confirmed quotation with its invoice, booking '
                       'and voucher status.',
             trailing: [
@@ -1762,6 +1899,24 @@ class _WorkState extends ConsumerState<QuotationWorkDialog> {
             ],
           ),
           const SizedBox(height: AppSpace.sm),
+          if (costs)
+            Builder(builder: (_) {
+              final n = all.fold<int>(0,
+                  (a, r) => a + r.lines.where((l) => l.costs.isEmpty).length);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                child: Text(
+                  n == 0
+                      ? 'Every confirmed line has its supplier and cost.'
+                      : '$n confirmed ${n == 1 ? 'line is' : 'lines are'} '
+                          'waiting for a supplier and cost.',
+                  key: const ValueKey('work-waiting-count'),
+                  style: AppType.body(
+                          color: n == 0 ? cc.success : cc.warning)
+                      .copyWith(fontWeight: FontWeight.w700),
+                ),
+              );
+            }),
           if (costs)
             Wrap(
               spacing: AppSpace.xs,
@@ -1805,7 +1960,7 @@ class _WorkState extends ConsumerState<QuotationWorkDialog> {
                       Divider(height: 1, color: cc.line),
                   itemBuilder: (ctx, i) {
                     final r = rows[i];
-                    return InkWell(
+                    return Column(children: [InkWell(
                       key: ValueKey('quotation-work-${r.number}'),
                       onTap: () async {
                         await showQuotationDetail(context, r.number);
@@ -1843,7 +1998,10 @@ class _WorkState extends ConsumerState<QuotationWorkDialog> {
                           ],
                         ),
                       ),
-                    );
+                    ),
+                    if (r.lines.isNotEmpty || r.otherCosts.isNotEmpty)
+                      _lines(r),
+                    ]);
                   },
                 ),
               ),

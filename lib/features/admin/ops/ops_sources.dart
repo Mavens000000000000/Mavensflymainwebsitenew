@@ -167,7 +167,7 @@ bool seesAllBookings(StaffMember? me) =>
     me != null &&
     (me.department == Department.superAdmin ||
         me.role == StaffRole.systemAdmin.id ||
-        me.department == Department.accounts);
+        me.worksAccounts);
 
 /// An owner login: the Super Admin department AND one of the owner
 /// addresses, the same test as the CEO door (C7). A staff record that

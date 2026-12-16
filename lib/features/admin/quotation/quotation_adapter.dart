@@ -56,6 +56,7 @@
 /// named params / new methods / new classes only.
 library;
 
+import '../../../core/utils/format.dart';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -286,6 +287,8 @@ class QuotationDraft {
               'basis': h.basis.label,
               'extraBeds': h.extraBeds,
               'extraBedRatePerNightSar': h.extraBedRatePerNightSar,
+              if (h.confirmationNo.trim().isNotEmpty)
+                'confirmationNo': h.confirmationNo.trim(),
             },
         ],
         'visas': [
@@ -353,7 +356,7 @@ class QuotationDraft {
             'date': _day(p.date),
             'method': p.method,
             'reference': p.reference,
-            'amountPkr': p.amountPkr,
+            'amountPkr': money2(p.amountPkr),
             'recordedBy': p.recordedBy,
           },
       ],
@@ -365,7 +368,7 @@ class QuotationDraft {
       // the server still derives quotation date + validityDays.
       // Server expiry behaviour is unchanged.
       'validUntil': _day(header.validUntil),
-      'status': status.label,
+      'status': status.wire,
     };
   }
 
@@ -413,7 +416,7 @@ class QuotationDraft {
         ),
         quotationNo: quotationNo,
         status: QuotationStatus.values.firstWhere(
-          (s) => s.label == _jsonString(json['status']),
+          (s) => s.wire == _jsonString(json['status']),
           orElse: () => QuotationStatus.draft,
         ),
         agentId: _jsonString(_jsonMap(json['agent'])['accountId']),
@@ -447,6 +450,7 @@ class QuotationDraft {
             hotel: _jsonString(h['hotel']),
             stars: _jsonString(h['stars']),
             metersFromHaram: _jsonString(h['metersFromHaram']),
+            confirmationNo: _jsonString(h['confirmationNo']),
             roomType: _jsonString(h['roomType']),
             rooms: _hotelRooms(h['rooms'], h['basis']),
             pax: _jsonInt(h['pax']),
@@ -541,7 +545,7 @@ class QuotationDraft {
       language: language,
       preparedBy: preparedBy.isNotEmpty ? preparedBy : preparedByFallback,
       status: QuotationStatus.values.firstWhere(
-        (s) => s.label == _jsonString(json['status']),
+        (s) => s.wire == _jsonString(json['status']),
         orElse: () => QuotationStatus.draft,
       ),
     );
@@ -846,8 +850,8 @@ class LiveQuotationMastersSource implements QuotationMastersSource {
     } on QuotationAdapterException catch (e) {
       if (e.message.contains('unsupported action')) {
         throw const QuotationAdapterException(
-          'Masters need the approved script update — showing the local '
-          'copy for now.',
+          'The saved rates could not be loaded from the console. '
+          'Showing the local copy for now.',
           code: 'masters_deploy_gated',
         );
       }
@@ -1317,6 +1321,49 @@ Future<(Uint8List, String)> renderSavedQuotationPdf(
   return (bytes, '$number-${saved.customer}');
 }
 
+/// The voucher of a saved quotation, made in the console: the same
+/// price-free document the builder previews, carrying its issued
+/// number.
+Future<Uint8List> renderSavedVoucherPdf(
+  QuotationAdapter adapter, {
+  required String quotationNo,
+  required String voucherNo,
+  required VoucherScope scope,
+}) async {
+  final saved = await adapter.getQuotation(quotationNo);
+  final draft = saved?.draft;
+  if (saved == null || draft == null) {
+    throw QuotationAdapterException(
+      'Quotation $quotationNo could not be opened to make the voucher. '
+      'Refresh and try again.',
+      code: 'quotation_not_found',
+    );
+  }
+  await _ensureListPdfFonts();
+  final h = draft.header;
+  return renderVoucherPdf(VoucherDocument.issue(
+    theme: saved.theme,
+    language: draft.language,
+    company: const DocumentCompany(),
+    voucherNo: voucherNo,
+    scope: scope,
+    customer: h.customer,
+    adults: h.adults,
+    children: h.children,
+    infants: h.infants,
+    takeOff: h.takeOff,
+    returnDate: h.returnDate,
+    preparedBy: h.preparedBy,
+    sections: buildVoucherSections(
+      hotels: draft.hotels,
+      visas: draft.visas,
+      transport: draft.transport,
+      services: draft.services,
+      roe: draft.roe,
+    ),
+  ));
+}
+
 /// The wired adapter: gateway transport + summary list (Firestore
 /// fallback) + injected masters source (live-first fallback chain by default —
 /// Batch 3; see [FallbackQuotationMastersSource]).
@@ -1415,7 +1462,7 @@ class LiveQuotationAdapter implements QuotationAdapter {
       orElse: () => DocumentTheme.premium,
     );
     final status = QuotationStatus.values.firstWhere(
-      (s) => s.label == _jsonString(doc['status']),
+      (s) => s.wire == _jsonString(doc['status']),
       orElse: () => QuotationStatus.draft,
     );
     final preparedBy = _jsonString(doc['preparedBy']);
@@ -1487,7 +1534,7 @@ class LiveQuotationAdapter implements QuotationAdapter {
     if (!clientFound) return null;
     QuotationStatus? status;
     for (final s in QuotationStatus.values) {
-      if (s.label == '${r['status'] ?? ''}') status = s;
+      if (s.wire == '${r['status'] ?? ''}') status = s;
     }
     if (status == null) return null;
     var netTotalPkr = _jsonDouble(r['netTotalPkr']);
@@ -1573,7 +1620,7 @@ class LiveQuotationAdapter implements QuotationAdapter {
     if (!clientFound) return null;
     QuotationStatus? status;
     for (final s in QuotationStatus.values) {
-      if (s.label == '${r['status'] ?? ''}') status = s;
+      if (s.wire == '${r['status'] ?? ''}') status = s;
     }
     if (status == null) return null;
     return AdminBooking(
@@ -1655,8 +1702,7 @@ class LiveQuotationAdapter implements QuotationAdapter {
     // callers fail in plain words instead of breaking; Download /
     // Print render the PDF on demand from the draft.
     throw const QuotationAdapterException(
-      'PDFs are no longer stored in Drive — use Download or Print '
-      'to get the PDF.',
+      'The console makes the PDF itself: use Download or Print.',
       code: 'pdf_store_disabled',
     );
   }
@@ -1699,7 +1745,7 @@ class LiveQuotationAdapter implements QuotationAdapter {
       {required String quotationNo, required QuotationStatus status}) async {
     final result = await _transport.call('quotationStatus', {
       'quotationNo': quotationNo,
-      'status': status.label,
+      'status': status.wire,
     });
     // L4: report the status the SERVER confirmed, not just the one
     // requested. When the reply carries a status label, it wins;
@@ -1707,7 +1753,7 @@ class LiveQuotationAdapter implements QuotationAdapter {
     // (the call itself succeeded, which is the confirmation).
     var confirmed = status;
     for (final s in QuotationStatus.values) {
-      if (s.label == '${result['status'] ?? ''}') confirmed = s;
+      if (s.wire == '${result['status'] ?? ''}') confirmed = s;
     }
     return QuotationStatusResult(
       quotationNo: quotationNo,

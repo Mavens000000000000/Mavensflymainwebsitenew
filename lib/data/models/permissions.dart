@@ -97,6 +97,7 @@ const kPermRequires = <String, String>{
   // have to ask for the toggle to be switched on per user).
   'quotations.manage': 'quotations.view',
   // Sheets
+  'accounts.desk': 'accounts.view',
   'sheets.sync': 'sheets.view',
   'sheets.manage': 'sheets.view',
 };
@@ -119,6 +120,11 @@ List<String> permDependents(String perm) => [
 /// hunt for a second box to tick.
 Map<String, bool> withPermPrerequisites(Map<String, bool> perms) {
   final out = Map<String, bool>.from(perms);
+  // The Accounts desk is useless without reading and posting.
+  if (out['accounts.desk'] == true) {
+    out['accounts.view'] = true;
+    out['accounts.post'] = true;
+  }
   for (final e in kPermRequires.entries) {
     if (out[e.key] == true) out[e.value] = true;
   }
@@ -185,6 +191,9 @@ const kPermCatalog = <PermModule>[
     ('approve', 'Approve postings'),
     ('costing', 'View & manage costing'),
     ('reports', 'View reports'),
+    // Given by the CEO to one person: the whole Accounts desk without
+    // moving them out of their own department.
+    ('desk', 'Work as Accounts: finance screens, ledgers, receipts'),
   ]),
   PermModule('bookings', 'Bookings', [
     ('view', 'View bookings'),
@@ -544,14 +553,18 @@ Map<String, bool> defaultPermsFor(Department d) => {
 /// What the Admin (Manager) role does not carry: costs, profit and the
 /// financial reports are the CEO's. An Admin who also works in the
 /// Accounts department keeps them through that department.
-const kCeoOnlyPermissions = {'accounts.costing', 'accounts.reports'};
+const kCeoOnlyPermissions = {
+  'accounts.costing', 'accounts.reports', 'accounts.desk',
+};
 
 bool staffCan(StaffMember? me, String perm) {
   if (me == null || !me.enabled) return false;
   if (me.department == Department.superAdmin) return true;
   if (me.role == StaffRole.systemAdmin.id) {
+    // …unless the CEO ticked it for this person by name.
     return !kCeoOnlyPermissions.contains(perm) ||
-        me.department == Department.accounts;
+        me.department == Department.accounts ||
+        me.perms[perm] == true;
   }
   // M17 (2026-12-06): an EMPTY map falls back to the department
   // defaults, whether or not a human saved it. The create-user

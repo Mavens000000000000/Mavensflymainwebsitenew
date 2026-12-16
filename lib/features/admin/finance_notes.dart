@@ -82,14 +82,14 @@ class _NoteState extends ConsumerState<NoteDialog> {
 
   Future<void> _save() async {
     final amount =
-        int.tryParse(_amount.text.replaceAll(RegExp(r'[,\s]'), '')) ?? 0;
+        parseAmount(_amount.text) ?? 0;
     final party = _party;
     final reason = _reason.text.trim();
     final ref0 = _ref.text.trim();
     final problem = party == null
         ? 'Choose the account.'
         : amount <= 0
-            ? 'Enter the amount in whole rupees.'
+            ? 'Enter the amount.'
             : reason.length < 4
                 ? 'Write the reason.'
                 : ref0.isEmpty
@@ -164,7 +164,7 @@ class _NoteState extends ConsumerState<NoteDialog> {
                 ? '${_party!.name} will owe us less.'
                 : '${_party!.name} will owe us more.';
     final typed =
-        int.tryParse(_amount.text.replaceAll(RegExp(r'[,\s]'), '')) ?? 0;
+        parseAmount(_amount.text) ?? 0;
     return EntryDialogShell(
       icon: widget.credit
           ? Icons.remove_circle_outline

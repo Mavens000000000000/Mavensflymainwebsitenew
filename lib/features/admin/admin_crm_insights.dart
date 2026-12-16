@@ -379,7 +379,7 @@ class _AdminCrmInsightsState extends ConsumerState<AdminCrmInsights> {
   /// A count column: right-aligned, sorted by the number itself —
   /// never by its text, where "9" would outrank "40".
   AppColumn<MapEntry<String, LeadPerf>> _countCol(
-          String id, String label, int Function(LeadPerf) pick) =>
+          String id, String label, num Function(LeadPerf) pick) =>
       AppColumn<MapEntry<String, LeadPerf>>(
         id: id,
         label: label,
@@ -391,7 +391,7 @@ class _AdminCrmInsightsState extends ConsumerState<AdminCrmInsights> {
   /// A money column: comma-formatted via rsBare (the same text the
   /// exports write), sorted by the rupee value.
   AppColumn<MapEntry<String, LeadPerf>> _moneyCol(
-          String id, String label, int Function(LeadPerf) pick) =>
+          String id, String label, num Function(LeadPerf) pick) =>
       AppColumn<MapEntry<String, LeadPerf>>(
         id: id,
         label: label,

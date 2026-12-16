@@ -13,7 +13,7 @@ import 'package:intl/intl.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
-import '../../core/utils/format.dart' show parsePkr;
+import '../../core/utils/format.dart' show parsePkr, MoneyFormat;
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/guidebook_pdf.dart';
 import '../../core/utils/export/internal_costing_pdf.dart';
@@ -333,7 +333,7 @@ Future<void> advanceHotelRequest(
   RequestStatus to, {
   String note = '',
   String? selectedQuoteId,
-  int? confirmedRatePkr,
+  num? confirmedRatePkr,
   Map<String, dynamic> mirrorExtra = const {},
   AdminRepo? audit,
 }) async {
@@ -4016,7 +4016,7 @@ Future<void> showCommsLogDialog(BuildContext context, HotelRequest r) {
                 line(
                     true,
                     '${q['vendorName'] ?? q['vendorId'] ?? 'vendor'} — '
-                    '${q['available'] == false ? 'not available' : '${q['currency'] ?? 'PKR'} ${q['rate'] is num ? NumberFormat('#,##0').format((q['rate'] as num).toInt()) : (q['rate'] ?? '?')}'}',
+                    '${q['available'] == false ? 'not available' : '${q['currency'] ?? 'PKR'} ${q['rate'] is num ? MoneyFormat().format((q['rate'] as num).toInt()) : (q['rate'] ?? '?')}'}',
                     [
                       if ('${q['validity'] ?? ''}'.isNotEmpty)
                         'valid until ${q['validity']}',
@@ -4606,7 +4606,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
     // cost is unknown sorts after every known one — it cannot win a
     // price race it has no price in — and a zero rate still goes last.
     final sortFx = ref.watch(procurementFxProvider).value ?? FxRates.empty;
-    int? pkrOf(VendorQuote q) {
+    num? pkrOf(VendorQuote q) {
       final c = costOf(q, sortFx);
       return c is CostInPkr ? c.pkr : null;
     }
@@ -7154,7 +7154,7 @@ class _VendorDetailDialog extends ConsumerWidget {
                       // The supplier's own figure in their own
                       // currency: _rs() on a SAR bid printed
                       // "Rs 1,500" for a SAR 1,500 quote.
-                      '${q.available ? (q.currency.trim().toUpperCase() == 'PKR' || q.currency.trim().isEmpty ? _rs(q.rate) : '${q.currency.trim().toUpperCase()} ${NumberFormat('#,##0').format(q.rate)}') : 'not available'}'
+                      '${q.available ? (q.currency.trim().toUpperCase() == 'PKR' || q.currency.trim().isEmpty ? _rs(q.rate) : '${q.currency.trim().toUpperCase()} ${MoneyFormat().format(q.rate)}') : 'not available'}'
                       '${q.roomType.isEmpty ? '' : ' · ${q.roomType}'}',
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,
@@ -7538,7 +7538,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       email: _email.text.trim(),
       driveFolderUrl: _drive.text.trim(),
       dept: _dept,
-      priority: parseMoneyInput(_priority.text).value ?? 0,
+      priority: parseMoneyInput(_priority.text).whole ?? 0,
       sheetUrl: url,
       sheetWebhookUrl: hook,
       notifyWhatsApp: _notify,

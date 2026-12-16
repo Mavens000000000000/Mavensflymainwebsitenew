@@ -136,7 +136,7 @@ class _WaitingState extends ConsumerState<WaitingBookingsPanel> {
   @override
   Widget build(BuildContext context) {
     final waiting = bookingsWaitingToPost(ref.watch(myBookingsProvider));
-    final total = waiting.fold<int>(0, (a, b) => a + b.sellPkr);
+    final total = waiting.fold<num>(0, (a, b) => a + b.sellPkr);
     final q = _q.trim().toLowerCase();
     final shown = [
       for (final b in waiting)

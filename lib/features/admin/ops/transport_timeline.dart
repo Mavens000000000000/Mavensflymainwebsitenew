@@ -23,7 +23,7 @@ import 'ops_ui.dart';
 import 'transport_card.dart';
 import 'trip_logic.dart';
 
-String _plural(int n, String one) => n == 1 ? '1 $one' : '$n ${one}s';
+String _plural(num n, String one) => n == 1 ? '1 $one' : '$n ${one}s';
 
 /// `›` and `·` in words, for what a screen reader hears.
 String _spoken(String s) => s

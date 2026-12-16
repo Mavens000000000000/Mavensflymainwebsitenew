@@ -36,11 +36,11 @@ class LedgerLine {
   );
   final FinTxn txn;
   final String accountId;
-  final int debit, credit;
+  final num debit, credit;
 
   /// Running balance in the account's normal direction; null when
   /// several accounts are shown together.
-  final int? balance;
+  final num? balance;
 }
 
 /// One row per voucher, in the order the lines arrive: the debit and
@@ -90,7 +90,7 @@ String _statusOf(FinTxn t) => t.voided
     : 'Awaiting approval';
 
 /// The ledger lines for a filter. Pure, so the figures are testable.
-({List<LedgerLine> lines, int opening, int debit, int credit, int? closing})
+({List<LedgerLine> lines, num opening, num debit, num credit, num? closing})
 buildLedger({
   required List<FinTxn> txns,
   required Map<String, FinAccount> accounts,
@@ -124,7 +124,7 @@ buildLedger({
   final sorted = [...txns]..sort((a, b) => a.date.compareTo(b.date));
   var opening = single?.openingPkr ?? 0;
   var bal = opening;
-  var dr = 0, cr = 0;
+  num dr = 0, cr = 0;
   final lines = <LedgerLine>[];
   final end = to?.add(const Duration(days: 1));
   for (final t in sorted) {
@@ -804,9 +804,9 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
 
     Widget groupRow(int i, String invoice, List<FinTxn> of) {
       final open = _openGroups.contains(invoice);
-      int sum(VoucherType v) => of
+      num sum(VoucherType v) => of
           .where((t) => t.voucher == v && t.approved && !t.voided)
-          .fold(0, (s, t) => s + t.amountPkr);
+          .fold<num>(0, (s, t) => s + t.amountPkr);
       final sale = sum(VoucherType.sale);
       final got = sum(VoucherType.receipt);
       final cost = sum(VoucherType.bill);
@@ -814,7 +814,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
       final tax = of
           .where((t) =>
               t.creditAccountId == 'taxes_payable' && t.approved && !t.voided)
-          .fold(0, (s, t) => s + t.amountPkr);
+          .fold<num>(0, (s, t) => s + t.amountPkr);
       final profit = sale - cost;
       // The customer of the sale or receipt, not a vendor of its cost.
       final lead = of.firstWhere(
@@ -824,7 +824,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
       final party = lead.voucher == VoucherType.bill
           ? ''
           : parties[lead.partyId] ?? '';
-      Widget fig(String label, int v, {Color? c}) => Padding(
+      Widget fig(String label, num v, {Color? c}) => Padding(
         padding: const EdgeInsets.only(left: 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -1486,7 +1486,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
 }
 
 /// `1,234` (no currency word), brackets for a negative.
-String formatPkrPlain(int v) {
+String formatPkrPlain(num v) {
   final s = moneyPkr(v.abs()).replaceFirst('PKR ', '');
   return v < 0 ? '($s)' : s;
 }

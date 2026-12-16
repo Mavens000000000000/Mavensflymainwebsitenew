@@ -11,8 +11,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
-import 'package:flutter_riverpod/flutter_riverpod.dart'
-    show ProviderScope;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/design/console_palette.dart';
@@ -27,7 +25,9 @@ import '../../../data/models/cms_models.dart';
 import '../../../data/firebase/firebase_bootstrap.dart';
 import '../../../data/models/permissions.dart' show staffCan;
 import '../../../data/quotation_link.dart';
-import '../admin_invoices.dart' show showInvoiceEditor;
+import '../../../data/document_email.dart' show DocEmailKind;
+import '../widgets/send_email_dialog.dart' show showSendDocumentEmail;
+import 'quotation_confirm.dart';
 import '../widgets/admin_ui.dart';
 import '../widgets/app_table.dart';
 import '../widgets/console_components.dart';
@@ -126,6 +126,9 @@ class AdminQuotationList extends StatefulWidget {
 
 class _AdminQuotationListState extends State<AdminQuotationList> {
   QuotationStatus? _statusFilter;
+
+  /// Set by a tile that stands for several statuses.
+  Set<QuotationStatus>? _groupFilter;
   QuotationType? _typeFilter;
   QuotationClientType? _clientFilter;
 
@@ -297,7 +300,11 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   List<QuotationRow> get _visible {
     // Staff scope is applied here so the rule is in one place.
     return _scoped.where((r) {
-      if (_statusFilter != null && r.status != _statusFilter) return false;
+      if (_groupFilter != null
+          ? !_groupFilter!.contains(r.status)
+          : _statusFilter != null && r.status != _statusFilter) {
+        return false;
+      }
       if (_typeFilter != null && r.type != _typeFilter) return false;
       if (_progressFilter != null &&
           !(_badges[r.number]?.badges.values.contains(_progressFilter) ??
@@ -326,6 +333,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
       case QuotationStatus.sent:
         return StatusChip.sent(s.label);
       case QuotationStatus.followUp:
+      case QuotationStatus.underDiscussion:
+      case QuotationStatus.revised:
         return StatusChip.followUp(s.label);
       case QuotationStatus.confirmed:
       case QuotationStatus.partiallyPaid:
@@ -333,6 +342,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
       case QuotationStatus.paidClosed:
         return StatusChip.confirmed(s.label);
       case QuotationStatus.cancelled:
+      case QuotationStatus.rejected:
         return StatusChip.cancelled(s.label);
       case QuotationStatus.expired:
         return StatusChip.custom(
@@ -573,12 +583,6 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         return;
       }
       if (!mounted) return;
-      if (standing != null) {
-        messenger.showSnackBar(SnackBar(
-            content: Text('${r.number} is already invoiced as $standing. '
-                'Open Progress and history to see it.')));
-        return;
-      }
       final saved = await widget.adapter.getQuotation(r.number);
       if (!mounted) return;
       final draft = saved?.draft;
@@ -607,21 +611,19 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         );
         return;
       }
-      await showInvoiceEditor(
-        context,
-        ProviderScope.containerOf(context),
-        partyType: prefill.partyType,
-        prefillName: prefill.customerName,
-        prefillPhone: prefill.phone,
-        prefillDept: prefill.dept,
-        prefillEmail: prefill.email,
-        prefillAgency: prefill.agencyName,
-        prefillCategory: prefill.serviceCategory,
-        prefillDiscountPkr: prefill.discountPkr,
-        prefillNotes: prefill.notes,
-        prefillItems: prefill.items,
-        quotationNumber: r.number,
-      );
+      // Already confirmed: the invoice standing is brought to the
+      // quotation as saved, with the reason. Never a second invoice.
+      if (standing != null) {
+        await showAmendQuotation(context,
+            number: r.number, invoiceNumber: standing, prefill: prefill);
+        if (mounted) unawaited(_loadBadges());
+        return;
+      }
+      // One controlled step: the summary, then the server raises
+      // the one invoice and sets the quotation to Confirmed.
+      final done = await showConfirmQuotation(context,
+          number: r.number, prefill: prefill);
+      if (done != null && mounted) unawaited(_load());
       if (mounted) unawaited(_loadBadges());
     } on QuotationAdapterException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
@@ -782,7 +784,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               // and with the table's 32px Open button beside it the
               // pair spilled 12px out of a 76px slot.
               actionsWidth:
-                  MediaQuery.sizeOf(context).width < 640 ? 88 : 360,
+                  MediaQuery.sizeOf(context).width < 640 ? 88 : 450,
               // Sticky header + pinned pager (redesign B4, spec §3):
               // a long list never loses its column names or its
               // pager (S1's reachable-pager rule).
@@ -904,46 +906,6 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                             ),
                           ),
                   ),
-                // PDF-status chip (Phase 2, item 8): stored or not,
-                // visible at a glance instead of hiding in a
-                // disabled button's tooltip.
-                AppColumn<QuotationRow>(
-                  id: 'pdf',
-                  label: 'PDF',
-                  text: (r) => _hasPdf(r) ? 'PDF stored' : 'No PDF yet',
-                  // The chip needs about 86px ("No PDF yet" with its
-                  // dot). At the table's narrowest the six flexible
-                  // parts (Customer counts twice) share 648px, 108px
-                  // each, so 92px of room inside the cell padding.
-                  // The label shortens with an ellipsis rather than
-                  // overflowing when columns are hidden or the text
-                  // is set larger.
-                  minWidth: 168,
-                  cell: (ctx, r) => Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: _hasPdf(r) ? cc.success : cc.textTertiary,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          _hasPdf(r) ? 'PDF stored' : 'No PDF yet',
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppType.bodySmall(
-                            color: _hasPdf(r) ? cc.success : cc.textTertiary,
-                          ).copyWith(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ],
             ),
           ),
@@ -996,10 +958,6 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     );
   }
 
-  bool _hasPdf(QuotationRow r) =>
-      quotationPdfShareLink(pdfUrl: r.pdfUrl, driveFileId: r.driveFileId) !=
-      null;
-
   /// Status filter as a segmented pill group (redesign B4, spec
   /// §4.2) replacing the Status dropdown: All + every status, each
   /// with its live count from the scoped rows — the same numbers
@@ -1010,7 +968,17 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     final scoped = _scoped;
     int count(QuotationStatus s) =>
         scoped.where((r) => r.status == s).length;
-    const statuses = QuotationStatus.values;
+    // The paid words belong to the invoice: an old quotation that
+    // still carries one keeps its segment, a new one never gets it.
+    final statuses = [
+      for (final s in QuotationStatus.values)
+        if (!(s == QuotationStatus.partiallyPaid ||
+                s == QuotationStatus.fullyPaid ||
+                s == QuotationStatus.paidClosed) ||
+            count(s) > 0 ||
+            _statusFilter == s)
+          s,
+    ];
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.smd),
       child: SegmentedFilter(
@@ -1021,7 +989,10 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         selectedIndex:
             _statusFilter == null ? 0 : statuses.indexOf(_statusFilter!) + 1,
         onChanged: (i) => setState(
-          () => _statusFilter = i == 0 ? null : statuses[i - 1],
+          () {
+            _groupFilter = null;
+            _statusFilter = i == 0 ? null : statuses[i - 1];
+          },
         ),
       ),
     );
@@ -1046,8 +1017,16 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     // were counted twice. One predicate per status, everywhere.
     final drafts = count((r) => r.status == QuotationStatus.draft);
     final sent = count((r) => r.status == QuotationStatus.sent);
-    final confirmed = count((r) => r.status == QuotationStatus.confirmed);
-    final followUp = count((r) => r.status == QuotationStatus.followUp);
+    final confirmed = count((r) => r.status.isConfirmedFamily);
+    final followUp = count((r) =>
+        r.status == QuotationStatus.followUp ||
+        r.status == QuotationStatus.underDiscussion ||
+        r.status == QuotationStatus.revised);
+    final lost = count((r) =>
+        r.status == QuotationStatus.rejected ||
+        r.status == QuotationStatus.expired ||
+        r.status == QuotationStatus.cancelled);
+    final decided = confirmed + lost;
 
     // One tile per figure, each in its status colour with its icon,
     // so the four read apart at a glance; the tile whose status is the
@@ -1056,13 +1035,17 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         {String? caption,
         required Color color,
         required IconData icon,
-        required QuotationStatus status}) {
+        required QuotationStatus status,
+        Set<QuotationStatus>? group}) {
       final on = _statusFilter == status;
       return Material(
         color: cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         child: InkWell(
-          onTap: () => setState(() => _statusFilter = status),
+          onTap: () => setState(() {
+            _statusFilter = status;
+            _groupFilter = group;
+          }),
           borderRadius: BorderRadius.circular(AppRadius.md),
           child: Container(
             padding: const EdgeInsets.symmetric(
@@ -1140,27 +1123,50 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
           color: cc.textSecondary,
           icon: Icons.edit_note_outlined,
           status: QuotationStatus.draft),
-      stat('Sent to customer', sent,
+      stat('Shared', sent,
           caption: 'waiting for reply',
           color: cc.gold600,
           icon: Icons.send_outlined,
           status: QuotationStatus.sent),
       stat('Confirmed', confirmed,
-          caption: 'bookings created',
+          caption: decided == 0
+              ? 'invoice raised'
+              : '${(confirmed * 100 / decided).round()}% of decided',
           color: cc.success,
           icon: Icons.verified_outlined,
-          status: QuotationStatus.confirmed),
-      stat('Follow-up needed', followUp,
-          caption: 'follow up soon',
+          status: QuotationStatus.confirmed,
+          group: {
+            for (final s in QuotationStatus.values)
+              if (s.isConfirmedFamily) s,
+          }),
+      stat('Pending confirmation', followUp,
+          caption: 'follow-up, discussion, revised',
           color: cc.warning,
           icon: Icons.notifications_active_outlined,
-          status: QuotationStatus.followUp),
+          status: QuotationStatus.followUp,
+          group: const {
+            QuotationStatus.followUp,
+            QuotationStatus.underDiscussion,
+            QuotationStatus.revised,
+          }),
+      stat('Rejected or expired', lost,
+          caption: 'not won',
+          color: cc.error,
+          icon: Icons.block_outlined,
+          status: QuotationStatus.rejected,
+          group: const {
+            QuotationStatus.rejected,
+            QuotationStatus.expired,
+            QuotationStatus.cancelled,
+          }),
     ];
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.smd),
       child: LayoutBuilder(builder: (context, c) {
-        final columns = c.maxWidth >= 900
-            ? 4
+        final columns = c.maxWidth >= 1100
+            ? 5
+            : c.maxWidth >= 900
+            ? 3
             : c.maxWidth >= 460
                 ? 2
                 : 1;
@@ -1279,7 +1285,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
 
   /// The builder's step titles for a type (same order as its rail).
   List<String> _stepTitles(QuotationType t) => [
-        'Type & customer',
+        'Customer',
+        'Travellers & dates',
         if (t.showsHotels) 'Hotels',
         if (t.showsVisas) 'Visas',
         if (t.showsTransport) 'Transport & Ziyarat',
@@ -1319,6 +1326,37 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   /// failures (not found / summary-only) say why in plain words;
   /// render/deliver failures go through the guarded runner's
   /// plain message. Never silent either way.
+  /// Sends the quotation PDF by email from the console: the address
+  /// saved on the quotation is filled in, the message can be edited.
+  Future<void> _emailRow(QuotationRow r) async {
+    var to = '';
+    try {
+      to = (await widget.adapter.getQuotation(r.number))?.draft?.header.email
+              .trim() ??
+          '';
+    } catch (_) {}
+    if (!mounted) return;
+    final sent = await showSendDocumentEmail(
+      context,
+      kind: DocEmailKind.quotation,
+      number: r.number,
+      to: to,
+      customerName: r.customer,
+      amountText: rs(r.netTotalPkr.toInt()),
+      buildPdf: () async =>
+          (await renderSavedQuotationPdf(widget.adapter, r.number)).$1,
+    );
+    if (!sent || !mounted) return;
+    // An emailed draft is a shared quotation.
+    if (r.status == QuotationStatus.draft) {
+      try {
+        await widget.adapter
+            .changeStatus(quotationNo: r.number, status: QuotationStatus.sent);
+      } catch (_) {}
+      if (mounted) unawaited(_load());
+    }
+  }
+
   Future<void> _renderRowPdf(QuotationRow r, String mode) async {
     if (_pdfBusyNumber != null) return;
     setState(() => _pdfBusyNumber = r.number);
@@ -1537,7 +1575,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   fact('Client', r.clientType.label),
                   fact('Travellers', '${r.totalPax}'),
                   fact('Prepared by', r.preparedBy),
-                  fact('PDF', _hasPdf(r) ? 'Stored' : 'Not stored yet'),
+                  fact('PDF', 'Made by the console on Download or Print'),
                   const SizedBox(height: 8),
                   Container(
                     width: double.infinity,
@@ -1674,10 +1712,12 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                       ),
                       if (_canInvoice)
                         actionBtn(
-                          Icons.receipt_long_outlined,
+                          Icons.verified_outlined,
                           _invoicingNo == r.number
                               ? 'Loading…'
-                              : 'Create invoice',
+                              : (r.status.isConfirmedFamily
+                                  ? 'Update invoice'
+                                  : 'Confirm quotation'),
                           _invoicingNo == null
                               ? () =>
                                   closeThen(() => _createInvoice(r))
@@ -1760,16 +1800,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
             );
           }
         case 'email':
-          if (link != null) {
-            _openStoredPdf(
-              quotationMailtoUrl(
-                subject: 'Quotation ${r.number} — MavensFLY Travel & Tours',
-                body: shareText(),
-              ),
-            );
-          } else {
-            _shareRowPdf(r, 'email');
-          }
+          await _emailRow(r);
       }
     }
 
@@ -1811,12 +1842,15 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                 Icons.receipt_long_outlined,
                 _invoicingNo == r.number
                     ? 'Loading…'
-                    : 'Create invoice',
+                    : (r.status.isConfirmedFamily
+                        ? 'Update invoice'
+                        : 'Confirm quotation'),
                 on: _invoicingNo == null),
           item('preview', Icons.visibility_outlined, 'Preview PDF',
               on: fileEnabled),
           item('copy', Icons.link_outlined, 'Copy link', on: copyEnabled),
-          item('email', Icons.mail_outline, 'Email', on: shareEnabled),
+          item('email', Icons.outgoing_mail, 'Send email with PDF',
+              on: shareEnabled),
         ],
       );
     }
@@ -1847,7 +1881,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     // width, so the FittedBox needs an explicit slot to scale into
     // (360 slot − the table's own 32px Open icon − breathing room).
     return SizedBox(
-      width: 320,
+      width: 410,
       child: FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerRight,
@@ -1867,6 +1901,19 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         ),
         const SizedBox(width: 6),
         download,
+        const SizedBox(width: 6),
+        OutlinedButton.icon(
+          key: ValueKey('quotation-row-email-${r.number}'),
+          onPressed: shareEnabled ? () => _emailRow(r) : null,
+          icon: const Icon(Icons.outgoing_mail, size: 16),
+          label: const Text('Send email'),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            textStyle: const TextStyle(fontSize: 12.5),
+          ),
+        ),
         PopupMenuButton<String>(
           icon: const Icon(Icons.more_vert, size: 17),
           tooltip: 'More actions',
@@ -1890,12 +1937,15 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   Icons.receipt_long_outlined,
                   _invoicingNo == r.number
                       ? 'Loading…'
-                      : 'Create invoice',
+                      : (r.status.isConfirmedFamily
+                          ? 'Update invoice'
+                          : 'Confirm quotation'),
                   on: _invoicingNo == null),
             item('preview', Icons.visibility_outlined, 'Preview PDF',
                 on: fileEnabled),
             item('copy', Icons.link_outlined, 'Copy link', on: copyEnabled),
-            item('email', Icons.mail_outline, 'Email', on: shareEnabled),
+            item('email', Icons.outgoing_mail, 'Send email with PDF',
+              on: shareEnabled),
           ],
         ),
       ],

@@ -1,3 +1,4 @@
+import '../../core/utils/format.dart';
 import 'dart:convert' show json;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -1027,7 +1028,7 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
                                   fontSize: 9,
                                   letterSpacing: 1.8)),
                       Text(
-                          'PKR ${NumberFormat('#,##0').format(_result!['confirmedRatePkr'])}',
+                          'PKR ${MoneyFormat().format(_result!['confirmedRatePkr'])}',
                           style: AppType.price(color: Colors.white)
                               .copyWith(fontSize: 24)),
                       const SizedBox(height: AppSpace.sm + 4),
@@ -1068,7 +1069,7 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
                                   fontSize: 9,
                                   letterSpacing: 1.6)),
                       Text(
-                          'PKR ${NumberFormat('#,##0').format(_result!['tentativeRatePkr'])}',
+                          'PKR ${MoneyFormat().format(_result!['tentativeRatePkr'])}',
                           style: AppType.price()
                               .copyWith(fontSize: 22)),
                       Text(

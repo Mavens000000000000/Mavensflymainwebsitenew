@@ -127,6 +127,15 @@ pw.TextStyle s(double size, PdfColor color,
         letterSpacing: ls,
         height: height);
 
+/// The website's face (Inter), used by the quotation.
+pw.TextStyle b(double size, PdfColor color,
+        {bool bold = false, double? height}) =>
+    pw.TextStyle(
+        font: bold ? DocPdfFonts.brandBold : DocPdfFonts.brand,
+        fontSize: size,
+        color: color,
+        height: height);
+
 /// Simple sans italic (Arimo Italic).
 pw.TextStyle sI(double size, PdfColor color) =>
     pw.TextStyle(font: DocPdfFonts.simpleItalic, fontSize: size, color: color);

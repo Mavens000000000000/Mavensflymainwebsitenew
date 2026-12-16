@@ -48,6 +48,7 @@
 /// the note beside the fields), and the Sheets mirror reads them.
 library;
 
+import '../../core/utils/format.dart';
 import 'pilgrims.dart';
 import 'ticket_changes.dart';
 import 'booking_spec.dart';
@@ -363,8 +364,8 @@ class BookingComponent {
   /// Recorded for margin visibility ONLY. Nothing here posts to the
   /// ledger — the booking's money panel is a projection of the linked
   /// invoice, and a second posting path is how revenue gets doubled.
-  final int costPkr;
-  final int sellPkr;
+  final num costPkr;
+  final num sellPkr;
 
   final List<BookingDeadline> deadlines;
 
@@ -386,7 +387,7 @@ class BookingComponent {
   bool get confirmationUnproven =>
       status == ComponentStatus.confirmed && supplierRef.trim().isEmpty;
 
-  int get marginPkr => sellPkr - costPkr;
+  num get marginPkr => sellPkr - costPkr;
 
   /// The soonest deadline still ahead, or the most overdue one.
   BookingDeadline? nextDeadline(DateTime now) {
@@ -407,9 +408,14 @@ class BookingComponent {
         if (endAt != null) 'endAt': endAt!.toUtc().toIso8601String(),
         'tzLabel': tzLabel,
         'pax': pax,
-        'sellPkr': sellPkr,
+        'sellPkr': money2(sellPkr),
         'deadlines': [for (final d in deadlines) d.toMap()],
-        'fields': fields,
+        // What a line cost, in any currency, is never written here.
+        'fields': {
+          for (final e in fields.entries)
+            if (!const {'costCurrency', 'costFx', 'costRate'}.contains(e.key))
+              e.key: e.value,
+        },
         if (confirmedAt != null)
           'confirmedAt': confirmedAt!.toUtc().toIso8601String(),
       };
@@ -426,8 +432,8 @@ class BookingComponent {
         endAt: DateTime.tryParse('${m['endAt'] ?? ''}')?.toUtc(),
         tzLabel: m['tzLabel'] as String? ?? 'PKT',
         pax: (m['pax'] as num?)?.toInt() ?? 0,
-        costPkr: (m['costPkr'] as num?)?.toInt() ?? 0,
-        sellPkr: (m['sellPkr'] as num?)?.toInt() ?? 0,
+        costPkr: (m['costPkr'] as num?) ?? 0,
+        sellPkr: (m['sellPkr'] as num?) ?? 0,
         deadlines: [
           for (final d in (m['deadlines'] as List? ?? const []))
             if (d is Map) ?BookingDeadline.fromMap(d),
@@ -445,8 +451,8 @@ class BookingComponent {
     DateTime? endAt,
     String? tzLabel,
     int? pax,
-    int? costPkr,
-    int? sellPkr,
+    num? costPkr,
+    num? sellPkr,
     List<BookingDeadline>? deadlines,
     Map<String, dynamic>? fields,
     DateTime? confirmedAt,
@@ -490,11 +496,11 @@ class BookingCancellation {
   final String reason;
 
   /// What the suppliers charged us for cancelling.
-  final int penaltyPkr;
+  final num penaltyPkr;
 
   /// What the customer is owed. Zero is a real answer; the field being
   /// absent is not.
-  final int refundDuePkr;
+  final num refundDuePkr;
   /// When the refund was handed back. Written by the booking detail's
   /// "Mark refund paid" — the only thing that clears [refundOutstanding].
   /// It had no writer at all for a while, so every cancelled booking
@@ -523,8 +529,8 @@ class BookingCancellation {
         if (at != null) 'at': at!.toUtc().toIso8601String(),
         'by': by,
         'reason': reason,
-        'penaltyPkr': penaltyPkr,
-        'refundDuePkr': refundDuePkr,
+        'penaltyPkr': money2(penaltyPkr),
+        'refundDuePkr': money2(refundDuePkr),
         if (refundPaidAt != null)
           'refundPaidAt': refundPaidAt!.toUtc().toIso8601String(),
       };
@@ -534,8 +540,8 @@ class BookingCancellation {
         at: DateTime.tryParse('${m['at'] ?? ''}')?.toUtc(),
         by: m['by'] as String? ?? '',
         reason: m['reason'] as String? ?? '',
-        penaltyPkr: (m['penaltyPkr'] as num?)?.toInt() ?? 0,
-        refundDuePkr: (m['refundDuePkr'] as num?)?.toInt() ?? 0,
+        penaltyPkr: (m['penaltyPkr'] as num?) ?? 0,
+        refundDuePkr: (m['refundDuePkr'] as num?) ?? 0,
         refundPaidAt:
             DateTime.tryParse('${m['refundPaidAt'] ?? ''}')?.toUtc(),
       );
@@ -887,14 +893,14 @@ class ConfirmedBooking {
 
   // ── Derived. Nothing below is stored. ──────────────────────────────
 
-  int get sellPkr =>
+  num get sellPkr =>
       components.fold(0, (a, c) => a + c.sellPkr);
   /// Everything this booking cost us: what each leg cost, plus the
   /// costs that belong to no leg.
-  int get costPkr =>
-      components.fold(0, (a, c) => a + c.costPkr) +
+  num get costPkr =>
+      components.fold<num>(0, (a, c) => a + c.costPkr) +
       otherCosts.fold(0, (a, c) => a + c.amountPkr);
-  int get marginPkr => sellPkr - costPkr;
+  num get marginPkr => sellPkr - costPkr;
 
   /// Components still owed by a supplier.
   List<BookingComponent> get unconfirmed =>
@@ -1173,6 +1179,11 @@ class ConfirmedBooking {
         requestRef: requestRef ?? this.requestRef,
         quotationNumber: quotationNumber ?? this.quotationNumber,
         invoiceNumber: invoiceNumber ?? this.invoiceNumber,
+        // The agent or customer the booking is for travels with every
+        // copy: left out, each save turned an agent's booking into a
+        // direct customer's and cut it from the agent's account.
+        partyType: partyType,
+        agentId: agentId,
         leadId: leadId ?? this.leadId,
         leadCollection: leadCollection ?? this.leadCollection,
         groupId: groupId ?? this.groupId,

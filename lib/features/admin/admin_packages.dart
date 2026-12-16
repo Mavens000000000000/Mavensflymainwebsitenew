@@ -7,9 +7,9 @@
 /// feature, per-package PDF, and Excel import/export with a template.
 library;
 
+import '../../core/utils/format.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
@@ -26,12 +26,12 @@ import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
-final _grouped = NumberFormat('#,##0', 'en_PK');
+final _grouped = MoneyFormat();
 
 /// Price as the package's own currency names it. The catalogue
 /// used to format every row as PKR, so a package priced in USD
 /// read "PKR 1,200" in the admin while its PDF said "USD 1,200".
-String packagePriceLabel(int amount, String currency) =>
+String packagePriceLabel(num amount, String currency) =>
     currency.trim().toUpperCase() == 'PKR' || currency.trim().isEmpty
         ? formatPkr(amount)
         : '${currency.trim().toUpperCase()} ${_grouped.format(amount)}';
@@ -66,6 +66,104 @@ class _AdminPackagesSectionState
       staffCan(ref.read(staffSelfProvider).value, 'packages.delete');
   String _search = '';
   String? _type;
+
+  // Ticked for a bulk action.
+  final _picked = <String>{};
+  bool _bulkBusy = false;
+
+  /// Hides or deletes every ticked package, one at a time, and says
+  /// which went through and which did not.
+  Future<void> _bulk(List<TravelPackage> view, {required bool delete}) async {
+    final chosen = [for (final p in view) if (_picked.contains(p.id)) p];
+    if (chosen.isEmpty) return;
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+              title: Text(delete
+                  ? 'Delete ${chosen.length} package'
+                      '${chosen.length == 1 ? '' : 's'}?'
+                  : 'Hide ${chosen.length} package'
+                      '${chosen.length == 1 ? '' : 's'}?'),
+              content: Text(delete
+                  ? 'They are removed from the list for good. Bookings, '
+                      'quotations and invoices already made keep their own '
+                      'details. To keep a package for later, hide it instead.'
+                  : 'They stay in the list, marked Hidden, and can be shown '
+                      'again at any time.'),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(c, false),
+                    child: const Text('Cancel')),
+                FilledButton(
+                    key: const ValueKey('packages-bulk-confirm'),
+                    onPressed: () => Navigator.pop(c, true),
+                    child: Text(delete ? 'Delete' : 'Hide')),
+              ],
+            ));
+    if (ok != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final repo = ref.read(adminRepoProvider);
+    setState(() => _bulkBusy = true);
+    final failed = <String>[];
+    var done = 0;
+    for (final p in chosen) {
+      try {
+        if (delete) {
+          await repo.deletePackage(p.id);
+        } else {
+          await repo.saveDoc('packages', p.id, {'enabled': false},
+              logAs: '"${p.title}" hidden');
+        }
+        done++;
+        _picked.remove(p.id);
+      } catch (_) {
+        failed.add(p.title);
+      }
+    }
+    if (!mounted) return;
+    setState(() => _bulkBusy = false);
+    messenger.showSnackBar(SnackBar(
+        duration: Duration(seconds: failed.isEmpty ? 4 : 10),
+        backgroundColor: failed.isEmpty ? null : cc.error,
+        content: Text('$done ${delete ? 'deleted' : 'hidden'}.'
+            '${failed.isEmpty ? '' : ' Could not ${delete ? 'delete' : 'hide'}: ${failed.join(', ')}. Your login may not be allowed, or the connection dropped.'}')));
+  }
+
+  Widget _bulkBar(List<TravelPackage> view) {
+    final all = view.isNotEmpty && view.every((p) => _picked.contains(p.id));
+    final n = view.where((p) => _picked.contains(p.id)).length;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.sm),
+      child: Wrap(
+          spacing: AppSpace.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Checkbox(
+                  key: const ValueKey('packages-select-all'),
+                  value: all,
+                  onChanged: (v) => setState(() => v == true
+                      ? _picked.addAll(view.map((p) => p.id))
+                      : _picked.clear())),
+              Text(n == 0 ? 'Select all' : '$n selected',
+                  style: AppType.bodySmall(color: cc.textSecondary)),
+            ]),
+            if (n > 0 && _canPublish)
+              OutlinedButton.icon(
+                  key: const ValueKey('packages-bulk-hide'),
+                  onPressed:
+                      _bulkBusy ? null : () => _bulk(view, delete: false),
+                  icon: const Icon(Icons.visibility_off_outlined, size: 16),
+                  label: const Text('Hide selected')),
+            if (n > 0 && _canDelete)
+              OutlinedButton.icon(
+                  key: const ValueKey('packages-bulk-delete'),
+                  onPressed: _bulkBusy ? null : () => _bulk(view, delete: true),
+                  icon: Icon(Icons.delete_outline, size: 16, color: cc.error),
+                  label: Text(_bulkBusy ? 'Working…' : 'Delete selected')),
+          ]),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -219,12 +317,14 @@ class _AdminPackagesSectionState
                                 'different search, or pick All types.',
                           )
                         : ListView.builder(
-                            itemCount: items.length,
-                            itemBuilder: (context, i) => Padding(
-                              padding: const EdgeInsets.only(
-                                  bottom: AppSpace.sm),
-                              child: _tile(items[i], i, items),
-                            ),
+                            itemCount: items.length + 1,
+                            itemBuilder: (context, i) => i == 0
+                                ? _bulkBar(items)
+                                : Padding(
+                                    padding: const EdgeInsets.only(
+                                        bottom: AppSpace.sm),
+                                    child: _tile(items[i - 1], i - 1, items),
+                                  ),
                           ),
               ),
             ],
@@ -247,7 +347,13 @@ class _AdminPackagesSectionState
         onTap: () => _edit(context, p),
         contentPadding: const EdgeInsets.symmetric(
             horizontal: AppSpace.md, vertical: 2),
-        leading: Container(
+        leading: Row(mainAxisSize: MainAxisSize.min, children: [
+          Checkbox(
+              key: ValueKey('package-pick-${p.id}'),
+              value: _picked.contains(p.id),
+              onChanged: (v) => setState(() =>
+                  v == true ? _picked.add(p.id) : _picked.remove(p.id))),
+          Container(
           width: 40,
           height: 40,
           decoration: BoxDecoration(
@@ -268,6 +374,7 @@ class _AdminPackagesSectionState
                   ? cc.gold600
                   : cc.textTertiary),
         ),
+        ]),
         title: Row(children: [
           Flexible(
               child: Text(p.title,
@@ -964,7 +1071,7 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
               currency: _currency.text.trim().isEmpty
                   ? 'PKR'
                   : _currency.text.trim(),
-              nights: nightsParsed.value ?? 0,
+              nights: nightsParsed.whole ?? 0,
               destination: _destination.text.trim().isEmpty
                   ? null
                   : _destination.text.trim(),

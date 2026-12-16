@@ -11,6 +11,7 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
+import '../../data/fx_api.dart';
 import '../../data/invoice_payment.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/document_vault.dart';
@@ -18,7 +19,7 @@ import 'documents/document_widgets.dart';
 import 'widgets/entry_shell.dart';
 
 typedef InvoicePayment = ({
-  int amountPkr,
+  num amountPkr,
   String method,
   DateTime paidAt,
   String reference,
@@ -33,6 +34,12 @@ typedef InvoicePayment = ({
 
   /// Receipt files to attach once the payment is posted. Optional.
   List<PickedDoc> attachments,
+
+  /// The currency the money came in, the amount in it and the rate.
+  /// PKR, 0 and 0 for a rupee payment.
+  String currency,
+  num amountFx,
+  double fxRate,
 });
 
 Future<InvoicePayment?> askInvoicePayment(
@@ -66,8 +73,37 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
   final _attachments = <PickedDoc>[];
 
   InvoiceDoc get _doc => widget.invoice;
-  int get _typed =>
-      int.tryParse(_amount.text.replaceAll(RegExp(r'[,\s]'), '')) ?? 0;
+
+  // Paid in SAR, USD or another currency: the amount is typed in it
+  // and posted in rupees at the daily rate of the payment date.
+  String _currency = 'PKR';
+  FxStamp? _stamp;
+  final _rate = TextEditingController();
+  final _rateReason = TextEditingController();
+  bool get _foreign => _currency != 'PKR';
+  num get _units =>
+      parseAmount(_amount.text) ?? 0;
+  double get _rateNow {
+    final typed = double.tryParse(_rate.text.trim());
+    if (typed != null && typed > 0) return typed;
+    return _stamp?.value ?? 0;
+  }
+
+  /// What is posted, in rupees.
+  num get _typed => _foreign ? money2(_units * _rateNow) : _units;
+  String get _day => _paidAt.toIso8601String().substring(0, 10);
+
+  Future<void> _loadRate() async {
+    final c = _currency;
+    final day = _day;
+    if (c == 'PKR') return setState(() => _stamp = null);
+    FxStamp? got;
+    try {
+      got = await ref.read(fxApiProvider).rate(c, date: day);
+    } catch (_) {}
+    if (!mounted || c != _currency || day != _day) return;
+    setState(() => _stamp = got);
+  }
 
   @override
   void dispose() {
@@ -75,15 +111,20 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
     _reference.dispose();
     _payer.dispose();
     _remarks.dispose();
+    _rate.dispose();
+    _rateReason.dispose();
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     final accounts = ref.read(finAccountsProvider).value ?? const [];
     final account = accounts.where((a) => a.id == _accountId).firstOrNull;
-    final refusal = _typed <= 0
+    final refusal = _units <= 0
         ? 'Write the amount received.'
-        : paymentAmountError(
+        : _foreign && _rateNow <= 0
+            ? 'There is no $_currency rate for $_day. Add it in Daily '
+                'ROE Management first.'
+            : paymentAmountError(
             amountPkr: _typed,
             totalPkr: _doc.totalPkr,
             paidPkr: _doc.paidPkr,
@@ -97,6 +138,21 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
                     'transaction ID or cheque number.'
                 : null);
     if (problem != null) return setState(() => _error = problem);
+    // A rate other than the day's is the server's to allow: it needs
+    // the right and a reason, and is kept on record.
+    if (_foreign && _rateNow != (_stamp?.value ?? 0)) {
+      try {
+        await ref.read(fxApiProvider).apply(_currency,
+            date: _day,
+            rate: _rate.text.trim(),
+            reason: _rateReason.text.trim(),
+            document: 'Payment on ${_doc.number}');
+      } on FxFailure catch (e) {
+        if (mounted) setState(() => _error = e.message);
+        return;
+      }
+    }
+    if (!mounted) return;
     Navigator.pop<InvoicePayment>(context, (
       amountPkr: _typed,
       method: _method,
@@ -107,10 +163,13 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
       payerName: _payer.text.trim(),
       remarks: _remarks.text.trim(),
       attachments: List.of(_attachments),
+      currency: _currency,
+      amountFx: _foreign ? _units : 0,
+      fxRate: _foreign ? _rateNow : 0,
     ));
   }
 
-  Widget _figure(String label, int pkr, {Color? color}) => Column(
+  Widget _figure(String label, num pkr, {Color? color}) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label,
@@ -199,7 +258,7 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
                     autofocus: true,
                     keyboardType: TextInputType.number,
                     inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9,]')),
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]')),
                     ],
                     onChanged: (_) => setState(() => _error = ''),
                     style: AppType.body().copyWith(
@@ -207,11 +266,17 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
                         fontFeatures: const [FontFeature.tabularFigures()]),
                     decoration: InputDecoration(
                       labelText: 'Amount received *',
-                      prefixText: 'PKR  ',
+                      prefixText: '$_currency  ',
+                      helperText: _foreign && _units > 0 && _rateNow > 0
+                          ? '= ${moneyPkr(_typed)} at 1 $_currency = '
+                              'PKR $_rateNow'
+                          : null,
                       suffixIcon: TextButton(
                         key: const ValueKey('receive-full'),
                         onPressed: () => setState(() {
-                          _amount.text = money(due);
+                          _amount.text = money(_foreign && _rateNow > 0
+                              ? (due / _rateNow * 100).floor() / 100
+                              : due);
                           _error = '';
                         }),
                         child: const Text('Full'),
@@ -227,7 +292,10 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
                           initialDate: _paidAt,
                           firstDate: DateTime(2020),
                           lastDate: DateTime.now());
-                      if (d != null) setState(() => _paidAt = d);
+                      if (d != null) {
+                        setState(() => _paidAt = d);
+                        _loadRate();
+                      }
                     },
                     child: InputDecorator(
                       decoration: const InputDecoration(
@@ -264,6 +332,84 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
                         DropdownMenuEntry(value: m, label: m),
                     ],
                   )),
+                  cell(DropdownButtonFormField<String>(
+                    key: const ValueKey('receive-currency'),
+                    initialValue: _currency,
+                    decoration:
+                        const InputDecoration(labelText: 'Paid in'),
+                    items: [
+                      for (final c in {
+                        'PKR',
+                        'SAR',
+                        'USD',
+                        'AED',
+                        for (final x
+                            in ref.watch(fxCurrenciesProvider).value ??
+                                const <FxCurrency>[])
+                          if (x.active) x.code,
+                      })
+                        DropdownMenuItem(value: c, child: Text(c)),
+                    ],
+                    onChanged: (v) {
+                      setState(() {
+                        _currency = v ?? 'PKR';
+                        _stamp = null;
+                        _rate.clear();
+                        _amount.clear();
+                        _error = '';
+                      });
+                      _loadRate();
+                    },
+                  )),
+                  if (_foreign)
+                    SizedBox(
+                      width: inner,
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                                _stamp == null
+                                    ? 'Getting the $_currency rate for $_day…'
+                                    : _stamp!.missing
+                                        ? 'There is no $_currency rate for '
+                                            '$_day in Daily ROE Management.'
+                                        : 'Daily rate for $_day: 1 $_currency '
+                                            '= PKR ${_stamp!.rate}. The '
+                                            'receipt keeps $_currency and this '
+                                            'rate; the account is credited in '
+                                            'rupees.',
+                                key: const ValueKey('receive-fx-note'),
+                                style: AppType.bodySmall(
+                                    color: _stamp != null && _stamp!.missing
+                                        ? cc.error
+                                        : cc.textSecondary)),
+                            if (_stamp?.canOverride ?? false)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Row(children: [
+                                  Expanded(
+                                    child: TextField(
+                                        key: const ValueKey('receive-fx-rate'),
+                                        controller: _rate,
+                                        keyboardType: TextInputType.number,
+                                        onChanged: (_) => setState(() {}),
+                                        decoration: const InputDecoration(
+                                            labelText:
+                                                'Different rate (optional)',
+                                            isDense: true)),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: TextField(
+                                        controller: _rateReason,
+                                        decoration: const InputDecoration(
+                                            labelText: 'Reason for the rate',
+                                            isDense: true)),
+                                  ),
+                                ]),
+                              ),
+                          ]),
+                    ),
                   cell(CashAccountField(
                     value: _accountId,
                     label: 'Deposited in *',

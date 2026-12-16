@@ -61,7 +61,7 @@ class TripBoardEnv {
 
 // ── Shared words and pieces ───────────────────────────────────────────
 
-String _plural(int n, String one) => n == 1 ? '1 $one' : '$n ${one}s';
+String _plural(num n, String one) => n == 1 ? '1 $one' : '$n ${one}s';
 
 /// `6 passengers`, `1 passenger`, or '' when the count is unknown.
 String tripPassengerWords(TripView t) {

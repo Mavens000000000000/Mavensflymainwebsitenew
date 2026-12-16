@@ -47,6 +47,8 @@ import 'booking_cost_providers.dart';
 import 'booking_providers.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
+import 'widgets/fx_convert.dart';
+import 'widgets/vendor_field.dart' show vendorServiceOf;
 
 /// Cost, margin and the cost editor. Drawn only when the caller has
 /// already checked [canSeeBookingCosts] — the check is not repeated here
@@ -134,12 +136,53 @@ class BookingCostingPanel extends ConsumerWidget {
                 Text('PER SERVICE',
                     style: AppType.eyebrow(color: cc.textTertiary)
                         .copyWith(fontSize: 10)),
-                for (final c in b.components)
+                for (final c in b.components) ...[
                   _line(
                     bookingSpecFor(c.kind).label,
-                    c.supplierName.isEmpty ? '—' : c.supplierName,
+                    [
+                      c.supplierName.isEmpty ? '—' : c.supplierName,
+                      if ('${c.fields['costCurrency'] ?? ''}'.isNotEmpty)
+                        '${c.fields['costCurrency']} ${c.fields['costFx']} '
+                            'at ${c.fields['costRate']}',
+                    ].join(' · '),
                     c.costPkr,
                   ),
+                  // The estimate becomes the vendor's bill in one step:
+                  // the vendor, the amount, the currency and the rate
+                  // arrive filled, and Accounts checks and posts.
+                  if (canPost &&
+                      c.costPkr > 0 &&
+                      c.supplierId.isNotEmpty &&
+                      posted < b.costPkr)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        key: ValueKey('booking-cost-to-vendor-${c.id}'),
+                        icon: const Icon(Icons.north_east, size: 14),
+                        label: Text('Post to ${c.supplierName}'),
+                        onPressed: () {
+                          final fx =
+                              '${c.fields['costCurrency'] ?? ''}'.isNotEmpty;
+                          showInvoiceCosts(context, invoice, prefill: (
+                            vendorId: c.supplierId,
+                            service: vendorServiceOf(c.kind),
+                            currency:
+                                fx ? '${c.fields['costCurrency']}' : 'PKR',
+                            amount: fx
+                                ? num.tryParse('${c.fields['costFx']}') ?? 0
+                                : c.costPkr,
+                            rate: fx
+                                ? double.tryParse('${c.fields['costRate']}') ??
+                                    0
+                                : 0,
+                            note: 'Booking ${b.number}'
+                                '${c.supplierRef.isEmpty ? '' : ' · ${c.supplierRef}'}',
+                            lineTitle: bookingSpecFor(c.kind).label,
+                          ));
+                        },
+                      ),
+                    ),
+                ],
                 const SizedBox(height: AppSpace.sm),
               ],
 
@@ -202,7 +245,7 @@ class BookingCostingPanel extends ConsumerWidget {
     );
   }
 
-  Widget _line(String what, String who, int pkr, {VoidCallback? onRemove}) =>
+  Widget _line(String what, String who, num pkr, {VoidCallback? onRemove}) =>
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(children: [
@@ -225,7 +268,7 @@ class BookingCostingPanel extends ConsumerWidget {
         ]),
       );
 
-  Widget _fig(String label, int pkr, {String? caption, Color? colour}) =>
+  Widget _fig(String label, num pkr, {String? caption, Color? colour}) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(label.toUpperCase(),
             style: AppType.eyebrow(color: cc.textTertiary)
@@ -316,6 +359,10 @@ class _CostLineDialogState extends State<_CostLineDialog> {
                 controller: _who,
                 decoration: const InputDecoration(
                     labelText: 'Paid to', isDense: true)),
+            FxConvert(
+                what: 'Cost',
+                pkr: _amount,
+                onChanged: (p) => setState(() => _fx = p)),
             MoneyField(
               label: 'Amount (PKR) *',
               controller: _amount,
@@ -355,6 +402,8 @@ class _CostLineDialogState extends State<_CostLineDialog> {
         ],
       );
 
+  FxPrice? _fx;
+
   void _save() {
     // H-17: the one money parser — commas are fine ("45,000"), a
     // decimal or garbage is refused with its reason, and a negative
@@ -364,14 +413,17 @@ class _CostLineDialogState extends State<_CostLineDialog> {
     final amount = parsed.value;
     if (_what.text.trim().isEmpty || amount == null) {
       setState(() => _error = parsed.error ??
-          'A cost needs a description and a whole number of rupees. '
+          'A cost needs a description and an amount. '
           'An unnamed figure in a margin is a figure nobody can check.');
       return;
     }
     Navigator.pop(
         context,
         CostLine(
-          description: _what.text.trim(),
+          description: _fx == null
+              ? _what.text.trim()
+              : '${_what.text.trim()} (${_fx!.currency} ${_fx!.amount} at '
+                  '${_fx!.rate})',
           vendor: _who.text.trim(),
           amountPkr: amount,
         ));

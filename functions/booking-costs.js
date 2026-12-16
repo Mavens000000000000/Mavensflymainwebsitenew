@@ -9,9 +9,10 @@
 
 const COLLECTION = "bookingCosts";
 const MARKER = "_sweep";
+const FX_KEYS = ["costCurrency", "costFx", "costRate"];
 
 const whole = (v) => {
-  const n = Math.round(Number(v));
+  const n = Math.round(Number(v) * 100) / 100;
   return Number.isFinite(n) && n > 0 ? n : 0;
 };
 
@@ -35,7 +36,25 @@ function clean(doc) {
   }
   const otherCosts = (Array.isArray(d.otherCosts) ? d.otherCosts : [])
     .map(costLine).filter((l) => l.amountPkr > 0);
-  return { components, otherCosts };
+  // The cost as it was typed in SAR or USD, with the rate used.
+  const fx = {};
+  for (const [id, v] of Object.entries(d.fx || {})) {
+    const f = fxOf(v);
+    if (f && components[id]) fx[id] = f;
+  }
+  return Object.keys(fx).length ? { components, otherCosts, fx }
+    : { components, otherCosts };
+}
+
+/** {currency, amount, rate} of a foreign cost, or null. */
+function fxOf(v) {
+  const currency = text((v || {}).currency, 3).toUpperCase();
+  const amount = Number((v || {}).amount);
+  const rate = Number((v || {}).rate);
+  if (!/^[A-Z]{3}$/.test(currency) || currency === "PKR") return null;
+  if (!(amount > 0) || !(rate > 0)) return null;
+  return { currency, amount: String((v || {}).amount).slice(0, 20),
+    rate: String((v || {}).rate).slice(0, 20) };
 }
 
 const lines = (booking) => Array.isArray((booking || {}).components)
@@ -46,18 +65,26 @@ function hasLegacy(booking) {
   const b = booking || {};
   return Object.prototype.hasOwnProperty.call(b, "otherCosts") ||
     lines(b).some((c) => c &&
-      Object.prototype.hasOwnProperty.call(c, "costPkr"));
+      (Object.prototype.hasOwnProperty.call(c, "costPkr") ||
+        FX_KEYS.some((k) => c.fields &&
+          Object.prototype.hasOwnProperty.call(c.fields, k))));
 }
 
 /** The costs still on the booking document, in the costing shape. */
 function legacyOf(booking) {
   const components = {};
+  const fx = {};
   for (const c of lines(booking)) {
     if (c && c.id && whole(c.costPkr) > 0) {
       components[String(c.id)] = whole(c.costPkr);
     }
+    const f = (c && c.fields) || {};
+    if (c && c.id && f.costCurrency) {
+      fx[String(c.id)] = { currency: f.costCurrency, amount: f.costFx,
+        rate: f.costRate };
+    }
   }
-  return clean({ components, otherCosts: (booking || {}).otherCosts });
+  return clean({ components, fx, otherCosts: (booking || {}).otherCosts });
 }
 
 /** [current] with what was found on the booking document added. */
@@ -66,8 +93,13 @@ function merged(current, legacy) {
   for (const l of legacy.otherCosts) {
     if (!otherCosts.some((x) => sameLine(x, l))) otherCosts.push(l);
   }
-  return { components: { ...current.components, ...legacy.components },
-    otherCosts };
+  const components = { ...current.components, ...legacy.components };
+  const fx = {};
+  for (const [id, f] of Object.entries({ ...(legacy.fx || {}),
+    ...(current.fx || {}) })) {
+    if (components[id]) fx[id] = f;
+  }
+  return { ...current, components, otherCosts, fx };
 }
 
 /** The update that takes every cost off the booking document. */
@@ -75,6 +107,10 @@ function stripped(booking, FieldValue) {
   return {
     components: lines(booking).map((c) => {
       const { costPkr, ...rest } = c || {};
+      if (rest.fields && FX_KEYS.some((k) => k in rest.fields)) {
+        rest.fields = Object.fromEntries(Object.entries(rest.fields)
+          .filter(([k]) => !FX_KEYS.includes(k)));
+      }
       return rest;
     }),
     otherCosts: FieldValue.delete(),
@@ -93,14 +129,17 @@ function applyOp(current, booking, body) {
       return { ok: false, error: "This service is no longer on the " +
         "booking. Nothing was saved." };
     }
-    const n = Math.round(Number(b.costPkr));
+    const n = Math.round(Number(b.costPkr) * 100) / 100;
     if (!Number.isFinite(n) || n < 0) {
-      return { ok: false, error: "The cost must be a whole number of " +
+      return { ok: false, error: "The cost must be an amount in " +
         "rupees." };
     }
     const components = { ...current.components };
     if (n > 0) components[id] = n; else delete components[id];
-    return { ok: true, next: { ...current, components } };
+    const fx = { ...(current.fx || {}) };
+    const f = n > 0 ? fxOf(b.fx) : null;
+    if (f) fx[id] = f; else delete fx[id];
+    return { ok: true, next: { ...current, components, fx } };
   }
   if (b.op === "addOther") {
     const l = costLine(b.line);

@@ -22,6 +22,8 @@
 /// behind `accounts.costing`. See [canSeeBookingCosts].
 library;
 
+import 'widgets/fx_convert.dart';
+import 'widgets/vendor_field.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,7 +31,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../data/booking_costs.dart';
 import '../../data/doc_numbers.dart';
+import 'booking_cost_providers.dart';
+import 'booking_providers.dart' show canSeeBookingCosts;
 import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
 import '../../data/models/cms_models.dart';
@@ -72,7 +77,7 @@ class BookingPrefill {
   final String leadCollection;
   final String requestRef;
   final String quotationNumber;
-  final int sellPkr;
+  final num sellPkr;
 
   /// Everything a lead contributes, taken from the ONE mapping that
   /// already decides it.
@@ -140,6 +145,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   late final _sell = TextEditingController(
       text: widget.prefill.sellPkr > 0 ? '${widget.prefill.sellPkr}' : '');
   late final _supplier = TextEditingController();
+  String _supplierId = '';
   late final _ref = TextEditingController();
   late final _notes = TextEditingController(text: widget.prefill.notes);
 
@@ -164,6 +170,14 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   /// it, Duplicate refills it) so the MoneyField re-reads the
   /// controller instead of previewing the previous record's amount.
   int _sellEpoch = 0;
+  FxPrice? _sellFx;
+
+  /// What the supplier charges; only for a login that may see costs.
+  late final _cost = TextEditingController();
+  int _costEpoch = 0;
+  FxPrice? _costFx;
+  bool get _showCost => canSeeBookingCosts(widget.me);
+
 
   /// Everything saved without leaving this panel, newest first.
   ///
@@ -230,7 +244,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
     // noise on a form that is meant to be one screen.
     final canPickDept = widget.me == null ||
         widget.me!.department == Department.superAdmin ||
-        widget.me!.department == Department.accounts ||
+        widget.me!.worksAccounts ||
         widget.me!.role == StaffRole.systemAdmin.id;
 
     return AlertDialog(
@@ -426,10 +440,10 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                   children: [
                     Row(children: [
                       Expanded(
-                          child: TextField(
+                          child: VendorField(
                               controller: _supplier,
-                              decoration: const InputDecoration(
-                                  labelText: 'Supplier', isDense: true))),
+                              service: _kind,
+                              onPicked: (id) => _supplierId = id)),
                       const SizedBox(width: AppSpace.sm),
                       Expanded(
                           child: TextField(
@@ -459,6 +473,14 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                             // The old plain field rejected a comma-typed
                             // price in silence — the refusal rendered at
                             // the bottom of the scroll, out of sight.
+                            FxConvert(
+                                what: 'Selling price',
+                                pkr: _sell,
+                                onChanged: (p) => setState(() {
+                                      _sellFx = p;
+                                      _sellEpoch++;
+                                    })),
+                            const SizedBox(height: 6),
                             MoneyField(
                               key: ValueKey(_sellEpoch),
                               label: 'Selling price (PKR) *',
@@ -479,6 +501,29 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                           'booking cost us is entered by Accounts or Admin on '
                           'the booking itself.'),
                     ]),
+                    if (_showCost) ...[
+                      const SizedBox(height: AppSpace.sm2),
+                      FxConvert(
+                          what: 'Purchase cost',
+                          pkr: _cost,
+                          onChanged: (p) => setState(() {
+                                _costFx = p;
+                                _costEpoch++;
+                              })),
+                      const SizedBox(height: 6),
+                      MoneyField(
+                        key: ValueKey('cost-$_costEpoch'),
+                        label: 'Purchase cost (PKR)',
+                        controller: _cost,
+                        hintText: 'What the supplier charges',
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                          'Kept in costing, never on the booking the desks '
+                          'read. It becomes the vendor\'s bill when '
+                          'Accounts posts it against the invoice.',
+                          style: AppType.bodySmall(color: cc.textTertiary)),
+                    ],
                     const SizedBox(height: AppSpace.sm2),
                     TextField(
                         controller: _notes,
@@ -918,9 +963,11 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   /// that are almost never different twice in a row (the department
   /// and the service) and the service's own answers except the driver.
   void _clearForNext() {
-    for (final c in [_name, _phone, _email, _sell, _supplier, _ref, _notes]) {
+    for (final c in [_name, _phone, _email, _sell, _cost, _supplier, _ref, _notes]) {
       c.clear();
     }
+    _costFx = null;
+    _costEpoch++;
     _sellEpoch++;
     _start = null;
     _end = null;
@@ -1067,6 +1114,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
             // one, which is the state this module exists to make
             // visible.
             status: ComponentStatus.requested,
+            supplierId: _supplierId,
             supplierName: _supplier.text.trim(),
             supplierRef: _ref.text.trim(),
             startAt: _start,
@@ -1075,7 +1123,14 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
             // A transfer or a group ticket also keeps the picked date
             // and hour as text, so its voucher prints the hour chosen
             // here whatever zone this device is on.
-            fields: withPickedClock(_kind, _inputs.values(), _start,
+            fields: withPickedClock(_kind, {
+              ..._inputs.values(),
+              if (_sellFx != null) ...{
+                'sellCurrency': _sellFx!.currency,
+                'sellFx': _sellFx!.amount,
+                'sellRate': _sellFx!.rate,
+              },
+            }, _start,
                 _spec.wantsEnd ? _end : null),
           ),
         ],
@@ -1083,6 +1138,25 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         createdAt: now,
       );
       final result = await repo.create(draft);
+      // The purchase cost goes to the costing record, with the
+      // currency and rate it was typed in.
+      final costPkr = parseMoneyInput(_cost.text).value ?? 0;
+      if (_showCost && !result.alreadyExisted && costPkr > 0) {
+        try {
+          await ref.read(bookingCostsApiProvider).setComponentCost(
+              result.booking.number, 'c1', costPkr,
+              fx: _costFx == null
+                  ? null
+                  : (
+                      currency: _costFx!.currency,
+                      amount: _costFx!.amount,
+                      rate: _costFx!.rate
+                    ));
+          ref.invalidate(bookingCostsProvider);
+        } catch (_) {
+          // The booking stands; the cost is entered on it afterwards.
+        }
+      }
       if (!mounted) return;
       // H-15: the repository refuses a second booking for a lead or
       // request that already has one and hands back the EXISTING

@@ -14,7 +14,7 @@ const live = (t) => t && t.voided !== true && t.approved !== false;
 
 /** What a voucher does to what the party owes us; 0 when it is not theirs. */
 function signed(t) {
-  const amount = Math.round(Number(t.amountPkr) || 0);
+  const amount = Math.round((Number(t.amountPkr) || 0) * 100) / 100;
   if (t.voucher === "sale") return amount;
   if (t.voucher === "receipt") return -amount;
   // The general receivable account or any of its sub-heads.
@@ -88,7 +88,7 @@ function buildStatement(party, txns, { from = "", to = "", today,
   // an opening balance belongs to the whole account, not to a service.
   const mine = service ? every.filter((t) => t.service === service) : every;
   const partyOpening = service ? 0
-    : Math.round(Number(party.openingPkr) || 0);
+    : Math.round((Number(party.openingPkr) || 0) * 100) / 100;
   let opening = partyOpening;
   let balance = opening;
   let invoiced = 0;

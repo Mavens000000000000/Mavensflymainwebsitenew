@@ -53,7 +53,7 @@ final currencyRatesProvider = StreamProvider<Map<String, double>>((ref) {
 });
 
 double convertFromPkr(
-    int amountPkr, AppCurrency currency, Map<String, double> rates) {
+    num amountPkr, AppCurrency currency, Map<String, double> rates) {
   if (currency == AppCurrency.pkr) return amountPkr.toDouble();
   final rate = rates[currency.name] ?? _defaultRates[currency.name] ?? 1;
   return amountPkr / rate;

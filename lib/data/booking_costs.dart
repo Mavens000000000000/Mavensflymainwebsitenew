@@ -4,6 +4,7 @@
 /// and logins given costing are answered here.
 library;
 
+import '../core/utils/format.dart';
 import 'server_status.dart';
 import 'dart:convert';
 
@@ -16,21 +17,36 @@ import 'models/booking_crm.dart';
 import 'models/finance_models.dart';
 
 class BookingCosts {
-  const BookingCosts({this.components = const {}, this.otherCosts = const []});
+  const BookingCosts(
+      {this.components = const {},
+      this.otherCosts = const [],
+      this.fx = const {}});
 
   factory BookingCosts.fromMap(Map<String, dynamic> m) => BookingCosts(
         components: {
           for (final e in (m['components'] as Map? ?? const {}).entries)
-            '${e.key}': (e.value as num?)?.toInt() ?? 0,
+            '${e.key}': (e.value as num?) ?? 0,
         },
         otherCosts: [
           for (final l in (m['otherCosts'] as List? ?? const []))
             if (l is Map) CostLine.fromMap(Map<String, dynamic>.from(l)),
         ],
+        fx: {
+          for (final e in (m['fx'] as Map? ?? const {}).entries)
+            if (e.value is Map)
+              '${e.key}': (
+                currency: '${(e.value as Map)['currency'] ?? ''}',
+                amount: '${(e.value as Map)['amount'] ?? ''}',
+                rate: '${(e.value as Map)['rate'] ?? ''}',
+              ),
+        },
       );
 
+  /// Service line id to its cost as typed in SAR or USD, with the rate.
+  final Map<String, ({String currency, String amount, String rate})> fx;
+
   /// Service line id to its cost in rupees.
-  final Map<String, int> components;
+  final Map<String, num> components;
   final List<CostLine> otherCosts;
 }
 
@@ -41,7 +57,14 @@ ConfirmedBooking withBookingCosts(ConfirmedBooking b, BookingCosts? costs) {
   return b.copyWith(
     components: [
       for (final c in b.components)
-        c.copyWith(costPkr: costs.components[c.id] ?? c.costPkr),
+        c.copyWith(costPkr: costs.components[c.id] ?? c.costPkr, fields: {
+          ...c.fields,
+          if (costs.fx[c.id] case final f?) ...{
+            'costCurrency': f.currency,
+            'costFx': f.amount,
+            'costRate': f.rate,
+          },
+        }),
     ],
     otherCosts: costs.otherCosts.isNotEmpty ? costs.otherCosts : b.otherCosts,
   );
@@ -56,7 +79,8 @@ class BookingCostsFailure implements Exception {
 
 abstract interface class BookingCostsApi {
   Future<Map<String, BookingCosts>> all();
-  Future<void> setComponentCost(String number, String componentId, int pkr);
+  Future<void> setComponentCost(String number, String componentId, num pkr,
+      {({String currency, String amount, String rate})? fx});
   Future<void> addOther(String number, CostLine line);
   Future<void> removeOther(String number, CostLine line);
 }
@@ -112,12 +136,15 @@ class HttpBookingCostsApi implements BookingCostsApi {
   }
 
   @override
-  Future<void> setComponentCost(String number, String componentId, int pkr) =>
+  Future<void> setComponentCost(String number, String componentId, num pkr,
+          {({String currency, String amount, String rate})? fx}) =>
       _call({
         'number': number,
         'op': 'component',
         'id': componentId,
-        'costPkr': pkr,
+        'costPkr': money2(pkr),
+        if (fx != null)
+          'fx': {'currency': fx.currency, 'amount': fx.amount, 'rate': fx.rate},
       });
 
   @override
@@ -131,3 +158,46 @@ class HttpBookingCostsApi implements BookingCostsApi {
 
 final bookingCostsApiProvider =
     Provider<BookingCostsApi>((ref) => const HttpBookingCostsApi());
+
+/// Deletes bookings for good (CEO and Admin Manager). Answers the
+/// numbers deleted and, for each one refused, why.
+final bookingDeleterProvider = Provider<
+        Future<({List<String> deleted, List<String> refused})> Function(
+            List<String> numbers, {bool dryRun})>(
+    (ref) => (numbers, {dryRun = false}) async {
+          final user = FirebaseAuth.instance.currentUser;
+          if (user == null) throw const BookingCostsFailure('Sign in again.');
+          http.Response r;
+          try {
+            r = await http
+                .post(Uri.parse('$kApiBase/admin/bookings/delete'),
+                    headers: {
+                      'Authorization': 'Bearer ${await user.getIdToken() ?? ''}',
+                      'Content-Type': 'application/json',
+                    },
+                    body: json.encode({'numbers': numbers, 'dryRun': dryRun}))
+                .timeout(const Duration(seconds: 60));
+          } catch (_) {
+            throw const BookingCostsFailure(
+                'Could not reach the server. Nothing was deleted.');
+          }
+          Map<String, dynamic> m = const {};
+          try {
+            m = Map<String, dynamic>.from(json.decode(r.body) as Map);
+          } catch (_) {}
+          if (r.statusCode != 200) {
+            throw BookingCostsFailure(
+                '${m['error'] ?? 'Nothing was deleted. Try again.'}');
+          }
+          return (
+            deleted: [
+              for (final n in (m[dryRun ? 'eligible' : 'deleted'] as List? ??
+                  const []))
+                '$n'
+            ],
+            refused: [
+              for (final x in (m['refused'] as List? ?? const []))
+                '${(x as Map)['number']}: ${x['reason']}',
+            ],
+          );
+        });

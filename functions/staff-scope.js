@@ -85,7 +85,10 @@ function viewerScope({ email = "", staff = null } = {}) {
     isAdmin,
     // Leads only: accounts work every department's money (Dart
     // `_isOverseer` in admin_leads.dart).
-    isLeadOverseer: isAdmin || department === "accounts",
+    worksAccounts: department === "accounts" ||
+      (s.perms || {})["accounts.desk"] === true,
+    isLeadOverseer: isAdmin || department === "accounts" ||
+      (s.perms || {})["accounts.desk"] === true,
     // Sees every lead whoever holds it: the owner, an Admin, and anyone
     // given `leads.manage`.
     isLeadManager: isAdmin || (s.perms || {})["leads.manage"] === true,

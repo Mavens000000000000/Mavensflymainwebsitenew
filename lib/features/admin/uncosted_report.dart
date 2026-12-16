@@ -25,7 +25,7 @@ typedef UncostedRow = ({
 
   /// The lines with no cost against them.
   List<InvoiceItem> missing,
-  int missingSalePkr,
+  num missingSalePkr,
 });
 
 /// Every live invoice with at least one service that has no vendor
@@ -82,7 +82,7 @@ class UncostedReportDialog extends ConsumerWidget {
         ? null
         : uncostedInvoices(invoices, txns);
     final total = (rows ?? const <UncostedRow>[])
-        .fold(0, (s, r) => s + r.missingSalePkr);
+        .fold<num>(0, (s, r) => s + r.missingSalePkr);
     const headers = [
       'Invoice', 'Customer', 'Raised', 'Services costed', //
       'Services with no cost', 'Sale not costed (PKR)',

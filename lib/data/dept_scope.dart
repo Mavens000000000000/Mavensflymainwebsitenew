@@ -20,7 +20,7 @@ ViewScope? viewScopeOf(StaffMember? me) => me == null
     : (
         all: me.department == Department.superAdmin ||
             me.role == StaffRole.systemAdmin.id ||
-            me.department == Department.accounts,
+            me.worksAccounts,
         dept: me.department.id,
         email: me.email,
       );

@@ -61,14 +61,14 @@ DateTime _pk(DateTime at) => at.toUtc().add(const Duration(hours: 5));
 
 /// What a booking cost, when Accounts has a cost on every live service;
 /// null when any is missing.
-int? confirmedBookingCost(ConfirmedBooking b) {
+num? confirmedBookingCost(ConfirmedBooking b) {
   final live = [
     for (final c in b.components)
       if (c.status != ComponentStatus.cancelled) c,
   ];
   if (live.isEmpty || live.any((c) => c.costPkr <= 0)) return null;
-  return live.fold<int>(0, (s, c) => s + c.costPkr) +
-      b.otherCosts.fold<int>(0, (s, c) => s + c.amountPkr);
+  return live.fold<num>(0, (s, c) => s + c.costPkr) +
+      b.otherCosts.fold<num>(0, (s, c) => s + c.amountPkr);
 }
 
 /// A travel agent in a salesperson's figures.
@@ -79,9 +79,9 @@ class PerfAgent {
   /// The CEO linked this agent's account to the salesperson.
   bool linked = false;
   int invoices = 0;
-  int salesPkr = 0;
-  int collectedPkr = 0;
-  int get outstandingPkr => salesPkr - collectedPkr;
+  num salesPkr = 0;
+  num collectedPkr = 0;
+  num get outstandingPkr => salesPkr - collectedPkr;
 }
 
 class PerfRow {
@@ -90,32 +90,32 @@ class PerfRow {
   final String name;
   final String dept;
   int invoices = 0;
-  int salesPkr = 0;
-  int collectedPkr = 0;
+  num salesPkr = 0;
+  num collectedPkr = 0;
 
   /// Sales whose cost is confirmed, that cost, and the profit on them.
-  int costedSalesPkr = 0;
-  int confirmedCostPkr = 0;
+  num costedSalesPkr = 0;
+  num confirmedCostPkr = 0;
 
   /// Sales with no confirmed cost yet.
-  int uncostedSalesPkr = 0;
+  num uncostedSalesPkr = 0;
   int uncostedInvoices = 0;
-  final byService = <String, int>{};
+  final byService = <String, num>{};
 
   /// The travel agents this person dealt with or is linked to, by
   /// account id, and the invoices counted on this row.
   final agents = <String, PerfAgent>{};
   final docs = <InvoiceDoc>[];
 
-  int get outstandingPkr => salesPkr - collectedPkr;
-  int get confirmedProfitPkr => costedSalesPkr - confirmedCostPkr;
+  num get outstandingPkr => salesPkr - collectedPkr;
+  num get confirmedProfitPkr => costedSalesPkr - confirmedCostPkr;
 }
 
 class PerfReport {
   PerfReport(this.rows, this.outsideLoaded, [this.costOf = const {}]);
 
   /// Confirmed cost by invoice number; absent or null when not confirmed.
-  final Map<String, int?> costOf;
+  final Map<String, num?> costOf;
 
   /// Highest sales first.
   final List<PerfRow> rows;
@@ -124,13 +124,13 @@ class PerfReport {
   /// earlier sales may be missing.
   final bool outsideLoaded;
 
-  int get salesPkr => rows.fold(0, (s, r) => s + r.salesPkr);
-  int get collectedPkr => rows.fold(0, (s, r) => s + r.collectedPkr);
-  int get invoices => rows.fold(0, (s, r) => s + r.invoices);
-  int get confirmedProfitPkr =>
-      rows.fold(0, (s, r) => s + r.confirmedProfitPkr);
-  int get confirmedCostPkr => rows.fold(0, (s, r) => s + r.confirmedCostPkr);
-  int get uncostedSalesPkr => rows.fold(0, (s, r) => s + r.uncostedSalesPkr);
+  num get salesPkr => rows.fold<num>(0, (s, r) => s + r.salesPkr);
+  num get collectedPkr => rows.fold<num>(0, (s, r) => s + r.collectedPkr);
+  int get invoices => rows.fold<int>(0, (s, r) => s + r.invoices);
+  num get confirmedProfitPkr =>
+      rows.fold<num>(0, (s, r) => s + r.confirmedProfitPkr);
+  num get confirmedCostPkr => rows.fold<num>(0, (s, r) => s + r.confirmedCostPkr);
+  num get uncostedSalesPkr => rows.fold<num>(0, (s, r) => s + r.uncostedSalesPkr);
 }
 
 /// Builds the report. [bookings] may be empty for a login that cannot
@@ -145,13 +145,13 @@ PerfReport salesPerformance(
   String category = '',
   String employee = '',
   bool windowFull = false,
-  Map<String, int> ledgerCosts = const {},
+  Map<String, num> ledgerCosts = const {},
   List<Party> parties = const [],
 }) {
   final partyOf = {for (final p in parties) p.id: p};
   // A cost Accounts posted against the invoice is the cost. Without
   // one, a booking with a cost on every service stands in.
-  final cost = <String, int?>{
+  final cost = <String, num?>{
     for (final b in bookings)
       if (b.invoiceNumber.isNotEmpty && b.stage != BookingStage.cancelled)
         b.invoiceNumber: confirmedBookingCost(b),
@@ -315,7 +315,7 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
       ],
     ];
     List<String> cells(int i, PerfRow r, {bool money = true}) {
-      String m(int v) => money ? moneyPkr(v) : '$v';
+      String m(num v) => money ? moneyPkr(v) : '$v';
       return [
         '${i + 1}', r.name, r.dept, '${r.agents.length}', '${r.invoices}',
         m(r.salesPkr),
@@ -569,7 +569,7 @@ class _PerfDetail extends StatelessWidget {
   final PerfRow row;
 
   /// Given for the logins that may read costs: adds the profit column.
-  final Map<String, int?>? costOf;
+  final Map<String, num?>? costOf;
 
   @override
   Widget build(BuildContext context) {

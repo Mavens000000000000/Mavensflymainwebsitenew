@@ -55,22 +55,22 @@ class TaxSplitStep {
   final String customerName;
 
   /// What the customer owes — unchanged by the split.
-  final int totalPkr;
+  final num totalPkr;
 
   /// The tax that must move out of revenue.
-  final int taxPkr;
+  final num taxPkr;
 
   /// What the sale voucher currently carries, or −1 when there is no
   /// sale voucher at all (an invoice that never posted).
-  final int postedSalePkr;
+  final num postedSalePkr;
 
   final String reason;
 
   /// What the sale voucher must be corrected to.
-  int get targetSalePkr => totalPkr - taxPkr;
+  num get targetSalePkr => totalPkr - taxPkr;
 
   /// How much revenue this one invoice was overstating.
-  int get revenueMovedPkr => postedSalePkr - targetSalePkr;
+  num get revenueMovedPkr => postedSalePkr - targetSalePkr;
 }
 
 /// The dry run: what would be touched, and by how much.
@@ -100,16 +100,16 @@ class TaxSplitPlan {
 
   /// Total revenue that will move out of the Sales accounts and into
   /// Taxes Payable. This is the number a person is really approving.
-  int get revenueMovedPkr =>
-      steps.fold(0, (sum, s) => sum + s.revenueMovedPkr);
+  num get revenueMovedPkr =>
+      steps.fold<num>(0, (sum, s) => sum + s.revenueMovedPkr);
 
   /// The liability that will appear on the balance sheet.
-  int get taxPostedPkr => steps.fold(0, (sum, s) => sum + s.taxPkr);
+  num get taxPostedPkr => steps.fold<num>(0, (sum, s) => sum + s.taxPkr);
 
   /// Per-department effect, because "revenue drops by 480,000" is a
   /// sentence somebody will want broken down before they agree to it.
-  Map<String, int> get byDept {
-    final out = <String, int>{};
+  Map<String, num> get byDept {
+    final out = <String, num>{};
     for (final s in steps) {
       out[s.dept] = (out[s.dept] ?? 0) + s.revenueMovedPkr;
     }
@@ -130,7 +130,7 @@ class TaxSplitPlan {
 /// split is counted and skipped, never re-posted.
 TaxSplitPlan planTaxSplit(
   Iterable<InvoiceDoc> invoices, {
-  required Map<String, int> postedSalePkr,
+  required Map<String, num> postedSalePkr,
   required Set<String> hasTaxVoucher,
 }) {
   final steps = <TaxSplitStep>[];

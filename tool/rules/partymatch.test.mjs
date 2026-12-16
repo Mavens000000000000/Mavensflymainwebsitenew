@@ -144,8 +144,8 @@ check('a forward-dated sale is possible',
   !/lastDate: DateTime\.now\(\)\.add\(const Duration\(days: 1\)\),\s*\n\s*\)/
     .test(FIN) && /lastDate: DateTime\(DateTime\.now\(\)\.year \+ 2\)/.test(FIN),
   'a deposit against next month\'s departure could not be entered');
-check('a decimal amount is rounded, not refused',
-  /double\.tryParse\(typed\)/.test(FIN) && /asDouble\.round\(\)/.test(FIN),
+check('a decimal amount is kept to two places, not refused',
+  /double\.tryParse\(typed\)/.test(FIN) && /money2\(asDouble\)/.test(FIN),
   '"12,500.50" answered "Enter a valid amount"');
 check('and a genuinely bad amount says what it saw',
   /is not a number/.test(FIN));

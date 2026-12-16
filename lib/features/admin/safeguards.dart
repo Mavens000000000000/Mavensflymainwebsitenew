@@ -170,14 +170,14 @@ String reminderMessage(Map<String, dynamic> party, {String company = 'MavensFLY'
   final lines = [
     for (final i in (party['invoices'] as List? ?? const []))
       if (i is Map)
-        '• ${i['number']} — ${formatPkr((i['duePkr'] as num).round())} '
+        '• ${i['number']} — ${formatPkr((i['duePkr'] as num))} '
             '(${i['days']} days)',
   ];
   return 'Assalam o Alaikum ${party['name']},\n'
       'This is a kind reminder from $company. The following '
       '${lines.length == 1 ? 'invoice is' : 'invoices are'} still '
       'outstanding:\n${lines.join('\n')}\n'
-      'Total due: ${formatPkr((party['duePkr'] as num).round())}.\n'
+      'Total due: ${formatPkr((party['duePkr'] as num))}.\n'
       'Kindly arrange the payment at your earliest. Thank you.';
 }
 
@@ -203,7 +203,7 @@ Future<void> showOverdue(BuildContext context,
                               ? 'Nothing is overdue.'
                               : '${data['invoices']} invoices unpaid for '
                                   '${data['days']} days or more · '
-                                  '${formatPkr((data['totalPkr'] as num).round())} due',
+                                  '${formatPkr((data['totalPkr'] as num))} due',
                           key: const ValueKey('overdue-summary'),
                           style: AppType.body(color: cc.textSecondary)),
                       const SizedBox(height: AppSpace.md),
@@ -224,7 +224,7 @@ Future<void> showOverdue(BuildContext context,
                                     child: Text(
                                         '${p['agent'] == true ? 'Agent' : 'Customer'}: '
                                         '${p['name']} · '
-                                        '${formatPkr((p['duePkr'] as num).round())} · '
+                                        '${formatPkr((p['duePkr'] as num))} · '
                                         'oldest ${p['oldestDays']} days',
                                         style: AppType.body().copyWith(
                                             fontWeight: FontWeight.w700)),
@@ -244,8 +244,8 @@ Future<void> showOverdue(BuildContext context,
                                   if (i is Map)
                                     Text(
                                         '${i['number']} · ${i['date']} · '
-                                        '${formatPkr((i['duePkr'] as num).round())} due of '
-                                        '${formatPkr((i['totalPkr'] as num).round())} · '
+                                        '${formatPkr((i['duePkr'] as num))} due of '
+                                        '${formatPkr((i['totalPkr'] as num))} · '
                                         '${i['days']} days',
                                         style: AppType.bodyDense()),
                               ]),
@@ -266,10 +266,10 @@ Future<void> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
       await repo.saveInvoice(doc, existingId: p['existingId'] as String?);
     case 'refund':
       await repo.cancelInvoiceDoc(doc,
-          refund: true, refundPkr: (p['refundPkr'] as num).round());
+          refund: true, refundPkr: (p['refundPkr'] as num));
     case 'receipt':
       await repo.editReceipt(doc,
-          amountPkr: (p['amountPkr'] as num).round(),
+          amountPkr: (p['amountPkr'] as num),
           method: '${p['method']}',
           paidAt: DateTime.parse('${p['paidAt']}'),
           reference: '${p['reference'] ?? ''}');
@@ -378,7 +378,7 @@ class _ApprovalsDialogState extends State<_ApprovalsDialog> {
 Future<bool> queueIfOverLimit(BuildContext context,
     {required Books books,
     required String type,
-    required int amountPkr,
+    required num amountPkr,
     required String recordId,
     required String number,
     required String summary,

@@ -3,6 +3,7 @@
 /// tickets) instead of the desk typing it.
 library;
 
+import 'traveller_register.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
@@ -14,7 +15,6 @@ import '../../data/invoice_service_lines.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/travel_package.dart';
 import '../../data/traveller_lists.dart';
-import 'traveller_lists.dart';
 import 'widgets/admin_ui.dart' show dialogWidth;
 import 'widgets/console_components.dart';
 
@@ -106,7 +106,7 @@ class _ServiceFormState extends State<_ServiceForm> {
     super.dispose();
   }
 
-  int? _money(TextEditingController c) {
+  num? _money(TextEditingController c) {
     final v = parseMoneyInput(c.text).value;
     return v == null || v <= 0 ? null : v;
   }
@@ -233,16 +233,12 @@ class _ServiceFormState extends State<_ServiceForm> {
   /// The saved traveller lists, to tick names from. Null when closed
   /// without choosing.
   Future<List<ListedTraveller>?> _pickTravellers() async {
-    final picked = await showDialog<TravellerPick>(
-      context: context,
-      builder: (_) => TravellerListDialog(
-        canManage: false,
+    // The whole register: saved lists and imported sheets together.
+    final picked = await showTravellerRegister(context,
         pickFor: 'this ${widget.service.label.toLowerCase()}',
-        initialAccountName: widget.customerName,
-      ),
-    );
-    if (picked == null || picked.travellers.isEmpty) return null;
-    return picked.travellers;
+        account: widget.customerName);
+    if (picked == null || picked.isEmpty) return null;
+    return picked;
   }
 
   Widget _pickButton(VoidCallback onPressed) => Align(
@@ -333,7 +329,7 @@ class _ServiceFormState extends State<_ServiceForm> {
   /// Works the selling price out of the cost: cost in the vendor's
   /// currency, the rate, extra charges and the margin. Internal only:
   /// nothing here is written on the invoice except the price it gives.
-  Widget _pricing(String target, void Function(int sellingPkr) apply) {
+  Widget _pricing(String target, void Function(num sellingPkr) apply) {
     double? num(String k) =>
         double.tryParse(_ctrl(k).text.replaceAll(',', '').trim());
     final cost = num('pCost');
@@ -344,8 +340,8 @@ class _ServiceFormState extends State<_ServiceForm> {
         : priceFromCost(
             cost: cost,
             rate: rate,
-            chargesPkr: (num('pCharges') ?? 0).round(),
-            marginPkr: (num('pMargin') ?? 0).round());
+            chargesPkr: money2(num('pCharges') ?? 0),
+            marginPkr: money2(num('pMargin') ?? 0));
     return Container(
       key: const ValueKey('svc-pricing'),
       margin: const EdgeInsets.only(bottom: AppSpace.sm),
@@ -547,6 +543,10 @@ class _ServiceFormState extends State<_ServiceForm> {
               _pick('mealPlan', 'Meal plan', kMealPlans),
               _text('guests', 'Guests', number: true),
             ]),
+            _row([
+              _text('hcn', 'Hotel confirmation no. (HCN)',
+                  hint: 'Add when the hotel allots it'),
+            ]),
             _names('names', 'Guest names and passport numbers (printed)'),
             _pickButton(() => _pickNames('names', countKey: 'guests')),
             _pricing('rate per night', (v) => _ctrl('rate').text = '$v'),
@@ -686,6 +686,7 @@ class _ServiceFormState extends State<_ServiceForm> {
                 mealPlan: t('mealPlan'),
                 guests: int.tryParse(t('guests')) ?? 0,
                 guestNames: t('names'),
+                confirmationNo: t('hcn'),
                 ratePerNightPkr: rate)
           ],
           problem: null
@@ -751,7 +752,7 @@ class _ServiceFormState extends State<_ServiceForm> {
   @override
   Widget build(BuildContext context) {
     final built = _build();
-    final total = built.lines.fold<int>(0, (s, l) => s + l.totalPkr);
+    final total = built.lines.fold<num>(0, (s, l) => s + l.totalPkr);
     return AlertDialog(
       title: Text('Add ${widget.service.label.toLowerCase()}'),
       content: SizedBox(

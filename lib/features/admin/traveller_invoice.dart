@@ -72,7 +72,7 @@ bool travellerOnInvoice(InvoiceDoc? invoice, String label, Pilgrim p) {
 /// One line per traveller. A price of 0 means "not typed yet": the
 /// invoice editor leaves it blank and will not save without one.
 List<InvoiceItem> travellerInvoiceLines(String label, List<Pilgrim> travellers,
-        {int unitPkr = 0}) =>
+        {num unitPkr = 0}) =>
     [
       for (final p in travellers)
         InvoiceItem(
@@ -152,7 +152,7 @@ class _BillState extends State<BillTravellersDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final unit = int.tryParse(_price.text.replaceAll(',', '').trim()) ?? 0;
+    final unit = parseAmount(_price.text) ?? 0;
     final n = _ticked.length;
     final inv = widget.invoice;
     return AlertDialog(
@@ -213,7 +213,7 @@ class _BillState extends State<BillTravellersDialog> {
                   controller: _price,
                   keyboardType: TextInputType.number,
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9,]')),
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]')),
                   ],
                   decoration: const InputDecoration(
                       labelText: 'Price for each traveller (PKR)',
@@ -339,6 +339,7 @@ List<InvoiceItem> bookingInvoiceLines(ConfirmedBooking b) {
               if (c.pax > 0) '${c.pax} traveller${c.pax == 1 ? '' : 's'}',
             ].join(' · '),
             unitPkr: c.sellPkr,
+            unitFx: num.tryParse('${c.fields['sellFx'] ?? ''}') ?? 0,
             details: [
               if (namesFromTravellersText([c.fields['travellers']])
                   case final names when names.isNotEmpty)
@@ -353,9 +354,18 @@ Future<void> raiseBookingInvoice(BuildContext context,
     ProviderContainer container, ConfirmedBooking b,
     {required Future<void> Function(InvoiceDoc saved) onSaved}) {
   final lines = bookingInvoiceLines(b);
+  // Sold in one foreign currency throughout: the invoice is issued in it.
+  final live = [
+    for (final c in b.components)
+      if (c.status != ComponentStatus.cancelled) c,
+  ];
+  final currencies = {
+    for (final c in live) '${c.fields['sellCurrency'] ?? 'PKR'}',
+  };
   return showInvoiceEditor(context, container,
       partyType: b.isB2b ? 'b2b' : 'b2c',
       bookingNumber: b.number,
+      prefillCurrency: currencies.length == 1 ? currencies.first : 'PKR',
       prefillAgentId: b.agentId,
       prefillName: b.customerName,
       prefillPhone: b.phone,

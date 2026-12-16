@@ -223,7 +223,7 @@ class _Api implements QuotationLinkApi {
     required String vendorId,
     required String service,
     required String currency,
-    required int amount,
+    required num amount,
     double rate = 1,
     String reference = '',
     String note = '',
@@ -256,12 +256,23 @@ class _Api implements QuotationLinkApi {
           preparedBy: 'Sana Khalid',
           invoiceNumber: 'MF-INV-1',
           badges: QuotationBadges({'invoice': 'Invoiced', 'vendor': 'Cost entered'}),
+          lines: [
+            (
+              ref: QuotationLineRef('k1', 'HOTEL', 'Swissotel Makkah', 'hotels'),
+              costs: <QuotationCost>[],
+            ),
+          ],
+          otherCosts: <QuotationCost>[],
         ),
       ];
 
   @override
   Future<({List<QuotationPerfRow> rows, bool everyone})> performance(
-          {String from = '', String to = ''}) async =>
+          {String from = '',
+          String to = '',
+          String by = '',
+          String type = '',
+          String client = ''}) async =>
       (
         rows: const [
           QuotationPerfRow(
@@ -479,13 +490,13 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('More actions'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Create invoice'));
+    // Confirmed: the only step offered is bringing the invoice that
+    // stands to the quotation, never a second invoice.
+    expect(find.text('Confirm quotation'), findsNothing);
+    await t.tap(find.text('Update invoice'));
     await t.pumpAndSettle();
-    expect(
-        find.text('Q-1 is already invoiced as MF-INV-1. Open Progress and '
-            'history to see it.'),
-        findsOneWidget);
     expect(find.text('New invoice'), findsNothing);
+    expect(find.text('Quotation confirmed'), findsNothing);
   });
 
   testWidgets('a list whose badges cannot be read still lists', (t) async {

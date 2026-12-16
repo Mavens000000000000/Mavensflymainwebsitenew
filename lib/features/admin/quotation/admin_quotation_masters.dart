@@ -168,8 +168,8 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
                 boxShadow: AppShadows.e1,
               ),
               child: Text(
-                'Sample rows for now — the live masters need the approved '
-                'script update. Rates shown are 0 (no rate stored).',
+                'Sample rows for now: the saved rates could not be loaded '
+                'from the console. Rates shown are 0 (no rate stored).',
                 style: AppType.bodySmall(color: cc.ink700),
               ),
             ),

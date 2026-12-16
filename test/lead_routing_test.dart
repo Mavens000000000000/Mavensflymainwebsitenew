@@ -124,8 +124,8 @@ void main() {
       expect(leadFrom({'valuePkr': 'lots'}).valuePkr, 0);
     });
 
-    test('a double rounds rather than throwing', () {
-      expect(leadFrom({'valuePkr': 450000.4}).valuePkr, 450000);
+    test('a double is kept rather than throwing', () {
+      expect(leadFrom({'valuePkr': 450000.4}).valuePkr, 450000.4);
     });
   });
 

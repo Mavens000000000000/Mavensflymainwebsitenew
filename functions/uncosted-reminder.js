@@ -56,7 +56,7 @@ function uncostedInvoices(invoices, txns) {
   return out;
 }
 
-const rs = (n) => `Rs ${Math.round(n).toLocaleString("en-US")}`;
+const rs = (n) => `Rs ${(Math.round(n * 100) / 100).toLocaleString("en-US")}`;
 
 /** The words of the day's reminder, or null when there is nothing. */
 function reminderText(rows, today) {

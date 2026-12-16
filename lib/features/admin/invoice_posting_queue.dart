@@ -23,7 +23,7 @@ import 'widgets/admin_ui.dart';
 bool canPostLedger(StaffMember? me) =>
     me != null &&
     me.enabled &&
-    (me.department == Department.accounts ||
+    (me.worksAccounts ||
         me.department == Department.superAdmin);
 
 /// The invoice keeps the person who raised it, whoever saves it later.
@@ -115,7 +115,7 @@ class _QueueState extends ConsumerState<InvoicePostingQueue> {
   Widget build(BuildContext context) {
     final list = ref.watch(pendingLedgerInvoicesProvider);
     if (list.isEmpty) return const SizedBox.shrink();
-    final total = list.fold(0, (s, d) => s + d.totalPkr);
+    final total = list.fold<num>(0, (s, d) => s + d.totalPkr);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.smd),
       child: AdminPanel(

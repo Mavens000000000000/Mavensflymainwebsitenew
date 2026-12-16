@@ -1,3 +1,4 @@
+import '../../core/utils/format.dart';
 import 'dart:async';
 
 import '../../core/utils/speed_log.dart';
@@ -210,7 +211,7 @@ Stream<T> _firstEventWithin<T>(Stream<T> source, Duration limit) {
 bool canAccessDept(StaffMember? me, String dept) =>
     me != null &&
     (me.department == Department.superAdmin ||
-        me.department == Department.accounts ||
+        me.worksAccounts ||
         me.department.id == dept);
 
 /// Resolved finance permissions for the signed-in user.
@@ -224,7 +225,7 @@ final finPermsProvider = Provider<FinanceUser>((ref) {
   if (me.department == Department.superAdmin) {
     return FinanceUser(email: me.email, admin: true);
   }
-  if (me.department != Department.accounts) {
+  if (!me.worksAccounts) {
     return FinanceUser(email: me.email, enabled: false);
   }
   final users = ref.watch(financeUsersProvider).value;
@@ -290,7 +291,7 @@ Stream<List<(String, Map<String, dynamic>)>> _leadDocs(
       s.docs.map((d) => (d.id, d.data())).toList(growable: false);
   final everything = isLeadManager(me) ||
       // Accounts verifies the payment on a website booking.
-      (collection == 'bookings' && me.department == Department.accounts);
+      (collection == 'bookings' && me.worksAccounts);
   if (everything) {
     return col
         .orderBy('createdAt', descending: true)
@@ -576,6 +577,12 @@ final invoicesWindowProvider =
 final viewScopeProvider = Provider<ViewScope?>(
     (ref) => viewScopeOf(ref.watch(staffSelfProvider).value));
 
+/// A part of a joined list that may be refused: empty until it answers.
+Stream<List<T>> _softLive<T>(Stream<List<T>> s) async* {
+  yield <T>[];
+  yield* s.handleError((_) {});
+}
+
 final invoicesProvider = StreamProvider<List<InvoiceDoc>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
   final scope = ref.watch(viewScopeProvider);
@@ -590,6 +597,20 @@ final invoicesProvider = StreamProvider<List<InvoiceDoc>>((ref) {
       [
         col.where('dept', isEqualTo: scope.dept).snapshots().map(read),
         col.where('createdBy', isEqualTo: scope.email).snapshots().map(read),
+        // And the ones this login posted from the Posting Center or
+        // raised by confirming a quotation: those carry the selling
+        // desk's department and the sales agent's name, so without
+        // these two the person who made the invoice could not see it.
+        // Until the matching database rule is published these two are
+        // refused; they then add nothing instead of breaking the list.
+        _softLive(col
+            .where('postedBy', isEqualTo: scope.email)
+            .snapshots()
+            .map(read)),
+        _softLive(col
+            .where('confirmedBy', isEqualTo: scope.email)
+            .snapshots()
+            .map(read)),
       ],
       id: (d) => d.id,
       sort: (a, b) => (b.createdAt ?? DateTime(2000))
@@ -1460,7 +1481,7 @@ class AdminRepo {
   Future<AutoPostResult> autoPost({
     required VoucherType voucher,
     required String refNo,
-    required int amountPkr,
+    required num amountPkr,
     String? debitAccountId,
     String? creditAccountId,
     String debitAccount = '',
@@ -1486,6 +1507,12 @@ class AdminRepo {
     /// back-dated invoice silently moved revenue between months and the
     /// P&L for a closed period changed after it was read.
     DateTime? date,
+
+    /// Money that moved in another currency: its amount and the rate
+    /// it was converted at, kept beside the rupees.
+    String currency = 'PKR',
+    double fxRate = 0,
+    num amountFx = 0,
   }) async {
     if (amountPkr <= 0 || refNo.isEmpty) return AutoPostResult.nothingToPost;
     // The duplicate look-up and the two account look-ups do not depend
@@ -1540,7 +1567,7 @@ class AdminRepo {
         if (value == null) return;
         if (existing[key] != value) updates[key] = value;
       }
-      if ((existing['amountPkr'] as num? ?? 0).toInt() != amountPkr) {
+      if ((existing['amountPkr'] as num? ?? 0) != amountPkr) {
         updates['amountPkr'] = amountPkr;
       }
       set('partyId', partyId);
@@ -1589,6 +1616,11 @@ class AdminRepo {
           refNo: refNo,
           createdBy: _me?.email ?? 'auto-post',
           approved: canApprovePostings,
+          currency: currency != 'PKR' && amountFx > 0 && fxRate > 0
+              ? currency
+              : 'PKR',
+          fxRate: currency != 'PKR' && amountFx > 0 ? fxRate : 0,
+          amountFx: currency != 'PKR' && fxRate > 0 ? amountFx : 0,
         ).toMap());
     await _log('auto-post', '${voucher.label} $refNo (PKR $amountPkr)');
     // Filed under the party's sub-head (the server does it too).
@@ -1685,6 +1717,22 @@ class AdminRepo {
           note: 'Created for ${doc.customerName}, Rs ${doc.totalPkr}'));
     }
     String? serverWhy;
+    // An invoice in SAR or USD is posted by the server, which checks
+    // its rate against the daily rate and keeps the amount and rate
+    // on the ledger entry.
+    if (doc.kind == 'invoice' && doc.isForeign) {
+      final refused = await postInvoiceSaleOnServer(id);
+      await _announceInvoice(doc).catchError((_) {});
+      if (refused == null) {
+        return InvoiceSaveResult(id: id, ledgerPosted: true);
+      }
+      final why = 'The invoice is saved. $refused';
+      await col.doc(id).set({
+        'ledgerPending': true,
+        'ledgerError': why,
+      }, SetOptions(merge: true)).catchError((_) {});
+      return InvoiceSaveResult(id: id, ledgerPosted: false, reason: why);
+    }
     try {
       await _postInvoiceLedger(doc, invoiceId: id);
     } catch (e) {
@@ -1768,14 +1816,14 @@ class AdminRepo {
         .where('voided', isEqualTo: false)
         .get();
 
-    final postedSale = <String, int>{};
+    final postedSale = <String, num>{};
     final hasTax = <String>{};
     for (final d in txns.docs) {
       final m = d.data();
       final ref = m['refNo'] as String? ?? '';
       if (ref.isEmpty) continue;
       if (m['voucher'] == VoucherType.sale.name) {
-        postedSale[ref] = (m['amountPkr'] as num? ?? 0).toInt();
+        postedSale[ref] = (m['amountPkr'] as num? ?? 0);
       } else if (ref.endsWith('-TAX')) {
         hasTax.add(ref.substring(0, ref.length - 4));
       }
@@ -1835,7 +1883,7 @@ class AdminRepo {
   /// Returns 0 on any read failure — the caller then posts the advance
   /// exactly as it did before this existed, which is the behaviour that
   /// was correct for every invoice that has never been marked paid.
-  Future<int> _settledByReceipt(String invoiceNumber) async {
+  Future<num> _settledByReceipt(String invoiceNumber) async {
     try {
       final rcp = await _db
           .collection('finTxns')
@@ -1844,8 +1892,8 @@ class AdminRepo {
           .get();
       var settled = rcp.docs
           .where((d) => d.data()['voided'] != true)
-          .fold<int>(
-              0, (a, d) => a + (d.data()['amountPkr'] as num? ?? 0).toInt());
+          .fold<num>(
+              0, (a, d) => a + (d.data()['amountPkr'] as num? ?? 0));
       // Instalment receipts (recordInvoicePayment) post under
       // `<RCP>-P<paid-so-far>` references. They are settled cash in
       // exactly the same sense — without counting them here, the
@@ -1863,8 +1911,8 @@ class AdminRepo {
           .where((d) =>
               d.data()['voided'] != true &&
               d.data()['voucher'] == VoucherType.receipt.name)
-          .fold<int>(
-              0, (a, d) => a + (d.data()['amountPkr'] as num? ?? 0).toInt());
+          .fold<num>(
+              0, (a, d) => a + (d.data()['amountPkr'] as num? ?? 0));
       return settled;
     } catch (_) {
       return 0;
@@ -2073,7 +2121,7 @@ class AdminRepo {
   /// sales (the income reverses), Cr Bank & Cash, on the customer's
   /// party so their statement shows the money going back.
   Future<void> cancelInvoiceDoc(InvoiceDoc doc,
-      {bool refund = false, int refundPkr = 0}) async {
+      {bool refund = false, num refundPkr = 0}) async {
     await _cancelInvoiceDoc(doc, refund: refund, refundPkr: refundPkr);
     unawaited(addRecordHistory(
         recordId: doc.id,
@@ -2085,7 +2133,7 @@ class AdminRepo {
   }
 
   Future<void> _cancelInvoiceDoc(InvoiceDoc doc,
-      {bool refund = false, int refundPkr = 0}) async {
+      {bool refund = false, num refundPkr = 0}) async {
     final txns = await _db
         .collection('finTxns')
         .where('refNo', isGreaterThanOrEqualTo: doc.number)
@@ -2188,7 +2236,7 @@ class AdminRepo {
       InvoiceDoc invoice, String method) async {
     final receipt = await _markInvoicePaid(invoice, method);
     _paymentHistory(
-        invoice, receipt, invoice.totalPkr - invoice.paidPkr, method);
+        invoice, receipt, invoice.balancePkr, method);
     return receipt;
   }
 
@@ -2210,7 +2258,7 @@ class AdminRepo {
     //
     // A zero remaining is not a reason to invent an amount. It is a
     // reason to stop.
-    final remaining = invoice.totalPkr - invoice.paidPkr;
+    final remaining = invoice.balancePkr;
     if (invoice.status == 'cancelled') {
       throw StateError(
           '${invoice.number} is cancelled. Raise a new invoice rather '
@@ -2239,6 +2287,7 @@ class AdminRepo {
           plainTaken: taken.docs.isNotEmpty),
       kind: 'receipt',
       partyType: invoice.partyType,
+      agentId: invoice.agentId,
       customerName: invoice.customerName,
       agencyName: invoice.agencyName,
       phone: invoice.phone,
@@ -2303,7 +2352,7 @@ class AdminRepo {
     // Last, and only now: the state change that hides the button.
     await _db.collection('invoices').doc(invoice.id).update({
       'status': 'paid',
-      'paidPkr': invoice.totalPkr,
+      'paidPkr': money2(invoice.totalPkr),
       'paidAt': DateTime.now().toUtc().toIso8601String(),
       'paymentMethod': method,
     });
@@ -2331,7 +2380,7 @@ class AdminRepo {
 
   /// What a receipt stands at in the ledger, and the invoice it paid.
   /// Throws a sentence when either cannot be found.
-  Future<({int amountPkr, InvoiceDoc invoice, Map<String, dynamic> entry})>
+  Future<({num amountPkr, InvoiceDoc invoice, Map<String, dynamic> entry})>
       receiptInLedger(InvoiceDoc receipt) async {
     final found = await _db
         .collection('finTxns')
@@ -2363,7 +2412,7 @@ class AdminRepo {
                   ? receipt.relatedNumber
                   : receipt.number
                       .replaceFirst('RCP', 'INV')
-                      .replaceAll(RegExp(r'-P\d+$'), ''))
+                      .replaceAll(RegExp(r'-P[\d.]+$'), ''))
           .limit(1)
           .get();
       if (byNumber.docs.isNotEmpty) inv = byNumber.docs.first;
@@ -2372,7 +2421,7 @@ class AdminRepo {
       throw StateError('The invoice of ${receipt.number} was not found.');
     }
     return (
-      amountPkr: ((entry['amountPkr'] as num?) ?? 0).round(),
+      amountPkr: ((entry['amountPkr'] as num?) ?? 0),
       invoice: InvoiceDoc.fromMap(inv.id, inv.data() ?? const {}),
       entry: entry,
     );
@@ -2384,7 +2433,7 @@ class AdminRepo {
   /// ledger does not hold.
   Future<void> editReceipt(
     InvoiceDoc receipt, {
-    required int amountPkr,
+    required num amountPkr,
     required String method,
     required DateTime paidAt,
     String reference = '',
@@ -2441,12 +2490,12 @@ class AdminRepo {
         'discountPct': 0,
         'marginPkr': 0,
         'taxPkr': 0,
-        'paidPkr': amountPkr,
+        'paidPkr': money2(amountPkr),
       },
     });
-    final paidAfter = invoice.paidPkr - now.amountPkr + amountPkr;
+    final paidAfter = money2(invoice.paidPkr - now.amountPkr + amountPkr);
     await _db.collection('invoices').doc(invoice.id).update({
-      if (changed) 'paidPkr': paidAfter,
+      if (changed) 'paidPkr': money2(paidAfter),
       if (changed)
         'status': statusAfterPayment(
             totalPkr: invoice.totalPkr,
@@ -2502,15 +2551,21 @@ class AdminRepo {
   /// instalment, not the whole invoice.
   Future<InvoiceDoc> recordInvoicePayment(
     InvoiceDoc invoice, {
-    required int amountPkr,
+    required num amountPkr,
     required String method,
     required DateTime paidAt,
     String reference = '',
     String? accountId,
     String payerName = '',
     String remarks = '',
+    String currency = 'PKR',
+    double fxRate = 0,
+    num amountFx = 0,
   }) async {
     final receipt = await _recordInvoicePayment(invoice,
+        currency: currency,
+        fxRate: fxRate,
+        amountFx: amountFx,
         amountPkr: amountPkr,
         method: method,
         paidAt: paidAt,
@@ -2531,7 +2586,7 @@ class AdminRepo {
   /// posted is not posted twice: pressing Post again after a failure
   /// carries on from where it stopped.
   Future<List<InvoiceDoc>> recordCombinedPayment(
-    List<({InvoiceDoc invoice, int amountPkr})> shares, {
+    List<({InvoiceDoc invoice, num amountPkr})> shares, {
     required String group,
     required String method,
     required DateTime paidAt,
@@ -2539,7 +2594,10 @@ class AdminRepo {
     String? accountId,
     String payerName = '',
     String remarks = '',
+    String currency = 'PKR',
+    double fxRate = 0,
   }) async {
+    final fx = currency != 'PKR' && fxRate > 0;
     final live = [
       for (final s in shares)
         if (s.amountPkr > 0) s,
@@ -2568,6 +2626,9 @@ class AdminRepo {
             accountId: accountId,
             payerName: payerName,
             remarks: remarks,
+            currency: fx ? currency : 'PKR',
+            fxRate: fx ? fxRate : 0,
+            amountFx: fx ? money2(s.amountPkr / fxRate) : 0,
             group: group,
             notify: false);
       } catch (e) {
@@ -2579,7 +2640,7 @@ class AdminRepo {
       _paymentHistory(s.invoice, receipt, s.amountPkr, method);
       receipts.add(receipt);
     }
-    final total = live.fold<int>(0, (a, s) => a + s.amountPkr);
+    final total = live.fold<num>(0, (a, s) => a + s.amountPkr);
     await _logBestEffort(
         'payment',
         'Combined receipt $group: PKR $total ($method) over '
@@ -2602,8 +2663,8 @@ class AdminRepo {
   }
 
   void _paymentHistory(
-      InvoiceDoc invoice, InvoiceDoc receipt, int amountPkr, String method) {
-    final paid = invoice.paidPkr + amountPkr;
+      InvoiceDoc invoice, InvoiceDoc receipt, num amountPkr, String method) {
+    final paid = money2(invoice.paidPkr + amountPkr);
     unawaited(addRecordHistory(
         recordId: invoice.id,
         number: invoice.number,
@@ -2618,7 +2679,7 @@ class AdminRepo {
 
   Future<InvoiceDoc> _recordInvoicePayment(
     InvoiceDoc invoice, {
-    required int amountPkr,
+    required num amountPkr,
     required String method,
     required DateTime paidAt,
     String reference = '',
@@ -2628,6 +2689,11 @@ class AdminRepo {
     String? accountId,
     String payerName = '',
     String remarks = '',
+
+    /// Paid in another currency: the amount handed over and the rate.
+    String currency = 'PKR',
+    double fxRate = 0,
+    num amountFx = 0,
 
     /// The combined receipt this is one share of; '' for a payment of
     /// its own.
@@ -2643,12 +2709,13 @@ class AdminRepo {
     if (error != null) {
       throw StateError('${invoice.number}: $error Nothing was posted.');
     }
-    final paidAfter = invoice.paidPkr + amountPkr;
+    final paidAfter = money2(invoice.paidPkr + amountPkr);
     final ref = reference.trim();
     final receipt = InvoiceDoc(
       number: instalmentReceiptNumber(invoice.number, paidAfter),
       kind: 'receipt',
       partyType: invoice.partyType,
+      agentId: invoice.agentId,
       customerName: invoice.customerName,
       agencyName: invoice.agencyName,
       phone: invoice.phone,
@@ -2657,9 +2724,16 @@ class AdminRepo {
       serviceCategory: invoice.serviceCategory,
       items: [
         InvoiceItem(
-            title: 'Payment against ${invoice.number}',
+            title: 'Payment against ${invoice.number}'
+                '${currency != 'PKR' && amountFx > 0 ? ': $currency $amountFx at $fxRate' : ''}',
             unitPkr: amountPkr),
       ],
+      currency: currency != 'PKR' && amountFx > 0 && fxRate > 0
+          ? currency
+          : 'PKR',
+      fxRate: currency != 'PKR' && amountFx > 0 ? '$fxRate' : '',
+      totalFx: currency != 'PKR' ? amountFx : 0,
+      rateSource: currency != 'PKR' && amountFx > 0 ? 'daily' : '',
       paidPkr: amountPkr,
       status: 'paid',
       notes: [
@@ -2691,6 +2765,7 @@ class AdminRepo {
       creditAccountId: kAccountsReceivableId,
       description:
           'Payment ${invoice.number} — ${invoice.customerName} via $method'
+          '${currency != 'PKR' && amountFx > 0 ? ' · $currency $amountFx at $fxRate' : ''}'
           '${group.isEmpty ? '' : ' · Receipt $group'}'
           '${ref.isEmpty ? '' : ' · Ref: $ref'}'
           '${payerName.trim().isEmpty ? '' : ' · Paid by ${payerName.trim()}'}',
@@ -2699,6 +2774,9 @@ class AdminRepo {
       // The day the money arrived, not the day the invoice was
       // raised — the whole point of a dated instalment receipt.
       date: paidAt,
+      currency: currency,
+      fxRate: fxRate,
+      amountFx: amountFx,
     );
     // The receipt DOCUMENT, keyed on its own number so a retry after
     // a mid-sequence failure updates it rather than minting a second.
@@ -2715,7 +2793,7 @@ class AdminRepo {
         paidAfterPkr: paidAfter,
         status: invoice.status,
       ),
-      'paidPkr': paidAfter,
+      'paidPkr': money2(paidAfter),
       'paidAt': paidAt.toUtc().toIso8601String(),
       'paymentMethod': method,
     });

@@ -68,7 +68,7 @@ class QuoteInsight {
   /// How much more than the cheapest available quote, in rupees. 0 for
   /// the cheapest. Shown as money rather than a percentage because that
   /// is what the difference actually costs.
-  final int deltaFromCheapestPkr;
+  final num deltaFromCheapestPkr;
 
   /// Things a person should look at before approving. Never blocking —
   /// a supplier really can be cheaper — but never hidden either.

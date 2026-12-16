@@ -68,7 +68,9 @@ function mountDocuments(app, { express, db, log, requireStaffAny,
     return { email: gate.email, name: String(staff.name || gate.email),
       department: String(staff.department || ""), owner,
       manager: staff.role === "systemAdmin",
-      deptAdmin: staff.role === "deptAdmin" };
+      deptAdmin: staff.role === "deptAdmin",
+      accounts: staff.department === "accounts" ||
+        (staff.perms || {})["accounts.desk"] === true };
   };
   const route = (fn) => async (req, res, next) => {
     try {

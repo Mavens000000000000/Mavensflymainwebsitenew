@@ -8,11 +8,22 @@
 /// declares, so a new service gets its own form for free too.
 library;
 
+import 'widgets/fx_convert.dart';
+import 'widgets/vendor_field.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:intl/intl.dart';
+
+import '../../core/utils/export/invoice_pdf.dart';
+import '../../core/utils/export/pdf_deliver.dart';
+import '../../core/utils/format.dart' show money;
+import '../../data/finance_providers.dart' show docSettingsProvider;
+import '../../data/repositories.dart' show paymentSettingsProvider;
+import 'admin_invoices.dart' show receivePaymentOn;
+import 'fx_payment_dialog.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
@@ -22,6 +33,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
 import 'admin_providers.dart';
 import '../../data/booking_costs.dart';
+import '../../data/quotation_link.dart' show syncHotelConfirmation;
 import 'booking_cost_providers.dart';
 import 'booking_costing.dart';
 import 'booking_documents_panel.dart';
@@ -32,6 +44,7 @@ import '../../data/models/pilgrims.dart';
 import 'pilgrims_panel.dart';
 import 'ticket_changes_panel.dart';
 import 'traveller_invoice.dart';
+import 'traveller_register.dart';
 import 'traveller_lists.dart';
 import 'booking_service_form.dart'
     show pickedClockShown, serviceDatesToStore;
@@ -394,6 +407,7 @@ class BookingDetailDialog extends ConsumerWidget {
                       : 'Raise customer invoice'),
                 ),
             ]),
+          if (m.hasInvoice) _invoiceAndPayments(context, ref, b),
           const SizedBox(height: AppSpace.sm),
           // Cost and margin are behind `accounts.costing`. The desk
           // sells; it does not need to know what we paid, and a margin
@@ -401,7 +415,8 @@ class BookingDetailDialog extends ConsumerWidget {
           // Selling, received and outstanding are never hidden — a desk
           // that cannot see what it sold something for cannot work.
           Wrap(spacing: AppSpace.lg, runSpacing: AppSpace.sm, children: [
-            _fig('Selling', m.hasInvoice ? m.invoicedPkr : m.sellPkr),
+            _fig('Selling', m.hasInvoice ? m.invoicedPkr : m.sellPkr,
+                caption: m.hasInvoice ? null : _soldIn(b)),
             if (showCosts) _fig('Cost', m.costPkr),
             if (showCosts)
               _fig('Margin', m.marginPkr,
@@ -418,7 +433,103 @@ class BookingDetailDialog extends ConsumerWidget {
     );
   }
 
-  Widget _fig(String label, int pkr, {String? caption, Color? colour}) =>
+  /// The booking's invoice, every payment received on it, and the way
+  /// to take the next one. All of it is the invoice's own: the receipt
+  /// is posted by the one receipt path Invoices & Receipts uses.
+  Widget _invoiceAndPayments(
+      BuildContext context, WidgetRef ref, ConfirmedBooking b) {
+    final all = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final inv = all
+        .where((i) => i.number == b.invoiceNumber && i.kind == 'invoice')
+        .firstOrNull;
+    if (inv == null) return const SizedBox.shrink();
+    final receipts = [
+      for (final r in all)
+        if (r.kind == 'receipt' &&
+            r.relatedNumber == inv.number &&
+            r.status != 'cancelled')
+          r,
+    ]..sort((a, c) => (a.paidAt ?? a.createdAt ?? DateTime(0))
+        .compareTo(c.paidAt ?? c.createdAt ?? DateTime(0)));
+    final me = ref.watch(staffSelfProvider).value;
+    final mayReceive = me != null &&
+        (me.worksAccounts || me.department == Department.superAdmin);
+    final open = inv.status != 'paid' &&
+        inv.status != 'cancelled' &&
+        inv.balancePkr > 0;
+    String day(DateTime? d) =>
+        d == null ? '' : DateFormat('d MMM yyyy').format(d);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+                'Invoice ${inv.number} · ${inv.status.toUpperCase()}'
+                '${inv.isForeign ? ' · ${inv.currency} ${money(inv.totalFx)} at ${inv.fxRate}' : ''}',
+                key: const ValueKey('booking-invoice-line'),
+                style: AppType.bodySmall(color: cc.textPrimary)
+                    .copyWith(fontWeight: FontWeight.w700)),
+            TextButton.icon(
+              key: const ValueKey('booking-invoice-pdf'),
+              icon: const Icon(Icons.visibility_outlined, size: 15),
+              label: const Text('View invoice'),
+              onPressed: () => runPdfGuarded(
+                  () => previewInvoicePdf(inv,
+                      bankDetails: ref.read(paymentSettingsProvider).value,
+                      docSettings: ref.read(docSettingsProvider).value),
+                  label: 'PDF for ${inv.number}'),
+            ),
+            if (mayReceive && open)
+              FilledButton.icon(
+                key: const ValueKey('booking-receive-payment'),
+                icon: const Icon(Icons.payments_outlined, size: 16),
+                label: const Text('Receive payment'),
+                onPressed: () => inv.isForeign
+                    ? showForeignPayment(context, inv)
+                    : receivePaymentOn(context, ref, inv),
+              ),
+          ]),
+      if (receipts.isEmpty)
+        Text('No payment received yet.',
+            style: AppType.bodySmall(color: cc.textSecondary))
+      else
+        for (final r in receipts)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+                [
+                  day(r.paidAt ?? r.createdAt),
+                  r.number,
+                  if (r.isForeign)
+                    '${r.currency} ${money(r.totalFx)} at ${r.fxRate} = ${rs(r.totalPkr)}'
+                  else
+                    rs(r.totalPkr),
+                  if ((r.paymentMethod ?? '').isNotEmpty) r.paymentMethod!,
+                  if (r.payerName.isNotEmpty) 'from ${r.payerName}',
+                ].join('  ·  '),
+                style: AppType.bodySmall(color: cc.textSecondary)),
+          ),
+    ]);
+  }
+
+  /// "SAR 1,000 at 77" when every service was sold in one foreign
+  /// currency at one rate; null otherwise.
+  String? _soldIn(ConfirmedBooking b) {
+    final live = [
+      for (final c in b.components)
+        if (c.status != ComponentStatus.cancelled) c,
+    ];
+    final cur = {for (final c in live) '${c.fields['sellCurrency'] ?? ''}'};
+    final rate = {for (final c in live) '${c.fields['sellRate'] ?? ''}'};
+    if (cur.length != 1 || cur.first.isEmpty || rate.length != 1) return null;
+    final total = live.fold<num>(
+        0, (t, c) => t + (num.tryParse('${c.fields['sellFx']}') ?? 0));
+    return '${cur.first} ${money(total)} at ${rate.first}';
+  }
+
+  Widget _fig(String label, num pkr, {String? caption, Color? colour}) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(label.toUpperCase(),
             style: AppType.eyebrow(color: cc.textTertiary)
@@ -616,19 +727,43 @@ class BookingDetailDialog extends ConsumerWidget {
         showCosts: showCosts,
         flightNumbers: flightNumberChoices(b),
         onSave: (saved) async {
-          if (existing == null) {
-            await repo.addComponent(b, saved);
-            return;
-          }
           // The cost goes to the server's costing record, never onto
-          // the booking the desks read.
-          if (showCosts && ref != null && saved.costPkr != existing.costPkr) {
+          // the booking the desks read: in rupees, and as typed in
+          // SAR or USD with the rate used.
+          Future<void> keepCost() async {
+            if (!showCosts || ref == null) return;
+            final f = saved.fields;
+            final fx = '${f['costCurrency'] ?? ''}'.isEmpty
+                ? null
+                : (
+                    currency: '${f['costCurrency']}',
+                    amount: '${f['costFx']}',
+                    rate: '${f['costRate']}',
+                  );
+            final was = existing?.fields ?? const <String, dynamic>{};
+            if (existing != null &&
+                saved.costPkr == existing.costPkr &&
+                '${was['costFx'] ?? ''}' == '${f['costFx'] ?? ''}' &&
+                '${was['costRate'] ?? ''}' == '${f['costRate'] ?? ''}') {
+              return;
+            }
+            if (existing == null && saved.costPkr <= 0) return;
             await ref
                 .read(bookingCostsApiProvider)
-                .setComponentCost(b.number, existing.id, saved.costPkr);
+                .setComponentCost(b.number, saved.id, saved.costPkr, fx: fx);
             ref.invalidate(bookingCostsProvider);
           }
+
+          if (existing == null) {
+            await repo.addComponent(b, saved);
+            await keepCost();
+            return;
+          }
+          await keepCost();
           await repo.updateComponent(b, saved);
+          if (saved.supplierRef != existing.supplierRef) {
+            await syncHotelConfirmation(b.number);
+          }
         },
       ),
     );
@@ -642,8 +777,8 @@ class BookingDetailDialog extends ConsumerWidget {
     // Parsed inside the dialog, before it closes: a comma-typed
     // "25,000" used to reach `int.tryParse ?? 0` after the pop and
     // the refund obligation silently became Rs 0.
-    var penaltyPkr = 0;
-    var refundDuePkr = 0;
+    num penaltyPkr = 0;
+    num refundDuePkr = 0;
     String? error;
     final go = await showDialog<bool>(
       context: context,
@@ -1139,6 +1274,18 @@ class _ComponentEditor extends StatefulWidget {
 
 class _ComponentEditorState extends State<_ComponentEditor> {
   late String _kind = widget.existing?.kind ?? 'flight';
+  late String _supplierId = widget.existing?.supplierId ?? '';
+  int _fxEpoch = 0;
+  FxPrice? _fxOf(String k) {
+    final f = widget.existing?.fields ?? const {};
+    final c = '${f['${k}Currency'] ?? ''}';
+    return c.isEmpty
+        ? null
+        : (currency: c, amount: '${f['${k}Fx'] ?? ''}', rate: '${f['${k}Rate'] ?? ''}');
+  }
+
+  late FxPrice? _sellFx = _fxOf('sell');
+  late FxPrice? _costFx = _fxOf('cost');
   late ComponentStatus _status =
       widget.existing?.status ?? ComponentStatus.requested;
   late final _ref =
@@ -1284,14 +1431,34 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                 controller: _ref,
                 decoration: InputDecoration(
                     labelText: spec.refLabel, isDense: true)),
-            TextField(
+            VendorField(
                 controller: _supplier,
-                decoration: const InputDecoration(
-                    labelText: 'Supplier', isDense: true)),
+                service: _kind,
+                onPicked: (id) => _supplierId = id),
             _dateRow(spec.startLabel, _start,
                 (d) => setState(() => _start = d)),
             if (spec.wantsEnd)
               _dateRow(spec.endLabel, _end, (d) => setState(() => _end = d)),
+            // Priced in SAR or USD: typed in it, converted at the
+            // day's rate, both kept on the service.
+            if (widget.showCosts)
+              FxConvert(
+                  what: 'Cost',
+                  pkr: _cost,
+                  initial: _costFx,
+                  onChanged: (p) => setState(() {
+                        _costFx = p;
+                        _fxEpoch++;
+                      })),
+            FxConvert(
+                what: 'Selling',
+                pkr: _sell,
+                initial: _sellFx,
+                onChanged: (p) => setState(() {
+                      _sellFx = p;
+                      _fxEpoch++;
+                    })),
+            const SizedBox(height: 6),
             AdaptiveRow(spacing: AppSpace.sm, children: [
               Expanded(
                   child: TextField(
@@ -1303,6 +1470,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                           isDense: true))),
               if (widget.showCosts)
                 Expanded(
+                    key: ValueKey('cost-$_fxEpoch'),
                     // The shared money field: "150,000" parses as
                     // 150000 with a live preview. The old plain field
                     // fed `int.tryParse ?? 0` — a comma-typed cost
@@ -1312,6 +1480,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                         controller: _cost,
                         hintText: 'e.g. 150,000')),
               Expanded(
+                  key: ValueKey('sell-$_fxEpoch'),
                   child: MoneyField(
                       label: 'Selling (PKR)',
                       controller: _sell,
@@ -1377,6 +1546,28 @@ class _ComponentEditorState extends State<_ComponentEditor> {
         isDense: true,
       ),
     );
+    if (f.key == 'travellers') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          input,
+          RegisterNamesButton(
+              names: _fields[f.key]!,
+              onPicked: (picked) => setState(() {
+                    void put(String key, String v) {
+                      final c = _fields[key];
+                      if (c != null && c.text.trim().isEmpty && v.isNotEmpty) {
+                        c.text = v;
+                      }
+                    }
+
+                    put('passportNumber', picked.first.passportNumber);
+                    put('passportExpiry', picked.first.passportExpiry);
+                    put('nationality', picked.first.nationality);
+                  })),
+        ],
+      );
+    }
     // A transfer's flight number, copied from the booking's own air
     // tickets (design 5.11.4).
     if (_kind != 'transport' ||
@@ -1660,15 +1851,28 @@ class _ComponentEditorState extends State<_ComponentEditor> {
       id: widget.existing?.id ?? widget.nextId,
       kind: _kind,
       status: _status,
+      supplierId: _supplierId,
       supplierName: _supplier.text.trim(),
       supplierRef: _ref.text.trim(),
       startAt: dates.startAt,
       endAt: dates.endAt,
-      pax: paxP.value ?? 0,
+      pax: paxP.whole ?? 0,
       costPkr: costP.value ?? 0,
       sellPkr: sellP.value ?? 0,
       deadlines: _deadlines,
-      fields: dates.fields,
+      fields: {
+        ...dates.fields,
+        if (_sellFx != null) ...{
+          'sellCurrency': _sellFx!.currency,
+          'sellFx': _sellFx!.amount,
+          'sellRate': _sellFx!.rate,
+        },
+        if (_costFx != null) ...{
+          'costCurrency': _costFx!.currency,
+          'costFx': _costFx!.amount,
+          'costRate': _costFx!.rate,
+        },
+      },
       confirmedAt: _status == ComponentStatus.confirmed
           ? (widget.existing?.confirmedAt ?? DateTime.now().toUtc())
           : null,

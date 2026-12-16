@@ -227,7 +227,7 @@ class _FieldRow extends StatelessWidget {
 
   final FormFieldSpec field;
   final int index;
-  final int total;
+  final num total;
   final List<FormFieldSpec> conditionSources;
   final VoidCallback? onUp;
   final VoidCallback? onDown;

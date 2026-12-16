@@ -24,9 +24,11 @@ void main() {
   });
 
   group('what is refused, row by row', () {
-    test('paisa are a row to reject, not a number to round', () {
-      expect(parsePkr('12500.50'), isNull);
-      expect(parsePkr('12,500.05'), isNull);
+    test('paisa are kept; a third decimal place is a row to reject', () {
+      expect(parsePkr('12500.50'), 12500.5);
+      expect(parsePkr('12,500.05'), 12500.05);
+      expect(parsePkr('15,111.20'), 15111.2);
+      expect(parsePkr('12500.505'), isNull);
     });
     test('a negative is not a sale', () {
       expect(parsePkr('-25000'), isNull);

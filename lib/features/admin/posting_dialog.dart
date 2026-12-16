@@ -13,6 +13,7 @@ import '../../core/design/typography.dart';
 import '../../data/service_posting.dart';
 import '../../core/utils/format.dart';
 import 'travel_dates_editor.dart';
+import 'widgets/fx_convert.dart';
 
 /// What the dialog hands back to be posted.
 class PostingRequest {
@@ -24,12 +25,13 @@ class PostingRequest {
   final String returnDate;
   final List<String> ids;
   final String agentId;
-  final Map<String, int> rates;
-  final Map<String, ({String vendorId, int costPkr})> costs;
+  final Map<String, num> rates;
+  final Map<String, ({String vendorId, num costPkr})> costs;
 }
 
-int _pkr(String v) =>
-    int.tryParse(v.replaceAll(RegExp(r'[,\s]|rs\.?|pkr', caseSensitive: false), '')) ??
+num _pkr(String v) =>
+    parseAmount(v.replaceAll(
+        RegExp(r'rs\.?|pkr', caseSensitive: false), '')) ??
     0;
 
 class PostToAccountDialog extends StatefulWidget {
@@ -252,8 +254,8 @@ class _State extends State<PostToAccountDialog> {
       for (final r in rows)
         if (_why(r).isEmpty) r,
     ];
-    final total = ok.fold<int>(0, (a, r) => a + _pkr(_rate[r.id]!.text));
-    final cost = ok.fold<int>(0, (a, r) => a + _pkr(_cost[r.id]!.text));
+    final total = ok.fold<num>(0, (a, r) => a + _pkr(_rate[r.id]!.text));
+    final cost = ok.fold<num>(0, (a, r) => a + _pkr(_cost[r.id]!.text));
     final nameKey = widget.board.fields.first.key;
     final second = widget.board.fields.length > 1
         ? widget.board.fields[1].key
@@ -262,7 +264,7 @@ class _State extends State<PostToAccountDialog> {
         .where((f) => f.required && f.key != nameKey && f.key != second)
         .map((f) => f.key)
         .firstOrNull;
-    final money = [FilteringTextInputFormatter.allow(RegExp(r'[0-9,]'))];
+    final money = [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))];
     Widget stat(String label, String value, {Color? color, String? k}) =>
         Padding(
           padding: const EdgeInsets.only(right: AppSpace.lg),
@@ -359,6 +361,11 @@ class _State extends State<PostToAccountDialog> {
                     ],
                   ),
                   SizedBox(
+                    width: 330,
+                    child: FxConvert(
+                        what: 'Rate', pkr: _allRate, onChanged: (_) {}),
+                  ),
+                  SizedBox(
                     width: 150,
                     child: TextField(
                       key: const ValueKey('post-rate-all'),
@@ -388,6 +395,11 @@ class _State extends State<PostToAccountDialog> {
                         for (final a in _vendors)
                           DropdownMenuEntry(value: a.id, label: a.label),
                       ],
+                    ),
+                    SizedBox(
+                      width: 330,
+                      child: FxConvert(
+                          what: 'Cost', pkr: _allCost, onChanged: (_) {}),
                     ),
                     SizedBox(
                       width: 150,
@@ -616,7 +628,7 @@ class UnpostedCounters extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = summary.all;
-    Widget pill(String label, int n, Color color, {String? k}) => Container(
+    Widget pill(String label, num n, Color color, {String? k}) => Container(
           key: k == null ? null : ValueKey(k),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(

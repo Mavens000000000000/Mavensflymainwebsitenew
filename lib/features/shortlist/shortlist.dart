@@ -425,7 +425,7 @@ String _whatsappMessage(List<TravelPackage> list) {
   return b.toString();
 }
 
-String _grouped(int n) {
+String _grouped(num n) {
   final s = n.toString();
   final out = StringBuffer();
   for (var i = 0; i < s.length; i++) {

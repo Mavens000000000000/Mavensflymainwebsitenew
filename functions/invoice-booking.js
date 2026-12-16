@@ -9,7 +9,8 @@
 const KIND = { ticketing: "flight", groupTickets: "flight", hotels: "hotel",
   visas: "visa", transport: "transport", tours: "tour" };
 const text = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
-const num = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : 0);
+const num = (v) => (Number.isFinite(Number(v))
+  ? Math.round(Number(v) * 100) / 100 : 0);
 
 /** The booking number of an invoice: its own number, as MF-BKG. */
 const bookingNumberOf = (number) =>
@@ -39,7 +40,9 @@ function bookingOf(inv, at) {
       id: `inv${i + 1}`,
       kind: KIND[dept] || "other",
       status: "draft",
-      supplierId: "", supplierName: "", supplierRef: "",
+      supplierId: "", supplierName: "",
+      // eslint-disable-next-line global-require
+      supplierRef: require("./hcn-link.js").hcnOfItem(it),
       tzLabel: "PKT",
       pax: Math.max(1, num(it && it.qty)),
       sellPkr: num(it && it.unitPkr) * Math.max(1, num(it && it.qty)),

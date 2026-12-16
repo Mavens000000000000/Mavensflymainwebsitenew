@@ -141,7 +141,7 @@ class LeadCounts {
         lost = leads.where((l) => l.stage == LeadStage.lost).length,
         closed = leads.where((l) => l.stage == LeadStage.closed).length;
 
-  final int total;
+  final num total;
   final int available;
   final int fresh;
   final int assigned;
