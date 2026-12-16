@@ -371,7 +371,7 @@ void main() {
 
         await t.tap(find.byKey(const ValueKey('cost-reverse-MF-INV-7-COST-1')));
         await _settle(t);
-        await t.tap(find.text('Reverse cost'));
+        await t.tap(find.text('Remove cost'));
         await _settle(t);
         expect(writer.posted.last.refNo, 'MF-INV-7-COST-1-REV');
         expect(writer.posted.last.amountPkr, 100000);

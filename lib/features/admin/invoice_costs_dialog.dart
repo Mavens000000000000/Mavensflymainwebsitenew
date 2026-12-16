@@ -147,12 +147,53 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// The form is open: a service was chosen, or the invoice lists none.
   bool get _entering => _line != null || _other || widget.invoice.items.isEmpty;
 
+  /// The posted cost being corrected: saving reverses it and posts
+  /// the corrected one in its place.
+  InvoiceCostLine? _editing;
+
   void _pick(int i, String service) => setState(() {
     _line = i;
     _other = false;
     _service = service;
     _error = null;
+    _editing = null;
   });
+
+  /// True when [l] is the one cost of a single-service line, which
+  /// carries its own Edit and Remove.
+  bool _onLine(List<InvoiceCostLine> lines, InvoiceCostLine l) {
+    final i = costLineIndexOf(l.bill.description);
+    if (i == null ||
+        i >= widget.invoice.items.length ||
+        widget.invoice.status == 'cancelled' ||
+        _choices(i).services.length != 1) {
+      return false;
+    }
+    return lines
+            .where((x) =>
+                !x.reversed && costLineIndexOf(x.bill.description) == i)
+            .length ==
+        1;
+  }
+
+  /// Opens the form on a posted cost, filled with what was posted.
+  void _edit(InvoiceCostLine l) {
+    final i = costLineIndexOf(l.bill.description);
+    final service = costServiceOf(l.bill);
+    final foreign = l.bill.currency != 'PKR' && l.bill.amountFx > 0;
+    setState(() {
+      _line = i != null && i < widget.invoice.items.length ? i : null;
+      _other = _line == null;
+      if (kCostServices.containsKey(service)) _service = service;
+      _vendorId = l.bill.partyId ?? '';
+      _currency = foreign ? l.bill.currency : 'PKR';
+      _amount.text = '${foreign ? l.bill.amountFx : l.bill.amountPkr}';
+      _rate.text = foreign ? '${l.bill.fxRate}' : '';
+      _note.clear();
+      _error = null;
+      _editing = l;
+    });
+  }
 
   String get _fullNote => [
     if (_line != null) costLineTag(_line!, widget.invoice.items[_line!].title),
@@ -261,31 +302,46 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     final foreign = _currency == 'PKR'
         ? ''
         : ' ($_currency ${_amount.text.trim()} at ${_rate.text.trim()})';
+    final old = _editing;
     final sure = await confirmDialog(
       context,
-      title: 'Post this cost?',
-      message:
-          '${moneyPkr(bill.amountPkr)}$foreign will be owed to '
-          '${vendor.name} for ${kCostServices[_service]} on invoice '
-          '${inv.number}. It goes to the vendor ledger as ${bill.refNo}. '
-          'A posted cost is not edited: a mistake is reversed and '
-          'entered again.',
-      confirmLabel: 'Post cost',
+      title: old == null ? 'Post this cost?' : 'Change this cost?',
+      message: old == null
+          ? '${moneyPkr(bill.amountPkr)}$foreign will be owed to '
+              '${vendor.name} for ${kCostServices[_service]} on invoice '
+              '${inv.number}. It goes to the vendor ledger as ${bill.refNo}. '
+              'It can be edited or removed afterwards from this screen.'
+          : '${old.bill.refNo} (${moneyPkr(old.bill.amountPkr)}) is taken '
+              'back out of the vendor ledger and ${moneyPkr(bill.amountPkr)}'
+              '$foreign to ${vendor.name} is posted in its place as '
+              '${bill.refNo}. Both entries stay on record.',
+      confirmLabel: old == null ? 'Post cost' : 'Save change',
       destructive: false,
     );
     if (!sure || !mounted) return;
+    final writer = ref.read(invoiceCostWriterProvider);
     await _guard(
-      () => ref
-          .read(invoiceCostWriterProvider)
-          .post(
-            bill,
-            logAs:
-                'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
-                '${vendor.name}',
-          ),
-      bill.approved
-          ? 'Cost posted to ${vendor.name}.'
-          : 'Cost saved. It counts once a finance approver approves it.',
+      () async {
+        if (old != null) {
+          await writer.post(
+            buildCostReversal(old.bill,
+                by: perms.email,
+                approved: perms.can('approve'),
+                now: DateTime.now()),
+            logAs: 'Cost ${old.bill.refNo} reversed to correct it',
+          );
+        }
+        await writer.post(
+          bill,
+          logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
+              '${vendor.name}',
+        );
+      },
+      old != null
+          ? 'Cost changed.'
+          : bill.approved
+              ? 'Cost posted to ${vendor.name}.'
+              : 'Cost saved. It counts once a finance approver approves it.',
     );
     if (_error == null && mounted) {
       _amount.clear();
@@ -293,6 +349,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       setState(() {
         _line = null;
         _other = false;
+        _editing = null;
       });
     }
   }
@@ -394,12 +451,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     final perms = ref.read(finPermsProvider);
     final sure = await confirmDialog(
       context,
-      title: 'Reverse this cost?',
+      title: 'Remove this cost?',
       message:
           '${l.bill.refNo}, ${moneyPkr(l.bill.amountPkr)} to '
           '$vendorName, will be taken back out of the vendor ledger by a '
           'reversal entry. Both entries stay on record.',
-      confirmLabel: 'Reverse cost',
+      confirmLabel: 'Remove cost',
     );
     if (!sure || !mounted) return;
     final rev = buildCostReversal(
@@ -503,7 +560,34 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                   ],
                 ),
               ),
-              if (single && open) ...[
+              if (single && open && own.length == 1) ...[
+                const SizedBox(width: AppSpace.sm),
+                OutlinedButton(
+                  key: ValueKey('cost-line-edit-$i'),
+                  onPressed: _busy ? null : () => _edit(own.single),
+                  child: Text(_editing == own.single ? 'Editing' : 'Edit'),
+                ),
+                const SizedBox(width: 6),
+                OutlinedButton(
+                  key: ValueKey('cost-line-remove-$i'),
+                  style: OutlinedButton.styleFrom(foregroundColor: cc.error),
+                  onPressed: _busy
+                      ? null
+                      : () => _reverse(
+                          own.single,
+                          nameOf[own.single.bill.partyId] ?? 'the vendor',
+                        ),
+                  child: const Text('Remove'),
+                ),
+                IconButton(
+                  key: ValueKey('cost-line-$i'),
+                  tooltip: 'Add a second cost for this service',
+                  visualDensity: VisualDensity.compact,
+                  onPressed:
+                      _busy ? null : () => _pick(i, c.services.single),
+                  icon: const Icon(Icons.add, size: 18),
+                ),
+              ] else if (single && open) ...[
                 const SizedBox(width: AppSpace.sm),
                 button(c.services.single, own.isNotEmpty),
               ],
@@ -665,7 +749,13 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
               const SizedBox(height: AppSpace.md),
               // First thing on the screen: one vendor and one cost for
               // every service, or one supplier bill shared out, in one go.
-              if (inv.items.length > 1 && inv.status != 'cancelled')
+              if (inv.items.length > 1 &&
+                  inv.status != 'cancelled' &&
+                  {
+                        for (final l in lines)
+                          if (!l.reversed) costLineIndexOf(l.bill.description),
+                      }.length <
+                      inv.items.length)
                 Container(
                   width: double.infinity,
                   margin: const EdgeInsets.only(bottom: AppSpace.md),
@@ -714,7 +804,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: AppSpace.xs),
                   child: Text(
-                    'COSTS ENTERED',
+                    'COST ENTRIES IN THE VENDOR LEDGER',
                     style: AppType.eyebrow(color: cc.textTertiary),
                   ),
                 ),
@@ -748,7 +838,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                         const StatusChip.followUp('Waiting for approval')
                       else
                         const StatusChip.confirmed('Posted'),
-                      if (!l.reversed)
+                      if (!l.reversed && !_onLine(lines, l))
                         TextButton(
                           key: ValueKey('cost-reverse-${l.bill.refNo}'),
                           onPressed: _busy
@@ -757,7 +847,15 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                                   l,
                                   nameOf[l.bill.partyId] ?? 'the vendor',
                                 ),
-                          child: const Text('Reverse'),
+                          child: const Text('Remove'),
+                        ),
+                      if (!l.reversed &&
+                          inv.status != 'cancelled' &&
+                          !_onLine(lines, l))
+                        TextButton(
+                          key: ValueKey('cost-edit-${l.bill.refNo}'),
+                          onPressed: _busy ? null : () => _edit(l),
+                          child: const Text('Edit'),
                         ),
                     ],
                   ),
@@ -1044,10 +1142,15 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
             onPressed: _busy || txns == null
                 ? null
                 : () => _post(txns, vendors),
-            child: Text(_busy ? 'Posting…' : 'Post cost'),
+            child: Text(_busy
+                ? 'Posting…'
+                : _editing != null
+                    ? 'Save change'
+                    : 'Post cost'),
           ),
         if (inv.status != 'cancelled' &&
             _line != null &&
+            _editing == null &&
             txns != null &&
             _sameUncosted(lines).isNotEmpty)
           FilledButton.tonal(
