@@ -23,10 +23,22 @@ async function invoiceByNumber(db, number) {
   return d.exists ? d.data() || {} : null;
 }
 
-/** True when a link to [inv] no longer holds its traveller. */
-const dead = (inv, at, now) => (inv
-  ? inv.status === "cancelled"
-  : now - (Date.parse(at) || 0) > GRACE_MS);
+/**
+ * True when a link to invoice [inv] no longer holds traveller [id].
+ * A reserved link (the invoice waits for discount approval) holds while
+ * the request is open, or once the saved invoice lists the traveller.
+ */
+function dead(inv, p, id, held, now) {
+  if (p.reserved) {
+    if (held.has(p.invoice)) return false;
+    const on = inv && inv.status !== "cancelled" &&
+      (Array.isArray(inv.items) ? inv.items : [])
+        .some((i) => i && i.rowId === id);
+    return !on && now - (Date.parse(p.at) || 0) > GRACE_MS;
+  }
+  return inv ? inv.status === "cancelled"
+    : now - (Date.parse(p.at) || 0) > GRACE_MS;
+}
 
 /** Frees every traveller held by an invoice that is cancelled or gone. */
 async function releaseStale(db, FieldValue, now = Date.now()) {
@@ -34,18 +46,30 @@ async function releaseStale(db, FieldValue, now = Date.now()) {
     db.collection("postingRows").where("posting.via", "==", "invoice").get(),
     db.collection("accountTravellers").where("invoiceLinked", "==", true).get(),
   ]);
+  if (rows.empty && listed.empty) return 0;
   const cache = new Map();
   const inv = async (n) => {
     if (!cache.has(n)) cache.set(n, await invoiceByNumber(db, n));
     return cache.get(n);
   };
+  // Invoice numbers with a discount request still open or approved.
+  const held = new Set();
+  const reserved = rows.docs.some((d) =>
+    ((d.data() || {}).posting || {}).reserved) || listed.docs.some((d) =>
+    ((d.data() || {}).posted || []).some((p) => p.reserved));
+  if (reserved) {
+    const asks = await db.collection("approvals")
+      .where("status", "in", ["pending", "approved"]).get();
+    for (const a of asks.docs) held.add(String((a.data() || {}).number || ""));
+  }
   let freed = 0;
   for (const d of rows.docs) {
     const p = (d.data() || {}).posting || {};
     // eslint-disable-next-line no-await-in-loop
-    if (!dead(await inv(p.invoice), p.at, now)) continue;
+    if (!dead(await inv(p.invoice), p, `row:${d.id}`, held, now)) continue;
     // eslint-disable-next-line no-await-in-loop
-    await d.ref.update(freeRow(FieldValue, p, "Invoice cancelled"));
+    await d.ref.update(freeRow(FieldValue, p,
+      p.reserved ? "Discount not approved" : "Invoice cancelled"));
     freed++;
   }
   for (const d of listed.docs) {
@@ -53,8 +77,9 @@ async function releaseStale(db, FieldValue, now = Date.now()) {
       ? d.data().posted : [];
     const keep = [];
     for (const p of posted) {
-      // eslint-disable-next-line no-await-in-loop
-      if (p.via === "invoice" && dead(await inv(p.invoice), p.at, now)) {
+      if (p.via === "invoice" &&
+          // eslint-disable-next-line no-await-in-loop
+          dead(await inv(p.invoice), p, `list:${d.id}`, held, now)) {
         freed++;
       } else {
         keep.push(p);
@@ -178,7 +203,7 @@ async function link(db, FieldValue, v) {
           .filter((p) => p.invoice !== number);
         posted.push({ booking: "", componentId: "",
           service: text(v.service, 40), invoice: number, via: "invoice",
-          by: v.by, at });
+          reserved: v.kind !== "invoice", by: v.by, at });
         tx.update(ref, { posted, invoiceLinked: true,
           invoiceNumbers: FieldValue.arrayUnion(number) });
         continue;
@@ -187,7 +212,9 @@ async function link(db, FieldValue, v) {
       const posting = { invoice: number, via: "invoice",
         reserved: v.kind !== "invoice", account: b2b ? "agent" : "customer",
         ref: "", amountPkr: Number((v.amounts || {})[id]) || 0,
-        by: v.by, byName: v.byName || v.by, at: old ? old.at : at,
+        by: v.by, byName: v.byName || v.by,
+        // A reservation that becomes the invoice's own starts afresh.
+        at: old && (!old.reserved || v.kind !== "invoice") ? old.at : at,
         prevAgentId: old ? old.prevAgentId || "" : d.agentId || "",
         prevAgentName: old ? old.prevAgentName || "" : d.agentName || "" };
       tx.update(ref, b2b && v.agentId

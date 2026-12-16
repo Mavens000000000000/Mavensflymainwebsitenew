@@ -390,7 +390,7 @@ function statuses(row, invoice, submittedPkr) {
       : row.agentId || row.customer ? "Allocated" : "Not Allocated",
     posting: failed ? "" : !posted ? "Not Posted to Agent Account"
       : row.posting.via === "invoice" && row.posting.reserved
-        ? "Reserved on a draft"
+        ? "Reserved, awaiting approval"
         : row.posting.account === "customer" ? "Posted to Customer Account"
           : "Posted to Agent Account",
     payment,

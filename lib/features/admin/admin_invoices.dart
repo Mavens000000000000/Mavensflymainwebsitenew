@@ -3409,6 +3409,33 @@ Future<void> showInvoiceEditor(
                   doc.marginPkr +
                   doc.taxPkr -
                   doc.totalPkr;
+              // Over the limit the invoice waits for approval: its
+              // imported travellers are held for it meanwhile, so no
+              // other invoice can take them.
+              final heldRows = [
+                for (final i in doc.items)
+                  if (i.rowId.isNotEmpty) i.rowId,
+              ];
+              if (books.needsApproval(discountNow) && heldRows.isNotEmpty) {
+                try {
+                  await linkInvoiceTravellers(
+                      number: docNumber,
+                      ids: heldRows,
+                      partyType: doc.partyType,
+                      agentId: doc.agentId,
+                      agentName: doc.customerName,
+                      customerName: doc.customerName,
+                      service: serviceCategoryLabel(doc.dept),
+                      reserve: true);
+                } catch (e) {
+                  setLocal(() {
+                    saving = false;
+                    showFormError('Not sent for approval. $e');
+                  });
+                  return;
+                }
+              }
+              if (!context.mounted) return;
               if (await queueIfOverLimit(context,
                   books: books,
                   type: 'discount',

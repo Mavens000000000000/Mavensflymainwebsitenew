@@ -138,10 +138,13 @@ Future<void> linkInvoiceTravellers({
   String customerName = '',
   String service = '',
   Map<String, num> amounts = const {},
+
+  /// Held for an invoice waiting for discount approval, not yet saved.
+  bool reserve = false,
 }) =>
     const HttpServicePostingApi()._call('/admin/posting/link-invoice', body: {
       'number': number,
-      'kind': 'invoice',
+      'kind': reserve ? 'draft' : 'invoice',
       'ids': ids,
       'partyType': partyType,
       'agentId': agentId,
