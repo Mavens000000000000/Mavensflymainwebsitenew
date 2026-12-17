@@ -71,7 +71,12 @@ class FxConvert extends ConsumerStatefulWidget {
 class _FxConvertState extends ConsumerState<FxConvert> {
   late String _currency = widget.initial?.currency ?? 'PKR';
   late final _amount = TextEditingController(text: widget.initial?.amount ?? '');
-  late String _rate = widget.initial?.rate ?? '';
+  /// The ROE in use: today's Daily ROE until one is typed over it.
+  late final _roe = TextEditingController(text: widget.initial?.rate ?? '');
+  String get _rate => _roe.text.replaceAll(',', '').trim();
+
+  /// Today's Daily ROE; '' when there is none.
+  String _daily = '';
   bool _missing = false;
 
   late PricingBasis _basis = pricingBasis(widget.initialBasis['basis'] ?? '');
@@ -171,6 +176,7 @@ class _FxConvertState extends ConsumerState<FxConvert> {
   @override
   void dispose() {
     _amount.dispose();
+    _roe.dispose();
     _unitRate.dispose();
     for (final c in _qty.values) {
       c.dispose();
@@ -181,7 +187,8 @@ class _FxConvertState extends ConsumerState<FxConvert> {
   Future<void> _pick(String c) async {
     setState(() {
       _currency = c;
-      _rate = '';
+      _roe.text = '';
+      _daily = '';
       _missing = false;
     });
     if (c == 'PKR') {
@@ -193,7 +200,9 @@ class _FxConvertState extends ConsumerState<FxConvert> {
       final s = await ref.read(fxApiProvider).rate(c);
       if (!mounted || _currency != c) return;
       setState(() {
-        _rate = s.missing ? '' : s.rate;
+        _daily = s.missing ? '' : s.rate;
+        // A rate typed while the day's was being fetched stays.
+        if (_rate.isEmpty) _roe.text = _daily;
         _missing = s.missing;
       });
     } catch (_) {
@@ -207,6 +216,7 @@ class _FxConvertState extends ConsumerState<FxConvert> {
     final rate = double.tryParse(_rate) ?? 0;
     if (_currency == 'PKR' || units <= 0 || rate <= 0) {
       widget.onChanged(null);
+      setState(() {});
       return;
     }
     widget.pkr.text = MoneyFormat().format(money2(units * rate));
@@ -352,21 +362,41 @@ class _FxConvertState extends ConsumerState<FxConvert> {
                         labelText: '${widget.what} in $_currency',
                         isDense: true)),
               ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 92,
+                child: TextField(
+                    key: ValueKey('fx-convert-${widget.what}-roe'),
+                    controller: _roe,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => _apply(),
+                    decoration: const InputDecoration(
+                        labelText: 'ROE', isDense: true)),
+              ),
             ],
           ]),
           if (_currency != 'PKR')
             Padding(
               padding: const EdgeInsets.only(top: 4, bottom: 6),
               child: Text(
-                  _missing
-                      ? 'There is no $_currency rate for today. Add it in '
-                          'Daily ROE Management, or type the rupee amount.'
-                      : _rate.isEmpty
-                          ? 'Getting today\'s rate…'
-                          : '1 $_currency = PKR $_rate today. The rupee '
-                              'amount below is filled from it.',
+                  (double.tryParse(_rate) ?? 0) > 0
+                      ? _rate == _daily
+                          ? '1 $_currency = PKR $_rate (today\'s Daily ROE). '
+                              'Type over the ROE to use another rate for '
+                              'this entry.'
+                          : '1 $_currency = PKR $_rate, typed for this '
+                              'entry${_daily.isEmpty ? '' : ' (Daily ROE is $_daily)'}. '
+                              'The rupee amount is filled from it.'
+                      : _missing
+                          ? 'There is no $_currency rate for today in Daily '
+                              'ROE. Type the ROE for this entry.'
+                          : 'Getting today\'s rate…',
+                  key: ValueKey('fx-convert-${widget.what}-note'),
                   style: AppType.bodySmall(
-                      color: _missing ? cc.error : cc.textSecondary)),
+                      color: _missing && (double.tryParse(_rate) ?? 0) <= 0
+                          ? cc.error
+                          : cc.textSecondary)),
             ),
         ]);
   }

@@ -689,6 +689,57 @@ void main() {
     expect(find.byKey(const ValueKey('uncosted-excel')), findsOneWidget);
   });
 
+  testWidgets('the CEO costing report groups every uncosted sale by account',
+      (t) async {
+    t.view.physicalSize = const Size(1144, 1200);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    InvoiceDoc inv(String n, String who, int amount, {String agency = ''}) =>
+        InvoiceDoc(
+            id: n, number: n, customerName: who, phone: '', dept: 'visas',
+            partyType: agency.isEmpty ? 'b2c' : 'b2b', agencyName: agency,
+            status: 'unpaid',
+            items: [InvoiceItem(title: 'Visa: Umrah', unitPkr: amount)],
+            createdBy: 'x');
+    final invoices = [
+      inv('A', 'Ali', 40000, agency: 'Fly Deals'),
+      inv('B', 'Sara', 60000, agency: 'Fly Deals'),
+      inv('C', 'Walk-in Omar', 150000),
+    ];
+    final accounts =
+        uncostedByAccount(uncostedInvoices(invoices, const <FinTxn>[]));
+    expect([
+      for (final a in accounts)
+        '${a.account} ${a.b2b ? 'agent' : 'customer'} ${a.invoices} ${a.salePkr}',
+    ], ['Walk-in Omar customer 1 150000', 'Fly Deals agent 2 100000']);
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        invoicesProvider.overrideWith((ref) => Stream.value(invoices)),
+        finTxnsProvider.overrideWith((ref) => Stream.value(<FinTxn>[])),
+      ],
+      child: MaterialApp(
+        theme: consoleTheme(cc, AppTheme.console),
+        home: const Scaffold(body: CostingReportDialog()),
+      ),
+    ));
+    await _settle(t);
+    expect(t.takeException(), isNull);
+    expect(find.textContaining('2 accounts, 3 invoices, PKR 250,000'),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('costing-account-Fly Deals')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('uncosted-A')), findsNothing);
+    await t.tap(find.byKey(const ValueKey('costing-account-Fly Deals')));
+    await _settle(t);
+    expect(find.byKey(const ValueKey('uncosted-A')), findsOneWidget);
+    expect(find.byKey(const ValueKey('uncosted-B')), findsOneWidget);
+    await t.tap(find.text('By invoice'));
+    await _settle(t);
+    expect(find.byKey(const ValueKey('uncosted-C')), findsOneWidget);
+    expect(find.byKey(const ValueKey('costing-report-excel')), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('no cost yet: profit is "Not known yet"; an unposted invoice is '
       'flagged; a refused post is shown', (t) async {
     t.view.physicalSize = const Size(1144, 1400);

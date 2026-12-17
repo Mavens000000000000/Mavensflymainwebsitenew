@@ -588,7 +588,15 @@ void main() {
     const accNo = StaffMember(
         email: 'b@x.test', name: 'B', department: Department.accounts, perms: {'accounts.view': true});
     expect(canSeeQuotationProfit(ceo), isTrue);
-    expect(canSeeQuotationProfit(acc), isTrue);
+    // Costing alone no longer shows profit: the CEO ticks it by name.
+    expect(canSeeQuotationProfit(acc), isFalse);
+    expect(
+        canSeeQuotationProfit(const StaffMember(
+            email: 'p@x.test',
+            name: 'P',
+            department: Department.accounts,
+            perms: {'accounts.costing': true, 'accounts.profit': true})),
+        isTrue);
     expect(canSeeQuotationProfit(accNo), isFalse);
     expect(canSeeQuotationProfit(_sana), isFalse);
     expect(canSeeQuotationProfit(null), isFalse);

@@ -8,6 +8,7 @@
 /// declares, so a new service gets its own form for free too.
 library;
 
+import 'widgets/profit_gate.dart';
 import '../../data/pricing_basis.dart';
 import 'invoice_costs_dialog.dart' show canAllocateCosts;
 import '../../data/invoice_costs.dart' show ledgerCostByInvoice;
@@ -426,7 +427,7 @@ class BookingDetailDialog extends ConsumerWidget {
             // One cost figure on the whole screen: once costs are
             // posted to vendors on the invoice, that is the cost.
             if (showCosts) _fig('Cost', _cost(ref, b, m)),
-            if (showCosts)
+            if (showCosts && ref.watch(profitVisibleProvider))
               _fig('Margin', _sold(m) - _cost(ref, b, m),
                   caption: _sold(m) == 0
                       ? '0%'

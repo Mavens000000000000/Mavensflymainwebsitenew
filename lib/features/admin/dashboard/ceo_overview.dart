@@ -5,6 +5,7 @@
 /// invoices and the ledger; nothing is stored for this panel.
 library;
 
+import '../uncosted_report.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -235,9 +236,16 @@ class CeoOverview extends ConsumerWidget {
             control(Icons.verified_outlined, 'entries awaiting approval',
                 f.awaitingApproval, 'Vouchers'),
             control(Icons.storefront_outlined, 'sales with no cost entered',
-                f.uncostedSales, 'Posting Center'),
+                f.uncostedSales, 'Service Costing'),
             control(Icons.receipt_long_outlined, 'unpaid invoices',
                 f.unpaidInvoices, 'Invoices & Receipts'),
+            // Every uncosted sale in the console, by account.
+            OutlinedButton.icon(
+              key: const ValueKey('ceo-costing-report'),
+              onPressed: () => showCostingReport(context),
+              icon: const Icon(Icons.fact_check_outlined, size: 18),
+              label: const Text('Costing report'),
+            ),
           ]),
           Container(
             key: const ValueKey('ceo-weak-deals'),

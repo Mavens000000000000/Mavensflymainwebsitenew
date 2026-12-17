@@ -38,7 +38,7 @@ const staff = (email, name, department, perms, extra = {}) => db.doc(`staff/${em
   enabled: true, permsConfigured: true, perms: Object.fromEntries(perms.map((p) => [p, true])), ...extra });
 await staff(SALES, 'Sana Khalid', 'sales', ['quotations.view', 'quotations.manage', 'invoices.view', 'invoices.create']);
 await staff(SALES2, 'Bilal Aziz', 'sales', ['quotations.view', 'invoices.view', 'invoices.create']);
-await staff(ACC, 'Nida Akram', 'accounts', ['accounts.view', 'accounts.post', 'accounts.costing', 'accounts.reports', 'invoices.view', 'quotations.view']);
+await staff(ACC, 'Nida Akram', 'accounts', ['accounts.view', 'accounts.post', 'accounts.costing', 'accounts.reports', 'accounts.profit', 'invoices.view', 'quotations.view']);
 await staff(OPS, 'Omar Farooq', 'operations', ['bookings.view', 'bookings.update']);
 await staff(HR, 'Hina HR', 'hr', []);
 await db.doc(`staff/${MGR}`).set({ name: 'Imran Manager', department: 'sales', role: 'systemAdmin', enabled: true });
@@ -231,13 +231,14 @@ check('the dates narrow it', r.body.rows.length === 1 && r.body.rows[0].name ===
 
 console.log('\n6b. Profit: invoiced against posted vendor cost');
 await staff('ayesha@example.test', 'Ayesha Accounts', 'accounts', ['accounts.view', 'accounts.post', 'invoices.view']);
+await staff('costing.only@example.test', 'Kamran Costing', 'accounts', ['accounts.view', 'accounts.post', 'accounts.costing', 'accounts.reports', 'invoices.view', 'quotations.view']);
 r = await call(ACC, `/admin/quotation-detail?number=${Q}`);
 check('the record carries the profit for Accounts with costing',
   r.body.profit && r.body.profit.invoicedPkr === 500000 && r.body.profit.postedCostPkr === 300000
   && r.body.profit.profitPkr === 200000 && r.body.profit.marginPct === 40 && r.body.profit.collectedPkr === 100000
   && r.body.profit.waitingCostPkr === 0 && r.body.profit.state === 'Profit', JSON.stringify(r.body.profit));
 check('the cancelled second invoice is not counted twice', r.body.profit.invoicedPkr === 500000);
-for (const [name, as] of [['Sales', SALES], ['Operations', OPS], ['the manager', MGR], ['Accounts without costing', 'ayesha@example.test']]) {
+for (const [name, as] of [['Sales', SALES], ['Operations', OPS], ['the manager', MGR], ['Accounts without costing', 'ayesha@example.test'], ['Accounts with costing but not profit', 'costing.only@example.test']]) {
   r = await call(as, `/admin/quotation-detail?number=${Q}`);
   check(`${name} gets the record with no profit in it`, r.status === 200 && r.body.profit === null
     && !('profitPkr' in r.body.invoices[0].status) && !JSON.stringify(r.body).includes('marginPct'));

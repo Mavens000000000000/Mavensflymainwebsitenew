@@ -28,6 +28,7 @@
 /// a relationship to keep in step for ever.
 library;
 
+import 'widgets/profit_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -135,7 +136,7 @@ class BookingCostingPanel extends ConsumerWidget {
                   runSpacing: 4,
                   children: [
                 Row(mainAxisSize: MainAxisSize.min, children: [
-                Text('COSTING & PROFIT',
+                Text(ref.watch(profitVisibleProvider) ? 'COSTING & PROFIT' : 'COSTING',
                     style: AppType.eyebrow(color: cc.textTertiary)),
                 const SizedBox(width: 6),
                 const InfoHint(
@@ -278,11 +279,12 @@ class BookingCostingPanel extends ConsumerWidget {
                         : money.hasInvoice
                             ? 'estimate — no cost posted yet'
                             : 'estimate'),
-                _fig('Gross profit', profit,
-                    caption: '$pct%',
-                    colour: profit < 0 ? cc.error : cc.success),
+                if (ref.watch(profitVisibleProvider))
+                  _fig('Gross profit', profit,
+                      caption: '$pct%',
+                      colour: profit < 0 ? cc.error : cc.success),
               ]),
-              if (profit < 0)
+              if (profit < 0 && ref.watch(profitVisibleProvider))
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpace.sm),
                   child: Text(

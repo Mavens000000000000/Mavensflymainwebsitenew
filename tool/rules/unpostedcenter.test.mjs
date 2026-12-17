@@ -119,16 +119,25 @@ for (const [service, c] of Object.entries(cases)) {
   r = await call('/admin/posting/import', { service, source: 's.csv', table: c.sheet });
   check(`${service}: the basic sheet imports`, r.status === 200 && r.body.count.valid === 1, JSON.stringify(r.body));
   let row = (await call(`/admin/posting/rows?service=${service}`)).body.rows[0];
-  check(`${service}: it says what is still missing`, c.missing.test(row.reasons.join('|')), row.reasons.join('|'));
-  r = await call('/admin/posting/post', { ids: [row.id], agentId: 'AG1', rates: { [row.id]: 100000 } });
-  check(`${service}: posting is blocked until completed`, r.body.postings.length === 0 && /Details missing/.test(r.body.blocked[0].reason));
+  check(`${service}: it says what is still to fill in, as a reminder that holds nothing back`, c.missing.test(row.missing.join(', ')) && !row.reasons.some((x) => /Details missing/.test(x)), `${row.missing} / ${row.reasons}`);
+  check(`${service}: the row is not held back for them`, row.block === '' || !/Details/.test(row.block), row.block);
   r = await call('/admin/posting/update', { id: row.id, fields: c.fill });
   check(`${service}: completed in the console`, r.status === 200 && r.body.errors.length === 0, JSON.stringify(r.body));
-  r = await call('/admin/posting/post', { ids: [row.id], agentId: 'AG1', rates: { [row.id]: 100000 }, costs: { [row.id]: { vendorId: 'V2', costPkr: 80000 } } });
+  r = await call('/admin/posting/post', { ids: [row.id], agentId: 'AG1', rates: { [row.id]: 100000 }, costs: { [row.id]: { vendorId: 'V2', costPkr: 80000 } },
+    fx: { rates: { [row.id]: { currency: 'SAR', amount: '1,000', rate: '100' } }, costs: { [row.id]: { currency: 'SAR', amount: 800, rate: service === 'tour' ? 99 : 100 } } } });
   const n = r.body.postings[0] && r.body.postings[0].invoice;
   check(`${service}: posted to the agent and the vendor, to its own accounts`, !!n
     && db.store.get(`finTxns/sale_${n}`).creditAccountId === `sales_${c.acct}`
     && db.store.get(`finTxns/${n}-COST-1`).debitAccountId === `cos_${c.acct}` && db.store.get(`finTxns/${n}-COST-1`).partyId === 'V2', JSON.stringify(r.body));
+}
+{
+  const hotelInv = docs('invoices').find((i) => i.dept === 'hotels');
+  const priced = hotelInv.items[0].details.find((d) => d.l === 'Priced at');
+  const hb = db.store.get(`finTxns/${hotelInv.number}-COST-1`);
+  check('a rate typed in SAR with its ROE is kept on the invoice line', !!priced && priced.v === 'SAR 1000 at ROE 100', JSON.stringify(hotelInv.items[0].details));
+  check('and a cost typed in SAR is kept on the vendor bill with its ROE', hb.currency === 'SAR' && hb.fxRate === 100 && hb.amountFx === 800 && hb.amountPkr === 80000 && /SAR 800 at ROE 100/.test(hb.description), JSON.stringify(hb));
+  const tb = db.store.get(`finTxns/${docs('invoices').find((i) => i.dept === 'tours').number}-COST-1`);
+  check('a typed ROE that does not come to the rupees posted is dropped, never guessed', tb.currency === 'PKR' && tb.fxRate === 1 && tb.amountFx === 0 && !/ROE/.test(tb.description), JSON.stringify(tb));
 }
 sum = (await call('/admin/posting/summary')).body;
 check('Accounts sees every service counted', Object.keys(sum.services).sort().join() === 'hotel,ticket,tour,transport,umrah,visa' && sum.services.hotel.posted === 1);

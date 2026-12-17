@@ -4,6 +4,7 @@
 /// new visa type is added from the same form, with no new build.
 library;
 
+import 'widgets/profit_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1162,17 +1163,19 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                                   ? moneyPkr(_costPkr)
                                                   : 'Not entered',
                                             ),
-                                            _figure(
-                                              'Profit',
-                                              _costPkr > 0 && amount > 0
-                                                  ? '${moneyPkr(amount - _costPkr)}'
-                                                        '  (${((amount - _costPkr) / amount * 100).round()}%)'
-                                                  : '—',
-                                              color:
-                                                  _costPkr > 0 &&
-                                                      amount < _costPkr
-                                                  ? cc.error
-                                                  : cc.success,
+                                            ProfitOnly(
+                                              child: _figure(
+                                                'Profit',
+                                                _costPkr > 0 && amount > 0
+                                                    ? '${moneyPkr(amount - _costPkr)}'
+                                                          '  (${((amount - _costPkr) / amount * 100).round()}%)'
+                                                    : '—',
+                                                color:
+                                                    _costPkr > 0 &&
+                                                        amount < _costPkr
+                                                    ? cc.error
+                                                    : cc.success,
+                                              ),
                                             ),
                                           ],
                                         ),
@@ -1723,8 +1726,10 @@ class _EntryListState extends ConsumerState<ServiceEntryList> {
                 money: !canCost || cancelled
                     ? ''
                     : cost > 0
-                    ? 'Cost ${moneyPkr(cost)}  ·  Profit '
-                          '${moneyPkr(i.revenuePkr - cost)}'
+                    ? ref.watch(profitVisibleProvider)
+                          ? 'Cost ${moneyPkr(cost)}  ·  Profit '
+                                '${moneyPkr(i.revenuePkr - cost)}'
+                          : 'Cost ${moneyPkr(cost)}'
                     : 'Cost not entered',
                 moneyColor: cost > 0 ? cc.textSecondary : cc.warning,
                 actions: [

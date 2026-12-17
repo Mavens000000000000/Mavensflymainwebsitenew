@@ -3382,11 +3382,23 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const vendors = new Map((await postingVendors()).map((v) => [v.id, v]));
       const rates = body.rates && typeof body.rates === "object" ? body.rates : {};
       const costs = body.costs && typeof body.costs === "object" ? body.costs : {};
+      // Prices typed in another currency with the ROE used, kept on the
+      // invoice line and the vendor bill.
+      const fxIn = body.fx && typeof body.fx === "object" ? body.fx : {};
+      const fxRates = fxIn.rates && typeof fxIn.rates === "object" ? fxIn.rates : {};
+      const fxCosts = fxIn.costs && typeof fxIn.costs === "object" ? fxIn.costs : {};
       const overridesOf = (id) => {
+        // Kept only while it still comes to the rupees being posted.
+        const fxOf = (raw, pkr) => {
+          const f = sp.cleanFx(raw);
+          return f && Math.abs(f.amount * f.rate - (Number(pkr) || 0)) < 1
+            ? f : null;
+        };
         const o = { agent: pickAgent || undefined };
         if (rates[id] !== undefined) {
           const n = sp.money(rates[id]);
           o.ratePkr = n == null ? 0 : n;
+          o.saleFx = fxOf(fxRates[id], n);
         }
         if (costs[id] !== undefined) {
           const c = costs[id] || {};
@@ -3394,7 +3406,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
           const n = sp.money(c.costPkr);
           o.cost = v || n ? { vendorId: v ? v.id : "",
             vendorName: v ? v.name : "", costPkr: n == null ? 0 : n,
-            billRef: sp.clip(c.billRef, 60) } : null;
+            billRef: sp.clip(c.billRef, 60),
+            fx: fxOf(fxCosts[id], n) } : null;
         }
         return o;
       };
@@ -3511,8 +3524,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
                   debitAccountId: `cos_${s.dept}`, creditAccountId: "ap",
                   amountPkr: c.costPkr, partyId: c.vendorId, dept: s.dept,
                   invoiceId: number,
-                  description: `Cost of invoice ${number} — Line ${n + 1}: ${items[n].title} — ${c.vendorName}${c.billRef ? ` — Bill ${c.billRef}` : ""}`,
-                  refNo: bill, currency: "PKR", fxRate: 1, amountFx: 0,
+                  description: `Cost of invoice ${number} — Line ${n + 1}: ${items[n].title} — ${c.vendorName}${c.billRef ? ` — Bill ${c.billRef}` : ""}${c.fx ? ` — ${sp.fxNote(c.fx)}` : ""}`,
+                  refNo: bill, currency: c.fx ? c.fx.currency : "PKR",
+                  fxRate: c.fx ? c.fx.rate : 1,
+                  amountFx: c.fx ? c.fx.amount : 0,
                   createdBy: who.email, createdAt: at, voided: false,
                   approved: true, reconciled: false, attachmentData: "",
                   attachmentName: "" });
@@ -4473,7 +4488,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
       (await requireStaff(req, "accounts.costing")).ok);
     return { email: gate.email, name: String(staff.name || gate.email),
       department: String(staff.department || ""), owner, accounts, manager,
-      see: { finance: accounts || manager, costs } };
+      // Profit: the CEO, and whoever the CEO ticked by name. No
+      // department or role carries it (owner decision 2026-12-17).
+      see: { finance: accounts || manager, costs,
+        profit: owner || (staff.perms || {})["accounts.profit"] === true } };
   };
   const invoiceByNumber = async (number) => {
     const n = String(number || "").slice(0, 80);
@@ -5092,9 +5110,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
 
   app.get("/admin/quotation-profit", async (req, res, next) => {
     try {
-      const who = await linkCaller(req, res, ["accounts.costing"]);
+      const who = await linkCaller(req, res,
+        ["accounts.costing", "accounts.view", "quotations.view"]);
       if (!who) return;
-      if (!who.see.costs) {
+      if (!who.see.profit) {
         res.status(403).json({ error: "not authorised" });
         return;
       }
@@ -5213,8 +5232,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
         costs: who.see.vendorCost ? l.costs.map((c) => ql.publicCost(c.id, c))
           .sort((x, y) => x.enteredAt.localeCompare(y.enteredAt)) : null,
         vendors: who.see.vendorCost ? ql.vendorSummary(l.costs) : null,
-        // Sale against cost: the CEO, and Accounts with costing.
-        profit: who.see.costs ? ql.profitSnapshot(l.invoices, l.costs) : null,
+        // Sale against cost: the CEO, and whoever holds profit.
+        profit: who.see.profit ? ql.profitSnapshot(l.invoices, l.costs) : null,
         booking: b ? { number: String(b.number || ""),
           status: String(b.status || ""),
           paymentStatus: String(b.paymentStatus || ""),

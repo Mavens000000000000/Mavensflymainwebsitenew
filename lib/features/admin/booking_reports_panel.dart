@@ -14,6 +14,7 @@
 /// the file".
 library;
 
+import 'widgets/profit_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -62,7 +63,8 @@ class _BookingReportsDialogState
     // Costing is Accounts' and Admin's. Every report that needs what we
     // PAID disappears from the list for everyone else — including the
     // one the dialog opened on, if a caller asked for it by id.
-    final showCosts = ref.watch(bookingCostsVisibleProvider);
+    final showCosts = ref.watch(bookingCostsVisibleProvider) &&
+        ref.watch(profitReportsVisibleProvider);
     if (_report.needsCosts && !showCosts) {
       _report = kBookingReports.firstWhere((r) => !r.needsCosts);
     }
@@ -128,7 +130,8 @@ class _BookingReportsDialogState
   }
 
   Widget _picker() {
-    final showCosts = ref.watch(bookingCostsVisibleProvider);
+    final showCosts = ref.watch(bookingCostsVisibleProvider) &&
+        ref.watch(profitReportsVisibleProvider);
     const moneyIds = {
       'margin', 'profitService', 'profitDay', 'profitMonth',
       'nopaper', 'refunds', 'cancelled',

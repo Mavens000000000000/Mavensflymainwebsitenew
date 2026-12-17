@@ -178,6 +178,7 @@ class PostingRow {
     required this.block,
     this.reversals = const [],
     this.reasons = const [],
+    this.missing = const [],
     this.postError = '',
     this.costVendorId = '',
     this.costVendor = '',
@@ -187,6 +188,10 @@ class PostingRow {
 
   /// Every reason it is not posted yet, as the badges word them.
   final List<String> reasons;
+
+  /// Details still empty (nationality, passport expiry…). A reminder:
+  /// posting does not wait on them.
+  final List<String> missing;
 
   /// Why the last posting attempt failed on the server; '' when none.
   final String postError;
@@ -252,6 +257,7 @@ class PostingRow {
       payment: '${s['payment'] ?? ''}',
       block: '${m['block'] ?? ''}',
       reasons: [for (final e in (m['reasons'] as List? ?? const [])) '$e'],
+      missing: [for (final e in (m['missing'] as List? ?? const [])) '$e'],
       postError: '${m['postError'] ?? ''}',
       costVendorId: m['cost'] is Map ? '${m['cost']['vendorId'] ?? ''}' : '',
       costVendor: m['cost'] is Map ? '${m['cost']['vendorName'] ?? ''}' : '',
@@ -444,6 +450,8 @@ abstract class ServicePostingApi {
       {String agentId = '',
       Map<String, num> rates = const {},
       Map<String, ({String vendorId, num costPkr})> costs = const {},
+      Map<String, PostingFx> rateFx = const {},
+      Map<String, PostingFx> costFx = const {},
       String departure = '',
       String returnDate = ''});
 
@@ -453,6 +461,9 @@ abstract class ServicePostingApi {
   /// Reverses the whole posting of [invoice]; returns the rows put back.
   Future<int> reverse(String invoice, String reason);
 }
+
+/// A price typed in another currency and the ROE it was turned at.
+typedef PostingFx = ({String currency, String amount, String rate});
 
 int _i(Object? v) => (v as num?)?.toInt() ?? 0;
 num _amt(Object? v) => (v as num?) ?? 0;
@@ -594,10 +605,22 @@ class HttpServicePostingApi implements ServicePostingApi {
       {String agentId = '',
       Map<String, num> rates = const {},
       Map<String, ({String vendorId, num costPkr})> costs = const {},
+      Map<String, PostingFx> rateFx = const {},
+      Map<String, PostingFx> costFx = const {},
       String departure = '',
       String returnDate = ''}) async {
+    Map<String, Object> fx(Map<String, PostingFx> m) => {
+          for (final e in m.entries)
+            e.key: {
+              'currency': e.value.currency,
+              'amount': e.value.amount,
+              'rate': e.value.rate,
+            },
+        };
     final m = await _call('/admin/posting/post', body: {
       'ids': ids,
+      if (rateFx.isNotEmpty || costFx.isNotEmpty)
+        'fx': {'rates': fx(rateFx), 'costs': fx(costFx)},
       if (departure.isNotEmpty || returnDate.isNotEmpty)
         'travel': {'departure': departure, 'return': returnDate},
       if (agentId.isNotEmpty) 'agentId': agentId,

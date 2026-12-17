@@ -3,6 +3,7 @@
 /// wrong line. Accounts and the CEO only.
 library;
 
+import 'widgets/profit_gate.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -704,15 +705,17 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                     key: const ValueKey('cost-total'),
                     colour: t.hasCost ? null : cc.warning,
                   ),
-                  fact(
-                    'Profit',
-                    t.hasCost ? moneyPkr(t.profitPkr) : 'Not known yet',
-                    key: const ValueKey('cost-profit'),
-                    colour: !t.hasCost
-                        ? cc.warning
-                        : t.profitPkr < 0
-                        ? cc.error
-                        : cc.success,
+                  ProfitOnly(
+                    child: fact(
+                      'Profit',
+                      t.hasCost ? moneyPkr(t.profitPkr) : 'Not known yet',
+                      key: const ValueKey('cost-profit'),
+                      colour: !t.hasCost
+                          ? cc.warning
+                          : t.profitPkr < 0
+                          ? cc.error
+                          : cc.success,
+                    ),
                   ),
                   if (inv.items.isNotEmpty)
                     Builder(builder: (context) {
@@ -1108,9 +1111,11 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                     Padding(
                       padding: const EdgeInsets.only(top: AppSpace.sm),
                       child: Text(
-                        'Posts ${moneyPkr(_pkr)} to the vendor. Profit on '
-                        'this invoice becomes '
-                        '${moneyPkr(t.salePkr - t.costPkr - _pkr)}.',
+                        ref.watch(profitVisibleProvider)
+                            ? 'Posts ${moneyPkr(_pkr)} to the vendor. Profit '
+                                  'on this invoice becomes '
+                                  '${moneyPkr(t.salePkr - t.costPkr - _pkr)}.'
+                            : 'Posts ${moneyPkr(_pkr)} to the vendor.',
                         key: const ValueKey('cost-preview'),
                         style: AppType.bodySmall(
                           color: cc.textPrimary,

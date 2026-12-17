@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../data/models/permissions.dart' show staffCan;
+import 'widgets/profit_gate.dart';
+import 'uncosted_report.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/format.dart' show moneyPkr;
@@ -386,6 +389,46 @@ class _ServiceCostingScreenState
     extends ConsumerState<ServiceCostingScreen> {
   String _search = '';
 
+  /// Missing costs first: that is the work waiting here.
+  bool _missing = true;
+
+  /// Every sold service with no vendor cost, and the way in to post it.
+  Widget _missingCosts() {
+    final invoices = ref.watch(invoicesProvider).value;
+    final txns = ref.watch(finTxnsProvider).value;
+    if (invoices == null || txns == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final q = _search.trim().toLowerCase();
+    final all = uncostedInvoices(invoices, txns);
+    final rows = q.isEmpty
+        ? all
+        : [
+            for (final r in all)
+              if (r.invoice.number.toLowerCase().contains(q) ||
+                  r.invoice.customerName.toLowerCase().contains(q) ||
+                  r.missing.any((i) => i.title.toLowerCase().contains(q)))
+                r,
+          ];
+    if (rows.isEmpty) {
+      return all.isEmpty
+          ? const EmptyState.noneExist(
+              icon: Icons.task_alt_outlined,
+              title: 'No missing costs',
+              message: 'Every service on every invoice has a vendor cost.',
+            )
+          : const EmptyState.noMatch();
+    }
+    // The CEO decides who enters costs: "View & manage costing".
+    final canEnter =
+        staffCan(ref.watch(staffSelfProvider).value, 'accounts.costing');
+    return ListView.builder(
+      key: const ValueKey('costing-missing-list'),
+      itemCount: rows.length,
+      itemBuilder: (context, i) => UncostedCard(rows[i], canEnter: canEnter),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final perms = ref.watch(finPermsProvider);
@@ -460,10 +503,38 @@ class _ServiceCostingScreenState
           // no header, hand-rolled search, md page padding.
           const SectionToolbar(
             title: 'Service Costing',
-            subtitle: 'Departments only ever see selling prices. '
-                'Backend costs here stay private to Accounts Admin '
-                '& Super Admin and drive every margin report.',
+            subtitle: 'Missing costs: every sold service that has no '
+                'vendor cost yet. Enter it here and it posts to the '
+                'vendor. Standard costs: what each package or rate '
+                'usually costs. Selling desks never see either.',
           ),
+          const SizedBox(height: AppSpace.smd),
+          Builder(builder: (context) {
+            final inv = ref.watch(invoicesProvider).value;
+            final tx = ref.watch(finTxnsProvider).value;
+            final un = inv == null || tx == null
+                ? null
+                : uncostedInvoices(inv, tx);
+            return SegmentedButton<bool>(
+              key: const ValueKey('costing-view'),
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(
+                    value: true,
+                    icon: const Icon(Icons.report_gmailerrorred_outlined,
+                        size: 18),
+                    label: Text(un == null
+                        ? 'Missing costs'
+                        : 'Missing costs (${un.length})')),
+                const ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.price_change_outlined, size: 18),
+                    label: Text('Standard costs')),
+              ],
+              selected: {_missing},
+              onSelectionChanged: (v) => setState(() => _missing = v.first),
+            );
+          }),
           const SizedBox(height: AppSpace.smd),
           Wrap(
             spacing: AppSpace.sm,
@@ -471,11 +542,20 @@ class _ServiceCostingScreenState
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               ToolbarSearch(
-                hint: 'Search packages & rates…',
+                hint: _missing
+                    ? 'Search invoice, customer or service…'
+                    : 'Search packages & rates…',
                 width: 320,
                 onChanged: (v) => setState(() => _search = v),
               ),
-              Container(
+              if (ref.watch(profitVisibleProvider))
+                OutlinedButton.icon(
+                  key: const ValueKey('costing-report-open'),
+                  onPressed: () => showCostingReport(context),
+                  icon: const Icon(Icons.fact_check_outlined, size: 18),
+                  label: const Text('Costing report'),
+                ),
+              if (!_missing) Container(
                 padding: const EdgeInsets.symmetric(
                     horizontal: AppSpace.md, vertical: AppSpace.sm),
                 decoration: BoxDecoration(
@@ -485,8 +565,10 @@ class _ServiceCostingScreenState
                   boxShadow: AppShadows.e1,
                 ),
                 child: Text(
-                    '$costedCount/${shown.length} costed · '
-                    'margin ${_rs(totalSell - totalCost)}',
+                    ref.watch(profitVisibleProvider)
+                        ? '$costedCount/${shown.length} costed · '
+                            'margin ${_rs(totalSell - totalCost)}'
+                        : '$costedCount/${shown.length} costed',
                     style: AppType.bodySmall(color: cc.textPrimary)
                         .copyWith(
                             fontWeight: FontWeight.w700,
@@ -498,7 +580,9 @@ class _ServiceCostingScreenState
           ),
           const SizedBox(height: AppSpace.md),
           Expanded(
-            child: shown.isEmpty
+            child: _missing
+                ? _missingCosts()
+                : shown.isEmpty
                 ? (items.isEmpty
                     ? const EmptyState.noneExist(
                         icon: Icons.price_change_outlined,
@@ -569,6 +653,8 @@ class _ServiceCostingScreenState
                                   Text(
                                       cost == null
                                           ? 'no cost set'
+                                          : !ref.watch(profitVisibleProvider)
+                                          ? 'cost set'
                                           : 'Margin ${_rs(margin)}'
                                               '${marginPct == null ? '' : ' (${marginPct.toStringAsFixed(1)}%)'}',
                                       softWrap: false,
@@ -660,13 +746,15 @@ class _ServiceCostingScreenState
             child: AlertDialog(
             title: Row(children: [
               Expanded(child: Text('Costing — ${item.label}')),
-              Text(
-                  'Margin ${_rs(margin)}'
-                  '${item.sellPkr == 0 ? '' : ' (${(margin * 100 / item.sellPkr).toStringAsFixed(1)}%)'}',
-                  style: AppType.h3(
-                      color: margin >= 0
-                          ? cc.success
-                          : cc.error)),
+              ProfitOnly(
+                child: Text(
+                    'Margin ${_rs(margin)}'
+                    '${item.sellPkr == 0 ? '' : ' (${(margin * 100 / item.sellPkr).toStringAsFixed(1)}%)'}',
+                    style: AppType.h3(
+                        color: margin >= 0
+                            ? cc.success
+                            : cc.error)),
+              ),
             ]),
             content: SizedBox(
               width: dialogWidth(context, 560),
@@ -813,10 +901,12 @@ class _ServiceCostingScreenState
                       runSpacing: AppSpace.sm,
                       children: [
                         _costStat('TOTAL COST', _rs(total)),
-                        _costStat('MARGIN', _rs(margin),
-                            color: margin >= 0
-                                ? cc.success
-                                : cc.error),
+                        ProfitOnly(
+                          child: _costStat('MARGIN', _rs(margin),
+                              color: margin >= 0
+                                  ? cc.success
+                                  : cc.error),
+                        ),
                       ],
                     ),
                   ),

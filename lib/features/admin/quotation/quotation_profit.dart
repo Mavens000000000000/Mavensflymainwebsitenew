@@ -14,7 +14,8 @@ import '../../../core/utils/export/board_summary_pdf.dart';
 import '../../../core/utils/export/exporter.dart';
 import '../../../core/utils/format.dart';
 import '../../../data/models/cms_models.dart';
-import '../../../data/models/permissions.dart' show staffCan;
+import '../../../data/models/permissions.dart'
+    show canSeeProfitReports;
 import '../../../data/quotation_link.dart';
 import '../widgets/admin_ui.dart';
 import 'quotation_detail.dart';
@@ -23,9 +24,7 @@ import 'quotation_detail.dart';
 bool canSeeQuotationProfit(StaffMember? me) =>
     me != null &&
     me.enabled &&
-    (me.department == Department.superAdmin ||
-        (me.worksAccounts &&
-            staffCan(me, 'accounts.costing')));
+    canSeeProfitReports(me);
 
 /// The profit list as a table for Excel and PDF: one line a quotation,
 /// then the total.

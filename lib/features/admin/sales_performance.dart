@@ -276,7 +276,10 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
   Widget build(BuildContext context) {
     final now = widget.now ?? DateTime.now();
     final me = ref.watch(staffSelfProvider).value;
-    final showCosts = canSeeBookingCosts(me) || me?.department == Department.superAdmin;
+    // Costs and profit here are a report: the CEO, and whoever the CEO
+    // ticked for profit in reports.
+    final showCosts = canSeeProfitReports(me) &&
+        (canSeeBookingCosts(me) || me?.department == Department.superAdmin);
     final invoices = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
     final bookings = showCosts
         ? watchCostedBookings(

@@ -173,7 +173,8 @@ r = await call(ACC, `/admin/transaction-status?invoice=${INV}`);
 const st = r.body.status;
 check('Accounts sees the sale and receipt vouchers', st.ledger.sale.ref === INV && st.ledger.receipts.length === 1);
 check('and each vendor bill with the vendor name, less the reversed one',
-  st.vendors.length === 1 && st.vendors[0].vendor === 'Saudia' && st.costPkr === 320000 && st.profitPkr === 180000);
+  st.vendors.length === 1 && st.vendors[0].vendor === 'Saudia' && st.costPkr === 320000);
+check('but not the profit: that is the CEO\'s, and whoever the CEO ticked', !('profitPkr' in st));
 check('and that nothing is out of step', st.problems.length === 0, JSON.stringify(st.problems));
 r = await call(MGR, `/admin/transaction-status?invoice=${INV}`);
 check('the manager sees posting and reconciliation badges but not costs or profit',

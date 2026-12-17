@@ -52,6 +52,7 @@ const kPermRequires = <String, String>{
   'accounts.approve': 'accounts.view',
   'accounts.costing': 'accounts.view',
   'accounts.reports': 'accounts.view',
+  'accounts.profit': 'accounts.view',
   // Packages
   'packages.create': 'packages.view',
   'packages.edit': 'packages.view',
@@ -189,8 +190,10 @@ const kPermCatalog = <PermModule>[
     ('view', 'View dashboards & ledgers'),
     ('post', 'Post vouchers'),
     ('approve', 'Approve postings'),
-    ('costing', 'View & manage costing'),
+    ('costing', 'View & manage costing, enter missing costs'),
     ('reports', 'View reports'),
+    // Never a default, for any department: the CEO ticks it by name.
+    ('profit', 'See profit in reports (CEO only grants this)'),
     // Given by the CEO to one person: the whole Accounts desk without
     // moving them out of their own department.
     ('desk', 'Work as Accounts: finance screens, ledgers, receipts'),
@@ -533,6 +536,8 @@ List<String> recommendedPerms(Department d, String roleId) {
     'users.resetPassword', 'notifications.view',
   ]);
   if (d != Department.accounts) out.removeAll(kCeoOnlyPermissions);
+  // Profit is never recommended: the CEO ticks it for one person.
+  out.remove('accounts.profit');
   return out.toList();
 }
 
@@ -556,6 +561,16 @@ Map<String, bool> defaultPermsFor(Department d) => {
 const kCeoOnlyPermissions = {
   'accounts.costing', 'accounts.reports', 'accounts.desk',
 };
+
+/// Profit beside an entry or on a dashboard: the CEO only.
+bool canSeeProfit(StaffMember? me) =>
+    me != null && me.enabled && me.department == Department.superAdmin;
+
+/// Profit in the reports: the CEO, and whoever the CEO ticked by name.
+/// No department and no role carries it.
+bool canSeeProfitReports(StaffMember? me) =>
+    canSeeProfit(me) ||
+    (me != null && me.enabled && me.perms['accounts.profit'] == true);
 
 bool staffCan(StaffMember? me, String perm) {
   if (me == null || !me.enabled) return false;

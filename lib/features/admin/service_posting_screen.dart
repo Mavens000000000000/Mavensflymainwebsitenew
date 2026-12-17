@@ -22,6 +22,7 @@ import '../../data/traveller_lists.dart'
 import 'transaction_panel.dart' show TransactionDialog;
 import 'traveller_lists.dart' show travellerFilePickerProvider;
 import 'posting_dialog.dart';
+import 'widgets/profit_gate.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
@@ -399,12 +400,17 @@ class _State extends ConsumerState<ServicePostingScreen> {
     final ask = await showDialog<PostingRequest>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => PostToAccountDialog(board: _board!, rows: rows));
+        builder: (_) => PostToAccountDialog(
+            board: _board!,
+            rows: rows,
+            showProfit: ref.read(profitVisibleProvider)));
     if (ask == null || !mounted) return;
     final r = await _run(() => _api.post(ask.ids,
         agentId: ask.agentId,
         rates: ask.rates,
         costs: ask.costs,
+        rateFx: ask.rateFx,
+        costFx: ask.costFx,
         departure: ask.departure,
         returnDate: ask.returnDate));
     if (r == null || !mounted) return;
@@ -1046,6 +1052,9 @@ class _Table extends StatelessWidget {
                                 : Tooltip(
                                     message: [
                                       ...r.reasons,
+                                      if (r.missing.isNotEmpty)
+                                        'To fill in later: '
+                                            '${r.missing.join(', ')}',
                                       if (r.postError.isNotEmpty) r.postError,
                                       ...r.errors,
                                     ].join('\n'),
@@ -1056,14 +1065,18 @@ class _Table extends StatelessWidget {
                                           postingBadge('Posting failed'),
                                           const SizedBox(width: 4),
                                         ],
-                                        if (r.reasons.isEmpty)
+                                        if (r.reasons.isEmpty) ...[
                                           postingBadge('Ready for posting'),
-                                        for (final x in r.reasons) ...[
-                                          x.startsWith('Details missing')
-                                              ? StatusChip.followUp(x)
-                                              : postingBadge(x),
                                           const SizedBox(width: 4),
                                         ],
+                                        for (final x in r.reasons) ...[
+                                          postingBadge(x),
+                                          const SizedBox(width: 4),
+                                        ],
+                                        if (r.missing.isNotEmpty)
+                                          StatusChip.followUp(
+                                              'To fill in later: '
+                                              '${r.missing.join(', ')}'),
                                       ]),
                                     ))),
                         cell(

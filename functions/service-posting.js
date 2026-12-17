@@ -407,9 +407,10 @@ function postReasons(row) {
   if (row.posting && row.posting.invoice) return [];
   if (row.state === "rejected") return ["Set aside"];
   if (row.state !== "imported") return ["Validation required"];
+  // Details still missing (nationality, passport expiry…) never hold a
+  // posting back: they are a reminder (`missing` on the row), filled
+  // in later. Owner decision 2026-12-17.
   const out = [];
-  const missing = missingOf(row.service, row.fields);
-  if (missing.length) out.push(`Details missing: ${missing.join(", ")}`);
   if (!row.agentId) out.push("Agent not selected");
   if (!(Number(row.fields && row.fields.salePkr) > 0)) out.push("Rate required");
   const c = row.cost || {};
@@ -424,14 +425,36 @@ function postBlock(row) {
   return postReasons(row).join(". ");
 }
 
+/**
+ * A price typed in another currency, kept as it was typed:
+ * { currency, amount, rate } or null when it is not one.
+ */
+function cleanFx(raw) {
+  const x = raw && typeof raw === "object" ? raw : {};
+  const currency = String(x.currency || "").toUpperCase().slice(0, 3);
+  const amount = Number(String(x.amount == null ? "" : x.amount).replace(/,/g, ""));
+  const rate = Number(String(x.rate == null ? "" : x.rate).replace(/,/g, ""));
+  if (!/^[A-Z]{3}$/.test(currency) || currency === "PKR") return null;
+  if (!(amount > 0) || !(rate > 0)) return null;
+  return { currency, amount: Math.round(amount * 100) / 100,
+    rate: Math.round(rate * 1e6) / 1e6 };
+}
+
+/** "SAR 470 at ROE 77" for an amount typed in another currency. */
+function fxNote(fx) {
+  return fx && fx.currency
+    ? `${fx.currency} ${fx.amount} at ROE ${fx.rate}` : "";
+}
+
 /** One row as it would be posted with what the posting screen entered. */
-function withOverrides(row, { agent, ratePkr, cost } = {}) {
+function withOverrides(row, { agent, ratePkr, cost, saleFx } = {}) {
   const out = { ...row, fields: { ...(row.fields || {}) } };
   if (agent) {
     out.agentId = agent.id;
     out.agentName = agent.name;
   }
   if (ratePkr !== undefined) out.fields.salePkr = ratePkr;
+  if (saleFx) out.saleFx = saleFx;
   if (cost !== undefined) out.cost = cost;
   return out;
 }
@@ -456,7 +479,7 @@ function summarise(rows) {
       const why = postReasons(r);
       if (!why.length) t.ready++;
       if (r.state !== "imported") t.invalid++;
-      if (why.some((w) => w.startsWith("Details missing"))) t.incomplete++;
+      if (missingOf(r.service, r.fields).length) t.incomplete++;
       if (why.includes("Agent not selected")) t.noAgent++;
       if (why.includes("Rate required")) t.noRate++;
       if (!(r.cost && r.cost.vendorId)) t.noVendor++;
@@ -474,6 +497,8 @@ function invoiceItem(service, row) {
     .filter((x) => !["agent", "salePkr", "note"].includes(x.key))
     .map((x) => ({ l: x.label, v: String(f[x.key] == null ? "" : f[x.key]) }))
     .filter((d) => d.v && d.v !== "0");
+  const priced = fxNote(row.saleFx);
+  if (priced) details.push({ l: "Priced at", v: priced });
   return { title: s.title(f).slice(0, 200), qty: 1,
     unitPkr: Math.round((Number(f.salePkr) || 0) * 100) / 100,
     details };
@@ -515,4 +540,4 @@ function publicRow(id, d, invoice, submittedPkr) {
 module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
   sheetDate, money, cleanRow, parseTable, rowId, statuses, postBlock,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
-  withOverrides, summarise };
+  withOverrides, summarise, cleanFx, fxNote };

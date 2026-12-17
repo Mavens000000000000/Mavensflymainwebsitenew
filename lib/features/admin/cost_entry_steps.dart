@@ -4,6 +4,7 @@
 /// the CEO only; each line still gets its own vendor-ledger entry.
 library;
 
+import 'widgets/profit_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -482,9 +483,11 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
           fact('Sold for', moneyPkr(sale)),
           fact('Cost to post', moneyPkr(_totalPkr),
               key: const ValueKey('steps-total')),
-          fact('Profit on these', moneyPkr(sale - _totalPkr),
-              colour: sale - _totalPkr < 0 ? cc.error : cc.success,
-              key: const ValueKey('steps-profit')),
+          ProfitOnly(
+            child: fact('Profit on these', moneyPkr(sale - _totalPkr),
+                colour: sale - _totalPkr < 0 ? cc.error : cc.success,
+                key: const ValueKey('steps-profit')),
+          ),
         ]),
         if (_currency != 'PKR')
           Padding(

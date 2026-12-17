@@ -1117,26 +1117,33 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                   ),
                 ),
                 // What a manager does not hold unless the CEO says so.
-                if (isSuper && _dept != Department.accounts)
+                if (isSuper)
                   Padding(
                     padding: const EdgeInsets.only(top: AppSpace.sm),
                     child: Wrap(
                       spacing: 6,
                       runSpacing: 6,
                       children: [
+                        if (_dept != Department.accounts) ...[
+                          _permChip(
+                            'accounts.costing',
+                            'Also: costing and missing costs',
+                            grantable,
+                          ),
+                          _permChip(
+                            'accounts.reports',
+                            'Also: financial reports',
+                            grantable,
+                          ),
+                          _permChip(
+                            'accounts.desk',
+                            'Also: work as Accounts',
+                            grantable,
+                          ),
+                        ],
                         _permChip(
-                          'accounts.costing',
-                          'Also: costing and profit',
-                          grantable,
-                        ),
-                        _permChip(
-                          'accounts.reports',
-                          'Also: financial reports',
-                          grantable,
-                        ),
-                        _permChip(
-                          'accounts.desk',
-                          'Also: work as Accounts',
+                          'accounts.profit',
+                          'Also: profit in reports',
                           grantable,
                         ),
                       ],

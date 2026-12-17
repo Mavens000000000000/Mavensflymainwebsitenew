@@ -127,68 +127,7 @@ class UncostedReportDialog extends ConsumerWidget {
             : ListView(
                 shrinkWrap: true,
                 children: [
-                  for (final r in rows)
-                    Container(
-                      key: ValueKey('uncosted-${r.invoice.number}'),
-                      margin: const EdgeInsets.only(bottom: 6),
-                      padding: const EdgeInsets.all(AppSpace.smd),
-                      decoration: BoxDecoration(
-                        color: cc.surface,
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                        border: Border.all(color: cc.line),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Wrap(
-                            spacing: AppSpace.sm,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            alignment: WrapAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                  '${r.invoice.number}  ·  '
-                                  '${r.invoice.customerName}',
-                                  style: AppType.body(color: cc.textPrimary)
-                                      .copyWith(fontWeight: FontWeight.w700)),
-                              Row(mainAxisSize: MainAxisSize.min, children: [
-                                Text('${r.done} of ${r.of} costed',
-                                    style: AppType.bodySmall(
-                                            color: cc.warning)
-                                        .copyWith(
-                                            fontWeight: FontWeight.w700)),
-                                const SizedBox(width: AppSpace.sm),
-                                OutlinedButton(
-                                  key: ValueKey(
-                                      'uncosted-open-${r.invoice.number}'),
-                                  onPressed: () =>
-                                      showInvoiceCosts(context, r.invoice),
-                                  child: const Text('Enter costs'),
-                                ),
-                              ]),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                              [
-                                if (_date(r.invoice.createdAt).isNotEmpty)
-                                  'Raised ${_date(r.invoice.createdAt)}'
-                                      '${_age(r.invoice.createdAt)}',
-                                '${moneyPkr(r.missingSalePkr)} not costed',
-                              ].join('  ·  '),
-                              style:
-                                  AppType.bodySmall(color: cc.textSecondary)),
-                          for (final i in r.missing)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Text(
-                                  '• ${i.title}  (${moneyPkr(i.totalPkr)})',
-                                  style: AppType.bodySmall(
-                                      color: cc.textPrimary)),
-                            ),
-                        ],
-                      ),
-                    ),
+                  for (final r in rows) UncostedCard(r),
                 ],
               ),
       ),
@@ -205,6 +144,311 @@ class UncostedReportDialog extends ConsumerWidget {
             key: const ValueKey('uncosted-pdf'),
             onPressed: () => runPdfGuarded(() => exportPdf(
                 'Services with no vendor cost', headers, table())),
+            icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+            label: const Text('PDF'),
+          ),
+        ],
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close')),
+      ],
+    );
+  }
+}
+
+/// One invoice with services still to cost, and the way in to cost it.
+class UncostedCard extends StatelessWidget {
+  const UncostedCard(this.r, {super.key, this.canEnter = true});
+  final UncostedRow r;
+
+  /// False for a login that may read the list but not enter costs.
+  final bool canEnter;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: ValueKey('uncosted-${r.invoice.number}'),
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.all(AppSpace.smd),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: cc.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              Text(
+                  '${r.invoice.number}  ·  '
+                  '${r.invoice.customerName}',
+                  style: AppType.body(color: cc.textPrimary)
+                      .copyWith(fontWeight: FontWeight.w700)),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('${r.done} of ${r.of} costed',
+                    style: AppType.bodySmall(
+                            color: cc.warning)
+                        .copyWith(
+                            fontWeight: FontWeight.w700)),
+                const SizedBox(width: AppSpace.sm),
+                if (canEnter) OutlinedButton(
+                  key: ValueKey(
+                      'uncosted-open-${r.invoice.number}'),
+                  onPressed: () =>
+                      showInvoiceCosts(context, r.invoice),
+                  child: const Text('Enter costs'),
+                ),
+              ]),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+              [
+                if (UncostedReportDialog._date(r.invoice.createdAt).isNotEmpty)
+                  'Raised ${UncostedReportDialog._date(r.invoice.createdAt)}'
+                      '${UncostedReportDialog._age(r.invoice.createdAt)}',
+                '${moneyPkr(r.missingSalePkr)} not costed',
+              ].join('  ·  '),
+              style:
+                  AppType.bodySmall(color: cc.textSecondary)),
+          for (final i in r.missing)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                  '• ${i.title}  (${moneyPkr(i.totalPkr)})',
+                  style: AppType.bodySmall(
+                      color: cc.textPrimary)),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One account (agent or customer) and what was sold to it with no cost.
+typedef UncostedAccount = ({
+  String account,
+  bool b2b,
+  int invoices,
+  int services,
+  num salePkr,
+  List<UncostedRow> rows,
+});
+
+/// The uncosted invoices grouped by the account they were sold to,
+/// the largest uncosted sale first.
+List<UncostedAccount> uncostedByAccount(List<UncostedRow> rows) {
+  final by = <String, List<UncostedRow>>{};
+  for (final r in rows) {
+    final i = r.invoice;
+    final name = (i.isB2b && i.agencyName.trim().isNotEmpty
+            ? i.agencyName
+            : i.customerName)
+        .trim();
+    by.putIfAbsent('${i.isB2b ? 'b' : 'c'}|${name.toLowerCase()}', () => [])
+        .add(r);
+  }
+  return [
+    for (final e in by.entries)
+      (
+        account: e.value.first.invoice.isB2b &&
+                e.value.first.invoice.agencyName.trim().isNotEmpty
+            ? e.value.first.invoice.agencyName.trim()
+            : e.value.first.invoice.customerName.trim(),
+        b2b: e.key.startsWith('b'),
+        invoices: e.value.length,
+        services: e.value.fold(0, (s, r) => s + r.missing.length),
+        salePkr: e.value.fold<num>(0, (s, r) => s + r.missingSalePkr),
+        rows: e.value,
+      ),
+  ]..sort((a, b) => b.salePkr.compareTo(a.salePkr));
+}
+
+Future<void> showCostingReport(BuildContext context) => showDialog<void>(
+    context: context, builder: (_) => const CostingReportDialog());
+
+/// The CEO's costing report: every sale in the console that has no
+/// vendor cost, by account or by invoice, with Excel and PDF.
+class CostingReportDialog extends ConsumerStatefulWidget {
+  const CostingReportDialog({super.key});
+
+  @override
+  ConsumerState<CostingReportDialog> createState() => _CostingReportState();
+}
+
+class _CostingReportState extends ConsumerState<CostingReportDialog> {
+  bool _byAccount = true;
+  String _open = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final invoices = ref.watch(invoicesProvider).value;
+    final txns = ref.watch(finTxnsProvider).value;
+    final rows = invoices == null || txns == null
+        ? null
+        : uncostedInvoices(invoices, txns);
+    final accounts = uncostedByAccount(rows ?? const []);
+    final total = (rows ?? const <UncostedRow>[])
+        .fold<num>(0, (s, r) => s + r.missingSalePkr);
+    final headers = _byAccount
+        ? const [
+            'Account', 'Type', 'Invoices', 'Services with no cost', //
+            'Sale not costed (PKR)',
+          ]
+        : const [
+            'Invoice', 'Account', 'Raised', 'Services costed', //
+            'Services with no cost', 'Sale not costed (PKR)',
+          ];
+    List<List<String>> table() => _byAccount
+        ? [
+            for (final a in accounts)
+              [
+                a.account,
+                a.b2b ? 'Agent' : 'Customer',
+                '${a.invoices}',
+                '${a.services}',
+                '${a.salePkr}',
+              ],
+            ['Total', '', '${rows?.length ?? 0}', '', '$total'],
+          ]
+        : [
+            for (final r in rows ?? const <UncostedRow>[])
+              [
+                r.invoice.number,
+                r.invoice.customerName,
+                UncostedReportDialog._date(r.invoice.createdAt),
+                '${r.done} of ${r.of}',
+                r.missing.map((i) => i.title).join('; '),
+                '${r.missingSalePkr}',
+              ],
+          ];
+    final phone = MediaQuery.sizeOf(context).width < 600;
+    return AlertDialog(
+      insetPadding: phone ? const EdgeInsets.all(AppSpace.sm) : null,
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Costing report: sales with no cost', style: AppType.h2Page()),
+          const SizedBox(height: AppSpace.xs),
+          Text(
+              rows == null
+                  ? 'Loading…'
+                  : rows.isEmpty
+                      ? 'Every service on every invoice in the console '
+                          'has a vendor cost.'
+                      : '${accounts.length} account'
+                          '${accounts.length == 1 ? '' : 's'}, '
+                          '${rows.length} invoice'
+                          '${rows.length == 1 ? '' : 's'}, '
+                          '${moneyPkr(total)} sold with no cost entered. '
+                          'Every department and every way of posting is '
+                          'counted.',
+              key: const ValueKey('costing-report-summary'),
+              style: AppType.bodySmall(color: cc.textSecondary)),
+          const SizedBox(height: AppSpace.sm),
+          SegmentedButton<bool>(
+            key: const ValueKey('costing-report-mode'),
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: true, label: Text('By account')),
+              ButtonSegment(value: false, label: Text('By invoice')),
+            ],
+            selected: {_byAccount},
+            onSelectionChanged: (v) => setState(() => _byAccount = v.first),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: dialogWidth(context, 820),
+        child: rows == null
+            ? const SizedBox(
+                height: 80, child: Center(child: CircularProgressIndicator()))
+            : ListView(
+                shrinkWrap: true,
+                children: [
+                  if (!_byAccount)
+                    for (final r in rows) UncostedCard(r)
+                  else
+                    for (final a in accounts) ...[
+                      Container(
+                        key: ValueKey('costing-account-${a.account}'),
+                        margin: const EdgeInsets.only(bottom: 6),
+                        decoration: BoxDecoration(
+                          color: cc.surface,
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                          border: Border.all(color: cc.line),
+                        ),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: ListTile(
+                          dense: true,
+                          onTap: () => setState(() =>
+                              _open = _open == a.account ? '' : a.account),
+                          title: Text(a.account,
+                              style: AppType.body(color: cc.textPrimary)
+                                  .copyWith(fontWeight: FontWeight.w700)),
+                          subtitle: Text(
+                              '${a.b2b ? 'Agent' : 'Customer'}  ·  '
+                              '${a.invoices} invoice'
+                              '${a.invoices == 1 ? '' : 's'}  ·  '
+                              '${a.services} service'
+                              '${a.services == 1 ? '' : 's'} with no cost',
+                              style: AppType.bodySmall(
+                                  color: cc.textSecondary)),
+                          trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(moneyPkr(a.salePkr),
+                                    style: AppType.body(color: cc.warning)
+                                        .copyWith(
+                                            fontWeight: FontWeight.w700)),
+                                Icon(
+                                    _open == a.account
+                                        ? Icons.expand_less
+                                        : Icons.expand_more,
+                                    size: 20),
+                              ]),
+                          ),
+                        ),
+                      ),
+                      if (_open == a.account)
+                        Padding(
+                          padding: const EdgeInsets.only(left: AppSpace.md),
+                          child: Column(children: [
+                            for (final r in a.rows) UncostedCard(r),
+                          ]),
+                        ),
+                    ],
+                ],
+              ),
+      ),
+      actions: [
+        if (rows != null && rows.isNotEmpty) ...[
+          TextButton.icon(
+            key: const ValueKey('costing-report-excel'),
+            onPressed: () => exportSheet(
+                _byAccount
+                    ? 'mavensfly-costing-report-by-account.csv'
+                    : 'mavensfly-costing-report-by-invoice.csv',
+                headers,
+                table()),
+            icon: const Icon(Icons.grid_on_outlined, size: 16),
+            label: const Text('Excel'),
+          ),
+          TextButton.icon(
+            key: const ValueKey('costing-report-pdf'),
+            onPressed: () => runPdfGuarded(() => exportPdf(
+                _byAccount
+                    ? 'Costing report: sales with no cost, by account'
+                    : 'Costing report: sales with no cost, by invoice',
+                headers,
+                table())),
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
             label: const Text('PDF'),
           ),

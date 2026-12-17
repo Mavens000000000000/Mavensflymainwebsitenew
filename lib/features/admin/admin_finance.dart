@@ -1,4 +1,6 @@
 import '../../core/debug/mobile_before.dart';
+import 'uncosted_report.dart';
+import 'widgets/profit_gate.dart';
 import 'dashboard/accounts_queue.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -671,13 +673,15 @@ class _OverviewTab extends ConsumerWidget {
                       value: _rs(cashTotal),
                       icon: Icons.account_balance_wallet_outlined,
                       color: cc.ink800),
-                  const SizedBox(height: AppSpace.smd),
-                  StatCard(
-                      label: 'Net profit',
-                      caption: 'this month',
-                      value: _rs(pnl.netProfit),
-                      icon: Icons.savings_outlined,
-                      color: pnl.netProfit >= 0 ? cc.success : cc.error),
+                  if (ref.watch(profitVisibleProvider)) ...[
+                    const SizedBox(height: AppSpace.smd),
+                    StatCard(
+                        label: 'Net profit',
+                        caption: 'this month',
+                        value: _rs(pnl.netProfit),
+                        icon: Icons.savings_outlined,
+                        color: pnl.netProfit >= 0 ? cc.success : cc.error),
+                  ],
                 ],
               );
             }
@@ -690,13 +694,15 @@ class _OverviewTab extends ConsumerWidget {
                       value: _rs(cashTotal),
                       caption: cashCaption),
                 ),
-                const SizedBox(width: AppSpace.smd),
-                Expanded(
-                  child: HeroStat(
-                      label: 'Net profit',
-                      value: _rs(pnl.netProfit),
-                      caption: 'This month'),
-                ),
+                if (ref.watch(profitVisibleProvider)) ...[
+                  const SizedBox(width: AppSpace.smd),
+                  Expanded(
+                    child: HeroStat(
+                        label: 'Net profit',
+                        value: _rs(pnl.netProfit),
+                        caption: 'This month'),
+                  ),
+                ],
               ],
             );
             return ConsoleHero(
@@ -776,7 +782,7 @@ class _OverviewTab extends ConsumerWidget {
                   value: '${openFiles.length}',
                   icon: Icons.folder_open_outlined,
                   color: cc.ink800),
-              StatCard(
+              if (ref.watch(profitVisibleProvider)) StatCard(
                   label: 'File margin',
                   caption: 'profit on all files',
                   value: _rs(fileProfit),
@@ -4441,8 +4447,10 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
                   boxShadow: AppShadows.e1,
                 ),
                 child: Text(
-                    'Sell ${_rs(sell)} · Cost ${_rs(cost)} · '
-                    'Margin ${_rs(sell - cost)}',
+                    ref.watch(profitVisibleProvider)
+                        ? 'Sell ${_rs(sell)} · Cost ${_rs(cost)} · '
+                            'Margin ${_rs(sell - cost)}'
+                        : 'Sell ${_rs(sell)} · Cost ${_rs(cost)}',
                     style: AppType.bodySmall(color: cc.textPrimary)
                         .copyWith(
                             fontWeight: FontWeight.w700,
@@ -4525,7 +4533,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Text('Margin ${_rs(margin)}',
+                              if (ref.watch(profitVisibleProvider)) Text('Margin ${_rs(margin)}',
                                   softWrap: false,
                                   style: AppType.h3().copyWith(
                                       fontSize: 14,
@@ -4630,11 +4638,13 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
             child: Text(widget.existing == null
                 ? 'New Booking File'
                 : 'File ${widget.existing!.fileNo}')),
-        Text('Margin ${_rs(_sellVal - _costVal)}',
-            style: AppType.h3(
-                color: _sellVal - _costVal >= 0
-                    ? cc.success
-                    : cc.error)),
+        ProfitOnly(
+          child: Text('Margin ${_rs(_sellVal - _costVal)}',
+              style: AppType.h3(
+                  color: _sellVal - _costVal >= 0
+                      ? cc.success
+                      : cc.error)),
+        ),
       ]),
       content: SizedBox(
         width: dialogWidth(context, 560),
@@ -4864,10 +4874,12 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
                 children: [
                   _totalStat('SELL', _rs(_sellVal)),
                   _totalStat('COSTS', _rs(_costVal)),
-                  _totalStat('MARGIN', _rs(_sellVal - _costVal),
-                      color: _sellVal - _costVal >= 0
-                          ? cc.success
-                          : cc.error),
+                  ProfitOnly(
+                    child: _totalStat('MARGIN', _rs(_sellVal - _costVal),
+                        color: _sellVal - _costVal >= 0
+                            ? cc.success
+                            : cc.error),
+                  ),
                 ],
               ),
             ),
@@ -5714,13 +5726,16 @@ class _ReportsTab extends ConsumerWidget {
     final ledgerReady = ref.watch(finAccountsProvider).hasValue &&
         ref.watch(finTxnsProvider).hasValue;
     ref.watch(partiesProvider);
+    // Profit is the CEO's, and whoever the CEO ticked.
+    final profit = ref.watch(profitReportsVisibleProvider);
     final reports = <(IconData, String, String, VoidCallback)>[
-      (
-        Icons.assessment_outlined,
-        'Profit & Loss',
-        'Income vs cost of sales vs expenses for any period.',
-        () => _pnl(context, ref)
-      ),
+      if (profit)
+        (
+          Icons.assessment_outlined,
+          'Profit & Loss',
+          'Income vs cost of sales vs expenses for any period.',
+          () => _pnl(context, ref)
+        ),
       (
         Icons.account_balance_outlined,
         'Balance Sheet',
@@ -5769,18 +5784,27 @@ class _ReportsTab extends ConsumerWidget {
         'Agent sales vs retail customer sales for any period.',
         () => _b2bB2cSales(context, ref)
       ),
-      (
-        Icons.workspaces_outline,
-        'Department-wise Profit',
-        'Booking-file margins grouped by department.',
-        () => _fileProfit(context, ref, byDept: true)
-      ),
-      (
-        Icons.category_outlined,
-        'Service-wise Profit',
-        'Booking-file margins grouped by package/service.',
-        () => _fileProfit(context, ref, byDept: false)
-      ),
+      if (ref.watch(profitVisibleProvider))
+        (
+          Icons.fact_check_outlined,
+          'Costing Report',
+          'Every sale in the console with no vendor cost, by account.',
+          () => showCostingReport(context)
+        ),
+      if (profit)
+        (
+          Icons.workspaces_outline,
+          'Department-wise Profit',
+          'Booking-file margins grouped by department.',
+          () => _fileProfit(context, ref, byDept: true)
+        ),
+      if (profit)
+        (
+          Icons.category_outlined,
+          'Service-wise Profit',
+          'Booking-file margins grouped by package/service.',
+          () => _fileProfit(context, ref, byDept: false)
+        ),
       (
         Icons.receipt_long_outlined,
         'Receivables Aging',

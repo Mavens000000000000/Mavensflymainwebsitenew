@@ -90,8 +90,15 @@ Widget _home(StaffMember me) =>
     _scope(me, const Scaffold(body: AdminDashboardHome()));
 
 /// The finance dashboard with one cash account holding [cash] rupees.
-Widget _finance(int cash) => ProviderScope(
+Widget _finance(int cash,
+        {StaffMember me = const StaffMember(
+            email: 'ceo@x.test',
+            name: 'CEO',
+            department: Department.superAdmin)}) =>
+    ProviderScope(
       overrides: [
+        // Net profit on a dashboard is the CEO's alone.
+        staffSelfProvider.overrideWith((ref) => Stream.value(me)),
         finAccountsProvider.overrideWith((ref) => Stream.value([
               FinAccount(
                 id: 'bank',
@@ -195,6 +202,20 @@ void main() {
       expect(find.widgetWithText(StatCard, 'TOTAL ENQUIRIES'),
           findsOneWidget);
       expect(find.textContaining('workspace'), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('finance dashboard: Accounts has no profit tile', (t) async {
+      _window(t, 390);
+      await t.pumpWidget(_finance(120813000,
+          me: const StaffMember(
+              email: 'a@x.test',
+              name: 'Accounts',
+              department: Department.accounts)));
+      await _settle(t);
+      expect(find.widgetWithText(StatCard, 'CASH & BANK'), findsOneWidget);
+      expect(find.text('NET PROFIT'), findsNothing);
+      expect(find.text('FILE MARGIN'), findsNothing);
       expect(t.takeException(), isNull);
     });
 

@@ -4,6 +4,7 @@
 /// server.
 library;
 
+import 'widgets/profit_gate.dart';
 import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
@@ -479,8 +480,10 @@ class _TransactionState extends ConsumerState<TransactionDialog>
                                 fact('Vendor cost posted',
                                     moneyPkr(s.costPkr)),
                               if (s.profitPkr != null)
-                                fact('Sale less posted cost',
-                                    moneyPkr(s.profitPkr)),
+                                ProfitOnly(
+                                  child: fact('Sale less posted cost',
+                                      moneyPkr(s.profitPkr)),
+                                ),
                             ]),
                         if (s.problems != null && s.problems!.isNotEmpty) ...[
                           head('TO PUT RIGHT'),

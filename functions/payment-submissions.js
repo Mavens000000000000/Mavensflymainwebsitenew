@@ -231,7 +231,7 @@ function transactionStatus(invoice, txns, subs, recon, see) {
       amountPkr: Number(t.amountPkr), date: String(t.date || "").slice(0, 10),
       by: String(t.createdBy || "") }));
     out.costPkr = costPkr;
-    out.profitPkr = total - costPkr;
+    if (see.profit) out.profitPkr = total - costPkr;
   }
   return out;
 }

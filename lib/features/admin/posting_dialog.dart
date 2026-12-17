@@ -18,7 +18,14 @@ import 'widgets/fx_convert.dart';
 /// What the dialog hands back to be posted.
 class PostingRequest {
   const PostingRequest(this.ids, this.agentId, this.rates, this.costs,
-      {this.departure = '', this.returnDate = ''});
+      {this.departure = '',
+      this.returnDate = '',
+      this.rateFx = const {},
+      this.costFx = const {}});
+
+  /// Rows priced in another currency: what was typed and the ROE used.
+  final Map<String, PostingFx> rateFx;
+  final Map<String, PostingFx> costFx;
 
   /// Optional travel dates for the ticked visas, `YYYY-MM-DD` or ''.
   final String departure;
@@ -39,7 +46,11 @@ class PostToAccountDialog extends StatefulWidget {
       {super.key,
       required this.board,
       required this.rows,
+      this.showProfit = false,
       this.addParty = createPostingParty});
+
+  /// Profit under the rows: the CEO only.
+  final bool showProfit;
 
   /// Adds a vendor or customer without leaving the posting.
   final PostingPartyCreator addParty;
@@ -70,6 +81,13 @@ class _State extends State<PostToAccountDialog> {
   final _allCost = TextEditingController();
   String _agentId = '';
   String _allVendor = '';
+
+  /// The currency amount and ROE in the "for all" boxes, and what each
+  /// row took from them with the rupees it came to.
+  FxPrice? _allRateFx;
+  FxPrice? _allCostFx;
+  final Map<String, (FxPrice, num)> _rateFx = {};
+  final Map<String, (FxPrice, num)> _costFx = {};
   bool _tried = false;
 
   bool get _costs => widget.board.canPost;
@@ -204,8 +222,6 @@ class _State extends State<PostToAccountDialog> {
   String _why(PostingRow r) {
     final out = <String>[
       if (r.failed) 'Validation required',
-      for (final x in r.reasons)
-        if (x.startsWith('Details missing')) x,
       if (_agentOf(r).isEmpty)
         _b2c ? 'Customer not selected' : 'Agent not selected',
       if (_pkr(_rate[r.id]!.text) <= 0) 'Rate required',
@@ -218,8 +234,18 @@ class _State extends State<PostToAccountDialog> {
 
   void _applyAll() => setState(() {
         for (final r in widget.rows) {
-          if (_allRate.text.trim().isNotEmpty) _rate[r.id]!.text = _allRate.text;
-          if (_allCost.text.trim().isNotEmpty) _cost[r.id]!.text = _allCost.text;
+          if (_allRate.text.trim().isNotEmpty) {
+            _rate[r.id]!.text = _allRate.text;
+            _allRateFx == null
+                ? _rateFx.remove(r.id)
+                : _rateFx[r.id] = (_allRateFx!, _pkr(_allRate.text));
+          }
+          if (_allCost.text.trim().isNotEmpty) {
+            _cost[r.id]!.text = _allCost.text;
+            _allCostFx == null
+                ? _costFx.remove(r.id)
+                : _costFx[r.id] = (_allCostFx!, _pkr(_allCost.text));
+          }
           if (_allVendor.isNotEmpty) _vendor[r.id] = _allVendor;
         }
       });
@@ -244,6 +270,20 @@ class _State extends State<PostToAccountDialog> {
           },
           departure: _departure,
           returnDate: _return,
+          // Kept only where the rupees were not changed afterwards.
+          rateFx: {
+            for (final r in ok)
+              if (_rateFx[r.id] case (final fx, final pkr)
+                  when pkr == _pkr(_rate[r.id]!.text))
+                r.id: fx,
+          },
+          costFx: {
+            for (final r in ok)
+              if (_costFx[r.id] case (final fx, final pkr)
+                  when pkr == _pkr(_cost[r.id]!.text) &&
+                      (_vendor[r.id] ?? '').isNotEmpty)
+                r.id: fx,
+          },
         ));
   }
 
@@ -327,7 +367,7 @@ class _State extends State<PostToAccountDialog> {
               Wrap(
                 spacing: 10,
                 runSpacing: 10,
-                crossAxisAlignment: WrapCrossAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.start,
                 children: [
                   DropdownMenu<String>(
                     key: ValueKey('post-agent-$_b2c-$_agentId-${_customers.length}'),
@@ -361,9 +401,11 @@ class _State extends State<PostToAccountDialog> {
                     ],
                   ),
                   SizedBox(
-                    width: 330,
+                    width: 380,
                     child: FxConvert(
-                        what: 'Rate', pkr: _allRate, onChanged: (_) {}),
+                        what: 'Rate',
+                        pkr: _allRate,
+                        onChanged: (fx) => _allRateFx = fx),
                   ),
                   SizedBox(
                     width: 150,
@@ -376,6 +418,15 @@ class _State extends State<PostToAccountDialog> {
                       onSubmitted: (_) => _applyAll(),
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              // The cost has a line of its own under the selling rate.
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.start,
+                children: [
                   if (_costs) ...[
                     DropdownMenu<String>(
                       key: ValueKey('post-vendor-all-$_allVendor-${_vendors.length}'),
@@ -397,9 +448,11 @@ class _State extends State<PostToAccountDialog> {
                       ],
                     ),
                     SizedBox(
-                      width: 330,
+                      width: 380,
                       child: FxConvert(
-                          what: 'Cost', pkr: _allCost, onChanged: (_) {}),
+                          what: 'Cost',
+                          pkr: _allCost,
+                          onChanged: (fx) => _allCostFx = fx),
                     ),
                     SizedBox(
                       width: 150,
@@ -486,6 +539,14 @@ class _State extends State<PostToAccountDialog> {
                                       overflow: TextOverflow.ellipsis,
                                       style: AppType.bodySmall(
                                           color: cc.textSecondary)),
+                                  if (r.missing.isNotEmpty)
+                                    Text(
+                                        'To fill in later: '
+                                        '${r.missing.join(', ')}',
+                                        key: ValueKey('post-later-${r.id}'),
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppType.bodySmall(
+                                            color: cc.warning)),
                                   if (why.isNotEmpty)
                                     Text(why,
                                         key: ValueKey('post-why-${r.id}'),
@@ -580,8 +641,9 @@ class _State extends State<PostToAccountDialog> {
                 stat('Total to post', moneyPkr(total), k: 'post-total'),
                 if (_costs) ...[
                   stat('Vendor cost', moneyPkr(cost)),
-                  stat('Profit', moneyPkr(total - cost),
-                      color: total - cost < 0 ? cc.error : cc.success),
+                  if (widget.showProfit)
+                    stat('Profit', moneyPkr(total - cost),
+                        color: total - cost < 0 ? cc.error : cc.success),
                 ],
                 ]),
                 Row(mainAxisSize: MainAxisSize.min, children: [

@@ -1258,6 +1258,8 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
         ('Invoice', _invoiceTab(d)),
         ('Payments', _paymentsTab(d)),
         if (d.costs != null) ('Vendor costs', _costsTab(d)),
+        // The server sends it to the CEO and to whoever holds
+        // "profit in reports"; nobody else has the tab.
         if (d.profit != null) ('Profit', _profitTab(d)),
         ('Operations', _opsTab(d)),
         ('Documents', _docsTab(d)),

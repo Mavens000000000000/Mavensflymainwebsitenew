@@ -5,6 +5,7 @@
 /// PDF, edit and status actions.
 library;
 
+import 'widgets/profit_gate.dart';
 import '../../core/utils/format.dart';
 import 'daily_roe.dart';
 import '../../data/fx_api.dart';
@@ -203,7 +204,11 @@ class _AdminInvoicesSectionState
         final costStates = ledger == null ? null : costStateByInvoice(ledger);
         final costBills =
             ledger == null ? null : standingCostBills(ledger);
-        final costTotals = ledger == null ? null : ledgerCostByInvoice(ledger);
+        // The Profit column: the CEO, and whoever the CEO ticked.
+        final costTotals =
+            ledger == null || !ref.watch(profitReportsVisibleProvider)
+                ? null
+                : ledgerCostByInvoice(ledger);
         if (_cost != 'all' && costStates != null) {
           docs = docs
               .where((d) => invoiceCostState(d, costStates)?.name == _cost)

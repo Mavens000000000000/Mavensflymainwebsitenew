@@ -14,9 +14,11 @@ import 'package:mavensfly/features/admin/traveller_lists.dart'
 
 PostingRow _row(String id, String name,
         {String agent = '', int sale = 45000, String invoice = '',
-        String state = 'imported', String payment = ''}) =>
+        String state = 'imported', String payment = '',
+        List<String> missing = const []}) =>
     PostingRow(
       id: id,
+      missing: missing,
       line: int.parse(id),
       fields: {
         'name': name,
@@ -141,15 +143,19 @@ class _FakeApi implements ServicePostingApi {
           });
 
   (String, String) travel = ('', '');
+  (Map<String, PostingFx>, Map<String, PostingFx>) fx = ({}, {});
 
   @override
   Future<PostingOutcome> post(List<String> ids,
       {String agentId = '',
       Map<String, num> rates = const {},
       Map<String, ({String vendorId, num costPkr})> costs = const {},
+      Map<String, PostingFx> rateFx = const {},
+      Map<String, PostingFx> costFx = const {},
       String departure = '',
       String returnDate = ''}) async {
     travel = (departure, returnDate);
+    fx = (rateFx, costFx);
     calls.add('post ${ids.join(',')}'
         '${agentId.isEmpty ? '' : ' agent=$agentId'}'
         ' rates=${ids.map((i) => rates[i]).join(',')}');
@@ -412,5 +418,47 @@ void main() {
         (debit: 'cos_hotels', credit: kAccountsPayableId));
     expect(noteNumber(true, DateTime(2026, 12, 12, 9, 30, 15)),
         'MF-CN-261212-093015');
+  });
+
+  testWidgets('details still to fill in are a reminder and hold nothing back; '
+      'a typed ROE fills the rupees and goes with the posting; no profit '
+      'is shown beside the entry', (t) async {
+    final api = await _pump(t, [
+      _row('1', 'Kiran Fatima', agent: 'Al Noor Travels', sale: 0,
+          missing: const ['Nationality', 'Passport expiry', 'Visa country']),
+    ]);
+    expect(
+        _chip('To fill in later: Nationality, Passport expiry, Visa country'),
+        findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('posting-tick-all')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('posting-post')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('post-later-1')), findsOneWidget);
+    expect(find.textContaining('Details missing'), findsNothing);
+    expect(find.text('Profit'.toUpperCase()), findsNothing);
+    // SAR with no Daily ROE for today: the ROE is typed for this entry.
+    await t.tap(find.byKey(const ValueKey('fx-convert-Rate-0')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('SAR').last);
+    await t.pumpAndSettle();
+    await t.enterText(
+        find.byKey(const ValueKey('fx-convert-Rate-amount')), '470');
+    await t.enterText(find.byKey(const ValueKey('fx-convert-Rate-roe')), '77');
+    await t.pump();
+    expect(
+        t.widget<TextField>(find.byKey(const ValueKey('post-rate-all')))
+            .controller!
+            .text,
+        '36,190');
+    expect(find.textContaining('typed for this entry'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('post-apply-all')));
+    await t.pump();
+    expect(t.widget<Text>(find.byKey(const ValueKey('post-held'))).data, '0');
+    await t.tap(find.byKey(const ValueKey('post-confirm')));
+    await t.pumpAndSettle();
+    expect(api.calls.last, 'post 1 agent=AG1 rates=36190');
+    expect(api.fx.$1['1'], (currency: 'SAR', amount: '470', rate: '77'));
+    expect(api.fx.$2, isEmpty);
   });
 }
