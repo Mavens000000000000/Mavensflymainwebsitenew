@@ -56,5 +56,18 @@ db.cols.confirmedBookings['MF-BKG-REAL2'] = { invoiceNumber: 'MF-INV-Y', created
 await ib.runInvoiceBookingSweep(db);
 check('the untouched copy is removed, the staff booking kept', !db.cols.confirmedBookings['MF-BKG-COPY'] && !!db.cols.confirmedBookings['MF-BKG-REAL']);
 check('a copy somebody worked on is never removed', !!db.cols.confirmedBookings['MF-BKG-EDITED']);
+// Travel details of an Umrah invoice become price-free booking services.
+{
+  const tc = ib.travelComponents({ travel: {
+    hotels: [{ city: 'Makkah', hotel: 'Kiswa Towers', roomType: 'Quad', checkIn: '2027-01-10', checkOut: '2027-01-16', confirmNo: 'HCN-1' }, 'junk'],
+    transport: [{ route: 'JED - MAK', vehicle: 'Bus', date: 'not a day' }],
+    flights: [{ flightNo: 'PK741', from: 'Lahore', to: 'Jeddah', departOn: '2027-01-10', returnOn: '2027-01-20' }] } });
+  check('travel: one service per row, junk dropped', tc.map((c) => `${c.id}:${c.kind}`).join() === 'trvH1:hotel,trvT1:transport,trvF1:flight', JSON.stringify(tc.map((c) => c.id)));
+  check('travel: never priced', tc.every((c) => c.sellPkr === 0 && c.status === 'draft'));
+  check('travel: hotel dates are Lahore midnights', tc[0].startAt === '2027-01-09T19:00:00.000Z' && tc[0].endAt === '2027-01-15T19:00:00.000Z', tc[0].startAt);
+  check('travel: hotel fields the voucher reads', tc[0].fields.hotelName === 'Kiswa Towers' && tc[0].fields.city === 'Makkah' && tc[0].supplierRef === 'HCN-1');
+  check('travel: a bad date is left out', !('startAt' in tc[1]));
+  check('travel: none typed, none made', ib.travelComponents({}).length === 0 && ib.travelComponents({ travel: { hotels: 'x' } }).length === 0);
+}
 console.log(`invoicebooking: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

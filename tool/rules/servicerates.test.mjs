@@ -91,7 +91,7 @@ await staff('accadmin@mf.dev', 'accounts', {}, 'systemAdmin');
   check('Sales cannot add or change a master rate', r.status === 403);
   email = 'acc@mf.dev';
   r = await post({ kind: 'hotel', op: 'save', row: hotel() });
-  check('Accounts cannot, and is told rates are Admin\'s', r.status === 403 && /Admin, not Accounts/.test(r.body.error));
+  check('Accounts cannot, and is told who can', r.status === 403 && /Maintain master service rates/.test(r.body.error));
   email = 'accadmin@mf.dev';
   check('nor can an Accounts manager', (await post({ kind: 'hotel', op: 'save', row: hotel() })).status === 403);
   email = 'admin@mf.dev';

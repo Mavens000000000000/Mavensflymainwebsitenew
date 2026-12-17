@@ -248,7 +248,11 @@ function toScriptQuotation(quotation, number) {
       room: String(h.roomType || ""), rooms: num(h.rooms),
       pax: num(h.pax), checkin: isoDay(h.checkIn),
       checkout: isoDay(h.checkOut), nights,
-      rate: num(h.rateSar), total: num(h.rateSar) * nights * num(h.rooms),
+      // The same sum the quotation builder shows: a per-room rate by
+      // rooms, any per-person rate by people.
+      rate: num(h.rateSar), total: num(h.rateSar) * nights *
+        (/room/i.test(String(h.basis || "Per Room")) ? num(h.rooms)
+          : num(h.pax)),
       basis: String(h.basis || ""), cur: "SAR", meal: "",
       xbeds: num(h.extraBeds), xrate: num(h.extraBedRatePerNightSar),
       xtotal: num(h.extraBeds) * num(h.extraBedRatePerNightSar) * nights,

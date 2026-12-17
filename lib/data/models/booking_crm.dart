@@ -747,6 +747,7 @@ class ConfirmedBooking {
     this.vouchers = const {},
     this.ops = const {},
     this.docPasses = const {},
+    this.statusPasses = const {},
     this.umrahVoucher = const {},
     this.pilgrims = const [],
     this.ticketChanges = const [],
@@ -875,6 +876,21 @@ class ConfirmedBooking {
   /// here, written only by the server.
   final Map<String, dynamic> docPasses;
 
+  /// Service statuses the CEO or Admin Manager passed, by component
+  /// id: {by, byName, at, reason}. Written only by the server.
+  final Map<String, dynamic> statusPasses;
+
+  bool statusPassed(String componentId) => statusPasses[componentId] is Map;
+
+  /// "Passed by Ali" for a passed service, '' otherwise.
+  String statusPassLabel(String componentId) {
+    final p = statusPasses[componentId];
+    if (p is! Map) return '';
+    final why = '${p['reason'] ?? ''}'.trim();
+    return 'Passed by ${p['byName'] ?? p['by'] ?? ''}'
+        '${why.isEmpty ? '' : ': $why'}';
+  }
+
   /// What the desk typed for the Umrah voucher (Saudi company, HCN
   /// number, branch, group, remarks). Like [ops]: read here, written
   /// only by its own dialog, never by [toMap].
@@ -910,11 +926,17 @@ class ConfirmedBooking {
 
   /// Components still owed by a supplier.
   List<BookingComponent> get unconfirmed =>
-      [for (final c in components) if (c.status.isOpen) c];
+      [
+        for (final c in components)
+          if (c.status.isOpen && !statusPassed(c.id)) c,
+      ];
 
   /// Components claiming to be confirmed with nothing to prove it.
   List<BookingComponent> get unprovenConfirmations =>
-      [for (final c in components) if (c.confirmationUnproven) c];
+      [
+        for (final c in components)
+          if (c.confirmationUnproven && !statusPassed(c.id)) c,
+      ];
 
   List<BookingTask> get openTasks =>
       [for (final t in tasks) if (t.isOpen) t];
@@ -1077,6 +1099,9 @@ class ConfirmedBooking {
         docPasses: m['docPasses'] is Map
             ? Map<String, dynamic>.from(m['docPasses'] as Map)
             : const {},
+        statusPasses: m['statusPasses'] is Map
+            ? Map<String, dynamic>.from(m['statusPasses'] as Map)
+            : const {},
         ops: m['ops'] is Map
             ? Map<String, dynamic>.from(m['ops'] as Map)
             : const {},
@@ -1218,6 +1243,7 @@ class ConfirmedBooking {
         // Carried the same way: only the boards write it, by field path.
         ops: ops,
         docPasses: docPasses,
+        statusPasses: statusPasses,
         umrahVoucher: umrahVoucher,
         pilgrims: pilgrims,
         ticketChanges: ticketChanges,

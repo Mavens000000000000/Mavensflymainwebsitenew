@@ -23,7 +23,7 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/pdf_deliver.dart';
-import '../../data/booking_costs.dart' show passBookingDocuments;
+import '../../data/booking_costs.dart' show passBookingDocuments, passBookingStatuses;
 import '../../data/models/booking_crm.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
@@ -328,6 +328,64 @@ Future<void> passDocuments(
   try {
     await passBookingDocuments(booking.number, keys,
         pass: pass, reason: reason.text.trim());
+    messenger.showSnackBar(SnackBar(
+        content: Text(pass ? 'Passed: $what.' : 'Pass removed: $what.')));
+  } catch (e) {
+    messenger.showSnackBar(
+        SnackBar(backgroundColor: cc.error, content: Text('$e')));
+  }
+}
+
+/// Passes red service statuses and overdue tasks (or takes the pass
+/// back), after asking for an optional reason. CEO and Admin Manager.
+Future<void> passStatuses(BuildContext context, ConfirmedBooking booking,
+    {List<String> components = const [],
+    List<String> tasks = const [],
+    required String what,
+    bool pass = true}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final reason = TextEditingController();
+  if (pass) {
+    final yes = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+              title: Text('Pass $what?'),
+              content: SizedBox(
+                width: 420,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(
+                      'It turns green and stops counting as a problem. '
+                      'The service keeps its real status, your name and '
+                      'the time are recorded, and it can be undone.',
+                      style: AppType.bodySmall(color: cc.textSecondary)),
+                  const SizedBox(height: AppSpace.sm),
+                  TextField(
+                    key: const ValueKey('status-pass-reason'),
+                    controller: reason,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                        labelText: 'Reason (optional)'),
+                  ),
+                ]),
+              ),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(d, false),
+                    child: const Text('Cancel')),
+                FilledButton(
+                    key: const ValueKey('status-pass-confirm'),
+                    onPressed: () => Navigator.pop(d, true),
+                    child: const Text('Pass')),
+              ],
+            ));
+    if (yes != true) return;
+  }
+  try {
+    await passBookingStatuses(booking.number,
+        components: components,
+        tasks: tasks,
+        pass: pass,
+        reason: reason.text.trim());
     messenger.showSnackBar(SnackBar(
         content: Text(pass ? 'Passed: $what.' : 'Pass removed: $what.')));
   } catch (e) {

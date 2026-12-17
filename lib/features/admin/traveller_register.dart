@@ -88,138 +88,15 @@ class _State extends ConsumerState<TravellerRegisterDialog> {
   /// A traveller who is in no list yet (their visa was not ours):
   /// typed here, saved in the register once, and ticked.
   Future<void> _typeNew() async {
-    final name = TextEditingController(text: _search.text.trim());
-    final passport = TextEditingController();
-    final nationality = TextEditingController();
-    final expiry = TextEditingController();
-    final messenger = ScaffoldMessenger.of(context);
-    List<TravellerAccount> accounts = const [];
-    try {
-      accounts = await ref.read(travellerListApiProvider).accounts();
-    } catch (_) {}
-    if (!mounted) return;
-    final want = (_account.isNotEmpty ? _account : widget.account)
-        .trim()
-        .toLowerCase();
-    var accountId = accounts
-            .where((a) => a.name.toLowerCase() == want)
-            .firstOrNull
-            ?.id ??
-        'cash';
-    String? error;
-    final saved = await showDialog<bool>(
-        context: context,
-        builder: (d) => StatefulBuilder(
-            builder: (d, setD) => AlertDialog(
-                  title: const Text('New traveller'),
-                  content: SizedBox(
-                    width: 420,
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      TextField(
-                          key: const ValueKey('new-traveller-name'),
-                          controller: name,
-                          autofocus: true,
-                          textCapitalization: TextCapitalization.words,
-                          decoration: const InputDecoration(
-                              labelText: 'Full name as on the passport *')),
-                      const SizedBox(height: AppSpace.sm),
-                      TextField(
-                          key: const ValueKey('new-traveller-passport'),
-                          controller: passport,
-                          textCapitalization: TextCapitalization.characters,
-                          decoration: const InputDecoration(
-                              labelText: 'Passport number')),
-                      const SizedBox(height: AppSpace.sm),
-                      Row(children: [
-                        Expanded(
-                          child: TextField(
-                              controller: nationality,
-                              decoration: const InputDecoration(
-                                  labelText: 'Nationality')),
-                        ),
-                        const SizedBox(width: AppSpace.sm),
-                        Expanded(
-                          child: TextField(
-                              controller: expiry,
-                              decoration: const InputDecoration(
-                                  labelText: 'Passport expiry',
-                                  hintText: 'YYYY-MM-DD')),
-                        ),
-                      ]),
-                      const SizedBox(height: AppSpace.sm),
-                      DropdownButtonFormField<String>(
-                        key: const ValueKey('new-traveller-account'),
-                        initialValue: accountId,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                            labelText: 'Keep under account'),
-                        items: [
-                          if (!accounts.any((a) => a.id == 'cash'))
-                            const DropdownMenuItem(
-                                value: 'cash',
-                                child: Text('Walk-in / cash customer')),
-                          for (final a in accounts)
-                            DropdownMenuItem(
-                                value: a.id,
-                                child: Text(a.name,
-                                    overflow: TextOverflow.ellipsis)),
-                        ],
-                        onChanged: (v) => accountId = v ?? 'cash',
-                      ),
-                      if (error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: AppSpace.sm),
-                          child: Text(error!,
-                              style: AppType.bodySmall(color: cc.error)),
-                        ),
-                    ]),
-                  ),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(d, false),
-                        child: const Text('Cancel')),
-                    FilledButton(
-                        key: const ValueKey('new-traveller-save'),
-                        onPressed: () async {
-                          if (name.text.trim().length < 2) {
-                            setD(() => error = 'Type the traveller\'s name.');
-                            return;
-                          }
-                          try {
-                            final r = await ref
-                                .read(travellerListApiProvider)
-                                .importRows(accountId,
-                                    source: 'Typed in the console',
-                                    rows: [
-                                  TravellerDraft(
-                                      name: name.text.trim(),
-                                      passportNumber: passport.text
-                                          .trim()
-                                          .toUpperCase(),
-                                      passportExpiry: expiry.text.trim(),
-                                      nationality: nationality.text.trim()),
-                                ]);
-                            if (!d.mounted) return;
-                            if (r.added == 0) {
-                              messenger.showSnackBar(const SnackBar(
-                                  content: Text('That traveller is already '
-                                      'in the register: ticked.')));
-                            }
-                            Navigator.pop(d, true);
-                          } on TravellerListFailure catch (e) {
-                            setD(() => error = e.message);
-                          } catch (e) {
-                            setD(() => error = 'Not saved. Try again.');
-                          }
-                        },
-                        child: const Text('Save and tick')),
-                  ],
-                )));
-    if (saved != true || !mounted) return;
+    final typed = await typeNewTraveller(
+        context, ref.read(travellerListApiProvider),
+        name0: _search.text.trim(),
+        account: _account.isNotEmpty ? _account : widget.account);
+    if (typed == null || !mounted) return;
     await _load();
     if (!mounted) return;
-    final pp = passport.text.trim().toUpperCase();
-    final nm = name.text.trim().toLowerCase();
+    final pp = typed.passport;
+    final nm = typed.name.toLowerCase();
     final hit = (_all ?? const <RegisterTraveller>[])
         .where((t) => pp.isNotEmpty
             ? t.passportNumber.toUpperCase() == pp
@@ -480,6 +357,144 @@ class _State extends ConsumerState<TravellerRegisterDialog> {
       ],
     );
   }
+}
+
+/// Types one traveller into the Traveller Register (the one store) and
+/// answers who was saved; null when cancelled.
+Future<({String name, String passport})?> typeNewTraveller(
+    BuildContext context, TravellerListApi api,
+    {String name0 = '', String account = ''}) async {
+  final name = TextEditingController(text: name0);
+    final passport = TextEditingController();
+    final nationality = TextEditingController();
+    final expiry = TextEditingController();
+    final messenger = ScaffoldMessenger.of(context);
+    List<TravellerAccount> accounts = const [];
+    try {
+      accounts = await api.accounts();
+    } catch (_) {}
+    if (!context.mounted) return null;
+    final want = account
+        .trim()
+        .toLowerCase();
+    var accountId = accounts
+            .where((a) => a.name.toLowerCase() == want)
+            .firstOrNull
+            ?.id ??
+        'cash';
+    String? error;
+    final saved = await showDialog<bool>(
+        context: context,
+        builder: (d) => StatefulBuilder(
+            builder: (d, setD) => AlertDialog(
+                  title: const Text('New traveller'),
+                  content: SizedBox(
+                    width: 420,
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      TextField(
+                          key: const ValueKey('new-traveller-name'),
+                          controller: name,
+                          autofocus: true,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: const InputDecoration(
+                              labelText: 'Full name as on the passport *')),
+                      const SizedBox(height: AppSpace.sm),
+                      TextField(
+                          key: const ValueKey('new-traveller-passport'),
+                          controller: passport,
+                          textCapitalization: TextCapitalization.characters,
+                          decoration: const InputDecoration(
+                              labelText: 'Passport number')),
+                      const SizedBox(height: AppSpace.sm),
+                      Row(children: [
+                        Expanded(
+                          child: TextField(
+                              controller: nationality,
+                              decoration: const InputDecoration(
+                                  labelText: 'Nationality')),
+                        ),
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(
+                          child: TextField(
+                              controller: expiry,
+                              decoration: const InputDecoration(
+                                  labelText: 'Passport expiry',
+                                  hintText: 'YYYY-MM-DD')),
+                        ),
+                      ]),
+                      const SizedBox(height: AppSpace.sm),
+                      DropdownButtonFormField<String>(
+                        key: const ValueKey('new-traveller-account'),
+                        initialValue: accountId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                            labelText: 'Keep under account'),
+                        items: [
+                          if (!accounts.any((a) => a.id == 'cash'))
+                            const DropdownMenuItem(
+                                value: 'cash',
+                                child: Text('Walk-in / cash customer')),
+                          for (final a in accounts)
+                            DropdownMenuItem(
+                                value: a.id,
+                                child: Text(a.name,
+                                    overflow: TextOverflow.ellipsis)),
+                        ],
+                        onChanged: (v) => accountId = v ?? 'cash',
+                      ),
+                      if (error != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: AppSpace.sm),
+                          child: Text(error!,
+                              style: AppType.bodySmall(color: cc.error)),
+                        ),
+                    ]),
+                  ),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(d, false),
+                        child: const Text('Cancel')),
+                    FilledButton(
+                        key: const ValueKey('new-traveller-save'),
+                        onPressed: () async {
+                          if (name.text.trim().length < 2) {
+                            setD(() => error = 'Type the traveller\'s name.');
+                            return;
+                          }
+                          try {
+                            final r = await api
+                                .importRows(accountId,
+                                    source: 'Typed in the console',
+                                    rows: [
+                                  TravellerDraft(
+                                      name: name.text.trim(),
+                                      passportNumber: passport.text
+                                          .trim()
+                                          .toUpperCase(),
+                                      passportExpiry: expiry.text.trim(),
+                                      nationality: nationality.text.trim()),
+                                ]);
+                            if (!d.mounted) return;
+                            if (r.added == 0) {
+                              messenger.showSnackBar(const SnackBar(
+                                  content: Text('That traveller is already '
+                                      'in the register: ticked.')));
+                            }
+                            Navigator.pop(d, true);
+                          } on TravellerListFailure catch (e) {
+                            setD(() => error = e.message);
+                          } catch (e) {
+                            setD(() => error = 'Not saved. Try again.');
+                          }
+                        },
+                        child: const Text('Save and tick')),
+                  ],
+                )));
+    if (saved != true) return null;
+    return (
+      name: name.text.trim(),
+      passport: passport.text.trim().toUpperCase()
+    );
 }
 
 /// Under a "Travellers" box: ticks people in the Traveller Register and

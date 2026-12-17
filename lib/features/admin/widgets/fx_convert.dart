@@ -11,6 +11,8 @@ import 'package:intl/intl.dart';
 import '../../../core/design/console_palette.dart';
 import '../../../core/design/typography.dart';
 import '../../../data/fx_api.dart';
+import '../../../data/pricing_basis.dart';
+import '../service_rate_picker.dart';
 
 typedef FxPrice = ({String currency, String amount, String rate});
 
@@ -20,7 +22,30 @@ class FxConvert extends ConsumerStatefulWidget {
       required this.what,
       required this.pkr,
       required this.onChanged,
-      this.initial});
+      this.initial,
+      this.kind,
+      this.counts = const {},
+      this.initialBasis = const {},
+      this.rateB2b,
+      this.onBasis});
+
+  /// Set on a selling price: offers "Pick from Service Rates", opening
+  /// on the B2B rate when true, the B2C rate when false.
+  final bool? rateB2b;
+
+  /// The service being priced. With it the box asks how the price is
+  /// charged (per room per night, per person…) and works the total out.
+  final String? kind;
+
+  /// Quantities the form already knows (rooms, nights, persons…).
+  final Map<String, int> counts;
+
+  /// What was saved before: basis, rate and one entry per quantity.
+  final Map<String, String> initialBasis;
+
+  /// The basis, rate, quantities and worked line, to keep on the
+  /// service; empty when the price is a plain total.
+  final ValueChanged<Map<String, String>>? onBasis;
 
   /// "Selling price", "Cost".
   final String what;
@@ -40,9 +65,104 @@ class _FxConvertState extends ConsumerState<FxConvert> {
   late String _rate = widget.initial?.rate ?? '';
   bool _missing = false;
 
+  late PricingBasis _basis = pricingBasis(widget.initialBasis['basis'] ?? '');
+  late final _unitRate =
+      TextEditingController(text: widget.initialBasis['rate'] ?? '');
+  late final Map<String, TextEditingController> _qty = {
+    for (final f in const [
+      'rooms', 'nights', 'persons', 'vehicles', 'days', 'sectors', 'groups',
+      'units',
+    ])
+      f: TextEditingController(
+          text: widget.initialBasis[f] ??
+              ((widget.counts[f] ?? 0) > 0 ? '${widget.counts[f]}' : '')),
+  };
+
+  /// The rate picked from Service Rate Management; '' once the rate is
+  /// typed over by hand.
+  late String _rateName = widget.initialBasis['rateName'] ?? '';
+
+  /// Bumped when a rate is picked, so the dropdowns show what it set.
+  int _picked = 0;
+
+  Future<void> _fromRates() async {
+    final r = await showServiceRatePicker(context,
+        kind: widget.kind!, b2b: widget.rateB2b!);
+    if (r == null || !mounted) return;
+    setState(() {
+      _basis = r.basis;
+      _unitRate.text = '${r.rate}';
+      _rateName = r.title;
+      _picked++;
+    });
+    await _pick(r.currency);
+    if (mounted) setState(() => _picked++);
+  }
+
+  Map<String, int> get _counts => {
+        for (final e in _qty.entries) e.key: int.tryParse(e.value.text.trim()) ?? 0,
+      };
+  num get _rateTyped =>
+      num.tryParse(_unitRate.text.replaceAll(',', '').trim()) ?? 0;
+
+  @override
+  void didUpdateWidget(FxConvert old) {
+    super.didUpdateWidget(old);
+    // Dates or rooms changed on the form: the quantities follow, and
+    // the total is worked out again.
+    var changed = false;
+    for (final e in widget.counts.entries) {
+      if (e.value > 0 && e.value != (old.counts[e.key] ?? 0)) {
+        _qty[e.key]?.text = '${e.value}';
+        changed = true;
+      }
+    }
+    if (changed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _work();
+      });
+    }
+  }
+
+  /// Rate × quantities into the amount box, then the rupees from it.
+  void _work() {
+    if (_basis.factors.isEmpty) {
+      widget.onBasis?.call(const {});
+      return;
+    }
+    final total = priceTotal(_rateTyped, _basis, _counts);
+    if (total == null || total <= 0) {
+      setState(() {});
+      return;
+    }
+    final text = total == total.roundToDouble()
+        ? total.toStringAsFixed(0)
+        : total.toStringAsFixed(2);
+    if (_currency == 'PKR') {
+      widget.pkr.text = MoneyFormat().format(total);
+      widget.onChanged(null);
+    } else {
+      _amount.text = text;
+      _apply();
+    }
+    widget.onBasis?.call({
+      'basis': _basis.id,
+      'rate': _unitRate.text.trim(),
+      for (final f in _basis.factors) f: '${_counts[f]}',
+      'qty': '${priceQuantity(_basis, _counts)}',
+      'calc': priceBreakdown(_rateTyped, _basis, _counts, _currency),
+      if (_rateName.isNotEmpty) 'rateName': _rateName,
+    });
+    setState(() {});
+  }
+
   @override
   void dispose() {
     _amount.dispose();
+    _unitRate.dispose();
+    for (final c in _qty.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -52,7 +172,11 @@ class _FxConvertState extends ConsumerState<FxConvert> {
       _rate = '';
       _missing = false;
     });
-    if (c == 'PKR') return widget.onChanged(null);
+    if (c == 'PKR') {
+      widget.onChanged(null);
+      _work();
+      return;
+    }
     try {
       final s = await ref.read(fxApiProvider).rate(c);
       if (!mounted || _currency != c) return;
@@ -92,11 +216,106 @@ class _FxConvertState extends ConsumerState<FxConvert> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (widget.kind != null) ...[
+            if (widget.rateB2b != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
+                        key: ValueKey('price-from-rates-${widget.what}'),
+                        icon: const Icon(Icons.price_change_outlined, size: 16),
+                        label: const Text('Pick from Service Rates'),
+                        onPressed: _fromRates,
+                      ),
+                      if (_rateName.isNotEmpty)
+                        Text('From: $_rateName',
+                            key: ValueKey('price-rate-name-${widget.what}'),
+                            style: AppType.bodySmall(color: cc.success)),
+                    ]),
+              ),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              SizedBox(
+                width: 210,
+                child: KeyedSubtree(
+                  key: ValueKey('basis-$_picked'),
+                  child: DropdownButtonFormField<String>(
+                  key: ValueKey('price-basis-${widget.what}'),
+                  initialValue: _basis.id,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                      labelText: '${widget.what} is charged', isDense: true),
+                  items: [
+                    for (final b in {
+                      ...pricingBasesFor(widget.kind!),
+                      _basis,
+                    })
+                      DropdownMenuItem(value: b.id, child: Text(b.label)),
+                  ],
+                  onChanged: (v) {
+                    setState(() => _basis = pricingBasis(v ?? 'total'));
+                    _work();
+                  },
+                ),
+                ),
+              ),
+              if (_basis.factors.isNotEmpty) ...[
+                SizedBox(
+                  width: 130,
+                  child: TextField(
+                      key: ValueKey('price-rate-${widget.what}'),
+                      controller: _unitRate,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) {
+                        _rateName = '';
+                        _work();
+                      },
+                      decoration: InputDecoration(
+                          labelText: 'Rate ($_currency)', isDense: true)),
+                ),
+                for (final f in _basis.factors)
+                  SizedBox(
+                    width: 92,
+                    child: TextField(
+                        key: ValueKey('price-qty-${widget.what}-$f'),
+                        controller: _qty[f],
+                        keyboardType: TextInputType.number,
+                        onChanged: (_) => _work(),
+                        decoration: InputDecoration(
+                            labelText:
+                                '${f[0].toUpperCase()}${f.substring(1)}',
+                            isDense: true)),
+                  ),
+              ],
+            ]),
+            if (_basis.factors.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 8),
+                child: Text(
+                    priceTotal(_rateTyped, _basis, _counts) == null ||
+                            _rateTyped <= 0
+                        ? 'Enter the rate and ${_basis.factors.join(' and ')}: '
+                            'the total is worked out from them.'
+                        : priceBreakdown(
+                            _rateTyped, _basis, _counts, _currency),
+                    key: ValueKey('price-calc-${widget.what}'),
+                    style: AppType.bodySmall(
+                            color: priceTotal(
+                                            _rateTyped, _basis, _counts) ==
+                                        null ||
+                                    _rateTyped <= 0
+                                ? cc.error
+                                : cc.textPrimary)
+                        .copyWith(fontWeight: FontWeight.w700)),
+              ),
+          ],
           Row(children: [
             SizedBox(
               width: 150,
               child: DropdownButtonFormField<String>(
-                key: ValueKey('fx-convert-${widget.what}'),
+                key: ValueKey('fx-convert-${widget.what}-$_picked'),
                 initialValue: _currency,
                 decoration: InputDecoration(
                     labelText: '${widget.what} currency', isDense: true),

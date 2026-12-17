@@ -56,6 +56,9 @@ import 'receive_payment_dialog.dart';
 import 'combined_receipt_dialog.dart';
 import 'traveller_lists.dart';
 import 'imported_traveller_picker.dart';
+import 'invoice_travel_details.dart';
+import 'service_rate_picker.dart';
+import '../../data/pricing_basis.dart';
 import '../../data/service_posting.dart'
     show ImportedTraveller, linkInvoiceTravellers;
 import 'quotation/quotation_profit.dart';
@@ -2009,6 +2012,8 @@ Future<void> showInvoiceEditor(
   final notes =
       TextEditingController(text: existing?.notes ?? prefillNotes);
   final terms = TextEditingController(text: existing?.terms);
+  // Hotel, transport and flight of an Umrah invoice, for its voucher.
+  final travel = travelDraft(existing?.travel ?? const {});
   var dept = existing?.dept ??
       prefillDept ??
       (me != null && me.department != Department.superAdmin
@@ -2142,6 +2147,9 @@ Future<void> showInvoiceEditor(
     final List<ImportedTraveller>? picked = await showImportedTravellerPicker(
         context,
         service: kServiceOfInvoiceDept[dept] ?? '',
+        account: agency.text.trim().isNotEmpty
+            ? agency.text.trim()
+            : name.text.trim(),
         alreadyOn: on);
     if (picked == null || picked.isEmpty || !context.mounted) return;
     final rates = {for (final t in picked) t.salePkr};
@@ -2220,6 +2228,61 @@ Future<void> showInvoiceEditor(
   final fxRateBox = TextEditingController();
   final fxReason = TextEditingController();
   bool foreign() => currency != 'PKR';
+
+  // A line priced from Service Rate Management: the rate times its
+  // quantities (2 rooms × 6 nights), in the invoice's currency.
+  Future<void> addFromRates(BuildContext context, StateSetter setLocal) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final r = await showServiceRatePicker(context,
+        kind: kRateKindOfInvoiceDept[dept] ?? 'other', b2b: isB2b);
+    if (r == null || !context.mounted) return;
+    final counts = await askRateQuantities(context, r);
+    if (counts == null) return;
+    num unit = r.rate;
+    var roe = '';
+    if (r.currency != currency) {
+      if (currency != 'PKR') {
+        messenger.showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: Text('This rate is in ${r.currency} and the invoice '
+                'is in $currency. Change the invoice currency, or type '
+                'the price.')));
+        return;
+      }
+      try {
+        final day = await container.read(fxApiProvider).rate(r.currency);
+        roe = day.missing ? '' : day.rate;
+      } catch (_) {}
+      final rate = num.tryParse(roe) ?? 0;
+      if (rate <= 0) {
+        messenger.showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: Text('There is no ${r.currency} rate for today. Add '
+                'it in Daily ROE Management first.')));
+        return;
+      }
+      unit = money2(r.rate * rate);
+    }
+    final basis = r.basis;
+    final qty = priceQuantity(basis, counts) ?? 1;
+    setLocal(() {
+      if (items.length == 1 &&
+          items.first.$1.text.trim().isEmpty &&
+          items.first.$3.text.trim().isEmpty) {
+        items.clear();
+      }
+      addItem(title: r.title, qty: qty, unit: unit, details: [
+        ItemDetail(
+            'Rate',
+            basis.factors.isEmpty
+                ? '${r.currency} ${r.rate}'
+                : '${priceBreakdown(r.rate, basis, counts, r.currency)} '
+                    '(${basis.label.toLowerCase()})'),
+        if (roe.isNotEmpty) ItemDetail('ROE', '1 ${r.currency} = PKR $roe'),
+      ]);
+    });
+  }
+
   double fxRateNow() {
     final typed = parseDecimalInput(fxRateBox.text);
     if (fxRateBox.text.trim().isNotEmpty && typed.isValid) {
@@ -2898,6 +2961,16 @@ Future<void> showInvoiceEditor(
                         // follow its controller, not its position.
                         key: ValueKey(row.$3),
                         label: 'Price $currency',
+                        currency: currency,
+                        // How the line total is worked out.
+                        below: () {
+                          final q = int.tryParse(row.$2.text.trim()) ?? 1;
+                          final u = parseMoneyInput(row.$3.text).value ?? 0;
+                          return q > 1 && u > 0
+                              ? '$q × ${MoneyFormat().format(u)} = '
+                                  '$currency ${MoneyFormat().format(money2(q * u))}'
+                              : '';
+                        }(),
                         controller: row.$3,
                         hintText: 'e.g. 250,000',
                         onChanged: (_) => setLocal(() {}),
@@ -2941,9 +3014,17 @@ Future<void> showInvoiceEditor(
                       icon: const Icon(Icons.add, size: 16),
                       label: const Text('Add line'),
                     ),
+                    TextButton.icon(
+                      key: const ValueKey('invoice-add-from-rates'),
+                      onPressed: () => addFromRates(context, setLocal),
+                      icon: const Icon(Icons.price_change_outlined, size: 16),
+                      label: const Text('Add from Service Rates'),
+                    ),
                   ]),
                 ),
                 const SizedBox(height: AppSpace.sm),
+                if (dept == 'umrah')
+                  InvoiceTravelDetails(travel: travel),
                 Container(
                   padding: const EdgeInsets.all(AppSpace.sm),
                   decoration: BoxDecoration(
@@ -3365,6 +3446,9 @@ Future<void> showInvoiceEditor(
                 bookingNumber: existing?.bookingNumber.isNotEmpty == true
                     ? existing!.bookingNumber
                     : bookingNumber,
+                travel: dept == 'umrah'
+                    ? cleanTravel(travel)
+                    : existing?.travel ?? const {},
                 paymentMethod: existing?.paymentMethod,
               );
               // Status was recomputed from the amounts above (full
@@ -3500,6 +3584,19 @@ Future<void> showInvoiceEditor(
                     .read(adminRepoProvider)
                     .saveInvoice(doc, existingId: savedId);
                 savedId = saved.id;
+                // The voucher's hotel, transport and flights go on the
+                // booking now, not at the next sweep.
+                if (doc.kind == 'invoice' &&
+                    (doc.travel.isNotEmpty ||
+                        (existing?.travel.isNotEmpty ?? false))) {
+                  final why = await syncInvoiceTravel(saved.id);
+                  if (why != null && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        backgroundColor: cc.error,
+                        content: Text('Invoice saved, but the travel '
+                            'details did not reach the voucher: $why')));
+                  }
+                }
                 if (onSaved != null) await onSaved(doc);
                 if (!context.mounted) return;
                 Navigator.pop(context);

@@ -8,6 +8,7 @@
 /// declares, so a new service gets its own form for free too.
 library;
 
+import '../../data/pricing_basis.dart';
 import 'invoice_costs_dialog.dart' show canAllocateCosts;
 import '../../data/invoice_costs.dart' show ledgerCostByInvoice;
 import '../../data/models/finance_models.dart' show FinTxn;
@@ -555,6 +556,16 @@ class BookingDetailDialog extends ConsumerWidget {
 
   Widget _components(BuildContext context, WidgetRef ref, BookingRepo repo,
       ConfirmedBooking b, bool canManage, bool showCosts) {
+    // Passing a red status is the CEO's and the Admin Manager's call;
+    // the server refuses anyone else.
+    final me = ref.watch(staffSelfProvider).value;
+    final canPass = me != null &&
+        b.stage != BookingStage.cancelled &&
+        (me.department == Department.superAdmin ||
+            me.role == StaffRole.systemAdmin.id);
+    final redServices = [...b.unconfirmed, ...b.unprovenConfirmations];
+    final redTasks = b.overdueTasks(DateTime.now().toUtc());
+    final redCount = redServices.length + redTasks.length;
     return AdminPanel(
       child: Padding(
         padding: const EdgeInsets.all(AppSpace.md),
@@ -569,6 +580,20 @@ class BookingDetailDialog extends ConsumerWidget {
             Text('SERVICES',
                 style: AppType.eyebrow(color: cc.textTertiary)),
             Row(mainAxisSize: MainAxisSize.min, children: [
+            if (canPass && redCount > 0)
+              TextButton.icon(
+                key: const ValueKey('status-pass-all'),
+                style: TextButton.styleFrom(foregroundColor: cc.success),
+                icon: const Icon(Icons.verified_outlined, size: 15),
+                label: Text('Pass all $redCount red'),
+                onPressed: () => passStatuses(context, b,
+                    components: [for (final c in redServices) c.id],
+                    tasks: [
+                      for (final t in redTasks) '${t.code}|${t.componentId}',
+                    ],
+                    what: '$redCount red status'
+                        '${redCount == 1 ? '' : 'es'}'),
+              ),
             // One voucher for the whole trip: pilgrims, hotels,
             // transport and flights. Price-free.
             if (b.components.isNotEmpty)
@@ -604,6 +629,20 @@ class BookingDetailDialog extends ConsumerWidget {
               component: c,
               voucher: b.voucherFor(c.id),
               deskStatus: opsDeskStatus(b, c),
+              passLabel: b.statusPassLabel(c.id),
+              onPass: !canPass
+                  ? null
+                  : b.statusPassed(c.id)
+                      ? () => passStatuses(context, b,
+                          components: [c.id],
+                          what: bookingSpecFor(c.kind).label,
+                          pass: false)
+                      : (c.status.isOpen || c.confirmationUnproven)
+                          ? () => passStatuses(context, b,
+                              components: [c.id],
+                              what: '${bookingSpecFor(c.kind).label} '
+                                  '(${c.status.label})')
+                          : null,
               onTap: canManage
                   ? () => _editComponent(context, repo, b, c,
                       showCosts: showCosts, ref: ref)
@@ -740,6 +779,7 @@ class BookingDetailDialog extends ConsumerWidget {
       builder: (_) => _ComponentEditor(
         existing: existing,
         initialKind: kind,
+        b2b: b.partyType == 'b2b',
         nextId: 'c${b.components.length + 1}',
         showCosts: showCosts,
         flightNumbers: flightNumberChoices(b),
@@ -939,7 +979,15 @@ class _ComponentTile extends StatelessWidget {
       this.onEmailVoucher,
       this.onImportTravellers,
       this.deskStatus = '',
+      this.passLabel = '',
+      this.onPass,
       this.voucher});
+
+  /// "Passed by …" when the CEO or Admin Manager passed this status.
+  final String passLabel;
+
+  /// Passes the red status, or takes the pass back when already passed.
+  final VoidCallback? onPass;
 
   /// What the check-in or transport desk marked ('' when nothing).
   final String deskStatus;
@@ -976,8 +1024,11 @@ class _ComponentTile extends StatelessWidget {
                 style: AppType.h3().copyWith(fontSize: 13.5))),
         const SizedBox(width: 6),
         StatusPill(
-            c.status.label,
-            c.isConfirmed
+            key: ValueKey('service-status-${c.id}'),
+            passLabel.isNotEmpty && !c.isConfirmed
+                ? '${c.status.label} · PASSED'
+                : c.status.label,
+            c.isConfirmed || passLabel.isNotEmpty
                 ? cc.success
                 : c.confirmationUnproven
                     ? cc.error
@@ -1016,6 +1067,10 @@ class _ComponentTile extends StatelessWidget {
         ].join(' · '),
         style: AppType.bodySmall().copyWith(fontSize: 11.5),
             ),
+            if (passLabel.isNotEmpty)
+              Text(passLabel,
+                  style: AppType.bodySmall(color: cc.success)
+                      .copyWith(fontSize: 11.5)),
             if (names.isNotEmpty)
               Text('Travellers: ${names.join(', ')}',
                   style: AppType.bodySmall(color: cc.textSecondary)
@@ -1034,6 +1089,16 @@ class _ComponentTile extends StatelessWidget {
               ),
           ]),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (onPass != null)
+          TextButton(
+            key: ValueKey('status-pass-${c.id}'),
+            style: TextButton.styleFrom(
+                foregroundColor:
+                    passLabel.isEmpty ? cc.success : cc.textSecondary),
+            onPressed: onPass,
+            child: Text(passLabel.isEmpty ? 'Pass' : 'Undo pass',
+                style: const TextStyle(fontSize: 11.5)),
+          ),
         if (onVoucher != null)
           TextButton.icon(
             onPressed: onVoucher,
@@ -1282,7 +1347,11 @@ class _ComponentEditor extends StatefulWidget {
       this.showCosts = false,
       this.flightNumbers = const [],
       this.initialKind = 'flight',
+      this.b2b = false,
       required this.onSave});
+
+  /// An agent's booking: the rate picker opens on the B2B rate.
+  final bool b2b;
 
   /// The service a new line opens on.
   final String initialKind;
@@ -1314,6 +1383,21 @@ class _ComponentEditorState extends State<_ComponentEditor> {
   late String _kind = widget.existing?.kind ?? widget.initialKind;
   late String _supplierId = widget.existing?.supplierId ?? '';
   int _fxEpoch = 0;
+
+  /// How each price was worked out (basis, rate, quantities), as saved.
+  Map<String, String> _basisOf(String p) => {
+        for (final e
+            in (widget.existing?.fields ?? const <String, dynamic>{}).entries)
+          if (e.key.startsWith('${p}Basis_'))
+            e.key.substring(p.length + 6): '${e.value}',
+      };
+  late Map<String, String> _sellBasis = _basisOf('sell');
+  late Map<String, String> _costBasis = _basisOf('cost');
+  Map<String, int> get _counts => pricingCounts(
+      start: _start,
+      end: _end,
+      fields: {for (final e in _fields.entries) e.key: e.value.text},
+      pax: int.tryParse(_pax.text.trim()) ?? 0);
   FxPrice? _fxOf(String k) {
     final f = widget.existing?.fields ?? const {};
     final c = '${f['${k}Currency'] ?? ''}';
@@ -1484,6 +1568,10 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                   what: 'Cost',
                   pkr: _cost,
                   initial: _costFx,
+                  kind: _kind,
+                  counts: _counts,
+                  initialBasis: _costBasis,
+                  onBasis: (b) => _costBasis = b,
                   onChanged: (p) => setState(() {
                         _costFx = p;
                         _fxEpoch++;
@@ -1492,6 +1580,11 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                 what: 'Selling',
                 pkr: _sell,
                 initial: _sellFx,
+                kind: _kind,
+                rateB2b: widget.b2b,
+                counts: _counts,
+                initialBasis: _sellBasis,
+                onBasis: (b) => _sellBasis = b,
                 onChanged: (p) => setState(() {
                       _sellFx = p;
                       _fxEpoch++;
@@ -1900,6 +1993,8 @@ class _ComponentEditorState extends State<_ComponentEditor> {
       deadlines: _deadlines,
       fields: {
         ...dates.fields,
+        for (final e in _sellBasis.entries) 'sellBasis_${e.key}': e.value,
+        for (final e in _costBasis.entries) 'costBasis_${e.key}': e.value,
         if (_sellFx != null) ...{
           'sellCurrency': _sellFx!.currency,
           'sellFx': _sellFx!.amount,

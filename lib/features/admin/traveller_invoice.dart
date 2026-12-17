@@ -3,6 +3,7 @@
 /// is posted by the one path that already posts invoices.
 library;
 
+import '../../data/pricing_basis.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -328,24 +329,52 @@ List<InvoiceItem> bookingInvoiceLines(ConfirmedBooking b) {
   String day(DateTime d) => DateFormat('d MMM yyyy').format(d);
   return [
     for (final c in b.components)
-      if (c.status != ComponentStatus.cancelled)
-        InvoiceItem(
-            title: [
-              bookingSpecFor(c.kind).label,
-              if (c.startAt != null)
-                c.endAt != null && c.endAt != c.startAt
-                    ? '${day(c.startAt!)} to ${day(c.endAt!)}'
-                    : day(c.startAt!),
-              if (c.pax > 0) '${c.pax} traveller${c.pax == 1 ? '' : 's'}',
-            ].join(' · '),
-            unitPkr: c.sellPkr,
-            unitFx: num.tryParse('${c.fields['sellFx'] ?? ''}') ?? 0,
-            details: [
-              if (namesFromTravellersText([c.fields['travellers']])
-                  case final names when names.isNotEmpty)
-                ItemDetail('Travellers', names.join(', ')),
-            ]),
+      if (c.status != ComponentStatus.cancelled) _lineOf(c, day),
   ];
+}
+
+/// One service as an invoice line. A price charged per room per night
+/// (or per person, per vehicle…) keeps its rate as the unit price and
+/// its quantities as the quantity, so the invoice shows the same sum
+/// the booking worked out.
+InvoiceItem _lineOf(BookingComponent c, String Function(DateTime) day) {
+  String f(String k) => '${c.fields[k] ?? ''}'.trim();
+  final basis = pricingBasis(f('sellBasis_basis'));
+  final qty = int.tryParse(f('sellBasis_qty')) ?? 0;
+  final rate = num.tryParse(f('sellBasis_rate').replaceAll(',', '')) ?? 0;
+  final worked = basis.factors.isNotEmpty && qty > 0 && rate > 0;
+  final counts = {
+    for (final k in basis.factors) k: int.tryParse(f('sellBasis_$k')) ?? 0,
+  };
+  final foreign = f('sellCurrency').isNotEmpty;
+  final roe = num.tryParse(f('sellRate')) ?? 0;
+  final totalFx = num.tryParse(f('sellFx')) ?? 0;
+  return InvoiceItem(
+      title: [
+        bookingSpecFor(c.kind).label,
+        if (c.startAt != null)
+          c.endAt != null && c.endAt != c.startAt
+              ? '${day(c.startAt!)} to ${day(c.endAt!)}'
+              : day(c.startAt!),
+        if (worked)
+          '${factorsWords(basis, counts)} (${basis.label.toLowerCase()})'
+        else if (c.pax > 0)
+          '${c.pax} traveller${c.pax == 1 ? '' : 's'}',
+      ].join(' · '),
+      qty: worked ? qty : 1,
+      unitPkr: !worked
+          ? c.sellPkr
+          : foreign
+              ? money2(rate * roe)
+              : rate,
+      unitFx: !worked ? totalFx : (foreign ? rate : 0),
+      details: [
+        if (namesFromTravellersText([c.fields['travellers']])
+            case final names when names.isNotEmpty)
+          ItemDetail('Travellers', names.join(', ')),
+        if (worked && f('sellBasis_calc').isNotEmpty)
+          ItemDetail('Calculation', f('sellBasis_calc')),
+      ]);
 }
 
 /// One step from a booking to its invoice: the editor opens with the

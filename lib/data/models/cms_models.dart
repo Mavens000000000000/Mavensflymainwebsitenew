@@ -805,6 +805,7 @@ class InvoiceDoc {
     this.quotationNumber = '',
     this.payerName = '',
     this.bookingNumber = '',
+    this.travel = const {},
     this.receiptGroup = '',
     this.currency = 'PKR',
     this.fxRate = '',
@@ -882,6 +883,10 @@ class InvoiceDoc {
   /// The Booking CRM booking this invoice was raised from; '' when the
   /// invoice came first (its booking is then made from it).
   final String bookingNumber;
+
+  /// Optional hotel, transport and flight details of an Umrah invoice,
+  /// for its voucher: {hotels: [...], transport: [...], flights: [...]}.
+  final Map<String, dynamic> travel;
 
   /// A receipt: who handed the money over, when that is not the
   /// account's own name. '' otherwise.
@@ -985,6 +990,7 @@ class InvoiceDoc {
         if (quotationNumber.isNotEmpty) 'quotationNumber': quotationNumber,
         if (payerName.isNotEmpty) 'payerName': payerName,
         if (bookingNumber.isNotEmpty) 'bookingNumber': bookingNumber,
+        if (travel.isNotEmpty) 'travel': travel,
         if (receiptGroup.isNotEmpty) 'receiptGroup': receiptGroup,
         if (currency != 'PKR') 'currency': currency,
         if (currency != 'PKR') 'fxRate': fxRate,
@@ -1027,6 +1033,9 @@ class InvoiceDoc {
         quotationNumber: m['quotationNumber'] as String? ?? '',
         payerName: m['payerName'] as String? ?? '',
         bookingNumber: m['bookingNumber'] as String? ?? '',
+        travel: m['travel'] is Map
+            ? Map<String, dynamic>.from(m['travel'] as Map)
+            : const {},
         receiptGroup: m['receiptGroup'] as String? ?? '',
         currency: m['currency'] as String? ?? 'PKR',
         fxRate: '${m['fxRate'] ?? ''}',

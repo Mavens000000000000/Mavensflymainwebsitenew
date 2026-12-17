@@ -194,6 +194,45 @@ Future<void> passBookingDocuments(String number, List<String> keys,
       : '${m['error'] ?? 'Nothing was changed. Try again.'}');
 }
 
+/// Passes red service statuses and overdue tasks of a booking, or takes
+/// the pass back (CEO and Admin Manager; the server refuses others).
+Future<void> passBookingStatuses(String number,
+    {List<String> components = const [],
+    List<String> tasks = const [],
+    required bool pass,
+    String reason = ''}) async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) throw const BookingCostsFailure('Sign in again.');
+  http.Response r;
+  try {
+    r = await http
+        .post(Uri.parse('$kApiBase/admin/bookings/status-pass'),
+            headers: {
+              'Authorization': 'Bearer ${await user.getIdToken() ?? ''}',
+              'Content-Type': 'application/json',
+            },
+            body: json.encode({
+              'number': number,
+              'components': components,
+              'tasks': tasks,
+              'pass': pass,
+              'reason': reason,
+            }))
+        .timeout(const Duration(seconds: 30));
+  } catch (_) {
+    throw const BookingCostsFailure(
+        'Could not reach the server. Nothing was changed.');
+  }
+  if (r.statusCode == 200) return;
+  Map<String, dynamic> m = const {};
+  try {
+    m = Map<String, dynamic>.from(json.decode(r.body) as Map);
+  } catch (_) {}
+  throw BookingCostsFailure(r.statusCode == 404
+      ? 'This needs the latest server. Nothing was changed.'
+      : '${m['error'] ?? 'Nothing was changed. Try again.'}');
+}
+
 /// Deletes bookings for good (CEO and Admin Manager). Answers the
 /// numbers deleted and, for each one refused, why.
 final bookingDeleterProvider = Provider<

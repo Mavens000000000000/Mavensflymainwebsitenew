@@ -579,8 +579,15 @@ class MoneyField extends StatefulWidget {
     this.allowNegative = false,
     this.enabled = true,
     this.hintText,
+    this.currency = 'PKR',
+    this.below = '',
   });
 
+  /// The currency the amount is typed in, for the preview.
+  final String currency;
+
+  /// A worked line shown under the box ("12 x 318 = SAR 3,816").
+  final String below;
   final String label;
 
   /// Owned by the caller when given; the field creates (and disposes)
@@ -667,9 +674,20 @@ class _MoneyFieldState extends State<MoneyField> {
         if (showPreview)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text('Will be saved as ${rs(_result.value!)}',
+            child: Text(
+                widget.currency == 'PKR'
+                    ? 'Will be saved as ${rs(_result.value!)}'
+                    : 'Will be saved as ${widget.currency} '
+                        '${rs(_result.value!).replaceFirst('Rs ', '')}',
                 style: AppType.bodySmall(color: cc.textTertiary)
                     .copyWith(fontSize: 11.5)),
+          ),
+        if (widget.below.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(widget.below,
+                style: AppType.bodySmall(color: cc.textSecondary)
+                    .copyWith(fontSize: 11.5, fontWeight: FontWeight.w700)),
           ),
       ],
     );

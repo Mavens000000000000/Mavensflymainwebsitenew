@@ -16,7 +16,9 @@ void main() {
     final web = [for (final (_, l) in kWebsiteRail) ...l];
     final ops = [for (final (_, l) in kOperationsRail) ...l];
     expect(web, isNot(contains('Website Leads')));
-    expect(web, containsAll(['Google Sheets', 'Service Rate Management']));
+    expect(web, contains('Google Sheets'));
+    // Internal ERP pricing is not the website desk's (owner, 2026-12-17).
+    expect(web, isNot(contains('Service Rate Management')));
     for (final l in ['Website Content', 'Website Tools', 'Marketing Pages',
       'Packages & Services', 'Services & Rates', 'Visas']) {
       expect(web, isNot(contains(l)), reason: l);

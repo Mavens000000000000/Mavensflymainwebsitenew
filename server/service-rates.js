@@ -13,7 +13,8 @@ function mountServiceRates(app, { express, db, log, requireStaffAny,
   const qn = require("../functions/quotation-native.js");
   const caller = async (req, res) => {
     const gate = await requireStaffAny(req,
-      ["quotations.view", "quotations.manage", "users.view", "bookings.view"]);
+      ["quotations.view", "quotations.manage", "users.view", "bookings.view",
+        "invoices.create"]);
     if (!gate.ok) {
       res.status(gate.status).json({ error: gate.error });
       return null;

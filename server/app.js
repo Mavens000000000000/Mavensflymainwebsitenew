@@ -1486,6 +1486,29 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * fails, the answer is a clean 503 and the client falls back to
    * the legacy mint, exactly as it does for a missing endpoint.
    */
+  // An Umrah invoice's hotel, transport and flights become services of
+  // its booking, so the voucher is ready the moment it is saved.
+  app.post("/admin/invoice-travel", express.json(), async (req, res, next) => {
+    try {
+      const gate = await requireStaff(req, "invoices.create");
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      const id = String((req.body || {}).id || "").trim();
+      if (!id || id.includes("/")) {
+        res.status(400).json({ error: "Which invoice?" });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const out = await require("../functions/invoice-booking.js")
+        .syncInvoiceTravel(db, id);
+      res.status(out.ok ? 200 : 400).json(out);
+    } catch (e) {
+      next(e);
+    }
+  });
+
   // Sales confirms an invoice: it enters the customer ledger at once.
   app.post("/admin/invoice-ledger", express.json(), async (req, res, next) => {
     try {
@@ -2009,6 +2032,109 @@ function createApp(db, { log, auth = null, FieldValue = null,
         detail: `${number} · ${Object.keys(patch).length} document(s)` +
           `${reason ? ` · ${reason}` : ""}`, at });
       res.status(200).json({ ok: true, changed: Object.keys(patch).length });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // A red service status (awaiting supplier, confirmed with no
+  // reference) or an overdue task, passed by the CEO or Admin Manager.
+  // The service's own status is left as it is; the pass is recorded
+  // beside it with who, when and why, and can be taken back.
+  app.post("/admin/bookings/status-pass", async (req, res, next) => {
+    try {
+      const gate = await requireStaff(req, "bookings.view");
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      const staff = SUPER_ADMINS.includes(gate.email) ? null
+        : (await db.collection("staff").doc(gate.email).get()).data();
+      if (staff && staff.role !== "systemAdmin" &&
+        !["super", "superAdmin"].includes(staff.department)) {
+        res.status(403).json({ error:
+          "Only the CEO or the Admin (Manager) can pass a status." });
+        return;
+      }
+      const b = req.body || {};
+      const number = String(b.number || "").trim();
+      const clean = (list, rx) => [...new Set((Array.isArray(list) ? list : [])
+        .map((k) => String(k || "").trim()).filter((k) => rx.test(k)))]
+        .slice(0, 300);
+      const comps = clean(b.components, /^[A-Za-z0-9_-]{1,60}$/);
+      const tasks = clean(b.tasks, /^[A-Za-z0-9_.:-]{1,80}\|[A-Za-z0-9_-]{0,60}$/);
+      const reason = String(b.reason || "").trim().slice(0, 200);
+      const pass = b.pass !== false;
+      if (!number || number.includes("/") || (!comps.length && !tasks.length)) {
+        res.status(400).json({ error: "Choose what to pass." });
+        return;
+      }
+      const ref = db.collection("confirmedBookings").doc(number);
+      const at = new Date().toISOString();
+      const byName = String((staff || {}).name || gate.email.split("@")[0]);
+      let changed = 0;
+      let missing = false;
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) {
+          missing = true;
+          return;
+        }
+        const data = snap.data() || {};
+        const have = new Set((data.components || [])
+          .map((c) => String((c || {}).id || "")));
+        const patch = {};
+        changed = 0;
+        for (const id of comps) {
+          if (!have.has(id)) continue;
+          patch[`statusPasses.${id}`] = pass
+            ? { by: gate.email, byName, at, reason } : FieldValue.delete();
+          changed += 1;
+        }
+        if (tasks.length) {
+          const want = new Set(tasks);
+          const tag = `Passed by ${byName}${reason ? `: ${reason}` : ""}`;
+          let touched = false;
+          const next = (data.tasks || []).map((t) => {
+            const key = `${(t || {}).code || ""}|${(t || {}).componentId || ""}`;
+            if (!want.has(key)) return t;
+            const open = t.state === "pending" || t.state === "blocked";
+            const passed = t.state === "waived" &&
+              String(t.waivedReason || "").startsWith("Passed by ");
+            if (pass && open) {
+              touched = true;
+              changed += 1;
+              return { ...t, state: "waived", waivedReason: tag,
+                doneAt: at, doneBy: gate.email };
+            }
+            if (!pass && passed) {
+              touched = true;
+              changed += 1;
+              const back = { ...t, state: "pending", waivedReason: "",
+                doneBy: "" };
+              delete back.doneAt;
+              return back;
+            }
+            return t;
+          });
+          if (touched) patch.tasks = next;
+        }
+        if (changed) tx.update(ref, { ...patch, updatedAt: at });
+      });
+      if (missing) {
+        res.status(404).json({ error: "That booking no longer exists." });
+        return;
+      }
+      if (!changed) {
+        res.status(400).json({ error: "Nothing on this booking to pass." });
+        return;
+      }
+      await db.collection("activity").add({ user: gate.email,
+        action: pass ? "status passed" : "status pass removed",
+        module: "bookings",
+        detail: `${number} · ${changed} item(s)` +
+          `${reason ? ` · ${reason}` : ""}`, at });
+      res.status(200).json({ ok: true, changed });
     } catch (e) {
       next(e);
     }

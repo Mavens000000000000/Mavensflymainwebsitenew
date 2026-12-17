@@ -23,6 +23,7 @@
 library;
 
 import 'widgets/fx_convert.dart';
+import '../../data/pricing_basis.dart';
 import 'widgets/vendor_field.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -171,6 +172,10 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   /// controller instead of previewing the previous record's amount.
   int _sellEpoch = 0;
   FxPrice? _sellFx;
+
+  /// How each price was worked out (basis, rate, quantities).
+  Map<String, String> _sellBasis = const {};
+  Map<String, String> _costBasis = const {};
 
   /// What the supplier charges; only for a login that may see costs.
   late final _cost = TextEditingController();
@@ -476,6 +481,13 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                             FxConvert(
                                 what: 'Selling price',
                                 pkr: _sell,
+                                kind: _kind,
+                                rateB2b: _b2b,
+                                counts: pricingCounts(
+                                    start: _start,
+                                    end: _spec.wantsEnd ? _end : null,
+                                    fields: _inputs.values()),
+                                onBasis: (b) => _sellBasis = b,
                                 onChanged: (p) => setState(() {
                                       _sellFx = p;
                                       _sellEpoch++;
@@ -506,6 +518,12 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                       FxConvert(
                           what: 'Purchase cost',
                           pkr: _cost,
+                          kind: _kind,
+                          counts: pricingCounts(
+                              start: _start,
+                              end: _spec.wantsEnd ? _end : null,
+                              fields: _inputs.values()),
+                          onBasis: (b) => _costBasis = b,
                           onChanged: (p) => setState(() {
                                 _costFx = p;
                                 _costEpoch++;
@@ -1125,6 +1143,10 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
             // here whatever zone this device is on.
             fields: withPickedClock(_kind, {
               ..._inputs.values(),
+              for (final e in _sellBasis.entries)
+                'sellBasis_${e.key}': e.value,
+              for (final e in _costBasis.entries)
+                'costBasis_${e.key}': e.value,
               if (_sellFx != null) ...{
                 'sellCurrency': _sellFx!.currency,
                 'sellFx': _sellFx!.amount,

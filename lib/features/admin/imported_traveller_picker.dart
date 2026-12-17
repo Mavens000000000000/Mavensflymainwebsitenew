@@ -4,11 +4,14 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/service_posting.dart';
+import '../../data/traveller_lists.dart';
+import 'traveller_register.dart';
 import 'widgets/admin_ui.dart';
 
 /// The sheet-import service an invoice category bills.
@@ -25,13 +28,17 @@ Future<List<ImportedTraveller>?> showImportedTravellerPicker(
   BuildContext context, {
   required String service,
   Set<String> alreadyOn = const {},
+  String account = '',
   Future<List<ImportedTraveller>> Function() load = fetchEligibleTravellers,
 }) =>
     showDialog<List<ImportedTraveller>>(
       context: context,
       barrierDismissible: false,
       builder: (_) => ImportedTravellerPicker(
-          service: service, alreadyOn: alreadyOn, load: load),
+          service: service,
+          alreadyOn: alreadyOn,
+          account: account,
+          load: load),
     );
 
 class ImportedTravellerPicker extends StatefulWidget {
@@ -39,7 +46,11 @@ class ImportedTravellerPicker extends StatefulWidget {
       {super.key,
       required this.service,
       required this.alreadyOn,
+      this.account = '',
       required this.load});
+
+  /// The invoice's agent or customer: a typed traveller is kept there.
+  final String account;
 
   /// The invoice's service ('visa', 'ticket'…); '' when it has none.
   final String service;
@@ -74,6 +85,36 @@ class _State extends State<ImportedTravellerPicker> {
       if (mounted) setState(() => _all = got);
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
+    }
+  }
+
+  /// A pilgrim who was never imported: saved to the Traveller Register,
+  /// then ticked here like any other.
+  Future<void> _typeNew() async {
+    final typed = await typeNewTraveller(context,
+        ProviderScope.containerOf(context).read(travellerListApiProvider),
+        name0: _q.trim(), account: widget.account);
+    if (typed == null || !mounted) return;
+    await _load();
+    if (!mounted) return;
+    final hit = (_all ?? const <ImportedTraveller>[])
+        .where((t) =>
+            t.source == 'list' &&
+            (typed.passport.isNotEmpty
+                ? t.passport.toUpperCase() == typed.passport
+                : t.name.toLowerCase() == typed.name.toLowerCase()))
+        .firstOrNull;
+    setState(() {
+      if (hit != null && !widget.alreadyOn.contains(hit.id)) {
+        _ticked.add(hit.id);
+        _service = '*';
+        _status = '';
+      }
+    });
+    if (hit == null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Saved, but that traveller is already on an '
+              'invoice, so cannot be added here.')));
     }
   }
 
@@ -307,8 +348,9 @@ class _State extends State<ImportedTravellerPicker> {
                                   child: Text(
                                       all.isEmpty
                                           ? 'No imported traveller is '
-                                              'waiting. Import a sheet in '
-                                              'the Posting Center first.'
+                                              'waiting. Type a new traveller '
+                                              'below, or import a sheet in '
+                                              'the Posting Center.'
                                           : 'No free traveller matches. '
                                               'Change the service or the '
                                               'search.',
@@ -322,6 +364,12 @@ class _State extends State<ImportedTravellerPicker> {
                       ]),
       ),
       actions: [
+        if (!_review)
+          FilledButton.tonalIcon(
+              key: const ValueKey('imported-type-new'),
+              icon: const Icon(Icons.person_add_alt_1_outlined, size: 16),
+              label: const Text('Type a new traveller'),
+              onPressed: _all == null ? null : _typeNew),
         TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancel')),
