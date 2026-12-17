@@ -12,7 +12,10 @@ import '../../core/design/typography.dart';
 import '../../core/utils/app_messenger.dart';
 import '../../core/utils/export/pdf_deliver.dart';
 import '../../core/utils/export/umrah_voucher_pdf.dart';
+import '../../data/document_email.dart' show DocEmailKind;
+import '../../data/finance_providers.dart' show partiesProvider;
 import '../../data/models/booking_crm.dart';
+import 'widgets/send_email_dialog.dart';
 import 'admin_providers.dart';
 import 'booking_repo.dart' show bookingTimelineEvent;
 import 'widgets/admin_ui.dart' show dialogWidth;
@@ -192,6 +195,35 @@ class _State extends ConsumerState<_Dialog> {
         TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Close')),
+        // One tap to the agent or group leader: the address on the
+        // booking, else the agent's own, already filled in.
+        OutlinedButton.icon(
+          key: const ValueKey('umrah-voucher-email'),
+          icon: const Icon(Icons.email_outlined, size: 16),
+          label: const Text('Email'),
+          onPressed: () async {
+            final b = widget.booking;
+            var to = b.email.trim();
+            if (to.isEmpty && b.agentId.isNotEmpty) {
+              to = (ref.read(partiesProvider).value ?? const [])
+                      .where((p) => p.id == b.agentId)
+                      .firstOrNull
+                      ?.email
+                      .trim() ??
+                  '';
+            }
+            UmrahVoucherData? data;
+            await _make((v) async => data = v);
+            if (!context.mounted || data == null) return;
+            await showSendDocumentEmail(context,
+                kind: DocEmailKind.umrahVoucher,
+                number: b.number,
+                to: to,
+                customerName: b.customerName,
+                fileTitle: umrahVoucherTitle(data!),
+                buildPdf: () => buildUmrahVoucherPdfBytes(data!));
+          },
+        ),
         OutlinedButton.icon(
           key: const ValueKey('umrah-voucher-preview'),
           icon: const Icon(Icons.visibility_outlined, size: 16),

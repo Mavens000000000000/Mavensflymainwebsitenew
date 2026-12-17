@@ -52,6 +52,14 @@ const DOC_KINDS = {
     permissions: ["quotations.view", "quotations.manage"],
     line: "Please find your quotation attached.",
   },
+  // The Umrah voucher of a booking: pilgrims, hotels, transport and
+  // flights. `number` is the booking number. No price is on it.
+  umrahVoucher: {
+    label: "Umrah voucher",
+    permissions: ["vouchers.issue", "bookings.view"],
+    line: "Please find your Umrah voucher attached. Keep it with you " +
+      "when you travel.",
+  },
   bookingVoucher: {
     label: "Booking voucher",
     permissions: ["vouchers.issue", "bookings.view"],

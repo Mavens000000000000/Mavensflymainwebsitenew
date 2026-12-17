@@ -33,6 +33,11 @@ enum DocEmailKind {
   accountStatement('accountStatement', 'Statement of account',
       'Please find your statement of account attached.'),
   quotation('quotation', 'Quotation', 'Please find your quotation attached.'),
+  umrahVoucher(
+      'umrahVoucher',
+      'Umrah voucher',
+      'Please find your Umrah voucher attached. Keep it with you when '
+          'you travel.'),
   bookingVoucher(
       'bookingVoucher',
       'Booking voucher',
