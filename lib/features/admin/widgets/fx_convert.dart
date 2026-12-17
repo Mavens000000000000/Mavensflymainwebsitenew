@@ -27,7 +27,16 @@ class FxConvert extends ConsumerStatefulWidget {
       this.counts = const {},
       this.initialBasis = const {},
       this.rateB2b,
+      this.rateCost = false,
+      this.onRatePicked,
       this.onBasis});
+
+  /// Set on a cost box: offers the supplier cost from Service Rates.
+  final bool rateCost;
+
+  /// The rate that was picked, so the form can fill what it names
+  /// (hotel, city, room type).
+  final ValueChanged<PickedRate>? onRatePicked;
 
   /// Set on a selling price: offers "Pick from Service Rates", opening
   /// on the B2B rate when true, the B2C rate when false.
@@ -87,8 +96,11 @@ class _FxConvertState extends ConsumerState<FxConvert> {
 
   Future<void> _fromRates() async {
     final r = await showServiceRatePicker(context,
-        kind: widget.kind!, b2b: widget.rateB2b!);
+        kind: widget.kind!,
+        b2b: widget.rateB2b ?? false,
+        cost: widget.rateCost);
     if (r == null || !mounted) return;
+    widget.onRatePicked?.call(r);
     setState(() {
       _basis = r.basis;
       _unitRate.text = '${r.rate}';
@@ -217,7 +229,7 @@ class _FxConvertState extends ConsumerState<FxConvert> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (widget.kind != null) ...[
-            if (widget.rateB2b != null)
+            if (widget.rateB2b != null || widget.rateCost)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Wrap(
@@ -227,7 +239,9 @@ class _FxConvertState extends ConsumerState<FxConvert> {
                       OutlinedButton.icon(
                         key: ValueKey('price-from-rates-${widget.what}'),
                         icon: const Icon(Icons.price_change_outlined, size: 16),
-                        label: const Text('Pick from Service Rates'),
+                        label: Text(widget.rateCost
+                            ? 'Pick cost from Service Rates'
+                            : 'Pick from Service Rates'),
                         onPressed: _fromRates,
                       ),
                       if (_rateName.isNotEmpty)

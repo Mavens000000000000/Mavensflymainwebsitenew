@@ -295,7 +295,7 @@ Future<void> passDocuments(
         context: context,
         builder: (d) => AlertDialog(
               title: Text('Pass $what?'),
-              content: SizedBox(
+              content: SingleChildScrollView(child: SizedBox(
                 width: 420,
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(
@@ -312,7 +312,7 @@ Future<void> passDocuments(
                         labelText: 'Reason (optional)'),
                   ),
                 ]),
-              ),
+              )),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(d, false),
@@ -350,7 +350,7 @@ Future<void> passStatuses(BuildContext context, ConfirmedBooking booking,
         context: context,
         builder: (d) => AlertDialog(
               title: Text('Pass $what?'),
-              content: SizedBox(
+              content: SingleChildScrollView(child: SizedBox(
                 width: 420,
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(
@@ -367,7 +367,7 @@ Future<void> passStatuses(BuildContext context, ConfirmedBooking booking,
                         labelText: 'Reason (optional)'),
                   ),
                 ]),
-              ),
+              )),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(d, false),

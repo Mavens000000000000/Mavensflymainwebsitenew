@@ -4,6 +4,7 @@
 library;
 
 
+import '../../../core/debug/mobile_before.dart';
 import '../../../core/utils/format.dart';
 import 'dart:async';
 
@@ -534,7 +535,26 @@ class SectionToolbar extends StatelessWidget {
               const SizedBox(height: AppSpace.sm),
               control!,
             ],
-            if (actions.isNotEmpty) ...[
+            // Many buttons wrapped into a screenful before the first
+            // row of data (Invoices: fourteen). Past five, the last —
+            // the page's main action — keeps its own line and the rest
+            // slide sideways on one.
+            if (actions.length > 5 && !kMobileBefore) ...[
+              const SizedBox(height: AppSpace.sm),
+              SingleChildScrollView(
+                key: const ValueKey('toolbar-actions-strip'),
+                scrollDirection: Axis.horizontal,
+                child: Row(children: [
+                  for (final a in actions.take(actions.length - 1))
+                    Padding(
+                        padding:
+                            const EdgeInsets.only(right: AppSpace.sm),
+                        child: a),
+                ]),
+              ),
+              const SizedBox(height: AppSpace.sm),
+              actions.last,
+            ] else if (actions.isNotEmpty) ...[
               const SizedBox(height: AppSpace.sm),
               actionsWrap,
             ],
@@ -1343,4 +1363,68 @@ String momentOfRaw(Object? v) {
   // em-dash: "—" would claim there is no timestamp when there is one
   // this function simply could not read.
   return parsed == null ? '$v' : momentOf(parsed.toLocal());
+}
+
+
+/// One thing a row can do: an icon on a desktop, a menu line on a phone.
+class RowAction {
+  const RowAction(this.label, this.icon, this.onPressed,
+      {this.id, this.color, this.iconSize = 18});
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final String? id;
+  final Color? color;
+  final double iconSize;
+}
+
+/// The actions at the end of a list row.
+///
+/// Four or five icons beside a name left the name a few letters wide
+/// on a phone, and the icons too close to hit. Under 600px they fold
+/// into one menu with their names written out.
+class RowActions extends StatelessWidget {
+  const RowActions(this.actions, {super.key});
+  final List<RowAction> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    if (actions.isEmpty) return const SizedBox.shrink();
+    if (kMobileBefore || MediaQuery.sizeOf(context).width >= 600) {
+      return Row(mainAxisSize: MainAxisSize.min, children: [
+        for (final a in actions)
+          IconButton(
+            key: a.id == null ? null : ValueKey<String>(a.id!),
+            tooltip: a.label,
+            iconSize: a.iconSize,
+            onPressed: a.onPressed,
+            icon: Icon(a.icon, color: a.color),
+          ),
+      ]);
+    }
+    return PopupMenuButton<int>(
+      tooltip: 'Actions',
+      icon: const Icon(Icons.more_vert),
+      onSelected: (i) => actions[i].onPressed?.call(),
+      itemBuilder: (_) => [
+        for (var i = 0; i < actions.length; i++)
+          PopupMenuItem<int>(
+            key: actions[i].id == null
+                ? null
+                : ValueKey<String>(actions[i].id!),
+            value: i,
+            enabled: actions[i].onPressed != null,
+            child: Row(children: [
+              Icon(actions[i].icon, size: 18, color: actions[i].color),
+              const SizedBox(width: AppSpace.sm2),
+              Flexible(
+                  child: Text(actions[i].label.split(':').first,
+                      style: actions[i].color == null
+                          ? null
+                          : TextStyle(color: actions[i].color))),
+            ]),
+          ),
+      ],
+    );
+  }
 }

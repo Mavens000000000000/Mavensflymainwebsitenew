@@ -1,3 +1,4 @@
+import 'widgets/admin_responsive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -172,7 +173,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
+      child: TablePageColumn(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SectionToolbar(
@@ -400,7 +401,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
         builder: (context, setDialogState) => AlertDialog(
         title: _dialogTitle(Icons.category_outlined,
             existing == null ? 'New Category' : 'Edit Category'),
-        content: SizedBox(
+        content: SingleChildScrollView(child: SizedBox(
           width: dialogWidth(context, 420),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
@@ -430,7 +431,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
               ),
             ),
           ]),
-        ),
+        )),
         actions: [
           TextButton(
               onPressed:
@@ -496,7 +497,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
         builder: (context, setDialogState) => AlertDialog(
         title: _dialogTitle(Icons.miscellaneous_services_outlined,
             existing == null ? 'New Service' : 'Edit Service'),
-        content: SizedBox(
+        content: SingleChildScrollView(child: SizedBox(
           width: dialogWidth(context, 460),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
@@ -518,7 +519,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
                 decoration: const InputDecoration(
                     labelText: 'Photo URL (optional)')),
           ]),
-        ),
+        )),
         actions: [
           TextButton(
               onPressed:
@@ -584,7 +585,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
         builder: (context, setDialogState) => AlertDialog(
         title: _dialogTitle(Icons.payments_outlined,
             existing == null ? 'New Rate' : 'Edit Rate'),
-        content: SizedBox(
+        content: SingleChildScrollView(child: SizedBox(
           width: dialogWidth(context, 420),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
@@ -614,7 +615,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
                 decoration: const InputDecoration(
                     labelText: 'Detail (e.g. 3–7 working days)')),
           ]),
-        ),
+        )),
         actions: [
           TextButton(
               onPressed:

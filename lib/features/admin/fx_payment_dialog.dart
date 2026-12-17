@@ -139,7 +139,7 @@ class _State extends ConsumerState<_ForeignPayment> {
     return AlertDialog(
       key: const ValueKey('fx-payment-dialog'),
       title: Text(done == null ? 'Receive payment in $cur' : 'Payment posted'),
-      content: SizedBox(
+      content: SingleChildScrollView(child: SizedBox(
         width: dialogWidth(context, 460),
         child: done != null
             ? Text(
@@ -263,7 +263,7 @@ class _State extends ConsumerState<_ForeignPayment> {
                     ),
                 ],
               ),
-      ),
+      )),
       actions: done != null
           ? [
               FilledButton(

@@ -170,7 +170,7 @@ class _AdminWhatsAppTemplatesState
     return Padding(
       padding: const EdgeInsets.fromLTRB(
           AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
-      child: Column(
+      child: TablePageColumn(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SectionToolbar(
@@ -199,6 +199,7 @@ class _AdminWhatsAppTemplatesState
                         child: Row(children: [
                           Flexible(
                             child: Text(e.label,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppType.h3()
                                     .copyWith(fontSize: 15)),
@@ -209,8 +210,10 @@ class _AdminWhatsAppTemplatesState
                               : StatusChip.draft(e.id),
                         ]),
                       ),
-                      Text('Send on WhatsApp',
-                          style: AppType.bodySmall()),
+                      // No room for the words beside a name on a phone.
+                      if (MediaQuery.sizeOf(context).width >= 600)
+                        Text('Send on WhatsApp',
+                            style: AppType.bodySmall()),
                       Switch(
                         value: _enabled[e.id] ?? true,
                         activeThumbColor: cc.gold600,

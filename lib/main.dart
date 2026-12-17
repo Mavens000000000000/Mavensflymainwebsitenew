@@ -11,6 +11,7 @@ import 'core/constants/app_constants.dart';
 import 'core/design/script_font.dart';
 import 'core/pixel/meta_pixel.dart';
 import 'core/debug_flags.dart';
+import 'core/scroll/chained_scroll.dart';
 import 'core/i18n/app_lang.dart';
 import 'core/marketing/attribution.dart';
 import 'core/marketing/referrer_stub.dart'
@@ -128,6 +129,7 @@ class _MavensFlyAppState extends ConsumerState<MavensFlyApp> {
   Widget build(BuildContext context) {
     final lang = ref.watch(langProvider);
     return MaterialApp.router(
+      scrollBehavior: const ChainedScrollBehavior(),
       title: AppConstants.companyName,
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: rootMessengerKey,

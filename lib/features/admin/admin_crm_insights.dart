@@ -5,6 +5,7 @@
 /// converted and lost counts, with Excel/PDF export for every table.
 library;
 
+import 'widgets/admin_responsive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -149,7 +150,7 @@ class _AdminCrmInsightsState extends ConsumerState<AdminCrmInsights> {
 
         return Padding(
           padding: const EdgeInsets.all(AppSpace.md),
-          child: Column(
+          child: TablePageColumn(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SectionToolbar(

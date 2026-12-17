@@ -483,6 +483,24 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                                 pkr: _sell,
                                 kind: _kind,
                                 rateB2b: _b2b,
+                                // A hotel rate names the hotel: the
+                                // form takes it.
+                                onRatePicked: (r) {
+                                  if (r.tab != 'hotel') return;
+                                  setState(() => _inputs.load({
+                                        ..._inputs.values(),
+                                        for (final (to, from) in const [
+                                          ('hotelName', 'name'),
+                                          ('city', 'city'),
+                                          ('roomType', 'roomType'),
+                                          ('mealPlan', 'mealPlan'),
+                                        ])
+                                          if ('${r.row[from] ?? ''}'
+                                              .trim()
+                                              .isNotEmpty)
+                                            to: '${r.row[from]}'.trim(),
+                                      }));
+                                },
                                 counts: pricingCounts(
                                     start: _start,
                                     end: _spec.wantsEnd ? _end : null,
@@ -519,6 +537,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                           what: 'Purchase cost',
                           pkr: _cost,
                           kind: _kind,
+                          rateCost: true,
                           counts: pricingCounts(
                               start: _start,
                               end: _spec.wantsEnd ? _end : null,

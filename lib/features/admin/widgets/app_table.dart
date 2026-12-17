@@ -567,6 +567,17 @@ class _AppTableState<T> extends State<AppTable<T>> {
             // that width and scrolls horizontally instead.
             child: LayoutBuilder(builder: (context, box) {
               final need = _minTableWidth;
+              // A phone gets one card a record. The wide table scrolled
+              // sideways inside the page's own scroll, and a finger
+              // that was not perfectly vertical moved the table and
+              // left the page stuck.
+              if (appTableOnPhone(context) && filtered.isNotEmpty) {
+                return Column(mainAxisSize: MainAxisSize.min, children: [
+                  _phoneSort(),
+                  for (final r in _pageRows) _card(r),
+                  if (_pageCount > 1) _pager(filtered.length),
+                ]);
+              }
               final body = Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1281,6 +1292,193 @@ class _AppTableState<T> extends State<AppTable<T>> {
                 ],
               ),
             ),
+        ]),
+      ),
+    );
+  }
+
+  /// The phone's stand-in for the column header: what the cards are
+  /// sorted by, and tick-all when rows can be ticked.
+  Widget _phoneSort() {
+    final sortable = [for (final c in _visible) if (c.label.isNotEmpty) c];
+    final current =
+        sortable.where((c) => c.id == _m.sortId).firstOrNull;
+    final ids = [for (final r in _pageRows) widget.rowId(r)];
+    final all = ids.isNotEmpty && ids.every(_m.selected.contains);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+      decoration: BoxDecoration(
+          color: cc.mist,
+          border: Border(bottom: BorderSide(color: cc.line))),
+      child: Row(children: [
+        if (widget.bulkActions.isNotEmpty)
+          SizedBox(
+            width: 44,
+            height: 44,
+            child: Checkbox(
+              value: all,
+              onChanged: (v) => _set(() {
+                if (v == true) {
+                  _m.selected.addAll(ids);
+                } else {
+                  _m.selected.removeAll(ids);
+                }
+              }),
+            ),
+          ),
+        Expanded(
+          child: PopupMenuButton<AppColumn<T>>(
+            key: const ValueKey('phone-sort'),
+            tooltip: 'Sort',
+            onSelected: _sortBy,
+            itemBuilder: (_) => [
+              for (final c in sortable)
+                PopupMenuItem(value: c, child: Text(c.label)),
+            ],
+            child: SizedBox(
+              height: 44,
+              child: Row(children: [
+                Icon(Icons.swap_vert, size: 18, color: cc.textSecondary),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                      current == null
+                          ? 'Sort'
+                          : 'Sorted by ${current.label}',
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.bodySmall(color: cc.textSecondary)
+                          .copyWith(fontWeight: FontWeight.w600)),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  /// One record on a phone: its first column as the title, the rest as
+  /// "label · value" lines, its actions along the bottom.
+  Widget _card(T r) {
+    final id = widget.rowId(r);
+    final selected = _m.selected.contains(id);
+    // A column with no heading, or the Actions column, holds buttons.
+    bool isActions(AppColumn<T> c) =>
+        c.label.trim().isEmpty || c.id == 'actions';
+    final cols = [for (final c in _visible) if (!isActions(c)) c];
+    final acts = [for (final c in _visible) if (isActions(c)) c];
+    Widget value(AppColumn<T> c, {bool title = false}) => c.cell != null
+        ? c.cell!(context, r)
+        : Text(c.text(r).isEmpty ? '—' : c.text(r),
+            maxLines: title ? 2 : 3,
+            overflow: TextOverflow.ellipsis,
+            style: title
+                ? AppType.body(color: cc.textPrimary)
+                    .copyWith(fontWeight: FontWeight.w700)
+                : AppType.bodyDense(color: cc.textPrimary));
+    final hasActions = acts.isNotEmpty ||
+        widget.rowActions != null ||
+        widget.onOpen != null;
+    return InkWell(
+      key: ValueKey('phone-card-$id'),
+      onTap: widget.quickView != null
+          ? () => _openPeek(r)
+          : (widget.onOpen == null ? null : () => widget.onOpen!(r)),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(
+            AppSpace.sm, AppSpace.sm, AppSpace.sm, AppSpace.xs),
+        decoration: BoxDecoration(
+          color: selected ? cc.mist : null,
+          border: Border(bottom: BorderSide(color: cc.line)),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (widget.bulkActions.isNotEmpty)
+            SizedBox(
+              width: 44,
+              height: 44,
+              child: Checkbox(
+                value: selected,
+                onChanged: (v) => _set(() {
+                  if (v == true) {
+                    _m.selected.add(id);
+                  } else {
+                    _m.selected.remove(id);
+                  }
+                }),
+              ),
+            ),
+          Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (cols.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: value(cols.first, title: true)),
+                    ),
+                  // Two to a line, each under its own small heading: a
+                  // booking's twelve columns stay one thumb-scroll tall.
+                  LayoutBuilder(builder: (context, box) {
+                    final half = (box.maxWidth - AppSpace.sm) / 2;
+                    return Wrap(
+                        spacing: AppSpace.sm,
+                        runSpacing: 6,
+                        children: [
+                          for (final c in cols.skip(1))
+                            if (c.cell != null || c.text(r).trim().isNotEmpty)
+                              SizedBox(
+                                width: half,
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(c.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppType.bodySmall(
+                                                  color: cc.textSecondary)
+                                              .copyWith(fontSize: 11)),
+                                      Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: value(c)),
+                                    ]),
+                              ),
+                        ]);
+                  }),
+                  if (hasActions)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      // Thumb-sized: the table's 32 px icons are for a
+                      // mouse.
+                      child: IconButtonTheme(
+                        data: IconButtonThemeData(
+                            style: IconButton.styleFrom(
+                                minimumSize: const Size(44, 44),
+                                tapTargetSize:
+                                    MaterialTapTargetSize.padded)),
+                        child: Wrap(
+                            alignment: WrapAlignment.end,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              for (final c in acts)
+                                if (c.cell != null) c.cell!(context, r),
+                              ...?widget.rowActions?.call(context, r),
+                              if (widget.onOpen != null)
+                                TextButton.icon(
+                                  onPressed: () => widget.onOpen!(r),
+                                  icon:
+                                      const Icon(Icons.open_in_new, size: 16),
+                                  label: const Text('Open'),
+                                ),
+                            ]),
+                      ),
+                    ),
+                ]),
+          ),
         ]),
       ),
     );

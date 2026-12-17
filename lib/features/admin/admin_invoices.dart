@@ -513,8 +513,7 @@ class _AdminInvoicesSectionState
         final canWiden = all.length >= window;
         return Padding(
           padding: const EdgeInsets.all(AppSpace.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: TablePageColumn(
             children: [
               header,
               // Layout restructure (§2.4): no outer page scroll —
@@ -2430,7 +2429,11 @@ Future<void> showInvoiceEditor(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ConstrainedBox(
+              // Flexible: with the keyboard up a phone has 350px for
+              // the whole dialog, and a fixed share of the screen
+              // pushed the totals under the Save button.
+              Flexible(
+                  child: ConstrainedBox(
                 constraints: BoxConstraints(
                     maxHeight: MediaQuery.sizeOf(context).height *
                         (phoneEditor(context) ? 0.56 : 0.58)),
@@ -3178,7 +3181,7 @@ Future<void> showInvoiceEditor(
                     ],
                   ),
                 ),
-              ),
+              )),
               const SizedBox(height: AppSpace.smd),
               // Sticky live-totals footer (layout restructure
               // §2.4) — always visible above the actions.
@@ -3814,7 +3817,7 @@ Future<List<({String name, String passport})>?> askTypedTravellers(
         final n = parseTypedTravellers(box.text).length;
         return AlertDialog(
           title: const Text('Type the travellers'),
-          content: SizedBox(
+          content: SingleChildScrollView(child: SizedBox(
             width: 420,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(
@@ -3834,7 +3837,7 @@ Future<List<({String name, String passport})>?> askTypedTravellers(
                     border: OutlineInputBorder()),
               ),
             ]),
-          ),
+          )),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context),
@@ -3873,7 +3876,7 @@ Future<({String service, num ratePkr})?> askTravellerLineRate(
     context: context,
     builder: (context) => AlertDialog(
       title: Text('$count traveller${count == 1 ? '' : 's'} to add'),
-      content: SizedBox(
+      content: SingleChildScrollView(child: SizedBox(
         width: 380,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(
@@ -3897,7 +3900,7 @@ Future<({String service, num ratePkr})?> askTravellerLineRate(
                 helperText: 'Leave empty to type each rate on its line.'),
           ),
         ]),
-      ),
+      )),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context),

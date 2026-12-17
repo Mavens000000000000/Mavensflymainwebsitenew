@@ -252,6 +252,9 @@ String _sha256(List<int> data) {
 /// `settings/books` is written by the server alone.
 /// And `salesAgent` on a party (owner: the CEO links an account to
 /// its sales agent) is the super admin's to set.
+/// `app_table.dart` re-frozen 2026-12-17 (owner: tick boxes and bulk
+/// actions on the rows of Service Rate Management). Rows can be ticked
+/// and acted on together; nothing else in the table moved.
 const _frozen = <String, String>{
   'firestore.rules':
       'ada131b2ffb7758b7282715144adcee02bb2709e4d78de93be6b4d597e551045',
@@ -274,7 +277,7 @@ const _frozen = <String, String>{
   'lib/features/admin/booking_providers.dart':
       'c844af3d4d3a36594aa1bd71f044bb0aa1a27b220bd3ec79c8b4df6a0ca47680',
   'lib/features/admin/widgets/app_table.dart':
-      'a3cede7943f51e75df9951871ffbd114cb45474a05f82bc02be9c3ee7e7b64f5',
+      '60b664a3f8e8e6c799752fd71822fdc67ba20ce97777e80dfe907f01973f1589',
 };
 
 const _newEvents = {'transfer.noDriver', 'stay.unmarked'};

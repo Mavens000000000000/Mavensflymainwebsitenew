@@ -168,7 +168,7 @@ Future<String?> _askReason(BuildContext context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
         title: Text(title),
-        content: SizedBox(
+        content: SingleChildScrollView(child: SizedBox(
           width: dialogWidth(context, 420),
           child: TextField(
             key: const ValueKey('lead-reason'),
@@ -177,7 +177,7 @@ Future<String?> _askReason(BuildContext context,
             maxLines: 2,
             decoration: InputDecoration(labelText: label, errorText: error),
           ),
-        ),
+        )),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
@@ -222,7 +222,7 @@ class LeadOwnershipBar extends ConsumerWidget {
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
           title: const Text('Reassign lead'),
-          content: SizedBox(
+          content: SingleChildScrollView(child: SizedBox(
             width: dialogWidth(context, 440),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               if (lead.owner.isNotEmpty)
@@ -258,7 +258,7 @@ class LeadOwnershipBar extends ConsumerWidget {
                     labelText: 'Reason for reassigning', errorText: error),
               ),
             ]),
-          ),
+          )),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context, false),

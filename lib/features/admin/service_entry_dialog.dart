@@ -388,7 +388,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: SizedBox(
+        content: SingleChildScrollView(child: SizedBox(
           width: 360,
           child: TextField(
             key: const ValueKey('entry-ask'),
@@ -397,7 +397,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
             decoration: InputDecoration(labelText: label),
             onSubmitted: (v) => Navigator.pop(context, v.trim()),
           ),
-        ),
+        )),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -1359,7 +1359,7 @@ class _NewTypeState extends ConsumerState<_NewTypeDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('New service type'),
-    content: SizedBox(
+    content: SingleChildScrollView(child: SizedBox(
       width: 440,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1414,7 +1414,7 @@ class _NewTypeState extends ConsumerState<_NewTypeDialog> {
           ),
         ],
       ),
-    ),
+    )),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),

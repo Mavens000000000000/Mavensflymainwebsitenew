@@ -7,6 +7,7 @@
 /// (see `admin_quotation_button.dart`); visibility inside is what differs.
 library;
 
+import '../widgets/admin_responsive.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -646,7 +647,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     // different event from "none match" (filters hiding real rows),
     // and the table must not call the second one the first.
     final scopedEmpty = _scoped.isEmpty;
-    return Column(
+    return TablePageColumn(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionToolbar(

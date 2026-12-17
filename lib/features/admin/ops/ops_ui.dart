@@ -1315,7 +1315,7 @@ class _OpsReasonDialogState extends State<_OpsReasonDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(widget.title),
-      content: SizedBox(
+      content: SingleChildScrollView(child: SizedBox(
         width: dialogWidth(context, 440),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1342,7 +1342,7 @@ class _OpsReasonDialogState extends State<_OpsReasonDialog> {
             ),
           ],
         ),
-      ),
+      )),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -1406,7 +1406,7 @@ class _OpsNoteDialogState extends State<_OpsNoteDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Add a note'),
-      content: SizedBox(
+      content: SingleChildScrollView(child: SizedBox(
         width: dialogWidth(context, 440),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1437,7 +1437,7 @@ class _OpsNoteDialogState extends State<_OpsNoteDialog> {
             ),
           ],
         ),
-      ),
+      )),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),

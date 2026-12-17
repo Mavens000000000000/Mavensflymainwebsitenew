@@ -752,7 +752,7 @@ class _AirlinesTab extends ConsumerWidget {
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: Text(existing == null ? 'New Airline' : 'Edit Airline'),
-          content: SizedBox(
+          content: SingleChildScrollView(child: SizedBox(
             width: dialogWidth(context, 440),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -822,7 +822,7 @@ class _AirlinesTab extends ConsumerWidget {
                 ),
               ],
             ),
-          ),
+          )),
           actions: [
             TextButton(
                 onPressed:
@@ -890,7 +890,7 @@ class _DocRequirementsTab extends ConsumerWidget {
               title: Text(existing == null
                   ? 'New Required Document'
                   : 'Edit Required Document'),
-              content: SizedBox(
+              content: SingleChildScrollView(child: SizedBox(
                 width: dialogWidth(context, 480),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -935,7 +935,7 @@ class _DocRequirementsTab extends ConsumerWidget {
                       ),
                   ],
                 ),
-              ),
+              )),
               actions: [
                 TextButton(
                     onPressed: saving

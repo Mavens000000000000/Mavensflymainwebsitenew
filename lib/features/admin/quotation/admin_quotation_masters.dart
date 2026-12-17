@@ -5,6 +5,7 @@
 /// edits rates (that would bypass the rate-change log + audit).
 library;
 
+import '../widgets/admin_responsive.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/design/console_palette.dart';
@@ -129,7 +130,7 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
     }
     return DefaultTabController(
       length: 6,
-      child: Column(
+      child: TablePageColumn(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SectionToolbar(

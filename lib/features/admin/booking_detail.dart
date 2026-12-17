@@ -842,7 +842,7 @@ class BookingDetailDialog extends ConsumerWidget {
       builder: (context) => StatefulBuilder(
         builder: (context, setLocal) => AlertDialog(
           title: const Text('Cancel this booking?'),
-          content: SizedBox(
+          content: SingleChildScrollView(child: SizedBox(
             width: dialogWidth(context, 420),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(
@@ -894,7 +894,7 @@ class BookingDetailDialog extends ConsumerWidget {
                   ]),
                 ),
             ]),
-          ),
+          )),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context, false),
@@ -1218,7 +1218,7 @@ class _TaskTile extends StatelessWidget {
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Why is this not required?'),
-          content: SizedBox(
+          content: SingleChildScrollView(child: SizedBox(
             width: dialogWidth(context, 380),
             child: TextField(
               controller: c,
@@ -1230,7 +1230,7 @@ class _TaskTile extends StatelessWidget {
                 helperMaxLines: 2,
               ),
             ),
-          ),
+          )),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context),
@@ -1569,6 +1569,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                   pkr: _cost,
                   initial: _costFx,
                   kind: _kind,
+                  rateCost: true,
                   counts: _counts,
                   initialBasis: _costBasis,
                   onBasis: (b) => _costBasis = b,
@@ -1582,6 +1583,22 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                 initial: _sellFx,
                 kind: _kind,
                 rateB2b: widget.b2b,
+                // A hotel rate names the hotel: the form takes it.
+                onRatePicked: (r) => setState(() {
+                      for (final (to, from) in const [
+                        ('hotelName', 'name'),
+                        ('city', 'city'),
+                        ('roomType', 'roomType'),
+                        ('mealPlan', 'mealPlan'),
+                      ]) {
+                        final v = '${r.row[from] ?? ''}'.trim();
+                        if (r.tab == 'hotel' &&
+                            v.isNotEmpty &&
+                            _fields.containsKey(to)) {
+                          _fields[to]!.text = v;
+                        }
+                      }
+                    }),
                 counts: _counts,
                 initialBasis: _sellBasis,
                 onBasis: (b) => _sellBasis = b,
@@ -1842,7 +1859,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
       builder: (context) => StatefulBuilder(
         builder: (context, setLocal) => AlertDialog(
           title: const Text('Add a deadline'),
-          content: SizedBox(
+          content: SingleChildScrollView(child: SizedBox(
             width: dialogWidth(context, 380),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               DropdownButtonFormField<DeadlineKind>(
@@ -1871,7 +1888,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                 onChanged: (v) => setLocal(() => tz = v ?? 'PKT'),
               ),
             ]),
-          ),
+          )),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context),

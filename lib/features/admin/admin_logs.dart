@@ -15,6 +15,7 @@
 /// firestore.rules; this screen only ever observes.
 library;
 
+import 'widgets/admin_responsive.dart';
 import 'speed_report.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -101,7 +102,7 @@ class _AdminSystemLogsState extends ConsumerState<AdminSystemLogs>
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
+      child: TablePageColumn(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SectionToolbar(

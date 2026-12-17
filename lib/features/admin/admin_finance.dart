@@ -1,3 +1,4 @@
+import '../../core/debug/mobile_before.dart';
 import 'dashboard/accounts_queue.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -973,7 +974,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
+      child: TablePageColumn(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Shared SectionToolbar (premium pass): the register had
@@ -1430,6 +1431,9 @@ class _VoucherTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final color = _voucherColor(txn.voucher);
+    final phone = !kMobileBefore &&
+        !table &&
+        MediaQuery.sizeOf(context).width < 600;
     final actions = <Widget>[
           if (!table && !txn.approved && !txn.voided)
             Padding(
@@ -1457,7 +1461,7 @@ class _VoucherTile extends ConsumerWidget {
               icon: Icon(Icons.attach_file,
                   color: cc.ink500),
             ),
-          if (!table)
+          if (!table && !phone)
             Text(_rs(txn.amountPkr),
               softWrap: false,
               style: AppType.h3().copyWith(
@@ -1625,6 +1629,74 @@ class _VoucherTile extends ConsumerWidget {
               alignment: Alignment.centerRight,
               child: Row(mainAxisSize: MainAxisSize.min, children: actions)),
         ],
+      );
+    }
+    // On a phone the type, the amount and five icons on one line left
+    // the party's name no room at all: the card is stacked instead.
+    if (phone) {
+      final strike = txn.voided ? TextDecoration.lineThrough : null;
+      return Container(
+        key: ValueKey('voucher-card-${txn.id}'),
+        padding: const EdgeInsets.fromLTRB(12, 10, 4, 4),
+        decoration: BoxDecoration(
+          color: cc.surface,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: cc.line),
+          boxShadow: AppShadows.e1,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Row(children: [
+                Flexible(child: TypeTag(txn.voucher.label, color)),
+                const SizedBox(width: 8),
+                const Spacer(),
+                Text(_rs(txn.amountPkr),
+                    softWrap: false,
+                    style: AppType.h3().copyWith(
+                        fontSize: 15,
+                        color: txn.voided ? cc.textTertiary : cc.textPrimary,
+                        decoration: strike,
+                        fontFeatures: const [FontFeature.tabularFigures()])),
+              ]),
+            ),
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Text(
+                [
+                  ?partyName,
+                  if (txn.description.isNotEmpty) txn.description,
+                  if (partyName == null && txn.description.isEmpty)
+                    '$debit ‹ $credit',
+                ].join(' · '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    AppType.h3().copyWith(fontSize: 14, decoration: strike),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Text(
+                  '${_d(txn.date)} · ${txn.refNo} · Dr $debit / Cr $credit'
+                  '${txn.dept == null ? '' : ' · ${txn.dept}'}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: actions),
+            ),
+          ],
+        ),
       );
     }
     return Container(
@@ -2892,7 +2964,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
+      child: TablePageColumn(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Shared SectionToolbar + ToolbarSearch (premium pass):
@@ -3089,49 +3161,54 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                           .copyWith(fontSize: 10)),
                                 ],
                               ),
-                              if (!bookOnly)
-                              IconButton(
-                                iconSize: 16,
-                                tooltip: 'Account statement (PDF)',
-                                onPressed: () =>
-                                    showPartyStatementDialog(
+                              for (final a in <(
+                                String?,
+                                IconData,
+                                String,
+                                VoidCallback,
+                                bool
+                              )>[
+                                if (!bookOnly)
+                                  (
+                                    null,
+                                    Icons.description_outlined,
+                                    'Account statement (PDF)',
+                                    () => showPartyStatementDialog(
                                         context, p),
-                                icon: const Icon(
-                                    Icons.description_outlined),
-                              ),
-                              if (canEdit) ...[
-                                IconButton(
-                                  key: ValueKey('party-edit-${p.id}'),
-                                  iconSize: 16,
-                                  tooltip: 'Edit $typeLabel',
-                                  onPressed: () => showPartyDialog(
-                                      context, ref, p,
-                                      forceType: p.type),
-                                  icon: const Icon(Icons.edit_outlined),
-                                ),
-                                IconButton(
-                                  key: ValueKey('party-toggle-${p.id}'),
-                                  iconSize: 16,
-                                  tooltip: p.enabled
-                                      ? 'Disable: hide from every picker, '
-                                          'keep the ledger'
-                                      : 'Enable again',
-                                  onPressed: () =>
-                                      _setPartyEnabled(p, !p.enabled),
-                                  icon: Icon(p.enabled
-                                      ? Icons.block_outlined
-                                      : Icons.check_circle_outline),
-                                ),
-                              ],
-                              if (isOwner)
-                                IconButton(
-                                  key: ValueKey('party-delete-${p.id}'),
-                                  iconSize: 16,
-                                  tooltip: 'Delete $typeLabel',
-                                  onPressed: () => _deleteParty(p, txns),
-                                  icon: Icon(Icons.delete_outline,
-                                      color: cc.error),
-                                ),
+                                    false
+                                  ),
+                                if (canEdit) ...[
+                                  (
+                                    'party-edit-${p.id}',
+                                    Icons.edit_outlined,
+                                    'Edit $typeLabel',
+                                    () => showPartyDialog(context, ref, p,
+                                        forceType: p.type),
+                                    false
+                                  ),
+                                  (
+                                    'party-toggle-${p.id}',
+                                    p.enabled
+                                        ? Icons.block_outlined
+                                        : Icons.check_circle_outline,
+                                    p.enabled
+                                        ? 'Disable: hide from every picker, '
+                                            'keep the ledger'
+                                        : 'Enable again',
+                                    () => _setPartyEnabled(p, !p.enabled),
+                                    false
+                                  ),
+                                ],
+                                if (isOwner)
+                                  (
+                                    'party-delete-${p.id}',
+                                    Icons.delete_outline,
+                                    'Delete $typeLabel',
+                                    () => _deleteParty(p, txns),
+                                    true
+                                  ),
+                              ].asPhoneMenu(context))
+                                a,
                             ],
                           ),
                         ),
@@ -4297,7 +4374,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
+      child: TablePageColumn(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Shared SectionToolbar (premium pass): New File stays
@@ -4991,7 +5068,7 @@ class _AccountsTab extends ConsumerWidget {
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
+      child: TablePageColumn(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Shared SectionToolbar (premium pass) — the hand-written
@@ -5249,39 +5326,35 @@ class _AccountsTab extends ConsumerWidget {
                     color: total < 0 ? cc.error : null,
                     fontFeatures: const [FontFeature.tabularFigures()])),
             const SizedBox(width: 8),
-            IconButton(
-              key: ValueKey('account-ledger-${a.id}'),
-              iconSize: 17,
-              tooltip: 'Open ledger',
-              onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => _LedgerDialog(account: a)),
-              icon: const Icon(Icons.receipt_long_outlined),
-            ),
-            IconButton(
-              key: ValueKey('account-edit-${a.id}'),
-              iconSize: 17,
-              tooltip: 'Edit account',
-              onPressed: () => _showAccountDialog(context, ref, a),
-              icon: const Icon(Icons.edit_outlined),
-            ),
-            IconButton(
-              key: ValueKey('account-disable-${a.id}'),
-              iconSize: 17,
-              tooltip: 'Disable: hide from every picker, keep its history',
-              onPressed: () => _retireAccount(context, ref, a, txns),
-              icon: const Icon(Icons.block_outlined),
-            ),
-            if (ref.watch(staffSelfProvider).value?.department ==
-                Department.superAdmin)
-              IconButton(
-                key: ValueKey('account-delete-${a.id}'),
-                iconSize: 17,
-                tooltip: 'Delete account',
-                onPressed: () =>
-                    _retireAccount(context, ref, a, txns, delete: true),
-                icon: Icon(Icons.delete_outline, color: cc.error),
-              ),
+            RowActions([
+              RowAction(
+                  'Open ledger',
+                  Icons.receipt_long_outlined,
+                  () => showDialog<void>(
+                      context: context,
+                      builder: (_) => _LedgerDialog(account: a)),
+                  id: 'account-ledger-${a.id}',
+                  iconSize: 17),
+              RowAction('Edit account', Icons.edit_outlined,
+                  () => _showAccountDialog(context, ref, a),
+                  id: 'account-edit-${a.id}', iconSize: 17),
+              RowAction(
+                  'Disable: hide from every picker, keep its history',
+                  Icons.block_outlined,
+                  () => _retireAccount(context, ref, a, txns),
+                  id: 'account-disable-${a.id}',
+                  iconSize: 17),
+              if (ref.watch(staffSelfProvider).value?.department ==
+                  Department.superAdmin)
+                RowAction(
+                    'Delete account',
+                    Icons.delete_outline,
+                    () => _retireAccount(context, ref, a, txns,
+                        delete: true),
+                    id: 'account-delete-${a.id}',
+                    color: cc.error,
+                    iconSize: 17),
+            ]),
           ]),
         ),
       ),
@@ -5375,7 +5448,7 @@ class _AccountsTab extends ConsumerWidget {
           child: AlertDialog(
           title:
               Text(existing == null ? 'New Account' : 'Edit Account'),
-          content: SizedBox(
+          content: SingleChildScrollView(child: SizedBox(
             width: dialogWidth(context, 420),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -5457,7 +5530,7 @@ class _AccountsTab extends ConsumerWidget {
                 ]),
               ],
             ),
-          ),
+          )),
           actions: [
             TextButton(
                 onPressed:
@@ -6403,4 +6476,50 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs) {
       'Entered by ${txn.createdBy}'
           '${txn.createdAt == null ? '' : ' on ${DateFormat('d MMM y, HH:mm').format(txn.createdAt!.toLocal())}'}',
   ];
+}
+
+
+// Four icons beside a name left the name a few letters wide on a
+// phone. There they fold into one menu; a desktop keeps the icons.
+extension on List<(String?, IconData, String, VoidCallback, bool)> {
+  List<Widget> asPhoneMenu(BuildContext context) {
+    if (isEmpty) return const [];
+    if (kMobileBefore || MediaQuery.sizeOf(context).width >= 600) {
+      return [
+        for (final (key, icon, tip, run, danger) in this)
+          IconButton(
+            key: key == null ? null : ValueKey(key),
+            iconSize: 16,
+            tooltip: tip,
+            onPressed: run,
+            icon: Icon(icon, color: danger ? cc.error : null),
+          ),
+      ];
+    }
+    return [
+      PopupMenuButton<int>(
+        key: const ValueKey('party-actions-menu'),
+        tooltip: 'Actions',
+        icon: const Icon(Icons.more_vert),
+        onSelected: (i) => this[i].$4(),
+        itemBuilder: (_) => [
+          for (var i = 0; i < length; i++)
+            PopupMenuItem<int>(
+              key: this[i].$1 == null ? null : ValueKey(this[i].$1!),
+              value: i,
+              child: Row(children: [
+                Icon(this[i].$2,
+                    size: 18, color: this[i].$5 ? cc.error : null),
+                const SizedBox(width: AppSpace.sm2),
+                Flexible(
+                    child: Text(this[i].$3.split(':').first,
+                        style: this[i].$5
+                            ? TextStyle(color: cc.error)
+                            : null)),
+              ]),
+            ),
+        ],
+      ),
+    ];
+  }
 }

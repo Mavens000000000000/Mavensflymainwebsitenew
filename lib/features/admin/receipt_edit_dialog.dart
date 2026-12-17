@@ -184,7 +184,7 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
     final f = _facts;
     return AlertDialog(
       title: Text('Edit receipt ${widget.receipt.number}'),
-      content: SizedBox(
+      content: SingleChildScrollView(child: SizedBox(
         width: 420,
         child: f == null && _error == null
             ? const SizedBox(
@@ -257,7 +257,7 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
                     ),
                 ],
               ),
-      ),
+      )),
       actions: [
         TextButton(
             onPressed: _busy ? null : () => Navigator.pop(context, false),

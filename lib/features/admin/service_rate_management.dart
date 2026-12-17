@@ -4,6 +4,7 @@
 /// nowhere a customer or a selling desk looks.
 library;
 
+import '../../core/debug/mobile_before.dart';
 import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
@@ -548,6 +549,34 @@ class _RatesState extends ConsumerState<ServiceRateManagementScreen> {
                         icon: Icons.delete_outline,
                         onRun: (c) => many(c, 'archive')),
                     AppBulkAction(
+                        label: 'Renew dates',
+                        icon: Icons.event_repeat_outlined,
+                        onRun: (c) async {
+                          final now = DateTime.now();
+                          final d = await showDatePicker(
+                              context: context,
+                              helpText: 'Valid until (for ${c.length} '
+                                  'rate${c.length == 1 ? '' : 's'})',
+                              initialDate: now.add(const Duration(days: 90)),
+                              firstDate: now,
+                              lastDate: DateTime(now.year + 5));
+                          if (d == null) return;
+                          final day =
+                              '${d.year.toString().padLeft(4, '0')}-'
+                              '${d.month.toString().padLeft(2, '0')}-'
+                              '${d.day.toString().padLeft(2, '0')}';
+                          await _run(() async {
+                            for (final r in c) {
+                              await _api.save(_cat.kind, {
+                                for (final e in r.entries)
+                                  if (e.key != 'standing') e.key: e.value,
+                                'validTo': day,
+                              });
+                            }
+                          }, '${c.length} rate${c.length == 1 ? '' : 's'} '
+                              'valid until $day.');
+                        }),
+                    AppBulkAction(
                         label: 'Switch off',
                         icon: Icons.toggle_off_outlined,
                         onRun: (c) => many(c, 'deactivate')),
@@ -566,7 +595,8 @@ class _RatesState extends ConsumerState<ServiceRateManagementScreen> {
             columns: [
               // Edit, history and delete sit first: the table is wide
               // and they used to be scrolled out of sight on the right.
-              if (edit)
+              // A phone card carries the same actions along its foot.
+              if (edit && (kMobileBefore || !appTableOnPhone(context)))
                 AppColumn(
                     id: 'actions',
                     label: 'Actions',
@@ -640,6 +670,12 @@ class _RatesState extends ConsumerState<ServiceRateManagementScreen> {
                   label: 'B2B',
                   numeric: true,
                   text: (r) => rate(r, 'b2bAdult')),
+              if (edit)
+                AppColumn(
+                    id: 'cost',
+                    label: 'Cost',
+                    numeric: true,
+                    text: (r) => rate(r, 'costAdult')),
               AppColumn(
                   id: 'cur', label: 'Cur.', text: (r) => '${r['currency'] ?? ''}'),
               AppColumn(

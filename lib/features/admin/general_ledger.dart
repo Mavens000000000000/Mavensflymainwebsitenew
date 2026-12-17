@@ -6,6 +6,8 @@
 /// view; this is the books' view.
 library;
 
+import '../../core/debug/mobile_before.dart';
+import 'widgets/admin_responsive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -1104,7 +1106,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
+      child: TablePageColumn(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SectionToolbar(
@@ -1258,7 +1260,11 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
               builder: (context, box) {
                 final table = box.maxWidth >= 720;
                 final compact = box.maxWidth < 1160;
-                final tall = box.maxHeight >= 620;
+                // A phone is never tall enough: the filters alone are a
+                // screenful there, and pinned above the table they left
+                // it a strip nobody could scroll (412 x 915).
+                final tall = box.maxHeight >= 620 &&
+                    (kMobileBefore || box.maxWidth >= 720);
                 final panel = Container(
                   key: const ValueKey('gl-table'),
                   clipBehavior: Clip.antiAlias,

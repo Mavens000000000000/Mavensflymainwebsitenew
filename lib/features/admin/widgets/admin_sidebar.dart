@@ -171,27 +171,16 @@ class AdminSidebar extends StatelessWidget {
         color: cc.surface,
         border: Border(right: BorderSide(color: cc.line)),
       ),
-      child: Column(
-        children: [
+      child: LayoutBuilder(builder: (context, box) {
+        final head = <Widget>[
           _BrandHeader(collapsed: rail, workspaceLabel: workspaceLabel),
           if (onSwitchWorkspace != null)
             _SwitchDepartment(collapsed: rail, onTap: onSwitchWorkspace!),
           if (showNewQuotation)
             _NewQuotationButton(collapsed: rail, onTap: onNewQuotation),
           _railDivider,
-          Expanded(
-            child: ValueListenableBuilder<Set<String>>(
-              valueListenable: navFoldedGroups,
-              builder: (context, folded, _) => ListView(
-                // No top inset under the headings: each heading row
-                // brings its own space above its label.
-                padding: EdgeInsets.fromLTRB(
-                    rail ? 8 : 12, rail ? 10 : 0, rail ? 8 : 12, 10),
-                children:
-                    _groupedItems(rail, navFoldsFor(items.length, folded)),
-              ),
-            ),
-          ),
+        ];
+        final foot = <Widget>[
           if (me != null && !rail) _UserCard(me: me!),
           if (!isDrawer) ...[
             _railDivider,
@@ -200,8 +189,52 @@ class AdminSidebar extends StatelessWidget {
               onToggle: onToggleCollapse,
             ),
           ],
-        ],
-      ),
+        ];
+        final pad = EdgeInsets.fromLTRB(
+            rail ? 8 : 12, rail ? 10 : 0, rail ? 8 : 12, 10);
+        // A phone on its side has 390px of height: the logo, the two
+        // buttons and the account card took all but a strip of it,
+        // and the menu scrolled in that strip. There the whole
+        // sidebar is one list.
+        if (box.hasBoundedHeight && box.maxHeight < 520) {
+          return ValueListenableBuilder<Set<String>>(
+            valueListenable: navFoldedGroups,
+            builder: (context, folded, _) => ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                ...head,
+                Padding(
+                  padding: pad,
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: _groupedItems(
+                          rail, navFoldsFor(items.length, folded))),
+                ),
+                ...foot,
+              ],
+            ),
+          );
+        }
+        return Column(
+          children: [
+            ...head,
+            Expanded(
+              child: ValueListenableBuilder<Set<String>>(
+                valueListenable: navFoldedGroups,
+                builder: (context, folded, _) => ListView(
+                  // No top inset under the headings: each heading row
+                  // brings its own space above its label.
+                  padding: pad,
+                  children:
+                      _groupedItems(rail, navFoldsFor(items.length, folded)),
+                ),
+              ),
+            ),
+            ...foot,
+          ],
+        );
+      }),
     );
   }
 

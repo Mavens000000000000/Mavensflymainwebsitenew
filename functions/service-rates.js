@@ -18,6 +18,8 @@ const RATES = [
   N("b2bChild", "B2B Child Rate", { rate: true }),
   N("b2cInfant", "B2C Infant Rate", { rate: true }),
   N("b2bInfant", "B2B Infant Rate", { rate: true }),
+  // What the supplier charges us: never sent to the selling desks.
+  N("costAdult", "Cost Rate (supplier)", { rate: true, internal: true }),
 ];
 const TAIL = [
   T("currency", "Currency"), D("validFrom", "Valid From"),
@@ -252,7 +254,7 @@ function standing(row, today) {
 /** A rate as the quotation desk receives it: nothing internal. */
 function publicRow(kind, row) {
   const out = { ...row };
-  for (const k of ["notes", "vendor", "updatedAt", "updatedBy",
+  for (const k of ["notes", "vendor", "costAdult", "updatedAt", "updatedBy",
     "updatedByName", "rateUpdatedAt", "createdAt", "source", "archived",
     "standing"]) delete out[k];
   return out;

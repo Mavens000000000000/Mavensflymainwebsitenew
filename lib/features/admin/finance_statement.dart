@@ -1,3 +1,4 @@
+import 'widgets/admin_responsive.dart';
 import 'safeguards.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -417,8 +418,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         : null;
     final fxToPost = fx == null ? 0 : fx.gain - fxPosted;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return TablePageColumn(
       children: [
         // SectionToolbar (§2.19): the old Row (title + four export
         // buttons) overflowed at 390px; the toolbar stacks title

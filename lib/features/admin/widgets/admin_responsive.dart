@@ -14,6 +14,8 @@
 /// work/admin_design_tokens.dart.
 library;
 
+import '../../../core/debug/mobile_before.dart';
+import 'app_table.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/design/console_palette.dart';
@@ -233,5 +235,68 @@ class MoneyText extends StatelessWidget {
         color: color ?? cc.textPrimary,
       ),
     );
+  }
+}
+
+/// A page of a header over something that fills the rest and scrolls.
+///
+/// On a desktop it is a plain [Column]: the header stays pinned and the
+/// [Expanded] child scrolls under it. On a phone the header (a title,
+/// a row of buttons, the figures, the filters) is most of a screen or
+/// more; pinned, it left the list a strip or nothing, and a finger
+/// anywhere moved nothing. There the page is one scroller: the header
+/// leaves as it is dragged and the list grows into the room.
+///
+/// A table as the [Expanded] child is laid out whole (it is paged, and
+/// a phone gets one card a record), so the page has a single scroller.
+class TablePageColumn extends StatelessWidget {
+  const TablePageColumn({
+    super.key,
+    required this.children,
+    this.crossAxisAlignment = CrossAxisAlignment.start,
+  });
+  final List<Widget> children;
+  final CrossAxisAlignment crossAxisAlignment;
+
+  Widget _column(List<Widget> c, {bool min = false}) => Column(
+      crossAxisAlignment: crossAxisAlignment,
+      mainAxisSize: min ? MainAxisSize.min : MainAxisSize.max,
+      children: c);
+
+  @override
+  Widget build(BuildContext context) {
+    // A phone on its side is wide and 390px tall: the same pinned
+    // header takes the same screenful there.
+    final size = MediaQuery.sizeOf(context);
+    if (kMobileBefore || (size.width >= 600 && size.height >= 520)) {
+      return _column(children);
+    }
+    return LayoutBuilder(builder: (context, box) {
+      final at = children.indexWhere((c) => c is Flexible);
+      if (!box.hasBoundedHeight) {
+        return _column([
+          for (final c in children) c is Flexible ? c.child : c,
+        ], min: true);
+      }
+      if (at < 0 || (children[at] as Flexible).child is AppTable) {
+        return SingleChildScrollView(
+          child: _column([
+            for (final c in children) c is Flexible ? c.child : c,
+          ], min: true),
+        );
+      }
+      // The header and the list are driven as one: a drag up takes
+      // the header away first and then goes on into the rows; a drag
+      // down runs the rows back to their top and then brings the
+      // header back. The list has the whole screen once the header
+      // has left.
+      return NestedScrollView(
+        headerSliverBuilder: (context, _) => [
+          SliverToBoxAdapter(
+              child: _column(children.sublist(0, at), min: true)),
+        ],
+        body: _column(children.sublist(at)),
+      );
+    });
   }
 }

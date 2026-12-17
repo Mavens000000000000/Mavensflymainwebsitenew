@@ -471,7 +471,7 @@ class _DocumentsPanelState extends ConsumerState<DocumentsPanel> {
         context: context,
         builder: (c) => AlertDialog(
               title: Text('Remove ${d.fileName}?'),
-              content: SizedBox(
+              content: SingleChildScrollView(child: SizedBox(
                 width: 360,
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(
@@ -486,7 +486,7 @@ class _DocumentsPanelState extends ConsumerState<DocumentsPanel> {
                       decoration:
                           const InputDecoration(labelText: 'Reason *')),
                 ]),
-              ),
+              )),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(c, false),

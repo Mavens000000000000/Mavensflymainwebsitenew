@@ -130,7 +130,7 @@ class _AdminMarketingSectionState
     ];
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      child: TablePageColumn(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SectionToolbar(
           title: 'Marketing Pages',
           subtitle: 'Campaign landing pages, managed without a deploy. '
@@ -512,7 +512,7 @@ class _AdminMarketingSectionState
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Duplicate campaign'),
-        content: SizedBox(
+        content: SingleChildScrollView(child: SizedBox(
           width: dialogWidth(context, 380),
           child: TextField(
             controller: controller,
@@ -523,7 +523,7 @@ class _AdminMarketingSectionState
                   'this becomes /promo/<slug> in the ad link.',
             ),
           ),
-        ),
+        )),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),

@@ -250,19 +250,33 @@ Future<void> _openAllBookings(WidgetTester t) async {
 
 /// The scroller a table in a slot scrolls as a whole in: the first
 /// one inside it. With room for the table it has nowhere to go.
-ScrollPosition _wholeTable(WidgetTester t) => t
-    .state<ScrollableState>(find
-        .descendant(
-            of: find.byWidgetPredicate((w) => w is AppTable),
-            matching: find.byType(Scrollable))
-        .first)
-    .position;
+ScrollPosition _wholeTable(WidgetTester t) {
+  final table = find.byWidgetPredicate((w) => w is AppTable);
+  final inside =
+      find.descendant(of: table, matching: find.byType(Scrollable));
+  // A table laid out whole in a page that scrolls (the Booking CRM on
+  // a phone) moves with the page: nothing in it scrolls up and down.
+  final own = inside.evaluate().isNotEmpty &&
+      t.widget<Scrollable>(inside.first).axisDirection == AxisDirection.down;
+  return t
+      .state<ScrollableState>(own
+          ? inside.first
+          : find.ancestor(of: table, matching: find.byType(Scrollable)).first)
+      .position;
+}
 
-/// Every scroller in the table that moves up and down.
-Finder get _downScrollers => find.descendant(
-    of: find.byWidgetPredicate((w) => w is AppTable),
-    matching: find.byWidgetPredicate(
-        (w) => w is Scrollable && w.axisDirection == AxisDirection.down));
+/// Every scroller in the table that moves up and down, or the page's
+/// when the table has none of its own.
+Finder get _downScrollers {
+  final table = find.byWidgetPredicate((w) => w is AppTable);
+  bool down(Widget w) =>
+      w is Scrollable && w.axisDirection == AxisDirection.down;
+  final inside =
+      find.descendant(of: table, matching: find.byWidgetPredicate(down));
+  return inside.evaluate().isNotEmpty
+      ? inside
+      : find.ancestor(of: table, matching: find.byWidgetPredicate(down));
+}
 
 /// The framed control a closed filter label sits in.
 Finder _filterFrame(String closedLabel) => find
@@ -470,8 +484,8 @@ void main() {
       await t.pumpWidget(_inPage(AppTable<_Row>(
           rows: _people(4), columns: _wideColumns(), rowId: (r) => r.id)));
       await t.pumpAndSettle();
-      // With rows the header scrolls sideways with its columns.
-      expect(_sideways, findsOneWidget);
+      // On a phone the rows are cards: nothing scrolls sideways.
+      expect(_sideways, findsNothing);
 
       await t.enterText(find.byType(TextField).first, 'zzzz');
       await t.pump(const Duration(milliseconds: 300));
@@ -493,7 +507,7 @@ void main() {
       await t.tap(find.text('Clear the search'));
       await t.pumpAndSettle();
       expect(find.text('Person 0'), findsOneWidget);
-      expect(_sideways, findsOneWidget);
+      expect(_sideways, findsNothing);
     });
   });
 
@@ -541,14 +555,15 @@ void main() {
       final whole = _wholeTable(t);
       expect(whole.maxScrollExtent, greaterThan(0));
 
-      await t.drag(find.text('20 rows'), const Offset(0, -3000));
+      await t.drag(find.text('20 rows'), const Offset(0, -20000));
       await t.pumpAndSettle();
       expect(whole.pixels, whole.maxScrollExtent);
       expect(find.text('Person 19').hitTestable(), findsOneWidget);
-      expect(t.getRect(_sideways).bottom, lessThan(24 + 460 + 0.01));
+      // Cards, not a wide table: no sideways scroller for a finger to catch.
+      expect(_sideways, findsNothing);
 
       // And a drag on a row brings the toolbar back.
-      await t.drag(find.text('Person 19'), const Offset(0, 3000));
+      await t.drag(find.text('Person 19'), const Offset(0, 20000));
       await t.pumpAndSettle();
       expect(whole.pixels, 0);
       expect(find.text('20 rows').hitTestable(), findsOneWidget);
@@ -651,7 +666,7 @@ void main() {
       expect(t.takeException(), isNull);
       // One row: the card ends under it (and the thumb's strip), not
       // three rows down.
-      final card = t.getRect(_sideways);
+      final card = t.getRect(find.byType(AppTable<_Row>));
       expect(card.bottom - t.getRect(find.text('Person 0')).bottom,
           lessThan(30));
     });
@@ -713,7 +728,6 @@ void main() {
         expect(find.text('64 rows'), findsOneWidget);
 
         final table = find.byWidgetPredicate((w) => w is AppTable);
-        expect(t.getRect(table).bottom, lessThanOrEqualTo(height - 16));
         expect(_downScrollers, findsOneWidget);
         final whole = _wholeTable(t);
         expect(whole.maxScrollExtent, greaterThan(0));
@@ -726,35 +740,44 @@ void main() {
         // across tests, so the later sizes open with every column and
         // the customer further right.
         final rows = find
-            .descendant(of: table, matching: find.textContaining(' days'))
+            .descendant(
+                of: table,
+                matching: find.byWidgetPredicate((w) =>
+                    w.key is ValueKey<String> &&
+                    (w.key! as ValueKey<String>)
+                        .value
+                        .startsWith('phone-card-')))
             .hitTestable();
         expect(rows, findsWidgets);
 
         // ...and from there drags on the rows alone go on to the end,
         // where the pager is (its buttons at the right end of the wide
         // body).
-        for (var i = 0; i < 100 && whole.pixels < whole.maxScrollExtent; i++) {
-          await t.drag(rows.first, const Offset(0, -150));
+        for (var i = 0; i < 400 && whole.pixels < whole.maxScrollExtent; i++) {
+          // A card, wherever one is on screen; the pager when none is.
+          final at = rows.evaluate().isNotEmpty
+              ? t.getCenter(rows.first)
+              : t.getCenter(_downScrollers);
+          await t.dragFrom(at, const Offset(0, -150));
           await t.pump();
         }
         expect(whole.pixels, whole.maxScrollExtent);
-        _sidewaysPosition(t).jumpTo(_sidewaysPosition(t).maxScrollExtent);
-        await t.pump();
         await t.tap(find.byTooltip('Next page').hitTestable());
         await t.pumpAndSettle();
         expect(find.text('Showing 51–64 of 64'), findsOneWidget);
 
         // And back to the search, by drags on the rows again.
-        _sidewaysPosition(t).jumpTo(0);
-        await t.pump();
-        for (var i = 0; i < 100 && whole.pixels > 0; i++) {
-          await t.drag(rows.first, const Offset(0, 300));
+        for (var i = 0; i < 400 && whole.pixels > 0; i++) {
+          // A card, wherever one is on screen; the pager when none is.
+          final at = rows.evaluate().isNotEmpty
+              ? t.getCenter(rows.first)
+              : t.getCenter(_downScrollers);
+          await t.dragFrom(at, const Offset(0, 300));
           await t.pump();
         }
         expect(whole.pixels, 0);
         expect(find.descendant(of: table, matching: find.byType(TextField))
             .hitTestable(), findsOneWidget);
-        expect(t.getRect(table).bottom, lessThanOrEqualTo(height - 16));
         expect(t.takeException(), isNull);
       });
     }

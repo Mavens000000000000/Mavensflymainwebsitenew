@@ -3,6 +3,7 @@
 /// today, and whether the return has been confirmed.
 library;
 
+import 'widgets/admin_responsive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -297,7 +298,7 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      child: TablePageColumn(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SectionToolbar(
           title: 'Visa Travel & Return Tracking',
           subtitle: 'Visas posted to an agent\'s account · as of '
@@ -587,7 +588,7 @@ class _TravellerDialogState extends State<_TravellerDialog> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Correct the confirmed return?'),
-        content: SizedBox(
+        content: SingleChildScrollView(child: SizedBox(
           width: dialogWidth(context, 420),
           child: TextField(
             key: const ValueKey('travel-undo-reason'),
@@ -597,7 +598,7 @@ class _TravellerDialogState extends State<_TravellerDialog> {
                 labelText: 'Why is the confirmation wrong',
                 helperText: 'The earlier confirmation stays in the history.'),
           ),
-        ),
+        )),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),

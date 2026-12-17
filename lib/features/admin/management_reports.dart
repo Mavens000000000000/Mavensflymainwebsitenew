@@ -543,7 +543,7 @@ class _SaveViewState extends State<_SaveViewDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: const Text('Save this view'),
-        content: SizedBox(
+        content: SingleChildScrollView(child: SizedBox(
           width: 420,
           child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -590,7 +590,7 @@ class _SaveViewState extends State<_SaveViewDialog> {
                         style: AppType.bodySmall(color: cc.error)),
                   ),
               ]),
-        ),
+        )),
         actions: [
           TextButton(
               onPressed: _busy ? null : () => Navigator.pop(context),

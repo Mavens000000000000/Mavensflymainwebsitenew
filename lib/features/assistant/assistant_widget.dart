@@ -265,7 +265,7 @@ class _AssistantBubbleState extends ConsumerState<AssistantBubble> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Request a call back'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(
               controller: name,
               decoration: const InputDecoration(hintText: 'Your name')),
@@ -275,7 +275,7 @@ class _AssistantBubbleState extends ConsumerState<AssistantBubble> {
               keyboardType: TextInputType.phone,
               decoration:
                   const InputDecoration(hintText: 'WhatsApp / phone')),
-        ]),
+        ])),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),

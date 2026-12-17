@@ -74,7 +74,7 @@ class _AdminVisasScreenState extends ConsumerState<AdminVisasScreen> {
     // joined subtitle line; subtitle shortened to one line.
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
+      child: TablePageColumn(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SectionToolbar(

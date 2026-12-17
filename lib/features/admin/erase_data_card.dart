@@ -122,7 +122,7 @@ class _ConfirmState extends ConsumerState<_Confirm> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: const Text('Erase all trading data?'),
-        content: SizedBox(
+        content: SingleChildScrollView(child: SizedBox(
           width: dialogWidth(context, 440),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -159,7 +159,7 @@ class _ConfirmState extends ConsumerState<_Confirm> {
               ],
             ],
           ),
-        ),
+        )),
         actions: [
           TextButton(
               onPressed: _busy ? null : () => Navigator.pop(context),

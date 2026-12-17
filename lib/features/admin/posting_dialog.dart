@@ -93,7 +93,7 @@ class _State extends State<PostToAccountDialog> {
       builder: (context) => StatefulBuilder(
         builder: (context, set) => AlertDialog(
           title: Text(type == 'vendor' ? 'Add new vendor' : 'Add new customer'),
-          content: SizedBox(
+          content: SingleChildScrollView(child: SizedBox(
             width: 380,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               TextField(
@@ -130,7 +130,7 @@ class _State extends State<PostToAccountDialog> {
                 Text(error, style: AppType.bodySmall(color: cc.error)),
               ],
             ]),
-          ),
+          )),
           actions: [
             TextButton(
                 onPressed: busy ? null : () => Navigator.pop(context),

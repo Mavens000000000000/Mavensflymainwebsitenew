@@ -1180,7 +1180,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Connect existing sheet'),
-        content: SizedBox(
+        content: SingleChildScrollView(child: SizedBox(
           width: dialogWidth(context, 460),
           child: TextField(
             controller: url,
@@ -1190,7 +1190,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 helperText: 'Paste the sheet\'s web address from '
                     'your browser.'),
           ),
-        ),
+        )),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -2513,7 +2513,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       // looked unfinished.
       child: Padding(
         padding: const EdgeInsets.all(AppSpace.md),
-        child: Column(
+        child: TablePageColumn(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Title on its own line, toolbar in a Wrap. The old layout was
@@ -4818,7 +4818,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       builder: (dctx) => StatefulBuilder(
                         builder: (dctx, setDlg) => AlertDialog(
                           title: const Text('Final confirmed rate (PKR)'),
-                          content: Column(
+                          content: SingleChildScrollView(child: Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment:
                                 CrossAxisAlignment.start,
@@ -4844,7 +4844,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                                           color: cc.error)),
                                 ),
                             ],
-                          ),
+                          )),
                           actions: [
                             TextButton(
                                 onPressed: () => Navigator.pop(dctx),
@@ -5202,7 +5202,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
         title: Text(pay
             ? 'Tell the vendor to issue'
             : 'Ask the vendor to book'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           _inlineBanner(
             icon: pay
                 ? Icons.warning_amber_outlined
@@ -5233,7 +5233,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                   : 'e.g. hold until Friday 6pm, twin sharing',
             ),
           ),
-        ]),
+        ])),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(dctx, false),
@@ -5384,7 +5384,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               ReviewDecision.rejected => 'Reject this quote',
               _ => 'Reopen this quote',
             }),
-            content: SizedBox(
+            content: SingleChildScrollView(child: SizedBox(
               width: dialogWidth(context, 460),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -5415,7 +5415,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                   ],
                 ],
               ),
-            ),
+            )),
             actions: [
               TextButton(
                   onPressed: () => Navigator.pop(dctx, false),

@@ -15,6 +15,7 @@
 /// a filtered work list rather than a chart.
 library;
 
+import 'widgets/admin_responsive.dart';
 import 'ops/ops_desk_status.dart';
 import 'traveller_register.dart';
 import '../../data/quotation_link.dart' show costLinesWaitingProvider;
@@ -533,8 +534,9 @@ class _AdminBookingCrmSectionState
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      // One scroller on a phone: the title, the buttons and the filters
+      // were half of a 360 x 640 screen, pinned over the bookings.
+      child: TablePageColumn(
         children: [
           SectionToolbar(
             title: 'Booking CRM',
@@ -1118,7 +1120,7 @@ class _AdminBookingCrmSectionState
               ? 'Cancel ${open.first.number}?'
               : 'Cancel ${open.length} bookings?',
         ),
-        content: SizedBox(
+        content: SingleChildScrollView(child: SizedBox(
           width: 460,
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1139,7 +1141,7 @@ class _AdminBookingCrmSectionState
               ),
             ],
           ),
-        ),
+        )),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(d, false),

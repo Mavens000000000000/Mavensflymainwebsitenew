@@ -168,7 +168,7 @@ class _ReasonDialogState extends State<_ReasonDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: Text(widget.title),
-        content: SizedBox(
+        content: SingleChildScrollView(child: SizedBox(
           width: 420,
           child: TextField(
               controller: _c,
@@ -176,7 +176,7 @@ class _ReasonDialogState extends State<_ReasonDialog> {
               maxLines: 3,
               maxLength: 300,
               decoration: InputDecoration(labelText: widget.label)),
-        ),
+        )),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),

@@ -472,7 +472,7 @@ class _AmendState extends State<_AmendDialog> {
     return AlertDialog(
       key: const ValueKey('quotation-amend-dialog'),
       title: Text(done == null ? 'Update the invoice' : 'Invoice updated'),
-      content: SizedBox(
+      content: SingleChildScrollView(child: SizedBox(
         width: dialogWidth(context, 480),
         child: done != null
             ? Text(
@@ -510,7 +510,7 @@ class _AmendState extends State<_AmendDialog> {
                         style: AppType.bodySmall(color: cc.error)),
                 ],
               ),
-      ),
+      )),
       actions: done != null
           ? [
               FilledButton(

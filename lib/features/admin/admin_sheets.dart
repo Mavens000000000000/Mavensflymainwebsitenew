@@ -200,7 +200,7 @@ class _AdminSheetsSectionState
         value: connections,
         what: 'the connected sheets',
         onRetry: () => ref.invalidate(sheetConnectionsProvider),
-        builder: (list) => Column(
+        builder: (list) => TablePageColumn(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SectionToolbar(
@@ -511,7 +511,7 @@ class _AdminSheetsSectionState
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Google Sheets API key'),
-        content: SizedBox(
+        content: SingleChildScrollView(child: SizedBox(
           width: dialogWidth(context, 460),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -536,7 +536,7 @@ class _AdminSheetsSectionState
               ),
             ],
           ),
-        ),
+        )),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),

@@ -594,7 +594,7 @@ class _RateDialogState extends State<_RateDialog> {
         );
     return AlertDialog(
       title: Text(edit ? 'Edit daily rate' : 'Add new rate'),
-      content: SizedBox(
+      content: SingleChildScrollView(child: SizedBox(
         width: 420,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           InkWell(
@@ -633,7 +633,7 @@ class _RateDialogState extends State<_RateDialog> {
               child: Text(_error!, style: AppType.bodySmall(color: cc.error)),
             ),
         ]),
-      ),
+      )),
       actions: [
         TextButton(
             onPressed: _busy ? null : () => Navigator.pop(context),
@@ -699,7 +699,7 @@ class _CurrencyDialogState extends State<_CurrencyDialog> {
         labelText: l, border: const OutlineInputBorder(), isDense: true);
     return AlertDialog(
       title: Text(widget.edit == null ? 'Add currency' : 'Edit currency'),
-      content: SizedBox(
+      content: SingleChildScrollView(child: SizedBox(
         width: 380,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(
@@ -739,7 +739,7 @@ class _CurrencyDialogState extends State<_CurrencyDialog> {
           if (_error != null)
             Text(_error!, style: AppType.bodySmall(color: cc.error)),
         ]),
-      ),
+      )),
       actions: [
         TextButton(
             onPressed: _busy ? null : () => Navigator.pop(context),

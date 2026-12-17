@@ -265,7 +265,7 @@ Future<String?> showAddCashAccount(BuildContext context, WidgetRef ref) {
     builder: (context) => StatefulBuilder(
       builder: (context, setLocal) => AlertDialog(
         title: const Text('New bank or cash account'),
-        content: SizedBox(
+        content: SingleChildScrollView(child: SizedBox(
           width: 400,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             SegmentedButton<String>(
@@ -308,7 +308,7 @@ Future<String?> showAddCashAccount(BuildContext context, WidgetRef ref) {
               ),
             ),
           ]),
-        ),
+        )),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),

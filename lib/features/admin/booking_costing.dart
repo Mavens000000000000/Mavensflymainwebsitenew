@@ -390,7 +390,7 @@ class _CostLineDialogState extends State<_CostLineDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: const Text('Add a cost'),
-        content: SizedBox(
+        content: SingleChildScrollView(child: SizedBox(
           width: dialogWidth(context, 400),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Align(
@@ -444,7 +444,7 @@ class _CostLineDialogState extends State<_CostLineDialog> {
               ),
             ],
           ]),
-        ),
+        )),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),

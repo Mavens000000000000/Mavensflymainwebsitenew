@@ -3,6 +3,7 @@
 /// archive) for whoever holds those permissions.
 library;
 
+import 'widgets/admin_responsive.dart';
 import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
@@ -207,7 +208,7 @@ class _State extends ConsumerState<ServiceCatalogueSection> {
     final cat = _cat;
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
+      child: TablePageColumn(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SectionToolbar(
@@ -290,7 +291,10 @@ class _State extends ConsumerState<ServiceCatalogueSection> {
           else if (cat == null)
             const Expanded(child: ConsoleTableSkeleton())
           else
-            Expanded(child: _desk && cat.isDesk ? _deskView(cat) : _shop(cat)),
+            // The search and the chips of the view below join this
+            // page's header, so on a phone they leave with it and the
+            // list has the screen.
+            ..._flat(_desk && cat.isDesk ? _deskView(cat) : _shop(cat)),
         ],
       ),
     );
@@ -304,6 +308,9 @@ class _State extends ConsumerState<ServiceCatalogueSection> {
       .length;
 
   // ── The selling view ────────────────────────────────────────────────
+
+  List<Widget> _flat(Widget view) =>
+      view is Column ? view.children : [Expanded(child: view)];
 
   Widget _shop(Catalogue cat) {
     final shown = filterCatalogue(cat.items,
@@ -1093,7 +1100,7 @@ class _NoteDialogState extends State<_NoteDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: const Text('Send back'),
-        content: SizedBox(
+        content: SingleChildScrollView(child: SizedBox(
           width: 420,
           child: TextField(
             controller: _c,
@@ -1103,7 +1110,7 @@ class _NoteDialogState extends State<_NoteDialog> {
             decoration:
                 const InputDecoration(labelText: 'What needs to change'),
           ),
-        ),
+        )),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),

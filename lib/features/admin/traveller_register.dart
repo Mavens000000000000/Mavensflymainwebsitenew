@@ -388,7 +388,7 @@ Future<({String name, String passport})?> typeNewTraveller(
         builder: (d) => StatefulBuilder(
             builder: (d, setD) => AlertDialog(
                   title: const Text('New traveller'),
-                  content: SizedBox(
+                  content: SingleChildScrollView(child: SizedBox(
                     width: 420,
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       TextField(
@@ -449,7 +449,7 @@ Future<({String name, String passport})?> typeNewTraveller(
                               style: AppType.bodySmall(color: cc.error)),
                         ),
                     ]),
-                  ),
+                  )),
                   actions: [
                     TextButton(
                         onPressed: () => Navigator.pop(d, false),

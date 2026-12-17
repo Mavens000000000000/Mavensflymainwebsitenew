@@ -12,6 +12,7 @@
 ///    documents in this system.
 library;
 
+import '../widgets/admin_responsive.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/design/console_palette.dart';
@@ -347,8 +348,7 @@ class _BookingsTabState extends State<_BookingsTab> {
     }
     return Padding(
       padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: TablePageColumn(
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,

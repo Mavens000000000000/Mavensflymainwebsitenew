@@ -10,6 +10,7 @@
 /// login.
 library;
 
+import '../../core/debug/mobile_before.dart';
 import '../../data/server_status.dart';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -45,12 +46,14 @@ Future<String?> createAuthAccount(String email, String password) async {
   try {
     final token = await user.getIdToken() ?? '';
     final r = await http
-        .post(Uri.parse('$kApiBase/admin/staff-login'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer $token',
-            },
-            body: json.encode({'email': email, 'password': password}))
+        .post(
+          Uri.parse('$kApiBase/admin/staff-login'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: json.encode({'email': email, 'password': password}),
+        )
         .timeout(const Duration(seconds: 30));
     if (r.statusCode == 200) return null;
     var said = '';
@@ -71,11 +74,9 @@ Future<String?> createAuthAccount(String email, String password) async {
 }
 
 String generateTempPassword() {
-  const chars =
-      'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
   final r = math.Random.secure();
-  final body =
-      List.generate(8, (_) => chars[r.nextInt(chars.length)]).join();
+  final body = List.generate(8, (_) => chars[r.nextInt(chars.length)]).join();
   return 'Mf@$body';
 }
 
@@ -83,8 +84,7 @@ class AdminStaffSection extends ConsumerStatefulWidget {
   const AdminStaffSection({super.key});
 
   @override
-  ConsumerState<AdminStaffSection> createState() =>
-      _AdminStaffSectionState();
+  ConsumerState<AdminStaffSection> createState() => _AdminStaffSectionState();
 }
 
 class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
@@ -104,17 +104,17 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
         var users = [...all]..sort((a, b) => a.name.compareTo(b.name));
         // Department Admins manage their own department only.
         if (!isSuper && me?.role != StaffRole.systemAdmin.id) {
-          users = users
-              .where((u) => u.department == me?.department)
-              .toList();
+          users = users.where((u) => u.department == me?.department).toList();
         }
         if (_search.isNotEmpty) {
           final q = _search.toLowerCase();
           users = users
-              .where((u) =>
-                  u.name.toLowerCase().contains(q) ||
-                  u.email.toLowerCase().contains(q) ||
-                  u.department.label.toLowerCase().contains(q))
+              .where(
+                (u) =>
+                    u.name.toLowerCase().contains(q) ||
+                    u.email.toLowerCase().contains(q) ||
+                    u.department.label.toLowerCase().contains(q),
+              )
               .toList();
         }
         return SingleChildScrollView(
@@ -131,36 +131,43 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
                 count: users.length,
                 actions: [
                   if (isSuper &&
-                      users.any((u) =>
-                          // NOT perms.isEmpty: an account deliberately
-                          // configured to hold NOTHING (permsConfigured
-                          // + empty map — how a departing employee is
-                          // parked) must never be silently re-granted
-                          // its department's defaults.
-                          !u.permsConfigured &&
-                          u.perms.isEmpty &&
-                          u.department != Department.superAdmin))
-                    Row(mainAxisSize: MainAxisSize.min, children: [
-                      OutlinedButton.icon(
-                        onPressed: () => _applyDepartmentDefaults(
-                            context, ref, users),
-                        icon:
-                            const Icon(Icons.shield_outlined, size: 16),
-                        // Same filter as the dialog's pending list —
-                        // the label used to count deliberately-emptied
-                        // accounts the action would then skip, so the
-                        // number on the button never matched the list.
-                        label: Text('Apply department defaults ('
-                            '${users.where((u) => !u.permsConfigured && u.perms.isEmpty && u.department != Department.superAdmin).length})'),
-                      ),
-                      const InfoHint(
+                      users.any(
+                        (u) =>
+                            // NOT perms.isEmpty: an account deliberately
+                            // configured to hold NOTHING (permsConfigured
+                            // + empty map — how a departing employee is
+                            // parked) must never be silently re-granted
+                            // its department's defaults.
+                            !u.permsConfigured &&
+                            u.perms.isEmpty &&
+                            u.department != Department.superAdmin,
+                      ))
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () =>
+                              _applyDepartmentDefaults(context, ref, users),
+                          icon: const Icon(Icons.shield_outlined, size: 16),
+                          // Same filter as the dialog's pending list —
+                          // the label used to count deliberately-emptied
+                          // accounts the action would then skip, so the
+                          // number on the button never matched the list.
+                          label: Text(
+                            'Apply department defaults ('
+                            '${users.where((u) => !u.permsConfigured && u.perms.isEmpty && u.department != Department.superAdmin).length})',
+                          ),
+                        ),
+                        const InfoHint(
                           'Accounts with no permission map are treated '
                           'as they were before permissions existed — '
                           'effectively unrestricted. This stamps each '
                           'one with the standard set for its '
                           'department. Accounts an admin deliberately '
-                          'emptied are left alone.'),
-                    ]),
+                          'emptied are left alone.',
+                        ),
+                      ],
+                    ),
                   // kDebugMode: this button creates eleven real logins
                   // sharing one password that is written down in the
                   // repository, and docs/OWNER-TODO.md Task 0 asks the
@@ -171,8 +178,7 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
                   if (isSuper && kDebugMode)
                     OutlinedButton.icon(
                       onPressed: () => _seedTestUsers(context),
-                      icon: const Icon(Icons.science_outlined,
-                          size: 16),
+                      icon: const Icon(Icons.science_outlined, size: 16),
                       label: const Text('Create test users (dev)'),
                     ),
                   if (canCreate)
@@ -204,8 +210,7 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
               else
                 for (final u in users)
                   Padding(
-                    padding:
-                        const EdgeInsets.only(bottom: AppSpace.sm),
+                    padding: const EdgeInsets.only(bottom: AppSpace.sm),
                     child: _userTile(u, me, isSuper),
                   ),
             ],
@@ -224,144 +229,170 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
     // suspends or deletes the account they are signed in on either.
     final owner = u.department == Department.superAdmin;
     final self = u.email == me?.email;
+    final phone = !kMobileBefore && MediaQuery.sizeOf(context).width < 600;
+    final pills = <Widget>[
+      StatusPill(u.department.label, cc.ink500),
+      if (!owner) ...[
+        StatusPill(
+          role.label,
+          role == StaffRole.systemAdmin ? cc.gold600 : cc.textTertiary,
+        ),
+      ],
+      if (self) ...[StatusPill('You', cc.success)],
+      if (!u.enabled) ...[StatusPill('suspended', cc.error)],
+      if (u.isTestAccount) ...[StatusPill('TEST — dev only', cc.error)],
+    ];
+    final details = Text(
+      [
+        u.email,
+        if (u.jobTitle.isNotEmpty) u.jobTitle,
+        if (u.branch.isNotEmpty) u.branch,
+        if (u.phone.isNotEmpty)
+          '${u.phone}${u.phoneVerified ? ' (verified)' : ''}',
+        if (u.reportingManager.isNotEmpty) 'reports to ${u.reportingManager}',
+      ].join(' · '),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: AppType.bodySmall(),
+    );
     return AdminPanel(
       child: ListTile(
         onTap: canEdit ? () => _edit(context, u) : null,
         contentPadding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.md, vertical: 4),
+          horizontal: AppSpace.md,
+          vertical: 4,
+        ),
         leading: CircleAvatar(
           radius: 21,
-          backgroundColor: u.enabled
-              ? cc.gold100
-              : cc.mist,
+          backgroundColor: u.enabled ? cc.gold100 : cc.mist,
           child: Text(
-              (u.name.isNotEmpty ? u.name : u.email)[0].toUpperCase(),
-              style: AppType.h3(
-                  color: u.enabled
-                      ? cc.gold700
-                      : cc.textTertiary)),
+            (u.name.isNotEmpty ? u.name : u.email)[0].toUpperCase(),
+            style: AppType.h3(color: u.enabled ? cc.gold700 : cc.textTertiary),
+          ),
         ),
-        title: Row(children: [
-          Flexible(
-              child: Text(u.name.isEmpty ? u.email : u.name,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppType.h3().copyWith(fontSize: 15))),
-          const SizedBox(width: 8),
-          StatusPill(u.department.label, cc.ink500),
-          if (!owner) ...[
-            const SizedBox(width: 6),
-            StatusPill(
-                role.label,
-                role == StaffRole.systemAdmin
-                    ? cc.gold600
-                    : cc.textTertiary),
-          ],
-          if (self) ...[
-            const SizedBox(width: 6),
-            StatusPill('You', cc.success),
-          ],
-          if (!u.enabled) ...[
-            const SizedBox(width: 6),
-            StatusPill('suspended', cc.error),
-          ],
-          if (u.isTestAccount) ...[
-            const SizedBox(width: 6),
-            StatusPill('TEST — dev only', cc.error),
-          ],
-        ]),
-        subtitle: Text(
-            [
-              u.email,
-              if (u.jobTitle.isNotEmpty) u.jobTitle,
-              if (u.branch.isNotEmpty) u.branch,
-              if (u.phone.isNotEmpty)
-                '${u.phone}${u.phoneVerified ? ' (verified)' : ''}',
-              if (u.reportingManager.isNotEmpty)
-                'reports to ${u.reportingManager}',
-            ].join(' · '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppType.bodySmall()),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        title: phone
+            ? Text(
+                u.name.isEmpty ? u.email : u.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.h3().copyWith(fontSize: 15),
+              )
+            : Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      u.name.isEmpty ? u.email : u.name,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.h3().copyWith(fontSize: 15),
+                    ),
+                  ),
+                  for (final p in pills) ...[const SizedBox(width: 6), p],
+                ],
+              ),
+        subtitle: phone
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  details,
+                  const SizedBox(height: 4),
+                  Wrap(spacing: 6, runSpacing: 4, children: pills),
+                ],
+              )
+            : details,
+        trailing: RowActions([
           if (canEdit)
-            IconButton(
-              key: ValueKey('staff-edit-${u.email}'),
-              tooltip: 'Edit user',
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              onPressed: () => _edit(context, u),
+            RowAction(
+              'Edit user',
+              Icons.edit_outlined,
+              () => _edit(context, u),
+              id: 'staff-edit-${u.email}',
+              iconSize: 18,
             ),
           if (!owner && (isSuper || staffCan(me, 'users.resetPassword')))
-            IconButton(
-              key: ValueKey('staff-set-password-${u.email}'),
-              tooltip: 'Set a temporary password',
-              icon: const Icon(Icons.key_outlined, size: 18),
-              onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => _SetPassword(email: u.email)),
+            RowAction(
+              'Set a temporary password',
+              Icons.key_outlined,
+              () => showDialog<void>(
+                context: context,
+                builder: (_) => _SetPassword(email: u.email),
+              ),
+              id: 'staff-set-password-${u.email}',
+              iconSize: 18,
             ),
           if (isSuper || staffCan(me, 'users.resetPassword'))
-            IconButton(
-              tooltip: 'Send password-reset email',
-              icon: const Icon(Icons.lock_reset_outlined, size: 18),
-              onPressed: () async {
+            RowAction(
+              'Send password-reset email',
+              Icons.lock_reset_outlined,
+              () async {
                 final messenger = ScaffoldMessenger.of(context);
                 // Success is claimed only on success: the old handler
                 // showed "sent" unconditionally, so a network failure
                 // or an unknown address read as a delivered email and
                 // the operator stopped investigating.
                 try {
-                  await FirebaseAuth.instance
-                      .sendPasswordResetEmail(email: u.email);
-                  messenger.showSnackBar(SnackBar(
-                      content: Text(
-                          'Password-reset email sent to ${u.email}.')));
+                  await FirebaseAuth.instance.sendPasswordResetEmail(
+                    email: u.email,
+                  );
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text('Password-reset email sent to ${u.email}.'),
+                    ),
+                  );
                 } on FirebaseAuthException catch (e) {
-                  messenger.showSnackBar(SnackBar(
-                      content: Text(e.code == 'user-not-found'
-                          ? '${u.email} has no login yet — create the '
-                              'user first.'
-                          : 'Could not send the reset email: '
-                              '${e.message ?? e.code}')));
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        e.code == 'user-not-found'
+                            ? '${u.email} has no login yet — create the '
+                                  'user first.'
+                            : 'Could not send the reset email: '
+                                  '${e.message ?? e.code}',
+                      ),
+                    ),
+                  );
                 } catch (e) {
-                  messenger.showSnackBar(SnackBar(
-                      content:
-                          Text('Could not send the reset email: $e')));
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text('Could not send the reset email: $e'),
+                    ),
+                  );
                 }
               },
+              iconSize: 18,
             ),
           if (!owner && !self && (isSuper || staffCan(me, 'users.suspend')))
-            IconButton(
-              tooltip: u.enabled ? 'Suspend' : 'Activate',
-              icon: Icon(
-                  u.enabled
-                      ? Icons.toggle_on_outlined
-                      : Icons.toggle_off_outlined,
-                  size: 20,
-                  color: u.enabled
-                      ? cc.success
-                      : cc.textTertiary),
-              onPressed: () => repo.saveDoc(
-                  'staff', u.email, {'enabled': !u.enabled},
-                  logAs:
-                      '${u.email} ${u.enabled ? 'suspended' : 'activated'}'),
+            RowAction(
+              u.enabled ? 'Suspend' : 'Activate',
+              u.enabled ? Icons.toggle_on_outlined : Icons.toggle_off_outlined,
+              () => repo.saveDoc('staff', u.email, {
+                'enabled': !u.enabled,
+              }, logAs: '${u.email} ${u.enabled ? 'suspended' : 'activated'}'),
+              color: u.enabled ? cc.success : cc.textTertiary,
+              iconSize: 20,
             ),
           if (isSuper && !owner && !self)
-            IconButton(
-              tooltip: 'Delete',
-              icon: Icon(Icons.delete_outline,
-                  size: 18, color: cc.error),
-              onPressed: () async {
-                final ok = await confirmDialog(context,
-                    title: 'Delete ${u.email}?',
-                    message:
-                        'The account loses all access immediately. '
-                        'The Firebase Auth login should also be '
-                        'removed from the Firebase console.');
+            RowAction(
+              'Delete',
+              Icons.delete_outline,
+              () async {
+                final ok = await confirmDialog(
+                  context,
+                  title: 'Delete ${u.email}?',
+                  message:
+                      'The account loses all access immediately. '
+                      'The Firebase Auth login should also be '
+                      'removed from the Firebase console.',
+                );
                 if (!ok || !mounted) return;
                 await runGuarded(
-                    context, () => repo.deleteStaff(u.email),
-                    success: '${u.email} removed.');
+                  context,
+                  () => repo.deleteStaff(u.email),
+                  success: '${u.email} removed.',
+                );
               },
+              color: cc.error,
+              iconSize: 18,
             ),
         ]),
       ),
@@ -370,8 +401,9 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
 
   void _edit(BuildContext context, StaffMember? existing) {
     showDialog<void>(
-        context: context,
-        builder: (_) => _UserEditor(existing: existing));
+      context: context,
+      builder: (_) => _UserEditor(existing: existing),
+    );
   }
 
   /// DEVELOPMENT ONLY — creates one clearly-marked test login per
@@ -396,10 +428,12 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
     List<StaffMember> users,
   ) async {
     final pending = users
-        .where((u) =>
-            !u.permsConfigured &&
-            u.perms.isEmpty &&
-            u.department != Department.superAdmin)
+        .where(
+          (u) =>
+              !u.permsConfigured &&
+              u.perms.isEmpty &&
+              u.department != Department.superAdmin,
+        )
         .toList();
     if (pending.isEmpty) return;
 
@@ -409,49 +443,54 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
         title: const Text('Apply department defaults'),
         content: SizedBox(
           width: dialogWidth(context, 460),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(
-              '${pending.length} account(s) have no permissions set, so '
-              'they are currently treated as if they may do anything. '
-              'This gives each one the standard set for its department.',
-            ),
-            const SizedBox(height: AppSpace.md),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 220),
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final u in pending)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text(
-                          '· ${u.name.isEmpty ? u.email : u.name} — '
-                          '${u.department.label}: '
-                          '${defaultPermsFor(u.department).length} '
-                          'permission(s)',
-                          style: const TextStyle(fontSize: 12.5),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${pending.length} account(s) have no permissions set, so '
+                'they are currently treated as if they may do anything. '
+                'This gives each one the standard set for its department.',
+              ),
+              const SizedBox(height: AppSpace.md),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 220),
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final u in pending)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            '· ${u.name.isEmpty ? u.email : u.name} — '
+                            '${u.department.label}: '
+                            '${defaultPermsFor(u.department).length} '
+                            'permission(s)',
+                            style: const TextStyle(fontSize: 12.5),
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: AppSpace.md),
-            const Text(
-              'You can still adjust any individual afterwards. Nobody '
-              'is signed out by this.',
-              style: TextStyle(fontSize: 12),
-            ),
-          ]),
+              const SizedBox(height: AppSpace.md),
+              const Text(
+                'You can still adjust any individual afterwards. Nobody '
+                'is signed out by this.',
+                style: TextStyle(fontSize: 12),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: Text('Apply to ${pending.length}')),
+            onPressed: () => Navigator.pop(c, true),
+            child: Text('Apply to ${pending.length}'),
+          ),
         ],
       ),
     );
@@ -461,12 +500,13 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
     for (final u in pending) {
       try {
         await ref.read(adminRepoProvider).saveDoc(
-              'staff',
-              u.email,
-              {'perms': defaultPermsFor(u.department), 'permsConfigured': true},
-              logAs: 'Applied ${u.department.label} default permissions '
-                  'to ${u.email}',
-            );
+          'staff',
+          u.email,
+          {'perms': defaultPermsFor(u.department), 'permsConfigured': true},
+          logAs:
+              'Applied ${u.department.label} default permissions '
+              'to ${u.email}',
+        );
         done++;
       } catch (_) {
         // Keep going: one failed write must not leave the rest without
@@ -474,41 +514,54 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
       }
     }
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(done == pending.length
-            ? 'Applied defaults to $done account(s).'
-            : 'Applied to $done of ${pending.length}. Re-run for the rest.'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            done == pending.length
+                ? 'Applied defaults to $done account(s).'
+                : 'Applied to $done of ${pending.length}. Re-run for the rest.',
+          ),
+        ),
+      );
     }
   }
 
   Future<void> _seedTestUsers(BuildContext context) async {
-    final ok = await confirmDialog(context,
-        title: 'Create development test users?',
-        message:
-            'One clearly-marked TEST account per department will be '
-            'created (see docs/TESTING_CREDENTIALS.md for the list). '
-            'Remove them before going live.',
-        confirmLabel: 'Create test users',
-        destructive: false);
+    final ok = await confirmDialog(
+      context,
+      title: 'Create development test users?',
+      message:
+          'One clearly-marked TEST account per department will be '
+          'created (see docs/TESTING_CREDENTIALS.md for the list). '
+          'Remove them before going live.',
+      confirmLabel: 'Create test users',
+      destructive: false,
+    );
     if (!ok || !context.mounted) return;
     const password = 'MavensFly@Test2026';
     final repo = ref.read(adminRepoProvider);
     final me = ref.read(staffSelfProvider).value;
     var created = 0;
     final failures = <String>[];
-    Future<void> make(String email, String name, Department dept,
-        String role, List<String> profile) async {
-      await repo.saveStaff(StaffMember(
-        email: email,
-        name: name,
-        department: dept,
-        role: role,
-        perms: {for (final p in profile) p: true},
-        mustChangePassword: false, // test accounts keep the shared pwd
-        createdBy: me?.email ?? '',
-        isTestAccount: true,
-      ));
+    Future<void> make(
+      String email,
+      String name,
+      Department dept,
+      String role,
+      List<String> profile,
+    ) async {
+      await repo.saveStaff(
+        StaffMember(
+          email: email,
+          name: name,
+          department: dept,
+          role: role,
+          perms: {for (final p in profile) p: true},
+          mustChangePassword: false, // test accounts keep the shared pwd
+          createdBy: me?.email ?? '',
+          isTestAccount: true,
+        ),
+      );
       final err = await createAuthAccount(email, password);
       if (err != null) {
         failures.add('$email — $err');
@@ -517,22 +570,33 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
       created++;
     }
 
-    await make('sysadmin.test@mavensfly.dev', 'TEST System Admin',
-        Department.sales, StaffRole.systemAdmin.id, const []);
+    await make(
+      'sysadmin.test@mavensfly.dev',
+      'TEST System Admin',
+      Department.sales,
+      StaffRole.systemAdmin.id,
+      const [],
+    );
     for (final d in Department.values) {
       if (d == Department.superAdmin) continue;
       await make(
-          '${d.id.toLowerCase()}.test@mavensfly.dev',
-          'TEST ${d.label}',
-          d,
-          StaffRole.deptAdmin.id,
-          recommendedPerms(d, StaffRole.deptAdmin.id));
+        '${d.id.toLowerCase()}.test@mavensfly.dev',
+        'TEST ${d.label}',
+        d,
+        StaffRole.deptAdmin.id,
+        recommendedPerms(d, StaffRole.deptAdmin.id),
+      );
     }
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(failures.isEmpty
-            ? '$created test users created. Shared password: $password'
-            : '$created created; failed: ${failures.join('; ')}')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          failures.isEmpty
+              ? '$created test users created. Shared password: $password'
+              : '$created created; failed: ${failures.join('; ')}',
+        ),
+      ),
+    );
   }
 }
 
@@ -553,10 +617,8 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
   late final _phone = TextEditingController(text: e?.phone);
   late final _jobTitle = TextEditingController(text: e?.jobTitle);
   late final _branch = TextEditingController(text: e?.branch);
-  late final _manager =
-      TextEditingController(text: e?.reportingManager);
-  late final _password =
-      TextEditingController(text: generateTempPassword());
+  late final _manager = TextEditingController(text: e?.reportingManager);
+  late final _password = TextEditingController(text: generateTempPassword());
   late Department _dept = e?.department ?? Department.sales;
   late String _role = e?.role ?? StaffRole.staff.id;
   late bool _phoneVerified = e?.phoneVerified ?? false;
@@ -585,22 +647,24 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
   }
 
   Widget _section(String title, String hint) => Padding(
-        padding: const EdgeInsets.only(top: AppSpace.md, bottom: AppSpace.sm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title.toUpperCase(),
-                style: AppType.eyebrow(color: cc.textSecondary)
-                    .copyWith(fontWeight: FontWeight.w700)),
-            if (hint.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(hint,
-                    style: AppType.bodySmall(color: cc.textTertiary)),
-              ),
-          ],
+    padding: const EdgeInsets.only(top: AppSpace.md, bottom: AppSpace.sm),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title.toUpperCase(),
+          style: AppType.eyebrow(
+            color: cc.textSecondary,
+          ).copyWith(fontWeight: FontWeight.w700),
         ),
-      );
+        if (hint.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(hint, style: AppType.bodySmall(color: cc.textTertiary)),
+          ),
+      ],
+    ),
+  );
 
   Widget _module(PermModule module, bool Function(String) grantable) {
     final on = module.actions
@@ -619,54 +683,67 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            Expanded(
-              child: Text(module.label,
-                  style: AppType.body(color: cc.textPrimary)
-                      .copyWith(fontWeight: FontWeight.w700)),
-            ),
-            Text(on == 0 ? 'No access' : '$on of ${module.actions.length}',
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  module.label,
+                  style: AppType.body(
+                    color: cc.textPrimary,
+                  ).copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              Text(
+                on == 0 ? 'No access' : '$on of ${module.actions.length}',
                 style: AppType.bodySmall(
-                    color: on == 0 ? cc.textTertiary : cc.success)
-                    .copyWith(fontWeight: FontWeight.w600)),
-          ]),
+                  color: on == 0 ? cc.textTertiary : cc.success,
+                ).copyWith(fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
           const SizedBox(height: AppSpace.sm),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final (action, label) in module.actions)
-              _permChip('${module.id}.$action', label, grantable),
-          ]),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final (action, label) in module.actions)
+                _permChip('${module.id}.$action', label, grantable),
+            ],
+          ),
         ],
       ),
     );
   }
 
-  Widget _permChip(
-      String perm, String label, bool Function(String) grantable) {
+  Widget _permChip(String perm, String label, bool Function(String) grantable) {
     final allowed = grantable(perm);
     final needs = permRequires(perm);
     final dependents = permDependents(perm);
     return FilterChip(
-      label: Text(label,
-          style: AppType.bodySmall().copyWith(
-              fontSize: 12,
-              color: allowed ? cc.textPrimary : cc.textTertiary)),
+      label: Text(
+        label,
+        style: AppType.bodySmall().copyWith(
+          fontSize: 12,
+          color: allowed ? cc.textPrimary : cc.textTertiary,
+        ),
+      ),
       selected: _perms[perm] ?? false,
       visualDensity: VisualDensity.compact,
       selectedColor: cc.gold100,
       onSelected: allowed
           ? (v) => setState(() {
-                _custom = true;
-                _perms[perm] = v;
-                // Grant the prerequisite rather than refusing: making
-                // the grantor hunt for a second box is how it is missed.
-                if (v && needs != null) _perms[needs] = true;
-                // Removing a read right removes what it was holding up.
-                if (!v) {
-                  for (final d in dependents) {
-                    _perms[d] = false;
-                  }
+              _custom = true;
+              _perms[perm] = v;
+              // Grant the prerequisite rather than refusing: making
+              // the grantor hunt for a second box is how it is missed.
+              if (v && needs != null) _perms[needs] = true;
+              // Removing a read right removes what it was holding up.
+              if (!v) {
+                for (final d in dependents) {
+                  _perms[d] = false;
                 }
-              })
+              }
+            })
           : null,
     );
   }
@@ -675,8 +752,7 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
   Widget build(BuildContext context) {
     final me = ref.watch(staffSelfProvider).value;
     final isSuper = me?.department == Department.superAdmin;
-    final isSystemAdmin =
-        isSuper || me?.role == StaffRole.systemAdmin.id;
+    final isSystemAdmin = isSuper || me?.role == StaffRole.systemAdmin.id;
     // Delegated administration: dept admins stay inside their own
     // department and can only grant permissions they hold themselves.
     // Owner decision 2026-12-16: permissions, role and department are
@@ -694,16 +770,22 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
     }
     final everything = _role == StaffRole.systemAdmin.id;
     final recommended = recommendedPerms(_dept, _role).toSet();
-    bool inUse(PermModule m) => m.actions.any((a) =>
-        (_perms['${m.id}.${a.$1}'] ?? false) ||
-        recommended.contains('${m.id}.${a.$1}'));
-    int held(PermModule m) => m.actions
-        .where((a) => recommended.contains('${m.id}.${a.$1}'))
-        .length;
+    bool inUse(PermModule m) => m.actions.any(
+      (a) =>
+          (_perms['${m.id}.${a.$1}'] ?? false) ||
+          recommended.contains('${m.id}.${a.$1}'),
+    );
+    int held(PermModule m) =>
+        m.actions.where((a) => recommended.contains('${m.id}.${a.$1}')).length;
     // The areas the role works in most come first.
-    final mine = [for (final m in kPermCatalog) if (inUse(m)) m]
-      ..sort((a, b) => held(b).compareTo(held(a)));
-    final others = [for (final m in kPermCatalog) if (!inUse(m)) m];
+    final mine = [
+      for (final m in kPermCatalog)
+        if (inUse(m)) m,
+    ]..sort((a, b) => held(b).compareTo(held(a)));
+    final others = [
+      for (final m in kPermCatalog)
+        if (!inUse(m)) m,
+    ];
 
     return AlertDialog(
       title: Text(e == null ? 'Create User' : 'Edit ${e!.email}'),
@@ -715,26 +797,31 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _section('Person', ''),
-              Row(children: [
-                Expanded(
-                  child: TextField(
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
                       controller: _name,
                       decoration: const InputDecoration(
-                          labelText: 'Full name *')),
-                ),
-                const SizedBox(width: AppSpace.sm),
-                Expanded(
-                  child: TextField(
+                        labelText: 'Full name *',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  Expanded(
+                    child: TextField(
                       controller: _email,
                       enabled: e == null,
-                      decoration: const InputDecoration(
-                          labelText: 'Email *')),
-                ),
-              ]),
+                      decoration: const InputDecoration(labelText: 'Email *'),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: AppSpace.md),
-              Row(children: [
-                Expanded(
-                  child: TextField(
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
                       controller: _phone,
                       keyboardType: TextInputType.phone,
                       // Re-checked on every keystroke so the state of
@@ -749,16 +836,18 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                             ? 'Will be saved as ${_phoneCheck.e164}'
                             : null,
                         helperMaxLines: 2,
-                      )),
-                ),
-                const SizedBox(width: AppSpace.sm),
-                Expanded(
-                  child: TextField(
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  Expanded(
+                    child: TextField(
                       controller: _jobTitle,
-                      decoration: const InputDecoration(
-                          labelText: 'Job title')),
-                ),
-              ]),
+                      decoration: const InputDecoration(labelText: 'Job title'),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: AppSpace.sm),
               // WhatsApp routing gate: the delivery server only ever
               // messages VERIFIED numbers. Without this switch every
@@ -785,48 +874,61 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                 onChanged: _phoneCheck.isValid
                     ? (v) => setState(() => _phoneVerified = v)
                     : null,
-                title: Text('Verified mobile — receives WhatsApp '
-                    'notifications for their department'),
+                title: Text(
+                  'Verified mobile — receives WhatsApp '
+                  'notifications for their department',
+                ),
                 subtitle: Text(
-                    _phoneCheck.isValid
-                        ? 'Turn on only after confirming the number '
+                  _phoneCheck.isValid
+                      ? 'Turn on only after confirming the number '
                             'above is this person\'s own WhatsApp.'
-                        : _phone.text.trim().isEmpty
-                            ? 'Add a mobile number above to turn this on.'
-                            : 'The number above cannot receive WhatsApp. '
-                                'Correct it to turn this on.',
-                    style: AppType.bodySmall(
-                        color: _phoneCheck.isValid ||
-                                _phone.text.trim().isEmpty
-                            ? cc.textTertiary
-                            : cc.warning)),
+                      : _phone.text.trim().isEmpty
+                      ? 'Add a mobile number above to turn this on.'
+                      : 'The number above cannot receive WhatsApp. '
+                            'Correct it to turn this on.',
+                  style: AppType.bodySmall(
+                    color: _phoneCheck.isValid || _phone.text.trim().isEmpty
+                        ? cc.textTertiary
+                        : cc.warning,
+                  ),
+                ),
               ),
               const SizedBox(height: AppSpace.md),
-              Row(children: [
-                Expanded(
-                  child: TextField(
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
                       controller: _branch,
                       decoration: const InputDecoration(
-                          labelText: 'Branch / office')),
-                ),
-                const SizedBox(width: AppSpace.sm),
-                Expanded(
-                  child: TextField(
+                        labelText: 'Branch / office',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  Expanded(
+                    child: TextField(
                       controller: _manager,
                       decoration: const InputDecoration(
-                          labelText: 'Reporting manager (email)')),
-                ),
-              ]),
-              _section('Department and role',
-                  'These decide which screens the person works in.'),
+                        labelText: 'Reporting manager (email)',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              _section(
+                'Department and role',
+                'These decide which screens the person works in.',
+              ),
               if (kOperationsDesks.contains(_dept)) ...[
                 DropdownButtonFormField<Department>(
                   key: const ValueKey('staff-desk'),
                   initialValue: _dept,
                   decoration: const InputDecoration(
-                      labelText: 'Desk inside Operations',
-                      helperText: 'The desk decides which bookings and '
-                          'boards this person works on.'),
+                    labelText: 'Desk inside Operations',
+                    helperText:
+                        'The desk decides which bookings and '
+                        'boards this person works on.',
+                  ),
                   items: [
                     for (final (d, label) in const [
                       (Department.operations, 'All desks'),
@@ -844,114 +946,120 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                   onChanged: lockDept
                       ? null
                       : (v) => setState(() {
-                            _dept = v ?? Department.operations;
-                            if (!_custom) _recommend((_) => true);
-                          }),
+                          _dept = v ?? Department.operations;
+                          if (!_custom) _recommend((_) => true);
+                        }),
                 ),
                 const SizedBox(height: AppSpace.md),
               ],
-              Row(children: [
-                Expanded(
-                  child: DropdownButtonFormField<Department>(
-                    // The four departments. A desk inside Operations
-                    // is chosen below; HR shows only on an account
-                    // that is already in it.
-                    key: const ValueKey('staff-department'),
-                    initialValue: kOperationsDesks.contains(_dept)
-                        ? Department.operations
-                        : _dept,
-                    decoration: const InputDecoration(
-                        labelText: 'Department'),
-                    items: [
-                      for (final d in [
-                        Department.sales,
-                        Department.operations,
-                        Department.accounts,
-                        Department.digitalMarketing,
-                        if (_dept == Department.hr) Department.hr,
-                      ])
-                        if (!lockDept ||
-                            d == me?.department ||
-                            (d == Department.operations &&
-                                kOperationsDesks.contains(me?.department)))
-                          DropdownMenuItem(
-                              value: d, child: Text(d.label)),
-                    ],
-                    onChanged: lockDept
-                        ? null
-                        : (v) => setState(() {
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<Department>(
+                      // The four departments. A desk inside Operations
+                      // is chosen below; HR shows only on an account
+                      // that is already in it.
+                      key: const ValueKey('staff-department'),
+                      initialValue: kOperationsDesks.contains(_dept)
+                          ? Department.operations
+                          : _dept,
+                      decoration: const InputDecoration(
+                        labelText: 'Department',
+                      ),
+                      items: [
+                        for (final d in [
+                          Department.sales,
+                          Department.operations,
+                          Department.accounts,
+                          Department.digitalMarketing,
+                          if (_dept == Department.hr) Department.hr,
+                        ])
+                          if (!lockDept ||
+                              d == me?.department ||
+                              (d == Department.operations &&
+                                  kOperationsDesks.contains(me?.department)))
+                            DropdownMenuItem(value: d, child: Text(d.label)),
+                      ],
+                      onChanged: lockDept
+                          ? null
+                          : (v) => setState(() {
                               _dept = v ?? Department.sales;
                               if (!_custom) _recommend((_) => true);
                             }),
-                  ),
-                ),
-                const SizedBox(width: AppSpace.sm),
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _role,
-                    decoration:
-                        const InputDecoration(labelText: 'Role'),
-                    items: [
-                      for (final r in StaffRole.values)
-                        // Only system admins can mint system admins —
-                        // but when the EDITED user already is one, the
-                        // item must exist (disabled below) or the
-                        // dropdown asserts on a value not in its items
-                        // and the editor crashes on open.
-                        if (r != StaffRole.systemAdmin ||
-                            isSystemAdmin ||
-                            _role == StaffRole.systemAdmin.id)
-                          DropdownMenuItem(
-                              value: r.id,
-                              enabled:
-                                  r != StaffRole.systemAdmin || isSuper,
-                              child: Text(r.label)),
-                    ],
-                    onChanged: !isSuper && e != null
-                        ? null
-                        : (v) => setState(() {
-                      _role = v ?? 'staff';
-                      if (!_custom) _recommend((_) => true);
-                    }),
-                  ),
-                ),
-                const SizedBox(width: AppSpace.sm),
-                SizedBox(
-                  width: 120,
-                  child: SwitchListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('Active', style: AppType.bodySmall()),
-                    value: _enabled,
-                    onChanged: (v) => setState(() => _enabled = v),
-                  ),
-                ),
-              ]),
-              if (e == null) ...[
-                const SizedBox(height: AppSpace.md),
-                Row(children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _password,
-                      decoration: const InputDecoration(
-                          labelText:
-                              'Temporary password (user must change '
-                              'it on first login)'),
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Generate new',
-                    icon: const Icon(Icons.casino_outlined, size: 18),
-                    onPressed: () => setState(() =>
-                        _password.text = generateTempPassword()),
+                  const SizedBox(width: AppSpace.sm),
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _role,
+                      decoration: const InputDecoration(labelText: 'Role'),
+                      items: [
+                        for (final r in StaffRole.values)
+                          // Only system admins can mint system admins —
+                          // but when the EDITED user already is one, the
+                          // item must exist (disabled below) or the
+                          // dropdown asserts on a value not in its items
+                          // and the editor crashes on open.
+                          if (r != StaffRole.systemAdmin ||
+                              isSystemAdmin ||
+                              _role == StaffRole.systemAdmin.id)
+                            DropdownMenuItem(
+                              value: r.id,
+                              enabled: r != StaffRole.systemAdmin || isSuper,
+                              child: Text(r.label),
+                            ),
+                      ],
+                      onChanged: !isSuper && e != null
+                          ? null
+                          : (v) => setState(() {
+                              _role = v ?? 'staff';
+                              if (!_custom) _recommend((_) => true);
+                            }),
+                    ),
                   ),
-                  IconButton(
-                    tooltip: 'Copy',
-                    icon: const Icon(Icons.copy_outlined, size: 18),
-                    onPressed: () => Clipboard.setData(
-                        ClipboardData(text: _password.text)),
+                  const SizedBox(width: AppSpace.sm),
+                  SizedBox(
+                    width: 120,
+                    child: SwitchListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('Active', style: AppType.bodySmall()),
+                      value: _enabled,
+                      onChanged: (v) => setState(() => _enabled = v),
+                    ),
                   ),
-                ]),
+                ],
+              ),
+              if (e == null) ...[
+                const SizedBox(height: AppSpace.md),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _password,
+                        decoration: const InputDecoration(
+                          labelText:
+                              'Temporary password (user must change '
+                              'it on first login)',
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Generate new',
+                      icon: const Icon(Icons.casino_outlined, size: 18),
+                      onPressed: () => setState(
+                        () => _password.text = generateTempPassword(),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Copy',
+                      icon: const Icon(Icons.copy_outlined, size: 18),
+                      onPressed: () => Clipboard.setData(
+                        ClipboardData(text: _password.text),
+                      ),
+                    ),
+                  ],
+                ),
               ],
               if (!isSuper)
                 Container(
@@ -965,24 +1073,26 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                     border: Border.all(color: cc.line),
                   ),
                   child: Text(
-                      e == null
-                          ? 'This account starts on the usual permissions '
+                    e == null
+                        ? 'This account starts on the usual permissions '
                               'of its department. Only the CEO can add or '
                               'remove a permission.'
-                          : 'Only the CEO can change this person\'s '
+                        : 'Only the CEO can change this person\'s '
                               'permissions, role or department.',
-                      style: AppType.body(color: cc.textPrimary)),
+                    style: AppType.body(color: cc.textPrimary),
+                  ),
                 ),
               _section(
-                  'Permissions',
-                  everything
-                      ? ''
-                      : _custom
-                          ? 'Changed by hand. Ticking an action also '
-                              'ticks the view right it needs.'
-                          : 'Set for ${_dept.label}, '
-                              '${StaffRole.byId(_role).label}. Tick or '
-                              'untick to change.'),
+                'Permissions',
+                everything
+                    ? ''
+                    : _custom
+                    ? 'Changed by hand. Ticking an action also '
+                          'ticks the view right it needs.'
+                    : 'Set for ${_dept.label}, '
+                          '${StaffRole.byId(_role).label}. Tick or '
+                          'untick to change.',
+              ),
               if (everything) ...[
                 Container(
                   key: const ValueKey('perm-everything'),
@@ -994,29 +1104,43 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                     border: Border.all(color: cc.line),
                   ),
                   child: Text(
-                      _dept == Department.accounts
-                          ? 'An Admin (Manager) can open and change '
+                    _dept == Department.accounts
+                        ? 'An Admin (Manager) can open and change '
                               'everything in the console. Individual '
                               'permissions do not apply to this role.'
-                          : 'An Admin (Manager) can open and change '
+                        : 'An Admin (Manager) can open and change '
                               'everything in the console except the '
                               'cost and profit reports kept for the CEO '
                               'and Accounts. Individual permissions do '
                               'not apply to this role.',
-                      style: AppType.body(color: cc.textPrimary)),
+                    style: AppType.body(color: cc.textPrimary),
+                  ),
                 ),
                 // What a manager does not hold unless the CEO says so.
                 if (isSuper && _dept != Department.accounts)
                   Padding(
                     padding: const EdgeInsets.only(top: AppSpace.sm),
-                    child: Wrap(spacing: 6, runSpacing: 6, children: [
-                      _permChip('accounts.costing',
-                          'Also: costing and profit', grantable),
-                      _permChip('accounts.reports',
-                          'Also: financial reports', grantable),
-                      _permChip('accounts.desk',
-                          'Also: work as Accounts', grantable),
-                    ]),
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        _permChip(
+                          'accounts.costing',
+                          'Also: costing and profit',
+                          grantable,
+                        ),
+                        _permChip(
+                          'accounts.reports',
+                          'Also: financial reports',
+                          grantable,
+                        ),
+                        _permChip(
+                          'accounts.desk',
+                          'Also: work as Accounts',
+                          grantable,
+                        ),
+                      ],
+                    ),
                   ),
               ] else ...[
                 if (_custom && isSuper)
@@ -1024,8 +1148,7 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
                       key: const ValueKey('perm-reset'),
-                      onPressed: () =>
-                          setState(() => _recommend(grantable)),
+                      onPressed: () => setState(() => _recommend(grantable)),
                       icon: const Icon(Icons.restart_alt, size: 16),
                       label: Text('Reset to ${_dept.label} defaults'),
                     ),
@@ -1033,19 +1156,20 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                 for (final m in mine) _module(m, grantable),
                 if (others.isNotEmpty)
                   Theme(
-                    data: Theme.of(context)
-                        .copyWith(dividerColor: Colors.transparent),
+                    data: Theme.of(
+                      context,
+                    ).copyWith(dividerColor: Colors.transparent),
                     child: ExpansionTile(
                       key: const ValueKey('perm-other-areas'),
                       tilePadding: EdgeInsets.zero,
                       childrenPadding: EdgeInsets.zero,
                       title: Text(
-                          'Other areas (${others.length}), no access',
-                          style: AppType.body(color: cc.textSecondary)
-                              .copyWith(fontWeight: FontWeight.w600)),
-                      children: [
-                        for (final m in others) _module(m, grantable),
-                      ],
+                        'Other areas (${others.length}), no access',
+                        style: AppType.body(
+                          color: cc.textSecondary,
+                        ).copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      children: [for (final m in others) _module(m, grantable)],
                     ),
                   ),
               ],
@@ -1053,10 +1177,10 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpace.sm),
                   child: Text(
-                      'You can only grant permissions you hold '
-                      'yourself, inside your own department.',
-                      style: AppType.bodySmall(
-                          color: cc.textTertiary)),
+                    'You can only grant permissions you hold '
+                    'yourself, inside your own department.',
+                    style: AppType.bodySmall(color: cc.textTertiary),
+                  ),
                 ),
             ],
           ),
@@ -1064,13 +1188,14 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
       ),
       actions: [
         TextButton(
-            onPressed: _busy ? null : () => Navigator.pop(context),
-            child: const Text('Cancel')),
+          onPressed: _busy ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
         FilledButton(
           onPressed: _busy ? null : () => _save(context, me),
-          child: Text(_busy
-              ? 'Creating…'
-              : (e == null ? 'Create user' : 'Save changes')),
+          child: Text(
+            _busy ? 'Creating…' : (e == null ? 'Create user' : 'Save changes'),
+          ),
         ),
       ],
     );
@@ -1081,78 +1206,91 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
     final isSuperSaving = isSuper;
     final email = _email.text.trim().toLowerCase();
     if (_name.text.trim().isEmpty || !email.contains('@')) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Enter a full name and a valid email.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a full name and a valid email.')),
+      );
       return;
     }
     setState(() => _busy = true);
     try {
       if (e == null) {
         if (_password.text.length < 8) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
               content: Text(
-                  'Temporary password must be at least 8 '
-                  'characters.')));
+                'Temporary password must be at least 8 '
+                'characters.',
+              ),
+            ),
+          );
           return;
         }
       }
-      await ref.read(adminRepoProvider).saveStaff(StaffMember(
-            email: email,
-            name: _name.text.trim(),
-            department: isSuper || e == null ? _dept : e!.department,
-            enabled: _enabled,
-            createdAt: e?.createdAt,
-            // E.164 or nothing. Storing what was typed is how
-            // "03174398143" sat in a staff record for weeks looking
-            // valid while Twilio could not deliver to it.
-            phone: _phoneCheck.e164,
-            jobTitle: _jobTitle.text.trim(),
-            branch: _branch.text.trim(),
-            reportingManager: _manager.text.trim(),
-            role: isSuper ? _role : (e?.role ?? _role),
-            // Prerequisites applied at the SAVE, not only in the
-            // editor. On production one account held bookings.cancel
-            // and NOT bookings.view — a right to press a button on a
-            // screen it could not open — and nothing said a word.
-            perms: !isSuperSaving
-                ? (e?.perms ?? const {})
-                : _role == StaffRole.systemAdmin.id && !_custom
-                ? const {}
-                : withPermPrerequisites({
-                    for (final entry in _perms.entries)
-                      if (entry.value) entry.key: true
-                  }),
-            // A human has now decided what this account holds, even if
-            // the answer is "nothing". Without this marker an empty map
-            // is indistinguishable from an account nobody has configured
-            // yet — and the server treats the latter as "allow", so
-            // locking someone down to nothing granted them everything.
-            permsConfigured: isSuper ? true : (e?.permsConfigured ?? true),
-            mustChangePassword:
-                e == null ? true : e!.mustChangePassword,
-            // Enforced here as well as in the UI: validation that
-            // only exists in a widget is validation a future caller
-            // walks straight past.
-            phoneVerified: _phoneVerified && _phoneCheck.isValid,
-            photoData: e?.photoData,
-            createdBy: e?.createdBy.isNotEmpty == true
-                ? e!.createdBy
-                : (me?.email ?? ''),
-            isTestAccount: e?.isTestAccount ?? false,
-            // Theirs, not the editor's: the preferences the member set
-            // on the notification matrix survive an HR edit.
-            notify: e?.notify,
-          ));
+      await ref
+          .read(adminRepoProvider)
+          .saveStaff(
+            StaffMember(
+              email: email,
+              name: _name.text.trim(),
+              department: isSuper || e == null ? _dept : e!.department,
+              enabled: _enabled,
+              createdAt: e?.createdAt,
+              // E.164 or nothing. Storing what was typed is how
+              // "03174398143" sat in a staff record for weeks looking
+              // valid while Twilio could not deliver to it.
+              phone: _phoneCheck.e164,
+              jobTitle: _jobTitle.text.trim(),
+              branch: _branch.text.trim(),
+              reportingManager: _manager.text.trim(),
+              role: isSuper ? _role : (e?.role ?? _role),
+              // Prerequisites applied at the SAVE, not only in the
+              // editor. On production one account held bookings.cancel
+              // and NOT bookings.view — a right to press a button on a
+              // screen it could not open — and nothing said a word.
+              perms: !isSuperSaving
+                  ? (e?.perms ?? const {})
+                  : _role == StaffRole.systemAdmin.id && !_custom
+                  ? const {}
+                  : withPermPrerequisites({
+                      for (final entry in _perms.entries)
+                        if (entry.value) entry.key: true,
+                    }),
+              // A human has now decided what this account holds, even if
+              // the answer is "nothing". Without this marker an empty map
+              // is indistinguishable from an account nobody has configured
+              // yet — and the server treats the latter as "allow", so
+              // locking someone down to nothing granted them everything.
+              permsConfigured: isSuper ? true : (e?.permsConfigured ?? true),
+              mustChangePassword: e == null ? true : e!.mustChangePassword,
+              // Enforced here as well as in the UI: validation that
+              // only exists in a widget is validation a future caller
+              // walks straight past.
+              phoneVerified: _phoneVerified && _phoneCheck.isValid,
+              photoData: e?.photoData,
+              createdBy: e?.createdBy.isNotEmpty == true
+                  ? e!.createdBy
+                  : (me?.email ?? ''),
+              isTestAccount: e?.isTestAccount ?? false,
+              // Theirs, not the editor's: the preferences the member set
+              // on the notification matrix survive an HR edit.
+              notify: e?.notify,
+            ),
+          );
       if (e == null) {
         final err = await createAuthAccount(email, _password.text);
         if (err != null) {
           if (context.mounted) {
             Navigator.pop(context);
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
                 duration: const Duration(seconds: 12),
-                content: Text('$email is saved, but the password was '
-                    'not set: $err Use the key button on their row to '
-                    'set it.')));
+                content: Text(
+                  '$email is saved, but the password was '
+                  'not set: $err Use the key button on their row to '
+                  'set it.',
+                ),
+              ),
+            );
           }
           return;
         }
@@ -1165,21 +1303,26 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
             builder: (context) => AlertDialog(
               title: const Text('User created'),
               content: SelectableText(
-                  'The login is ready. Share these with the new user '
-                  'privately:\n\nEmail: $email\nTemporary password: '
-                  '${_password.text}\n\nThey sign in through their '
-                  'department door and are asked to choose their own '
-                  'password.'),
+                'The login is ready. Share these with the new user '
+                'privately:\n\nEmail: $email\nTemporary password: '
+                '${_password.text}\n\nThey sign in through their '
+                'department door and are asked to choose their own '
+                'password.',
+              ),
               actions: [
                 TextButton(
-                  onPressed: () => Clipboard.setData(ClipboardData(
+                  onPressed: () => Clipboard.setData(
+                    ClipboardData(
                       text:
-                          'Email: $email\nTemporary password: ${_password.text}')),
+                          'Email: $email\nTemporary password: ${_password.text}',
+                    ),
+                  ),
                   child: const Text('Copy'),
                 ),
                 FilledButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Done')),
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Done'),
+                ),
               ],
             ),
           );
@@ -1190,7 +1333,6 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
     }
   }
 }
-
 
 /// Sets a temporary password for one staff login and shows it once.
 class _SetPassword extends StatefulWidget {
@@ -1216,8 +1358,9 @@ class _SetPasswordState extends State<_SetPassword> {
 
   Future<void> _set() async {
     if (_password.text.length < 8) {
-      setState(() => _error =
-          'The temporary password must be 8 characters or more.');
+      setState(
+        () => _error = 'The temporary password must be 8 characters or more.',
+      );
       return;
     }
     setState(() => _busy = true);
@@ -1234,75 +1377,88 @@ class _SetPasswordState extends State<_SetPassword> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(_done ? 'Password set' : 'Set a temporary password'),
-      content: SizedBox(
+      content: SingleChildScrollView(child: SizedBox(
         width: dialogWidth(context, 440),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-                _done
-                    ? 'Share these with ${widget.email} privately. They '
+              _done
+                  ? 'Share these with ${widget.email} privately. They '
                         'are asked to choose their own password at the '
                         'next sign-in, and any device signed in on the '
                         'old password is signed out.'
-                    : 'This replaces the password of ${widget.email} '
+                  : 'This replaces the password of ${widget.email} '
                         'straight away. No email is sent.',
-                style: AppType.body(color: cc.textSecondary)),
+              style: AppType.body(color: cc.textSecondary),
+            ),
             const SizedBox(height: AppSpace.md),
             if (_done)
               SelectableText(
-                  'Email: ${widget.email}\n'
-                  'Temporary password: ${_password.text}',
-                  key: const ValueKey('staff-password-result'),
-                  style: AppType.body(color: cc.textPrimary)
-                      .copyWith(fontWeight: FontWeight.w700))
+                'Email: ${widget.email}\n'
+                'Temporary password: ${_password.text}',
+                key: const ValueKey('staff-password-result'),
+                style: AppType.body(
+                  color: cc.textPrimary,
+                ).copyWith(fontWeight: FontWeight.w700),
+              )
             else
-              Row(children: [
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey('staff-password-field'),
-                    controller: _password,
-                    decoration: InputDecoration(
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const ValueKey('staff-password-field'),
+                      controller: _password,
+                      decoration: InputDecoration(
                         labelText: 'Temporary password',
                         errorText: _error,
-                        errorMaxLines: 3),
+                        errorMaxLines: 3,
+                      ),
+                    ),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Generate new',
-                  icon: const Icon(Icons.casino_outlined, size: 18),
-                  onPressed: () => setState(
-                      () => _password.text = generateTempPassword()),
-                ),
-              ]),
+                  IconButton(
+                    tooltip: 'Generate new',
+                    icon: const Icon(Icons.casino_outlined, size: 18),
+                    onPressed: () =>
+                        setState(() => _password.text = generateTempPassword()),
+                  ),
+                ],
+              ),
           ],
         ),
-      ),
+      )),
       actions: [
         if (_done)
           TextButton(
-            onPressed: () => Clipboard.setData(ClipboardData(
-                text: 'Email: ${widget.email}\n'
-                    'Temporary password: ${_password.text}')),
+            onPressed: () => Clipboard.setData(
+              ClipboardData(
+                text:
+                    'Email: ${widget.email}\n'
+                    'Temporary password: ${_password.text}',
+              ),
+            ),
             child: const Text('Copy'),
           ),
         if (!_done)
           TextButton(
-              onPressed: _busy ? null : () => Navigator.pop(context),
-              child: const Text('Cancel')),
+            onPressed: _busy ? null : () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
         FilledButton(
           key: const ValueKey('staff-password-submit'),
           onPressed: _busy
               ? null
               : _done
-                  ? () => Navigator.pop(context)
-                  : _set,
-          child: Text(_done
-              ? 'Done'
-              : _busy
-                  ? 'Setting…'
-                  : 'Set password'),
+              ? () => Navigator.pop(context)
+              : _set,
+          child: Text(
+            _done
+                ? 'Done'
+                : _busy
+                ? 'Setting…'
+                : 'Set password',
+          ),
         ),
       ],
     );

@@ -28,7 +28,10 @@ function mountServiceRates(app, { express, db, log, requireStaffAny,
     const granted = (staff.perms || {})["rates.manage"] === true;
     const admin = owner || granted ||
       (staff.role === "systemAdmin" && staff.department !== "accounts");
-    return { email: gate.email, name: String(staff.name || gate.email),
+    // Supplier cost rates: only the logins that see booking costs.
+    const costs = admin || staff.department === "accounts" ||
+      (staff.perms || {})["accounts.costing"] === true;
+    return { email: gate.email, costs, name: String(staff.name || gate.email),
       department: String(staff.department || ""), owner, admin };
   };
   const route = (fn) => async (req, res, next) => {
@@ -77,7 +80,9 @@ function mountServiceRates(app, { express, db, log, requireStaffAny,
     const rows = who.admin
       ? all.map((r) => ({ ...r, standing: sr.standing(r, today) }))
       : all.filter((r) => sr.isCurrent(r, today))
-        .map((r) => sr.publicRow(kind, r));
+        .map((r) => (who.costs && r.costAdult != null
+          ? { ...sr.publicRow(kind, r), costAdult: r.costAdult }
+          : sr.publicRow(kind, r)));
     const imports = who.admin
       ? (await db.collection("serviceRateImports").where("kind", "==", kind)
         .get()).docs.map((d) => d.data() || {})

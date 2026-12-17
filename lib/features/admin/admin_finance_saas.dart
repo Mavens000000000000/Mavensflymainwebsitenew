@@ -75,7 +75,7 @@ class PostingCenterScreen extends ConsumerWidget {
     if (!perms.can('post')) return const _AdminOnly();
     return DefaultTabController(
       length: 2,
-      child: Column(
+      child: TablePageColumn(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Padding(
@@ -453,7 +453,7 @@ class _ServiceCostingScreenState
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
+      child: TablePageColumn(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Shared SectionToolbar + ToolbarSearch (premium pass):
@@ -990,7 +990,7 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
     // Save stays pinned. Same controllers/handlers.
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
+      child: TablePageColumn(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SectionToolbar(
@@ -1195,7 +1195,7 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
           canPop: !saving,
           child: AlertDialog(
         title: Text(index == null ? 'New Charge' : 'Edit Charge'),
-        content: SizedBox(
+        content: SingleChildScrollView(child: SizedBox(
           width: dialogWidth(context, 380),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
@@ -1216,7 +1216,7 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
                     suffixText: '%',
                     errorText: pctError)),
           ]),
-        ),
+        )),
         actions: [
           TextButton(
               onPressed:
@@ -1363,7 +1363,7 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
     // Same controllers/save — containers only.
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
+      child: TablePageColumn(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SectionToolbar(
@@ -1754,7 +1754,7 @@ class FinanceUsersScreen extends ConsumerWidget {
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
+      child: TablePageColumn(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Shared SectionToolbar + lg padding (premium pass).

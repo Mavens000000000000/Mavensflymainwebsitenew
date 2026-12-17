@@ -132,7 +132,7 @@ class _VendorFieldState extends ConsumerState<VendorField> {
         builder: (d) => AlertDialog(
               title: Text(
                   'New ${_serviceWords[_want] ?? ''} vendor'.replaceAll('  ', ' ')),
-              content: SizedBox(
+              content: SingleChildScrollView(child: SizedBox(
                 width: 380,
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   TextField(
@@ -160,7 +160,7 @@ class _VendorFieldState extends ConsumerState<VendorField> {
                       'Vendors screen.',
                       style: AppType.bodySmall(color: cc.textSecondary)),
                 ]),
-              ),
+              )),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(d, false),

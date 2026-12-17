@@ -42,7 +42,11 @@ class PickedRate {
       required this.tab,
       required this.basisText,
       required this.rate,
-      required this.currency});
+      required this.currency,
+      this.row = const {}});
+
+  /// The whole rate (hotel name, city, room type…), to fill a form.
+  final Map<String, dynamic> row;
 
   /// "Kiswa Towers · Makkah · Quad".
   final String title;
@@ -101,7 +105,7 @@ Future<Map<String, int>?> askRateQuantities(
             final line = priceBreakdown(r.rate, basis, counts(), r.currency);
             return AlertDialog(
               title: Text(r.title),
-              content: SizedBox(
+              content: SingleChildScrollView(child: SizedBox(
                 width: 420,
                 child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -138,7 +142,7 @@ Future<Map<String, int>?> askRateQuantities(
                                       : cc.textPrimary)
                               .copyWith(fontWeight: FontWeight.w700)),
                     ]),
-              ),
+              )),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(d),
@@ -160,15 +164,18 @@ const _wordKeys = [
 ];
 
 Future<PickedRate?> showServiceRatePicker(BuildContext context,
-        {required String kind, required bool b2b}) =>
+        {required String kind, required bool b2b, bool cost = false}) =>
     showDialog<PickedRate>(
         context: context,
-        builder: (_) => _Picker(kind: kind, b2b: b2b));
+        builder: (_) => _Picker(kind: kind, b2b: b2b, cost: cost));
 
 class _Picker extends ConsumerStatefulWidget {
-  const _Picker({required this.kind, required this.b2b});
+  const _Picker({required this.kind, required this.b2b, this.cost = false});
   final String kind;
   final bool b2b;
+
+  /// Picking what the supplier charges, not what the customer pays.
+  final bool cost;
 
   @override
   ConsumerState<_Picker> createState() => _State();
@@ -217,6 +224,7 @@ class _State extends ConsumerState<_Picker> {
 
   num _rate(Map<String, dynamic> r) {
     num of(String k) => num.tryParse('${r[k] ?? ''}') ?? 0;
+    if (widget.cost) return of('costAdult');
     final want = of(_b2b ? 'b2bAdult' : 'b2cAdult');
     return want > 0 ? want : of(_b2b ? 'b2cAdult' : 'b2bAdult');
   }
@@ -238,7 +246,9 @@ class _State extends ConsumerState<_Picker> {
           e,
     ];
     return AlertDialog(
-      title: const Text('Pick from Service Rates'),
+      title: Text(widget.cost
+          ? 'Pick the supplier cost from Service Rates'
+          : 'Pick from Service Rates'),
       content: SizedBox(
         width: 760,
         height: 520,
@@ -261,6 +271,7 @@ class _State extends ConsumerState<_Picker> {
               ),
             ),
             const SizedBox(width: AppSpace.sm),
+            if (!widget.cost)
             SegmentedButton<bool>(
               key: const ValueKey('rate-pick-b2b'),
               showSelectedIcon: false,
@@ -332,7 +343,9 @@ class _State extends ConsumerState<_Picker> {
                                       Text(
                                           rate > 0
                                               ? '$cur $rate'
-                                              : 'No rate',
+                                              : widget.cost
+                                                  ? 'No cost rate'
+                                                  : 'No rate',
                                           style: AppType.body(
                                                   color: cc.textPrimary)
                                               .copyWith(
@@ -352,7 +365,8 @@ class _State extends ConsumerState<_Picker> {
                                         tab: tab.key,
                                         basisText: basisText,
                                         rate: rate,
-                                        currency: cur)),
+                                        currency: cur,
+                                        row: r)),
                               );
                             }),
           ),

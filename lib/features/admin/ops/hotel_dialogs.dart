@@ -280,7 +280,7 @@ class _LeftEarlyDialogState extends State<_LeftEarlyDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Mark left early?'),
-      content: SizedBox(
+      content: SingleChildScrollView(child: SizedBox(
         width: dialogWidth(context, 440),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -326,7 +326,7 @@ class _LeftEarlyDialogState extends State<_LeftEarlyDialog> {
             ),
           ],
         ),
-      ),
+      )),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),

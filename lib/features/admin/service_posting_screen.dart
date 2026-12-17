@@ -4,6 +4,7 @@
 /// `/` search, Ctrl+A tick all shown, Ctrl+Enter post, Esc clear.
 library;
 
+import 'widgets/admin_responsive.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -442,7 +443,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
         context: context,
         builder: (context) => AlertDialog(
               title: Text('Reverse posting ${row.invoice}?'),
-              content: SizedBox(
+              content: SingleChildScrollView(child: SizedBox(
                 width: 440,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -469,7 +470,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                     ),
                   ],
                 ),
-              ),
+              )),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(context),
@@ -547,7 +548,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
       child: SizedBox(
         child: Padding(
           padding: const EdgeInsets.all(AppSpace.md),
-          child: Column(
+          child: TablePageColumn(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (!widget.embedded)

@@ -116,7 +116,7 @@ class _AdminGroupTicketsSectionState
         // virtualised; KPI tiles become one slim strip.
         return Padding(
           padding: const EdgeInsets.all(AppSpace.md),
-          child: Column(
+          child: TablePageColumn(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SectionToolbar(

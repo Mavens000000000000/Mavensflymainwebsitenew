@@ -204,7 +204,7 @@ class _AdminPackagesSectionState
         // instead of the whole page scrolling with eager tiles.
         return Padding(
           padding: const EdgeInsets.all(AppSpace.md),
-          child: Column(
+          child: TablePageColumn(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SectionToolbar(

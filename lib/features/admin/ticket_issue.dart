@@ -267,7 +267,7 @@ class _IssueState extends ConsumerState<TicketIssueDialog> {
                 style: AppType.bodySmall(color: cc.textSecondary)),
           ],
         ),
-        content: SizedBox(
+        content: SingleChildScrollView(child: SizedBox(
           width: dialogWidth(context, 440),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -300,7 +300,7 @@ class _IssueState extends ConsumerState<TicketIssueDialog> {
               ],
             ],
           ),
-        ),
+        )),
         actions: [
           TextButton(
             onPressed: _saving ? null : () => Navigator.pop(context),
