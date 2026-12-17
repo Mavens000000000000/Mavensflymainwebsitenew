@@ -483,7 +483,7 @@ const kDepartmentDefaults = <Department, List<String>>{
     // master rates the Sales catalogue reads.
     'notifications.view',
     'rates.view', 'rates.add', 'rates.edit', 'rates.upload',
-    'rates.publish', 'rates.archive', 'rates.manage',
+    'rates.publish', 'rates.archive',
     'packages.view', 'packages.create', 'packages.edit', 'packages.publish',
     'groupTickets.view', 'groupTickets.create', 'groupTickets.edit',
   ],

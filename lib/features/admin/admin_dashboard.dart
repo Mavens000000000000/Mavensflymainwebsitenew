@@ -119,7 +119,7 @@ const kWebsiteRail = <(String, List<String>)>[
   // Website editing left the Console (owner request 2026-12-16):
   // only the Google Sheets link stays; website leads go to Sales.
   ('WEBSITE', ['Google Sheets']),
-  ('RATES FOR SALES', ['Service Rate Management', 'Group Tickets']),
+  ('RATES FOR SALES', ['Group Tickets']),
   // Website enquiries are not here: every lead goes to Sales.
   ('BROCHURES & MEDIA', ['Service Catalogue', 'Documents']),
 ];
@@ -795,7 +795,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
           () => const ServiceRateManagementScreen(),
           (m) =>
               _superOnly(m) ||
-              m.department == Department.digitalMarketing ||
+              staffCan(m, 'rates.manage') ||
               (m.role == StaffRole.systemAdmin.id &&
                   m.department != Department.accounts),
           group: 'CONTENT & SYSTEM'),

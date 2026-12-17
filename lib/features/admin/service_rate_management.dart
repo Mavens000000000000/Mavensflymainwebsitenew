@@ -46,6 +46,10 @@ class _RatesState extends ConsumerState<ServiceRateManagementScreen> {
     _load();
   }
 
+  String? _city;
+  String? _standing;
+  String? _basis;
+
   Future<void> _load() async {
     final ask = ++_ask;
     setState(() => _error = '');
@@ -398,12 +402,32 @@ class _RatesState extends ConsumerState<ServiceRateManagementScreen> {
   @override
   Widget build(BuildContext context) {
     final sheet = _sheet;
-    final rows = [
+    final inCat = [
       for (final r in sheet?.rows ?? const <Map<String, dynamic>>[])
         if (rateInCategory(_cat, r) &&
             (_showAll || r['standing'] != 'Archived'))
           r,
     ];
+    List<String> opts(String k) => ({
+          for (final r in inCat)
+            if ('${r[k] ?? ''}'.trim().isNotEmpty) '${r[k]}'.trim(),
+        }.toList()
+          ..sort());
+    final rows = [
+      for (final r in inCat)
+        if ((_city == null || '${r['city'] ?? ''}'.trim() == _city) &&
+            (_standing == null || '${r['standing'] ?? ''}' == _standing) &&
+            (_basis == null || '${r['basis'] ?? ''}'.trim() == _basis))
+          r,
+    ];
+    // One state change on every ticked rate, then one reload.
+    Future<void> many(List<Map<String, dynamic>> chosen, String op) => _run(
+        () async {
+          for (final r in chosen) {
+            await _api.setState(_cat.kind, '${r['id']}', op);
+          }
+        },
+        '${chosen.length} rate${chosen.length == 1 ? '' : 's'} updated.');
     final edit = sheet?.canEdit == true;
     String rate(Map<String, dynamic> r, String k) =>
         r[k] == null ? '' : '${r[k]}'.replaceFirst(RegExp(r'\.0$'), '');
@@ -412,8 +436,8 @@ class _RatesState extends ConsumerState<ServiceRateManagementScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SectionToolbar(
           title: 'Service Rate Management',
-          subtitle: 'The rates quotations are priced from. Maintained by '
-              'Website & Digital Content; kept in this system only',
+          subtitle: 'Internal MavensFLY pricing for quotations and sales. '
+              'Never published to the website',
           count: sheet == null ? null : rows.length,
           actions: [
             if (edit) ...[
@@ -487,7 +511,112 @@ class _RatesState extends ConsumerState<ServiceRateManagementScreen> {
             rowId: (r) => '${r['id']}',
             searchHint: 'Search ${_cat.label.toLowerCase()}',
             exportName: '${_cat.key}-rates',
+            toolbarExtras: [
+              FilterDropdown<String?>(
+                label: 'City',
+                value: _city,
+                items: [null, ...opts('city')],
+                display: (v) => v ?? 'All',
+                onChanged: (v) => setState(() => _city = v),
+              ),
+              FilterDropdown<String?>(
+                label: 'Status',
+                value: _standing,
+                items: [null, ...opts('standing')],
+                display: (v) => v ?? 'All',
+                onChanged: (v) => setState(() => _standing = v),
+              ),
+              FilterDropdown<String?>(
+                label: 'Rate basis',
+                value: _basis,
+                items: [null, ...opts('basis')],
+                display: (v) => v ?? 'All',
+                onChanged: (v) => setState(() => _basis = v),
+              ),
+              if (_city != null || _standing != null || _basis != null)
+                TextButton(
+                    key: const ValueKey('rates-filter-clear'),
+                    onPressed: () => setState(
+                        () => _city = _standing = _basis = null),
+                    child: const Text('Clear all')),
+            ],
+            bulkActions: !edit
+                ? const []
+                : [
+                    AppBulkAction(
+                        label: 'Delete (archive)',
+                        icon: Icons.delete_outline,
+                        onRun: (c) => many(c, 'archive')),
+                    AppBulkAction(
+                        label: 'Switch off',
+                        icon: Icons.toggle_off_outlined,
+                        onRun: (c) => many(c, 'deactivate')),
+                    AppBulkAction(
+                        label: 'Switch on',
+                        icon: Icons.toggle_on_outlined,
+                        onRun: (c) => many(c, 'activate')),
+                    AppBulkAction(
+                        label: 'Restore',
+                        icon: Icons.restore,
+                        onRun: (c) => many([
+                              for (final r in c)
+                                if (r['archived'] == true) r,
+                            ], 'restore')),
+                  ],
             columns: [
+              // Edit, history and delete sit first: the table is wide
+              // and they used to be scrolled out of sight on the right.
+              if (edit)
+                AppColumn(
+                    id: 'actions',
+                    label: 'Actions',
+                    width: 118,
+                    minWidth: 118,
+                    searchable: false,
+                    text: (_) => '',
+                    cell: (context, r) => FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                  key: ValueKey('rate-edit-${r['id']}'),
+                                  tooltip: 'Edit rate',
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                      minWidth: 34, minHeight: 34),
+                                  onPressed: () => _edit(r),
+                                  icon: const Icon(Icons.edit_outlined,
+                                      size: 17)),
+                              IconButton(
+                                  tooltip: 'Rate history',
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                      minWidth: 34, minHeight: 34),
+                                  onPressed: () => _history(r),
+                                  icon: const Icon(Icons.history, size: 17)),
+                              IconButton(
+                                  key: ValueKey('rate-delete-${r['id']}'),
+                                  tooltip: r['archived'] == true
+                                      ? 'Restore rate'
+                                      : 'Delete rate (kept in the archive)',
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                      minWidth: 34, minHeight: 34),
+                                  onPressed: () => many([r],
+                                      r['archived'] == true
+                                          ? 'restore'
+                                          : 'archive'),
+                                  icon: Icon(
+                                      r['archived'] == true
+                                          ? Icons.restore
+                                          : Icons.delete_outline,
+                                      size: 17,
+                                      color: r['archived'] == true
+                                          ? null
+                                          : cc.error)),
+                            ]))),
               AppColumn(
                   id: 'name', label: 'Name', flex: 3, text: (r) => '${r['name'] ?? ''}'),
               for (final f in sheet.fields)

@@ -36,7 +36,7 @@ void main() {
       for (final p in [
         'content.view', 'content.edit',
         'marketing.view', 'marketing.manage',
-        'rates.manage', 'rates.publish', 'packages.publish',
+        'rates.publish', 'packages.publish',
         'notifications.view',
       ]) {
         expect(staffCan(me, p), isTrue, reason: p);

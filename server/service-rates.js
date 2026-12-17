@@ -21,14 +21,12 @@ function mountServiceRates(app, { express, db, log, requireStaffAny,
     const owner = SUPER_ADMINS.includes(gate.email);
     const staff = owner ? { name: "CEO", department: "super" }
       : ((await db.collection("staff").doc(gate.email).get()).data() || {});
-    // Admin's catalogue: the CEO, an Admin (Manager), or a login given
-    // `rates.manage`. Never the Accounts department.
-    const admin = owner || (staff.department !== "accounts" &&
-      (staff.role === "systemAdmin" ||
-        // The Website & Digital Content department owns the master
-        // rates the Sales catalogue reads (owner decision 2026-12-14).
-        staff.department === "digitalMarketing" ||
-        (staff.perms || {})["rates.manage"] === true));
+    // Internal ERP pricing: the CEO, an Admin (Manager), or a login
+    // given `rates.manage` in User Management. Never by department:
+    // Website & Digital Content has no say here (owner, 2026-12-17).
+    const granted = (staff.perms || {})["rates.manage"] === true;
+    const admin = owner || granted ||
+      (staff.role === "systemAdmin" && staff.department !== "accounts");
     return { email: gate.email, name: String(staff.name || gate.email),
       department: String(staff.department || ""), owner, admin };
   };
@@ -92,9 +90,8 @@ function mountServiceRates(app, { express, db, log, requireStaffAny,
   /** Admin adds, changes, switches, archives, restores or imports. */
   app.post("/admin/service-rates", route(async (req, res, who) => {
     if (!who.admin) {
-      res.status(403).json({ error: who.department === "accounts"
-        ? "Service rates are maintained by Admin, not Accounts."
-        : "Only Admin changes service rates." });
+      res.status(403).json({ error: "Only the CEO, an Admin (Manager) " +
+        "or a login given \"Maintain master service rates\" changes service rates." });
       return;
     }
     const kind = kindOf(req, res);
