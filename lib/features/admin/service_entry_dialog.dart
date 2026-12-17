@@ -153,6 +153,66 @@ class _Pill extends StatelessWidget {
   );
 }
 
+/// One service of a sale: its invoice line and its own vendor cost.
+class _Line {
+  const _Line({
+    required this.type,
+    required this.item,
+    required this.vendorId,
+    required this.costService,
+    required this.costPkr,
+    required this.currency,
+    required this.costWhole,
+    required this.rate,
+  });
+  final EntryType type;
+  final InvoiceItem item;
+
+  /// '' when no cost was entered for this service.
+  final String vendorId;
+  final String costService;
+  final num costPkr;
+  final String currency;
+  final num costWhole;
+  final double rate;
+}
+
+/// Invoices that look like [items] already sold to [customer]: the same
+/// service line, or the same kind of service for the same amount within
+/// the last 30 days. Also a line entered twice in [items] itself.
+List<String> possibleDuplicateSales(
+    List<InvoiceDoc> invoices, String customer, List<InvoiceItem> items,
+    {DateTime? now}) {
+  final who = customer.trim().toLowerCase();
+  final today = now ?? DateTime.now();
+  String norm(String t) => t.trim().toLowerCase();
+  String kind(String t) => norm(t.split(':').first);
+  final out = <String>[];
+  for (var i = 0; i < items.length; i++) {
+    if (items.take(i).any((x) => norm(x.title) == norm(items[i].title))) {
+      out.add('"${items[i].title}" is on this entry twice.');
+    }
+  }
+  for (final d in invoices) {
+    if (d.kind != 'invoice' || d.status == 'cancelled') continue;
+    if (norm(d.customerName) != who && norm(d.agencyName) != who) continue;
+    final recent = d.createdAt != null &&
+        today.difference(d.createdAt!).inDays.abs() <= 30;
+    for (final item in items) {
+      final same = d.items.any((x) =>
+          norm(x.title) == norm(item.title) ||
+          (recent &&
+              kind(x.title) == kind(item.title) &&
+              x.totalPkr == item.totalPkr));
+      if (same) {
+        out.add('Invoice ${d.number} for ${d.customerName} already has '
+            '"${item.title}" (${moneyPkr(item.totalPkr)}).');
+      }
+    }
+  }
+  return out;
+}
+
 Future<void> showServiceEntryDialog(
   BuildContext context, {
   String service = 'ticket',
@@ -188,6 +248,9 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
 
   /// The sale as typed in SAR, USD… with its ROE; null for rupees.
   FxPrice? _saleFx;
+
+  /// Services already added to this sale; the form holds one more.
+  final List<_Line> _lines = [];
   DateTime _date = DateTime.now();
   bool _agent = false;
   List<Airport> _airports = const [];
@@ -234,13 +297,11 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
     for (final f in t.fields) f.key: _ctl(f.key).text.trim(),
   };
 
-  Future<void> _save(EntryType type) async {
+  /// The service in the form as one line of the sale, or why not.
+  (_Line?, String) _lineOf(EntryType type) {
     final values = _values(type);
-    final amount =
-        parseAmount(_amount.text) ?? 0;
-    var problem = _customer.text.trim().length < 2
-        ? 'Enter the customer or agent.'
-        : entryProblem(type, values);
+    final amount = parseAmount(_amount.text) ?? 0;
+    var problem = entryProblem(type, values);
     if (problem.isEmpty) {
       for (final f in type.fields.where((f) => f.type == 'airport')) {
         final v = values[f.key]!;
@@ -263,54 +324,15 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       problem = 'Enter the sale amount.';
     }
     final me = ref.read(staffSelfProvider).value;
-    final parties = ref.read(partiesProvider).value ?? const <Party>[];
     final withCost =
         canAllocateCosts(me) && (_vendorId.isNotEmpty || _costWhole > 0);
     final costService = type.dept.isEmpty ? _costService : type.dept;
-    InvoiceDoc invoice(String number, {String id = ''}) {
-      final name = _customer.text.trim();
-      final note = _note.text.trim();
-      final known = parties
-          .where((p) => p.name.toLowerCase() == name.toLowerCase())
-          .firstOrNull;
-      return InvoiceDoc(
-        id: id,
-        number: number,
-        partyType: _agent ? 'b2b' : 'b2c',
-        customerName: name,
-        phone: known?.phone ?? '',
-        email: known?.email ?? '',
-        dept: type.dept,
-        serviceCategory: type.label,
-        items: [
-          InvoiceItem(
-            title: entrySummary(type, values),
-            unitPkr: amount,
-            details: [
-              for (final d in entryDetails(type, values)) ItemDetail(d.l, d.v),
-              // Kept only while it still comes to the rupees saved.
-              if (_saleFx case final fx?
-                  when ((double.tryParse(fx.amount.replaceAll(',', '')) ??
-                                      0) *
-                                  (double.tryParse(fx.rate) ?? 0) -
-                              amount)
-                          .abs() <
-                      1)
-                ItemDetail('Priced at',
-                    '${fx.currency} ${fx.amount} at ROE ${fx.rate}'),
-            ],
-          ),
-        ],
-        notes: note,
-        createdBy: ref.read(finPermsProvider).email,
-        createdAt: _date,
-      );
-    }
-
     if (problem.isEmpty && withCost) {
       problem =
           costLineProblem(
-            invoice: invoice('-'),
+            invoice: const InvoiceDoc(
+                id: '', number: '-', customerName: '', phone: '',
+                dept: '', items: [], createdBy: ''),
             vendorId: _vendorId,
             service: costService,
             amountPkr: _costPkr,
@@ -323,7 +345,151 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
         problem = 'Choose what the cost is counted under.';
       }
     }
-    if (problem.isNotEmpty) return setState(() => _error = problem);
+    if (problem.isNotEmpty) return (null, problem);
+    final fx = _saleFx;
+    return (
+      _Line(
+        type: type,
+        item: InvoiceItem(
+          title: entrySummary(type, values),
+          unitPkr: amount,
+          details: [
+            for (final d in entryDetails(type, values)) ItemDetail(d.l, d.v),
+            // Kept only while it still comes to the rupees saved.
+            if (fx != null &&
+                ((double.tryParse(fx.amount.replaceAll(',', '')) ?? 0) *
+                                (double.tryParse(fx.rate) ?? 0) -
+                            amount)
+                        .abs() <
+                    1)
+              ItemDetail(
+                  'Priced at', '${fx.currency} ${fx.amount} at ROE ${fx.rate}'),
+          ],
+        ),
+        vendorId: withCost ? _vendorId : '',
+        costService: costService,
+        costPkr: withCost ? _costPkr : 0,
+        currency: _currency,
+        costWhole: _costWhole,
+        rate: _rateValue,
+      ),
+      '',
+    );
+  }
+
+  /// True while nothing has been typed for the service in the form.
+  bool _blank(EntryType type) =>
+      _amount.text.trim().isEmpty &&
+      _vendorId.isEmpty &&
+      _cost.text.trim().isEmpty &&
+      _values(type).values.every((v) => v.isEmpty);
+
+  /// Keeps the service in the form as a line and clears the form for
+  /// the next one.
+  void _addLine(EntryType type) {
+    final (line, problem) = _lineOf(type);
+    if (line == null) return setState(() => _error = problem);
+    setState(() {
+      _lines.add(line);
+      _error = '';
+      for (final f in type.fields) {
+        _ctl(f.key).clear();
+      }
+      _amount.clear();
+      _cost.clear();
+      _rate.clear();
+      _saleFx = null;
+      _vendorId = '';
+      _currency = 'PKR';
+    });
+  }
+
+  /// Asks before saving a sale that looks like one already entered.
+  Future<bool> _confirmDuplicates(List<String> found) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          key: const ValueKey('entry-duplicate'),
+          title: const Text('This may already be entered'),
+          content: SingleChildScrollView(
+            child: SizedBox(
+              width: 440,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final f in found)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(f),
+                    ),
+                  const Text(
+                      'Saving again puts the sale on the account a second '
+                      'time.'),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              key: const ValueKey('entry-duplicate-back'),
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Go back'),
+            ),
+            FilledButton(
+              key: const ValueKey('entry-duplicate-save'),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Save anyway'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  Future<void> _save(EntryType type) async {
+    final name = _customer.text.trim();
+    if (name.length < 2) {
+      return setState(() => _error = 'Enter the customer or agent.');
+    }
+    final lines = [..._lines];
+    // The service still in the form is part of the sale, unless
+    // services were added and the form was left empty.
+    if (lines.isEmpty || !_blank(type)) {
+      final (line, problem) = _lineOf(type);
+      if (line == null) return setState(() => _error = problem);
+      lines.add(line);
+    }
+    final parties = ref.read(partiesProvider).value ?? const <Party>[];
+    final total = lines.fold<num>(0, (s, l) => s + l.item.totalPkr);
+    InvoiceDoc invoice(String number, {String id = ''}) {
+      final known = parties
+          .where((p) => p.name.toLowerCase() == name.toLowerCase())
+          .firstOrNull;
+      return InvoiceDoc(
+        id: id,
+        number: number,
+        partyType: _agent ? 'b2b' : 'b2c',
+        customerName: name,
+        phone: known?.phone ?? '',
+        email: known?.email ?? '',
+        // One invoice is counted under one department: the first
+        // service's.
+        dept: lines.first.type.dept,
+        serviceCategory:
+            {for (final l in lines) l.type.label}.join(', '),
+        items: [for (final l in lines) l.item],
+        notes: _note.text.trim(),
+        createdBy: ref.read(finPermsProvider).email,
+        createdAt: _date,
+      );
+    }
+
+    final found = possibleDuplicateSales(
+        ref.read(invoicesProvider).value ?? const <InvoiceDoc>[],
+        name,
+        [for (final l in lines) l.item]);
+    if (found.isNotEmpty && !await _confirmDuplicates(found)) return;
+    if (!mounted) return;
     setState(() {
       _saving = true;
       _error = '';
@@ -337,25 +503,28 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       // ONE posting: the invoice, whose save puts the sale on the
       // customer's account. Nothing else records this sale.
       final saved = await repo.saveInvoice(invoice(number));
-      var said =
-          'Invoice $number saved: ${moneyPkr(amount)} on '
-          '${_customer.text.trim()}.';
+      var said = 'Invoice $number saved: ${moneyPkr(total)} on $name.';
       if (!saved.ledgerPosted) said = saved.reason;
-      if (withCost) {
-        final vendor = parties.firstWhere((v) => v.id == _vendorId);
+      // Each service's cost goes to its own vendor's account.
+      var n = 0;
+      for (var i = 0; i < lines.length; i++) {
+        final l = lines[i];
+        if (l.vendorId.isEmpty) continue;
+        final vendor = parties.firstWhere((v) => v.id == l.vendorId);
         final bill = buildCostBill(
           invoice: invoice(number, id: saved.id),
-          n: 1,
+          n: ++n,
           vendorId: vendor.id,
           vendorName: vendor.name,
-          service: costService,
-          amountPkr: _costPkr,
+          service: l.costService,
+          amountPkr: l.costPkr,
           by: perms.email,
           approved: perms.can('approve'),
           now: DateTime.now(),
-          currency: _currency,
-          fxAmount: _costWhole,
-          fxRate: _rateValue,
+          note: costLineTag(i, l.item.title),
+          currency: l.currency,
+          fxAmount: l.costWhole,
+          fxRate: l.rate,
         );
         try {
           await ref
@@ -371,8 +540,8 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
               '${vendor.name}.';
         } catch (e) {
           said +=
-              ' The cost was NOT posted ($e): add it from Costs and '
-              'vendors on this invoice.';
+              ' The cost for ${vendor.name} was NOT posted ($e): add it '
+              'from Costs and vendors on this invoice.';
         }
       }
       if (!mounted) return;
@@ -380,10 +549,9 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       final sent = await uploadDocumentsFor(
           context, ref.read(documentVaultProvider), _files,
           category: 'invoice',
-          link: DocLink('invoice', number,
-              '$number · ${_customer.text.trim()}'),
+          link: DocLink('invoice', number, '$number · $name'),
           bookingId: number,
-          partyName: _customer.text.trim());
+          partyName: name);
       if (sent.isNotEmpty) said += ' $sent';
       if (!mounted) return;
       Navigator.pop(context);
@@ -701,6 +869,8 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
     ];
     final amount =
         parseAmount(_amount.text) ?? 0;
+    // Kept loaded: the save checks it for a sale entered before.
+    ref.watch(invoicesProvider);
     final wide = MediaQuery.sizeOf(context).width >= 560;
     final canCost = canAllocateCosts(ref.watch(staffSelfProvider).value);
     final rates = canCost ? ref.watch(rateTableProvider).value : null;
@@ -851,6 +1021,40 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              if (_lines.isNotEmpty) ...[
+                                _section(
+                                  'SERVICES ON THIS SALE',
+                                  Icons.playlist_add_check,
+                                  Column(children: [
+                                    for (final (i, l) in _lines.indexed)
+                                      ListTile(
+                                        key: ValueKey('entry-line-$i'),
+                                        dense: true,
+                                        contentPadding: EdgeInsets.zero,
+                                        title: Text(l.item.title,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis),
+                                        subtitle: Text(
+                                          l.vendorId.isEmpty
+                                              ? 'Sale ${moneyPkr(l.item.totalPkr)}  ·  cost not entered'
+                                              : 'Sale ${moneyPkr(l.item.totalPkr)}  ·  cost '
+                                                  '${moneyPkr(l.costPkr)} to '
+                                                  '${allParties.where((p) => p.id == l.vendorId).firstOrNull?.name ?? 'vendor'}',
+                                        ),
+                                        trailing: IconButton(
+                                          key: ValueKey('entry-line-remove-$i'),
+                                          tooltip: 'Remove this service',
+                                          icon: const Icon(
+                                              Icons.delete_outline,
+                                              size: 20),
+                                          onPressed: () => setState(
+                                              () => _lines.removeAt(i)),
+                                        ),
+                                      ),
+                                  ]),
+                                ),
+                                const SizedBox(height: 16),
+                              ],
                               _section(
                                 'CUSTOMER',
                                 Icons.person_outline,
@@ -988,6 +1192,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                   SizedBox(
                                     width: inner,
                                     child: FxConvert(
+                                      key: ValueKey('entry-sale-fx-${_lines.length}'),
                                       what: 'Sale',
                                       pkr: _amount,
                                       onChanged: (fx) =>
@@ -1275,7 +1480,9 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  type.label,
+                                  _lines.isEmpty
+                                      ? type.label
+                                      : '${_lines.length} added + ${type.label}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: AppType.bodySmall(
@@ -1283,7 +1490,9 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                   ),
                                 ),
                                 Text(
-                                  amount > 0 ? moneyPkr(amount) : 'PKR —',
+                                  amount + _lines.fold<num>(0, (t, l) => t + l.item.totalPkr) > 0
+                                      ? moneyPkr(amount + _lines.fold<num>(0, (t, l) => t + l.item.totalPkr))
+                                      : 'PKR —',
                                   key: const ValueKey('entry-total'),
                                   maxLines: 1,
                                   style: AppType.body().copyWith(
@@ -1301,6 +1510,13 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                     TextButton(
                       onPressed: () => Navigator.pop(context),
                       child: const Text('Cancel'),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      key: const ValueKey('entry-add-line'),
+                      onPressed: _saving ? null : () => _addLine(type),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Add another service'),
                     ),
                     const SizedBox(width: 8),
                     FilledButton.icon(
@@ -1329,8 +1545,9 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                           children: [
                             info,
                             const SizedBox(height: 8),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
+                            Wrap(
+                              alignment: WrapAlignment.end,
+                              runSpacing: 8,
                               children: actions,
                             ),
                           ],

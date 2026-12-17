@@ -17,7 +17,9 @@ const _airports = [
 ];
 
 Future<void> _pump(WidgetTester t, String service, Size size,
-    {EntryTypeBook book = const EntryTypeBook(), StaffMember? me}) async {
+    {EntryTypeBook book = const EntryTypeBook(),
+    StaffMember? me,
+    List<InvoiceDoc> invoices = const []}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
@@ -26,6 +28,7 @@ Future<void> _pump(WidgetTester t, String service, Size size,
       entryTypeBookProvider.overrideWith((ref) => Stream.value(book)),
       partiesProvider.overrideWith((ref) => Stream.value(const <Party>[])),
       staffSelfProvider.overrideWith((ref) => Stream.value(me)),
+      invoicesProvider.overrideWith((ref) => Stream.value(invoices)),
       rateTableProvider.overrideWith((ref) => Stream.value(RateTable.empty)),
     ],
     child: MaterialApp(
@@ -203,6 +206,118 @@ void main() {
         findsOneWidget);
     expect(find.descendant(of: profit, matching: find.textContaining('12,500', findRichText: true)),
         findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  InvoiceDoc sold(String number, String who, String title, num pkr,
+          {String status = 'unpaid', DateTime? at}) =>
+      InvoiceDoc(
+          id: number, number: number, customerName: who, phone: '',
+          dept: '', status: status, createdAt: at,
+          items: [InvoiceItem(title: title, unitPkr: pkr)], createdBy: 'x');
+
+  test('a repeat sale is found by client and service; other clients, '
+      'cancelled invoices and old look-alikes are not', () {
+    final now = DateTime(2026, 12, 17);
+    final books = [
+      sold('A1', 'Al Noor Travels', 'Hotel: Ali, Swissotel', 90000, at: now),
+      sold('A2', 'al noor travels', 'Visa: Sara, Umrah', 40000, at: now),
+      sold('A3', 'Al Noor Travels', 'Visa: Omar, Umrah', 40000,
+          at: DateTime(2026, 6, 1)),
+      sold('A4', 'Al Noor Travels', 'Hotel: Ali, Swissotel', 90000,
+          status: 'cancelled', at: now),
+      sold('B1', 'Fly Deals', 'Hotel: Ali, Swissotel', 90000, at: now),
+    ];
+    List<String> dup(String who, String title, num pkr) =>
+        possibleDuplicateSales(
+            books, who, [InvoiceItem(title: title, unitPkr: pkr)], now: now);
+    // The same line for the same client.
+    expect(dup('Al Noor Travels', 'hotel: ali, swissotel', 95000),
+        [contains('Invoice A1')]);
+    // The same kind of service for the same amount this month.
+    expect(dup('Al Noor Travels', 'Visa: Bilal, Umrah', 40000),
+        [contains('Invoice A2')]);
+    expect(dup('Al Noor Travels', 'Visa: Bilal, Umrah', 45000), isEmpty);
+    expect(dup('Someone Else', 'Hotel: Ali, Swissotel', 90000), isEmpty);
+    // Twice on the one entry.
+    expect(
+        possibleDuplicateSales(const [], 'X', const [
+          InvoiceItem(title: 'Visa: Sara', unitPkr: 1),
+          InvoiceItem(title: 'visa: sara', unitPkr: 2),
+        ]),
+        [contains('on this entry twice')]);
+  });
+
+  testWidgets('services are added one by one, each with its own amount; '
+      'a repeat is asked about before anything is saved', (t) async {
+    await _pump(t, 'c1', const Size(1400, 1200),
+        invoices: [
+          sold('MF-1', 'Al Noor Travels', 'Travel insurance: P-100', 5000,
+              at: DateTime.now()),
+        ],
+        book: EntryTypeBook.fromMap({
+          'types': [
+            {
+              'id': 'c1',
+              'label': 'Travel insurance',
+              'dept': '',
+              'fields': [
+                {'key': 'f1', 'label': 'Policy number', 'type': 'text'}
+              ]
+            }
+          ]
+        }));
+    Finder field(String k) => find.descendant(
+        of: find.byKey(ValueKey(k)), matching: find.byType(TextField));
+    Future<void> type(String k, String v) async {
+      final f = find.byKey(ValueKey(k));
+      await t.enterText(
+          t.widget(f) is TextField ? f : field(k).first, v);
+      await t.pump();
+    }
+
+    // Nothing typed: there is nothing to add.
+    await t.tap(find.byKey(const ValueKey('entry-add-line')));
+    await t.pump();
+    expect(find.byKey(const ValueKey('entry-line-0')), findsNothing);
+    expect(find.byKey(const ValueKey('entry-error')), findsOneWidget);
+
+    await type('entry-f1', 'P-100');
+    await type('entry-amount', '5000');
+    await t.tap(find.byKey(const ValueKey('entry-add-line')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('entry-line-0')), findsOneWidget);
+    expect(find.textContaining('Travel insurance: P-100'), findsOneWidget);
+    // The form is clear for the next service.
+    expect(
+        t.widget<TextField>(find.byKey(const ValueKey('entry-amount')))
+            .controller!
+            .text,
+        '');
+    await type('entry-f1', 'P-200');
+    await type('entry-amount', '7000');
+    expect(t.widget<Text>(find.byKey(const ValueKey('entry-total'))).data,
+        'PKR 12,000');
+
+    await t.tap(field('entry-customer-').first);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Add a new customer or agent…').hitTestable().last);
+    await t.pumpAndSettle();
+    await t.enterText(
+        find.byKey(const ValueKey('entry-ask')), 'Al Noor Travels');
+    await t.tap(find.byKey(const ValueKey('entry-ask-ok')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('entry-save')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('entry-duplicate')), findsOneWidget);
+    expect(find.textContaining('Invoice MF-1'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('entry-duplicate-back')));
+    await t.pumpAndSettle();
+    // Still open, both services kept.
+    expect(find.byKey(const ValueKey('entry-line-0')), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('entry-line-remove-0')));
+    await t.pump();
+    expect(find.byKey(const ValueKey('entry-line-0')), findsNothing);
     expect(t.takeException(), isNull);
   });
 }
