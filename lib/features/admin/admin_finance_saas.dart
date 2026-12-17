@@ -128,6 +128,19 @@ class _SingleEntries extends ConsumerWidget {
     final groups =
         <(String, IconData, List<(IconData, String, String, VoidCallback)>)>[
       (
+        'NEW SALE',
+        Icons.add_circle_outline,
+        [
+          (
+            Icons.post_add_outlined,
+            'New sale entry',
+            'Service details, B2B or B2C client, vendor cost and '
+                'documents in one entry. Posts to both accounts.',
+            () => showServiceEntryDialog(context)
+          ),
+        ]
+      ),
+      (
         'MONEY IN',
         Icons.south_west,
         [
@@ -147,7 +160,8 @@ class _SingleEntries extends ConsumerWidget {
           (
             Icons.account_balance_wallet_outlined,
             'Pay a vendor',
-            'Settle what is owed to a supplier.',
+            'Money paid out only. A sale with its cost is a New sale '
+                'entry.',
             () => showVoucherDialog(context, VoucherType.payment)
           ),
           (
@@ -256,7 +270,7 @@ class _SingleEntries extends ConsumerWidget {
     final other = WorkPanel(
       key: const ValueKey('posting-other-work'),
       title: 'Record something else',
-      subtitle: 'Money in, money out and corrections.',
+      subtitle: 'A new sale, money in, money out and corrections.',
       bodyPadding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         for (final (title, icon, actions) in groups) ...[

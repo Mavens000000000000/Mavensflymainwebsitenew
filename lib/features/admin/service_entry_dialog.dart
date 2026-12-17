@@ -5,6 +5,7 @@
 library;
 
 import 'widgets/profit_gate.dart';
+import 'widgets/fx_convert.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -181,6 +182,12 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
   final _customer = TextEditingController();
   final _amount = TextEditingController();
   final _note = TextEditingController();
+
+  /// Passport, ticket, voucher…: sent once the entry is saved.
+  final List<PickedDoc> _files = [];
+
+  /// The sale as typed in SAR, USD… with its ROE; null for rupees.
+  FxPrice? _saleFx;
   DateTime _date = DateTime.now();
   bool _agent = false;
   List<Airport> _airports = const [];
@@ -281,6 +288,16 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
             unitPkr: amount,
             details: [
               for (final d in entryDetails(type, values)) ItemDetail(d.l, d.v),
+              // Kept only while it still comes to the rupees saved.
+              if (_saleFx case final fx?
+                  when ((double.tryParse(fx.amount.replaceAll(',', '')) ??
+                                      0) *
+                                  (double.tryParse(fx.rate) ?? 0) -
+                              amount)
+                          .abs() <
+                      1)
+                ItemDetail('Priced at',
+                    '${fx.currency} ${fx.amount} at ROE ${fx.rate}'),
             ],
           ),
         ],
@@ -352,12 +369,22 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
           said +=
               ' Cost ${moneyPkr(bill.amountPkr)} is owed to '
               '${vendor.name}.';
-        } catch (_) {
+        } catch (e) {
           said +=
-              ' The cost was NOT posted: add it from Costs and vendors '
-              'on this invoice.';
+              ' The cost was NOT posted ($e): add it from Costs and '
+              'vendors on this invoice.';
         }
       }
+      if (!mounted) return;
+      // Kept against the invoice: one place for the sale's papers.
+      final sent = await uploadDocumentsFor(
+          context, ref.read(documentVaultProvider), _files,
+          category: 'invoice',
+          link: DocLink('invoice', number,
+              '$number · ${_customer.text.trim()}'),
+          bookingId: number,
+          partyName: _customer.text.trim());
+      if (sent.isNotEmpty) said += ' $sent';
       if (!mounted) return;
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(said)));
@@ -715,7 +742,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Add entry',
+                          'New sale entry',
                           style: AppType.h3().copyWith(fontSize: 18),
                         ),
                         const SizedBox(height: 2),
@@ -956,6 +983,17 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                 'AMOUNT',
                                 Icons.payments_outlined,
                                 grid([
+                                  // Sold in SAR, USD…: the amount and
+                                  // ROE fill the rupee box below.
+                                  SizedBox(
+                                    width: inner,
+                                    child: FxConvert(
+                                      what: 'Sale',
+                                      pkr: _amount,
+                                      onChanged: (fx) =>
+                                          setState(() => _saleFx = fx),
+                                    ),
+                                  ),
                                   cell(
                                     TextField(
                                       key: const ValueKey('entry-amount'),
@@ -994,6 +1032,15 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                       decoration: const InputDecoration(
                                         labelText: 'Note (optional)',
                                       ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: inner,
+                                    child: AttachDocumentsField(
+                                      key: const ValueKey('entry-files'),
+                                      files: _files,
+                                      label: 'Attach documents: passport, '
+                                          'ticket, visa, voucher (optional)',
                                     ),
                                   ),
                                 ]),
