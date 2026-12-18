@@ -26,7 +26,8 @@ class PostingField {
   const PostingField(this.key, this.label, this.type, this.required,
       {this.need = false});
 
-  /// Not asked for at import, but needed before the row can be posted.
+  /// Not asked for at import: a reminder to fill it in later. It never
+  /// holds a posting back (owner decision, 17 Dec).
   final bool need;
   final String key;
   final String label;

@@ -336,7 +336,12 @@ class _State extends ConsumerState<ServicePostingScreen> {
     final go = await showDialog<bool>(
         context: context,
         builder: (_) => _PreviewDialog(
-            file: file.name, result: preview, fields: keyFields(_board!)));
+            file: file.name,
+            result: preview,
+            // The template's columns first, then what the check always
+            // showed; empty values are left out of each line anyway.
+            fields: {...keyFields(_board!), ..._board!.fields.take(4)}
+                .toList()));
     if (go != true || !mounted) return;
     final done = await _run(
         () => _api.import(_service, file.name, table, dryRun: false));
@@ -1235,7 +1240,7 @@ class _PreviewDialog extends StatelessWidget {
                         Expanded(
                           child: Text(
                               'Row ${x.line}: ${[
-                                for (final f in fields.take(4))
+                                for (final f in fields.take(6))
                                   '${x.fields[f.key] ?? ''}',
                               ].where((s) => s.isNotEmpty).join(' · ')}'
                               '${x.agentName.isEmpty ? '' : ' › ${x.agentName}'}'

@@ -28,7 +28,7 @@ await db.doc('parties/V1').set({ name: 'Saudi Visa Centre', type: 'vendor', enab
 await db.doc('parties/V2').set({ name: 'Makkah Towers', type: 'vendor', enabled: true });
 
 console.log('\n1. templates carry only what identifies the record');
-check('visa: the owner\'s format: name, passport, visa type, gender', JSON.stringify(sp.template('visa')) === JSON.stringify([['Passenger name', 'Passport number', 'Visa type', 'Gender'], ['Muhammad Ali', 'AB1234567', 'Umrah', 'Male']]), JSON.stringify(sp.template('visa')));
+check('visa: the owner\'s format: name, passport, visa type, gender', JSON.stringify(sp.template('visa')) === JSON.stringify([['Passenger name', 'Passport number', 'Visa type', 'Gender'], ['Muhammad Ali (example)', 'AB1234567', 'Umrah', 'Male']]), JSON.stringify(sp.template('visa')));
 for (const s of Object.keys(sp.SERVICES)) {
   const t = sp.template(s);
   const own = t[1].map((v, i) => (i === 0 ? 'Zainab Bibi' : v));

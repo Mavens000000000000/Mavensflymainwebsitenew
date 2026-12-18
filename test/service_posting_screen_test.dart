@@ -197,7 +197,7 @@ class _VisaApi extends _FakeApi {
       ],
       template: const [
         ['Passenger name', 'Passport number', 'Visa type', 'Gender'],
-        ['Muhammad Ali', 'AB1234567', 'Umrah', 'Male'],
+        ['Muhammad Ali (example)', 'AB1234567', 'Umrah', 'Male'],
       ],
       rows: b.rows,
       agents: b.agents,

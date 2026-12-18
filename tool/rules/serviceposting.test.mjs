@@ -256,9 +256,13 @@ check('a visa row without nationality, passport expiry, country and gender is re
 console.log('\ngender in the visa import (owner format, 19 Dec)');
 {
   const g = (v) => sp.parseTable('visa', [['Passenger name', 'Passport number', 'Visa type', 'Gender'], ['Ali', 'AB7654321', 'Umrah', v]]).rows[0];
-  check('M, male, F, FEMALE and "f." are read as Male or Female',
-    ['M', 'male', 'F', 'FEMALE', 'f.'].map((v) => g(v).fields.gender).join() === 'Male,Male,Female,Female,Female');
-  check('anything else is an error in words', /Gender "X" is not Male or Female/.test(g('X').errors.join()));
+  check('M, male, F, FEMALE, "f.", Mr, Mrs and Urdu words are read as Male or Female',
+    ['M', 'male', 'F', 'FEMALE', 'f.', 'Mr', 'Mrs', 'مرد', 'خاتون'].map((v) => g(v).fields.gender).join()
+      === 'Male,Male,Female,Female,Female,Male,Female,Male,Female');
+  check('"-", "N/A" or anything else is left blank: never an error, never a Failed row (details do not hold a row back)',
+    ['-', 'N/A', 'X'].every((v) => !g(v).errors.length && g(v).fields.gender === '' && sp.missingOf('visa', g(v).fields).includes('Gender')));
+  check('headings "Gender (M/F)", "Sex", "M/F" are read',
+    ['Gender (M/F)', 'Sex', 'M/F'].every((h) => sp.parseTable('visa', [['Passenger name', 'Passport number', 'Visa type', h], ['Ali', 'AB7654321', 'Umrah', 'F']]).rows[0].fields.gender === 'Female'));
   check('a blank gender is no error, only a reminder',
     !g('').errors.length && g('').fields.gender === '' && sp.missingOf('visa', g('').fields).includes('Gender'));
   const old = sp.parseTable('visa', [['Passenger name', 'Passport number', 'Visa type'], ['Ali', 'AB7654321', 'Umrah']]);
@@ -267,8 +271,16 @@ console.log('\ngender in the visa import (owner format, 19 Dec)');
   const keep = sp.parseTable('visa', [t[0], t[1], ['Sara Khan', 'CD7654321', 'Visit', 'F']]);
   check('the example row left in the sheet is not imported; the real row is',
     keep.ok && keep.rows.length === 1 && keep.rows[0].fields.name === 'Sara Khan' && keep.rows[0].fields.gender === 'Female');
-  const near = sp.parseTable('visa', [t[0], ['Muhammad Ali', 'AB1234567', 'Umrah', 'Female']]);
-  check('a row that differs from the example in one column is imported', near.ok && near.rows.length === 1);
+  const real = sp.parseTable('transport', [sp.template('transport')[0], ['Muhammad Ali', 'Jeddah Airport', 'Makkah hotel', '2027-01-15']]);
+  check('a real Muhammad Ali on the same transfer as the example is imported (the example is marked "(example)")', real.ok && real.rows.length === 1);
+  const tk = sp.template('ticket');
+  check('the example is still skipped when Excel rewrote its ticket number as 1.57235E+12',
+    /only has the template's example row/.test(sp.parseTable('ticket', [tk[0], [tk[1][0], tk[1][1], tk[1][2], '1.57235E+12', tk[1][4]]]).error || ''));
+  const old8 = sp.parseTable('visa', [['Passenger name', 'Passport number', 'Nationality', 'Passport expiry', 'Visa type', 'Visa country', 'Travel date', 'Return date'],
+    ['', 'AB1234567', '', '2027-01-15', '', '', '46402', '46402'], ['Ali', 'AB7654321', 'Pakistani', '2031-01-01', 'Umrah', 'Saudi Arabia', '', '']]);
+  check('the half-empty example row of the old 8-column template is skipped too', old8.ok && old8.rows.length === 1 && old8.rows[0].fields.name === 'Ali');
+  const noName = sp.parseTable('visa', [t[0], ['', 'CD1112223', 'Umrah', 'M']]);
+  check('a real row with no name still comes back as Failed, in words', noName.rows.length === 1 && /Passenger name is missing/.test(noName.rows[0].errors.join()));
   const item = sp.invoiceItem('visa', { fields: { name: 'Ali', passportNumber: 'AB7654321', visaType: 'Umrah', gender: 'Male', salePkr: 45000 } });
   check('gender stays off the invoice line, which reads as before',
     !item.details.some((d) => d.l === 'Gender') && item.details.map((d) => d.l).join() === 'Passenger name,Passport number,Visa type');

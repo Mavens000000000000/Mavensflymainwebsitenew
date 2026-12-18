@@ -82,7 +82,8 @@ const SERVICES = {
         "dateofexpiry", "doe"]),
       F("visaType", "Visa type", "text", ["visa", "type", "visacategory"],
         true),
-      F("gender", "Gender", "gender", ["sex", "malefemale"]),
+      F("gender", "Gender", "gender", ["sex", "malefemale", "gendermf",
+        "sexmf", "mf", "genderofpassenger", "passengergender"]),
       F("visaNumber", "Visa number", "text", ["visano"]),
       F("applicationDate", "Application date", "date", ["applied",
         "applieddate", "submissiondate", "submitted"]),
@@ -231,8 +232,11 @@ const serviceOf = (id) => (Object.prototype.hasOwnProperty.call(SERVICES, id)
   ? SERVICES[id] : null);
 
 /** What the template's example row shows, by field then by type. */
+// The example name says what it is, so a real traveller (Muhammad Ali
+// is a common name) is never mistaken for it.
+const EXAMPLE_NAME = "Muhammad Ali (example)";
 const EXAMPLE = {
-  name: "Muhammad Ali", visaType: "Umrah", gender: "Male",
+  name: EXAMPLE_NAME, visaType: "Umrah", gender: "Male",
   pnr: "ABC123", ticketNumber: "1572345678901", sector: "LHE-JED",
   hotel: "Hilton Makkah", confirmationNumber: "HCN123456",
   checkIn: "2027-01-15", checkOut: "2027-01-20",
@@ -258,16 +262,22 @@ function template(service) {
   return [cols.map((f) => f.label), cols.map(exampleOf)];
 }
 
-/** True when [fields] are exactly the template's example row. */
+/**
+ * True for a template's example row: the one named [EXAMPLE_NAME]
+ * (however Excel rewrote its numbers and dates), or the example of the
+ * templates before 19 Dec, which had no name and only the sample
+ * passport and date in it.
+ */
 function isExampleRow(service, fields) {
   const s = serviceOf(service);
-  if (!s || !s.template.length) return false;
-  const same = (a, b) => String(a == null ? "" : a).trim().toLowerCase() ===
-    String(b == null ? "" : b).trim().toLowerCase();
-  return s.template.every((k) => {
-    const f = s.fields.find((x) => x.key === k);
-    return same((fields || {})[k], cleanField(f, exampleOf(f)).value);
-  });
+  const f = fields || {};
+  if (!s) return false;
+  const name = String(f.name == null ? "" : f.name).trim().toLowerCase();
+  if (name) return name === EXAMPLE_NAME.toLowerCase();
+  const filled = s.fields.map((x) => String(f[x.key] == null ? "" : f[x.key]).trim())
+    .filter((v) => v && v !== "0");
+  return filled.length > 0 &&
+    filled.every((v) => v === "AB1234567" || v === "2027-01-15");
 }
 
 /** Labels of what must still be filled in before a row can be posted. */
@@ -276,6 +286,20 @@ function missingOf(service, fields) {
   const f = fields || {};
   return s ? s.need.filter((k) => !String(f[k] == null ? "" : f[k]).trim())
     .map((k) => s.fields.find((x) => x.key === k).label) : [];
+}
+
+const GENDER = {
+  m: "Male", male: "Male", man: "Male", boy: "Male", mr: "Male",
+  "مرد": "Male", "لڑکا": "Male",
+  f: "Female", female: "Female", woman: "Female", girl: "Female",
+  mrs: "Female", ms: "Female", miss: "Female",
+  "عورت": "Female", "خاتون": "Female", "لڑکی": "Female",
+};
+
+/** "Male", "Female" or "" from the ways a sheet writes it. */
+function genderOf(raw) {
+  const t = String(raw == null ? "" : raw).trim().toLowerCase();
+  return GENDER[t] || GENDER[t.replace(/[^a-z]/g, "")] || "";
 }
 
 /** One field cleaned; `error` in plain words when it cannot be. */
@@ -303,10 +327,10 @@ function cleanField(field, raw) {
       : { value: 0, error: `${field.label} "${v}" is not a whole number.` };
   }
   if (field.type === "gender") {
-    const g = { m: "Male", male: "Male", f: "Female", female: "Female" }[
-      v.toLowerCase().replace(/[^a-z]/g, "")];
-    return g ? { value: g }
-      : { value: v, error: `${field.label} "${v}" is not Male or Female.` };
+    // Never an error: a detail does not hold a row back (owner, 17 Dec).
+    // What is not plainly male or female is left blank, and the row is
+    // reminded to fill it in.
+    return { value: genderOf(v) };
   }
   if (field.type === "passport") {
     const p = v.toUpperCase().replace(/[^A-Z0-9]/g, "");
