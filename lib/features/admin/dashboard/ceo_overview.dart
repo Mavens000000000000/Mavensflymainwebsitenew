@@ -24,22 +24,29 @@ const kWeakMarginPercent = 5;
 
 /// The figures, apart from the widget so they can be checked.
 class CeoFigures {
+  /// [linked]: the invoice lines costed by a vendor bill linked on the
+  /// booking ([linkedInvoiceLinesProvider]), as Service Costing reads.
   CeoFigures({
     required List<InvoiceDoc> invoices,
     required List<FinTxn> txns,
     required List<FinAccount> accounts,
     required DateTime now,
+    Map<String, Set<int>> linked = const {},
   }) {
     bool thisMonth(DateTime? d) =>
         d != null && d.year == now.year && d.month == now.month;
     bool today(DateTime? d) => thisMonth(d) && d!.day == now.day;
     final costs = ledgerCostByInvoice(txns);
     final bills = standingCostBills(txns);
+    // The same invoices as Service Costing's "Missing costs" tab, which
+    // this figure opens: any line with no cost counts, a cost waiting
+    // for approval counts as entered, and an invoice with no lines is
+    // not counted.
+    uncostedSales = uncostedInvoices(invoices, txns, linked).length;
     for (final i in invoices) {
       if (i.kind != 'invoice' || i.status == 'cancelled') continue;
       receivablePkr += i.balancePkr > 0 ? i.balancePkr : 0;
       if (i.balancePkr > 0) unpaidInvoices++;
-      if ((costs[i.number] ?? 0) <= 0) uncostedSales++;
       if (!thisMonth(i.createdAt)) continue;
       salesMonthPkr += i.totalPkr;
       if (today(i.createdAt)) salesTodayPkr += i.totalPkr;
@@ -75,7 +82,11 @@ class CeoFigures {
 
   num salesTodayPkr = 0, salesMonthPkr = 0, costMonthPkr = 0;
   num collectedMonthPkr = 0, receivablePkr = 0, payablePkr = 0, cashPkr = 0;
-  int unpaidInvoices = 0, uncostedSales = 0, awaitingApproval = 0;
+  int unpaidInvoices = 0, awaitingApproval = 0;
+
+  /// Invoices with a service that has no vendor cost: the count on
+  /// Service Costing's "Missing costs" tab.
+  int uncostedSales = 0;
   final byDept = <String, num>{};
 
   /// This month's invoices with a posted cost that lost money or made
@@ -102,7 +113,11 @@ class CeoOverview extends ConsumerWidget {
       );
     }
     final f = CeoFigures(
-        invoices: invoices, txns: txns, accounts: accounts, now: DateTime.now());
+        invoices: invoices,
+        txns: txns,
+        accounts: accounts,
+        now: DateTime.now(),
+        linked: ref.watch(linkedInvoiceLinesProvider));
 
     Widget tile(String label, num pkr,
             {String note = '', Color? color, String open = ''}) =>
@@ -235,7 +250,7 @@ class CeoOverview extends ConsumerWidget {
           Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
             control(Icons.verified_outlined, 'entries awaiting approval',
                 f.awaitingApproval, 'Vouchers'),
-            control(Icons.storefront_outlined, 'sales with no cost entered',
+            control(Icons.storefront_outlined, 'invoices with a missing cost',
                 f.uncostedSales, 'Service Costing'),
             control(Icons.receipt_long_outlined, 'unpaid invoices',
                 f.unpaidInvoices, 'Invoices & Receipts'),

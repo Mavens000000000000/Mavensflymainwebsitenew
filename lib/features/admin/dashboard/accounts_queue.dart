@@ -102,9 +102,13 @@ class _State extends ConsumerState<AccountsQueue> {
   Widget build(BuildContext context) {
     final invoices = ref.watch(invoicesProvider).value;
     final txns = ref.watch(finTxnsProvider).value;
+    // The same invoices as Service Costing's "Missing costs" tab: a line
+    // costed by a vendor bill linked on its booking is costed.
     final uncosted = invoices == null || txns == null
         ? null
-        : uncostedInvoices(invoices, txns).length;
+        : uncostedInvoices(
+                invoices, txns, ref.watch(linkedInvoiceLinesProvider))
+            .length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

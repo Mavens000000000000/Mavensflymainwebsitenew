@@ -398,14 +398,23 @@ class PostingCount {
       this.noAgent = 0,
       this.noRate = 0,
       this.noVendor = 0,
+      this.noCost,
       this.invalid = 0,
       this.failed = 0});
   final num total, posted, unposted, ready, incomplete;
+
+  /// [noVendor]: unposted rows with no vendor chosen (the "Vendor not
+  /// entered" badge).
   final int noAgent, noRate, noVendor, invalid, failed;
+
+  /// Unposted rows with no cost amount, vendor chosen or not; null when
+  /// the server is older and does not count them.
+  final int? noCost;
 
   factory PostingCount.fromJson(Object? v) {
     final m = v is Map ? v : const {};
     int i(String k) => (m[k] as num?)?.toInt() ?? 0;
+    final noCost = m['noCost'];
     return PostingCount(
         total: i('total'),
         posted: i('posted'),
@@ -415,6 +424,7 @@ class PostingCount {
         noAgent: i('noAgent'),
         noRate: i('noRate'),
         noVendor: i('noVendor'),
+        noCost: noCost is num ? noCost.toInt() : null,
         invalid: i('invalid'),
         failed: i('failed'));
   }

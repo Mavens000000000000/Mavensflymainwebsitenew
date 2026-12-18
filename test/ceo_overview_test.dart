@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/dashboard/ceo_overview.dart';
+import 'package:mavensfly/features/admin/uncosted_report.dart';
 
 void main() {
   test('the CEO figures come from the invoices and the ledger', () {
@@ -50,8 +51,74 @@ void main() {
     expect(f.profitMonthPkr, 90000);
     expect(f.payablePkr, 60000);
     expect(f.awaitingApproval, 1);
-    expect(f.uncostedSales, 2);
+    // The Missing costs tab's own count: I2 and I3 have no cost, and
+    // I1's cost bill names no line ("Line n"), so its line still counts.
+    expect(f.uncostedSales, 3);
     expect(f.weakDeals, isEmpty);
+  });
+
+  test('the CEO tile counts the same invoices as Service Costing\'s tab',
+      () {
+    InvoiceDoc inv(String n, List<InvoiceItem> items) => InvoiceDoc(
+        number: n,
+        customerName: 'Bilal Traders',
+        phone: '0300',
+        dept: 'umrah',
+        items: items,
+        createdAt: DateTime(2026, 12, 10));
+    FinTxn bill(String ref, String desc, num pkr, {bool approved = true}) =>
+        FinTxn(
+            voucher: VoucherType.bill,
+            date: DateTime(2026, 12, 11),
+            debitAccountId: 'cos_umrah',
+            creditAccountId: 'ap',
+            amountPkr: pkr,
+            description: desc,
+            refNo: ref,
+            approved: approved);
+    const a1 = InvoiceItem(title: 'Umrah visa', unitPkr: 30000);
+    const a2 = InvoiceItem(title: 'Hotel Makkah', unitPkr: 50000);
+    final invoices = [
+      // A: line 1 costed, line 2 not.
+      inv('A', [a1, a2]),
+      // B: its only line has a cost bill still waiting for approval.
+      inv('B', [a1]),
+      // C: its only line is costed by a vendor bill linked on the booking.
+      inv('C', [a1]),
+      // D: a whole-invoice cost, no "Line n" in the description.
+      inv('D', [a1]),
+      // E: no lines at all.
+      inv('E', const []),
+    ];
+    final txns = [
+      bill('A-COST-1', 'Cost of invoice A — Line 1: Umrah visa — V', 25000),
+      bill('B-COST-1', 'Cost of invoice B — Line 1: Umrah visa — V', 25000,
+          approved: false),
+      bill('D-COST-1', 'Cost of invoice D — whole — V', 25000),
+    ];
+    final linked = {
+      'C': {0},
+    };
+    final tab = uncostedInvoices(invoices, txns, linked);
+    expect([for (final r in tab) r.invoice.number], ['A', 'D']);
+    final f = CeoFigures(
+        invoices: invoices,
+        txns: txns,
+        accounts: const [],
+        now: DateTime(2026, 12, 18),
+        linked: linked);
+    expect(f.uncostedSales, tab.length);
+    expect(f.uncostedSales, 2);
+    // Without the booking links C counts too, as it did on the Accounts
+    // dashboard before.
+    expect(
+        CeoFigures(
+                invoices: invoices,
+                txns: txns,
+                accounts: const [],
+                now: DateTime(2026, 12, 18))
+            .uncostedSales,
+        3);
   });
 
   test('weak deals: this month, costed, at a loss or under 5%, worst first',

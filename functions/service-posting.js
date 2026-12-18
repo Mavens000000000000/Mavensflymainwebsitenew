@@ -526,11 +526,17 @@ function withOverrides(row, { agent, ratePkr, cost, saleFx } = {}) {
   return out;
 }
 
-/** Counts for the Unposted Entries Center, from the stored rows. */
+/**
+ * Counts for the Unposted Entries Center, from the stored rows.
+ * `noVendor` (the "Vendor not entered" badge) counts unposted rows with
+ * no vendor chosen; `noCost` (Service Costing, "Imported entries with no
+ * vendor cost") counts unposted rows with no cost amount, vendor chosen
+ * or not.
+ */
 function summarise(rows) {
   const z = () => ({ total: 0, posted: 0, unposted: 0, ready: 0,
-    incomplete: 0, noAgent: 0, noRate: 0, noVendor: 0, invalid: 0,
-    failed: 0 });
+    incomplete: 0, noAgent: 0, noRate: 0, noVendor: 0, noCost: 0,
+    invalid: 0, failed: 0 });
   const by = {};
   const all = z();
   for (const r of rows) {
@@ -550,6 +556,7 @@ function summarise(rows) {
       if (why.includes("Agent not selected")) t.noAgent++;
       if (why.includes("Rate required")) t.noRate++;
       if (!(r.cost && r.cost.vendorId)) t.noVendor++;
+      if (!(Number((r.cost || {}).costPkr) > 0)) t.noCost++;
       if (r.postError && r.postError.reason) t.failed++;
     }
   }

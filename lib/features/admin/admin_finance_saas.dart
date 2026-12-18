@@ -19,7 +19,23 @@ import '../../data/models/travel_package.dart';
 import '../../data/tax_split.dart';
 import 'admin_finance.dart' show showVoucherDialog;
 import 'admin_providers.dart';
-import 'booking_providers.dart' show myBookingsProvider;
+import 'booking_providers.dart'
+    show bookingCostsVisibleProvider, myBookingsProvider;
+import 'booking_cost_providers.dart'
+    show bookingCostsProvider, watchCostedBookings;
+import 'booking_detail.dart' show showBookingDetail;
+import 'costing_delete_dialog.dart'
+    show
+        CostingCandidate,
+        costingKey,
+        hiddenCostingRowsProvider,
+        showCostingDeleteDialog,
+        showRemovedCostingRows,
+        websiteImportCandidates;
+import '../../data/models/booking_crm.dart'
+    show ComponentStatus, ConfirmedBooking;
+import '../../data/models/booking_spec.dart' show bookingSpecFor;
+import '../../data/service_posting.dart' show postingSummaryProvider;
 import 'posting_waiting_bookings.dart';
 import 'finance_notes.dart';
 import 'service_entry_dialog.dart';
@@ -384,11 +400,27 @@ class _SingleEntries extends ConsumerWidget {
 // Service costing
 // ---------------------------------------------------------------------------
 
-/// Backend cost per package/rate. Departments set selling prices from
-/// their own logins; costs live here, visible only to Accounts Admin
-/// and Super Admin. Margin = sell − cost, per item.
+/// One Standard costs row: a website package or a website rate.
+typedef _CostItem = ({
+  String type,
+  String id,
+  String label,
+  String detail,
+  num sellPkr,
+  bool enabled,
+});
+
+/// Two lists in one place. Missing costs: every sold service with no
+/// vendor cost yet (invoices, imported entries not posted yet, and
+/// bookings not invoiced yet). Standard costs: a reference price list
+/// for the website's packages and rates, which posts nothing; the CEO
+/// may take rows off it. Selling desks never see either.
 class ServiceCostingScreen extends ConsumerStatefulWidget {
-  const ServiceCostingScreen({super.key});
+  const ServiceCostingScreen({super.key, this.onOpenSection});
+
+  /// Opens another console section by its menu label ("Posting
+  /// Center"); null where there is no menu to open it from.
+  final void Function(String label)? onOpenSection;
 
   @override
   ConsumerState<ServiceCostingScreen> createState() =>
@@ -402,17 +434,208 @@ class _ServiceCostingScreenState
   /// Missing costs first: that is the work waiting here.
   bool _missing = true;
 
-  /// Every sold service with no vendor cost, and the way in to post it.
+  /// A heading over one part of Missing costs, with its own count.
+  Widget _sectionHead(String key, String title, int? count, String note,
+          {Widget? action}) =>
+      Padding(
+        key: ValueKey(key),
+        padding: const EdgeInsets.only(top: AppSpace.md, bottom: AppSpace.sm),
+        child: Wrap(
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.xs,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(count == null ? title : '$title ($count)',
+                      style: AppType.h3(color: cc.textPrimary)
+                          .copyWith(fontSize: 15)),
+                  if (note.isNotEmpty)
+                    Text(note,
+                        style: AppType.bodySmall(color: cc.textTertiary)),
+                ],
+              ),
+            ),
+            ?action,
+          ],
+        ),
+      );
+
+  Widget _quiet(String text, {Key? key}) => Padding(
+        key: key,
+        padding: const EdgeInsets.only(bottom: AppSpace.sm),
+        child: Text(text, style: AppType.bodySmall(color: cc.textSecondary)),
+      );
+
+  /// Imported in the Posting Center, not posted yet, no vendor cost.
+  List<Widget> _importedSection() {
+    final open = widget.onOpenSection;
+    final button = open == null
+        ? null
+        : OutlinedButton.icon(
+            key: const ValueKey('costing-open-posting'),
+            onPressed: () => open('Posting Center'),
+            icon: const Icon(Icons.point_of_sale_outlined, size: 18),
+            label: const Text('Open Posting Center'),
+          );
+    const note = 'Imported in the Posting Center and not posted yet, with '
+        'no vendor cost entered yet. Once posted, they move to the invoice '
+        'list above.';
+    final summary = ref.watch(postingSummaryProvider);
+    final s = summary.value;
+    // An older server does not send the count of rows with no cost.
+    final noCost = s?.all.noCost;
+    if (s == null || noCost == null) {
+      return [
+        _sectionHead('costing-missing-imported',
+            'Imported entries with no vendor cost', null, note,
+            action: button),
+        _quiet(
+            s != null
+                ? 'This count needs the latest server. Open the Posting '
+                    'Center to see these entries.'
+                : summary.hasError
+                    ? 'Could not load the Posting Center counts. Open the '
+                        'Posting Center to see them.'
+                    : 'Loading the Posting Center counts…',
+            key: const ValueKey('costing-imported-status')),
+      ];
+    }
+    final services = [
+      for (final e in s.services.entries)
+        if ((e.value.noCost ?? 0) > 0) (key: e.key, n: e.value.noCost!),
+    ]..sort((a, b) => b.n.compareTo(a.n));
+    return [
+      _sectionHead('costing-missing-imported',
+          'Imported entries with no vendor cost', noCost, note,
+          action: button),
+      if (noCost == 0)
+        _quiet('Every imported entry waiting to post has a vendor cost.')
+      else
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpace.sm),
+          child: Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
+            for (final x in services)
+              Container(
+                key: ValueKey('costing-imported-${x.key}'),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.smd, vertical: 6),
+                decoration: BoxDecoration(
+                  color: cc.surface,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(color: cc.line),
+                ),
+                child: Text('${s.labels[x.key] ?? x.key}: ${x.n}',
+                    style: AppType.bodySmall(color: cc.textPrimary)
+                        .copyWith(fontWeight: FontWeight.w600)),
+              ),
+          ]),
+        ),
+    ];
+  }
+
+  /// Confirmed bookings with no invoice yet and a service with no cost.
+  /// Only for a login that may see booking costs: for anyone else every
+  /// cost reads 0 and the list would be every booking.
+  List<Widget> _bookingsSection(String q) {
+    if (!ref.watch(bookingCostsVisibleProvider)) return const [];
+    const title = 'Bookings not invoiced yet with a missing cost';
+    const note = 'Confirmed bookings with no invoice yet and a service '
+        'with no cost entered. Open one to enter its costs.';
+    final costs = ref.watch(bookingCostsProvider);
+    if (!costs.hasValue) {
+      return [
+        _sectionHead('costing-missing-bookings', title, null, note),
+        _quiet(
+            costs.hasError
+                ? 'Could not load the booking costs, so this list cannot '
+                    'be shown. Try again later.'
+                : 'Loading the booking costs…',
+            key: const ValueKey('costing-bookings-status')),
+      ];
+    }
+    // A live (not cancelled) service with no cost. A booking whose every
+    // service is cancelled has nothing to cost and is not listed.
+    final all = [
+      for (final b in bookingsWaitingToPost(
+          watchCostedBookings(ref, ref.watch(myBookingsProvider))))
+        if (b.components.any((c) =>
+            c.status != ComponentStatus.cancelled && c.costPkr <= 0))
+          b,
+    ];
+    final shown = q.isEmpty
+        ? all
+        : [
+            for (final b in all)
+              if (b.number.toLowerCase().contains(q) ||
+                  b.customerName.toLowerCase().contains(q))
+                b,
+          ];
+    return [
+      _sectionHead('costing-missing-bookings', title, all.length, note),
+      if (all.isEmpty)
+        _quiet('Every booking waiting for an invoice has its costs.')
+      else if (shown.isEmpty)
+        _quiet('No booking matches the search.')
+      else
+        for (final b in shown) _bookingRow(b),
+    ];
+  }
+
+  Widget _bookingRow(ConfirmedBooking b) {
+    final noCost = [
+      for (final c in b.components)
+        if (c.status != ComponentStatus.cancelled && c.costPkr <= 0)
+          bookingSpecFor(c.kind).label,
+    ];
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: cc.line),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: ListTile(
+          key: ValueKey('costing-booking-${b.number}'),
+          dense: true,
+          onTap: () => showBookingDetail(context, b.number),
+          title: Text(
+              '${b.number}  ·  '
+              '${b.customerName.isEmpty ? 'No name' : b.customerName}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.body(color: cc.textPrimary)
+                  .copyWith(fontWeight: FontWeight.w700)),
+          subtitle: Text('No cost: ${noCost.join(', ')}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.bodySmall(color: cc.warning)),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+        ),
+      ),
+    );
+  }
+
+  /// Every sold service with no vendor cost, and the way in to post it:
+  /// invoices first (as before), then imported entries not posted yet,
+  /// then bookings not invoiced yet. Each part counts only itself, so
+  /// nothing is counted twice: a booking that is invoiced moves up.
   Widget _missingCosts() {
     final invoices = ref.watch(invoicesProvider).value;
     final txns = ref.watch(finTxnsProvider).value;
-    if (invoices == null || txns == null) {
-      return const Center(child: CircularProgressIndicator());
-    }
     final q = _search.trim().toLowerCase();
-    final all = uncostedInvoices(
-        invoices, txns, ref.watch(linkedInvoiceLinesProvider));
-    final rows = q.isEmpty
+    final all = invoices == null || txns == null
+        ? null
+        : uncostedInvoices(
+            invoices, txns, ref.watch(linkedInvoiceLinesProvider));
+    final rows = all == null || q.isEmpty
         ? all
         : [
             for (final r in all)
@@ -421,22 +644,51 @@ class _ServiceCostingScreenState
                   r.missing.any((i) => i.title.toLowerCase().contains(q)))
                 r,
           ];
-    if (rows.isEmpty) {
-      return all.isEmpty
-          ? const EmptyState.noneExist(
-              icon: Icons.task_alt_outlined,
-              title: 'No missing costs',
-              message: 'Every service on every invoice has a vendor cost.',
-            )
-          : const EmptyState.noMatch();
-    }
     // The CEO decides who enters costs: "View & manage costing".
     final canEnter =
         staffCan(ref.watch(staffSelfProvider).value, 'accounts.costing');
-    return ListView.builder(
+    return CustomScrollView(
       key: const ValueKey('costing-missing-list'),
-      itemCount: rows.length,
-      itemBuilder: (context, i) => UncostedCard(rows[i], canEnter: canEnter),
+      slivers: [
+        SliverToBoxAdapter(
+          child: _sectionHead(
+              'costing-missing-invoices',
+              'Invoices with a missing cost',
+              all?.length,
+              'Every sold service with no vendor cost behind it. Enter it '
+              'here and it posts to the vendor.'),
+        ),
+        if (rows == null)
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.all(AppSpace.md),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          )
+        else if (rows.isEmpty)
+          SliverToBoxAdapter(
+            child: _quiet(all!.isEmpty
+                ? 'No missing costs. Every service on every invoice has a '
+                    'vendor cost.'
+                : 'No invoice matches the search.'),
+          )
+        else
+          SliverList.builder(
+            itemCount: rows.length,
+            itemBuilder: (context, i) =>
+                UncostedCard(rows[i], canEnter: canEnter),
+          ),
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ..._importedSection(),
+              ..._bookingsSection(q),
+              const SizedBox(height: AppSpace.lg),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -451,40 +703,50 @@ class _ServiceCostingScreenState
       return const _AdminOnly();
     }
     final canEditCosting = perms.can('costing');
+    // Taking rows off this list is the CEO's alone (the server checks
+    // the same two owner logins as "Erase all trading data").
+    final isCeo = ref.watch(staffSelfProvider).value?.department ==
+        Department.superAdmin;
 
     final packages = ref.watch(adminPackagesProvider).value ?? const [];
     final rates = ref.watch(rateOptionsProvider).value ?? const [];
+    final services = ref.watch(servicesProvider).value ?? const [];
     final costs = ref.watch(serviceCostsProvider).value ?? const [];
+    final hidden =
+        ref.watch(hiddenCostingRowsProvider).value ?? const <String>{};
     final costByKey = {
       for (final c in costs) '${c.linkedType}_${c.linkedId}': c
     };
+    final serviceTitle = {for (final s in services) s.id: s.title};
 
-    // Sellable items: packages + service rate options.
-    final items = <({
-      String type,
-      String id,
-      String label,
-      String detail,
-      num sellPkr
-    })>[
+    // Sellable items: packages + website rates, less the rows the CEO
+    // took off this list. A rate is named with its service ("Hilton
+    // Suites Makkah — Per night"): its own label alone says nothing.
+    final items = <_CostItem>[
       for (final p in packages)
-        (
-          type: 'package',
-          id: p.id,
-          label: p.title,
-          detail:
-              '${p.category == PackageCategory.umrah ? 'Umrah' : 'Tour'} · '
-              '${p.durationLabel}',
-          sellPkr: p.pricePkr
-        ),
+        if (!hidden.contains(costingKey('package', p.id)))
+          (
+            type: 'package',
+            id: p.id,
+            label: p.title,
+            detail:
+                '${p.category == PackageCategory.umrah ? 'Umrah' : 'Tour'} · '
+                '${p.durationLabel}',
+            sellPkr: p.pricePkr,
+            enabled: p.enabled,
+          ),
       for (final r in rates)
-        (
-          type: 'rate',
-          id: r.id,
-          label: r.label,
-          detail: 'Service rate · ${r.detail}',
-          sellPkr: r.pricePkr
-        ),
+        if (!hidden.contains(costingKey('rate', r.id)))
+          (
+            type: 'rate',
+            id: r.id,
+            label: serviceTitle[r.serviceId] == null
+                ? r.label
+                : '${serviceTitle[r.serviceId]} — ${r.label}',
+            detail: r.detail.isEmpty ? 'Website rate' : 'Website rate · ${r.detail}',
+            sellPkr: r.pricePkr,
+            enabled: r.enabled,
+          ),
     ];
     final q = _search.trim().toLowerCase();
     final shown = q.isEmpty
@@ -495,11 +757,13 @@ class _ServiceCostingScreenState
                 i.detail.toLowerCase().contains(q))
             .toList();
 
+    // The margin is of the costed rows only: a row with no cost has no
+    // margin to add (its full selling price is not profit).
     num totalSell = 0, totalCost = 0, costedCount = 0;
     for (final i in shown) {
       final c = costByKey['${i.type}_${i.id}'];
-      totalSell += i.sellPkr;
       if (c != null) {
+        totalSell += i.sellPkr;
         totalCost += c.totalCost;
         costedCount++;
       }
@@ -512,12 +776,15 @@ class _ServiceCostingScreenState
         children: [
           // Shared SectionToolbar + ToolbarSearch (premium pass):
           // no header, hand-rolled search, md page padding.
-          const SectionToolbar(
+          SectionToolbar(
             title: 'Service Costing',
-            subtitle: 'Missing costs: every sold service that has no '
-                'vendor cost yet. Enter it here and it posts to the '
-                'vendor. Standard costs: what each package or rate '
-                'usually costs. Selling desks never see either.',
+            subtitle: _missing
+                ? 'Missing costs: every sold service that has no vendor '
+                    'cost yet. Enter it here and it posts to the vendor. '
+                    'Selling desks never see costs.'
+                : 'Standard costs is a reference price list for website '
+                    'packages and rates. It does not post to the books. '
+                    'Selling desks never see it.',
           ),
           const SizedBox(height: AppSpace.smd),
           Builder(builder: (context) {
@@ -588,6 +855,36 @@ class _ServiceCostingScreenState
                               FontFeature.tabularFigures()
                             ])),
               ),
+              if (!_missing && isCeo) ...[
+                Builder(builder: (context) {
+                  final seed = websiteImportCandidates(
+                      packages: packages,
+                      rates: rates,
+                      services: services,
+                      hidden: hidden);
+                  return OutlinedButton.icon(
+                    key: const ValueKey('costing-delete-seed'),
+                    style: OutlinedButton.styleFrom(
+                        foregroundColor: cc.error),
+                    onPressed: seed.isEmpty
+                        ? null
+                        : () => showCostingDeleteDialog(context, seed,
+                            title: 'website-import rows'),
+                    icon: const Icon(Icons.cleaning_services_outlined,
+                        size: 18),
+                    label: Text(seed.isEmpty
+                        ? 'Remove website-import rows'
+                        : 'Remove website-import rows (${seed.length})'),
+                  );
+                }),
+                OutlinedButton.icon(
+                  key: const ValueKey('costing-removed'),
+                  onPressed: () => showRemovedCostingRows(context),
+                  icon: const Icon(Icons.restore_from_trash_outlined,
+                      size: 18),
+                  label: const Text('Removed rows'),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: AppSpace.md),
@@ -617,6 +914,7 @@ class _ServiceCostingScreenState
                           ? null
                           : (margin * 100 / item.sellPkr);
                       return Container(
+                  key: ValueKey('costing-row-${item.type}-${item.id}'),
                   decoration: BoxDecoration(
                     color: cc.surface,
                     borderRadius:
@@ -636,7 +934,12 @@ class _ServiceCostingScreenState
                               overflow: TextOverflow.ellipsis,
                               style:
                                   AppType.h3().copyWith(fontSize: 14)),
-                          subtitle: Text(item.detail,
+                          // "Hidden on website" first: the ellipsis
+                          // cuts the end of a long detail, never this.
+                          subtitle: Text(
+                              item.enabled
+                                  ? item.detail
+                                  : 'Hidden on website · ${item.detail}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppType.bodySmall()
@@ -687,6 +990,22 @@ class _ServiceCostingScreenState
                                 const SizedBox(width: AppSpace.sm),
                                 const Icon(Icons.edit_outlined, size: 16),
                               ],
+                              if (isCeo)
+                                IconButton(
+                                  key: ValueKey(
+                                      'costing-delete-${item.type}-${item.id}'),
+                                  tooltip: 'Remove this row',
+                                  visualDensity: VisualDensity.compact,
+                                  icon: Icon(Icons.delete_outline,
+                                      size: 18, color: cc.error),
+                                  onPressed: () => showCostingDeleteDialog(
+                                      context, [
+                                    CostingCandidate(
+                                        type: item.type,
+                                        id: item.id,
+                                        title: item.label),
+                                  ]),
+                                ),
                             ],
                           ),
                         ),
@@ -702,15 +1021,7 @@ class _ServiceCostingScreenState
   }
 
   Future<void> _editCost(
-      BuildContext context,
-      ({
-        String type,
-        String id,
-        String label,
-        String detail,
-        num sellPkr
-      }) item,
-      ServiceCost? existing) async {
+      BuildContext context, _CostItem item, ServiceCost? existing) async {
     final note = TextEditingController(text: existing?.note);
     // Existing breakdown, or the legacy single figure as one line.
     final lines = <(TextEditingController, TextEditingController,

@@ -3075,6 +3075,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
   // eslint-disable-next-line global-require
   require("./service-rates.js").mountServiceRates(app, {
     express, db, log, requireStaffAny, SUPER_ADMINS });
+  // Service Costing clean-up, the CEO's only (server/costing-cleanup.js).
+  // eslint-disable-next-line global-require
+  require("./costing-cleanup.js").mountCostingCleanup(app, {
+    express, db, log, requireStaffAny, SUPER_ADMINS });
   // Management reports: filtered on the server, saved views, and the
   // scheduled email of a view (server/reports.js).
   // eslint-disable-next-line global-require

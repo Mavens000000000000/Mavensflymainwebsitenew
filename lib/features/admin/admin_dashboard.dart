@@ -825,7 +825,20 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
           // Accounts reads it too: the vendor and who sourced an offer.
           (m) => staffCan(m, 'rates.view') || _accountsDept(m),
           group: 'SALES'),
-      ..._sections.skip(1),
+      for (final s in _sections.skip(1))
+        // Service Costing opens the Posting Center from its Missing
+        // costs tab: rebuilt here, in its own place, for the jump.
+        if (s.label == 'Service Costing')
+          _Section(
+              s.icon,
+              s.label,
+              () => ServiceCostingScreen(onOpenSection: (l) {
+                    if (canOpenSection(l)) openSection(l);
+                  }),
+              s.allowed,
+              group: s.group)
+        else
+          s,
     ];
     visible = _sectionsForWorkspace(allSections, workspace, me)
         .where((s) => s.allowed(me))
