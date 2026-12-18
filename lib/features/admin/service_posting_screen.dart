@@ -979,7 +979,8 @@ class _Table extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cols = keyFields(board).take(5).toList();
-    const wField = 120.0;
+    // Wide enough for "Passenger name" and "Passport number" in full.
+    const wField = 150.0;
     final width = 44 + 48 + cols.length * wField + 160 + 100 + 260 + 400 + 180 + 96;
     Widget cell(double w, Widget child, {bool right = false}) => SizedBox(
         width: w,

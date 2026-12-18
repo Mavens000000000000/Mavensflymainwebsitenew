@@ -606,6 +606,9 @@ void main() {
 
     testWidgets('the edit box picks Male or Female and saves it', (t) async {
       final api = await _pumpVisa(t, [withGender('3', 'Bilal Khan', '')]);
+      // The pencil sits at the far right of the wide table: scroll to it.
+      await t.ensureVisible(find.byKey(const ValueKey('posting-edit-3')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('posting-edit-3')));
       await t.pumpAndSettle();
       expect(find.text('Gender (fill in later)'), findsOneWidget);
@@ -623,6 +626,9 @@ void main() {
     testWidgets('a value from the sheet that is not Male or Female stays '
         'listed until corrected', (t) async {
       final api = await _pumpVisa(t, [withGender('5', 'Hina Shah', 'X')]);
+      // The pencil sits at the far right of the wide table: scroll to it.
+      await t.ensureVisible(find.byKey(const ValueKey('posting-edit-5')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('posting-edit-5')));
       await t.pumpAndSettle();
       expect(
