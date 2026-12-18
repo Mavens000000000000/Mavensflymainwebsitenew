@@ -31,7 +31,7 @@ const CEO = 'mavensflytravelandtours@gmail.com', MGR = 'imran@example.test';
 await db.doc(`staff/${MGR}`).set({ name: 'Imran', department: 'admin', enabled: true, permsConfigured: true,
   perms: { 'users.manage': true } });
 const erasable = Object.values(er.ERASE_GROUPS).flat();
-const kept = ['staff', 'parties', 'vendors', 'finAccounts', 'packages', 'settings', 'counters', 'accountTravellers'];
+const kept = ['staff', 'parties', 'vendors', 'finAccounts', 'packages', 'settings', 'counters'];
 for (const c of erasable) await db.doc(`${c}/a`).set({ x: 1 });
 for (const c of kept) await db.doc(`${c}/keep`).set({ x: 1 });
 const has = async (path) => (await db.doc(path).get()).exists;
@@ -49,7 +49,7 @@ check('the CEO with the word: every lead, booking, quotation and money record is
   r.status === 200 && r.body.total === erasable.length && gone, JSON.stringify(r.body));
 let stays = true;
 for (const c of kept) stays = stays && await has(`${c}/keep`);
-check('staff, customers, vendors, accounts, packages, settings, counters and traveller lists stay', stays);
+check('staff, customers, vendors, accounts, packages, settings and counters stay', stays);
 const log = (await db.collection('activity').get()).docs.map((d) => d.data());
 check('and it is in the activity log with who did it', log.some((a) => a.user === CEO && /erased/.test(a.action)));
 r = await call(CEO, { confirm: 'ERASE' });

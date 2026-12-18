@@ -3,16 +3,20 @@
  * records made from them. The owner's decision, run once by the CEO.
  *
  * Kept on purpose: staff, customers and vendors (with their opening
- * balances), the chart of accounts, packages, rates, settings, saved
- * traveller lists, the activity log and the document number counters,
- * so a new invoice never reuses an old number.
+ * balances), the chart of accounts, packages, rates, settings, the
+ * activity log and the document number counters, so a new invoice
+ * never reuses an old number.
+ *
+ * Imported travellers (visa entries) go too (owner, 2026-12-19): they
+ * were linked to invoices that no longer exist.
  */
 "use strict";
 
 const ERASE_GROUPS = {
   leads: ["inquiries", "bookings"],
   bookings: ["confirmedBookings", "quotationBookings", "bookingDocuments",
-    "voucherLog", "bookingMirrorLog"],
+    "voucherLog", "bookingMirrorLog", "bookingCosts"],
+  travellers: ["accountTravellers"],
   quotations: ["quotations", "quotationRevisions", "quotationAudit",
     "quotationCosts", "quoteViews", "quotationIntegrityReports"],
   money: ["invoices", "finTxns", "paymentSubmissions", "transactionRecon",

@@ -58,7 +58,8 @@ class EraseDataCard extends ConsumerWidget {
               style: AppType.h3().copyWith(fontSize: 18)),
           const SizedBox(height: AppSpace.sm),
           Text(
-              'Removes every lead, booking and quotation, and every invoice, '
+              'Removes every lead, booking and quotation, every imported '
+              'traveller (visa entry), and every invoice, '
               'receipt, payment and ledger entry. Staff, customers, vendors, '
               'packages, rates and settings stay. This cannot be undone and '
               'no backup is made.',
@@ -129,7 +130,8 @@ class _ConfirmState extends ConsumerState<_Confirm> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                  'Every lead, booking, quotation, invoice, receipt, payment '
+                  'Every lead, booking, quotation, imported traveller (visa '
+                  'entry), invoice, receipt, payment '
                   'and ledger entry will be removed for everyone. It cannot '
                   'be brought back.'),
               CheckboxListTile(
