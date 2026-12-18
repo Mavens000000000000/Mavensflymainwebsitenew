@@ -135,8 +135,8 @@ Future<Uint8List> buildInvoicePdfBytes(
   // The service in bold, then every fact of it: label and value, two
   // to a row. A line typed by hand prints as it was typed.
   pw.Widget itemCell(InvoiceItem item) {
-    final facts = item.details;
-    final rest = facts.isEmpty ? item.detailRows : const <String>[];
+    final facts = item.cleanDetails;
+    final rest = item.details.isEmpty ? item.detailRows : const <String>[];
     if (facts.isEmpty && rest.isEmpty) {
       return pw.Text(withCityNames(item.title), style: body);
     }
@@ -173,7 +173,7 @@ Future<Uint8List> buildInvoicePdfBytes(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         pw.Text(
-          item.heading,
+          item.cleanHeading,
           style: pw.TextStyle(
             fontSize: 10,
             fontWeight: pw.FontWeight.bold,

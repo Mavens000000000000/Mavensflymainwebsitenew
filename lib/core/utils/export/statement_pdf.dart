@@ -332,6 +332,56 @@ Future<Uint8List> buildPartyStatementPdfBytes({
     );
   }
 
+  // What the entry is, then each service of it on a line of its own:
+  // the service in bold, its facts in grey under it.
+  pw.Widget detailsCell(String details) {
+    final rows = details.split('\n').where((l) => l.trim().isNotEmpty).toList();
+    if (rows.length < 2) {
+      return pw.Text(details, style: pw.TextStyle(fontSize: 8, color: mfNavy));
+    }
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.Text(rows.first, style: pw.TextStyle(fontSize: 8, color: mfNavy)),
+        pw.SizedBox(height: 3),
+        for (final r in rows.skip(1))
+          if (r.startsWith('   '))
+            pw.Padding(
+                padding: const pw.EdgeInsets.only(left: 8, bottom: 2),
+                child: pw.Text(r.trim(),
+                    style: pw.TextStyle(fontSize: 7, color: _grey)))
+          else
+            pw.Padding(
+                padding: const pw.EdgeInsets.only(top: 1.5),
+                child: pw.Row(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.SizedBox(
+                          width: 8,
+                          child: pw.Text('•',
+                              style: pw.TextStyle(
+                                  fontSize: 7.5, color: mfAccent))),
+                      pw.Expanded(
+                          child: pw.RichText(
+                              text: pw.TextSpan(children: [
+                        pw.TextSpan(
+                            text: r.split(' · ').first,
+                            style: pw.TextStyle(
+                                fontSize: 7.5,
+                                color: mfNavy,
+                                fontWeight: pw.FontWeight.bold)),
+                        if (r.contains(' · '))
+                          pw.TextSpan(
+                              text:
+                                  '   ${r.split(' · ').skip(1).join('   ')}',
+                              style:
+                                  pw.TextStyle(fontSize: 7, color: _grey)),
+                      ]))),
+                    ])),
+      ],
+    );
+  }
+
   doc.addPage(pw.MultiPage(
     pageFormat: PdfPageFormat.a4,
     margin: const pw.EdgeInsets.fromLTRB(32, 30, 32, 34),
@@ -491,7 +541,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
               _d(l.date),
               l.voucherLabel,
               l.ref,
-              l.details,
+              detailsCell(l.details),
               l.debit == 0 ? '' : _rs(l.debit),
               l.credit == 0 ? '' : _rs(l.credit),
               _rs(l.balance),
@@ -515,9 +565,9 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
         columnWidths: {
           0: const pw.FixedColumnWidth(16),
-          1: const pw.FixedColumnWidth(48),
-          2: const pw.FixedColumnWidth(42),
-          3: const pw.FixedColumnWidth(64),
+          1: pw.FixedColumnWidth(fx == null ? 62 : 48),
+          2: const pw.FixedColumnWidth(44),
+          3: pw.FixedColumnWidth(fx == null ? 104 : 64),
           4: const pw.FlexColumnWidth(),
           5: const pw.FixedColumnWidth(52),
           6: const pw.FixedColumnWidth(52),

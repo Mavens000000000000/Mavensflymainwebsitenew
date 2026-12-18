@@ -101,7 +101,8 @@ const SERVICES = {
       "visaType", "country", "travelDate", "returnDate"],
     need: ["nationality", "passportExpiry", "country"],
     key: (f) => `${f.passportNumber}|${f.visaType.toLowerCase()}`,
-    title: (f) => `${f.visaType} visa — ${f.name}`,
+    // "Umrah Visa" is not "Umrah Visa visa".
+    title: (f) => `${/visa\s*$/i.test(String(f.visaType)) ? f.visaType : `${f.visaType} visa`} — ${f.name}`,
   },
   ticket: {
     label: "Ticket", dept: "ticketing", category: "Air Ticket",

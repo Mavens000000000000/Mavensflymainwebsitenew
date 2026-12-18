@@ -39,11 +39,16 @@ function isoDay(v) {
 /** One invoice line in words: the service, then every fact of it. */
 function itemWords(item) {
   const title = String((item && item.title) || "").trim();
-  const facts = Array.isArray(item && item.details) ? item.details
-    .filter((d) => d && String(d.v || "").trim())
-    .map((d) => `${String(d.l || "").trim()}: ${String(d.v).trim()}`) : [];
   const qty = Math.round(Number(item && item.qty) || 1);
-  const head = title.split(" · ")[0];
+  // A word said twice running is said once ("Umrah Visa visa"), and a
+  // fact the heading already gives is not printed again.
+  const head = title.split(" · ")[0].split(/\s+/).filter((w, i, all) =>
+    i === 0 || w.toLowerCase() !== all[i - 1].toLowerCase()).join(" ");
+  const said = head.toLowerCase();
+  const facts = Array.isArray(item && item.details) ? item.details
+    .filter((d) => d && String(d.v || "").trim() &&
+      !said.includes(String(d.v).trim().toLowerCase()))
+    .map((d) => `${String(d.l || "").trim()}: ${String(d.v).trim()}`) : [];
   // A line that bills an imported traveller names the traveller in its
   // description, which the desk may have added to: keep it whole.
   const linked = !!(item && item.rowId);

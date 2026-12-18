@@ -745,6 +745,51 @@ class InvoiceItem {
   /// The first words of the line: `Air ticket`, `Hotel`.
   String get heading => title.split(' · ').first.trim();
 
+  /// The heading as it prints: a word said twice running is said once
+  /// ("Umrah Visa visa" is "Umrah Visa").
+  String get cleanHeading {
+    final out = <String>[];
+    for (final w in heading.split(RegExp(r'\s+'))) {
+      if (out.isNotEmpty && out.last.toLowerCase() == w.toLowerCase()) continue;
+      out.add(w);
+    }
+    return out.join(' ');
+  }
+
+  /// The facts worth printing under the heading: one the heading
+  /// already says (the passenger's name, the visa type) is not said
+  /// again.
+  List<ItemDetail> get cleanDetails {
+    final said = heading.toLowerCase();
+    return [
+      for (final d in details)
+        if (d.label == 'Calculation' ||
+            !said.contains(d.value.trim().toLowerCase()))
+          d,
+    ];
+  }
+
+  /// The service on a statement or a ledger: the heading, then its
+  /// facts beside it when they are short, under it when they are not.
+  String get statementLine {
+    const short = {
+      'Passport number': 'Passport',
+      'Passenger name': 'Passenger',
+      'Hotel confirmation number': 'Confirmation',
+    };
+    final facts = details.isEmpty
+        ? detailRows
+        : [
+            for (final d in cleanDetails)
+              if (d.label != 'Calculation')
+                '${short[d.label] ?? d.label}: ${withCityNames(d.value)}',
+          ];
+    final head = '${qty > 1 ? '$qty × ' : ''}$cleanHeading';
+    if (facts.isEmpty) return head;
+    final all = facts.join(' · ');
+    return head.length + all.length <= 78 ? '$head · $all' : '$head\n   $all';
+  }
+
   /// The line in full, one fact per row.
   List<String> get detailRows => details.isNotEmpty
       ? [for (final d in details) '${d.label}: ${withCityNames(d.value)}']
@@ -910,9 +955,7 @@ class InvoiceDoc {
 
   /// Each service in words with every fact of it, for a statement.
   List<String> get detailLines => [
-        for (final i in items)
-          '${i.qty > 1 ? '${i.qty} x ' : ''}'
-              '${i.details.isEmpty ? i.title : '${i.heading} - ${i.detailRows.join(' · ')}'}',
+        for (final i in items) i.statementLine,
       ];
 
   num get subtotalPkr =>
