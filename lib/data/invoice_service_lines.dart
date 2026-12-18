@@ -253,6 +253,38 @@ const kBookingClasses = ['Economy', 'Premium Economy', 'Business', 'First'];
   return (costPkr: costPkr, totalCostPkr: total, sellingPkr: total + marginPkr);
 }
 
+/// The selling price in the invoice's currency [currency], where one
+/// unit of it is [rate] rupees: the cost in [costCurrency] (one unit is
+/// [costRate] rupees; a cost in the invoice's own currency needs no
+/// rate), plus [charges] and [margin], both in the invoice's currency.
+/// Rounded once per step to two decimals. Null when a rate it needs is
+/// missing.
+({num cost, num totalCost, num selling})? priceInCurrency({
+  required double cost,
+  required String costCurrency,
+  double costRate = 0,
+  String currency = 'PKR',
+  double rate = 0,
+  num charges = 0,
+  num margin = 0,
+}) {
+  final num costIn;
+  if (costCurrency == currency) {
+    costIn = money2(cost);
+  } else if (currency == 'PKR') {
+    if (costRate <= 0) return null;
+    costIn = money2(cost * costRate);
+  } else if (costCurrency == 'PKR') {
+    if (rate <= 0) return null;
+    costIn = money2(cost / rate);
+  } else {
+    if (costRate <= 0 || rate <= 0) return null;
+    costIn = money2(cost * costRate / rate);
+  }
+  final total = money2(costIn + charges);
+  return (cost: costIn, totalCost: total, selling: money2(total + margin));
+}
+
 /// Nights between two dates, never less than one.
 int hotelNights(DateTime checkIn, DateTime checkOut) {
   final n = DateTime.utc(checkOut.year, checkOut.month, checkOut.day)
@@ -276,6 +308,9 @@ InvoiceItem hotelLine({
   String guestNames = '',
   String confirmationNo = '',
   required num ratePerNightPkr,
+
+  /// The currency [ratePerNightPkr] is in: the invoice's own.
+  String currency = 'PKR',
 }) {
   final nights = hotelNights(checkIn, checkOut);
   final r = rooms < 1 ? 1 : rooms;
@@ -305,8 +340,8 @@ InvoiceItem hotelLine({
       // The sum the customer can check: rate × rooms × nights.
       (
         'Calculation',
-        'PKR ${MoneyFormat().format(ratePerNightPkr)} × $r room${r == 1 ? '' : 's'} '
-            '× $nights night${nights == 1 ? '' : 's'} = PKR '
+        '$currency ${MoneyFormat().format(ratePerNightPkr)} × $r room${r == 1 ? '' : 's'} '
+            '× $nights night${nights == 1 ? '' : 's'} = $currency '
             '${MoneyFormat().format(money2(ratePerNightPkr * nights * r))}'
       ),
     ]),

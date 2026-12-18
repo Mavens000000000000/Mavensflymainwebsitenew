@@ -289,7 +289,7 @@ void main() {
     await t.enterText(find.byKey(const ValueKey('svc-passenger-1')), 'Bilal Khan');
     await t.pumpAndSettle();
     // The second passenger starts with the first one's fare.
-    expect(find.text('Total PKR 370000'), findsOneWidget);
+    expect(find.text('Total PKR 370,000'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('svc-add')));
     await t.pumpAndSettle();
     expect(lines!.length, 2);

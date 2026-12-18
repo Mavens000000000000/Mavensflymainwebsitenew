@@ -257,8 +257,8 @@ console.log('\ngender in the visa import (owner format, 19 Dec)');
 {
   const g = (v) => sp.parseTable('visa', [['Passenger name', 'Passport number', 'Visa type', 'Gender'], ['Ali', 'AB7654321', 'Umrah', v]]).rows[0];
   check('M, male, F, FEMALE, "f.", Mr, Mrs and Urdu words are read as Male or Female',
-    ['M', 'male', 'F', 'FEMALE', 'f.', 'Mr', 'Mrs', 'مرد', 'خاتون'].map((v) => g(v).fields.gender).join()
-      === 'Male,Male,Female,Female,Female,Male,Female,Male,Female');
+    ['M', 'male', 'F', 'FEMALE', 'f.', 'Mr', 'Mrs', 'مرد', 'خاتون', 'ذكر', 'أنثى'].map((v) => g(v).fields.gender).join()
+      === 'Male,Male,Female,Female,Female,Male,Female,Male,Female,Male,Female');
   check('"-", "N/A" or anything else is left blank: never an error, never a Failed row (details do not hold a row back)',
     ['-', 'N/A', 'X'].every((v) => !g(v).errors.length && g(v).fields.gender === '' && sp.missingOf('visa', g(v).fields).includes('Gender')));
   check('headings "Gender (M/F)", "Sex", "M/F" are read',

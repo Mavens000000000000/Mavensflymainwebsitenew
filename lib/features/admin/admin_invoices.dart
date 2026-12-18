@@ -2242,6 +2242,38 @@ Future<void> showInvoiceEditor(
   final fxReason = TextEditingController();
   bool foreign() => currency != 'PKR';
 
+  /// A rate as people write it: 77, 75.5 (never 77.0).
+  String rateWords(double r) {
+    final t = r.toStringAsFixed(6).replaceFirst(RegExp(r'0+$'), '');
+    return t.endsWith('.') ? t.substring(0, t.length - 1) : t;
+  }
+
+  /// The rate typed on this invoice, 0 when none (or not a number).
+  double typedRate() {
+    final t = parseDecimalInput(fxRateBox.text);
+    return fxRateBox.text.trim().isNotEmpty && t.isValid ? (t.value ?? 0) : 0;
+  }
+
+  /// Whether this login may type its own rate (the server decides; a
+  /// rate it has not answered yet is offered and checked on save).
+  bool mayTypeRate() => fxStamp == null || fxStamp!.canOverride;
+
+  /// A typed rate that is not the Daily ROE needs a reason on record.
+  bool rateDiffers() {
+    final t = typedRate();
+    if (t <= 0) return false;
+    final day = fxStamp == null || fxStamp!.missing ? 0.0 : fxStamp!.value;
+    return day <= 0 || (t - day).abs() > 0.0000005;
+  }
+
+  double fxRateNow() {
+    final typed = parseDecimalInput(fxRateBox.text);
+    if (fxRateBox.text.trim().isNotEmpty && typed.isValid) {
+      return typed.value ?? 0;
+    }
+    return fxStamp?.value ?? 0;
+  }
+
   // A line priced from Service Rate Management: the rate times its
   // quantities (2 rooms × 6 nights), in the invoice's currency.
   Future<void> addFromRates(BuildContext context, StateSetter setLocal) async {
@@ -2253,15 +2285,23 @@ Future<void> showInvoiceEditor(
     if (counts == null) return;
     num unit = r.rate;
     var roe = '';
-    if (r.currency != currency) {
-      if (currency != 'PKR') {
+    if (r.currency != currency && currency != 'PKR') {
+      // A rupee rate on a SAR invoice turns at the invoice's own rate.
+      final inv = fxRateNow();
+      if (r.currency != 'PKR' || inv <= 0) {
         messenger.showSnackBar(SnackBar(
             backgroundColor: cc.error,
-            content: Text('This rate is in ${r.currency} and the invoice '
-                'is in $currency. Change the invoice currency, or type '
-                'the price.')));
+            content: Text(r.currency != 'PKR'
+                ? 'This rate is in ${r.currency} and the invoice is in '
+                    '$currency. Change the invoice currency, or type the '
+                    'price.'
+                : 'This rate is in PKR. Set the invoice\'s rate of '
+                    'exchange first, or type the $currency price.')));
         return;
       }
+      unit = money2(r.rate / inv);
+      roe = rateWords(fxRateNow());
+    } else if (r.currency != currency) {
       try {
         final day = await container.read(fxApiProvider).rate(r.currency);
         roe = day.missing ? '' : day.rate;
@@ -2291,18 +2331,16 @@ Future<void> showInvoiceEditor(
                 ? '${r.currency} ${r.rate}'
                 : '${priceBreakdown(r.rate, basis, counts, r.currency)} '
                     '(${basis.label.toLowerCase()})'),
-        if (roe.isNotEmpty) ItemDetail('ROE', '1 ${r.currency} = PKR $roe'),
+        if (roe.isNotEmpty)
+          ItemDetail(
+              'ROE',
+              currency != 'PKR'
+                  ? '1 $currency = PKR $roe'
+                  : '1 ${r.currency} = PKR $roe'),
       ]);
     });
   }
 
-  double fxRateNow() {
-    final typed = parseDecimalInput(fxRateBox.text);
-    if (fxRateBox.text.trim().isNotEmpty && typed.isValid) {
-      return typed.value ?? 0;
-    }
-    return fxStamp?.value ?? 0;
-  }
   // Save refusals render at the top of the form and the form scrolls
   // to them. A refusal the operator cannot see is a Save button that
   // "does nothing" — the old silent `return` on an empty name or an
@@ -2381,7 +2419,7 @@ Future<void> showInvoiceEditor(
                 alignment: Alignment.centerRight,
                 child: Text(
                     '${formatPkr(money2(liveTotal * fxRateNow()))} at '
-                    '1 $currency = PKR ${fxRateNow()}',
+                    '1 $currency = PKR ${rateWords(fxRateNow())}',
                     key: const ValueKey('invoice-fx-pkr'),
                     style: AppType.bodySmall(color: cc.textSecondary)),
               ),
@@ -2839,29 +2877,37 @@ Future<void> showInvoiceEditor(
                               },
                       ),
                     ),
-                    if (foreign() &&
-                        !fxLines &&
-                        (fxStamp?.canOverride ?? false)) ...[
+                    // The rate of exchange is set once, here, for the whole
+                    // invoice: every line is typed in $currency and turned
+                    // into rupees at it. Left empty, the Daily ROE set by
+                    // the accounts manager or the CEO is used.
+                    if (foreign() && !fxLines)
                       Expanded(
                         child: TextField(
                             key: const ValueKey('invoice-fx-rate'),
                             controller: fxRateBox,
-                            keyboardType: TextInputType.number,
+                            enabled: !fxLoading && mayTypeRate(),
+                            keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true),
                             onChanged: (_) => setLocal(() {}),
                             decoration: InputDecoration(
-                                labelText: 'Different rate (optional)',
-                                hintText: fxStamp?.rate ?? '',
+                                labelText: 'Rate of exchange: PKR for 1 $currency',
+                                hintText: fxStamp != null && !fxStamp!.missing
+                                    ? '${fxStamp!.rate} (Daily ROE)'
+                                    : 'e.g. 75.50',
                                 isDense: true)),
                       ),
+                    if (foreign() && !fxLines && rateDiffers())
                       Expanded(
                         child: TextField(
                             key: const ValueKey('invoice-fx-reason'),
                             controller: fxReason,
+                            onChanged: (_) => setLocal(() {}),
                             decoration: const InputDecoration(
-                                labelText: 'Reason for the rate',
+                                labelText: 'Why this rate (kept on record)',
+                                hintText: 'e.g. agreed with the agent',
                                 isDense: true)),
                       ),
-                    ],
                   ]),
                   if (foreign())
                     Padding(
@@ -2870,12 +2916,22 @@ Future<void> showInvoiceEditor(
                       child: Text(
                           fxLoading
                               ? 'Getting today\'s rate…'
+                              : !fxLines && typedRate() > 0
+                                  ? 'Prices are in $currency. Every line on '
+                                      'this invoice is turned into rupees at '
+                                      '1 $currency = PKR ${rateWords(typedRate())}, the '
+                                      'rate typed above.'
                               : fxStamp == null || fxStamp!.missing
-                                  ? (fxStamp?.message.isNotEmpty ?? false
-                                      ? fxStamp!.message
-                                      : 'There is no $currency rate for '
-                                          'today. Add it in Daily ROE '
-                                          'Management first.')
+                                  ? (mayTypeRate()
+                                      ? 'There is no $currency Daily ROE for '
+                                          'today. Type the rate above for '
+                                          'this invoice, or add it in Daily '
+                                          'ROE Management.'
+                                      : fxStamp?.message.isNotEmpty ?? false
+                                          ? fxStamp!.message
+                                          : 'There is no $currency rate for '
+                                              'today. Ask Accounts to add it '
+                                              'in Daily ROE Management.')
                                   : fxLines
                                       ? 'Prices are in $currency. The '
                                           'rate on this invoice stays '
@@ -2883,12 +2939,15 @@ Future<void> showInvoiceEditor(
                                           '${fxStamp!.rate}.'
                                       : 'Prices are in $currency. '
                                           '1 $currency = PKR '
-                                          '${fxStamp!.rate} (today\'s '
-                                          'rate), fixed on this invoice '
-                                          'when it is saved.',
+                                          '${fxStamp!.rate} (today\'s Daily '
+                                          'ROE), fixed on this invoice '
+                                          'when it is saved.'
+                                          '${mayTypeRate() ? ' Type a rate '
+                                              'above to use your own.' : ''}',
                           key: const ValueKey('invoice-fx-note'),
                           style: AppType.bodySmall(
                               color: !fxLoading &&
+                                      typedRate() <= 0 &&
                                       (fxStamp == null || fxStamp!.missing)
                                   ? cc.error
                                   : cc.textSecondary)),
@@ -2911,6 +2970,11 @@ Future<void> showInvoiceEditor(
                             final lines = await showInvoiceServiceForm(
                                 context, s,
                                 packages: umrahPackages,
+                                // Every price in the form is typed in
+                                // the invoice's currency (SAR on a SAR
+                                // invoice), and comes back in it.
+                                currency: currency,
+                                rate: foreign() ? fxRateNow() : 0,
                                 costing: canCost(me, 'add') &&
                                     canSeeProfit(me),
                                 customerName: agency.text.trim().isNotEmpty
@@ -2926,10 +2990,8 @@ Future<void> showInvoiceEditor(
                                 addItem(
                                     title: l.title,
                                     qty: l.qty,
-                                    // The forms price in rupees.
-                                    unit: foreign() && fxRateNow() > 0
-                                        ? money2(l.unitPkr / fxRateNow())
-                                        : l.unitPkr,
+                                    // Already in the invoice's currency.
+                                    unit: l.unitPkr,
                                     details: l.details);
                               }
                               if (category.text.trim().isEmpty) {
@@ -3140,7 +3202,8 @@ Future<void> showInvoiceEditor(
                   ),
                   Expanded(
                     child: MoneyField(
-                      label: 'Discount PKR',
+                      label: foreign() ? 'Discount $currency' : 'Discount PKR',
+                      currency: currency,
                       controller: discount,
                       hintText: 'e.g. 5,000',
                       onChanged: (_) => setLocal(() {}),
@@ -3327,10 +3390,24 @@ Future<void> showInvoiceEditor(
                     'saving. Clear those boxes.'));
                 return;
               }
+              if (foreign() && !fxLines &&
+                  fxRateBox.text.trim().isNotEmpty && typedRate() <= 0) {
+                setLocal(() => showFormError('The rate of exchange must be '
+                    'a number above 0, e.g. 75.50.'));
+                return;
+              }
               if (foreign() && (fxStamp == null || fxStamp!.missing) &&
                   fxRateBox.text.trim().isEmpty) {
                 setLocal(() => showFormError('There is no $currency rate '
-                    'for today. Add it in Daily ROE Management first.'));
+                    'for today. Type the rate of exchange for this '
+                    'invoice, or add it in Daily ROE Management.'));
+                return;
+              }
+              if (foreign() && !fxLines && rateDiffers() &&
+                  fxReason.text.trim().length < 3) {
+                setLocal(() => showFormError('Say why this rate is used '
+                    '(for example: agreed with the agent). It is kept on '
+                    'record with your name.'));
                 return;
               }
               // Overpayment guard (audit D2): the Mark-paid path

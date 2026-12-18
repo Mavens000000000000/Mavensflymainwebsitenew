@@ -290,10 +290,11 @@ function missingOf(service, fields) {
 
 const GENDER = {
   m: "Male", male: "Male", man: "Male", boy: "Male", mr: "Male",
-  "مرد": "Male", "لڑکا": "Male",
+  "مرد": "Male", "لڑکا": "Male", "ذكر": "Male",
   f: "Female", female: "Female", woman: "Female", girl: "Female",
   mrs: "Female", ms: "Female", miss: "Female",
   "عورت": "Female", "خاتون": "Female", "لڑکی": "Female",
+  "أنثى": "Female", "انثى": "Female",
 };
 
 /** "Male", "Female" or "" from the ways a sheet writes it. */

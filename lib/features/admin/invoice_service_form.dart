@@ -36,6 +36,13 @@ Future<List<InvoiceItem>?> showInvoiceServiceForm(
   /// The cost-and-margin calculator: a login that may enter costs AND
   /// see profit. Everyone else types the selling price.
   bool costing = false,
+
+  /// The invoice's currency: every price in the form is typed in it and
+  /// the lines come back in it. [rate] is the invoice's rate of
+  /// exchange (rupees per one unit), 0 when not known yet; it is only
+  /// used to turn a rupee cost or a rupee package price into [currency].
+  String currency = 'PKR',
+  double rate = 0,
 }) =>
     showDialog<List<InvoiceItem>>(
       context: context,
@@ -44,7 +51,9 @@ Future<List<InvoiceItem>?> showInvoiceServiceForm(
           packages: packages,
           airports: airports,
           customerName: customerName,
-          costing: costing),
+          costing: costing,
+          currency: currency,
+          rate: rate),
     );
 
 class _ServiceForm extends StatefulWidget {
@@ -53,9 +62,13 @@ class _ServiceForm extends StatefulWidget {
       required this.packages,
       this.airports,
       this.customerName = '',
-      this.costing = false});
+      this.costing = false,
+      this.currency = 'PKR',
+      this.rate = 0});
 
   final bool costing;
+  final String currency;
+  final double rate;
 
   /// The invoice's customer: the traveller list opens on their account.
   final String customerName;
@@ -85,6 +98,10 @@ class _ServiceFormState extends State<_ServiceForm> {
 
   TextEditingController _ctrl(String key, [String initial = '']) =>
       _c.putIfAbsent(key, () => TextEditingController(text: initial));
+
+  /// The invoice's currency: every price box is in it.
+  String get _cur => widget.currency;
+  bool get _foreign => _cur != 'PKR';
 
   @override
   void initState() {
@@ -136,7 +153,8 @@ class _ServiceFormState extends State<_ServiceForm> {
         key: ValueKey('svc-$key'),
         label: label,
         controller: _ctrl(key),
-        hintText: 'e.g. 45,000',
+        currency: _cur,
+        hintText: _foreign ? 'e.g. 450' : 'e.g. 45,000',
         onChanged: (_) => setState(() {}),
       );
 
@@ -332,7 +350,7 @@ class _ServiceFormState extends State<_ServiceForm> {
 
   int _legs = 0;
 
-  String _costCurrency = 'SAR';
+  late String _costCurrency = widget.currency == 'PKR' ? 'SAR' : widget.currency;
 
   /// Works the selling price out of the cost: cost in the vendor's
   /// currency, the rate, extra charges and the margin. Internal only:
@@ -342,15 +360,21 @@ class _ServiceFormState extends State<_ServiceForm> {
     double? num(String k) =>
         double.tryParse(_ctrl(k).text.replaceAll(',', '').trim());
     final cost = num('pCost');
-    final rate = _costCurrency == 'PKR' ? 1.0 : num('pRate');
-    final ready = cost != null && cost > 0 && rate != null && rate > 0;
-    final p = !ready
+    // A cost in rupees or in the invoice's own currency needs no rate of
+    // its own; any other currency does.
+    final ownRate = _costCurrency != 'PKR' && _costCurrency != _cur;
+    final costRate = _costCurrency == 'PKR' ? 1.0 : num('pRate');
+    final p = cost == null || cost <= 0
         ? null
-        : priceFromCost(
+        : priceInCurrency(
             cost: cost,
-            rate: rate,
-            chargesPkr: money2(num('pCharges') ?? 0),
-            marginPkr: money2(num('pMargin') ?? 0));
+            costCurrency: _costCurrency,
+            costRate: costRate ?? 0,
+            currency: _cur,
+            rate: widget.rate,
+            charges: money2(num('pCharges') ?? 0),
+            margin: money2(num('pMargin') ?? 0));
+    final needsInvoiceRate = _foreign && _costCurrency != _cur;
     return Container(
       key: const ValueKey('svc-pricing'),
       margin: const EdgeInsets.only(bottom: AppSpace.sm),
@@ -379,13 +403,15 @@ class _ServiceFormState extends State<_ServiceForm> {
               onChanged: (v) => setState(() => _costCurrency = v ?? 'SAR'),
             ),
             _text('pCost', 'Actual cost', hint: '800', number: true),
-            if (_costCurrency != 'PKR')
+            if (ownRate)
               _text('pRate', 'Rate (PKR per 1 $_costCurrency)',
                   hint: '77', number: true),
           ]),
           _row([
-            _text('pCharges', 'Other charges PKR', hint: '1,400', number: true),
-            _text('pMargin', 'Sales margin PKR', hint: '3,000', number: true),
+            _text('pCharges', 'Other charges $_cur',
+                hint: _foreign ? '20' : '1,400', number: true),
+            _text('pMargin', 'Sales margin $_cur',
+                hint: _foreign ? '40' : '3,000', number: true),
           ]),
           Wrap(
             spacing: AppSpace.md,
@@ -394,9 +420,14 @@ class _ServiceFormState extends State<_ServiceForm> {
             children: [
               Text(
                   p == null
-                      ? 'Enter the cost${_costCurrency == 'PKR' ? '' : ' and the rate'} to work out the selling price.'
-                      : 'Cost ${moneyPkr(p.totalCostPkr)}  ·  '
-                          'Selling ${moneyPkr(p.sellingPkr)}',
+                      ? needsInvoiceRate && widget.rate <= 0 &&
+                              (cost ?? 0) > 0
+                          ? 'The invoice has no rate of exchange yet: set '
+                              'it on the invoice, or give the cost in $_cur.'
+                          : 'Enter the cost${ownRate ? ' and the rate' : ''} '
+                              'to work out the selling price.'
+                      : 'Cost $_cur ${MoneyFormat().format(p.totalCost)}  ·  '
+                          'Selling $_cur ${MoneyFormat().format(p.selling)}',
                   key: const ValueKey('svc-pricing-result'),
                   style: AppType.bodySmall(
                           color: p == null ? cc.textSecondary : cc.textPrimary)
@@ -406,7 +437,7 @@ class _ServiceFormState extends State<_ServiceForm> {
               if (p != null)
                 OutlinedButton(
                   key: const ValueKey('svc-pricing-apply'),
-                  onPressed: () => setState(() => apply(p.sellingPkr)),
+                  onPressed: () => setState(() => apply(p.selling)),
                   child: Text('Use as $target'),
                 ),
             ],
@@ -471,15 +502,15 @@ class _ServiceFormState extends State<_ServiceForm> {
         else ...[
           _row([
             _text('adults', 'Adults', number: true),
-            _moneyBox(key, 'Per adult PKR'),
+            _moneyBox(key, 'Per adult $_cur'),
           ]),
           _row([
             _text('children', 'Children', number: true),
-            _moneyBox('${key}Child', 'Per child PKR'),
+            _moneyBox('${key}Child', 'Per child $_cur'),
           ]),
           _row([
             _text('infants', 'Infants', number: true),
-            _moneyBox('${key}Infant', 'Per infant PKR (0 if free)'),
+            _moneyBox('${key}Infant', 'Per infant $_cur (0 if free)'),
           ]),
         ],
       ];
@@ -588,7 +619,8 @@ class _ServiceFormState extends State<_ServiceForm> {
                         const InputDecoration(labelText: 'Ticket number')),
                 MoneyField(
                     key: ValueKey('svc-fare-$i'),
-                    label: 'Fare PKR',
+                    label: 'Fare $_cur',
+                    currency: _cur,
                     controller: p.fare,
                     onChanged: (_) => setState(() {})),
               ], alignBottom: true),
@@ -629,7 +661,7 @@ class _ServiceFormState extends State<_ServiceForm> {
             _names('names', 'Guest names and passport numbers (printed)'),
             _pickButton(() => _pickNames('names', countKey: 'guests')),
             _pricing('rate per night', (v) => _ctrl('rate').text = '$v'),
-            _row([_moneyBox('rate', 'Rate per night PKR')]),
+            _row([_moneyBox('rate', 'Rate per night $_cur')]),
             Text(
                 'More than one hotel? Add this one, then press Add line › '
                 'Hotel again for the next.',
@@ -643,7 +675,7 @@ class _ServiceFormState extends State<_ServiceForm> {
             _names('names', 'Traveller names and passport numbers (printed)'),
             _pickButton(() => _pickNames('names', countKey: 'travellers')),
             _pricing('fee per traveller', (v) => _ctrl('fee').text = '$v'),
-            ..._priceByAge('fee', 'Fee per traveller PKR', 'travellers'),
+            ..._priceByAge('fee', 'Fee per traveller $_cur', 'travellers'),
           ],
         InvoiceService.transport => [
             _row([_text('route', 'Route', hint: 'Jeddah Airport › Makkah hotel'),
@@ -654,7 +686,7 @@ class _ServiceFormState extends State<_ServiceForm> {
             ]),
             _row([_text('passengers', 'Passengers', hint: 'Names or how many')]),
             _pricing('rate per vehicle', (v) => _ctrl('rate').text = '$v'),
-            _row([_moneyBox('rate', 'Rate per vehicle PKR')]),
+            _row([_moneyBox('rate', 'Rate per vehicle $_cur')]),
           ],
         InvoiceService.umrahPackage => [
             if (widget.packages.isEmpty)
@@ -685,7 +717,14 @@ class _ServiceFormState extends State<_ServiceForm> {
                     _package = p;
                     if (p == null) return;
                     _ctrl('title').text = p.title;
-                    _ctrl('price').text = '${p.pricePkr}';
+                    // Packages are priced in rupees: on a foreign
+                    // invoice the price is turned at the invoice's rate,
+                    // or left for the desk to type when it has none.
+                    _ctrl('price').text = !_foreign
+                        ? '${p.pricePkr}'
+                        : widget.rate > 0
+                            ? '${money2(p.pricePkr / widget.rate)}'
+                            : '';
                   }),
                 ),
               ),
@@ -694,7 +733,7 @@ class _ServiceFormState extends State<_ServiceForm> {
             _names('names', 'Traveller names and passport numbers (printed)'),
             _pickButton(() => _pickNames('names', countKey: 'travellers')),
             _pricing('price per person', (v) => _ctrl('price').text = '$v'),
-            ..._priceByAge('price', 'Price per person PKR', 'travellers'),
+            ..._priceByAge('price', 'Price per person $_cur', 'travellers'),
           ],
       };
 
@@ -768,7 +807,8 @@ class _ServiceFormState extends State<_ServiceForm> {
                 infants: int.tryParse(t('infants')) ?? 0,
                 guestNames: t('names'),
                 confirmationNo: t('hcn'),
-                ratePerNightPkr: rate)
+                ratePerNightPkr: rate,
+                currency: _cur)
           ],
           problem: null
         );
@@ -873,12 +913,13 @@ class _ServiceFormState extends State<_ServiceForm> {
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
-                        '${l.title} — ${l.qty} × PKR ${l.unitPkr}',
+                        '${l.title} — ${l.qty} × $_cur '
+                        '${MoneyFormat().format(l.unitPkr)}',
                         style: AppType.bodySmall(color: cc.textSecondary)),
                   ),
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Text('Total PKR $total',
+                  child: Text('Total $_cur ${MoneyFormat().format(money2(total))}',
                       key: const ValueKey('svc-total'),
                       style: AppType.body(color: cc.textPrimary)
                           .copyWith(fontWeight: FontWeight.w700)),
