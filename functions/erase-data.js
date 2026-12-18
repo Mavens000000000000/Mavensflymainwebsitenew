@@ -16,7 +16,16 @@ const ERASE_GROUPS = {
   leads: ["inquiries", "bookings"],
   bookings: ["confirmedBookings", "quotationBookings", "bookingDocuments",
     "voucherLog", "bookingMirrorLog", "bookingCosts"],
-  travellers: ["accountTravellers"],
+  // Imported travellers and the postings made from them: the rows of
+  // Visa Travel Tracking and the Accounts posting queue.
+  travellers: ["accountTravellers", "postingRows", "postingBatches",
+    "postingReversals"],
+  // The hotel and vendor request pipeline of the erased bookings.
+  requests: ["hotelRequests", "hotelQuotes", "hotelRequestStatus",
+    "requestFanout", "quoteFallback", "vendorMessages", "vendorPulls",
+    "approvals"],
+  // Bell notifications, which point at records that are gone.
+  notices: ["notifications"],
   quotations: ["quotations", "quotationRevisions", "quotationAudit",
     "quotationCosts", "quoteViews", "quotationIntegrityReports"],
   money: ["invoices", "finTxns", "paymentSubmissions", "transactionRecon",
