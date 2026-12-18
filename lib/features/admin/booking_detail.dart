@@ -492,6 +492,13 @@ class BookingDetailDialog extends ConsumerWidget {
                       docSettings: ref.read(docSettingsProvider).value),
                   label: 'PDF for ${inv.number}'),
             ),
+            if (staffCan(me, 'invoices.edit'))
+              TextButton.icon(
+                key: const ValueKey('booking-invoice-refresh'),
+                icon: const Icon(Icons.sync_outlined, size: 15),
+                label: const Text('Refresh details from booking'),
+                onPressed: () => refreshInvoiceFromBooking(context, b, inv),
+              ),
             if (mayReceive && open)
               FilledButton.icon(
                 key: const ValueKey('booking-receive-payment'),

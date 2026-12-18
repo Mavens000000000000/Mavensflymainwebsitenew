@@ -4112,6 +4112,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     final k = isNew ? _nextLineKey++ : _serviceKeys[idx];
     // M2: new lines seed qty 1 (see _editVisaLine note).
     var draft = isNew ? const ServiceLine(qty: 1) : _services[idx];
+    // A new line can be saved as one line each for the adults, the
+    // children and the infants of the trip, each at its own rate.
+    var byAge = false;
+    var childRate = 0.0;
+    var infantRate = 0.0;
     final nameCtrl = TextEditingController(text: draft.service);
     final dlgInvalid = <String>{};
     final w = _svcWords;
@@ -4131,6 +4136,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           currency: m.currency,
           type: m.category.isNotEmpty ? m.category : null,
         );
+        childRate = _visaMasterRate(m, 'Child');
+        infantRate = _visaMasterRate(m, 'Infant');
         pickEpoch++;
         nameCtrl.text = m.name;
         nameCtrl.selection = TextSelection.collapsed(
@@ -4169,7 +4176,29 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             onCancel: () => Navigator.of(dlgCtx).pop(),
             onSave: () {
               setState(() {
-                if (isNew) {
+                if (isNew && byAge) {
+                  for (final (cat, basis, n, rate) in [
+                    ('Adult', RateBasis.perAdult, _header.adults, draft.rate),
+                    ('Child', RateBasis.perChild, _header.children, childRate),
+                    (
+                      'Infant',
+                      RateBasis.perInfant,
+                      _header.infants,
+                      infantRate,
+                    ),
+                  ]) {
+                    if (n <= 0 || rate <= 0) continue;
+                    _services.add(
+                      draft.copyWith(
+                        basis: basis,
+                        qty: n,
+                        rate: rate,
+                        category: cat,
+                      ),
+                    );
+                    _serviceKeys.add(_nextLineKey++);
+                  }
+                } else if (isNew) {
                   _services.add(draft);
                   _serviceKeys.add(k);
                 } else {
@@ -4294,9 +4323,53 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   invalid: dlgInvalid,
                   setDlg: setDlg,
                   onChanged: (v) => draft = draft.copyWith(rate: v),
-                  helper: 'Per unit, in the currency below.',
+                  helper: byAge
+                      ? 'Per adult, in the currency below.'
+                      : 'Per unit, in the currency below.',
                 ),
               ]),
+              if (isNew && _header.totalPax > 0) ...[
+                CheckboxListTile(
+                  key: ValueKey('svc-$k-by-age'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: byAge,
+                  onChanged: (v) => setDlg(() => byAge = v ?? false),
+                  title: Text(
+                    'Separate prices for adults, children and infants',
+                    style: AppType.body(color: cc.textPrimary),
+                  ),
+                  subtitle: Text(
+                    'Saves one line each for the ${_header.adults} adult(s), '
+                    '${_header.children} child(ren) and ${_header.infants} '
+                    'infant(s) of this trip. The customer sees each price. '
+                    'A group left at 0 is not charged.',
+                    style: AppType.bodySmall(color: cc.textSecondary),
+                  ),
+                ),
+                if (byAge)
+                  _fieldRow([
+                    _dlgNumField(
+                      fieldKey: 'svc-$k-child-rate',
+                      epoch: pickEpoch,
+                      label: 'Rate per child',
+                      initialValue: childRate,
+                      invalid: dlgInvalid,
+                      setDlg: setDlg,
+                      onChanged: (v) => childRate = v,
+                    ),
+                    _dlgNumField(
+                      fieldKey: 'svc-$k-infant-rate',
+                      epoch: pickEpoch,
+                      label: 'Rate per infant',
+                      initialValue: infantRate,
+                      invalid: dlgInvalid,
+                      setDlg: setDlg,
+                      onChanged: (v) => infantRate = v,
+                    ),
+                  ]),
+              ],
               _dropdownField<String>(
                 label: 'Currency',
                 value: draft.currency,

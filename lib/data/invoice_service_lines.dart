@@ -271,6 +271,8 @@ InvoiceItem hotelLine({
   int rooms = 1,
   String mealPlan = '',
   int guests = 0,
+  int children = 0,
+  int infants = 0,
   String guestNames = '',
   String confirmationNo = '',
   required num ratePerNightPkr,
@@ -283,7 +285,17 @@ InvoiceItem hotelLine({
       ('City', city),
       ('Room type', roomType),
       ('Meal plan', mealPlan),
-      ('Guests', guests > 0 ? '$guests' : ''),
+      (
+        'Guests',
+        children + infants > 0
+            ? [
+                if (guests > 0) '$guests adult${guests == 1 ? '' : 's'}',
+                if (children > 0)
+                  '$children child${children == 1 ? '' : 'ren'}',
+                if (infants > 0) '$infants infant${infants == 1 ? '' : 's'}',
+              ].join(', ')
+            : (guests > 0 ? '$guests' : '')
+      ),
       ('Check-in', serviceDate(checkIn)),
       ('Check-out', serviceDate(checkOut)),
       ('Nights', '$nights'),
@@ -381,3 +393,43 @@ InvoiceItem packageLine({
       qty: travellers < 1 ? 1 : travellers,
       unitPkr: pricePerPersonPkr,
     );
+
+
+/// A per-person line split by age: one line each for the adults, the
+/// children and the infants, each at its own price. The details are
+/// printed once, under the first line. Empty when nobody is counted.
+List<InvoiceItem> byAgeLines(
+  InvoiceItem base, {
+  int adults = 0,
+  int children = 0,
+  int infants = 0,
+  num adultPkr = 0,
+  num childPkr = 0,
+  num infantPkr = 0,
+}) {
+  final groups = [
+    (adults, adultPkr, 'adult', 'adults'),
+    (children, childPkr, 'child', 'children'),
+    (infants, infantPkr, 'infant', 'infants'),
+  ];
+  final who = [
+    for (final (n, _, one, many) in groups)
+      if (n > 0) '$n ${n == 1 ? one : many}',
+  ].join(', ');
+  final out = <InvoiceItem>[];
+  for (final (n, price, one, many) in groups) {
+    if (n <= 0) continue;
+    out.add(InvoiceItem(
+      title: '${base.title} · $n ${n == 1 ? one : many} (per $one)',
+      qty: n,
+      unitPkr: price,
+      details: out.isNotEmpty
+          ? const []
+          : [
+              for (final d in base.details)
+                d.label == 'Travellers' ? ItemDetail(d.label, who) : d,
+            ],
+    ));
+  }
+  return out;
+}

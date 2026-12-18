@@ -2,7 +2,9 @@
 // and adults, children and infants priced on their own lines.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
+import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/models/booking_spec.dart';
+import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/pricing_basis.dart';
 import 'package:mavensfly/features/admin/traveller_invoice.dart';
 
@@ -98,5 +100,68 @@ void main() {
     expect(lines[2].title, contains('1 infant'));
     expect(lines.first.details.map((d) => d.label), contains('Visa type'));
     expect(lines[1].details, isEmpty);
+  });
+
+  test('invoice editor: a visa priced by age is one line per age', () {
+    final lines = byAgeLines(
+        visaLine(visaType: 'Umrah', country: 'Saudi Arabia', feePkr: 0),
+        adults: 2,
+        children: 1,
+        infants: 1,
+        adultPkr: 50000,
+        childPkr: 30000);
+    expect([for (final l in lines) (l.qty, l.unitPkr)],
+        [(2, 50000), (1, 30000), (1, 0)]);
+    expect(lines.first.title, 'Visa · Umrah · Saudi Arabia · 2 adults (per adult)');
+    expect(
+        lines.first.details.firstWhere((d) => d.label == 'Travellers').value,
+        '2 adults, 1 child, 1 infant');
+    expect(lines.last.details, isEmpty);
+    final h = hotelLine(
+        hotel: 'Swissotel',
+        checkIn: DateTime(2026, 12, 20),
+        checkOut: DateTime(2026, 12, 22),
+        guests: 2,
+        children: 1,
+        infants: 1,
+        ratePerNightPkr: 10000);
+    expect(h.details.firstWhere((d) => d.label == 'Guests').value,
+        '2 adults, 1 child, 1 infant');
+  });
+
+  test('refresh: an old invoice takes the full details at the same total',
+      () {
+    final b = _b(BookingComponent(
+        id: 'c1',
+        kind: 'hotel',
+        startAt: DateTime(2026, 12, 20),
+        endAt: DateTime(2026, 12, 25),
+        sellPkr: 90000,
+        fields: const {'hotelName': 'Swissotel Makkah', 'city': 'Makkah'}));
+    const old = InvoiceDoc(
+        id: 'i1',
+        number: 'INV-1',
+        kind: 'invoice',
+        customerName: 'Ali',
+        phone: '',
+        dept: 'hotels',
+        items: [InvoiceItem(title: 'Hotel · 20 Dec', unitPkr: 90000)]);
+    final r = refreshedInvoiceLines(b, old);
+    expect(r.problem, isNull);
+    expect(r.lines.single.totalPkr, 90000);
+    expect(r.lines.single.details.map((d) => d.label),
+        containsAll(['Hotel', 'City', 'Check-in', 'Check-out', 'Nights']));
+    // A total that would move is refused, with the two figures.
+    const other = InvoiceDoc(
+        id: 'i2',
+        number: 'INV-2',
+        kind: 'invoice',
+        customerName: 'Ali',
+        phone: '',
+        dept: 'hotels',
+        items: [InvoiceItem(title: 'Hotel', unitPkr: 95000)]);
+    final no = refreshedInvoiceLines(b, other);
+    expect(no.lines, isEmpty);
+    expect(no.problem, allOf(contains('95,000'), contains('90,000')));
   });
 }

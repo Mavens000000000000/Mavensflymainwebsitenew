@@ -454,6 +454,89 @@ List<InvoiceItem> _linesOf(BookingComponent c, String Function(DateTime) day) {
   ];
 }
 
+/// The booking's services as they print today, to replace the lines of
+/// an invoice raised before the papers carried the whole service. The
+/// money must not move: refused unless the lines come to the invoice's
+/// own total.
+({List<InvoiceItem> lines, String? problem}) refreshedInvoiceLines(
+    ConfirmedBooking b, InvoiceDoc inv) {
+  final lines = bookingInvoiceLines(b);
+  num sum(List<InvoiceItem> l) => l.fold<num>(0, (s, i) => s + i.totalPkr);
+  if (lines.isEmpty) {
+    return (lines: const [], problem: 'This booking has no live service.');
+  }
+  if ((sum(lines) - sum(inv.items)).abs() >= 1) {
+    return (
+      lines: const [],
+      problem: 'Invoice ${inv.number} adds up to PKR '
+          '${MoneyFormat().format(sum(inv.items))}, and the booking\'s '
+          'services to PKR ${MoneyFormat().format(sum(lines))}. They must '
+          'match for the details to be refreshed without changing the '
+          'amount. Open the invoice in Invoices and edit it there.'
+    );
+  }
+  return (lines: lines, problem: null);
+}
+
+/// Rewrites the invoice's lines from the booking, after a yes.
+Future<void> refreshInvoiceFromBooking(
+    BuildContext context, ConfirmedBooking b, InvoiceDoc inv) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final r = refreshedInvoiceLines(b, inv);
+  if (r.problem != null) {
+    await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+              title: const Text('Details not refreshed'),
+              content: SizedBox(width: 420, child: Text(r.problem!)),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Close')),
+              ],
+            ));
+    return;
+  }
+  final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+            title: Text('Refresh invoice ${inv.number}?'),
+            content: SizedBox(
+                width: 460,
+                child: Text(
+                    'The invoice lines are rewritten from this booking, so '
+                    'the invoice prints the full details of each service '
+                    '(for a hotel: name, city, room, dates, nights, '
+                    'travellers). The total stays PKR '
+                    '${MoneyFormat().format(inv.items.fold<num>(0, (s, i) => s + i.totalPkr))}; '
+                    'payments and the ledger are not touched.')),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Cancel')),
+              FilledButton(
+                  key: const ValueKey('booking-invoice-refresh-confirm'),
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Refresh details')),
+            ],
+          ));
+  if (yes != true) return;
+  try {
+    await FirebaseFirestore.instance
+        .collection('invoices')
+        .doc(inv.id)
+        .update({'items': [for (final i in r.lines) i.toMap()]});
+    messenger.showSnackBar(SnackBar(
+        content: Text('Invoice ${inv.number} now prints the full details '
+            'of this booking.')));
+  } catch (_) {
+    messenger.showSnackBar(SnackBar(
+        backgroundColor: cc.error,
+        content: Text('Invoice ${inv.number} was not changed. Your account '
+            'may not be allowed to edit invoices; ask Accounts.')));
+  }
+}
+
 /// One step from a booking to its invoice: the editor opens with the
 /// agent or customer, every service and its price already filled.
 Future<void> raiseBookingInvoice(BuildContext context,

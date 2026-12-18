@@ -445,6 +445,72 @@ class _ServiceFormState extends State<_ServiceForm> {
         ),
       );
 
+  /// Adults, children and infants priced separately, when ticked.
+  bool _byAge = false;
+
+  /// The one price box, or a count and a price for each age.
+  List<Widget> _priceByAge(String key, String label, String countKey) => [
+        CheckboxListTile(
+          key: const ValueKey('svc-by-age'),
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _byAge,
+          onChanged: (v) => setState(() {
+            _byAge = v ?? false;
+            // The travellers typed so far start as the adults.
+            if (_byAge && _ctrl('adults').text.trim().isEmpty) {
+              _ctrl('adults').text = _ctrl(countKey).text.trim();
+            }
+          }),
+          title: const Text(
+              'Separate prices for adults, children and infants'),
+        ),
+        if (!_byAge)
+          _row([_moneyBox(key, label)])
+        else ...[
+          _row([
+            _text('adults', 'Adults', number: true),
+            _moneyBox(key, 'Per adult PKR'),
+          ]),
+          _row([
+            _text('children', 'Children', number: true),
+            _moneyBox('${key}Child', 'Per child PKR'),
+          ]),
+          _row([
+            _text('infants', 'Infants', number: true),
+            _moneyBox('${key}Infant', 'Per infant PKR (0 if free)'),
+          ]),
+        ],
+      ];
+
+  /// The by-age lines of [base], or why they cannot be made yet.
+  ({List<InvoiceItem> lines, String? problem}) _byAgeBuild(
+      InvoiceItem base, String key) {
+    int n(String k) => int.tryParse(_ctrl(k).text.trim()) ?? 0;
+    final a = n('adults'), c = n('children'), i = n('infants');
+    final pa = _money(_ctrl(key)),
+        pc = _money(_ctrl('${key}Child')),
+        pi = _money(_ctrl('${key}Infant'));
+    ({List<InvoiceItem> lines, String? problem}) no(String why) =>
+        (lines: const [], problem: why);
+    if (a + c + i < 1) {
+      return no('Write how many adults, children and infants.');
+    }
+    if (a > 0 && pa == null) return no('Write the price per adult.');
+    if (c > 0 && pc == null) return no('Write the price per child.');
+    return (
+      lines: byAgeLines(base,
+          adults: a,
+          children: c,
+          infants: i,
+          adultPkr: pa ?? 0,
+          childPkr: pc ?? 0,
+          infantPkr: pi ?? 0),
+      problem: null
+    );
+  }
+
   List<Widget> _fields() => switch (widget.service) {
         InvoiceService.airTicket => [
             _row([_airline(), _text('pnr', 'PNR')]),
@@ -550,7 +616,11 @@ class _ServiceFormState extends State<_ServiceForm> {
             ]),
             _row([
               _pick('mealPlan', 'Meal plan', kMealPlans),
-              _text('guests', 'Guests', number: true),
+              _text('guests', 'Adults', number: true),
+            ]),
+            _row([
+              _text('children', 'Children', number: true),
+              _text('infants', 'Infants', number: true),
             ]),
             _row([
               _text('hcn', 'Hotel confirmation no. (HCN)',
@@ -573,7 +643,7 @@ class _ServiceFormState extends State<_ServiceForm> {
             _names('names', 'Traveller names and passport numbers (printed)'),
             _pickButton(() => _pickNames('names', countKey: 'travellers')),
             _pricing('fee per traveller', (v) => _ctrl('fee').text = '$v'),
-            _row([_moneyBox('fee', 'Fee per traveller PKR')]),
+            ..._priceByAge('fee', 'Fee per traveller PKR', 'travellers'),
           ],
         InvoiceService.transport => [
             _row([_text('route', 'Route', hint: 'Jeddah Airport › Makkah hotel'),
@@ -624,7 +694,7 @@ class _ServiceFormState extends State<_ServiceForm> {
             _names('names', 'Traveller names and passport numbers (printed)'),
             _pickButton(() => _pickNames('names', countKey: 'travellers')),
             _pricing('price per person', (v) => _ctrl('price').text = '$v'),
-            _row([_moneyBox('price', 'Price per person PKR')]),
+            ..._priceByAge('price', 'Price per person PKR', 'travellers'),
           ],
       };
 
@@ -694,6 +764,8 @@ class _ServiceFormState extends State<_ServiceForm> {
                 rooms: _count('rooms'),
                 mealPlan: t('mealPlan'),
                 guests: int.tryParse(t('guests')) ?? 0,
+                children: int.tryParse(t('children')) ?? 0,
+                infants: int.tryParse(t('infants')) ?? 0,
                 guestNames: t('names'),
                 confirmationNo: t('hcn'),
                 ratePerNightPkr: rate)
@@ -704,6 +776,16 @@ class _ServiceFormState extends State<_ServiceForm> {
         final fee = _money(_ctrl('fee'));
         if (t('visaType').isEmpty && t('country').isEmpty) {
           return no('Write the visa type or the country.');
+        }
+        if (_byAge) {
+          return _byAgeBuild(
+              visaLine(
+                  visaType: t('visaType'),
+                  country: t('country'),
+                  duration: t('duration'),
+                  travellerNames: t('names'),
+                  feePkr: 0),
+              'fee');
         }
         if (_count('travellers') < 1) return no('Write how many travellers.');
         if (fee == null) return no('Write the fee per traveller.');
@@ -739,9 +821,20 @@ class _ServiceFormState extends State<_ServiceForm> {
       case InvoiceService.umrahPackage:
         final price = _money(_ctrl('price'));
         if (t('title').isEmpty) return no('Choose or write the package.');
+        final p = _package?.title == t('title') ? _package : null;
+        if (_byAge) {
+          return _byAgeBuild(
+              packageLine(
+                  title: t('title'),
+                  nights: p?.nights ?? 0,
+                  makkahHotel: p?.makkahHotel ?? '',
+                  madinahHotel: p?.madinahHotel ?? '',
+                  travellerNames: t('names'),
+                  pricePerPersonPkr: 0),
+              'price');
+        }
         if (_count('travellers') < 1) return no('Write how many travellers.');
         if (price == null) return no('Write the price per person.');
-        final p = _package?.title == t('title') ? _package : null;
         return (
           lines: [
             packageLine(
