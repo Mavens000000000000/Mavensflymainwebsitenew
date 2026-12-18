@@ -1,10 +1,10 @@
-import '../../data/models/permissions.dart' show kCostActions, canCost;
 import '../../core/utils/format.dart';
 import 'dart:async';
 
 import '../../core/utils/speed_log.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../../data/booking_costs.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -240,14 +240,13 @@ final finPermsProvider = Provider<FinanceUser>((ref) {
 /// Who granted or revoked which cost action, to whom and when; newest
 /// first. The CEO only.
 final costAccessAuditProvider =
-    StreamProvider<List<Map<String, dynamic>>>((ref) {
-  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
-  return FirebaseFirestore.instance
-      .collection('costAccessAudit')
-      .orderBy('at', descending: true)
-      .limit(200)
-      .snapshots()
-      .map((s) => [for (final d in s.docs) d.data()]);
+    FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
+  if (!FirebaseBootstrap.initialized) return const [];
+  final m = await costAccessCall(null);
+  return [
+    for (final e in (m['log'] as List? ?? const []))
+      if (e is Map) Map<String, dynamic>.from(e),
+  ];
 });
 
 /// All staff (super admin management screen).
@@ -2854,36 +2853,15 @@ class AdminRepo {
   /// rules refuse anyone else.
   Future<void> setCostAccess(StaffMember user, Map<String, bool> next) async {
     final me = _me;
-    if (me == null) return;
-    final granted = {
-      for (final e in next.entries)
-        if (e.value) e.key: true,
-    };
-    // What the login could do before against what it can do now: a
-    // default taken away from an Accounts login is a revocation too.
-    final changes = [
-      for (final (k, _, _) in kCostActions)
-        if (canCost(user, k) != (granted[k] == true))
-          {'action': k, 'granted': granted[k] == true},
-    ];
-    if (changes.isEmpty) return;
-    final batch = _db.batch();
-    batch.update(_db.doc('staff/${user.email}'), {
-      'costAccess': granted.isEmpty ? FieldValue.delete() : granted,
-    });
-    batch.set(_db.collection('costAccessAudit').doc(), {
-      'user': user.email,
-      'userName': user.name,
-      'by': me.email,
+    if (me == null) throw const BookingCostsFailure('Sign in again.');
+    await costAccessCall({
+      'email': user.email,
       'byName': me.name,
-      'at': DateTime.now().toUtc().toIso8601String(),
-      'changes': changes,
-      'access': [
-        for (final (k, _, _) in kCostActions)
-          if (granted[k] == true) k,
-      ],
+      'access': {
+        for (final e in next.entries)
+          if (e.value && e.key != 'custom') e.key: true,
+      },
     });
-    await batch.commit();
   }
 
   Future<void> deleteStaff(String email) async {

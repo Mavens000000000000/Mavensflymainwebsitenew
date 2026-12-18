@@ -3,6 +3,7 @@
 /// kept in the audit trail.
 library;
 
+import '../../data/booking_costs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -44,10 +45,11 @@ class _CostAccessState extends ConsumerState<CostAccessDialog> {
         'custom': true,
         action: on,
       });
-    } catch (_) {
-      messenger.showSnackBar(const SnackBar(
-          content: Text('Not saved. Only the CEO can change cost entry '
-              'permissions. Check your connection and try again.')));
+      ref.invalidate(costAccessAuditProvider);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+          content: Text('Not saved. '
+              '${e is BookingCostsFailure ? e.message : 'Try again.'}')));
     } finally {
       if (mounted) setState(() => _busy = '');
     }

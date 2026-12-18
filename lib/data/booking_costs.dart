@@ -164,6 +164,36 @@ abstract interface class BookingCostsApi {
   Future<void> removeOther(String number, CostLine line);
 }
 
+/// The CEO's cost entry permissions, read (no body) or changed on the
+/// server. Throws [BookingCostsFailure] with the server's own words.
+Future<Map<String, dynamic>> costAccessCall(Map<String, dynamic>? body) async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) throw const BookingCostsFailure('Sign in again.');
+  final headers = {
+    'Authorization': 'Bearer ${await user.getIdToken() ?? ''}',
+    if (body != null) 'Content-Type': 'application/json',
+  };
+  final uri = Uri.parse('$kApiBase/admin/cost-access');
+  http.Response r;
+  try {
+    r = await (body == null
+            ? http.get(uri, headers: headers)
+            : http.post(uri, headers: headers, body: json.encode(body)))
+        .timeout(const Duration(seconds: 45));
+  } catch (_) {
+    throw const BookingCostsFailure(
+        'Could not reach the server. Check your connection and try again.');
+  }
+  Map<String, dynamic> map = const {};
+  try {
+    final decoded = json.decode(r.body);
+    if (decoded is Map) map = Map<String, dynamic>.from(decoded);
+  } catch (_) {}
+  if (r.statusCode == 200 && map['ok'] == true) return map;
+  throw BookingCostsFailure('${map['error'] ?? 'The server refused '
+      '(${r.statusCode}).'}');
+}
+
 class HttpBookingCostsApi implements BookingCostsApi {
   const HttpBookingCostsApi();
 

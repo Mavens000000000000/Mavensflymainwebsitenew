@@ -2293,6 +2293,63 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
+  // The CEO switches a login's purchase-cost actions here, on the
+  // server, so it does not depend on the database rules in force.
+  const ownerOnly = async (req, res) => {
+    const gate = await costingGate(req);
+    if (gate.ok && SUPER_ADMINS.includes(gate.email)) return gate;
+    res.status(gate.ok ? 403 : gate.status)
+      .json({ error: gate.ok ? "Only the CEO can change cost entry permissions."
+        : gate.error });
+    return null;
+  };
+  app.get("/admin/cost-access", async (req, res, next) => {
+    try {
+      if (!(await ownerOnly(req, res))) return;
+      const snap = await db.collection("costAccessAudit")
+        .orderBy("at", "desc").limit(200).get();
+      res.status(200).json({ ok: true, log: snap.docs.map((d) => d.data()) });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.post("/admin/cost-access", async (req, res, next) => {
+    try {
+      const gate = await ownerOnly(req, res);
+      if (!gate) return;
+      const b = req.body || {};
+      const email = String(b.email || "").trim().toLowerCase().slice(0, 200);
+      const ref = db.collection("staff").doc(email);
+      const snap = email ? await ref.get() : null;
+      if (!snap || !snap.exists) {
+        res.status(404).json({ error: "This login was not found." });
+        return;
+      }
+      const staff = snap.data() || {};
+      const before = costAccessOf(staff, SUPER_ADMINS.includes(email));
+      const granted = { custom: true };
+      for (const a of COST_ACTIONS) {
+        if ((b.access || {})[a] === true) granted[a] = true;
+      }
+      const changes = COST_ACTIONS
+        .filter((a) => !!before[a] !== (granted[a] === true))
+        .map((a) => ({ action: a, granted: granted[a] === true }));
+      if (changes.length) {
+        const batch = db.batch();
+        batch.update(ref, { costAccess: granted });
+        batch.set(db.collection("costAccessAudit").doc(), {
+          user: email, userName: String(staff.name || ""), by: gate.email,
+          byName: String(b.byName || "").slice(0, 120),
+          at: new Date().toISOString(), changes,
+          access: COST_ACTIONS.filter((a) => granted[a] === true) });
+        await batch.commit();
+      }
+      res.status(200).json({ ok: true, access: granted, changes });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   // Every vendor bill with the bookings it is allocated to: the trail
   // for the Costing report, the vendor statement and Posting Center.
   app.get("/admin/booking-costs/bills", async (req, res, next) => {

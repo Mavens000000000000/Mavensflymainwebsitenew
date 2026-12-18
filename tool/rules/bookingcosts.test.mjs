@@ -322,6 +322,23 @@ console.log('\n3. the routes');
     check('and not a second time', (await vb.runVendorBillReminder(db, { now: morning })).sent === false);
     await staff('linker@example.test', 'sales', { 'bookings.view': true, 'bookings.update': true },
       { costAccess: { add: true, view: true } });
+    // The CEO's switches go through the server.
+    const ca = async (as, body) => {
+      who = as;
+      const r = await fetch(`${base}/admin/cost-access`, { method: 'POST',
+        headers: { Authorization: 'Bearer x', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      return { status: r.status, body: await r.json() };
+    };
+    const whoWas = who;
+    r = await ca('linker@example.test', { email: 'linker@example.test', access: { add: true, post: true } });
+    check('a staff login cannot switch cost permissions', r.status === 403, JSON.stringify(r));
+    r = await ca('m.mukhtar.ali445@gmail.com', { email: 'linker@example.test', access: { add: true } });
+    const la = (await db.doc('staff/linker@example.test').get()).data().costAccess;
+    check('the CEO switches one off on the server, with an audit row', r.status === 200
+      && la.custom === true && la.add === true && !la.view
+      && (await db.collection('costAccessAudit').get()).size >= 1, JSON.stringify([r, la]));
+    await ca('m.mukhtar.ali445@gmail.com', { email: 'linker@example.test', access: { add: true, view: true } });
+    who = whoWas;
     // The owner's case: the cost was entered with the invoice. The
     // booking made from that invoice must show it, to a desk login too.
     await db.doc('confirmedBookings/BK-INV').set({ number: 'BK-INV', invoiceNumber: 'MF-INV-9',
