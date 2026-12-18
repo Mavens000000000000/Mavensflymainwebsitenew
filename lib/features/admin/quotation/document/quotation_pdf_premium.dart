@@ -426,7 +426,25 @@ pw.Widget _totalCard(QuotationDocument doc, DocStrings l) {
               pw.SizedBox(height: 4),
               pw.Text(l.moneyPkr(p.netTotalPkr),
                   style: l.b(25, DocPdfColors.gold, bold: true)),
-              if (pax > 1) ...[
+              // Charged by age: each group at its own rate. The total
+              // is never divided equally among the travellers.
+              if (doc.byAge.isNotEmpty) ...[
+                pw.SizedBox(height: 5),
+                for (final a in doc.byAge)
+                  pw.Text(
+                      '${a.label}: ${a.qty} × PKR ${pdfMoney0(a.ratePkr)} '
+                      '= PKR ${pdfMoney0(a.subtotalPkr)}',
+                      style: l.b(9, PdfColors.white)),
+                if ((p.netTotalPkr -
+                            doc.byAge.fold<double>(
+                                0, (s, a) => s + a.subtotalPkr))
+                        .abs() >=
+                    1)
+                  pw.Text(
+                      'Other services and charges: PKR '
+                      '${pdfMoney0(p.netTotalPkr - doc.byAge.fold<double>(0, (s, a) => s + a.subtotalPkr))}',
+                      style: l.b(9, PdfColors.white)),
+              ] else if (pax > 1) ...[
                 pw.SizedBox(height: 4),
                 pw.Text(
                     l.urdu

@@ -45,6 +45,7 @@ import 'admin_providers.dart';
 import 'invoice_costs_dialog.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/booking_costs.dart';
+import 'booking_cost_link.dart';
 import 'booking_cost_providers.dart';
 import 'booking_providers.dart';
 import 'widgets/admin_ui.dart';
@@ -121,6 +122,9 @@ class BookingCostingPanel extends ConsumerWidget {
           : postedByLine[int.parse(m.group(1)!) - 1] ?? const [];
     }
 
+    final me = ref.watch(staffSelfProvider).value;
+    final links =
+        ref.watch(bookingCostsProvider).value?[b.number]?.links ?? const {};
     final profit = sell - cost;
     final pct = sell == 0 ? 0 : (profit / sell * 100).round();
 
@@ -213,6 +217,11 @@ class BookingCostingPanel extends ConsumerWidget {
                         ? bookingSpecFor(c.kind).label
                         : '${c.fields['title']}',
                     [
+                      if (links[c.id] case final l?)
+                        '${l.vendorName.isEmpty ? 'Vendor' : l.vendorName} · '
+                            'bill ${l.refNo} · '
+                            '${l.posted ? 'posted' : 'linked'}'
+                      else
                       c.supplierName.isEmpty
                           ? (posted > 0 ? 'no cost posted' : '—')
                           : c.supplierName,
@@ -222,11 +231,29 @@ class BookingCostingPanel extends ConsumerWidget {
                     ].join(' · '),
                     c.costPkr,
                   ),
+                  // Vendor and cost for this service: choose one of the
+                  // vendor's existing bills, or enter a new cost.
+                  if (c.status != ComponentStatus.cancelled &&
+                      links[c.id]?.posted != true &&
+                      postedOf(c).isEmpty &&
+                      canCost(me, c.costPkr > 0 ? 'edit' : 'add'))
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        key: ValueKey('booking-cost-vendor-${c.id}'),
+                        icon: const Icon(Icons.storefront_outlined, size: 14),
+                        label: Text(c.costPkr > 0
+                            ? 'Change vendor and cost'
+                            : 'Add vendor and cost'),
+                        onPressed: () => showBookingCostLink(context, b, c),
+                      ),
+                    ),
                   // The estimate becomes the vendor's bill in one step:
                   // the vendor, the amount, the currency and the rate
                   // arrive filled, and Accounts checks and posts.
                   if (canPost &&
                       c.costPkr > 0 &&
+                      !links.containsKey(c.id) &&
                       c.supplierId.isNotEmpty &&
                       posted < b.costPkr)
                     Align(

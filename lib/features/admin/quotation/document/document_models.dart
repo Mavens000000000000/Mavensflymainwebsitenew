@@ -315,6 +315,7 @@ class QuotationDocument {
     this.quotationType = QuotationType.umrahFullPackage,
     this.sections = const <DocumentSection>[],
     this.pricing = const DocumentPriceSummary(),
+    this.byAge = const [],
     this.terms = const <String>[],
     this.included = const <String>[],
     this.excluded = const <String>[],
@@ -364,6 +365,11 @@ class QuotationDocument {
   final List<DocumentSection> sections;
   final DocumentPriceSummary pricing;
 
+  /// The prices charged by age, when adults, children and infants pay
+  /// different rates: printed each with its own rate and subtotal,
+  /// never as the total divided equally.
+  final List<AgePrice> byAge;
+
   /// The 6 terms + payment note (company settings).
   final List<String> terms;
   final List<String> included;
@@ -389,6 +395,7 @@ class QuotationDocument {
     required DocumentPriceSummary pricing,
     required List<DocumentSection> sections,
     required List<String> terms,
+    List<AgePrice> byAge = const [],
     List<String> included = const <String>[],
     List<String> excluded = const <String>[],
     String journeyTitle = '',
@@ -429,6 +436,7 @@ class QuotationDocument {
       quotationType: type,
       sections: sections,
       pricing: pricing,
+      byAge: byAge,
       terms: terms,
       included: included,
       excluded: excluded,
@@ -573,4 +581,15 @@ class ReceiptDocument {
   double get totalReceivedPkr =>
       payments.fold(0, (a, p) => a + p.amountPkr);
   double get remainingPkr => netTotalPkr - totalReceivedPkr;
+}
+
+
+/// One age group's price on a quotation: how many, the rate each, and
+/// what they come to together.
+class AgePrice {
+  const AgePrice(this.label, this.qty, this.subtotalPkr);
+  final String label;
+  final int qty;
+  final double subtotalPkr;
+  double get ratePkr => qty == 0 ? 0 : subtotalPkr / qty;
 }

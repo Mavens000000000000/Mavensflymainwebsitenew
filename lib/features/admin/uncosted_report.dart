@@ -3,6 +3,9 @@
 library;
 
 import 'package:flutter/material.dart';
+import '../../data/models/booking_crm.dart';
+import 'booking_cost_providers.dart';
+import 'booking_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/console_palette.dart';
@@ -30,8 +33,31 @@ typedef UncostedRow = ({
 
 /// Every live invoice with at least one service that has no vendor
 /// cost standing against it, the largest uncosted sale first.
-List<UncostedRow> uncostedInvoices(
-    List<InvoiceDoc> invoices, List<FinTxn> txns) {
+/// Invoice number to the lines whose cost is an existing vendor bill
+/// linked on the booking: costed, though no bill names the invoice.
+final linkedInvoiceLinesProvider = Provider<Map<String, Set<int>>>((ref) {
+  final costs = ref.watch(bookingCostsProvider).value ?? const {};
+  final out = <String, Set<int>>{};
+  for (final b
+      in ref.watch(confirmedBookingsProvider).value ?? const <ConfirmedBooking>[]) {
+    final links = costs[b.number]?.links;
+    if (b.invoiceNumber.isEmpty || links == null || links.isEmpty) continue;
+    final live = [
+      for (final c in b.components)
+        if (c.status != ComponentStatus.cancelled) c,
+    ];
+    for (final (i, c) in live.indexed) {
+      if (!links.containsKey(c.id)) continue;
+      final m = RegExp(r'^inv(\d+)$').firstMatch(c.id);
+      (out[b.invoiceNumber] ??= {})
+          .add(m == null ? i : int.parse(m.group(1)!) - 1);
+    }
+  }
+  return out;
+});
+
+List<UncostedRow> uncostedInvoices(List<InvoiceDoc> invoices, List<FinTxn> txns,
+    [Map<String, Set<int>> linked = const {}]) {
   final bills = standingCostBills(txns);
   final out = <UncostedRow>[];
   for (final d in invoices) {
@@ -41,6 +67,7 @@ List<UncostedRow> uncostedInvoices(
     final costed = <int>{
       for (final b in bills[d.number] ?? const <FinTxn>[])
         if (costLineIndexOf(b.description) case final int i) i,
+      ...?linked[d.number],
     };
     final missing = [
       for (var i = 0; i < d.items.length; i++)
@@ -80,7 +107,8 @@ class UncostedReportDialog extends ConsumerWidget {
     final txns = ref.watch(finTxnsProvider).value;
     final rows = invoices == null || txns == null
         ? null
-        : uncostedInvoices(invoices, txns);
+        : uncostedInvoices(
+            invoices, txns, ref.watch(linkedInvoiceLinesProvider));
     final total = (rows ?? const <UncostedRow>[])
         .fold<num>(0, (s, r) => s + r.missingSalePkr);
     const headers = [
@@ -291,7 +319,8 @@ class _CostingReportState extends ConsumerState<CostingReportDialog> {
     final txns = ref.watch(finTxnsProvider).value;
     final rows = invoices == null || txns == null
         ? null
-        : uncostedInvoices(invoices, txns);
+        : uncostedInvoices(
+            invoices, txns, ref.watch(linkedInvoiceLinesProvider));
     final accounts = uncostedByAccount(rows ?? const []);
     final total = (rows ?? const <UncostedRow>[])
         .fold<num>(0, (s, r) => s + r.missingSalePkr);

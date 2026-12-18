@@ -86,6 +86,7 @@ export function memDb() {
               case '>': return a > v;
               case '>=': return a >= v;
               case 'in': return Array.isArray(v) && v.includes(a);
+              case 'array-contains': return Array.isArray(a) && a.includes(v);
               default: return a === v;
             }
           });

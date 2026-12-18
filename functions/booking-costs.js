@@ -42,6 +42,23 @@ function clean(doc) {
     const f = fxOf(v);
     if (f && components[id]) fx[id] = f;
   }
+  // A cost that IS a vendor bill already in the ledger: the service
+  // points at the bill, it is not a second copy of it.
+  const links = {};
+  for (const [id, v] of Object.entries(d.links || {})) {
+    if (v && v.txnId && components[id]) {
+      links[id] = { txnId: String(v.txnId), refNo: text(v.refNo, 80),
+        vendorId: text(v.vendorId, 80), vendorName: text(v.vendorName, 120),
+        amountPkr: whole(v.amountPkr) };
+    }
+  }
+  if (Object.keys(links).length) {
+    const out = { components, otherCosts, links,
+      linkIds: [...new Set(Object.values(links).map((l) => l.txnId))],
+      linkVendors: [...new Set(Object.values(links).map((l) => l.vendorId))] };
+    if (Object.keys(fx).length) out.fx = fx;
+    return out;
+  }
   return Object.keys(fx).length ? { components, otherCosts, fx }
     : { components, otherCosts };
 }
@@ -139,7 +156,10 @@ function applyOp(current, booking, body) {
     const fx = { ...(current.fx || {}) };
     const f = n > 0 ? fxOf(b.fx) : null;
     if (f) fx[id] = f; else delete fx[id];
-    return { ok: true, next: { ...current, components, fx } };
+    // A cost typed by hand is no longer the linked vendor bill.
+    const links = { ...(current.links || {}) };
+    delete links[id];
+    return { ok: true, next: clean({ ...current, components, fx, links }) };
   }
   if (b.op === "addOther") {
     const l = costLine(b.line);
@@ -161,13 +181,87 @@ function applyOp(current, booking, body) {
 }
 
 /** Every booking's costs, by booking number. */
+/** The invoice line a posted cost bill is for, from its description. */
+const billLine = (description) => {
+  const m = / — Line (\d+): /.exec(String(description || ""));
+  return m ? parseInt(m[1], 10) - 1 : null;
+};
+
+/**
+ * The costs of a booking as every desk must see them: what was entered
+ * on the booking, AND the vendor bills already posted against its
+ * invoice (entered with the sale, in Posting Center or on the invoice).
+ * Those are the same ledger entries, read here, never copied: before
+ * this a booking whose cost was entered with its invoice showed
+ * "Cost pending, Rs 0" to everyone but Accounts.
+ */
+function withPosted(costs, bookings, bills, vendorNames) {
+  const reversed = new Set(bills.filter((t) => t.voucher === "journal" &&
+    String(t.refNo || "").endsWith("-REV")).map((t) => String(t.refNo)));
+  const byInvoice = new Map();
+  for (const t of bills) {
+    if (t.voucher !== "bill" || t.voided === true) continue;
+    const ref = String(t.refNo || "");
+    const at = ref.lastIndexOf("-COST-");
+    if (at <= 0 || reversed.has(`${ref}-REV`)) continue;
+    const inv = ref.slice(0, at);
+    if (!byInvoice.has(inv)) byInvoice.set(inv, []);
+    byInvoice.get(inv).push(t);
+  }
+  for (const b of bookings) {
+    const posted = byInvoice.get(String(b.invoiceNumber || ""));
+    if (!posted || !b.number) continue;
+    const doc = costs[b.number] || { components: {}, otherCosts: [] };
+    const live = lines(b).filter((c) => c && c.status !== "cancelled");
+    const links = { ...(doc.links || {}) };
+    const components = { ...doc.components };
+    const fx = { ...(doc.fx || {}) };
+    const otherCosts = [...doc.otherCosts];
+    const sums = {};
+    for (const t of posted) {
+      const i = billLine(t.description);
+      const c = i == null ? null
+        : live.find((x) => String(x.id) === `inv${i + 1}`) || live[i];
+      const vendorName = vendorNames.get(String(t.partyId || "")) || "";
+      const amount = whole(t.amountPkr);
+      if (!c) {
+        otherCosts.push({ description: `Posted to vendor · ${t.refNo}`,
+          vendor: vendorName, amountPkr: amount });
+        continue;
+      }
+      const id = String(c.id);
+      sums[id] = (sums[id] || 0) + amount;
+      links[id] = { txnId: String(t.id || ""), refNo: String(t.refNo || ""),
+        vendorId: String(t.partyId || ""), vendorName, amountPkr: sums[id],
+        posted: true };
+      const rate = Number(t.fxRate) || 0;
+      const f = t.currency && t.currency !== "PKR" && rate > 0
+        ? fxOf({ currency: t.currency, amount: String(t.amountFx || ""),
+          rate: String(rate) }) : null;
+      if (f) fx[id] = f; else delete fx[id];
+    }
+    // The ledger is the truth for a service it has a bill for.
+    for (const [id, v] of Object.entries(sums)) components[id] = v;
+    costs[b.number] = { ...doc, components, otherCosts, links,
+      ...(Object.keys(fx).length ? { fx } : {}) };
+  }
+  return costs;
+}
+
 async function readAll(db) {
-  const snap = await db.collection(COLLECTION).get();
+  const [snap, bookings, bills, parties] = await Promise.all([
+    db.collection(COLLECTION).get(),
+    db.collection("confirmedBookings").get(),
+    db.collection("finTxns").get(),
+    db.collection("parties").get()]);
   const costs = {};
   for (const d of snap.docs) {
     if (!d.id.startsWith("_")) costs[d.id] = clean(d.data());
   }
-  return costs;
+  return withPosted(costs,
+    bookings.docs.map((d) => ({ number: d.id, ...(d.data() || {}) })),
+    bills.docs.map((d) => ({ id: d.id, ...(d.data() || {}) })),
+    new Map(parties.docs.map((d) => [d.id, String((d.data() || {}).name || "")])));
 }
 
 /**
@@ -175,11 +269,71 @@ async function readAll(db) {
  * cost still on the booking document with it, in one transaction.
  * Returns {status, error} or {status: 200, costs}.
  */
+const allocationsOf = (docs, txnId) => {
+  const out = [];
+  for (const d of docs) {
+    for (const [componentId, l] of Object.entries((d.data() || {}).links || {})) {
+      if (l && String(l.txnId) === txnId) {
+        out.push({ booking: d.id, componentId, amountPkr: whole(l.amountPkr) });
+      }
+    }
+  }
+  return out;
+};
+
+/** The invoice a cost bill was posted against, or "". */
+const invoiceOfBill = (refNo) => {
+  const ref = String(refNo || "");
+  const at = ref.lastIndexOf("-COST-");
+  return at > 0 ? ref.slice(0, at) : "";
+};
+
+const billStatus = (t, allocated) => (t.voided === true ? "Cancelled"
+  : t.approved === false ? "Pending approval"
+    : allocated <= 0 ? "Unallocated"
+      : allocated + 0.5 >= whole(t.amountPkr) ? "Fully allocated"
+        : "Partially allocated");
+
+/**
+ * One vendor's bills from the ledger, each with what is already
+ * allocated to bookings and what is left to allocate.
+ */
+async function vendorBills(db, vendorId) {
+  const id = text(vendorId, 80);
+  if (!id) return [];
+  const [tx, linked] = await Promise.all([
+    db.collection("finTxns").where("partyId", "==", id).get(),
+    db.collection(COLLECTION).where("linkVendors", "array-contains", id).get()]);
+  return tx.docs.filter((d) => (d.data() || {}).voucher === "bill")
+    .map((d) => {
+      const t = d.data() || {};
+      // A bill posted as the cost of an invoice belongs to that
+      // invoice whole: it is not free to give to another booking.
+      const own = invoiceOfBill(t.refNo);
+      const allocations = own
+        ? [{ booking: `invoice ${own}`, componentId: "", amountPkr: whole(t.amountPkr) }]
+        : allocationsOf(linked.docs, d.id);
+      const allocated = allocations.reduce((s, a) => s + a.amountPkr, 0);
+      return { id: d.id, refNo: String(t.refNo || ""),
+        date: String(t.date && t.date.toDate ? t.date.toDate().toISOString()
+          : t.date || "").slice(0, 10),
+        description: String(t.description || "").slice(0, 240),
+        service: String(t.dept || ""), amountPkr: whole(t.amountPkr),
+        currency: String(t.currency || "PKR"),
+        amountFx: Number(t.amountFx) || 0, fxRate: Number(t.fxRate) || 0,
+        posted: t.approved !== false && t.voided !== true,
+        status: billStatus(t, allocated), allocatedPkr: allocated,
+        remainingPkr: Math.max(0, whole(t.amountPkr) - allocated),
+        allocations };
+    })
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
 /** Which cost permission [body] needs, given what is stored. */
 function needs(current, body) {
   const b = body || {};
   if (b.op === "addOther") return "add";
-  if (b.op === "component") {
+  if (b.op === "component" || b.op === "link") {
     const had = Number((current.components || {})[text(b.id, 40)]) > 0;
     return had ? "edit" : "add";
   }
@@ -205,13 +359,94 @@ async function change(db, number, body, { FieldValue, by, can }) {
         : "A cost is already entered here. Changing or removing it " +
           "needs the Edit Existing Cost permission from the CEO office." };
     }
-    const r = applyOp(current, booking, body);
-    if (!r.ok) return { status: 400, error: r.error };
     const at = new Date().toISOString();
+    const b = body || {};
+    const cid = text(b.id, 40);
+    let r;
+    let what = "Costing updated";
+    let detail = "";
+    let vendor = null;
+    if (b.op === "link") {
+      // The service takes its cost from a bill already in the vendor's
+      // ledger. Nothing is posted and no second bill is made.
+      if (!lines(booking).some((c) => c && String(c.id) === cid)) {
+        return { status: 400, error: "This service is no longer on the " +
+          "booking. Nothing was saved." };
+      }
+      const txnId = text(b.txnId, 120);
+      const billSnap = txnId
+        ? await tx.get(db.collection("finTxns").doc(txnId)) : null;
+      const bill = billSnap && billSnap.exists ? billSnap.data() || {} : null;
+      if (!bill || bill.voucher !== "bill") {
+        return { status: 400, error: "That vendor bill was not found." };
+      }
+      if (bill.voided === true) {
+        return { status: 400, error: `Bill ${bill.refNo || ""} was ` +
+          "cancelled and cannot be allocated." };
+      }
+      if (invoiceOfBill(bill.refNo)) {
+        return { status: 400, error: `Bill ${bill.refNo} is the cost of ` +
+          `invoice ${invoiceOfBill(bill.refNo)} and is fully allocated to ` +
+          "it. It already shows on that invoice's booking." };
+      }
+      const others = allocationsOf((await tx.get(db.collection(COLLECTION)
+        .where("linkIds", "array-contains", txnId))).docs, txnId)
+        .filter((a) => !(a.booking === number && a.componentId === cid));
+      const used = others.reduce((s, a) => s + a.amountPkr, 0);
+      const left = Math.max(0, whole(bill.amountPkr) - used);
+      const amount = whole(b.amountPkr) > 0 ? whole(b.amountPkr) : left;
+      if (amount <= 0 || amount > left + 0.5) {
+        return { status: 400, error: `Bill ${bill.refNo || ""} is PKR ` +
+          `${whole(bill.amountPkr)}; PKR ${used} is already allocated to ` +
+          `${[...new Set(others.map((a) => a.booking))].join(", ") || "other bookings"}` +
+          `, so PKR ${left} is left. Nothing was saved.` };
+      }
+      const partySnap = bill.partyId
+        ? await tx.get(db.collection("parties").doc(String(bill.partyId)))
+        : null;
+      vendor = { id: String(bill.partyId || ""),
+        name: text(partySnap && partySnap.exists
+          ? (partySnap.data() || {}).name : b.vendorName, 120) };
+      const fx = { ...(current.fx || {}) };
+      delete fx[cid];
+      const rate = Number(bill.fxRate) || 0;
+      if (bill.currency && bill.currency !== "PKR" && rate > 0) {
+        const f = fxOf({ currency: bill.currency,
+          amount: String(Math.round((amount / rate) * 100) / 100),
+          rate: String(rate) });
+        if (f) fx[cid] = f;
+      }
+      r = { ok: true, next: clean({ ...current,
+        components: { ...current.components, [cid]: amount }, fx,
+        links: { ...(current.links || {}), [cid]: { txnId,
+          refNo: String(bill.refNo || ""), vendorId: vendor.id,
+          vendorName: vendor.name, amountPkr: amount } } }) };
+      what = "Vendor bill linked";
+      detail = `${bill.refNo || txnId} · ${vendor.name} · PKR ${amount}`;
+    } else {
+      r = applyOp(current, booking, body);
+      if (b.op === "component" && r.ok && text(b.vendorId, 80)) {
+        vendor = { id: text(b.vendorId, 80), name: text(b.vendorName, 120) };
+      }
+    }
+    if (!r.ok) return { status: 400, error: r.error };
     tx.set(costRef, { ...r.next, updatedBy: by, updatedAt: at });
-    if (legacy) tx.update(bookingRef, stripped(booking, FieldValue));
-    tx.set(bookingRef.collection("timeline").doc(),
-      { what: "Costing updated", detail: "", by, at });
+    if (legacy || vendor) {
+      // The vendor chosen with the cost is the service's supplier.
+      const upd = legacy ? stripped(booking, FieldValue) : {};
+      if (vendor) {
+        upd.components = (upd.components || lines(booking)).map((c) =>
+          (c && String(c.id) === cid
+            ? { ...c, supplierId: vendor.id, supplierName: vendor.name } : c));
+      }
+      tx.update(bookingRef, upd);
+    }
+    tx.set(bookingRef.collection("timeline").doc(), { what, detail, by, at });
+    if (b.op === "link") {
+      tx.set(db.collection("activity").doc(), { user: by,
+        action: "booking cost linked to vendor bill",
+        target: `${number}/${cid}`, detail, at });
+    }
     return { status: 200, costs: r.next };
   });
 }
@@ -267,5 +502,5 @@ async function runBookingCostSweep(db, { FieldValue, log }) {
   return { moved, ok: true };
 }
 
-module.exports = { needs, COLLECTION, clean, hasLegacy, legacyOf, merged, stripped,
+module.exports = { needs, vendorBills, withPosted, COLLECTION, clean, hasLegacy, legacyOf, merged, stripped,
   applyOp, readAll, change, moveOne, runBookingCostSweep };

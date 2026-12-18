@@ -247,6 +247,67 @@ console.log('\n3. the routes');
   who = 'costing2@example.test';
   check('a costing-permission login with everything switched off is refused',
     (await get()).status === 403);
+  // An existing vendor bill is allocated to bookings, never copied.
+  {
+    await db.doc('parties/V9').set({ name: 'Makkah Hotels Co', type: 'vendor' });
+    await db.doc('finTxns/BILL-1').set({ voucher: 'bill', partyId: 'V9', refNo: 'MKH-77', amountPkr: 100000,
+      currency: 'SAR', amountFx: 1000, fxRate: 100, approved: true, date: '2026-12-10', dept: 'hotels' });
+    await db.doc('finTxns/BILL-X').set({ voucher: 'bill', partyId: 'V9', refNo: 'MKH-78', amountPkr: 5000, voided: true, date: '2026-12-11' });
+    await db.doc('confirmedBookings/BK-L1').set({ number: 'BK-L1', components: [{ id: 'c1', kind: 'hotel' }] });
+    await db.doc('confirmedBookings/BK-L2').set({ number: 'BK-L2', components: [{ id: 'c1', kind: 'hotel' }, { id: 'c2', kind: 'visa' }] });
+    await staff('linker@example.test', 'sales', { 'bookings.view': true, 'bookings.update': true },
+      { costAccess: { add: true, view: true } });
+    who = 'linker@example.test';
+    const bills = async () => (await (await fetch(`${base}/admin/booking-costs/vendor-bills?vendorId=V9`,
+      { headers: { Authorization: 'Bearer x' } })).json()).bills;
+    let bl = await bills();
+    check('the vendor\'s bills are listed with their status',
+      bl.length === 2 && bl.find((x) => x.id === 'BILL-1').status === 'Unallocated'
+        && bl.find((x) => x.id === 'BILL-X').status === 'Cancelled', JSON.stringify(bl));
+    r = await post({ number: 'BK-L1', op: 'link', id: 'c1', txnId: 'BILL-1', amountPkr: 60000 });
+    check('part of a bill is linked to a booking', r.status === 200
+      && r.body.costs.components.c1 === 60000 && r.body.costs.links.c1.refNo === 'MKH-77'
+      && r.body.costs.fx.c1.currency === 'SAR' && r.body.costs.fx.c1.amount === '600', JSON.stringify(r));
+    const bk = (await db.doc('confirmedBookings/BK-L1').get()).data();
+    check('the service now names the vendor from the vendor master',
+      bk.components[0].supplierId === 'V9' && bk.components[0].supplierName === 'Makkah Hotels Co');
+    check('no second bill was made', (await db.collection('finTxns').where('partyId', '==', 'V9').get()).size === 2);
+    bl = await bills();
+    const b1 = bl.find((x) => x.id === 'BILL-1');
+    check('it shows partially allocated, where, and what is left',
+      b1.status === 'Partially allocated' && b1.remainingPkr === 40000 && b1.allocations[0].booking === 'BK-L1');
+    r = await post({ number: 'BK-L2', op: 'link', id: 'c1', txnId: 'BILL-1', amountPkr: 50000 });
+    check('over-allocation is refused, saying where the rest went',
+      r.status === 400 && /BK-L1/.test(r.body.error) && /40000/.test(r.body.error), JSON.stringify(r));
+    r = await post({ number: 'BK-L2', op: 'link', id: 'c1', txnId: 'BILL-1' });
+    check('the rest is linked to another booking', r.status === 200 && r.body.costs.components.c1 === 40000);
+    check('then it is fully allocated', (await bills()).find((x) => x.id === 'BILL-1').status === 'Fully allocated');
+    r = await post({ number: 'BK-L2', op: 'link', id: 'c2', txnId: 'BILL-X' });
+    check('a cancelled bill cannot be allocated', r.status === 400);
+    check('the link is in the audit trail',
+      (await db.collection('activity').where('action', '==', 'booking cost linked to vendor bill').get()).size === 2);
+    // The owner's case: the cost was entered with the invoice. The
+    // booking made from that invoice must show it, to a desk login too.
+    await db.doc('confirmedBookings/BK-INV').set({ number: 'BK-INV', invoiceNumber: 'MF-INV-9',
+      components: [{ id: 'inv1', kind: 'visa' }, { id: 'inv2', kind: 'visa' }] });
+    await db.doc('finTxns/C1').set({ voucher: 'bill', partyId: 'V9', refNo: 'MF-INV-9-COST-1', amountPkr: 30000,
+      description: 'Cost of invoice MF-INV-9 — Line 1: Visa — Makkah Hotels Co' });
+    await db.doc('finTxns/C2').set({ voucher: 'bill', partyId: 'V9', refNo: 'MF-INV-9-COST-2', amountPkr: 31000, voided: true,
+      description: 'Cost of invoice MF-INV-9 — Line 2: Visa' });
+    r = await get();
+    const bi = r.body.costs['BK-INV'];
+    check('a cost posted with the invoice shows on its booking, with the vendor',
+      bi && bi.components.inv1 === 30000 && bi.links.inv1.vendorName === 'Makkah Hotels Co'
+        && bi.links.inv1.posted === true && bi.components.inv2 === undefined, JSON.stringify(bi));
+    check('and nothing was written for it', !(await db.doc('bookingCosts/BK-INV').get()).exists);
+    check('that bill is listed as fully allocated to its invoice',
+      (await bills()).find((x) => x.id === 'C1').status === 'Fully allocated');
+    r = await post({ number: 'BK-L2', op: 'link', id: 'c2', txnId: 'C1' });
+    check('and cannot be given to another booking', r.status === 400 && /MF-INV-9/.test(r.body.error));
+    who = 'sales@example.test';
+    check('without a cost permission the bills are not listed',
+      (await fetch(`${base}/admin/booking-costs/vendor-bills?vendorId=V9`, { headers: { Authorization: 'Bearer x' } })).status === 403);
+  }
   await staff('offadder@example.test', 'sales', { 'bookings.update': true },
     { costAccess: { add: true }, enabled: false });
   who = 'offadder@example.test';

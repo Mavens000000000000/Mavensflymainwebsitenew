@@ -2274,6 +2274,25 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
+  // One vendor's bills with what is allocated and what is left, for
+  // the booking's costing: choose one instead of typing it again.
+  app.get("/admin/booking-costs/vendor-bills", async (req, res, next) => {
+    try {
+      const gate = await costingGate(req);
+      if (!gate.ok || !(gate.cost.add || gate.cost.view || gate.cost.edit)) {
+        res.status(gate.ok ? 403 : gate.status)
+          .json({ error: gate.error || "not authorised" });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const bc = require("../functions/booking-costs.js");
+      res.status(200).json({ ok: true,
+        bills: await bc.vendorBills(db, String(req.query.vendorId || "")) });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   app.post("/admin/booking-costs", async (req, res, next) => {
     try {
       const gate = await costingGate(req);

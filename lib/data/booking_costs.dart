@@ -20,7 +20,8 @@ class BookingCosts {
   const BookingCosts(
       {this.components = const {},
       this.otherCosts = const [],
-      this.fx = const {}});
+      this.fx = const {},
+      this.links = const {}});
 
   factory BookingCosts.fromMap(Map<String, dynamic> m) => BookingCosts(
         components: {
@@ -31,6 +32,17 @@ class BookingCosts {
           for (final l in (m['otherCosts'] as List? ?? const []))
             if (l is Map) CostLine.fromMap(Map<String, dynamic>.from(l)),
         ],
+        links: {
+          for (final e in (m['links'] as Map? ?? const {}).entries)
+            if (e.value is Map)
+              '${e.key}': (
+                txnId: '${(e.value as Map)['txnId'] ?? ''}',
+                refNo: '${(e.value as Map)['refNo'] ?? ''}',
+                vendorId: '${(e.value as Map)['vendorId'] ?? ''}',
+                vendorName: '${(e.value as Map)['vendorName'] ?? ''}',
+                posted: (e.value as Map)['posted'] == true,
+              ),
+        },
         fx: {
           for (final e in (m['fx'] as Map? ?? const {}).entries)
             if (e.value is Map)
@@ -44,6 +56,19 @@ class BookingCosts {
 
   /// Service line id to its cost as typed in SAR or USD, with the rate.
   final Map<String, ({String currency, String amount, String rate})> fx;
+
+  /// Service id to the vendor bill its cost IS: one already in the
+  /// vendor's ledger and linked here, or (posted) one posted against
+  /// the booking's invoice. The same record, never a copy.
+  final Map<
+      String,
+      ({
+        String txnId,
+        String refNo,
+        String vendorId,
+        String vendorName,
+        bool posted
+      })> links;
 
   /// Service line id to its cost in rupees.
   final Map<String, num> components;
@@ -70,6 +95,31 @@ ConfirmedBooking withBookingCosts(ConfirmedBooking b, BookingCosts? costs) {
   );
 }
 
+/// A bill in a vendor's ledger, as the booking's costing lists it.
+class VendorBill {
+  const VendorBill(this.m);
+  final Map<String, dynamic> m;
+  String get id => '${m['id'] ?? ''}';
+  String get refNo => '${m['refNo'] ?? ''}';
+  String get date => '${m['date'] ?? ''}';
+  String get description => '${m['description'] ?? ''}';
+  String get service => '${m['service'] ?? ''}';
+  String get status => '${m['status'] ?? ''}';
+  String get currency => '${m['currency'] ?? 'PKR'}';
+  num get amountFx => (m['amountFx'] as num?) ?? 0;
+  num get amountPkr => (m['amountPkr'] as num?) ?? 0;
+  num get allocatedPkr => (m['allocatedPkr'] as num?) ?? 0;
+  num get remainingPkr => (m['remainingPkr'] as num?) ?? 0;
+  bool get posted => m['posted'] == true;
+
+  /// "BK-1, BK-2": the bookings it is already allocated to.
+  String get allocatedTo => {
+        for (final a in (m['allocations'] as List? ?? const []))
+          if (a is Map) '${a['booking']}',
+      }.join(', ');
+  bool get canAllocate => status != 'Cancelled' && remainingPkr > 0;
+}
+
 class BookingCostsFailure implements Exception {
   const BookingCostsFailure(this.message);
   final String message;
@@ -80,7 +130,16 @@ class BookingCostsFailure implements Exception {
 abstract interface class BookingCostsApi {
   Future<Map<String, BookingCosts>> all();
   Future<void> setComponentCost(String number, String componentId, num pkr,
-      {({String currency, String amount, String rate})? fx});
+      {({String currency, String amount, String rate})? fx,
+      String vendorId,
+      String vendorName});
+
+  /// One vendor's bills from the ledger, with what is allocated.
+  Future<List<VendorBill>> vendorBills(String vendorId);
+
+  /// The service takes its cost from an existing vendor bill.
+  Future<void> linkBill(String number, String componentId, String txnId,
+      num amountPkr);
   Future<void> addOther(String number, CostLine line);
   Future<void> removeOther(String number, CostLine line);
 }
@@ -88,14 +147,15 @@ abstract interface class BookingCostsApi {
 class HttpBookingCostsApi implements BookingCostsApi {
   const HttpBookingCostsApi();
 
-  Future<Map<String, dynamic>> _call(Map<String, dynamic>? body) async {
+  Future<Map<String, dynamic>> _call(Map<String, dynamic>? body,
+      {String path = ''}) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) throw const BookingCostsFailure('Sign in again.');
     final headers = {
       'Authorization': 'Bearer ${await user.getIdToken() ?? ''}',
       if (body != null) 'Content-Type': 'application/json',
     };
-    final uri = Uri.parse('$kApiBase/admin/booking-costs');
+    final uri = Uri.parse('$kApiBase/admin/booking-costs$path');
     http.Response r;
     try {
       r = await (body == null
@@ -140,14 +200,39 @@ class HttpBookingCostsApi implements BookingCostsApi {
 
   @override
   Future<void> setComponentCost(String number, String componentId, num pkr,
-          {({String currency, String amount, String rate})? fx}) =>
+          {({String currency, String amount, String rate})? fx,
+          String vendorId = '',
+          String vendorName = ''}) =>
       _call({
         'number': number,
         'op': 'component',
         'id': componentId,
         'costPkr': money2(pkr),
+        if (vendorId.isNotEmpty) 'vendorId': vendorId,
+        if (vendorId.isNotEmpty) 'vendorName': vendorName,
         if (fx != null)
           'fx': {'currency': fx.currency, 'amount': fx.amount, 'rate': fx.rate},
+      });
+
+  @override
+  Future<List<VendorBill>> vendorBills(String vendorId) async {
+    final m = await _call(null,
+        path: '/vendor-bills?vendorId=${Uri.encodeQueryComponent(vendorId)}');
+    return [
+      for (final b in (m['bills'] as List? ?? const []))
+        if (b is Map) VendorBill(Map<String, dynamic>.from(b)),
+    ];
+  }
+
+  @override
+  Future<void> linkBill(String number, String componentId, String txnId,
+          num amountPkr) =>
+      _call({
+        'number': number,
+        'op': 'link',
+        'id': componentId,
+        'txnId': txnId,
+        'amountPkr': money2(amountPkr),
       });
 
   @override

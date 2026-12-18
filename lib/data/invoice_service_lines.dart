@@ -302,6 +302,13 @@ InvoiceItem hotelLine({
       ('Rooms', '$r'),
       ('Hotel confirmation no. (HCN)', confirmationNo),
       ..._travellerFacts(guestNames),
+      // The sum the customer can check: rate × rooms × nights.
+      (
+        'Calculation',
+        'PKR ${MoneyFormat().format(ratePerNightPkr)} × $r room${r == 1 ? '' : 's'} '
+            '× $nights night${nights == 1 ? '' : 's'} = PKR '
+            '${MoneyFormat().format(money2(ratePerNightPkr * nights * r))}'
+      ),
     ]),
     title: _join([
       'Hotel',

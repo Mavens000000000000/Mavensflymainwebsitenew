@@ -1610,6 +1610,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       ),
       pricing: pricing,
       sections: sections,
+      byAge: ageBreakdown(_visas, _services, pricing.roe),
       terms: loadQuotationTerms(settings, _language),
       included: loadIncluded(settings),
       excluded: loadExcluded(settings),

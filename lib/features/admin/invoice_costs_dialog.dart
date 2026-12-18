@@ -266,10 +266,16 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       // The first service of the booking whose cost is not yet a bill.
       final open = [
         for (final c in booking.components)
-          if ((costs.components[c.id] ?? 0) > 0) c,
+          // A cost that is already a vendor bill (linked, or posted
+          // with the invoice) is never offered for posting again.
+          if ((costs.components[c.id] ?? 0) > 0 &&
+              !costs.links.containsKey(c.id))
+            c,
       ];
-      if (standing >= open.length) return;
-      final c = open[standing];
+      final at = standing -
+          costs.links.values.where((l) => l.posted).length;
+      if (at < 0 || at >= open.length) return;
+      final c = open[at];
       final f = costs.fx[c.id];
       final fx = f != null && (double.tryParse(f.rate) ?? 0) > 0;
       setState(() {

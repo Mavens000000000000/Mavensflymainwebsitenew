@@ -115,6 +115,8 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       }
       final pkr = costs.components[c.id] ?? 0;
       if (pkr <= 0 || r.amount.text.trim().isNotEmpty) continue;
+      // Already a vendor bill: not offered for posting again.
+      if (costs.links.containsKey(c.id)) continue;
       // A package line is costed in parts: the booking's one figure is
       // not split by guesswork.
       if (_rows.where((x) => x.line == r.line).length > 1) continue;

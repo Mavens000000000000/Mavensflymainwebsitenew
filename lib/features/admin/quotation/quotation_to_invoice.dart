@@ -223,6 +223,14 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
       ('Category', v.category),
       ('Duration', v.duration),
       ('Travellers', '${v.pax}'),
+      // The rate each traveller of this category pays stays visible.
+      if (v.pax > 0)
+        (
+          'Calculation',
+          '${v.pax} × PKR ${MoneyFormat().format((visaLineTotalSar(v) * roe / v.pax).round())} '
+              'per ${v.category.isEmpty ? 'traveller' : v.category.toLowerCase()} '
+              '= PKR ${MoneyFormat().format((visaLineTotalSar(v) * roe).round())}'
+        ),
     ]);
   }
   for (final t in draft.transport) {
@@ -248,6 +256,13 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
           ('Details', s.details),
           ('Class', s.travelClass),
           ('Quantity', '${s.qty}'),
+          if (s.qty > 0 && (s.qty * s.rate - total).abs() < 0.01)
+            (
+              'Calculation',
+              '${s.qty} × PKR ${MoneyFormat().format((_isPkr(s.currency) ? s.rate : s.rate * roe).round())} '
+                  '(${s.basis.label.toLowerCase()}) = PKR '
+                  '${MoneyFormat().format((_isPkr(s.currency) ? total : total * roe).round())}'
+            ),
         ]);
   }
 

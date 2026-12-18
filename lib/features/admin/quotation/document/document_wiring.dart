@@ -576,3 +576,34 @@ const List<String> companySettingsKeys = [
   'quotationIncluded',
   'quotationExcluded',
 ];
+
+
+/// What the adults, the children and the infants each pay, from the
+/// lines priced by age (visa lines by category, service lines charged
+/// per adult / per child / per infant). Empty when no line is.
+List<AgePrice> ageBreakdown(
+    List<VisaLine> visas, List<ServiceLine> services, double roe) {
+  const groups = {
+    'Adult': ('Adults', RateBasis.perAdult),
+    'Child': ('Children', RateBasis.perChild),
+    'Infant': ('Infants', RateBasis.perInfant),
+  };
+  final out = <AgePrice>[];
+  for (final e in groups.entries) {
+    var qty = 0;
+    var sum = 0.0;
+    for (final v in visas) {
+      if (v.category != e.key || v.pax <= 0) continue;
+      qty = v.pax > qty ? v.pax : qty;
+      sum += visaLineTotalSar(v) * roe;
+    }
+    for (final s in services) {
+      if (s.basis != e.value.$2 || s.qty <= 0) continue;
+      qty = s.qty > qty ? s.qty : qty;
+      sum += s.qty * s.rate * (_isPkr(s.currency) ? 1 : roe);
+    }
+    if (qty > 0 && sum > 0) out.add(AgePrice(e.value.$1, qty, sum));
+  }
+  // One group alone is not a price by age.
+  return out.length < 2 ? const [] : out;
+}

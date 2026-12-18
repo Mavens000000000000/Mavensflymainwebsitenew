@@ -402,7 +402,8 @@ class _ServiceCostingScreenState
       return const Center(child: CircularProgressIndicator());
     }
     final q = _search.trim().toLowerCase();
-    final all = uncostedInvoices(invoices, txns);
+    final all = uncostedInvoices(
+        invoices, txns, ref.watch(linkedInvoiceLinesProvider));
     final rows = q.isEmpty
         ? all
         : [
@@ -516,7 +517,8 @@ class _ServiceCostingScreenState
             final tx = ref.watch(finTxnsProvider).value;
             final un = inv == null || tx == null
                 ? null
-                : uncostedInvoices(inv, tx);
+                : uncostedInvoices(
+                    inv, tx, ref.watch(linkedInvoiceLinesProvider));
             return SegmentedButton<bool>(
               key: const ValueKey('costing-view'),
               showSelectedIcon: false,

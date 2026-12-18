@@ -301,7 +301,7 @@ class _FxConvertState extends ConsumerState<FxConvert> {
                             style: AppType.bodySmall(color: cc.success)),
                     ]),
               ),
-            Wrap(spacing: 8, runSpacing: 8, children: [
+            Wrap(spacing: 8, runSpacing: 14, children: [
               SizedBox(
                 width: 210,
                 child: KeyedSubtree(
