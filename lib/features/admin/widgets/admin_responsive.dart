@@ -268,7 +268,11 @@ class TablePageColumn extends StatelessWidget {
     // A phone on its side is wide and 390px tall: the same pinned
     // header takes the same screenful there.
     final size = MediaQuery.sizeOf(context);
-    if (kMobileBefore || (size.width >= 600 && size.height >= 520)) {
+    // A laptop is short too (768 to 864 px, less with the browser's
+    // bars or at 125% zoom): a header of buttons, figures and filters
+    // left the list two rows, and the wheel anywhere above them moved
+    // nothing. Under 900 px the page is one scroller there as well.
+    if (kMobileBefore || (size.width >= 600 && size.height >= 900)) {
       return _column(children);
     }
     return LayoutBuilder(builder: (context, box) {

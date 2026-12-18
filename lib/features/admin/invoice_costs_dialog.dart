@@ -38,7 +38,8 @@ import 'widgets/search_picker.dart';
 bool canAllocateCosts(StaffMember? me) =>
     canPostLedger(me) &&
     (me!.department == Department.superAdmin ||
-        staffCan(me, 'accounts.costing') ||
+        (me.costAccess['custom'] != true &&
+            staffCan(me, 'accounts.costing')) ||
         me.costAccess['post'] == true);
 
 class CostPostRefused implements Exception {

@@ -92,12 +92,32 @@ class _FxConvertState extends ConsumerState<FxConvert> {
   late final Map<String, TextEditingController> _qty = {
     for (final f in const [
       'rooms', 'nights', 'persons', 'vehicles', 'days', 'sectors', 'groups',
-      'units',
+      'units', 'adults', 'children', 'infants',
     ])
       f: TextEditingController(
           text: widget.initialBasis[f] ??
               ((widget.counts[f] ?? 0) > 0 ? '${widget.counts[f]}' : '')),
   };
+
+  /// One rate for each kind of traveller, for [kPaxTypeBasis].
+  late final Map<String, TextEditingController> _paxRate = {
+    for (final (_, r, _, _) in kPaxTypes)
+      r: TextEditingController(text: widget.initialBasis[r] ?? ''),
+  };
+  bool get _byType => _basis.id == kPaxTypeBasis.id;
+  Map<String, num> get _paxRates => {
+        for (final e in _paxRate.entries)
+          e.key: num.tryParse(e.value.text.replaceAll(',', '').trim()) ?? 0,
+      };
+
+  /// What the basis comes to in the price's currency; null while a
+  /// rate or a quantity is still missing.
+  num? get _worked => _byType
+      ? paxTypeTotal(_counts, _paxRates)
+      : (_rateTyped <= 0 ? null : priceTotal(_rateTyped, _basis, _counts));
+  String get _calc => _byType
+      ? paxTypeBreakdown(_counts, _paxRates, _currency)
+      : priceBreakdown(_rateTyped, _basis, _counts, _currency);
 
   /// The rate picked from Service Rate Management; '' once the rate is
   /// typed over by hand.
@@ -154,7 +174,7 @@ class _FxConvertState extends ConsumerState<FxConvert> {
       widget.onBasis?.call(const {});
       return;
     }
-    final total = priceTotal(_rateTyped, _basis, _counts);
+    final total = _worked;
     if (total == null || total <= 0) {
       setState(() {});
       return;
@@ -171,10 +191,15 @@ class _FxConvertState extends ConsumerState<FxConvert> {
     }
     widget.onBasis?.call({
       'basis': _basis.id,
-      'rate': _unitRate.text.trim(),
+      if (_byType)
+        for (final e in _paxRate.entries) e.key: e.value.text.trim()
+      else
+        'rate': _unitRate.text.trim(),
       for (final f in _basis.factors) f: '${_counts[f]}',
-      'qty': '${priceQuantity(_basis, _counts)}',
-      'calc': priceBreakdown(_rateTyped, _basis, _counts, _currency),
+      'qty': _byType
+          ? '${_basis.factors.fold<int>(0, (n, f) => n + (_counts[f] ?? 0))}'
+          : '${priceQuantity(_basis, _counts)}',
+      'calc': _calc,
       if (_rateName.isNotEmpty) 'rateName': _rateName,
     });
     setState(() {});
@@ -185,6 +210,9 @@ class _FxConvertState extends ConsumerState<FxConvert> {
     _amount.dispose();
     _roe.dispose();
     _unitRate.dispose();
+    for (final c in _paxRate.values) {
+      c.dispose();
+    }
     for (final c in _qty.values) {
       c.dispose();
     }
@@ -298,7 +326,36 @@ class _FxConvertState extends ConsumerState<FxConvert> {
                 ),
                 ),
               ),
-              if (_basis.factors.isNotEmpty) ...[
+              if (_byType)
+                for (final (k, r, one, many) in kPaxTypes) ...[
+                  SizedBox(
+                    width: 92,
+                    child: TextField(
+                        key: ValueKey('price-qty-${widget.what}-$k'),
+                        controller: _qty[k],
+                        keyboardType: TextInputType.number,
+                        onChanged: (_) => _work(),
+                        decoration: InputDecoration(
+                            labelText:
+                                '${many[0].toUpperCase()}${many.substring(1)}',
+                            isDense: true)),
+                  ),
+                  SizedBox(
+                    width: 150,
+                    child: TextField(
+                        key: ValueKey('price-rate-${widget.what}-$k'),
+                        controller: _paxRate[r],
+                        keyboardType: TextInputType.number,
+                        onChanged: (_) {
+                          _rateName = '';
+                          _work();
+                        },
+                        decoration: InputDecoration(
+                            labelText: 'Per $one ($_currency)',
+                            isDense: true)),
+                  ),
+                ]
+              else if (_basis.factors.isNotEmpty) ...[
                 SizedBox(
                   width: 130,
                   child: TextField(
@@ -331,18 +388,18 @@ class _FxConvertState extends ConsumerState<FxConvert> {
               Padding(
                 padding: const EdgeInsets.only(top: 4, bottom: 8),
                 child: Text(
-                    priceTotal(_rateTyped, _basis, _counts) == null ||
-                            _rateTyped <= 0
-                        ? 'Enter the rate and ${_basis.factors.join(' and ')}: '
-                            'the total is worked out from them.'
-                        : priceBreakdown(
-                            _rateTyped, _basis, _counts, _currency),
+                    _worked == null
+                        ? _byType
+                            ? 'Enter how many adults, children and infants, '
+                                'and the price for each: the total is worked '
+                                'out from them.'
+                            : 'Enter the rate and '
+                                '${_basis.factors.join(' and ')}: the total '
+                                'is worked out from them.'
+                        : _calc,
                     key: ValueKey('price-calc-${widget.what}'),
                     style: AppType.bodySmall(
-                            color: priceTotal(
-                                            _rateTyped, _basis, _counts) ==
-                                        null ||
-                                    _rateTyped <= 0
+                            color: _worked == null
                                 ? cc.error
                                 : cc.textPrimary)
                         .copyWith(fontWeight: FontWeight.w700)),

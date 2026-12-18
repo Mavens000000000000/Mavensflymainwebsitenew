@@ -49,7 +49,9 @@ const worksAccounts = (staff) => !!staff &&
 const COST_ACTIONS = ["add", "view", "edit", "approve", "post"];
 const costAccessOf = (staff, owner) => {
   const live = !!staff && staff.enabled === true;
-  const full = owner === true || (live && (worksAccounts(staff) ||
+  // Switched by hand by the CEO: exactly what is on, nothing by default.
+  const custom = live && (staff.costAccess || {}).custom === true;
+  const full = owner === true || (live && !custom && (worksAccounts(staff) ||
     ["super", "superAdmin"].includes(staff.department) ||
     (staff.perms || {})["accounts.costing"] === true));
   const g = (live && staff.costAccess) || {};

@@ -252,6 +252,8 @@ String _sha256(List<int> data) {
 /// `settings/books` is written by the server alone.
 /// And `salesAgent` on a party (owner: the CEO links an account to
 /// its sales agent) is the super admin's to set.
+/// Vouchers re-frozen 2026-12-18 (owner: papers must carry the whole
+/// booking): every voucher prints how many travel, by age.
 /// `firestore.rules` re-frozen 2026-12-18 (owner: purchase-cost access
 /// is the CEO's to grant by name). `costAccess` on a staff record is
 /// the super admin's to set, and `costAccessAudit` is written with it.
@@ -268,9 +270,9 @@ const _frozen = <String, String>{
   'functions/booking-alerts.js':
       '05fda9f12345e139515d268a5bfff845d35c4fcb3e2cc60b45b3c9c81281a1e3',
   'functions/booking-voucher.js':
-      '4b1a6a3ea730da4ffc2247c8af2a1f1251f4ad25b45233183fa6f76f56bf38d0',
+      'ebbafdcd2d3f756491ec2cc623dbd1e1dfc4fb7af9608790ad79d4250730e55d',
   'functions/voucher-model.js':
-      'af6f3cbd94375d79d08685c91e4ab000932de5754972b6adc1b7bba47e09f7d1',
+      '2d018552da11e22b4e0b590a63f06111caf0ceb1b319a1fb43620c906d4a4586',
   'functions/voucher-pdf.js':
       '9dfb89313c5bd05900207cf181afe59a4b1dd5d8093df904555cfae671ee5c58',
   'functions/booking-mirror.js':

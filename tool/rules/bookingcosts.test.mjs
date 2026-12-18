@@ -234,6 +234,19 @@ console.log('\n3. the routes');
   check('revoked: refused at once',
     (await post({ number: 'BK-2', op: 'component', id: 'c2', costPkr: 5 })).status === 403
       && (await get()).status === 403);
+  // The CEO switches one action off for an Accounts login: the rest stay.
+  await staff('acc2@example.test', 'accounts', { 'bookings.view': true, 'bookings.update': true },
+    { costAccess: { custom: true, view: true, edit: true, approve: true, post: true } });
+  who = 'acc2@example.test';
+  check('Accounts with Add switched off: cannot enter a new cost',
+    (await post({ number: 'BK-2', op: 'component', id: 'c2', costPkr: 5 })).status === 403);
+  r = await post({ number: 'BK-2', op: 'component', id: 'c1', costPkr: 61000 });
+  check('Accounts with Add switched off: still edits one', r.status === 200, JSON.stringify(r));
+  await staff('costing2@example.test', 'sales', { 'bookings.view': true, 'bookings.update': true, 'accounts.costing': true },
+    { costAccess: { custom: true } });
+  who = 'costing2@example.test';
+  check('a costing-permission login with everything switched off is refused',
+    (await get()).status === 403);
   await staff('offadder@example.test', 'sales', { 'bookings.update': true },
     { costAccess: { add: true }, enabled: false });
   who = 'offadder@example.test';

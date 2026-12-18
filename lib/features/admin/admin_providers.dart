@@ -1,3 +1,4 @@
+import '../../data/models/permissions.dart' show kCostActions, canCost;
 import '../../core/utils/format.dart';
 import 'dart:async';
 
@@ -2858,10 +2859,11 @@ class AdminRepo {
       for (final e in next.entries)
         if (e.value) e.key: true,
     };
-    final keys = {...user.costAccess.keys, ...granted.keys};
+    // What the login could do before against what it can do now: a
+    // default taken away from an Accounts login is a revocation too.
     final changes = [
-      for (final k in keys)
-        if ((user.costAccess[k] == true) != (granted[k] == true))
+      for (final (k, _, _) in kCostActions)
+        if (canCost(user, k) != (granted[k] == true))
           {'action': k, 'granted': granted[k] == true},
     ];
     if (changes.isEmpty) return;
@@ -2876,7 +2878,10 @@ class AdminRepo {
       'byName': me.name,
       'at': DateTime.now().toUtc().toIso8601String(),
       'changes': changes,
-      'access': granted.keys.toList()..sort(),
+      'access': [
+        for (final (k, _, _) in kCostActions)
+          if (granted[k] == true) k,
+      ],
     });
     await batch.commit();
   }

@@ -581,9 +581,15 @@ const kCostActions = <(String, String, String)>[
 
 /// Whether a login holds every cost action without a grant: the CEO,
 /// the Accounts desk, and a login ticked `accounts.costing` by name.
+///
+/// Once the CEO has switched any action for a login by hand
+/// (`costAccess.custom`), that login holds exactly what is switched on
+/// and nothing by default.
 bool holdsAllCostAccess(StaffMember? me) =>
     me != null &&
     me.enabled &&
+    (me.department == Department.superAdmin ||
+            me.costAccess['custom'] != true) &&
     (me.department == Department.superAdmin ||
         me.worksAccounts ||
         me.perms['accounts.costing'] == true);

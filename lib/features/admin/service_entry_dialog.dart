@@ -1523,6 +1523,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                           for (final b in pricingBasesFor(
                                               _pricingKind[type.id] ??
                                                   'other'))
+                                            if (b.id != kPaxTypeBasis.id)
                                             DropdownMenuItem(
                                                 value: b.id,
                                                 child: Text(b.label)),

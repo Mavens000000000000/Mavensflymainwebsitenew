@@ -72,12 +72,23 @@ void main() {
   }
 
   testWidgets('on a desktop it is the same Column as before', (t) async {
-    _size(t, 1280, 800);
+    _size(t, 1280, 1000);
     await t.pumpWidget(_page(300));
     await t.drag(find.text('header'), const Offset(0, -200));
     await t.pumpAndSettle();
     expect(t.getTopLeft(find.text('header')).dy, 0, reason: 'pinned');
-    expect(t.getRect(find.byKey(const ValueKey('list'))).bottom, 770);
+    expect(t.getRect(find.byKey(const ValueKey('list'))).bottom, 970);
+  });
+
+  // The screen that "got stuck": on a laptop the pinned header took
+  // the page and the wheel above the list moved nothing.
+  testWidgets('on a short laptop screen the header scrolls away',
+      (t) async {
+    _size(t, 1366, 768);
+    await t.pumpWidget(_page(600));
+    await t.drag(find.text('header'), const Offset(0, -200));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(find.text('header')).dy, lessThan(0));
   });
 
   testWidgets('row actions: icons on a desktop, one menu on a phone',

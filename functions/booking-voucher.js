@@ -382,7 +382,7 @@ function bookingVoucherRequest(booking, componentId) {
   // A tour's head-count is typed as adults / children / infants; its
   // voucher prints one "Travellers" line. A figure the desk typed
   // itself is kept.
-  if (kind === "tour" && !extracted.pax) {
+  if (!extracted.pax) {
     const heads = headCount(c.fields);
     if (heads) extracted.pax = heads;
   }

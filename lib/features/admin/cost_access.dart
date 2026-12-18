@@ -33,9 +33,17 @@ class _CostAccessState extends ConsumerState<CostAccessDialog> {
     setState(() => _busy = '${u.email}/$action');
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await ref
-          .read(adminRepoProvider)
-          .setCostAccess(u, {...u.costAccess, action: on});
+      // The first switch on a login that held everything by default
+      // (Accounts, or the costing permission) fixes the other four as
+      // they stand, so only the one touched changes.
+      await ref.read(adminRepoProvider).setCostAccess(u, {
+        if (holdsAllCostAccess(u))
+          for (final (id, _, _) in kCostActions) id: true
+        else
+          ...u.costAccess,
+        'custom': true,
+        action: on,
+      });
     } catch (_) {
       messenger.showSnackBar(const SnackBar(
           content: Text('Not saved. Only the CEO can change cost entry '
@@ -60,8 +68,7 @@ class _CostAccessState extends ConsumerState<CostAccessDialog> {
                 u.email.toLowerCase().contains(q) ||
                 u.department.label.toLowerCase().contains(q)) &&
             (!_holdersOnly ||
-                holdsAllCostAccess(u) ||
-                u.costAccess.isNotEmpty))
+                kCostActions.any((a) => canCost(u, a.$1))))
           u,
     ];
     final holders = all
@@ -169,9 +176,12 @@ class _CostAccessState extends ConsumerState<CostAccessDialog> {
                   .copyWith(fontWeight: FontWeight.w600)),
           Text(
               always
-                  ? '${u.email} · holds every cost action through '
-                      '${u.worksAccounts ? 'Accounts' : 'the costing permission'}'
-                  : u.email,
+                  ? '${u.email} · has every cost action by default '
+                      '(${u.worksAccounts ? 'Accounts' : 'costing permission'}). '
+                      'Tap one to switch it off.'
+                  : u.costAccess['custom'] == true
+                      ? '${u.email} · set by you: only what is switched on'
+                      : u.email,
               style: AppType.bodySmall(color: cc.textTertiary)),
           const SizedBox(height: 4),
           Wrap(
@@ -185,9 +195,8 @@ class _CostAccessState extends ConsumerState<CostAccessDialog> {
                     key: ValueKey('cost-access-${u.email}-$id'),
                     label: Text(label),
                     selected: always || u.costAccess[id] == true,
-                    onSelected: always || _busy.isNotEmpty
-                        ? null
-                        : (v) => _set(u, id, v),
+                    onSelected:
+                        _busy.isNotEmpty ? null : (v) => _set(u, id, v),
                   ),
                 ),
             ],

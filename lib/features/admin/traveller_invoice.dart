@@ -329,52 +329,129 @@ List<InvoiceItem> bookingInvoiceLines(ConfirmedBooking b) {
   String day(DateTime d) => DateFormat('d MMM yyyy').format(d);
   return [
     for (final c in b.components)
-      if (c.status != ComponentStatus.cancelled) _lineOf(c, day),
+      if (c.status != ComponentStatus.cancelled) ..._linesOf(c, day),
   ];
 }
 
-/// One service as an invoice line. A price charged per room per night
+/// What the customer is told about a service on a document: every
+/// detail the booking holds (hotel, city, room, dates, nights, who is
+/// travelling, the supplier's confirmation number), in the order of
+/// the booking form. Notes for the desk stay off it.
+List<ItemDetail> bookingServiceFacts(
+    BookingComponent c, String Function(DateTime) day) {
+  final spec = bookingSpecFor(c.kind);
+  String f(String k) => '${c.fields[k] ?? ''}'.trim();
+  const people = {'adults', 'children', 'infants', 'pax'};
+  const deskOnly = {'travellers', 'missingDocs'};
+  int n(String k) => int.tryParse(f(k)) ?? 0;
+  final nights = nightsOf(c.startAt?.toLocal(), c.endAt?.toLocal());
+  final byAge = [
+    for (final (k, _, one, many) in kPaxTypes)
+      if (n(k) > 0) '${n(k)} ${n(k) == 1 ? one : many}',
+  ];
+  final total = n('adults') + n('children') + n('infants');
+  return [
+    for (final field in spec.fields)
+      if (!people.contains(field.key) &&
+          !deskOnly.contains(field.key) &&
+          f(field.key).isNotEmpty)
+        ItemDetail(field.label, f(field.key)),
+    if (c.startAt != null) ItemDetail(spec.startLabel, day(c.startAt!)),
+    if (c.endAt != null && c.endAt != c.startAt)
+      ItemDetail(spec.endLabel, day(c.endAt!)),
+    if (c.kind == 'hotel' && nights > 0) ItemDetail('Nights', '$nights'),
+    if (byAge.isNotEmpty)
+      ItemDetail('Travellers', '${byAge.join(', ')} ($total in all)')
+    else if (n('pax') > 0 || c.pax > 0)
+      ItemDetail('Travellers', '${n('pax') > 0 ? n('pax') : c.pax}'),
+    if (c.supplierRef.trim().isNotEmpty)
+      ItemDetail(spec.refLabel, c.supplierRef.trim()),
+    if (namesFromTravellersText([c.fields['travellers']])
+        case final names when names.isNotEmpty)
+      ItemDetail('Names', names.join(', ')),
+  ];
+}
+
+/// One service as its invoice lines. A price charged per room per night
 /// (or per person, per vehicle…) keeps its rate as the unit price and
 /// its quantities as the quantity, so the invoice shows the same sum
-/// the booking worked out.
-InvoiceItem _lineOf(BookingComponent c, String Function(DateTime) day) {
+/// the booking worked out. A price charged by age is one line for the
+/// adults, one for the children and one for the infants.
+List<InvoiceItem> _linesOf(BookingComponent c, String Function(DateTime) day) {
   String f(String k) => '${c.fields[k] ?? ''}'.trim();
+  final spec = bookingSpecFor(c.kind);
   final basis = pricingBasis(f('sellBasis_basis'));
-  final qty = int.tryParse(f('sellBasis_qty')) ?? 0;
-  final rate = num.tryParse(f('sellBasis_rate').replaceAll(',', '')) ?? 0;
-  final worked = basis.factors.isNotEmpty && qty > 0 && rate > 0;
-  final counts = {
-    for (final k in basis.factors) k: int.tryParse(f('sellBasis_$k')) ?? 0,
-  };
   final foreign = f('sellCurrency').isNotEmpty;
   final roe = num.tryParse(f('sellRate')) ?? 0;
   final totalFx = num.tryParse(f('sellFx')) ?? 0;
-  return InvoiceItem(
-      title: [
-        bookingSpecFor(c.kind).label,
-        if (c.startAt != null)
-          c.endAt != null && c.endAt != c.startAt
-              ? '${day(c.startAt!)} to ${day(c.endAt!)}'
-              : day(c.startAt!),
-        if (worked)
-          '${factorsWords(basis, counts)} (${basis.label.toLowerCase()})'
-        else if (c.pax > 0)
-          '${c.pax} traveller${c.pax == 1 ? '' : 's'}',
-      ].join(' · '),
-      qty: worked ? qty : 1,
-      unitPkr: !worked
-          ? c.sellPkr
-          : foreign
-              ? money2(rate * roe)
-              : rate,
-      unitFx: !worked ? totalFx : (foreign ? rate : 0),
-      details: [
-        if (namesFromTravellersText([c.fields['travellers']])
-            case final names when names.isNotEmpty)
-          ItemDetail('Travellers', names.join(', ')),
-        if (worked && f('sellBasis_calc').isNotEmpty)
-          ItemDetail('Calculation', f('sellBasis_calc')),
-      ]);
+  final facts = bookingServiceFacts(c, day);
+  // The name of the thing sold leads: "Hotel · Swissotel Makkah, Makkah".
+  final named = [
+    for (final field in spec.fields)
+      if (field.summary && f(field.key).isNotEmpty) f(field.key),
+  ].join(', ');
+  final dates = c.startAt == null
+      ? ''
+      : c.endAt != null && c.endAt != c.startAt
+          ? '${day(c.startAt!)} to ${day(c.endAt!)}'
+          : day(c.startAt!);
+  String title(String last) => [
+        spec.label,
+        if (named.isNotEmpty) named,
+        if (dates.isNotEmpty) dates,
+        if (last.isNotEmpty) last,
+      ].join(' · ');
+  num unit(num rate) => foreign ? money2(rate * roe) : rate;
+
+  if (basis.id == kPaxTypeBasis.id) {
+    final lines = <InvoiceItem>[];
+    for (final (k, r, one, many) in kPaxTypes) {
+      final n = int.tryParse(f('sellBasis_$k')) ?? 0;
+      final rate = num.tryParse(f('sellBasis_$r').replaceAll(',', '')) ?? 0;
+      if (n <= 0) continue;
+      lines.add(InvoiceItem(
+          title: title('$n ${n == 1 ? one : many} (per $one)'),
+          qty: n,
+          unitPkr: unit(rate),
+          unitFx: foreign ? rate : 0,
+          // The facts are printed once, under the first line.
+          details: [
+            if (lines.isEmpty) ...facts,
+            if (lines.isEmpty && f('sellBasis_calc').isNotEmpty)
+              ItemDetail('Calculation', f('sellBasis_calc')),
+          ]));
+    }
+    // Rounding or a hand-changed total: the lines must add up to what
+    // the booking sells for, so fall through when they do not.
+    final sum = lines.fold<num>(0, (s, l) => s + l.qty * l.unitPkr);
+    if (lines.isNotEmpty && (sum - c.sellPkr).abs() < 1) return lines;
+  }
+
+  final qty = int.tryParse(f('sellBasis_qty')) ?? 0;
+  final rate = num.tryParse(f('sellBasis_rate').replaceAll(',', '')) ?? 0;
+  final worked = basis.id != kPaxTypeBasis.id &&
+      basis.factors.isNotEmpty &&
+      qty > 0 &&
+      rate > 0;
+  final counts = {
+    for (final k in basis.factors) k: int.tryParse(f('sellBasis_$k')) ?? 0,
+  };
+  return [
+    InvoiceItem(
+        title: title(worked
+            ? '${factorsWords(basis, counts)} (${basis.label.toLowerCase()})'
+            : c.pax > 0
+                ? '${c.pax} traveller${c.pax == 1 ? '' : 's'}'
+                : ''),
+        qty: worked ? qty : 1,
+        unitPkr: !worked ? c.sellPkr : unit(rate),
+        unitFx: !worked ? totalFx : (foreign ? rate : 0),
+        details: [
+          ...facts,
+          if (f('sellBasis_calc').isNotEmpty)
+            ItemDetail('Calculation', f('sellBasis_calc')),
+        ]),
+  ];
 }
 
 /// One step from a booking to its invoice: the editor opens with the

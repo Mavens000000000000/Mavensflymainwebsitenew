@@ -354,6 +354,7 @@ function voucherRows(key, f) {
           [f.returnDepartDate, f.returnDepartTime].filter(Boolean).join("  ")),
         row("Cabin", f.cabin),
         row("Baggage allowance", f.baggage),
+        row("Passengers", f.pax),
         row("Ticket status", f.ticketStatus),
       ];
       break;
@@ -372,6 +373,7 @@ function voucherRows(key, f) {
         row("Room type", f.roomType),
         row("Meal plan", f.mealPlan),
         row("Occupancy", f.occupancy),
+        row("Guests", f.pax),
         row("Cancellation", f.cancellationDeadline || f.cancellationPolicy),
       ];
       break;
@@ -402,6 +404,7 @@ function voucherRows(key, f) {
         row("Permitted stay", f.stayDuration),
         row("Appointment",
           [f.appointmentDate, f.appointmentTime].filter(Boolean).join("  ")),
+        row("Travellers", f.pax),
         row("Biometric centre", f.biometricCentre),
         row("Status", f.applicationStatus),
       ];

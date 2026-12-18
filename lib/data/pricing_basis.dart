@@ -16,6 +16,47 @@ class PricingBasis {
 
 const kTotalBasis = PricingBasis('total', 'Total amount', []);
 
+/// A rate for each kind of traveller: adults, children and infants are
+/// counted and charged separately, and the total is their sum.
+const kPaxTypeBasis = PricingBasis(
+    'paxType', 'Per adult / child / infant', ['adults', 'children', 'infants']);
+
+/// The three kinds of traveller: count key, rate key, one, many.
+const kPaxTypes = <(String, String, String, String)>[
+  ('adults', 'rateAdult', 'adult', 'adults'),
+  ('children', 'rateChild', 'child', 'children'),
+  ('infants', 'rateInfant', 'infant', 'infants'),
+];
+
+/// What a by-traveller price comes to; null when nobody is counted or
+/// a kind that is counted has no rate.
+num? paxTypeTotal(Map<String, int> counts, Map<String, num> rates) {
+  var cents = 0;
+  var people = 0;
+  for (final (k, r, _, _) in kPaxTypes) {
+    final n = counts[k] ?? 0;
+    if (n <= 0) continue;
+    final rate = rates[r] ?? 0;
+    // An infant may travel free; an adult or a child may not go unpriced.
+    if (rate <= 0 && k != 'infants') return null;
+    people += n;
+    cents += _cents(rate) * n;
+  }
+  return people == 0 ? null : cents / 100;
+}
+
+/// "2 adults × 50000 + 1 child × 30000 + 1 infant × 5000 = PKR 135000".
+String paxTypeBreakdown(
+    Map<String, int> counts, Map<String, num> rates, String currency) {
+  final total = paxTypeTotal(counts, rates);
+  if (total == null) return '';
+  return '${[
+    for (final (k, r, one, many) in kPaxTypes)
+      if ((counts[k] ?? 0) > 0)
+        '${counts[k]} ${counts[k] == 1 ? one : many} × ${_plain(rates[r] ?? 0)}',
+  ].join(' + ')} = $currency ${_plain(total)}';
+}
+
 const _all = <PricingBasis>[
   kTotalBasis,
   PricingBasis('roomNight', 'Per room per night', ['rooms', 'nights']),
@@ -29,6 +70,7 @@ const _all = <PricingBasis>[
   PricingBasis('sector', 'Per person per sector', ['persons', 'sectors']),
   PricingBasis('group', 'Per group', ['groups']),
   PricingBasis('unit', 'Per unit', ['units']),
+  kPaxTypeBasis,
 ];
 
 PricingBasis pricingBasis(String id) =>
@@ -45,7 +87,12 @@ List<PricingBasis> pricingBasesFor(String kind) {
     'tour' => ['person', 'group', 'day'],
     _ => ['unit', 'person'],
   };
-  return [kTotalBasis, for (final i in ids) pricingBasis(i)];
+  return [
+    kTotalBasis,
+    for (final i in ids) pricingBasis(i),
+    // Wherever people are charged, they can be charged by age.
+    if (ids.contains('person')) kPaxTypeBasis,
+  ];
 }
 
 /// "2 rooms", "1 night".
@@ -116,8 +163,12 @@ Map<String, int> pricingCounts(
     int pax = 0}) {
   int f(String k) => int.tryParse('${fields[k] ?? ''}'.trim()) ?? 0;
   final nights = nightsOf(start?.toLocal(), end?.toLocal());
-  final people = f('adults') + f('children');
+  // Everyone who travels is a person: adults, children and infants.
+  final people = f('adults') + f('children') + f('infants');
   return {
+    'adults': f('adults'),
+    'children': f('children'),
+    'infants': f('infants'),
     'rooms': f('rooms'),
     'nights': nights,
     'persons': people > 0 ? people : (pax > 0 ? pax : f('pax')),
