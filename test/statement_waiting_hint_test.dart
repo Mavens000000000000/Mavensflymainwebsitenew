@@ -1,5 +1,8 @@
 // An empty statement says what of the agent's is not posted yet.
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/invoice_posting_queue.dart';
@@ -12,8 +15,9 @@ InvoiceDoc _inv(String n, String agentId, {String name = 'X'}) => InvoiceDoc(
     agentId: agentId,
     items: const [InvoiceItem(title: 'Visa', unitPkr: 50000)]);
 
+const agent = Party(id: 'a1', name: 'Urbavian Travels', type: 'agent');
+
 void main() {
-  const agent = Party(id: 'a1', name: 'Urbavian Travels', type: 'agent');
 
   test('counts the agent\'s unposted invoices and unapproved entries', () {
     final pending = [
@@ -36,5 +40,29 @@ void main() {
 
   test('says nothing when nothing waits', () {
     expect(waitingHint(agent, [_inv('INV-3', 'a9')], const []), '');
+  });
+
+  testWidgets('Post now posts the agent\'s invoice from the statement',
+      (t) async {
+    final posted = <String>[];
+    await t.pumpWidget(ProviderScope(
+        overrides: [
+          pendingLedgerInvoicesProvider.overrideWithValue(
+              [_inv('INV-1', 'a1'), _inv('INV-2', 'a1'), _inv('INV-3', 'a9')]),
+          invoicePosterProvider.overrideWithValue((d) async {
+            posted.add(d.number);
+            return const InvoiceSaveResult(id: 'x', ledgerPosted: true);
+          }),
+        ],
+        child: const MaterialApp(
+            home: Scaffold(body: PartyWaitingInvoices(party: agent)))));
+    expect(find.textContaining('2 invoices not in this statement yet'),
+        findsOneWidget);
+    expect(find.textContaining('INV-3'), findsNothing);
+    await t.tap(find.byKey(const ValueKey('statement-waiting-post-all')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Post now').last);
+    await t.pumpAndSettle();
+    expect(posted, ['INV-1', 'INV-2']);
   });
 }

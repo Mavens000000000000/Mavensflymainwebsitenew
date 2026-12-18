@@ -56,9 +56,11 @@ List<InvoiceDoc> pendingInvoices(List<InvoiceDoc> invoices, List<FinTxn> txns) {
 
 /// Why a statement may be empty: what of [party]'s is not in its
 /// account yet. Empty words when nothing is waiting.
-String waitingHint(Party party, List<InvoiceDoc> pending, List<FinTxn> txns) {
+/// The invoices in [pending] that are [party]'s: by its account, or
+/// by name when the invoice carries no account.
+List<InvoiceDoc> waitingFor(Party party, List<InvoiceDoc> pending) {
   final name = party.name.trim().toLowerCase();
-  final invoices = [
+  return [
     for (final i in pending)
       if (i.agentId == party.id ||
           (i.agentId.isEmpty &&
@@ -67,6 +69,10 @@ String waitingHint(Party party, List<InvoiceDoc> pending, List<FinTxn> txns) {
                   i.agencyName.trim().toLowerCase() == name)))
         i,
   ];
+}
+
+String waitingHint(Party party, List<InvoiceDoc> pending, List<FinTxn> txns) {
+  final invoices = waitingFor(party, pending);
   final unapproved = txns
       .where((t) => t.partyId == party.id && !t.voided && !t.approved)
       .length;
@@ -77,8 +83,8 @@ String waitingHint(Party party, List<InvoiceDoc> pending, List<FinTxn> txns) {
           'waiting to be posted (PKR ${MoneyFormat().format(total)}): '
           '${invoices.take(3).map((i) => i.number).join(', ')}'
           '${invoices.length > 3 ? ' and ${invoices.length - 3} more' : ''}. '
-          'Post ${invoices.length == 1 ? 'it' : 'them'} from Invoices, '
-          'under Waiting for Accounts.',
+          'Post ${invoices.length == 1 ? 'it' : 'them'} with the button '
+          'above.',
     if (unapproved > 0)
       '$unapproved posted entr${unapproved == 1 ? 'y is' : 'ies are'} '
           'waiting for approval in Posting Center.',
@@ -195,6 +201,107 @@ class _QueueState extends ConsumerState<InvoicePostingQueue> {
                     ],
                   ),
                 ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// On a statement: [party]'s invoices that are not in the ledger yet,
+/// each with Post now, and one button for all. Nothing when none wait
+/// or the reader cannot post.
+class PartyWaitingInvoices extends ConsumerStatefulWidget {
+  const PartyWaitingInvoices({super.key, required this.party});
+  final Party party;
+
+  @override
+  ConsumerState<PartyWaitingInvoices> createState() => _WaitingState();
+}
+
+class _WaitingState extends ConsumerState<PartyWaitingInvoices> {
+  bool _busy = false;
+
+  Future<void> _post(List<InvoiceDoc> docs) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final total = docs.fold<num>(0, (s, d) => s + d.totalPkr);
+    final sure = await confirmDialog(context,
+        title: docs.length == 1
+            ? 'Post this invoice to the ledger?'
+            : 'Post ${docs.length} invoices to the ledger?',
+        message: '${docs.map((d) => d.number).join(', ')} for '
+            '${widget.party.name}, ${moneyPkr(total)} in all. Each is '
+            'posted once; posting it again changes nothing.',
+        confirmLabel: 'Post now',
+        destructive: false);
+    if (!sure || !mounted) return;
+    setState(() => _busy = true);
+    final failed = <String>[];
+    for (final d in docs) {
+      try {
+        final r = await ref.read(invoicePosterProvider)(d);
+        if (!r.ledgerPosted) failed.add('${d.number}: ${r.reason}');
+      } catch (_) {
+        failed.add('${d.number}: check your connection');
+      }
+    }
+    messenger.showSnackBar(SnackBar(
+        backgroundColor: failed.isEmpty ? cc.success : cc.error,
+        content: Text(failed.isEmpty
+            ? '${docs.length} invoice${docs.length == 1 ? '' : 's'} posted '
+                'to ${widget.party.name}\'s account.'
+            : 'NOT posted: ${failed.join('; ')}')));
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list =
+        waitingFor(widget.party, ref.watch(pendingLedgerInvoicesProvider));
+    if (list.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.sm),
+      child: AdminPanel(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                        '${list.length} invoice${list.length == 1 ? '' : 's'} '
+                        'not in this statement yet: saved, but not posted.',
+                        key: const ValueKey('statement-waiting-title'),
+                        style: AppType.body(color: cc.warning)),
+                    if (list.length > 1)
+                      FilledButton(
+                          key: const ValueKey('statement-waiting-post-all'),
+                          onPressed: _busy ? null : () => _post(list),
+                          child: Text(_busy
+                              ? 'Posting…'
+                              : 'Post all ${list.length} now')),
+                  ]),
+              const SizedBox(height: AppSpace.xs),
+              for (final d in list.take(8))
+                Wrap(
+                    spacing: AppSpace.sm,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text('${d.number} · ${moneyPkr(d.totalPkr)}',
+                          style: AppType.bodySmall(color: cc.textPrimary)),
+                      TextButton(
+                          key: ValueKey('statement-waiting-post-${d.number}'),
+                          onPressed: _busy ? null : () => _post([d]),
+                          child: const Text('Post now')),
+                    ]),
+              if (list.length > 8)
+                Text('and ${list.length - 8} more.',
+                    style: AppType.bodySmall(color: cc.textSecondary)),
             ],
           ),
         ),

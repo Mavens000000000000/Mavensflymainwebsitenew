@@ -955,6 +955,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           // nothing naming the columns. The table's own search only
           // filters what is DISPLAYED; the CSV/PDF exports above
           // still carry every line, exactly as before.
+          PartyWaitingInvoices(party: party),
           Expanded(
             child: AppTable<StatementLine>(
               rows: lines,
