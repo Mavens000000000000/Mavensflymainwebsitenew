@@ -175,7 +175,18 @@ async function readAll(db) {
  * cost still on the booking document with it, in one transaction.
  * Returns {status, error} or {status: 200, costs}.
  */
-async function change(db, number, body, { FieldValue, by }) {
+/** Which cost permission [body] needs, given what is stored. */
+function needs(current, body) {
+  const b = body || {};
+  if (b.op === "addOther") return "add";
+  if (b.op === "component") {
+    const had = Number((current.components || {})[text(b.id, 40)]) > 0;
+    return had ? "edit" : "add";
+  }
+  return "edit";
+}
+
+async function change(db, number, body, { FieldValue, by, can }) {
   const bookingRef = db.collection("confirmedBookings").doc(number);
   const costRef = db.collection(COLLECTION).doc(number);
   return db.runTransaction(async (tx) => {
@@ -188,6 +199,12 @@ async function change(db, number, body, { FieldValue, by }) {
     let current = clean(stored.exists ? stored.data() : {});
     const legacy = hasLegacy(booking);
     if (legacy) current = merged(current, legacyOf(booking));
+    if (can && can[needs(current, body)] !== true) {
+      return { status: 403, error: needs(current, body) === "add"
+        ? "Your account cannot add a purchase cost. Ask the CEO office."
+        : "A cost is already entered here. Changing or removing it " +
+          "needs the Edit Existing Cost permission from the CEO office." };
+    }
     const r = applyOp(current, booking, body);
     if (!r.ok) return { status: 400, error: r.error };
     const at = new Date().toISOString();
@@ -250,5 +267,5 @@ async function runBookingCostSweep(db, { FieldValue, log }) {
   return { moved, ok: true };
 }
 
-module.exports = { COLLECTION, clean, hasLegacy, legacyOf, merged, stripped,
+module.exports = { needs, COLLECTION, clean, hasLegacy, legacyOf, merged, stripped,
   applyOp, readAll, change, moveOne, runBookingCostSweep };

@@ -1371,16 +1371,39 @@ service cloud.firestore {
     function startsOnDefaults() {
       return request.resource.data.get('perms', {}).keys().size() == 0
         && request.resource.data.get('permsConfigured', false) == true
-        && request.resource.data.get('role', 'staff') != 'systemAdmin';
+        && request.resource.data.get('role', 'staff') != 'systemAdmin'
+        // Purchase-cost access is the CEO's to grant, by name.
+        && !('costAccess' in request.resource.data);
     }
     function leavesAccessAlone() {
       return !request.resource.data.diff(resource.data).affectedKeys()
-        .hasAny(['perms', 'permsConfigured', 'role', 'department']);
+        .hasAny(['perms', 'permsConfigured', 'role', 'department',
+                 'costAccess']);
+    }
+    // Profit (`accounts.profit`) is the CEO's to give: nobody else can
+    // tick it on a new login, or change it on an existing one.
+    function profitNotGranted() {
+      return request.resource.data.get('perms', {})
+        .get('accounts.profit', false) != true;
+    }
+    function profitUnchanged() {
+      return request.resource.data.get('perms', {})
+          .get('accounts.profit', false)
+        == resource.data.get('perms', {}).get('accounts.profit', false);
+    }
+    // Who was granted or lost which purchase-cost action. Written with
+    // the grant, by the CEO; never changed afterwards.
+    match /costAccessAudit/{id} {
+      allow read: if isSuperAdmin();
+      allow create: if isSuperAdmin()
+        && request.resource.data.get('by', '') == request.auth.token.email;
+      allow update, delete: if false;
     }
     match /staff/{email} {
       allow read: if isStaff();
       allow create: if isSuperAdmin()
-        || (isStaff() && myStaff().get('role', '') == 'systemAdmin'
+        || (profitNotGranted()
+            && ( (isStaff() && myStaff().get('role', '') == 'systemAdmin'
             && startsOnDefaults())
         || (deptAdminOk(email)
             && startsOnDefaults()
@@ -1403,9 +1426,10 @@ service cloud.firestore {
             // configured. The console already writes permsConfigured on
             // every save and on "apply department defaults", so nothing
             // legitimate is affected.
-            && request.resource.data.get('permsConfigured', false) == true);
+            && request.resource.data.get('permsConfigured', false) == true)));
       allow update: if isSuperAdmin()
-        || (isStaff() && myStaff().get('role', '') == 'systemAdmin'
+        || (profitUnchanged()
+            && ( (isStaff() && myStaff().get('role', '') == 'systemAdmin'
             && leavesAccessAlone())
         // The EXISTING doc must already be in the admin's department:
         // deptAdminOk validates only the INCOMING doc, so without this
@@ -1446,7 +1470,7 @@ service cloud.firestore {
         || (verifiedEmail()
             && request.auth.token.email == email
             && request.resource.data.diff(resource.data)
-                .affectedKeys().hasOnly(['mustChangePassword', 'notify']));
+                .affectedKeys().hasOnly(['mustChangePassword', 'notify']))));
       allow delete: if isSuperAdmin();
     }
     match /activity/{id} {

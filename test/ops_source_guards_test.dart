@@ -252,12 +252,17 @@ String _sha256(List<int> data) {
 /// `settings/books` is written by the server alone.
 /// And `salesAgent` on a party (owner: the CEO links an account to
 /// its sales agent) is the super admin's to set.
+/// `firestore.rules` re-frozen 2026-12-18 (owner: purchase-cost access
+/// is the CEO's to grant by name). `costAccess` on a staff record is
+/// the super admin's to set, and `costAccessAudit` is written with it.
+/// `booking_providers.dart` with it: `canSeeBookingCosts` is the View
+/// grant, and no role carries it.
 /// `app_table.dart` re-frozen 2026-12-17 (owner: tick boxes and bulk
 /// actions on the rows of Service Rate Management). Rows can be ticked
 /// and acted on together; nothing else in the table moved.
 const _frozen = <String, String>{
   'firestore.rules':
-      'ada131b2ffb7758b7282715144adcee02bb2709e4d78de93be6b4d597e551045',
+      '40c60a930d1f56a9287510efcf01ba1912ea1872cb0ea1e18aa8de3787523595',
   'firestore.indexes.json':
       '5dc8e2074fbbd0b25c2e39fea91f6d0eb0d74b96e3e3280f22eaa175020437d9',
   'functions/booking-alerts.js':
@@ -275,7 +280,7 @@ const _frozen = <String, String>{
   'server/triggers.js':
       'a773d49a85e6a08e1baf0a58042eae434fcfc095ff53f7c5af0ce7765f8e8cb4',
   'lib/features/admin/booking_providers.dart':
-      'c844af3d4d3a36594aa1bd71f044bb0aa1a27b220bd3ec79c8b4df6a0ca47680',
+      '166c014b1f7907750cbdb97015086470c16c2c3f75deab18c42beed39e7b8d62',
   'lib/features/admin/widgets/app_table.dart':
       '60b664a3f8e8e6c799752fd71822fdc67ba20ce97777e80dfe907f01973f1589',
 };

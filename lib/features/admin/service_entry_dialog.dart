@@ -4,6 +4,7 @@
 /// new visa type is added from the same form, with no new build.
 library;
 
+import '../../data/pricing_basis.dart';
 import 'widgets/profit_gate.dart';
 import 'widgets/fx_convert.dart';
 import 'package:flutter/material.dart';
@@ -213,20 +214,41 @@ List<String> possibleDuplicateSales(
   return out;
 }
 
-Future<void> showServiceEntryDialog(
-  BuildContext context, {
-  String service = 'ticket',
+/// Pay a vendor › New invoice: what [vendorId] billed for a service,
+/// with the sale it belongs to. One save posts the bill to the vendor
+/// and the sale to the agent or customer.
+Future<void> showVendorInvoiceDialog(
+  BuildContext context,
+  String vendorId, {
+  String service = 'hotel',
 }) => showDialog<void>(
   context: context,
-  builder: (_) => ServiceEntryDialog(initialService: service),
+  barrierDismissible: false,
+  builder: (_) =>
+      ServiceEntryDialog(initialService: service, vendorId: vendorId),
 );
+
+/// What the pricing basis multiplies by for each built-in service.
+const _pricingKind = {
+  'ticket': 'flight',
+  'visa': 'visa',
+  'umrah': 'umrah',
+  'hajj': 'hajj',
+  'hotel': 'hotel',
+  'transport': 'transport',
+  'tour': 'tour',
+};
 
 class ServiceEntryDialog extends ConsumerStatefulWidget {
   const ServiceEntryDialog({
     super.key,
     this.initialService = 'ticket',
     this.airports,
+    this.vendorId = '',
   });
+
+  /// The vendor whose invoice this is; it cannot be changed here.
+  final String vendorId;
   final String initialService;
 
   /// The airport list; loaded from the bundle when null (tests pass it).
@@ -261,6 +283,50 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
   String _vendorId = '';
   String _currency = 'PKR';
   String _costService = '';
+
+  /// Extra charges and discount on the sale, in rupees.
+  final _extra = TextEditingController();
+  final _discount = TextEditingController();
+
+  /// How the vendor charges: the Booking CRM pricing basis and its rate.
+  String _costBasis = 'total';
+  final _costUnit = TextEditingController();
+
+  bool get _locked => widget.vendorId.isNotEmpty;
+
+  /// The sale before charges and discount, and what is invoiced.
+  num get _saleBase => parseAmount(_amount.text) ?? 0;
+  num get _saleTotal => money2(_saleBase +
+      (parseAmount(_extra.text) ?? 0) -
+      (parseAmount(_discount.text) ?? 0));
+
+  /// Rooms, nights, persons… of the service in the form.
+  Map<String, int> _counts(EntryType type) {
+    final v = _values(type);
+    DateTime? d(String k) => DateTime.tryParse(v[k] ?? '');
+    final (a, b) = switch (type.id) {
+      'hotel' => (d('checkIn'), d('checkOut')),
+      'transport' => (d('date'), null),
+      _ => (d('travelDate') ?? d('departure'), d('returnDate')),
+    };
+    final pax = int.tryParse(
+            v['passengers'] ?? v['pilgrims'] ?? v['travellers'] ?? '') ??
+        1;
+    return pricingCounts(start: a, end: b, fields: v, pax: pax);
+  }
+
+  /// Fills the cost from its rate and basis: 100 × 2 rooms × 6 nights.
+  void _workCost(EntryType type) {
+    final basis = pricingBasis(_costBasis);
+    if (basis.factors.isEmpty) return;
+    final total =
+        priceTotal(parseAmount(_costUnit.text) ?? 0, basis, _counts(type));
+    _cost.text = total == null || total <= 0
+        ? ''
+        : (total == total.roundToDouble()
+            ? total.toStringAsFixed(0)
+            : total.toStringAsFixed(2));
+  }
   final _cost = TextEditingController();
   final _rate = TextEditingController();
 
@@ -273,6 +339,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
   @override
   void initState() {
     super.initState();
+    _vendorId = widget.vendorId;
     if (widget.airports != null) {
       _airports = widget.airports!;
     } else {
@@ -300,7 +367,9 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
   /// The service in the form as one line of the sale, or why not.
   (_Line?, String) _lineOf(EntryType type) {
     final values = _values(type);
-    final amount = parseAmount(_amount.text) ?? 0;
+    final amount = _saleTotal;
+    final extra = parseAmount(_extra.text) ?? 0;
+    final discount = parseAmount(_discount.text) ?? 0;
     var problem = entryProblem(type, values);
     if (problem.isEmpty) {
       for (final f in type.fields.where((f) => f.type == 'airport')) {
@@ -324,8 +393,14 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       problem = 'Enter the sale amount.';
     }
     final me = ref.read(staffSelfProvider).value;
-    final withCost =
-        canAllocateCosts(me) && (_vendorId.isNotEmpty || _costWhole > 0);
+    final withCost = canAllocateCosts(me) &&
+        (_locked || _vendorId.isNotEmpty || _costWhole > 0);
+    if (problem.isEmpty && _locked && !canAllocateCosts(me)) {
+      problem = 'Your login may not enter vendor costs.';
+    }
+    if (problem.isEmpty && _locked && _costWhole <= 0) {
+      problem = 'Enter what the vendor billed.';
+    }
     final costService = type.dept.isEmpty ? _costService : type.dept;
     if (problem.isEmpty && withCost) {
       problem =
@@ -359,11 +434,13 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
             if (fx != null &&
                 ((double.tryParse(fx.amount.replaceAll(',', '')) ?? 0) *
                                 (double.tryParse(fx.rate) ?? 0) -
-                            amount)
+                            _saleBase)
                         .abs() <
                     1)
               ItemDetail(
                   'Priced at', '${fx.currency} ${fx.amount} at ROE ${fx.rate}'),
+            if (extra > 0) ItemDetail('Additional charges', moneyPkr(extra)),
+            if (discount > 0) ItemDetail('Discount', moneyPkr(discount)),
           ],
         ),
         vendorId: withCost ? _vendorId : '',
@@ -380,7 +457,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
   /// True while nothing has been typed for the service in the form.
   bool _blank(EntryType type) =>
       _amount.text.trim().isEmpty &&
-      _vendorId.isEmpty &&
+      (_locked || _vendorId.isEmpty) &&
       _cost.text.trim().isEmpty &&
       _values(type).values.every((v) => v.isEmpty);
 
@@ -399,8 +476,10 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       _cost.clear();
       _rate.clear();
       _saleFx = null;
-      _vendorId = '';
-      _currency = 'PKR';
+      _vendorId = widget.vendorId;
+      _extra.clear();
+      _discount.clear();
+      _costUnit.clear();
     });
   }
 
@@ -867,8 +946,8 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
         if (p.enabled && p.type != 'vendor') p,
     ];
-    final amount =
-        parseAmount(_amount.text) ?? 0;
+    final amount = _saleTotal;
+    final counts = _counts(type);
     // Kept loaded: the save checks it for a sale entered before.
     ref.watch(invoicesProvider);
     final wide = MediaQuery.sizeOf(context).width >= 560;
@@ -912,7 +991,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'New sale entry',
+                          _locked ? 'New vendor invoice' : 'Service entry',
                           style: AppType.h3().copyWith(fontSize: 18),
                         ),
                         const SizedBox(height: 2),
@@ -1195,10 +1274,24 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                       key: ValueKey('entry-sale-fx-${_lines.length}'),
                                       what: 'Sale',
                                       pkr: _amount,
+                                      kind: _pricingKind[type.id] ?? 'other',
+                                      counts: counts,
                                       onChanged: (fx) =>
                                           setState(() => _saleFx = fx),
                                     ),
                                   ),
+                                  if (type.id == 'hotel')
+                                    SizedBox(
+                                      width: inner,
+                                      child: Text(
+                                        'Nights: ${counts['nights']}  ·  '
+                                        'Rooms: ${counts['rooms']}  ·  '
+                                        'Persons: ${counts['persons']}',
+                                        key: const ValueKey('entry-counts'),
+                                        style: AppType.bodySmall(
+                                            color: cc.textSecondary),
+                                      ),
+                                    ),
                                   cell(
                                     TextField(
                                       key: const ValueKey('entry-amount'),
@@ -1217,6 +1310,54 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                         labelText: 'Sale amount *',
                                         prefixText: 'PKR  ',
                                       ),
+                                    ),
+                                  ),
+                                  cell(
+                                    TextField(
+                                      key: const ValueKey('entry-extra'),
+                                      controller: _extra,
+                                      keyboardType: TextInputType.number,
+                                      inputFormatters: [_RupeeFormatter()],
+                                      onChanged: (_) => setState(() {}),
+                                      decoration: const InputDecoration(
+                                        labelText: 'Additional charges',
+                                        prefixText: 'PKR  ',
+                                      ),
+                                    ),
+                                  ),
+                                  cell(
+                                    TextField(
+                                      key: const ValueKey('entry-discount'),
+                                      controller: _discount,
+                                      keyboardType: TextInputType.number,
+                                      inputFormatters: [_RupeeFormatter()],
+                                      onChanged: (_) => setState(() {}),
+                                      decoration: const InputDecoration(
+                                        labelText: 'Discount',
+                                        prefixText: 'PKR  ',
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: inner,
+                                    child: Text(
+                                      'Sale posts to: Accounts receivable › '
+                                      '${_agent ? 'Travel agents (B2B)' : 'Customers (B2C)'}'
+                                      '${_customer.text.trim().isEmpty ? '' : ' › ${_customer.text.trim()}'}.'
+                                      '${_locked ? '  Vendor bill posts to: Accounts payable › ${allParties.where((p) => p.id == widget.vendorId).firstOrNull?.name ?? 'vendor'}.' : ''}',
+                                      key: const ValueKey('entry-accounts'),
+                                      style: AppType.bodySmall(
+                                          color: cc.textSecondary),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: inner,
+                                    child: Text(
+                                      'Invoice total: ${moneyPkr(amount)}'
+                                      '${amount != _saleBase ? '  (sale ${moneyPkr(_saleBase)} + charges − discount)' : ''}',
+                                      key: const ValueKey('entry-final'),
+                                      style: AppType.body().copyWith(
+                                          fontWeight: FontWeight.w700),
                                     ),
                                   ),
                                   cell(
@@ -1252,9 +1393,29 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                               ),
                               if (canCost)
                                 _section(
-                                  'VENDOR & COST  ·  OPTIONAL, CAN BE ADDED LATER',
+                                  _locked
+                                      ? 'VENDOR INVOICE  ·  WHAT THE VENDOR BILLED'
+                                      : 'VENDOR & COST  ·  OPTIONAL, CAN BE ADDED LATER',
                                   Icons.storefront_outlined,
                                   grid([
+                                    if (_locked)
+                                      cell(
+                                        InputDecorator(
+                                          key: const ValueKey(
+                                              'entry-vendor-locked'),
+                                          decoration: const InputDecoration(
+                                              labelText: 'Vendor'),
+                                          child: Text(
+                                            allParties
+                                                    .where((p) =>
+                                                        p.id == widget.vendorId)
+                                                    .firstOrNull
+                                                    ?.name ??
+                                                'Vendor',
+                                          ),
+                                        ),
+                                      )
+                                    else
                                     cell(
                                       DropdownMenu<String>(
                                         key: ValueKey(
@@ -1331,8 +1492,81 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                       ),
                                     ),
                                     cell(
+                                      DropdownButtonFormField<String>(
+                                        key: const ValueKey('entry-cost-basis'),
+                                        initialValue: _costBasis,
+                                        isExpanded: true,
+                                        decoration: const InputDecoration(
+                                            labelText: 'Cost is charged'),
+                                        items: [
+                                          for (final b in pricingBasesFor(
+                                              _pricingKind[type.id] ??
+                                                  'other'))
+                                            DropdownMenuItem(
+                                                value: b.id,
+                                                child: Text(b.label)),
+                                        ],
+                                        onChanged: (v) => setState(() {
+                                          _costBasis = v ?? 'total';
+                                          _workCost(type);
+                                        }),
+                                      ),
+                                    ),
+                                    if (_costBasis != 'total')
+                                      cell(
+                                        TextField(
+                                          key: const ValueKey('entry-cost-unit'),
+                                          controller: _costUnit,
+                                          keyboardType: const TextInputType
+                                              .numberWithOptions(decimal: true),
+                                          onChanged: (_) => setState(
+                                              () => _workCost(type)),
+                                          decoration: InputDecoration(
+                                            labelText: 'Rate ($_currency)',
+                                          ),
+                                        ),
+                                      ),
+                                    if (_costBasis != 'total')
+                                      SizedBox(
+                                        width: inner,
+                                        child: Text(
+                                          priceBreakdown(
+                                                      parseAmount(_costUnit
+                                                              .text) ??
+                                                          0,
+                                                      pricingBasis(_costBasis),
+                                                      counts,
+                                                      _currency)
+                                                  .isEmpty
+                                              ? 'Fill ${pricingBasis(_costBasis).factors.join(' and ')} above and the rate: the cost is worked out.'
+                                              : priceBreakdown(
+                                                  parseAmount(
+                                                          _costUnit.text) ??
+                                                      0,
+                                                  pricingBasis(_costBasis),
+                                                  counts,
+                                                  _currency),
+                                          key: const ValueKey(
+                                              'entry-cost-breakdown'),
+                                          style: AppType.bodySmall(
+                                              color: cc.textSecondary),
+                                        ),
+                                      ),
+                                    if (_currency != 'PKR' && _costPkr > 0)
+                                      SizedBox(
+                                        width: inner,
+                                        child: Text(
+                                          '$_currency ${_cost.text} at ROE '
+                                          '${_rate.text} = ${moneyPkr(_costPkr)}',
+                                          key: const ValueKey('entry-cost-pkr'),
+                                          style: AppType.bodySmall(
+                                              color: cc.textSecondary),
+                                        ),
+                                      ),
+                                    cell(
                                       TextField(
                                         key: const ValueKey('entry-cost'),
+                                        readOnly: _costBasis != 'total',
                                         controller: _cost,
                                         keyboardType: TextInputType.number,
                                         inputFormatters: [_RupeeFormatter()],

@@ -185,8 +185,60 @@ console.log('\n3. the routes');
       && Object.keys(r.body.costs['BK-1']).sort().join() === 'components,otherCosts', JSON.stringify(r.body));
   who = 'sys@example.test';
   r = await get();
-  check('the Admin (Manager) role reads them too (owner decision 2026-12-13)',
-    r.status === 200 && r.body.costs['BK-1'].components.c1 === 250000);
+  check('the Admin (Manager) role does not: no role carries costs (owner decision 2026-12-18)',
+    r.status === 403 && !JSON.stringify(r.body).includes('250000'), JSON.stringify(r));
+  r = await post({ number: 'BK-1', op: 'component', id: 'c3', costPkr: 9 });
+  check('nor enters one', r.status === 403);
+
+  // The CEO's grant to one login: each action on its own.
+  await db.doc('confirmedBookings/BK-2').set({ number: 'BK-2', components: [{ id: 'c1', kind: 'hotel' },
+    { id: 'c2', kind: 'visa' }] });
+  await staff('adder@example.test', 'sales', { 'bookings.view': true, 'bookings.update': true },
+    { costAccess: { add: true } });
+  who = 'adder@example.test';
+  r = await get();
+  check('Add alone: reads no cost already entered',
+    r.status === 200 && Object.keys(r.body.costs).length === 0 && !JSON.stringify(r.body).includes('250000'),
+    JSON.stringify(r));
+  r = await post({ number: 'BK-2', op: 'component', id: 'c1', costPkr: 70000 });
+  check('Add alone: enters a cost where there is none, and is told no figure back',
+    r.status === 200 && r.body.ok === true && !('costs' in r.body), JSON.stringify(r));
+  r = await post({ number: 'BK-2', op: 'component', id: 'c1', costPkr: 60000 });
+  check('Add alone: cannot change it afterwards', r.status === 403 && /Edit Existing Cost/.test(r.body.error),
+    JSON.stringify(r));
+  r = await post({ number: 'BK-2', op: 'component', id: 'c1', costPkr: 0 });
+  check('Add alone: cannot remove it', r.status === 403);
+  r = await post({ number: 'BK-2', op: 'addOther', line: { description: 'Porter', vendor: 'X', amountPkr: 500 } });
+  check('Add alone: adds another cost', r.status === 200);
+  r = await post({ number: 'BK-2', op: 'removeOther', line: { description: 'Porter', vendor: 'X', amountPkr: 500 } });
+  check('Add alone: cannot remove another cost', r.status === 403);
+  who = 'sales@example.test';
+  check('a colleague without the grant is still refused',
+    (await post({ number: 'BK-2', op: 'component', id: 'c2', costPkr: 5 })).status === 403);
+  await staff('viewer@example.test', 'sales', { 'bookings.view': true, 'bookings.update': true },
+    { costAccess: { view: true } });
+  who = 'viewer@example.test';
+  r = await get();
+  check('View alone: reads the costs', r.status === 200 && r.body.costs['BK-2'].components.c1 === 70000);
+  check('View alone: cannot enter one',
+    (await post({ number: 'BK-2', op: 'component', id: 'c2', costPkr: 5 })).status === 403);
+  await staff('editor@example.test', 'sales', { 'bookings.view': true, 'bookings.update': true },
+    { costAccess: { view: true, edit: true } });
+  who = 'editor@example.test';
+  r = await post({ number: 'BK-2', op: 'component', id: 'c1', costPkr: 60000 });
+  check('Edit: changes a cost already entered', r.status === 200 && r.body.costs.components.c1 === 60000);
+  check('Edit without Add: cannot enter a new one',
+    (await post({ number: 'BK-2', op: 'component', id: 'c2', costPkr: 5 })).status === 403);
+  await staff('adder@example.test', 'sales', { 'bookings.view': true, 'bookings.update': true });
+  who = 'adder@example.test';
+  check('revoked: refused at once',
+    (await post({ number: 'BK-2', op: 'component', id: 'c2', costPkr: 5 })).status === 403
+      && (await get()).status === 403);
+  await staff('offadder@example.test', 'sales', { 'bookings.update': true },
+    { costAccess: { add: true }, enabled: false });
+  who = 'offadder@example.test';
+  check('a disabled login with the grant is refused',
+    (await post({ number: 'BK-2', op: 'component', id: 'c2', costPkr: 5 })).status === 403);
   await staff('sysacc@example.test', 'accounts', {}, { role: 'systemAdmin' });
   who = 'sysacc@example.test';
   check('an Admin who works in Accounts does', (await get()).status === 200);

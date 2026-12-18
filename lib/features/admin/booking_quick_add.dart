@@ -181,7 +181,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   late final _cost = TextEditingController();
   int _costEpoch = 0;
   FxPrice? _costFx;
-  bool get _showCost => canSeeBookingCosts(widget.me);
+  bool get _showCost => canCost(widget.me, 'add');
 
 
   /// Everything saved without leaving this panel, newest first.
@@ -526,10 +526,13 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                           ],
                         ),
                       ),
-                      const InfoHint(
-                          'Only the selling price is recorded here. What the '
-                          'booking cost us is entered by Accounts or Admin on '
-                          'the booking itself.'),
+                      InfoHint(_showCost
+                          ? 'The selling price is recorded here. The purchase '
+                              'cost you enter below is kept in costing, not '
+                              'on the booking the desks read.'
+                          : 'Only the selling price is recorded here. What '
+                              'the booking cost us is entered by Accounts, or '
+                              'by a person the CEO has authorised.'),
                     ]),
                     if (_showCost) ...[
                       const SizedBox(height: AppSpace.sm2),
@@ -1182,6 +1185,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
       // The purchase cost goes to the costing record, with the
       // currency and rate it was typed in.
       final costPkr = parseMoneyInput(_cost.text).value ?? 0;
+      var costError = '';
       if (_showCost && !result.alreadyExisted && costPkr > 0) {
         try {
           await ref.read(bookingCostsApiProvider).setComponentCost(
@@ -1194,11 +1198,32 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                       rate: _costFx!.rate
                     ));
           ref.invalidate(bookingCostsProvider);
-        } catch (_) {
-          // The booking stands; the cost is entered on it afterwards.
+        } catch (e) {
+          // The booking stands. The cost did not: say so, with the
+          // reason, instead of leaving it to be found missing later.
+          costError = 'Booking ${result.booking.number} is saved, but its '
+              'purchase cost was NOT saved'
+              '${e is BookingCostsFailure ? ': ${e.message}' : '.'} '
+              'Open the booking and enter the cost once under Costing.';
         }
       }
       if (!mounted) return;
+      if (costError.isNotEmpty) {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            key: const ValueKey('quick-add-cost-failed'),
+            title: const Text('The purchase cost was not saved'),
+            content: Text(costError),
+            actions: [
+              FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('OK')),
+            ],
+          ),
+        );
+        if (!mounted) return;
+      }
       // H-15: the repository refuses a second booking for a lead or
       // request that already has one and hands back the EXISTING
       // booking. Claiming "saved" here — and, on Save & New, clearing

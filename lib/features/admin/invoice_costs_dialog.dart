@@ -3,6 +3,11 @@
 /// wrong line. Accounts and the CEO only.
 library;
 
+import '../../data/booking_costs.dart';
+import '../../data/models/booking_crm.dart';
+import 'booking_cost_providers.dart';
+import 'booking_providers.dart';
+import 'widgets/vendor_field.dart' show vendorServiceOf;
 import 'widgets/profit_gate.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -33,7 +38,8 @@ import 'widgets/search_picker.dart';
 bool canAllocateCosts(StaffMember? me) =>
     canPostLedger(me) &&
     (me!.department == Department.superAdmin ||
-        staffCan(me, 'accounts.costing'));
+        staffCan(me, 'accounts.costing') ||
+        me.costAccess['post'] == true);
 
 class CostPostRefused implements Exception {
   const CostPostRefused(this.message);
@@ -224,7 +230,70 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   void initState() {
     super.initState();
     final p = widget.prefill;
-    if (p == null) return;
+    if (p == null) {
+      _fromBooking();
+      return;
+    }
+    _apply(p);
+  }
+
+  /// '' or the booking the vendor and cost were taken from.
+  String _bookingSource = '';
+  String _bookingCost = '';
+
+  /// Opened without a prefill on an invoice raised from a booking: the
+  /// vendor and purchase cost entered on that booking fill the form, so
+  /// they are not typed a second time. Nothing is posted by this.
+  void _fromBooking() {
+    final number = widget.invoice.bookingNumber;
+    if (number.isEmpty) return;
+    Future.wait([
+      ref.read(bookingCostsProvider.future),
+      ref.read(confirmedBookingsProvider.future),
+    ]).then((got) {
+      if (!mounted || _amount.text.trim().isNotEmpty) return;
+      final all = got[0] as Map<String, BookingCosts>;
+      final booking = (got[1] as List<ConfirmedBooking>)
+          .where((b) => b.number == number)
+          .firstOrNull;
+      final costs = all[number];
+      if (booking == null || costs == null) return;
+      final standing = invoiceCostLines(number.isEmpty ? '' : widget.invoice.number,
+              ref.read(finTxnsProvider).value ?? const <FinTxn>[])
+          .where((l) => !l.reversed)
+          .length;
+      // The first service of the booking whose cost is not yet a bill.
+      final open = [
+        for (final c in booking.components)
+          if ((costs.components[c.id] ?? 0) > 0) c,
+      ];
+      if (standing >= open.length) return;
+      final c = open[standing];
+      final f = costs.fx[c.id];
+      final fx = f != null && (double.tryParse(f.rate) ?? 0) > 0;
+      setState(() {
+        _apply((
+          vendorId: c.supplierId,
+          service: vendorServiceOf(c.kind),
+          currency: fx ? f.currency : 'PKR',
+          amount: fx
+              ? num.tryParse(f.amount.replaceAll(',', '')) ?? 0
+              : costs.components[c.id]!,
+          rate: fx ? double.parse(f.rate) : 0,
+          note: 'Booking $number'
+              '${c.supplierRef.isEmpty ? '' : ' · ${c.supplierRef}'}',
+          lineTitle: '',
+        ));
+        _bookingSource = number;
+        _bookingCost = fx
+            ? '${f.currency} ${f.amount} at ROE ${f.rate} = '
+                '${moneyPkr(costs.components[c.id]!)}'
+            : moneyPkr(costs.components[c.id]!);
+      });
+    }).catchError((_) {});
+  }
+
+  void _apply(CostPrefill p) {
     _vendorId = p.vendorId;
     if (kCostServices.containsKey(p.service)) _service = p.service;
     _currency = p.currency;
@@ -787,6 +856,17 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                   ]),
                 ),
               if (inv.items.isNotEmpty) ...[
+                if (_bookingSource.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                        'Entered on booking $_bookingSource: $_bookingCost. '
+                        'Not yet posted to the vendor. It is filled in '
+                        'below: check it and post, nothing is typed again.',
+                        key: const ValueKey('cost-entered-on-booking'),
+                        style: AppType.bodySmall(color: cc.success)
+                            .copyWith(fontWeight: FontWeight.w700)),
+                  ),
                 Text(
                   'SERVICES ON THIS INVOICE',
                   style: AppType.eyebrow(color: cc.textTertiary),
@@ -1005,7 +1085,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                         ),
                       SizedBox(
                         width: 150,
-                        child: DropdownButtonFormField<String>(
+                        child: KeyedSubtree(
+                          key: ValueKey('cost-currency-of-$_bookingSource'),
+                          child: DropdownButtonFormField<String>(
                           key: const ValueKey('cost-currency'),
                           initialValue: _currency,
                           isDense: true,
@@ -1032,6 +1114,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                                       : '$r';
                                 }),
                         ),
+                        ),
                       ),
                       EntryDateButton(
                         key: const ValueKey('cost-date'),
@@ -1039,6 +1122,16 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                         value: _costDate,
                         onPicked: (d) => setState(() => _costDate = d),
                       ),
+                      if (_bookingSource.isNotEmpty)
+                        SizedBox(
+                          width: double.infinity,
+                          child: Text(
+                              'Vendor and cost are filled from booking '
+                              '$_bookingSource, as entered there. Check and '
+                              'post: nothing needs typing again.',
+                              key: const ValueKey('cost-from-booking'),
+                              style: AppType.bodySmall(color: cc.success)),
+                        ),
                       SizedBox(
                         width: 200,
                         child: TextField(

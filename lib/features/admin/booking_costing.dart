@@ -40,6 +40,7 @@ import '../../data/models/booking_spec.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/invoice_costs.dart';
 import '../../data/finance_providers.dart';
+import '../../data/models/permissions.dart';
 import 'admin_providers.dart';
 import 'invoice_costs_dialog.dart';
 import '../../data/models/finance_models.dart';
@@ -139,6 +140,32 @@ class BookingCostingPanel extends ConsumerWidget {
                 Text(ref.watch(profitVisibleProvider) ? 'COSTING & PROFIT' : 'COSTING',
                     style: AppType.eyebrow(color: cc.textTertiary)),
                 const SizedBox(width: 6),
+                // Costing has its own status: it is not the supplier's
+                // confirmation, which the booking tracks separately.
+                Container(
+                  key: const ValueKey('booking-cost-status'),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                      color: cc.mist,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: cc.line)),
+                  child: Text(
+                      posted > 0 && posted >= b.costPkr
+                          ? 'Cost posted to vendor'
+                          : posted > 0
+                              ? 'Cost part posted'
+                              : b.costPkr > 0
+                                  ? 'Cost entered · not yet posted'
+                                  : 'Cost pending',
+                      style: AppType.bodySmall(
+                          color: posted > 0
+                              ? cc.success
+                              : b.costPkr > 0
+                                  ? cc.textPrimary
+                                  : cc.warning)),
+                ),
+                const SizedBox(width: 6),
                 const InfoHint(
                     'Only staff with "View & manage costing" see this '
                     'panel at all. Nothing here posts to the ledger — the '
@@ -152,7 +179,8 @@ class BookingCostingPanel extends ConsumerWidget {
                     label: const Text('Costs and vendors'),
                     onPressed: () => showInvoiceCosts(context, invoice),
                   )
-                else if (canManage)
+                else if (canManage &&
+                    canCost(ref.watch(staffSelfProvider).value, 'add'))
                   TextButton.icon(
                     icon: const Icon(Icons.add, size: 15),
                     label: const Text('Add an estimate'),
@@ -262,7 +290,9 @@ class BookingCostingPanel extends ConsumerWidget {
                         ? '—'
                         : b.otherCosts[i].vendor,
                     b.otherCosts[i].amountPkr,
-                    onRemove: canManage
+                    onRemove: canManage &&
+                            canCost(
+                                ref.watch(staffSelfProvider).value, 'edit')
                         ? () => _removeCost(context, ref, b, i)
                         : null,
                   ),

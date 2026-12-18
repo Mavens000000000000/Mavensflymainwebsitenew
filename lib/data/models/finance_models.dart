@@ -323,9 +323,16 @@ class FinTxn {
     this.service = '',
     this.serviceLabel = '',
     this.details = const [],
+    this.billId = '',
+    this.payGroup = '',
   });
 
   final String id;
+
+  /// On a vendor payment: the bill (its ledger id) this share settles,
+  /// and the payment number the shares of one payment carry.
+  final String billId;
+  final String payGroup;
   final VoucherType voucher;
   final DateTime date;
   final String debitAccountId;
@@ -436,6 +443,8 @@ class FinTxn {
         'reconciled': reconciled,
         'attachmentData': attachmentData,
         'attachmentName': attachmentName,
+        if (billId.isNotEmpty) 'billId': billId,
+        if (payGroup.isNotEmpty) 'payGroup': payGroup,
         if (service.isNotEmpty) 'service': service,
         if (service.isNotEmpty) 'serviceLabel': serviceLabel,
         if (service.isNotEmpty)
@@ -468,6 +477,8 @@ class FinTxn {
         attachmentName: m['attachmentName'] as String? ?? '',
         service: m['service'] as String? ?? '',
         serviceLabel: m['serviceLabel'] as String? ?? '',
+        billId: m['billId'] as String? ?? '',
+        payGroup: m['payGroup'] as String? ?? '',
         details: [
           for (final d in (m['details'] as List? ?? const []))
             if (d is Map) (l: '${d['l'] ?? ''}', v: '${d['v'] ?? ''}'),

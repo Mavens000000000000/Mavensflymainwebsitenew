@@ -14,6 +14,7 @@ import 'package:mavensfly/data/booking_costs.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
+import 'package:mavensfly/data/models/permissions.dart';
 import 'package:mavensfly/features/admin/booking_providers.dart';
 import 'package:mavensfly/features/admin/booking_reports.dart';
 
@@ -50,12 +51,34 @@ void main() {
       expect(canSeeBookingCosts(who(Department.superAdmin)), isTrue);
     });
 
-    test('the Admin (Manager) role sees costs (owner decision 2026-12-13)',
-        () {
+    test('the Admin (Manager) role does not, unless the CEO grants it '
+        '(owner decision 2026-12-18)', () {
+      expect(canSeeBookingCosts(who(Department.sales, role: 'systemAdmin')),
+          isFalse);
+    });
+
+    test('each cost action is granted on its own and shows no profit', () {
+      const u = StaffMember(
+          email: 's@x.test',
+          name: 'S',
+          department: Department.sales,
+          enabled: true,
+          costAccess: {'add': true});
+      expect(canCost(u, 'add'), isTrue);
+      for (final a in ['view', 'edit', 'approve', 'post']) {
+        expect(canCost(u, a), isFalse, reason: a);
+      }
+      expect(canSeeBookingCosts(u), isFalse);
+      expect(canSeeProfit(u), isFalse);
+      expect(canSeeProfitReports(u), isFalse);
+      expect(StaffMember.fromMap('s@x.test', u.toMap()).costAccess,
+          {'add': true});
       expect(
-          canSeeBookingCosts(
-              who(Department.sales, role: 'systemAdmin')),
-          isTrue);
+          const StaffMember(
+                  email: 'a', name: 'a', department: Department.sales)
+              .toMap()
+              .containsKey('costAccess'),
+          isFalse);
     });
 
     test('every selling department is refused', () {

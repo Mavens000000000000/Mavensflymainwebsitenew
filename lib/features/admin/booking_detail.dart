@@ -609,13 +609,15 @@ class BookingDetailDialog extends ConsumerWidget {
                     onAdd: !canManage
                         ? null
                         : (kind) =>
-                            _editComponent(context, repo, b, null, kind: kind)),
+                            _editComponent(context, repo, b, null,
+                                kind: kind, ref: ref)),
               ),
             if (canManage)
               TextButton.icon(
                 icon: const Icon(Icons.add, size: 15),
                 label: const Text('Add service'),
-                onPressed: () => _editComponent(context, repo, b, null),
+                onPressed: () =>
+                    _editComponent(context, repo, b, null, ref: ref),
               ),
             ]),
           ]),
@@ -775,6 +777,14 @@ class BookingDetailDialog extends ConsumerWidget {
     // and this write ran unguarded — a failure left the operator
     // looking at a closed dialog and an unchanged booking, with no
     // message anywhere.
+    // A new service takes a cost from whoever may add one. A service
+    // already there shows its cost only to a login that may see it, and
+    // lets it be typed by one that may add (none yet) or edit.
+    final me = ref?.read(staffSelfProvider).value;
+    showCosts = existing == null
+        ? canCost(me, 'add')
+        : showCosts &&
+            canCost(me, existing.costPkr > 0 ? 'edit' : 'add');
     await showDialog<void>(
       context: context,
       builder: (_) => _ComponentEditor(

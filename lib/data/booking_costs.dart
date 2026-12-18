@@ -117,8 +117,11 @@ class HttpBookingCostsApi implements BookingCostsApi {
     noteGatewayStatus(r.statusCode);
     throw BookingCostsFailure(switch (r.statusCode) {
       401 => 'Sign in again.',
-      403 => 'Your account cannot change booking costs. Ask the CEO '
-          'office for costing and for the permission to update bookings.',
+      403 => '${map['error']}' == 'not authorised' || map['error'] == null
+          ? 'Your account cannot enter purchase costs. Ask the CEO office '
+              'for Add Purchase / Vendor Cost and for the permission to '
+              'update bookings.'
+          : '${map['error']}',
       400 || 404 => '${map['error'] ?? 'The cost was not saved.'}',
       _ => 'The cost was not saved. Try again.',
     });

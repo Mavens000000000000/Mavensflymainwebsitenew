@@ -236,6 +236,19 @@ final finPermsProvider = Provider<FinanceUser>((ref) {
   return mine.first;
 });
 
+/// Who granted or revoked which cost action, to whom and when; newest
+/// first. The CEO only.
+final costAccessAuditProvider =
+    StreamProvider<List<Map<String, dynamic>>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('costAccessAudit')
+      .orderBy('at', descending: true)
+      .limit(200)
+      .snapshots()
+      .map((s) => [for (final d in s.docs) d.data()]);
+});
+
 /// All staff (super admin management screen).
 final staffListProvider = StreamProvider<List<StaffMember>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
@@ -2833,6 +2846,39 @@ class AdminRepo {
     await _db.doc('staff/${s.email}').set(s.toMap());
     await _log('staff', '${s.email} › ${s.department.label}'
         '${s.enabled ? '' : ' (disabled)'}');
+  }
+
+  /// Grants or revokes one login's purchase-cost actions. The change
+  /// and its audit entry land together or not at all. CEO only: the
+  /// rules refuse anyone else.
+  Future<void> setCostAccess(StaffMember user, Map<String, bool> next) async {
+    final me = _me;
+    if (me == null) return;
+    final granted = {
+      for (final e in next.entries)
+        if (e.value) e.key: true,
+    };
+    final keys = {...user.costAccess.keys, ...granted.keys};
+    final changes = [
+      for (final k in keys)
+        if ((user.costAccess[k] == true) != (granted[k] == true))
+          {'action': k, 'granted': granted[k] == true},
+    ];
+    if (changes.isEmpty) return;
+    final batch = _db.batch();
+    batch.update(_db.doc('staff/${user.email}'), {
+      'costAccess': granted.isEmpty ? FieldValue.delete() : granted,
+    });
+    batch.set(_db.collection('costAccessAudit').doc(), {
+      'user': user.email,
+      'userName': user.name,
+      'by': me.email,
+      'byName': me.name,
+      'at': DateTime.now().toUtc().toIso8601String(),
+      'changes': changes,
+      'access': granted.keys.toList()..sort(),
+    });
+    await batch.commit();
   }
 
   Future<void> deleteStaff(String email) async {

@@ -59,40 +59,85 @@ const kVendorStatementCurrency = 'SAR';
 /// the accounts department and finance sub-users; exports a premium
 /// light PDF plus CSV.
 class PartyStatementsScreen extends StatelessWidget {
-  const PartyStatementsScreen({super.key});
+  const PartyStatementsScreen({super.key, this.type = ''});
+
+  /// 'agent' for Agent Statements: agents only. '' offers both.
+  final String type;
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.all(AppSpace.md),
-      child: StatementBody(),
+    return Padding(
+      padding: const EdgeInsets.all(AppSpace.md),
+      child: StatementBody(lockedType: type),
     );
   }
+}
+
+/// The statement periods offered beside From and To.
+const kStatementPresets = <String, String>{
+  'all': 'All time',
+  'month': 'This month',
+  'lastMonth': 'Previous month',
+  'm3': 'Last 3 months',
+  'm6': 'Last 6 months',
+  'year': 'This year',
+  'lastYear': 'Previous year',
+  'custom': 'Custom date range',
+};
+
+/// The dates of a preset as of [now]; null for all time and custom.
+DateTimeRange? statementPresetRange(String preset, DateTime now) {
+  final today = DateTime(now.year, now.month, now.day);
+  return switch (preset) {
+    'month' => DateTimeRange(start: DateTime(now.year, now.month), end: today),
+    'lastMonth' => DateTimeRange(
+        start: DateTime(now.year, now.month - 1),
+        end: DateTime(now.year, now.month, 0)),
+    'm3' => DateTimeRange(start: DateTime(now.year, now.month - 2), end: today),
+    'm6' => DateTimeRange(start: DateTime(now.year, now.month - 5), end: today),
+    'year' => DateTimeRange(start: DateTime(now.year), end: today),
+    'lastYear' => DateTimeRange(
+        start: DateTime(now.year - 1), end: DateTime(now.year - 1, 12, 31)),
+    _ => null,
+  };
 }
 
 /// Opens the statement generator pre-locked to one party (used from
 /// the Customers/Agents lists).
 void showPartyStatementDialog(BuildContext context, Party party) {
+  // The whole screen: the filters and the ledger need the width.
   showDialog(
     context: context,
-    builder: (_) => Dialog(
-      insetPadding: const EdgeInsets.all(24),
-      child: ConstrainedBox(
-        constraints:
-            const BoxConstraints(maxWidth: 960, maxHeight: 680),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.md),
-          child: StatementBody(fixedParty: party),
+    builder: (context) => Dialog.fullscreen(
+      child: Column(children: [
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            key: const ValueKey('statement-close'),
+            onPressed: () => Navigator.pop(context),
+            icon: const Icon(Icons.close, size: 18),
+            label: const Text('Close statement'),
+          ),
         ),
-      ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+                AppSpace.md, 0, AppSpace.md, AppSpace.md),
+            child: StatementBody(fixedParty: party),
+          ),
+        ),
+      ]),
     ),
   );
 }
 
 class StatementBody extends ConsumerStatefulWidget {
-  const StatementBody({super.key, this.fixedParty});
+  const StatementBody({super.key, this.fixedParty, this.lockedType = ''});
 
   final Party? fixedParty;
+
+  /// 'agent' shows agents only, with no Customers switch.
+  final String lockedType;
 
   @override
   ConsumerState<StatementBody> createState() => _StatementBodyState();
@@ -101,9 +146,52 @@ class StatementBody extends ConsumerStatefulWidget {
 class _StatementBodyState extends ConsumerState<StatementBody> {
   // 'customer' first: the business is B2C (owner decision, Aug 2026).
   // 'agent' remains selectable so historical agent statements render.
-  String _type = 'customer';
+  late String _type =
+      widget.lockedType.isEmpty ? 'customer' : widget.lockedType;
   String? _partyId;
+
+  /// The period applied; null is all time, so that an account whose
+  /// balance is nil still shows every entry it ever had.
   DateTimeRange? _range;
+  String _preset = 'all';
+
+  /// From and To as chosen, until Apply is pressed.
+  DateTime? _from;
+  DateTime? _to;
+
+  /// The first entry of the account on screen: where all time starts.
+  DateTime? _firstEntry;
+
+  void _choosePreset(String p) => setState(() {
+        _preset = p;
+        if (p == 'custom') return;
+        _range = statementPresetRange(p, DateTime.now());
+        _from = _range?.start;
+        _to = _range?.end;
+      });
+
+  Future<void> _pickDay(bool from) async {
+    final now = DateTime.now();
+    final d = await showDatePicker(
+        context: context,
+        initialDate: (from ? _from : _to) ?? now,
+        firstDate: DateTime(2015),
+        lastDate: DateTime(now.year, now.month, now.day + 1),
+        helpText: from ? 'Statement from' : 'Statement to');
+    if (d == null) return;
+    setState(() {
+      from ? _from = d : _to = d;
+      _preset = 'custom';
+    });
+  }
+
+  void _applyDates() {
+    final a = _from, b = _to;
+    if (a == null || b == null) return;
+    setState(() => _range = b.isBefore(a)
+        ? DateTimeRange(start: b, end: a)
+        : DateTimeRange(start: a, end: b));
+  }
   /// The service category shown; '' for every service.
   String _service = '';
   String get _scopeLabel =>
@@ -147,12 +235,18 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   static final _n = MoneyFormat();
   String _rs(num v) => v < 0 ? '(${_n.format(-v)})' : _n.format(v);
 
-  DateTimeRange get _effectiveRange =>
-      _range ??
-      DateTimeRange(
-        start: DateTime(DateTime.now().year, DateTime.now().month - 2, 1),
-        end: DateTime.now(),
-      );
+  DateTimeRange get _effectiveRange {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final first = _firstEntry;
+    return _range ??
+        DateTimeRange(
+          start: first == null || first.isAfter(today)
+              ? DateTime(now.year, now.month)
+              : DateTime(first.year, first.month, first.day),
+          end: today,
+        );
+  }
 
   // Settlement vouchers (receipts/payments/journal) are stamped with no
   // dept — money in settles the whole party, not one department — so a
@@ -284,6 +378,23 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     final txns = txnsAsync.value!;
     final party = widget.fixedParty ??
         parties.where((p) => p.id == _partyId).firstOrNull;
+    // Every approved entry of the account, whatever its balance is.
+    final history = party == null
+        ? const <FinTxn>[]
+        : [
+            for (final t in txns)
+              if (!t.voided &&
+                  t.approved &&
+                  t.partyId == party.id &&
+                  partySignedAmount(party, t) != 0)
+                t,
+          ];
+    _firstEntry = history.isEmpty
+        ? null
+        : history.map((t) => t.date).reduce((a, b) => a.isBefore(b) ? a : b);
+    final lastEntry = history.isEmpty
+        ? null
+        : history.map((t) => t.date).reduce((a, b) => a.isAfter(b) ? a : b);
     final range = _effectiveRange;
     final rangeEnd = range.end.add(const Duration(days: 1));
 
@@ -428,7 +539,15 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         SectionToolbar(
           title: widget.fixedParty != null
               ? 'Statement — ${widget.fixedParty!.name}'
-              : 'Account Statements',
+              : widget.lockedType == 'agent'
+                  ? 'Agent Statements'
+                  : 'Account Statements',
+          subtitle: party == null
+              ? ''
+              : '${party.code.isEmpty ? '' : '${party.code} · '}${party.name}'
+                  '  ·  Statement period: ${_d.format(range.start)} to '
+                  '${_d.format(range.end)}'
+                  '${_range == null ? ' (all time)' : ''}',
           actions: [
             if (perms.can('post'))
               OutlinedButton.icon(
@@ -464,6 +583,12 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     ],
                   ],
                   [
+                    [
+                      'MavensFLY', 'Statement', party.code, party.name,
+                      '${_d.format(range.start)} to ${_d.format(range.end)}',
+                      'Generated ${_d.format(DateTime.now())}', '',
+                      if (fx != null) ...['', '', '', ''],
+                    ],
                     // The CSV says what the PDF says: opening row,
                     // lines, totals, closing and the aging buckets.
                     [
@@ -643,6 +768,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (widget.fixedParty == null) ...[
+              if (widget.lockedType.isEmpty)
               // The shared segmented filter (spec §3), same control
               // the Quotations and Bookings registers use. Customers
               // first: the business is B2C, and the daily screen must
@@ -659,7 +785,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 }),
               ),
               SizedBox(
-                width: 260,
+                width: 320,
                 child: SearchPickerField(
                   key: const ValueKey('statement-party'),
                   label: _type == 'agent' ? 'Agent' : 'Customer',
@@ -712,20 +838,55 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   ),
                 ),
               ),
+            SizedBox(
+              width: 200,
+              child: DropdownButtonFormField<String>(
+                key: ValueKey('statement-preset-$_preset'),
+                initialValue: _preset,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                    labelText: 'Statement period', isDense: true),
+                items: [
+                  for (final e in kStatementPresets.entries)
+                    DropdownMenuItem(value: e.key, child: Text(e.value)),
+                ],
+                onChanged: (v) => _choosePreset(v ?? 'all'),
+              ),
+            ),
+            for (final from in const [true, false])
+              SizedBox(
+                width: 160,
+                child: InkWell(
+                  key: ValueKey(from ? 'statement-from' : 'statement-to'),
+                  onTap: () => _pickDay(from),
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                        labelText: from ? 'From date' : 'To date',
+                        isDense: true,
+                        suffixIcon:
+                            const Icon(Icons.event_outlined, size: 18)),
+                    child: Text(_d.format((from ? _from : _to) ??
+                        (from ? range.start : range.end))),
+                  ),
+                ),
+              ),
+            FilledButton.icon(
+              key: const ValueKey('statement-apply'),
+              onPressed: _from == null || _to == null ? null : _applyDates,
+              icon: const Icon(Icons.filter_alt_outlined, size: 16),
+              label: const Text('Apply filter'),
+            ),
             OutlinedButton.icon(
-              onPressed: () async {
-                final picked = await showDateRangePicker(
-                  context: context,
-                  firstDate: DateTime(2020),
-                  lastDate:
-                      DateTime.now().add(const Duration(days: 1)),
-                  initialDateRange: _range,
-                );
-                if (picked != null) setState(() => _range = picked);
-              },
-              icon: const Icon(Icons.date_range, size: 16),
-              label: Text(
-                  '${_d.format(range.start)} › ${_d.format(range.end)}'),
+              key: const ValueKey('statement-reset'),
+              onPressed: () => setState(() {
+                _range = null;
+                _from = null;
+                _to = null;
+                _preset = 'all';
+                _service = '';
+              }),
+              icon: const Icon(Icons.restart_alt, size: 16),
+              label: const Text('Reset'),
             ),
             // Explicit selected colours: the console chipTheme sets
             // no selectedColor, so a selected chip fell back to
@@ -790,11 +951,18 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               searchHint: 'Search vouchers',
               pageSize: 25,
               stickyHeader: true,
-              emptyTitle: 'No vouchers in this period',
-              emptyHint: 'No ${_service.isEmpty ? '' : '${_scopeLabel.toLowerCase()} '}vouchers '
-                  'for ${party.name} in this period. Try a wider '
-                  'date range'
-                  '${_service.isEmpty ? '' : ' or choose All services'}.',
+              emptyTitle: history.isEmpty
+                  ? 'No transactions yet'
+                  : 'No transactions in this period',
+              emptyHint: history.isEmpty
+                  ? 'Nothing has ever been posted to ${party.name}\'s '
+                      'account.'
+                  : '${party.name} has ${history.length} posted '
+                      'entr${history.length == 1 ? 'y' : 'ies'} between '
+                      '${_d.format(_firstEntry!)} and '
+                      '${_d.format(lastEntry!)}. Choose All time, or dates '
+                      'that cover them'
+                      '${_service.isEmpty ? '' : ', or All services'}.',
               columns: [
                 AppColumn<StatementLine>(
                   id: 'date',

@@ -186,7 +186,7 @@ void main() {
 
   testWidgets('a riyal cost at its rate gives the profit in rupees',
       (t) async {
-    await _pump(t, 'hotel', const Size(1400, 1400),
+    await _pump(t, 'hotel', const Size(1400, 2400),
         me: const StaffMember(
             email: 'ceo@example.test',
             name: 'Owner',

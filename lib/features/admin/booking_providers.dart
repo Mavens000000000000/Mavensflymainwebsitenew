@@ -245,13 +245,10 @@ List<ConfirmedBooking> visibleBookings(
 /// cannot see what it sold something for cannot do its job; a desk that
 /// can see the margin is one screenshot away from the customer knowing
 /// it.
-bool canSeeBookingCosts(StaffMember? me) {
-  if (me == null || !me.enabled) return false;
-  if (me.worksAccounts) return true;
-  // Owner decision 2026-12-13: Admin (Manager) sees them too.
-  if (me.role == 'systemAdmin') return true;
-  return staffCan(me, 'accounts.costing');
-}
+///
+/// Owner decision 2026-12-18: no role carries it. The CEO, Accounts,
+/// and a login the CEO granted View Purchase / Vendor Cost.
+bool canSeeBookingCosts(StaffMember? me) => canCost(me, 'view');
 
 final bookingCostsVisibleProvider = Provider<bool>((ref) =>
     canSeeBookingCosts(ref.watch(staffSelfProvider).value));

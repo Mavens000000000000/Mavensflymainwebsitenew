@@ -193,7 +193,7 @@ const kPermCatalog = <PermModule>[
     ('costing', 'View & manage costing, enter missing costs'),
     ('reports', 'View reports'),
     // Never a default, for any department: the CEO ticks it by name.
-    ('profit', 'See profit in reports (CEO only grants this)'),
+    ('profit', 'View profit & profitability analysis (CEO only grants this)'),
     // Given by the CEO to one person: the whole Accounts desk without
     // moving them out of their own department.
     ('desk', 'Work as Accounts: finance screens, ledgers, receipts'),
@@ -559,12 +559,48 @@ Map<String, bool> defaultPermsFor(Department d) => {
 /// financial reports are the CEO's. An Admin who also works in the
 /// Accounts department keeps them through that department.
 const kCeoOnlyPermissions = {
-  'accounts.costing', 'accounts.reports', 'accounts.desk',
+  'accounts.costing', 'accounts.reports', 'accounts.desk', 'accounts.profit',
 };
+
+/// The purchase / vendor cost actions, each granted on its own by the
+/// CEO to one login (`staff.costAccess`). None implies another, and
+/// none shows profit.
+const kCostActions = <(String, String, String)>[
+  ('add', 'Add Purchase / Vendor Cost',
+      'Enter a cost on a new booking, a new service or a quotation.'),
+  ('view', 'View Purchase / Vendor Cost',
+      'See the costs already entered.'),
+  ('edit', 'Edit Existing Cost',
+      'Change or remove a cost already entered. Needs View.'),
+  ('approve', 'Approve Cost',
+      'Approve a cost posting. Works for logins that work the ledger.'),
+  ('post', 'Post Cost to Accounts',
+      'Post a cost to the vendor ledger. Works for logins that work '
+          'the ledger.'),
+];
+
+/// Whether a login holds every cost action without a grant: the CEO,
+/// the Accounts desk, and a login ticked `accounts.costing` by name.
+bool holdsAllCostAccess(StaffMember? me) =>
+    me != null &&
+    me.enabled &&
+    (me.department == Department.superAdmin ||
+        me.worksAccounts ||
+        me.perms['accounts.costing'] == true);
+
+/// May [me] do [action] (add, view, edit, approve, post) on a purchase
+/// cost. No role and no other department carries any of them.
+bool canCost(StaffMember? me, String action) =>
+    me != null &&
+    me.enabled &&
+    (holdsAllCostAccess(me) || me.costAccess[action] == true);
 
 /// Profit beside an entry or on a dashboard: the CEO only.
 bool canSeeProfit(StaffMember? me) =>
-    me != null && me.enabled && me.department == Department.superAdmin;
+    me != null &&
+    me.enabled &&
+    (me.department == Department.superAdmin ||
+        me.perms['accounts.profit'] == true);
 
 /// Profit in the reports: the CEO, and whoever the CEO ticked by name.
 /// No department and no role carries it.

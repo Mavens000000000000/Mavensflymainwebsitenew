@@ -190,6 +190,7 @@ class StaffMember {
     this.role = 'staff', // systemAdmin | deptAdmin | staff
     this.perms = const {},
     this.permsConfigured = false,
+    this.costAccess = const {},
     this.mustChangePassword = false,
     this.phoneVerified = false,
     this.photoData,
@@ -233,6 +234,10 @@ class StaffMember {
   /// permission server-side. See firestore.rules' hasPerm().
   final bool permsConfigured;
 
+  /// Purchase / vendor cost actions the CEO granted this login by
+  /// name: add, view, edit, approve, post. See [canCost].
+  final Map<String, bool> costAccess;
+
   /// Forces a password change on the next login (set on new accounts
   /// and admin resets).
   final bool mustChangePassword;
@@ -268,6 +273,7 @@ class StaffMember {
         'role': role,
         'perms': perms,
         'permsConfigured': permsConfigured,
+        if (costAccess.isNotEmpty) 'costAccess': costAccess,
         'mustChangePassword': mustChangePassword,
         'phoneVerified': phoneVerified,
         'photoData': photoData,
@@ -290,6 +296,10 @@ class StaffMember {
         role: m['role'] as String? ?? 'staff',
         perms: Map<String, bool>.from(m['perms'] as Map? ?? const {}),
         permsConfigured: m['permsConfigured'] as bool? ?? false,
+        costAccess: {
+          for (final e in (m['costAccess'] as Map? ?? const {}).entries)
+            if (e.value == true) '${e.key}': true,
+        },
         mustChangePassword: m['mustChangePassword'] as bool? ?? false,
         phoneVerified: m['phoneVerified'] as bool? ?? false,
         photoData: m['photoData'] as String?,

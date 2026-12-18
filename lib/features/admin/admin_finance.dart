@@ -3096,10 +3096,14 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                           dense: true,
                           onTap: bookOnly
                               ? null
-                              : () => showDialog<void>(
-                                  context: context,
-                                  builder: (_) =>
-                                      _PartyStatementDialog(party: p)),
+                              // An agent's ledger is read in Agent
+                              // Statements, on the whole screen.
+                              : p.type == 'agent'
+                                  ? () => showPartyStatementDialog(context, p)
+                                  : () => showDialog<void>(
+                                      context: context,
+                                      builder: (_) =>
+                                          _PartyStatementDialog(party: p)),
                           leading: CircleAvatar(
                             radius: 16,
                             backgroundColor: cc.ink100,
@@ -3178,7 +3182,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                   (
                                     null,
                                     Icons.description_outlined,
-                                    'Account statement (PDF)',
+                                    'Open statement',
                                     () => showPartyStatementDialog(
                                         context, p),
                                     false

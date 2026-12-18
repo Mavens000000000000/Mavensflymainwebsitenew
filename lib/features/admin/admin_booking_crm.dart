@@ -53,7 +53,7 @@ enum BookingLens {
   departingTomorrow('tomorrow', 'Tomorrow'),
   next7('next7', 'Next 7 days'),
   checkInsToday('checkins', 'Check-ins today'),
-  unconfirmed('unconfirmed', 'Awaiting supplier'),
+  unconfirmed('unconfirmed', 'Awaiting supplier confirmation'),
   overdueTasks('overdue', 'Overdue tasks'),
   unpaid('unpaid', 'Payment outstanding'),
   refundOwed('refund', 'Refund owed'),

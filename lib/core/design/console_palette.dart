@@ -232,6 +232,19 @@ void loadConsoleBrightness() {
 /// the console down with it.
 void setConsoleBrightness(bool dark) {
   consoleBrightness.value = dark;
+  // `cc` is read at build time and is no InheritedWidget: a const
+  // screen would keep the colours it was built with (white cards and
+  // dark text on the night ground). Every widget is rebuilt once.
+  void repaint(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(repaint);
+  }
+
+  try {
+    WidgetsBinding.instance.rootElement?.visitChildren(repaint);
+  } catch (_) {
+    // No app on screen yet: there is nothing to repaint.
+  }
   try {
     writeLocal(_brightnessKey, dark ? '1' : '0');
   } catch (_) {}

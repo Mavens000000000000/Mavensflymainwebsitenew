@@ -18,7 +18,11 @@ import '../../data/fx_api.dart';
 import '../../data/invoice_costs.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
+import '../../data/booking_costs.dart';
+import '../../data/models/booking_crm.dart';
 import 'admin_providers.dart';
+import 'booking_cost_providers.dart';
+import 'booking_providers.dart';
 import 'invoice_costs_dialog.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/fx_convert.dart';
@@ -65,9 +69,92 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
   String? _error;
   int _posted = 0;
 
+  /// Set when the vendor and cost came from the booking: nothing is
+  /// typed a second time, Accounts checks and posts.
+  String _fromBooking = '';
+
+  /// The vendor and purchase cost entered on the booking, put on the
+  /// rows so Accounts posts what was entered instead of typing it
+  /// again. Nothing is posted here.
+  void _prefill(ConfirmedBooking booking, BookingCosts costs) {
+    final inv = widget.invoice;
+    final vendors = {
+      for (final p in ref.read(partiesProvider).value ?? const <Party>[])
+        if (p.type == 'vendor' && p.enabled) p.id,
+    };
+    final comps = booking.components;
+    // A service of the booking for each invoice line: in order when
+    // they are the same count, else the one service of a one-line sale.
+    BookingComponent? of(int line) => comps.length == inv.items.length
+        ? comps[line]
+        : comps.length == 1
+            ? comps.first
+            : null;
+    final fx = {
+      for (final r in _rows)
+        if (of(r.line) != null && costs.fx[of(r.line)!.id] != null)
+          costs.fx[of(r.line)!.id]!.currency,
+    };
+    final priced = [
+      for (final r in _rows)
+        if (of(r.line) != null && (costs.components[of(r.line)!.id] ?? 0) > 0)
+          r,
+    ];
+    // One bill is in one currency: the foreign amounts are used only
+    // when every cost on the booking was entered in the same one.
+    final cur = fx.length == 1 &&
+            priced.every((r) => costs.fx[of(r.line)!.id] != null)
+        ? fx.first
+        : 'PKR';
+    var filled = 0;
+    for (final r in _rows) {
+      final c = of(r.line);
+      if (c == null) continue;
+      if (r.vendorId.isEmpty && vendors.contains(c.supplierId)) {
+        r.vendorId = c.supplierId;
+      }
+      final pkr = costs.components[c.id] ?? 0;
+      if (pkr <= 0 || r.amount.text.trim().isNotEmpty) continue;
+      // A package line is costed in parts: the booking's one figure is
+      // not split by guesswork.
+      if (_rows.where((x) => x.line == r.line).length > 1) continue;
+      final f = costs.fx[c.id];
+      r.amount.text = cur != 'PKR' && f != null
+          ? f.amount
+          : (pkr == pkr.roundToDouble()
+              ? pkr.toStringAsFixed(0)
+              : pkr.toStringAsFixed(2));
+      if (cur != 'PKR' && f != null && _rate.text.trim().isEmpty) {
+        _rate.text = f.rate;
+      }
+      filled++;
+    }
+    if (filled == 0 || !mounted) return;
+    setState(() {
+      _currency = cur;
+      _fromBooking = booking.number;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    final number = widget.invoice.bookingNumber;
+    if (number.isNotEmpty) {
+      Future.wait([
+        ref.read(bookingCostsProvider.future),
+        ref.read(confirmedBookingsProvider.future),
+      ]).then((got) {
+        final all = got[0] as Map<String, BookingCosts>;
+        final booking = (got[1] as List<ConfirmedBooking>)
+            .where((b) => b.number == number)
+            .firstOrNull;
+        final costs = all[number];
+        if (mounted && booking != null && costs != null) {
+          _prefill(booking, costs);
+        }
+      }).catchError((_) {});
+    }
     final inv = widget.invoice;
     final lines = invoiceCostLines(
         inv.number, ref.read(finTxnsProvider).value ?? const <FinTxn>[]);
@@ -570,6 +657,16 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                     key: const ValueKey('steps-done'),
                     style: AppType.body(color: cc.textPrimary)
                         .copyWith(fontWeight: FontWeight.w700)),
+              if (_fromBooking.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                      'Vendor and cost are filled from booking '
+                      '$_fromBooking, as entered there. Check them and '
+                      'post: nothing needs typing again.',
+                      key: const ValueKey('steps-from-booking'),
+                      style: AppType.bodySmall(color: cc.success)),
+                ),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpace.sm),

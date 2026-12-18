@@ -40,6 +40,22 @@
 const worksAccounts = (staff) => !!staff &&
   (staff.department === "accounts" ||
     (staff.perms || {})["accounts.desk"] === true);
+/**
+ * Purchase / vendor cost access: add, view, edit, approve, post.
+ * Everything for the CEO, the Accounts desk and a login the CEO ticked
+ * `accounts.costing` for by name; otherwise only what the CEO granted
+ * in `staff.costAccess`. No role or other department carries any.
+ */
+const COST_ACTIONS = ["add", "view", "edit", "approve", "post"];
+const costAccessOf = (staff, owner) => {
+  const live = !!staff && staff.enabled === true;
+  const full = owner === true || (live && (worksAccounts(staff) ||
+    ["super", "superAdmin"].includes(staff.department) ||
+    (staff.perms || {})["accounts.costing"] === true));
+  const g = (live && staff.costAccess) || {};
+  return Object.fromEntries(
+    COST_ACTIONS.map((a) => [a, full || g[a] === true]));
+};
 const express = require("express");
 const { trackByPhone, trackByRef } = require("../functions/track");
 const { postGateway } = require("../functions/request-fanout");
@@ -1954,23 +1970,18 @@ function createApp(db, { log, auth = null, FieldValue = null,
         error: "email not verified — sign in with Google" };
     }
     if (!email) return denied;
-    if (SUPER_ADMINS.includes(email)) return { ok: true, email };
+    if (SUPER_ADMINS.includes(email)) {
+      return { ok: true, email, cost: costAccessOf(null, true) };
+    }
     const staff = (await db.collection("staff").doc(email).get()).data();
     if (!staff || staff.enabled !== true) return denied;
-    // No legacy blanket here: an account whose permissions were never
-    // set up does not see costs unless it is Accounts.
-    const perms = staff.perms || {};
-    const ok = staff.department === "accounts" ||
-      ["super", "superAdmin"].includes(staff.department) ||
-      // Owner decision 2026-12-13: the Admin (Manager) role sees
-      // booking cost and margin, the same as Accounts.
-      staff.role === "systemAdmin" ||
-      (Object.keys(perms).length > 0
-        ? perms["accounts.costing"] === true
-        : deptDefaultHolds(staff, "accounts.costing"));
+    // No legacy blanket and no role: the CEO, Accounts, or what the
+    // CEO granted this login (owner decision 2026-12-18).
+    const cost = costAccessOf(staff, false);
+    const ok = COST_ACTIONS.some((a) => cost[a]);
     if (!ok) log.warn("staff action denied", { email,
-      permission: "accounts.costing" });
-    return ok ? { ok: true, email } : denied;
+      permission: "costAccess" });
+    return ok ? { ok: true, email, cost } : denied;
   };
 
   /**
@@ -2248,6 +2259,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
         res.status(gate.status).json({ error: gate.error });
         return;
       }
+      // Entering a cost is not reading the costs already there.
+      if (!gate.cost.view) {
+        res.status(200).json({ ok: true, costs: {} });
+        return;
+      }
       // eslint-disable-next-line global-require
       const bc = require("../functions/booking-costs.js");
       res.status(200).json({ ok: true, costs: await bc.readAll(db) });
@@ -2272,12 +2288,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
       // eslint-disable-next-line global-require
       const bc = require("../functions/booking-costs.js");
       const r = await bc.change(db, number, req.body,
-        { FieldValue, by: gate.email });
+        { FieldValue, by: gate.email, can: gate.cost });
       if (r.status !== 200) {
         res.status(r.status).json({ error: r.error });
         return;
       }
-      res.status(200).json({ ok: true, costs: r.costs });
+      // Entering a cost is not reading the others on the booking.
+      res.status(200).json(gate.cost.view
+        ? { ok: true, costs: r.costs } : { ok: true });
     } catch (e) {
       next(e);
     }
@@ -4858,8 +4876,12 @@ function createApp(db, { log, auth = null, FieldValue = null,
     who.opsManager = who.department === "operations" &&
       (((await db.collection("staff").doc(who.email).get()).data() || {})
         .role === "deptAdmin");
-    who.see.vendorCost = who.accounts === true || who.manager === true ||
-      who.opsManager === true;
+    // 2026-12-18: no role carries it. The CEO, Accounts, and what the
+    // CEO granted this login by name (staff.costAccess).
+    who.cost = costAccessOf(who.owner ? null
+      : (await db.collection("staff").doc(who.email).get()).data(),
+    who.owner);
+    who.see.vendorCost = who.cost.view;
     // What the customer pays is not an Operations figure: a booking
     // carries no amounts, and neither does this for a desk that may
     // not read invoices.
@@ -4983,7 +5005,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         otherCosts: live.filter((c) => !keys.has(c.lineKey))
           .map((c) => ql.publicCost(c.id, c)) };
       };
-      res.status(200).json({ ok: true, canEnterCost: who.see.vendorCost,
+      res.status(200).json({ ok: true, canEnterCost: who.cost.add,
         rows: linked.map((l) => ({
         ...(who.see.vendorCost ? costing(l) : {}),
         number: l.q.number, customer: String(l.q.customer || ""),
@@ -5251,7 +5273,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
           to: String(e.to || ""), by: String(e.byName || e.by || "") }))
           .sort((x, y) => y.at.localeCompare(x.at)),
         timeline: events,
-        can: { enterCost: who.see.vendorCost, postCost: who.accounts,
+        can: { enterCost: who.cost.add,
+          postCost: who.accounts && who.cost.post,
           verify: who.accounts, money: who.see.money,
           invoice: !who.opsDesk || who.see.finance } });
     } catch (e) {
@@ -5265,7 +5288,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const who = await linkCaller(req, res, ["bookings.update",
         "accounts.post", "procurement.vendors"]);
       if (!who) return;
-      if (!who.see.vendorCost) {
+      if (!who.cost.add && !who.cost.view) {
         res.status(403).json({ error: "not authorised" });
         return;
       }
@@ -5411,7 +5434,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const who = await linkCaller(req, res, ["bookings.update",
         "accounts.post"]);
       if (!who) return;
-      if (!who.see.vendorCost) {
+      if (!(String((req.body || {}).id || "") ? who.cost.edit
+        : who.cost.add)) {
         res.status(403).json({ error: "not authorised" });
         return;
       }
@@ -5559,7 +5583,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const id = String(body.id || "").slice(0, 40);
       const action = String(body.action || "");
       if (!["withdraw", "posted"].includes(action) ||
-          (action === "posted" ? !who.accounts : !who.see.vendorCost)) {
+          (action === "posted" ? !(who.accounts && who.cost.post)
+            : !who.cost.edit)) {
         res.status(403).json({ error: "not authorised" });
         return;
       }

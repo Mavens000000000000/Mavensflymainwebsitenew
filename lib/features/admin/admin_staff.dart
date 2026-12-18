@@ -31,6 +31,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
 import 'portal/department_portal.dart' show kOperationsDesks;
 import 'admin_providers.dart';
+import 'cost_access.dart';
 import 'widgets/admin_ui.dart';
 
 /// Creates the Firebase Auth account without touching the admin's own
@@ -130,6 +131,13 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
                     'their temporary password on first login.',
                 count: users.length,
                 actions: [
+                  if (isSuper)
+                    OutlinedButton.icon(
+                      key: const ValueKey('open-cost-access'),
+                      onPressed: () => showCostAccess(context),
+                      icon: const Icon(Icons.price_change_outlined, size: 16),
+                      label: const Text('Cost entry permissions'),
+                    ),
                   if (isSuper &&
                       users.any(
                         (u) =>
@@ -1143,7 +1151,7 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                         ],
                         _permChip(
                           'accounts.profit',
-                          'Also: profit in reports',
+                          'Also: view profit & profitability',
                           grantable,
                         ),
                       ],
@@ -1268,6 +1276,8 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
               // yet — and the server treats the latter as "allow", so
               // locking someone down to nothing granted them everything.
               permsConfigured: isSuper ? true : (e?.permsConfigured ?? true),
+              // Granted on the cost access screen, never here.
+              costAccess: e?.costAccess ?? const {},
               mustChangePassword: e == null ? true : e!.mustChangePassword,
               // Enforced here as well as in the UI: validation that
               // only exists in a widget is validation a future caller

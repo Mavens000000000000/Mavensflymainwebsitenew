@@ -354,11 +354,21 @@ check('two identical lines get two different keys', (() => {
 }
 const acts = (await db.collection('activity').get()).docs.map((d) => d.data()).filter((a) => a.module === 'quotationCosts');
 check('every cost step is in the activity log', acts.length === 4, `${acts.length}`);
-console.log('\nAn Admin (Manager) and vendor costs');
+console.log('\nAn Admin (Manager) and vendor costs: only by the CEO\'s grant (2026-12-18)');
 r = await call(MGR, '/admin/quotation-vendors');
-check('the manager reads the vendor list', r.status === 200);
+check('the manager does not read the vendor list by role', r.status === 403);
 r = await call(MGR, `/admin/quotation-detail?number=${Q}`);
-check('the manager is shown the costs and may enter one', r.status === 200 && r.body.costs !== null && r.body.can.enterCost === true);
+check('the manager is shown no cost and may not enter one',
+  r.status === 200 && r.body.costs === null && r.body.vendors === null && r.body.can.enterCost === false);
+await db.doc(`staff/${MGR}`).set({ costAccess: { add: true } }, { merge: true });
+r = await call(MGR, `/admin/quotation-detail?number=${Q}`);
+check('granted Add: may enter a cost, still reads none and no profit',
+  r.status === 200 && r.body.can.enterCost === true && r.body.costs === null && r.body.profit === null);
+check('granted Add: reads the vendor list to choose from', (await call(MGR, '/admin/quotation-vendors')).status === 200);
+await db.doc(`staff/${MGR}`).set({ costAccess: { add: true, view: true } }, { merge: true });
+r = await call(MGR, `/admin/quotation-detail?number=${Q}`);
+check('granted View as well: reads the costs, still no profit',
+  r.status === 200 && r.body.costs !== null && r.body.profit === null);
 r = await call(MGR, '/admin/quotation-costs/action', { id: 'nope', action: 'posted' });
 check('the manager cannot mark a cost posted (Accounts only)', r.status === 403);
 
