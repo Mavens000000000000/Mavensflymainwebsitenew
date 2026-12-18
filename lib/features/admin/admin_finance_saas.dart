@@ -1,3 +1,4 @@
+import 'vendor_bill_trail.dart';
 import 'package:flutter/material.dart';
 import 'vendor_payment_dialog.dart';
 import '../../data/models/permissions.dart' show staffCan;
@@ -151,6 +152,13 @@ class _SingleEntries extends ConsumerWidget {
             'Choose the vendor, tick its unpaid bills and share the '
                 'payment. New invoice records a new vendor bill.',
             () => showVendorPayment(context)
+          ),
+          (
+            Icons.link,
+            'Vendor bills and their bookings',
+            'Every vendor bill with the bookings it is linked to, and '
+                'what is still not allocated.',
+            () => showVendorBillTrail(context)
           ),
           (
             Icons.receipt_long_outlined,

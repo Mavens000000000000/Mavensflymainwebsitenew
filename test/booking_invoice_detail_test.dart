@@ -72,7 +72,7 @@ void main() {
     expect(d['Check-in'], '20 Dec 2026');
     expect(d['Check-out'], '25 Dec 2026');
     expect(d['Nights'], '5');
-    expect(d['Travellers'], '3 adults, 1 child, 1 infant (5 in all)');
+    expect(d['Guests'], '3 adults, 1 child, 1 infant (5 in all)');
     expect(d['Hotel confirmation number'], 'HCN-77');
     expect(d['Names'], 'ALI KHAN, SARA KHAN');
     expect(d['Calculation'], contains('2 rooms × 5 nights'));

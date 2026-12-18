@@ -254,6 +254,9 @@ String _sha256(List<int> data) {
 /// its sales agent) is the super admin's to set.
 /// Vouchers re-frozen 2026-12-18 (owner: papers must carry the whole
 /// booking): every voucher prints how many travel, by age.
+/// Hotel voucher re-frozen 2026-12-18 (owner: hotel papers must show
+/// nights, the country, the check-in clock, the Nusuk reference and
+/// special requests). Still nothing priced.
 /// `firestore.rules` re-frozen 2026-12-18 (owner: purchase-cost access
 /// is the CEO's to grant by name). `costAccess` on a staff record is
 /// the super admin's to set, and `costAccessAudit` is written with it.
@@ -270,9 +273,9 @@ const _frozen = <String, String>{
   'functions/booking-alerts.js':
       '05fda9f12345e139515d268a5bfff845d35c4fcb3e2cc60b45b3c9c81281a1e3',
   'functions/booking-voucher.js':
-      'ebbafdcd2d3f756491ec2cc623dbd1e1dfc4fb7af9608790ad79d4250730e55d',
+      '8ed14aa2d2b5253fdd4e74abdc4d51c97646d5e2e3a587b1bddf3215c835e841',
   'functions/voucher-model.js':
-      'ddeddacde35e3ec7a63e11230571d1e6d1c6a4701b72baf8ae9e96c75ea08e76',
+      '3cf536c85dc6c73ec9431d3fd15d8fa1b948729dd12a9d24b9413a30a4ce4106',
   'functions/voucher-pdf.js':
       '9dfb89313c5bd05900207cf181afe59a4b1dd5d8093df904555cfae671ee5c58',
   'functions/booking-mirror.js':

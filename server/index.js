@@ -166,6 +166,16 @@ function main() {
       error: String(e) }));
   remindRoe();
   setInterval(remindRoe, 15 * 60 * 1000).unref();
+  // Each morning Accounts is told which vendor bills are not yet
+  // allocated to a booking (functions/vendor-bill-reminder.js).
+  // eslint-disable-next-line global-require
+  const { runVendorBillReminder } = require("../functions/vendor-bill-reminder.js");
+  const remindBills = () => runVendorBillReminder(db)
+    .then((r) => r.sent && log.info("unallocated vendor bills reminder", r))
+    .catch((e) => log.error("vendor bills reminder failed", {
+      error: String(e) }));
+  remindBills();
+  setInterval(remindBills, 15 * 60 * 1000).unref();
   // And each Operations manager, which confirmed quotation lines
   // still wait for a supplier and cost.
   const remindQuoteCosts = () =>

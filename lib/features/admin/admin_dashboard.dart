@@ -1,3 +1,4 @@
+import 'vendor_bill_trail.dart';
 import 'documents/document_library.dart';
 import 'service_rate_management.dart';
 import '../../core/utils/speed_log.dart';
@@ -1215,6 +1216,9 @@ class _NotificationCentreState extends State<_NotificationCentre> {
           // The daily reminder for Accounts opens the list it counts.
           Navigator.pop(context);
           showUncostedReport(context);
+        } else if (n.refPath == 'vendor-bills/unallocated') {
+          Navigator.pop(context);
+          showVendorBillTrail(context, onlyOpen: true);
         } else if (n.refPath == 'fx/daily-roe') {
           // The morning reminder opens where the rate is entered.
           Navigator.pop(context);
@@ -1272,6 +1276,7 @@ class _NotificationCentreState extends State<_NotificationCentre> {
             if (opens.isNotEmpty ||
                 n.refPath == 'reports/uncosted' ||
                 n.refPath == 'fx/daily-roe' ||
+                n.refPath == 'vendor-bills/unallocated' ||
                 n.refPath == 'quotations/work')
               'tap to open',
           ].join(' · '),

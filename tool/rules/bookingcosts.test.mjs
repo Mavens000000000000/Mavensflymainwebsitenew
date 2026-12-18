@@ -286,6 +286,42 @@ console.log('\n3. the routes');
     check('a cancelled bill cannot be allocated', r.status === 400);
     check('the link is in the audit trail',
       (await db.collection('activity').where('action', '==', 'booking cost linked to vendor bill').get()).size === 2);
+    // Removing or changing a link: the Edit permission, and a reason.
+    r = await post({ number: 'BK-L2', op: 'unlink', id: 'c1', reason: 'wrong booking' });
+    check('without Edit Existing Cost a link cannot be removed', r.status === 403, JSON.stringify(r));
+    await staff('linker@example.test', 'sales', { 'bookings.view': true, 'bookings.update': true },
+      { costAccess: { add: true, view: true, edit: true } });
+    r = await post({ number: 'BK-L2', op: 'unlink', id: 'c1' });
+    check('a link is not removed without a reason', r.status === 400 && /reason/.test(r.body.error), JSON.stringify(r));
+    r = await post({ number: 'BK-L1', op: 'link', id: 'c1', txnId: 'BILL-1', amountPkr: 30000 });
+    check('a link is not changed without a reason', r.status === 400 && /reason/.test(r.body.error), JSON.stringify(r));
+    r = await post({ number: 'BK-L1', op: 'link', id: 'c1', txnId: 'BILL-1', amountPkr: 30000, reason: 'vendor credit note' });
+    check('with a reason the allocated amount is adjusted', r.status === 200 && r.body.costs.components.c1 === 30000, JSON.stringify(r));
+    r = await post({ number: 'BK-L2', op: 'unlink', id: 'c1', reason: 'wrong booking' });
+    check('with a reason the link is removed, and the cost with it', r.status === 200
+      && !r.body.costs.links && !r.body.costs.components.c1, JSON.stringify(r));
+    check('the bill is still in the ledger', (await db.doc('finTxns/BILL-1').get()).exists);
+    const tr = await (await fetch(`${base}/admin/booking-costs/bills?open=1`, { headers: { Authorization: 'Bearer x' } })).json();
+    const t1 = (tr.bills || []).find((x) => x.id === 'BILL-1');
+    check('the trail lists the bill with its vendor, bookings and what is left',
+      t1 && t1.vendorName === 'Makkah Hotels Co' && t1.remainingPkr === 70000
+        && t1.allocations.length === 1 && t1.allocations[0].booking === 'BK-L1'
+        && !(tr.bills || []).some((x) => x.status === 'Cancelled'), JSON.stringify(tr));
+    const acts = (await db.collection('activity').get()).docs.map((d) => d.data());
+    check('the reasons are in the audit trail',
+      acts.some((a) => a.action === 'booking cost unlinked from vendor bill' && /wrong booking/.test(a.detail))
+        && acts.some((a) => a.action === 'booking cost link to vendor bill changed' && /vendor credit note/.test(a.detail)));
+    const vb = require('../../functions/vendor-bill-reminder.js');
+    const morning = new Date(Date.UTC(2026, 11, 19, 5, 0));
+    let rem = await vb.runVendorBillReminder(db, { now: new Date(Date.UTC(2026, 11, 19, 3, 0)) });
+    check('no reminder before 09:00 in Pakistan', rem.sent === false);
+    rem = await vb.runVendorBillReminder(db, { now: morning });
+    const note = (await db.doc('notifications/vendorbills_2026-12-19').get()).data();
+    check('Accounts is told once a day which bills are unallocated', rem.sent && rem.count >= 1
+      && note.dept === 'accounts' && /MKH-77/.test(note.body) && note.refPath === 'vendor-bills/unallocated', JSON.stringify(note));
+    check('and not a second time', (await vb.runVendorBillReminder(db, { now: morning })).sent === false);
+    await staff('linker@example.test', 'sales', { 'bookings.view': true, 'bookings.update': true },
+      { costAccess: { add: true, view: true } });
     // The owner's case: the cost was entered with the invoice. The
     // booking made from that invoice must show it, to a desk login too.
     await db.doc('confirmedBookings/BK-INV').set({ number: 'BK-INV', invoiceNumber: 'MF-INV-9',

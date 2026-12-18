@@ -101,6 +101,18 @@ class VendorBill {
   final Map<String, dynamic> m;
   String get id => '${m['id'] ?? ''}';
   String get refNo => '${m['refNo'] ?? ''}';
+  String get vendorId => '${m['vendorId'] ?? ''}';
+  String get vendorName => '${m['vendorName'] ?? ''}';
+
+  /// Where it is allocated: booking number (or "invoice N") and PKR.
+  List<({String booking, num amountPkr})> get allocations => [
+        for (final a in (m['allocations'] as List? ?? const []))
+          if (a is Map)
+            (
+              booking: '${a['booking']}',
+              amountPkr: (a['amountPkr'] as num?) ?? 0
+            ),
+      ];
   String get date => '${m['date'] ?? ''}';
   String get description => '${m['description'] ?? ''}';
   String get service => '${m['service'] ?? ''}';
@@ -138,8 +150,16 @@ abstract interface class BookingCostsApi {
   Future<List<VendorBill>> vendorBills(String vendorId);
 
   /// The service takes its cost from an existing vendor bill.
+  /// [reason] is required when the service is already linked.
   Future<void> linkBill(String number, String componentId, String txnId,
-      num amountPkr);
+      num amountPkr,
+      {String reason});
+
+  /// Removes the link (and the cost it gave); the bill stays.
+  Future<void> unlinkBill(String number, String componentId, String reason);
+
+  /// Every vendor bill with the bookings it is allocated to.
+  Future<List<VendorBill>> billTrail({String vendorId, bool open});
   Future<void> addOther(String number, CostLine line);
   Future<void> removeOther(String number, CostLine line);
 }
@@ -226,14 +246,37 @@ class HttpBookingCostsApi implements BookingCostsApi {
 
   @override
   Future<void> linkBill(String number, String componentId, String txnId,
-          num amountPkr) =>
+          num amountPkr,
+          {String reason = ''}) =>
       _call({
         'number': number,
         'op': 'link',
         'id': componentId,
         'txnId': txnId,
         'amountPkr': money2(amountPkr),
+        if (reason.isNotEmpty) 'reason': reason,
       });
+
+  @override
+  Future<void> unlinkBill(String number, String componentId, String reason) =>
+      _call({
+        'number': number,
+        'op': 'unlink',
+        'id': componentId,
+        'reason': reason,
+      });
+
+  @override
+  Future<List<VendorBill>> billTrail(
+      {String vendorId = '', bool open = false}) async {
+    final m = await _call(null,
+        path: '/bills?vendorId=${Uri.encodeQueryComponent(vendorId)}'
+            '${open ? '&open=1' : ''}');
+    return [
+      for (final b in (m['bills'] as List? ?? const []))
+        if (b is Map) VendorBill(Map<String, dynamic>.from(b)),
+    ];
+  }
 
   @override
   Future<void> addOther(String number, CostLine line) =>

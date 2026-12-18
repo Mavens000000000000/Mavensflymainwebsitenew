@@ -298,6 +298,29 @@ const billStatus = (t, allocated) => (t.voided === true ? "Cancelled"
  * One vendor's bills from the ledger, each with what is already
  * allocated to bookings and what is left to allocate.
  */
+const billRow = (d, linkedDocs) => {
+  const t = d.data() || {};
+  // A bill posted as the cost of an invoice belongs to that
+  // invoice whole: it is not free to give to another booking.
+  const own = invoiceOfBill(t.refNo);
+  const allocations = own
+    ? [{ booking: `invoice ${own}`, componentId: "", amountPkr: whole(t.amountPkr) }]
+    : allocationsOf(linkedDocs, d.id);
+  const allocated = allocations.reduce((s, a) => s + a.amountPkr, 0);
+  return { id: d.id, refNo: String(t.refNo || ""),
+    vendorId: String(t.partyId || ""),
+    date: String(t.date && t.date.toDate ? t.date.toDate().toISOString()
+      : t.date || "").slice(0, 10),
+    description: String(t.description || "").slice(0, 240),
+    service: String(t.dept || ""), amountPkr: whole(t.amountPkr),
+    currency: String(t.currency || "PKR"),
+    amountFx: Number(t.amountFx) || 0, fxRate: Number(t.fxRate) || 0,
+    posted: t.approved !== false && t.voided !== true,
+    status: billStatus(t, allocated), allocatedPkr: allocated,
+    remainingPkr: Math.max(0, whole(t.amountPkr) - allocated),
+    allocations };
+};
+
 async function vendorBills(db, vendorId) {
   const id = text(vendorId, 80);
   if (!id) return [];
@@ -305,27 +328,31 @@ async function vendorBills(db, vendorId) {
     db.collection("finTxns").where("partyId", "==", id).get(),
     db.collection(COLLECTION).where("linkVendors", "array-contains", id).get()]);
   return tx.docs.filter((d) => (d.data() || {}).voucher === "bill")
+    .map((d) => billRow(d, linked.docs))
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/**
+ * Every vendor bill in the ledger with the bookings it is allocated
+ * to: the trail read in the Costing report, the vendor statement and
+ * Posting Center. [open] keeps only bills with something left.
+ */
+async function allBills(db, { vendorId = "", open = false } = {}) {
+  const id = text(vendorId, 80);
+  const [tx, linked, parties] = await Promise.all([
+    id ? db.collection("finTxns").where("partyId", "==", id).get()
+      : db.collection("finTxns").where("voucher", "==", "bill").get(),
+    db.collection(COLLECTION).get(),
+    db.collection("parties").get()]);
+  const names = new Map(parties.docs.map((d) =>
+    [d.id, String((d.data() || {}).name || "")]));
+  const withLinks = linked.docs.filter((d) => (d.data() || {}).links);
+  return tx.docs.filter((d) => (d.data() || {}).voucher === "bill")
     .map((d) => {
-      const t = d.data() || {};
-      // A bill posted as the cost of an invoice belongs to that
-      // invoice whole: it is not free to give to another booking.
-      const own = invoiceOfBill(t.refNo);
-      const allocations = own
-        ? [{ booking: `invoice ${own}`, componentId: "", amountPkr: whole(t.amountPkr) }]
-        : allocationsOf(linked.docs, d.id);
-      const allocated = allocations.reduce((s, a) => s + a.amountPkr, 0);
-      return { id: d.id, refNo: String(t.refNo || ""),
-        date: String(t.date && t.date.toDate ? t.date.toDate().toISOString()
-          : t.date || "").slice(0, 10),
-        description: String(t.description || "").slice(0, 240),
-        service: String(t.dept || ""), amountPkr: whole(t.amountPkr),
-        currency: String(t.currency || "PKR"),
-        amountFx: Number(t.amountFx) || 0, fxRate: Number(t.fxRate) || 0,
-        posted: t.approved !== false && t.voided !== true,
-        status: billStatus(t, allocated), allocatedPkr: allocated,
-        remainingPkr: Math.max(0, whole(t.amountPkr) - allocated),
-        allocations };
+      const r = billRow(d, withLinks);
+      return { ...r, vendorName: names.get(r.vendorId) || "" };
     })
+    .filter((r) => !open || (r.status !== "Cancelled" && r.remainingPkr > 0))
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
@@ -366,6 +393,7 @@ async function change(db, number, body, { FieldValue, by, can }) {
     let what = "Costing updated";
     let detail = "";
     let vendor = null;
+    let audit = "";
     if (b.op === "link") {
       // The service takes its cost from a bill already in the vendor's
       // ledger. Nothing is posted and no second bill is made.
@@ -395,6 +423,12 @@ async function change(db, number, body, { FieldValue, by, can }) {
       const used = others.reduce((s, a) => s + a.amountPkr, 0);
       const left = Math.max(0, whole(bill.amountPkr) - used);
       const amount = whole(b.amountPkr) > 0 ? whole(b.amountPkr) : left;
+      const before = (current.links || {})[cid];
+      const reason = text(b.reason, 240);
+      if (before && reason.length < 3) {
+        return { status: 400, error: "This service is already linked to " +
+          `bill ${before.refNo}. Write the reason for changing it.` };
+      }
       if (amount <= 0 || amount > left + 0.5) {
         return { status: 400, error: `Bill ${bill.refNo || ""} is PKR ` +
           `${whole(bill.amountPkr)}; PKR ${used} is already allocated to ` +
@@ -421,8 +455,32 @@ async function change(db, number, body, { FieldValue, by, can }) {
         links: { ...(current.links || {}), [cid]: { txnId,
           refNo: String(bill.refNo || ""), vendorId: vendor.id,
           vendorName: vendor.name, amountPkr: amount } } }) };
-      what = "Vendor bill linked";
-      detail = `${bill.refNo || txnId} · ${vendor.name} · PKR ${amount}`;
+      what = before ? "Vendor bill link changed" : "Vendor bill linked";
+      detail = `${bill.refNo || txnId} · ${vendor.name} · PKR ${amount}` +
+        (before ? ` (was ${before.refNo} · PKR ${before.amountPkr}) · ` +
+          `Reason: ${reason}` : "");
+      audit = before ? "booking cost link to vendor bill changed"
+        : "booking cost linked to vendor bill";
+    } else if (b.op === "unlink") {
+      const before = (current.links || {})[cid];
+      if (!before) {
+        return { status: 400, error: "This service is not linked to a " +
+          "vendor bill. Nothing was saved." };
+      }
+      const reason = text(b.reason, 240);
+      if (reason.length < 3) {
+        return { status: 400, error: "Write the reason for removing " +
+          "the link." };
+      }
+      // Only the link goes: the bill stays in the vendor's ledger,
+      // free again for the amount this booking held.
+      const components = { ...current.components };
+      delete components[cid];
+      r = { ok: true, next: clean({ ...current, components }) };
+      what = "Vendor bill unlinked";
+      detail = `${before.refNo || before.txnId} · ${before.vendorName} · ` +
+        `PKR ${before.amountPkr} · Reason: ${reason}`;
+      audit = "booking cost unlinked from vendor bill";
     } else {
       r = applyOp(current, booking, body);
       if (b.op === "component" && r.ok && text(b.vendorId, 80)) {
@@ -442,9 +500,9 @@ async function change(db, number, body, { FieldValue, by, can }) {
       tx.update(bookingRef, upd);
     }
     tx.set(bookingRef.collection("timeline").doc(), { what, detail, by, at });
-    if (b.op === "link") {
+    if (audit) {
       tx.set(db.collection("activity").doc(), { user: by,
-        action: "booking cost linked to vendor bill",
+        action: audit,
         target: `${number}/${cid}`, detail, at });
     }
     return { status: 200, costs: r.next };
@@ -502,5 +560,5 @@ async function runBookingCostSweep(db, { FieldValue, log }) {
   return { moved, ok: true };
 }
 
-module.exports = { needs, vendorBills, withPosted, COLLECTION, clean, hasLegacy, legacyOf, merged, stripped,
+module.exports = { needs, vendorBills, allBills, withPosted, COLLECTION, clean, hasLegacy, legacyOf, merged, stripped,
   applyOp, readAll, change, moveOne, runBookingCostSweep };

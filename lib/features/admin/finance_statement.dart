@@ -1,3 +1,5 @@
+import '../../data/models/permissions.dart' show canCost;
+import 'vendor_bill_trail.dart';
 import 'widgets/admin_responsive.dart';
 import 'safeguards.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -556,6 +558,16 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 icon: const Icon(Icons.upload_file, size: 16),
                 label: Text(
                     _importing ? 'Importing…' : 'Import Visa Entries'),
+              ),
+            if (party != null &&
+                party.type == 'vendor' &&
+                canCost(ref.watch(staffSelfProvider).value, 'view'))
+              OutlinedButton.icon(
+                key: const ValueKey('statement-bill-trail'),
+                icon: const Icon(Icons.link, size: 16),
+                label: const Text('Bills and bookings'),
+                onPressed: () => showVendorBillTrail(context,
+                    vendorId: party.id, vendorName: party.name),
               ),
             if (party != null && perms.can('export')) ...[
               // Labelled, not icon-only: three export doors sit side

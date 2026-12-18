@@ -2293,6 +2293,26 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
+  // Every vendor bill with the bookings it is allocated to: the trail
+  // for the Costing report, the vendor statement and Posting Center.
+  app.get("/admin/booking-costs/bills", async (req, res, next) => {
+    try {
+      const gate = await costingGate(req);
+      if (!gate.ok || !gate.cost.view) {
+        res.status(gate.ok ? 403 : gate.status)
+          .json({ error: gate.error || "not authorised" });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const bc = require("../functions/booking-costs.js");
+      res.status(200).json({ ok: true, bills: await bc.allBills(db, {
+        vendorId: String(req.query.vendorId || ""),
+        open: String(req.query.open || "") === "1" }) });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   app.post("/admin/booking-costs", async (req, res, next) => {
     try {
       const gate = await costingGate(req);

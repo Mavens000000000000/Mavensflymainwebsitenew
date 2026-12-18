@@ -335,6 +335,7 @@ class HotelLine {
     this.hotel = '',
     this.stars = '',
     this.metersFromHaram = '',
+    this.mealPlan = '',
     this.roomType = '',
     this.rooms = 0,
     this.pax = 0,
@@ -353,6 +354,9 @@ class HotelLine {
   final String hotel;
   final String stars;
   final String metersFromHaram;
+
+  /// Room only, Breakfast, Half board, Full board.
+  final String mealPlan;
   final String roomType;
   final int rooms;
   final int pax;
@@ -390,6 +394,7 @@ class HotelLine {
     String? hotel,
     String? stars,
     String? metersFromHaram,
+    String? mealPlan,
     String? roomType,
     int? rooms,
     int? pax,
@@ -407,6 +412,7 @@ class HotelLine {
       hotel: hotel ?? this.hotel,
       stars: stars ?? this.stars,
       metersFromHaram: metersFromHaram ?? this.metersFromHaram,
+      mealPlan: mealPlan ?? this.mealPlan,
       roomType: roomType ?? this.roomType,
       rooms: rooms ?? this.rooms,
       pax: pax ?? this.pax,

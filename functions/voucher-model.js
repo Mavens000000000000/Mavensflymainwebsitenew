@@ -375,6 +375,8 @@ function voucherRows(key, f) {
         row("Occupancy", f.occupancy),
         row("Guests", f.pax),
         row("Cancellation", f.cancellationDeadline || f.cancellationPolicy),
+        row("Nusuk Masar reference", f.nusukRef),
+        row("Special requests", f.specialRequests),
       ];
       break;
     case "transport":

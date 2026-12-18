@@ -19,6 +19,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
 import 'invoice_costs_dialog.dart';
+import 'vendor_bill_trail.dart';
 import 'widgets/admin_ui.dart';
 
 typedef UncostedRow = ({
@@ -391,6 +392,12 @@ class _CostingReportState extends ConsumerState<CostingReportDialog> {
             selected: {_byAccount},
             onSelectionChanged: (v) => setState(() => _byAccount = v.first),
           ),
+          const SizedBox(height: AppSpace.xs),
+          TextButton.icon(
+              key: const ValueKey('costing-report-bill-trail'),
+              icon: const Icon(Icons.link, size: 16),
+              label: const Text('Vendor bills and their bookings'),
+              onPressed: () => showVendorBillTrail(context)),
         ],
       ),
       content: SizedBox(

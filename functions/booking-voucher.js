@@ -161,6 +161,7 @@ function localTime(v) {
 /** Where a component's start/end CLOCK goes, for the services that
  *  print one. A flight at 02:30 is not the same flight at midnight. */
 const TIME_MAP = {
+  hotel: ["checkInTime", "checkOutTime"],
   flight: ["departTime", "returnDepartTime"],
   groupTicket: ["departTime", "returnDepartTime"],
   // A transfer is nothing without its hour. The pick-up and drop-off
@@ -370,6 +371,24 @@ function bookingVoucherRequest(booking, componentId) {
   // field is `travellers`, so they never reached the document. Names
   // only: no passport number is read from anywhere here, and one typed
   // beside a name is left off (travellerName).
+  if (kind === "hotel") {
+    // What the reception desk reads: how many nights, and where.
+    const a = Date.parse(extracted.checkIn), z = Date.parse(extracted.checkOut);
+    if (!extracted.nights && Number.isFinite(a) && Number.isFinite(z) && z > a) {
+      extracted.nights = String(Math.round((z - a) / 86400000));
+    }
+    const country = clip((c.fields || {}).country, 60);
+    if (country && extracted.city && !extracted.city.includes(country)) {
+      extracted.city = `${extracted.city}, ${country}`;
+    }
+    delete extracted.country;
+    // The clock is the booking's (Pakistan); say so, the hotel may be
+    // two hours behind.
+    for (const k of ["checkInTime", "checkOutTime"]) {
+      if (/^\d{2}:\d{2}$/.test(extracted[k] || "")) extracted[k] += " PKT";
+    }
+  }
+
   if (!extracted.passengerNames) {
     const typed = String((c.fields || {}).travellers || "")
       .split(/\r?\n|;/).map(travellerName).filter(Boolean);

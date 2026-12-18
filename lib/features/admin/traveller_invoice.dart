@@ -351,7 +351,8 @@ List<ItemDetail> bookingServiceFacts(
       if (n(k) > 0) '${n(k)} ${n(k) == 1 ? one : many}',
   ];
   final total = n('adults') + n('children') + n('infants');
-  return [
+  final who = c.kind == 'hotel' ? 'Guests' : 'Travellers';
+  final out = [
     for (final field in spec.fields)
       if (!people.contains(field.key) &&
           !deskOnly.contains(field.key) &&
@@ -362,14 +363,32 @@ List<ItemDetail> bookingServiceFacts(
       ItemDetail(spec.endLabel, day(c.endAt!)),
     if (c.kind == 'hotel' && nights > 0) ItemDetail('Nights', '$nights'),
     if (byAge.isNotEmpty)
-      ItemDetail('Travellers', '${byAge.join(', ')} ($total in all)')
+      ItemDetail(who, '${byAge.join(', ')} ($total in all)')
     else if (n('pax') > 0 || c.pax > 0)
-      ItemDetail('Travellers', '${n('pax') > 0 ? n('pax') : c.pax}'),
+      ItemDetail(who, '${n('pax') > 0 ? n('pax') : c.pax}'),
     if (c.supplierRef.trim().isNotEmpty)
       ItemDetail(spec.refLabel, c.supplierRef.trim()),
     if (namesFromTravellersText([c.fields['travellers']])
         case final names when names.isNotEmpty)
       ItemDetail('Names', names.join(', ')),
+  ];
+  if (c.kind != 'hotel') return out;
+  // A stay reads in the order a guest checks it: where, which room,
+  // when, who, then the references and the conditions.
+  const order = [
+    'Hotel', 'City', 'Country', 'Room type', 'Rooms', 'Meal plan',
+    'Check-in', 'Check-out', 'Nights', 'Guests', 'Names',
+    'Hotel confirmation number', 'Nusuk Masar reference',
+    'Cancellation policy', 'Special requests',
+  ];
+  int at(ItemDetail d) {
+    final i = order.indexOf(d.label);
+    return i < 0 ? order.length : i;
+  }
+  return [
+    for (var i = 0; i <= order.length; i++)
+      for (final d in out)
+        if (at(d) == i) d,
   ];
 }
 
@@ -403,9 +422,32 @@ List<InvoiceItem> _linesOf(BookingComponent c, String Function(DateTime) day) {
         if (last.isNotEmpty) last,
       ].join(' · ');
   num unit(num rate) => foreign ? money2(rate * roe) : rate;
+  final cur = foreign ? f('sellCurrency') : 'PKR';
+  final money = MoneyFormat();
+  // The sum the customer can check, and the rate a foreign price was
+  // turned into rupees at.
+  List<ItemDetail> working(String calc) => [
+        if (calc.isNotEmpty) ItemDetail('Calculation', calc),
+        if (foreign && roe > 0)
+          ItemDetail('Rate of exchange',
+              '$cur 1 = PKR ${money.format(roe)}'
+              '${totalFx > 0 ? ' ($cur ${money.format(totalFx)} = PKR ${money.format(c.sellPkr)})' : ''}'),
+      ];
 
   if (basis.id == kPaxTypeBasis.id) {
     final lines = <InvoiceItem>[];
+    final parts = <String>[];
+    for (final (k, r, one, many) in kPaxTypes) {
+      final n = int.tryParse(f('sellBasis_$k')) ?? 0;
+      final rate = num.tryParse(f('sellBasis_$r').replaceAll(',', '')) ?? 0;
+      if (n > 0) {
+        parts.add('$n ${n == 1 ? one : many} × $cur ${money.format(rate)}');
+      }
+    }
+    final byAge = parts.isEmpty
+        ? ''
+        : '${parts.join(' + ')} = $cur '
+            '${money.format(foreign && totalFx > 0 ? totalFx : c.sellPkr)}';
     for (final (k, r, one, many) in kPaxTypes) {
       final n = int.tryParse(f('sellBasis_$k')) ?? 0;
       final rate = num.tryParse(f('sellBasis_$r').replaceAll(',', '')) ?? 0;
@@ -418,8 +460,12 @@ List<InvoiceItem> _linesOf(BookingComponent c, String Function(DateTime) day) {
           // The facts are printed once, under the first line.
           details: [
             if (lines.isEmpty) ...facts,
-            if (lines.isEmpty && f('sellBasis_calc').isNotEmpty)
-              ItemDetail('Calculation', f('sellBasis_calc')),
+            if (lines.isEmpty)
+              ItemDetail('This line', '$n ${n == 1 ? one : many}, per $one'),
+            if (lines.isEmpty)
+              ...working(f('sellBasis_calc').isNotEmpty
+                  ? f('sellBasis_calc')
+                  : byAge),
           ]));
     }
     // Rounding or a hand-changed total: the lines must add up to what
@@ -437,6 +483,16 @@ List<InvoiceItem> _linesOf(BookingComponent c, String Function(DateTime) day) {
   final counts = {
     for (final k in basis.factors) k: int.tryParse(f('sellBasis_$k')) ?? 0,
   };
+  // One amount for a hotel stay: say what it covers. Nothing is
+  // divided by rooms, nights or guests.
+  final rooms = int.tryParse(f('rooms')) ?? 0;
+  final nights = nightsOf(c.startAt?.toLocal(), c.endAt?.toLocal());
+  final stay = c.kind != 'hotel' || worked || c.sellPkr <= 0 || nights <= 0
+      ? ''
+      : '$cur ${money.format(foreign && totalFx > 0 ? totalFx : c.sellPkr)} '
+          'for the whole stay: '
+          '${rooms > 0 ? '$rooms room${rooms == 1 ? '' : 's'} × ' : ''}'
+          '$nights night${nights == 1 ? '' : 's'}';
   return [
     InvoiceItem(
         title: title(worked
@@ -449,8 +505,12 @@ List<InvoiceItem> _linesOf(BookingComponent c, String Function(DateTime) day) {
         unitFx: !worked ? totalFx : (foreign ? rate : 0),
         details: [
           ...facts,
-          if (f('sellBasis_calc').isNotEmpty)
-            ItemDetail('Calculation', f('sellBasis_calc')),
+          if (worked)
+            ItemDetail('Priced',
+                '${factorsWords(basis, counts)}, ${basis.label.toLowerCase()}'),
+          ...working(f('sellBasis_calc').isNotEmpty
+              ? f('sellBasis_calc')
+              : stay),
         ]),
   ];
 }

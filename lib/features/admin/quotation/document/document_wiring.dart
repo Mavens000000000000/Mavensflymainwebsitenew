@@ -226,6 +226,15 @@ List<DocumentSection> buildQuotationSections({
             if (h.metersFromHaram.isNotEmpty) '${h.metersFromHaram} from Haram',
             if (h.confirmationNo.trim().isNotEmpty)
               'HCN ${h.confirmationNo.trim()}',
+            if (h.mealPlan.trim().isNotEmpty) h.mealPlan.trim(),
+            if (h.pax > 0) '${h.pax} guest${h.pax == 1 ? '' : 's'}',
+            // The sum the customer can check.
+            if (total > 0 && nights > 0)
+              'SAR ${_fmt(h.rateSar)} × '
+                  '${h.basis == RateBasis.perRoom ? '${h.rooms} room${h.rooms == 1 ? '' : 's'}' : '${h.pax} guest${h.pax == 1 ? '' : 's'}'}'
+                  ' × $nights night${nights == 1 ? '' : 's'}'
+                  '${h.extraBeds > 0 ? ' + ${h.extraBeds} extra bed${h.extraBeds == 1 ? '' : 's'} × SAR ${_fmt(h.extraBedRatePerNightSar)} × $nights' : ''}'
+                  ' = SAR ${_fmt(total)}',
           ].join(' · '),
           columns: [h.roomType, '$nights', '${h.rooms}'],
           rateLabel: 'SAR ${_fmt(h.rateSar)}',
@@ -242,6 +251,8 @@ List<DocumentSection> buildQuotationSections({
             if (h.confirmationNo.trim().isNotEmpty)
               ('HCN', h.confirmationNo.trim()),
             ('ROOM', h.rooms > 1 ? '${h.roomType} × ${h.rooms}' : h.roomType),
+            if (h.mealPlan.trim().isNotEmpty) ('MEALS', h.mealPlan.trim()),
+            if (h.pax > 0) ('GUESTS', '${h.pax}'),
           ],
         ),
       );

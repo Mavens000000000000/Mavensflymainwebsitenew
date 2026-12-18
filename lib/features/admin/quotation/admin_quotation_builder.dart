@@ -3450,6 +3450,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     ),
                     helper: 'Distance from Haram, e.g. 300 m.',
                   ),
+                  _keyedTextField(
+                    fieldKey: 'hotel-$k-meal',
+                    label: 'Meal plan',
+                    initialValue: draft.mealPlan,
+                    onChanged: (v) =>
+                        setDlg(() => draft = draft.copyWith(mealPlan: v)),
+                    helper: 'Room only, Breakfast, Half board or Full board.',
+                  ),
                 ]),
 
                 _fieldRow([
