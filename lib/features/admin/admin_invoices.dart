@@ -2112,13 +2112,92 @@ Future<void> showInvoiceEditor(
     addItem(title: i.title, qty: i.qty, unit: i.unitPkr == 0 ? null : i.unitPkr);
   }
 
+
+  // Double-submit guard: "Save invoice" awaits a network write, and a
+  // second (or third) tap while it runs minted a NEW invoice number
+  // each time — three real invoices and three CEO WhatsApp pings from
+  // one impatient finger, observed live on 13 Aug. One flag, set
+  // before the first await, ends the class.
+  var saving = false;
+  // An invoice issued in SAR or USD: prices are typed in that currency
+  // and kept in rupees at the day's rate, fixed when it is saved. One
+  // made from a quotation keeps its rupee lines and its own rate.
+  // The invoice's own date: the sale is posted to the ledger on it.
+  var invoiceDate = existing?.createdAt ?? DateTime.now();
+  var currency = prefillFx
+      ? prefillCurrency
+      : existing == null || fxLines
+          ? existing?.currency ?? 'PKR'
+          : 'PKR';
+  StateSetter? repaint;
+  FxStamp? fxStamp = fxLines
+      ? FxStamp(
+          currency: existing.currency,
+          rate: existing.fxRate,
+          source: existing.rateSource)
+      : null;
+  var fxLoading = prefillFx;
+  if (prefillFx) {
+    container
+        .read(fxApiProvider)
+        .rate(currency, date: invoiceDate.toIso8601String().substring(0, 10))
+        .then<FxStamp?>((v) => v)
+        .catchError((_) => null)
+        .then((got) {
+      fxStamp = got;
+      fxLoading = false;
+      repaint?.call(() {});
+    });
+  }
+  final fxRateBox = TextEditingController();
+  final fxReason = TextEditingController();
+  bool foreign() => currency != 'PKR';
+
+  /// A line has a price typed in the invoice's currency.
+  bool pricedRows() =>
+      items.any((r) => (parseMoneyInput(r.$3.text).value ?? 0) > 0);
+
+  /// A rate as people write it: 77, 75.5 (never 77.0).
+  String rateWords(double r) {
+    final t = r.toStringAsFixed(6).replaceFirst(RegExp(r'0+$'), '');
+    return t.endsWith('.') ? t.substring(0, t.length - 1) : t;
+  }
+
+  /// The rate typed on this invoice, 0 when none (or not a number).
+  double typedRate() {
+    final t = parseDecimalInput(fxRateBox.text);
+    return fxRateBox.text.trim().isNotEmpty && t.isValid ? (t.value ?? 0) : 0;
+  }
+
+  /// Whether this login may type its own rate (the server decides; a
+  /// rate it has not answered yet is offered and checked on save).
+  bool mayTypeRate() => fxStamp == null || fxStamp!.canOverride;
+
+  /// A typed rate that is not the Daily ROE needs a reason on record.
+  bool rateDiffers() {
+    final t = typedRate();
+    if (t <= 0) return false;
+    final day = fxStamp == null || fxStamp!.missing ? 0.0 : fxStamp!.value;
+    return day <= 0 || (t - day).abs() > 0.0000005;
+  }
+
+  double fxRateNow() {
+    final typed = parseDecimalInput(fxRateBox.text);
+    if (fxRateBox.text.trim().isNotEmpty && typed.isValid) {
+      return typed.value ?? 0;
+    }
+    return fxStamp?.value ?? 0;
+  }
+
   // One line for each traveller; a name already on the invoice is
   // left out and said, so nobody is billed twice.
   Future<void> addTravellers(BuildContext context, StateSetter setLocal,
       List<({String name, String passport})> people) async {
     final messenger = ScaffoldMessenger.of(context);
     final ask = await askTravellerLineRate(context,
-        count: people.length, service: serviceCategoryLabel(dept));
+        count: people.length,
+        service: serviceCategoryLabel(dept),
+        currency: currency);
     if (ask == null) return;
     var skipped = 0;
     setLocal(() {
@@ -2165,10 +2244,18 @@ Future<void> showInvoiceEditor(
             : name.text.trim(),
         alreadyOn: on);
     if (picked == null || picked.isEmpty || !context.mounted) return;
-    final rates = {for (final t in picked) t.salePkr};
+    // An imported traveller's rate is in rupees: on a SAR invoice it is
+    // turned at the invoice's rate (or left to type when it has none).
+    num inCurrency(num pkr) => !foreign()
+        ? pkr
+        : fxRateNow() > 0
+            ? money2(pkr / fxRateNow())
+            : 0;
+    final rates = {for (final t in picked) inCurrency(t.salePkr)};
     final ask = await askTravellerLineRate(context,
         count: picked.length,
         service: serviceCategoryLabel(dept),
+        currency: currency,
         ratePkr: rates.length == 1 ? rates.single : 0);
     if (ask == null) return;
     var added = 0;
@@ -2180,7 +2267,7 @@ Future<void> showInvoiceEditor(
       }
       for (final t in picked) {
         if (on.contains(t.id)) continue;
-        final rate = ask.ratePkr > 0 ? ask.ratePkr : t.salePkr;
+        final rate = ask.ratePkr > 0 ? ask.ratePkr : inCurrency(t.salePkr);
         addItem(
             title: travellerLineTitle(ask.service, t.name, t.passport),
             unit: rate == 0 ? null : rate,
@@ -2200,78 +2287,6 @@ Future<void> showInvoiceEditor(
     messenger.showSnackBar(SnackBar(
         content: Text('$added imported traveller${added == 1 ? '' : 's'} '
             'added. They are linked to this invoice when it is saved.')));
-  }
-
-  // Double-submit guard: "Save invoice" awaits a network write, and a
-  // second (or third) tap while it runs minted a NEW invoice number
-  // each time — three real invoices and three CEO WhatsApp pings from
-  // one impatient finger, observed live on 13 Aug. One flag, set
-  // before the first await, ends the class.
-  var saving = false;
-  // An invoice issued in SAR or USD: prices are typed in that currency
-  // and kept in rupees at the day's rate, fixed when it is saved. One
-  // made from a quotation keeps its rupee lines and its own rate.
-  // The invoice's own date: the sale is posted to the ledger on it.
-  var invoiceDate = existing?.createdAt ?? DateTime.now();
-  var currency = prefillFx
-      ? prefillCurrency
-      : existing == null || fxLines
-          ? existing?.currency ?? 'PKR'
-          : 'PKR';
-  StateSetter? repaint;
-  FxStamp? fxStamp = fxLines
-      ? FxStamp(
-          currency: existing.currency,
-          rate: existing.fxRate,
-          source: existing.rateSource)
-      : null;
-  var fxLoading = prefillFx;
-  if (prefillFx) {
-    container
-        .read(fxApiProvider)
-        .rate(currency, date: invoiceDate.toIso8601String().substring(0, 10))
-        .then<FxStamp?>((v) => v)
-        .catchError((_) => null)
-        .then((got) {
-      fxStamp = got;
-      fxLoading = false;
-      repaint?.call(() {});
-    });
-  }
-  final fxRateBox = TextEditingController();
-  final fxReason = TextEditingController();
-  bool foreign() => currency != 'PKR';
-
-  /// A rate as people write it: 77, 75.5 (never 77.0).
-  String rateWords(double r) {
-    final t = r.toStringAsFixed(6).replaceFirst(RegExp(r'0+$'), '');
-    return t.endsWith('.') ? t.substring(0, t.length - 1) : t;
-  }
-
-  /// The rate typed on this invoice, 0 when none (or not a number).
-  double typedRate() {
-    final t = parseDecimalInput(fxRateBox.text);
-    return fxRateBox.text.trim().isNotEmpty && t.isValid ? (t.value ?? 0) : 0;
-  }
-
-  /// Whether this login may type its own rate (the server decides; a
-  /// rate it has not answered yet is offered and checked on save).
-  bool mayTypeRate() => fxStamp == null || fxStamp!.canOverride;
-
-  /// A typed rate that is not the Daily ROE needs a reason on record.
-  bool rateDiffers() {
-    final t = typedRate();
-    if (t <= 0) return false;
-    final day = fxStamp == null || fxStamp!.missing ? 0.0 : fxStamp!.value;
-    return day <= 0 || (t - day).abs() > 0.0000005;
-  }
-
-  double fxRateNow() {
-    final typed = parseDecimalInput(fxRateBox.text);
-    if (fxRateBox.text.trim().isNotEmpty && typed.isValid) {
-      return typed.value ?? 0;
-    }
-    return fxStamp?.value ?? 0;
   }
 
   // A line priced from Service Rate Management: the rate times its
@@ -2861,7 +2876,9 @@ Future<void> showInvoiceEditor(
                             DropdownMenuItem(
                                 value: currency, child: Text(currency)),
                         ],
-                        onChanged: fxLines
+                        // Prices already typed are in this currency: it
+                        // is locked once a line has a price.
+                        onChanged: fxLines || pricedRows()
                             ? null
                             : (v) async {
                                 final c = v ?? 'PKR';
@@ -3474,6 +3491,7 @@ Future<void> showInvoiceEditor(
                   if (!fxLines) {
                     stamp = await container.read(fxApiProvider).apply(
                         currency,
+                        date: invoiceDate.toIso8601String().substring(0, 10),
                         rate: fxRateBox.text.trim(),
                         reason: fxReason.text.trim(),
                         document: docNumber);
@@ -3984,7 +4002,10 @@ Future<({String service, num ratePkr})?> askTravellerLineRate(
     BuildContext context,
     {required int count,
     required String service,
-    num ratePkr = 0}) {
+    num ratePkr = 0,
+
+    /// The invoice's currency: the rate is typed in it.
+    String currency = 'PKR'}) {
   final what = TextEditingController(text: service);
   final rate = TextEditingController(text: ratePkr > 0 ? '$ratePkr' : '');
   return showDialog<({String service, num ratePkr})>(
@@ -4010,8 +4031,8 @@ Future<({String service, num ratePkr})?> askTravellerLineRate(
             inputFormatters: [
               FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]')),
             ],
-            decoration: const InputDecoration(
-                labelText: 'Rate for each (PKR)',
+            decoration: InputDecoration(
+                labelText: 'Rate for each ($currency)',
                 helperText: 'Leave empty to type each rate on its line.'),
           ),
         ]),

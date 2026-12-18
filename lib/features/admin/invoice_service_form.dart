@@ -710,7 +710,9 @@ class _ServiceFormState extends State<_ServiceForm> {
                       DropdownMenuItem(
                           value: p,
                           child: Text(
-                              '${p.title} · ${p.nights} nights · PKR ${p.pricePkr}',
+                              '${p.title} · ${p.nights} nights · '
+                              '${p.currency.toUpperCase()} '
+                              '${MoneyFormat().format(p.pricePkr)}',
                               overflow: TextOverflow.ellipsis)),
                   ],
                   onChanged: (p) => setState(() {
@@ -720,9 +722,15 @@ class _ServiceFormState extends State<_ServiceForm> {
                     // Packages are priced in rupees: on a foreign
                     // invoice the price is turned at the invoice's rate,
                     // or left for the desk to type when it has none.
-                    _ctrl('price').text = !_foreign
+                    // A package in the invoice's currency goes in as
+                    // it is; a rupee one on a SAR invoice turns at the
+                    // invoice's rate; any other is left to type.
+                    final pc = p.currency.trim().isEmpty
+                        ? 'PKR'
+                        : p.currency.trim().toUpperCase();
+                    _ctrl('price').text = pc == _cur
                         ? '${p.pricePkr}'
-                        : widget.rate > 0
+                        : pc == 'PKR' && widget.rate > 0
                             ? '${money2(p.pricePkr / widget.rate)}'
                             : '';
                   }),

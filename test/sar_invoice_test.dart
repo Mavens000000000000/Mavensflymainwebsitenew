@@ -195,6 +195,13 @@ void main() {
     expect(find.byKey(const ValueKey('invoice-fx-pkr')), findsOneWidget);
     expect(t.widget<Text>(find.byKey(const ValueKey('invoice-fx-pkr'))).data,
         startsWith('PKR 34,650'));
+    // Prices are now in SAR: the currency is locked.
+    expect(
+        t
+            .widget<DropdownButtonFormField<String>>(
+                find.byKey(const ValueKey('invoice-currency')))
+            .onChanged,
+        isNull);
 
     // One rate typed for the whole invoice.
     await t.enterText(find.byKey(const ValueKey('invoice-fx-rate')), '75');
