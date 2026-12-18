@@ -930,6 +930,14 @@ class _VouchersTab extends ConsumerStatefulWidget {
 }
 
 class _VouchersTabState extends ConsumerState<_VouchersTab> {
+  /// The vouchers that may be made by hand: every type but a sale.
+  List<VoucherType> get _creatable => [
+        for (final t in widget.only == null
+            ? VoucherType.values
+            : [widget.only!])
+          if (t != VoucherType.sale) t,
+      ];
+
   VoucherType? _filter;
   String _search = '';
   DateTimeRange? _range;
@@ -995,15 +1003,18 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
                 'transfer and journal, newest first.',
             count: shown.length,
             actions: [
-            if (perms.can('post'))
+            // A sale is entered as an invoice (Invoices & Receipts,
+            // Posting Center), which posts its own sale voucher: a
+            // hand-made "Sale Invoice" voucher duplicated that (owner,
+            // 19 Dec). Sale vouchers already made still list here.
+            if (perms.can('post') && _creatable.isNotEmpty)
               PopupMenuButton<VoucherType>(
+                key: const ValueKey('voucher-new'),
                 onSelected: (t) => showDialog<void>(
                     context: context,
                     builder: (_) => _VoucherDialog(type: t)),
                 itemBuilder: (context) => [
-                  for (final t in widget.only == null
-                      ? VoucherType.values
-                      : [widget.only!])
+                  for (final t in _creatable)
                     PopupMenuItem(
                       value: t,
                       child: ListTile(
