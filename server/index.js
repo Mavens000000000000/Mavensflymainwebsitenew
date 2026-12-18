@@ -156,6 +156,16 @@ function main() {
       error: String(e) }));
   remindUncosted();
   setInterval(remindUncosted, 15 * 60 * 1000).unref();
+  // Each morning from 09:00 in Pakistan, the CEO and Accounts are told
+  // which currencies have no Daily ROE for today.
+  // eslint-disable-next-line global-require
+  const { runRoeReminder } = require("../functions/roe-reminder.js");
+  const remindRoe = () => runRoeReminder(db)
+    .then((r) => r.sent && log.info("daily ROE reminder", r))
+    .catch((e) => log.error("daily ROE reminder failed", {
+      error: String(e) }));
+  remindRoe();
+  setInterval(remindRoe, 15 * 60 * 1000).unref();
   // And each Operations manager, which confirmed quotation lines
   // still wait for a supplier and cost.
   const remindQuoteCosts = () =>

@@ -27,6 +27,7 @@ import '../../data/models/notify_events.dart';
 import 'admin_notify_matrix.dart';
 import 'booking_detail.dart';
 import 'booking_providers.dart';
+import 'daily_roe.dart';
 import 'admin_providers.dart';
 import 'desktop_alerts.dart';
 import 'desktop_alerts_toggle.dart';
@@ -1214,6 +1215,10 @@ class _NotificationCentreState extends State<_NotificationCentre> {
           // The daily reminder for Accounts opens the list it counts.
           Navigator.pop(context);
           showUncostedReport(context);
+        } else if (n.refPath == 'fx/daily-roe') {
+          // The morning reminder opens where the rate is entered.
+          Navigator.pop(context);
+          showDailyRoe(context);
         } else if (n.refPath == 'quotations/work') {
           // The Operations manager's daily count opens the work list.
           Navigator.pop(context);
@@ -1266,6 +1271,7 @@ class _NotificationCentreState extends State<_NotificationCentre> {
             if (n.at != null) momentOf(n.at),
             if (opens.isNotEmpty ||
                 n.refPath == 'reports/uncosted' ||
+                n.refPath == 'fx/daily-roe' ||
                 n.refPath == 'quotations/work')
               'tap to open',
           ].join(' · '),
