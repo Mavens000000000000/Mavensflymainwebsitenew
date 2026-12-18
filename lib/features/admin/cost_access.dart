@@ -55,6 +55,39 @@ class _CostAccessState extends ConsumerState<CostAccessDialog> {
     }
   }
 
+  /// Every cost action off for [u], after a yes.
+  Future<void> _revokeAll(StaffMember u) async {
+    final yes = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+              title: const Text('Switch off every cost permission?'),
+              content: Text('${u.name} will not be able to add, view, edit, '
+                  'approve or post a cost until you switch one on again.'),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(c, false),
+                    child: const Text('Cancel')),
+                FilledButton(
+                    key: const ValueKey('cost-access-revoke-all-yes'),
+                    onPressed: () => Navigator.pop(c, true),
+                    child: const Text('Switch all off')),
+              ],
+            ));
+    if (yes != true || !mounted) return;
+    setState(() => _busy = '${u.email}/all');
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(adminRepoProvider).setCostAccess(u, const {});
+      ref.invalidate(costAccessAuditProvider);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+          content: Text('Not saved. '
+              '${e is BookingCostsFailure ? e.message : 'Try again.'}')));
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(staffSelfProvider).value;
@@ -201,6 +234,13 @@ class _CostAccessState extends ConsumerState<CostAccessDialog> {
                         _busy.isNotEmpty ? null : (v) => _set(u, id, v),
                   ),
                 ),
+              if (kCostActions.any((a) => canCost(u, a.$1)))
+                TextButton.icon(
+                    key: ValueKey('cost-access-${u.email}-revoke-all'),
+                    icon: const Icon(Icons.block, size: 16),
+                    style: TextButton.styleFrom(foregroundColor: cc.error),
+                    onPressed: _busy.isNotEmpty ? null : () => _revokeAll(u),
+                    label: const Text('Switch all off')),
             ],
           ),
         ],

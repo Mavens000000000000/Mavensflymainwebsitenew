@@ -337,6 +337,12 @@ console.log('\n3. the routes');
     check('the CEO switches one off on the server, with an audit row', r.status === 200
       && la.custom === true && la.add === true && !la.view
       && (await db.collection('costAccessAudit').get()).size >= 1, JSON.stringify([r, la]));
+    r = await ca('m.mukhtar.ali445@gmail.com', { email: 'acc@example.test', access: {} });
+    const off = (await db.doc('staff/acc@example.test').get()).data().costAccess;
+    who = 'acc@example.test';
+    const refused = await fetch(`${base}/admin/booking-costs`, { headers: { Authorization: 'Bearer x' } });
+    check('switch all off leaves an Accounts login with no cost action', r.status === 200
+      && r.body.changes.length === 5 && Object.keys(off).join() === 'custom' && refused.status === 403, JSON.stringify([r, off, refused.status]));
     await ca('m.mukhtar.ali445@gmail.com', { email: 'linker@example.test', access: { add: true, view: true } });
     who = whoWas;
     // The owner's case: the cost was entered with the invoice. The
