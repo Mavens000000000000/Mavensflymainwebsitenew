@@ -798,7 +798,7 @@ class BookingDetailDialog extends ConsumerWidget {
           // The cost goes to the server's costing record, never onto
           // the booking the desks read: in rupees, and as typed in
           // SAR or USD with the rate used.
-          Future<void> keepCost() async {
+          Future<void> keepCost([String? id]) async {
             if (!showCosts || ref == null) return;
             final f = saved.fields;
             final fx = '${f['costCurrency'] ?? ''}'.isEmpty
@@ -818,13 +818,20 @@ class BookingDetailDialog extends ConsumerWidget {
             if (existing == null && saved.costPkr <= 0) return;
             await ref
                 .read(bookingCostsApiProvider)
-                .setComponentCost(b.number, saved.id, saved.costPkr, fx: fx);
+                .setComponentCost(b.number, id ?? saved.id, saved.costPkr,
+                    fx: fx);
             ref.invalidate(bookingCostsProvider);
           }
 
           if (existing == null) {
-            await repo.addComponent(b, saved);
-            await keepCost();
+            // The cost follows the id the booking gave the service,
+            // which is not always the one the form guessed.
+            final after = await repo.addComponent(b, saved);
+            final had = {for (final c in b.components) c.id};
+            final added = after.components
+                .where((c) => !had.contains(c.id))
+                .lastOrNull;
+            await keepCost(added?.id ?? saved.id);
             return;
           }
           await keepCost();
@@ -1393,6 +1400,8 @@ class _ComponentEditor extends StatefulWidget {
 class _ComponentEditorState extends State<_ComponentEditor> {
   late String _kind = widget.existing?.kind ?? widget.initialKind;
   late String _supplierId = widget.existing?.supplierId ?? '';
+  String _sellProblem = '';
+  String _costProblem = '';
   int _fxEpoch = 0;
 
   /// How each price was worked out (basis, rate, quantities), as saved.
@@ -1577,6 +1586,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
             if (widget.showCosts)
               FxConvert(
                   what: 'Cost',
+                  onProblem: (p) => _costProblem = p,
                   pkr: _cost,
                   initial: _costFx,
                   kind: _kind,
@@ -1590,6 +1600,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                       })),
             FxConvert(
                 what: 'Selling',
+                onProblem: (p) => _sellProblem = p,
                 pkr: _sell,
                 initial: _sellFx,
                 kind: _kind,
@@ -1956,6 +1967,14 @@ class _ComponentEditorState extends State<_ComponentEditor> {
     final sellP = parseMoneyInput(_sell.text);
     if (!sellP.isValid) {
       _showError('Selling (PKR): ${sellP.error}');
+      return;
+    }
+    // A foreign amount with no ROE has no rupee figure to save.
+    final fxProblem = _sellProblem.isNotEmpty
+        ? _sellProblem
+        : (widget.showCosts ? _costProblem : '');
+    if (fxProblem.isNotEmpty) {
+      _showError(fxProblem);
       return;
     }
     // An end before its start is a negative stay nobody can chase —

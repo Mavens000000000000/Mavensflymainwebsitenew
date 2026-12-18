@@ -7,6 +7,7 @@
 library;
 
 import '../../core/debug/mobile_before.dart';
+import 'widgets/profit_gate.dart';
 import 'widgets/admin_responsive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,7 +21,7 @@ import '../../core/utils/export/pdf_deliver.dart';
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
 import '../../data/models/finance_models.dart';
-import '../../data/models/cms_models.dart' show Department, serviceCategoryLabel;
+import '../../data/models/cms_models.dart' show serviceCategoryLabel;
 import 'admin_providers.dart' show staffSelfProvider;
 import 'widgets/account_picker.dart';
 import 'widgets/admin_ui.dart';
@@ -293,8 +294,8 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
     final joined = canJoin && !_lines;
     final entries = joined ? ledgerEntries(r.lines) : const <FinTxn>[];
     final grouped = joined && _grouped;
-    final ceo =
-        ref.watch(staffSelfProvider).value?.department == Department.superAdmin;
+    // Profit on a sale: the CEO, and whoever the CEO gave profit.
+    final ceo = ref.watch(profitReportsVisibleProvider);
     // What the table lists: a txn, or the heading of an invoice.
     final display = <({FinTxn? txn, String invoice, List<FinTxn> of})>[];
     if (grouped) {

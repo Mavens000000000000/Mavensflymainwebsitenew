@@ -5740,6 +5740,8 @@ class _ReportsTab extends ConsumerWidget {
           'Income vs cost of sales vs expenses for any period.',
           () => _pnl(context, ref)
         ),
+      // It states retained profit: profit viewers only.
+      if (profit)
       (
         Icons.account_balance_outlined,
         'Balance Sheet',

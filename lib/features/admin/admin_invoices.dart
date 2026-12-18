@@ -39,7 +39,8 @@ import '../../data/finance_providers.dart'
     show docSettingsProvider, finTxnsProvider;
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart' show FinTxn;
-import '../../data/models/permissions.dart' show StaffRole, staffCan;
+import '../../data/models/permissions.dart'
+    show StaffRole, staffCan, canCost, canSeeProfit;
 import '../../data/invoice_service_lines.dart';
 import '../../data/models/travel_package.dart';
 import '../../data/quotation_agents.dart';
@@ -131,7 +132,7 @@ class _AdminInvoicesSectionState
   Future<void> _exportList(List<InvoiceDoc> list, {required bool csv}) {
     const headers = [
       'Number', 'Kind', 'B2B/B2C', 'Name', 'Agency', 'Phone', 'Email',
-      'Dept', 'Category', 'Subtotal', 'Discount', 'Margin', 'Tax',
+      'Dept', 'Category', 'Subtotal', 'Discount', 'Service charges', 'Tax',
       'Total', 'Paid', 'Balance', 'Status', 'Created', 'Paid on' //
     ];
     final rows = [
@@ -1381,7 +1382,7 @@ class _InvoiceDetailDialogState
                         '${doc.discountPct > 0 ? ' (${doc.discountPct}% + flat)' : ''}',
                         -doc.discountTotalPkr),
                   if (doc.marginPkr > 0)
-                    _totalRow('Margin / charges', doc.marginPkr),
+                    _totalRow('Service charges', doc.marginPkr),
                   if (doc.taxPkr > 0) _totalRow('Tax / fees', doc.taxPkr),
                   _totalRow('Total', doc.totalPkr, bold: true),
                   if (!isReceipt) ...[
@@ -1518,7 +1519,7 @@ class _InvoiceDetailDialogState
                 [i.title, '${i.qty}', '${i.unitPkr}', '${i.totalPkr}'],
               ['Subtotal', '', '', '${doc.subtotalPkr}'],
               ['Discount', '', '', '-${doc.discountTotalPkr}'],
-              ['Margin', '', '', '${doc.marginPkr}'],
+              ['Service charges', '', '', '${doc.marginPkr}'],
               ['Tax', '', '', '${doc.taxPkr}'],
               ['Total', '', '', '${doc.totalPkr}'],
               ['Paid', '', '', '${doc.paidPkr}'],
@@ -2363,7 +2364,7 @@ Future<void> showInvoiceEditor(
             line('Subtotal', liveSubtotal),
             if (liveDiscount > 0) line('Discount', -liveDiscount),
             if (liveMoney(margin) > 0)
-              line('Margin / charges', liveMoney(margin)),
+              line('Service charges', liveMoney(margin)),
             if (liveMoney(tax) > 0) line('Tax / fees', liveMoney(tax)),
             const Divider(height: 10),
             line('Total', liveTotal, bold: true),
@@ -2902,6 +2903,8 @@ Future<void> showInvoiceEditor(
                             final lines = await showInvoiceServiceForm(
                                 context, s,
                                 packages: umrahPackages,
+                                costing: canCost(me, 'add') &&
+                                    canSeeProfit(me),
                                 customerName: agency.text.trim().isNotEmpty
                                     ? agency.text.trim()
                                     : name.text.trim());

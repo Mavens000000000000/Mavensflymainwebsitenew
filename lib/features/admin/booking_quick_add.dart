@@ -147,6 +147,8 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
       text: widget.prefill.sellPkr > 0 ? '${widget.prefill.sellPkr}' : '');
   late final _supplier = TextEditingController();
   String _supplierId = '';
+  String _sellProblem = '';
+  String _costProblem = '';
   late final _ref = TextEditingController();
   late final _notes = TextEditingController(text: widget.prefill.notes);
 
@@ -480,6 +482,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                             // the bottom of the scroll, out of sight.
                             FxConvert(
                                 what: 'Selling price',
+                                onProblem: (p) => _sellProblem = p,
                                 pkr: _sell,
                                 kind: _kind,
                                 rateB2b: _b2b,
@@ -538,6 +541,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                       const SizedBox(height: AppSpace.sm2),
                       FxConvert(
                           what: 'Purchase cost',
+                          onProblem: (p) => _costProblem = p,
                           pkr: _cost,
                           kind: _kind,
                           rateCost: true,
@@ -1089,6 +1093,15 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
     final sell = parsed.value;
     if (_b2b && _agentId.isEmpty) {
       setState(() => _error = 'Choose the travel agent this booking is for.');
+      return;
+    }
+    // A foreign amount with no ROE has no rupee figure: saving would
+    // drop it without a word (the cost that "did not save first time").
+    final fxProblem = _sellProblem.isNotEmpty
+        ? _sellProblem
+        : (_showCost ? _costProblem : '');
+    if (fxProblem.isNotEmpty) {
+      setState(() => _error = fxProblem);
       return;
     }
     if (name.isEmpty) {

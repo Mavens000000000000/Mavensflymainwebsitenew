@@ -27,7 +27,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
-import '../../data/booking_costs.dart' show bookingDeleterProvider;
+import '../../data/booking_costs.dart';
 import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
 import '../../data/models/cms_models.dart';
@@ -36,6 +36,7 @@ import 'admin_providers.dart';
 import 'booking_calendar_view.dart';
 import 'booking_departures.dart';
 import 'booking_detail.dart';
+import 'booking_cost_providers.dart';
 import 'booking_providers.dart';
 import 'booking_quick_add.dart';
 import 'booking_reports_panel.dart';
@@ -780,7 +781,15 @@ class _AdminBookingCrmSectionState
                   final wide = MediaQuery.sizeOf(context).width >= 640;
                   return [
                     if (canManage && wide) actions,
-                    ...bookingCrmColumns(now, invoices, staff: staff),
+                    ...bookingCrmColumns(
+                      now,
+                      invoices,
+                      staff: staff,
+                      costs: ref.watch(bookingCostsVisibleProvider)
+                          ? (ref.watch(bookingCostsProvider).value ??
+                                const {})
+                          : null,
+                    ),
                     if (canManage && !wide) actions,
                   ];
                 }(),
@@ -1375,7 +1384,29 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
   DateTime now,
   List<InvoiceDoc> invoices, {
   List<StaffMember> staff = const [],
+
+  /// Booking number to its costs, for a login that may see costs; null
+  /// for everyone else, who get no costing column at all.
+  Map<String, BookingCosts>? costs,
 }) {
+  // Costing is its own state. "Awaiting supplier confirmation" is the
+  // supplier's answer and says nothing about whether a cost is in.
+  String costing(ConfirmedBooking b) {
+    final live = [
+      for (final c in b.components)
+        if (c.status != ComponentStatus.cancelled) c,
+    ];
+    final got = costs?[b.number]?.components ?? const <String, num>{};
+    final n = live.where((c) => (got[c.id] ?? 0) > 0).length;
+    return live.isEmpty
+        ? '—'
+        : n == 0
+        ? 'Cost pending'
+        : n == live.length
+        ? 'Cost entered'
+        : 'Cost on $n of ${live.length}';
+  }
+
   String days(ConfirmedBooking b) {
     final d = b.daysToTravel(now);
     return d == null
@@ -1571,6 +1602,28 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
         return m.hasInvoice ? m.outstandingPkr : -1;
       },
     ),
+    if (costs != null)
+      AppColumn(
+        id: 'costing',
+        label: 'Costing',
+        width: 118,
+        text: costing,
+        cell: (ctx, b) {
+          final t = costing(b);
+          return Text(
+            t,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.bodyDense(
+              color: t == 'Cost entered'
+                  ? cc.success
+                  : t == '—'
+                  ? cc.textTertiary
+                  : cc.warning,
+            ),
+          );
+        },
+      ),
     AppColumn(
       id: 'done',
       label: 'Done',
@@ -1620,7 +1673,7 @@ List<String> bookingProblems(ConfirmedBooking b, DateTime now) {
     out.add('${overdue.length} overdue: ${overdue.first.title}');
   }
   if (b.unconfirmed.isNotEmpty) {
-    out.add('${b.unconfirmed.length} awaiting supplier');
+    out.add('${b.unconfirmed.length} awaiting supplier confirmation');
   }
   if (b.unprovenConfirmations.isNotEmpty) {
     out.add('confirmed with no reference');

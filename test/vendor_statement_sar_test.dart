@@ -111,10 +111,12 @@ void main() {
     expect(find.text('2,000'), findsOneWidget);
     expect(find.text('(1,500)'), findsOneWidget);
     expect(find.text('Rs only'), findsOneWidget);
-    expect(find.text('3,000'), findsOneWidget); // 1,000 brought forward + 2,000
+    // The statement opens on all time (2026-12-18): the first bill is a
+    // row of its own, not a balance brought forward.
+    expect(find.text('3,000'), findsOneWidget); // 1,000 + 2,000
     // Rupee side unchanged: 75,000 + 148,000 − 114,000 − 20,000.
     expect(find.text('Rs 89,000'), findsOneWidget);
-    expect(find.text('SAR 2,000'), findsOneWidget);
+    expect(find.text('SAR 3,000'), findsOneWidget);
     expect(find.text('SAR 1,500'), findsNWidgets(2)); // paid, and closing
     expect(find.byKey(const ValueKey('statement-fx-note')), findsOneWidget);
     expect(find.textContaining('1 entry in this period was recorded in rupees '

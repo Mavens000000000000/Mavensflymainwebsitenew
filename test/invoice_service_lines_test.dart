@@ -213,7 +213,9 @@ void main() {
         body: Builder(
           builder: (ctx) => FilledButton(
             onPressed: () async =>
-                lines = await showInvoiceServiceForm(ctx, InvoiceService.visa),
+                lines = await showInvoiceServiceForm(
+                    ctx, InvoiceService.visa,
+                    costing: true),
             child: const Text('open'),
           ),
         ),

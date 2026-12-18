@@ -38,7 +38,7 @@ void main() {
 
     // No vendor yet: the save names the vendor, after the amount.
     await t.enterText(find.widgetWithText(TextField, 'Amount (PKR) *'), '3333');
-    await t.tap(find.text('Save entry'));
+    await t.tap(find.textContaining(RegExp('Save entry|Save invoice')));
     await t.pumpAndSettle();
     expect(find.text('Select the vendor.'), findsOneWidget);
 
@@ -55,7 +55,7 @@ void main() {
     expect(find.widgetWithText(TextField, 'Saudia'), findsOneWidget);
 
     // Picked: the save moves past the vendor check to the read-back.
-    await t.tap(find.text('Save entry'));
+    await t.tap(find.textContaining(RegExp('Save entry|Save invoice')));
     await t.pumpAndSettle();
     expect(find.text('Select the vendor.'), findsNothing);
     expect(find.textContaining('Saudia'), findsWidgets);

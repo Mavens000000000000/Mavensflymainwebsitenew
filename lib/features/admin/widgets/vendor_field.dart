@@ -223,8 +223,15 @@ class _VendorFieldState extends ConsumerState<VendorField> {
           key: const ValueKey('vendor-field'),
           controller: widget.controller,
           onTap: () => setState(() => _open = true),
-          onChanged: (_) {
-            widget.onPicked('');
+          onChanged: (t) {
+            // A name typed out in full is that vendor, tapped or not:
+            // left unlinked, the booking saved with a name and no
+            // vendor account behind it.
+            final typed = all
+                .where((v) =>
+                    v.name.trim().toLowerCase() == t.trim().toLowerCase())
+                .toList();
+            widget.onPicked(typed.length == 1 ? typed.single.id : '');
             setState(() => _open = true);
           },
           decoration: InputDecoration(

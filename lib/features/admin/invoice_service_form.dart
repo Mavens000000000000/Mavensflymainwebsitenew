@@ -32,6 +32,10 @@ Future<List<InvoiceItem>?> showInvoiceServiceForm(
   List<TravelPackage> packages = const [],
   List<Airport>? airports,
   String customerName = '',
+
+  /// The cost-and-margin calculator: a login that may enter costs AND
+  /// see profit. Everyone else types the selling price.
+  bool costing = false,
 }) =>
     showDialog<List<InvoiceItem>>(
       context: context,
@@ -39,7 +43,8 @@ Future<List<InvoiceItem>?> showInvoiceServiceForm(
           service: service,
           packages: packages,
           airports: airports,
-          customerName: customerName),
+          customerName: customerName,
+          costing: costing),
     );
 
 class _ServiceForm extends StatefulWidget {
@@ -47,7 +52,10 @@ class _ServiceForm extends StatefulWidget {
       {required this.service,
       required this.packages,
       this.airports,
-      this.customerName = ''});
+      this.customerName = '',
+      this.costing = false});
+
+  final bool costing;
 
   /// The invoice's customer: the traveller list opens on their account.
   final String customerName;
@@ -330,6 +338,7 @@ class _ServiceFormState extends State<_ServiceForm> {
   /// currency, the rate, extra charges and the margin. Internal only:
   /// nothing here is written on the invoice except the price it gives.
   Widget _pricing(String target, void Function(num sellingPkr) apply) {
+    if (!widget.costing) return const SizedBox.shrink();
     double? num(String k) =>
         double.tryParse(_ctrl(k).text.replaceAll(',', '').trim());
     final cost = num('pCost');

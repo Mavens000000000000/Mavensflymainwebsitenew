@@ -6,6 +6,7 @@ library;
 
 import '../../data/pricing_basis.dart';
 import 'widgets/profit_gate.dart';
+import '../../data/fx_api.dart';
 import 'widgets/fx_convert.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -293,6 +294,16 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
   final _costUnit = TextEditingController();
 
   bool get _locked => widget.vendorId.isNotEmpty;
+
+  /// Fills the ROE box from Daily ROE when nothing else filled it.
+  Future<void> _dailyRoe(String c) async {
+    if (c == 'PKR' || _rate.text.trim().isNotEmpty) return;
+    try {
+      final s = await ref.read(fxApiProvider).rate(c);
+      if (!mounted || _currency != c || s.missing) return;
+      if (_rate.text.trim().isEmpty) setState(() => _rate.text = s.rate);
+    } catch (_) {}
+  }
 
   /// The sale before charges and discount, and what is invoiced.
   num get _saleBase => parseAmount(_amount.text) ?? 0;
@@ -996,8 +1007,13 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'A sale on the customer\'s account, posted as a '
-                          'balanced entry.',
+                          _locked
+                              ? 'What this vendor billed and the sale it '
+                                    'belongs to. One save posts the bill to '
+                                    'the vendor and the sale to the agent or '
+                                    'customer.'
+                              : 'A sale on the customer\'s account, posted '
+                                    'as a balanced entry.',
                           maxLines: 2,
                           style: AppType.bodySmall(color: cc.textSecondary),
                         ),
@@ -1461,16 +1477,21 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                         width: w,
                                         label: const Text('Vendor billed in'),
                                         initialSelection: _currency,
-                                        onSelected: (v) => setState(() {
-                                          _currency = v ?? 'PKR';
-                                          final r =
-                                              rates?.rows[_currency]?.market ??
-                                              0;
-                                          _rate.text =
-                                              _currency == 'PKR' || r <= 0
-                                              ? ''
-                                              : '$r';
-                                        }),
+                                        onSelected: (v) {
+                                          setState(() {
+                                            _currency = v ?? 'PKR';
+                                            final r =
+                                                rates
+                                                    ?.rows[_currency]
+                                                    ?.market ??
+                                                0;
+                                            _rate.text =
+                                                _currency == 'PKR' || r <= 0
+                                                ? ''
+                                                : '$r';
+                                          });
+                                          _dailyRoe(_currency);
+                                        },
                                         dropdownMenuEntries: const [
                                           DropdownMenuEntry(
                                             value: 'PKR',
@@ -1552,17 +1573,6 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                               color: cc.textSecondary),
                                         ),
                                       ),
-                                    if (_currency != 'PKR' && _costPkr > 0)
-                                      SizedBox(
-                                        width: inner,
-                                        child: Text(
-                                          '$_currency ${_cost.text} at ROE '
-                                          '${_rate.text} = ${moneyPkr(_costPkr)}',
-                                          key: const ValueKey('entry-cost-pkr'),
-                                          style: AppType.bodySmall(
-                                              color: cc.textSecondary),
-                                        ),
-                                      ),
                                     cell(
                                       TextField(
                                         key: const ValueKey('entry-cost'),
@@ -1596,6 +1606,20 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                             labelText:
                                                 'Rate of exchange (PKR per 1 $_currency)',
                                           ),
+                                        ),
+                                      ),
+                                    // After the boxes, never before: a line
+                                    // appearing above them moved the Cost box
+                                    // and it lost the cursor after one digit.
+                                    if (_currency != 'PKR' && _costPkr > 0)
+                                      SizedBox(
+                                        width: inner,
+                                        child: Text(
+                                          '$_currency ${_cost.text} at ROE '
+                                          '${_rate.text} = ${moneyPkr(_costPkr)}',
+                                          key: const ValueKey('entry-cost-pkr'),
+                                          style: AppType.bodySmall(
+                                              color: cc.textSecondary),
                                         ),
                                       ),
                                     if (type.dept.isEmpty)
@@ -1763,7 +1787,13 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.check, size: 18),
-                      label: Text(_saving ? 'Saving…' : 'Save entry'),
+                      label: Text(
+                        _saving
+                            ? 'Saving…'
+                            : _locked
+                            ? 'Save invoice'
+                            : 'Save entry',
+                      ),
                     ),
                   ];
                   return wide

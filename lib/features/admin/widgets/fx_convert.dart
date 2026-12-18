@@ -29,7 +29,14 @@ class FxConvert extends ConsumerStatefulWidget {
       this.rateB2b,
       this.rateCost = false,
       this.onRatePicked,
-      this.onBasis});
+      this.onBasis,
+      this.onProblem});
+
+  /// Told why the amount typed cannot be saved yet (a foreign amount
+  /// with no ROE), or '' when there is nothing wrong. A form must
+  /// refuse to save while this is not empty: the rupee figure was not
+  /// worked out, so the amount would be dropped without a word.
+  final ValueChanged<String>? onProblem;
 
   /// Set on a cost box: offers the supplier cost from Service Rates.
   final bool rateCost;
@@ -192,6 +199,7 @@ class _FxConvertState extends ConsumerState<FxConvert> {
       _missing = false;
     });
     if (c == 'PKR') {
+      widget.onProblem?.call('');
       widget.onChanged(null);
       _work();
       return;
@@ -214,6 +222,11 @@ class _FxConvertState extends ConsumerState<FxConvert> {
   void _apply() {
     final units = double.tryParse(_amount.text.replaceAll(',', '').trim()) ?? 0;
     final rate = double.tryParse(_rate) ?? 0;
+    widget.onProblem?.call(_currency != 'PKR' && units > 0 && rate <= 0
+        ? '${widget.what} is typed in $_currency but has no ROE, so it '
+            'has no rupee amount. Type the ROE beside it, or change its '
+            'currency to PKR. Nothing was saved.'
+        : '');
     if (_currency == 'PKR' || units <= 0 || rate <= 0) {
       widget.onChanged(null);
       setState(() {});

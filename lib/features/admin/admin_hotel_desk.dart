@@ -32,6 +32,7 @@ import '../../data/models/finance_models.dart';
 import '../../data/models/hotel_procurement.dart';
 import '../../data/models/fx.dart';
 import '../../data/models/margin.dart';
+import 'widgets/profit_gate.dart';
 import '../../data/models/quote_status.dart';
 import '../../data/models/vendor.dart';
 import '../../data/vendor_urls.dart';
@@ -3194,6 +3195,8 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             size: 17),
         onPressed: () => showResendDialog(context, ref, r),
       ),
+      // Costs beside margins on one sheet: profit viewers only.
+      if (ref.watch(profitReportsVisibleProvider))
       IconButton(
         tooltip: 'Internal costing sheet (PDF) — supplier costs & '
             'margins. Never send to a customer',
@@ -5305,9 +5308,10 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                         AppType.h3().copyWith(fontSize: 15))),
                 if (insight != null && insight.quotation.costPkr > 0)
                   Text(
-                      'Supplier cost ${_rs(insight.quotation.costPkr)} · '
-                      'your margin ${_rs(insight.quotation.marginPkr)}'
-                      '${insight.quotation.rule.source.isEmpty ? '' : ' (${insight.quotation.rule.source})'}',
+                      // Margin: the CEO, and whoever the CEO gave profit.
+                      'Supplier cost ${_rs(insight.quotation.costPkr)}'
+                      '${!ref.watch(profitVisibleProvider) ? '' : ' · your margin ${_rs(insight.quotation.marginPkr)}'
+                              '${insight.quotation.rule.source.isEmpty ? '' : ' (${insight.quotation.rule.source})'}'}',
                       style: _tab(
                           AppType.bodySmall(color: cc.textSecondary)
                               .copyWith(fontSize: 12))),
@@ -5798,7 +5802,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
             if (insight != null && insight.quotation.costPkr > 0)
               Text(
                   'cost ${_rs(insight.quotation.costPkr)}'
-                  ' · margin ${_rs(insight.quotation.marginPkr)}',
+                  '${ref.watch(profitVisibleProvider) ? ' · margin ${_rs(insight.quotation.marginPkr)}' : ''}',
                   softWrap: false,
                   style: _tab(AppType.bodySmall(color: cc.textTertiary)
                       .copyWith(fontSize: 10.5))),
