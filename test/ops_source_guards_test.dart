@@ -272,7 +272,7 @@ const _frozen = <String, String>{
   'functions/booking-voucher.js':
       'ebbafdcd2d3f756491ec2cc623dbd1e1dfc4fb7af9608790ad79d4250730e55d',
   'functions/voucher-model.js':
-      '2d018552da11e22b4e0b590a63f06111caf0ceb1b319a1fb43620c906d4a4586',
+      'ddeddacde35e3ec7a63e11230571d1e6d1c6a4701b72baf8ae9e96c75ea08e76',
   'functions/voucher-pdf.js':
       '9dfb89313c5bd05900207cf181afe59a4b1dd5d8093df904555cfae671ee5c58',
   'functions/booking-mirror.js':

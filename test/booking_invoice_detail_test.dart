@@ -13,7 +13,9 @@ ConfirmedBooking _b(BookingComponent c) => ConfirmedBooking(
 
 void main() {
   test('every service that counts people counts infants', () {
-    for (final k in ['flight', 'hotel', 'visa', 'umrah', 'tour']) {
+    for (final k in [
+      'flight', 'hotel', 'visa', 'umrah', 'tour', 'transport', 'other',
+    ]) {
       final keys = {for (final f in bookingSpecFor(k).fields) f.key};
       expect(keys, containsAll(['adults', 'children', 'infants']), reason: k);
     }
@@ -163,5 +165,41 @@ void main() {
     final no = refreshedInvoiceLines(b, other);
     expect(no.lines, isEmpty);
     expect(no.problem, allOf(contains('95,000'), contains('90,000')));
+  });
+
+  test('bulk refresh: changes the old, counts the done, skips a moved total',
+      () {
+    ConfirmedBooking bk(String n, String inv, num sell) => ConfirmedBooking(
+            number: n,
+            customerName: 'Ali',
+            invoiceNumber: inv,
+            components: [
+              BookingComponent(
+                  id: 'c1',
+                  kind: 'hotel',
+                  sellPkr: sell,
+                  fields: const {'hotelName': 'Swissotel', 'city': 'Makkah'}),
+            ]);
+    InvoiceDoc inv(String n, List<InvoiceItem> items) => InvoiceDoc(
+        id: n,
+        number: n,
+        kind: 'invoice',
+        customerName: 'Ali',
+        phone: '',
+        dept: 'hotels',
+        items: items);
+    final b1 = bk('B1', 'I1', 1000), b2 = bk('B2', 'I2', 2000);
+    final b3 = bk('B3', 'I3', 3000), b4 = bk('B4', 'I4', 4000);
+    final plan = planInvoiceRefresh([
+      b1, b2, b3, b4,
+    ], [
+      inv('I1', const [InvoiceItem(title: 'Hotel', unitPkr: 1000)]),
+      inv('I2', bookingInvoiceLines(b2)),
+      inv('I3', const [InvoiceItem(title: 'Hotel', unitPkr: 3500)]),
+      // I4 is not loaded: left out without a word.
+    ]);
+    expect([for (final c in plan.change) c.invoice.number], ['I1']);
+    expect(plan.same, 1);
+    expect(plan.skipped.single, contains('I3'));
   });
 }

@@ -390,7 +390,7 @@ function voucherRows(key, f) {
           .join("  at  ")),
         row("Driver", f.driverName),
         row("Driver mobile", f.driverPhone),
-        row("Passengers", f.passengerCount),
+        row("Passengers", f.pax || f.passengerCount),
       ];
       break;
     case "visa":
@@ -444,6 +444,7 @@ function voucherRows(key, f) {
         row("Confirmation number", f.confirmationNumber),
         row("Service", f.serviceDescription),
         row("Date", f.serviceDate),
+        row("Travellers", f.pax),
       ];
   }
   return rows.filter(Boolean);

@@ -46,6 +46,7 @@ import '../../data/models/travel_package.dart';
 import '../../data/quotation_agents.dart';
 import '../../data/repositories.dart'
     show packagesProvider, paymentSettingsProvider;
+import 'traveller_invoice.dart' show showBulkInvoiceRefresh;
 import 'admin_providers.dart';
 import 'agent_statement.dart';
 import 'safeguards.dart';
@@ -315,6 +316,13 @@ class _AdminInvoicesSectionState
                       onPressed: () => showQuotationWork(context),
                       icon: const Icon(Icons.account_tree_outlined, size: 16),
                       label: const Text('Vendor costs to post'),
+                    ),
+                  if (canEditInvoices(me))
+                    OutlinedButton.icon(
+                      key: const ValueKey('invoices-bulk-refresh'),
+                      onPressed: () => showBulkInvoiceRefresh(context, ref),
+                      icon: const Icon(Icons.sync_outlined, size: 16),
+                      label: const Text('Refresh booking details'),
                     ),
                   if (canPostLedger(me))
                     OutlinedButton.icon(

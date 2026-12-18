@@ -21,6 +21,7 @@ import '../../data/models/permissions.dart';
 import '../../data/models/pilgrims.dart';
 import 'admin_invoices.dart' show showInvoiceEditor;
 import 'admin_providers.dart';
+import 'booking_providers.dart';
 import 'booking_repo.dart';
 import 'widgets/admin_ui.dart';
 
@@ -534,6 +535,137 @@ Future<void> refreshInvoiceFromBooking(
         backgroundColor: cc.error,
         content: Text('Invoice ${inv.number} was not changed. Your account '
             'may not be allowed to edit invoices; ask Accounts.')));
+  }
+}
+
+/// Every booking invoice whose lines would change, what is already as
+/// the booking has it, and what is left alone because its total would
+/// move (number and why).
+typedef InvoiceRefreshPlan = ({
+  List<({InvoiceDoc invoice, List<InvoiceItem> lines})> change,
+  int same,
+  List<String> skipped,
+});
+
+InvoiceRefreshPlan planInvoiceRefresh(
+    List<ConfirmedBooking> bookings, List<InvoiceDoc> invoices) {
+  final byNumber = {
+    for (final i in invoices)
+      if (i.kind == 'invoice') i.number: i,
+  };
+  final change = <({InvoiceDoc invoice, List<InvoiceItem> lines})>[];
+  final skipped = <String>[];
+  var same = 0;
+  String sig(List<InvoiceItem> l) => [for (final i in l) i.toMap()].toString();
+  for (final b in bookings) {
+    if (b.invoiceNumber.isEmpty || b.stage == BookingStage.cancelled) continue;
+    final inv = byNumber[b.invoiceNumber];
+    if (inv == null || inv.status == 'cancelled') continue;
+    final r = refreshedInvoiceLines(b, inv);
+    if (r.problem != null) {
+      skipped.add('${inv.number} (booking ${b.number}): its total differs '
+          'from the booking');
+    } else if (sig(r.lines) == sig(inv.items)) {
+      same++;
+    } else {
+      change.add((invoice: inv, lines: r.lines));
+    }
+  }
+  return (change: change, same: same, skipped: skipped);
+}
+
+/// One click for Accounts: every old booking invoice takes the full
+/// details of its booking. Totals never move; the ones that would are
+/// listed and left alone.
+Future<void> showBulkInvoiceRefresh(BuildContext context, WidgetRef ref) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final plan = planInvoiceRefresh(
+      ref.read(confirmedBookingsProvider).value ?? const [],
+      ref.read(invoicesProvider).value ?? const []);
+  final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+            title: const Text('Refresh invoice details from bookings'),
+            content: SizedBox(
+                width: 520,
+                child: SingleChildScrollView(
+                    child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                      Text(
+                          plan.change.isEmpty
+                              ? 'No invoice needs refreshing.'
+                              : '${plan.change.length} invoice'
+                                  '${plan.change.length == 1 ? '' : 's'} '
+                                  'will be rewritten from the booking, so '
+                                  'each prints the full details of its '
+                                  'services. No total changes; payments '
+                                  'and the ledger are not touched.',
+                          key: const ValueKey('bulk-refresh-summary')),
+                      if (plan.same > 0)
+                        Padding(
+                            padding: const EdgeInsets.only(top: AppSpace.sm),
+                            child: Text('${plan.same} already carry the '
+                                'full details.')),
+                      if (plan.skipped.isNotEmpty) ...[
+                        Padding(
+                            padding: const EdgeInsets.only(top: AppSpace.sm),
+                            child: Text(
+                                '${plan.skipped.length} left alone, because '
+                                'the amount would change. Edit these by '
+                                'hand in Invoices:',
+                                style: AppType.body(color: cc.warning))),
+                        for (final s in plan.skipped)
+                          Text('• $s',
+                              style:
+                                  AppType.bodySmall(color: cc.textSecondary)),
+                      ],
+                      Padding(
+                          padding: const EdgeInsets.only(top: AppSpace.sm),
+                          child: Text(
+                              'Only the invoices loaded on this screen are '
+                              'checked. Load older ones first to include '
+                              'them.',
+                              style:
+                                  AppType.bodySmall(color: cc.textTertiary))),
+                    ]))),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(plan.change.isEmpty ? 'Close' : 'Cancel')),
+              if (plan.change.isNotEmpty)
+                FilledButton(
+                    key: const ValueKey('bulk-refresh-confirm'),
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: Text('Refresh ${plan.change.length}')),
+            ],
+          ));
+  if (yes != true) return;
+  var done = 0;
+  try {
+    final db = FirebaseFirestore.instance;
+    // 400 a batch: under the 500-write limit.
+    for (var i = 0; i < plan.change.length; i += 400) {
+      final batch = db.batch();
+      final part = plan.change.skip(i).take(400).toList();
+      for (final c in part) {
+        batch.update(db.collection('invoices').doc(c.invoice.id),
+            {'items': [for (final l in c.lines) l.toMap()]});
+      }
+      await batch.commit();
+      done += part.length;
+    }
+    messenger.showSnackBar(SnackBar(
+        content: Text('$done invoice${done == 1 ? '' : 's'} now print the '
+            'full booking details.')));
+  } catch (_) {
+    messenger.showSnackBar(SnackBar(
+        backgroundColor: cc.error,
+        duration: const Duration(seconds: 10),
+        content: Text('$done of ${plan.change.length} invoices were '
+            'refreshed, then it stopped. Check your connection and that '
+            'your account may edit invoices, then press it again.')));
   }
 }
 
