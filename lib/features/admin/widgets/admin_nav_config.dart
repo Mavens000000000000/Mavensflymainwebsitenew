@@ -282,12 +282,6 @@ const kAdminNavItems = <AdminNavItem>[
       permissionKey: 'accountsDept',
       group: 'FINANCE'),
   AdminNavItem(
-      icon: Icons.request_page_outlined,
-      label: 'Agent Statements',
-      builderKey: 'agentStatements',
-      permissionKey: 'accountsDept',
-      group: 'FINANCE'),
-  AdminNavItem(
       icon: Icons.description_outlined,
       label: 'Statements',
       builderKey: 'statements',

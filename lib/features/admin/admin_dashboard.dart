@@ -360,9 +360,8 @@ final _sections = <_Section>[
   _Section(Icons.storefront_outlined, 'Vendors',
       () => const FinPartiesScreen(type: 'vendor'), _partyBook,
       group: 'FINANCE'),
-  _Section(Icons.request_page_outlined, 'Agent Statements',
-      () => const PartyStatementsScreen(type: 'agent'), _accountsDept,
-      group: 'FINANCE'),
+  // One Statements screen for customers and agents (owner,
+  // 2026-12-19): the separate Agent Statements entry was a duplicate.
   _Section(Icons.description_outlined, 'Statements',
       () => const PartyStatementsScreen(), _accountsDept,
       group: 'FINANCE'),
