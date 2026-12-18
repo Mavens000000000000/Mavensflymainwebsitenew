@@ -437,7 +437,7 @@ class _RoeState extends ConsumerState<DailyRoeDialog> {
                   'Accounts are kept in PKR. A transaction in another '
                   'currency is converted at the rate in force on its date '
                   'and keeps that rate for good.'
-                  '${o == null || o.canManage ? '' : ' You can view the rates; the CEO, the Accounts manager and the Operations manager change them.'}',
+                  '${o == null || o.canManage ? '' : ' You can view the rates; only the CEO and the Accounts manager change them. You can still type a different rate on your own entry.'}',
                   style: AppType.bodySmall(color: cc.textSecondary)),
               const SizedBox(height: AppSpace.md),
               if (_error != null)

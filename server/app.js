@@ -5864,10 +5864,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
 
   /*
    * Currencies and the daily rate of exchange (functions/fx.js). Every
-   * signed-in staff member reads them. The CEO, an Admin (Manager), the
-   * Accounts manager, the Operations manager and anyone given
-   * `fx.manage` change them. `fxCurrencies`, `fxDailyRates` and
-   * `fxOverrides` are opened by no Firestore rule.
+   * signed-in staff member reads them. Only the CEO and the Accounts
+   * manager add or change the daily rates, for every currency (owner,
+   * 19 Dec). Anyone who may make an entry may type its own rate for that
+   * entry, with a reason kept in `fxOverrides`. `fxCurrencies`,
+   * `fxDailyRates` and `fxOverrides` are opened by no Firestore rule.
    */
   const fxCaller = async (req, res) => {
     const gate = await requireStaffAny(req, ["accounts.view",
@@ -5881,14 +5882,21 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const staff = owner ? { name: "CEO", department: "super" }
       : ((await db.collection("staff").doc(gate.email).get()).data() || {});
     const deptAdmin = staff.role === "deptAdmin";
-    const granted = (staff.perms || {})["fx.manage"] === true;
-    const manage = owner || staff.role === "systemAdmin" || granted ||
-      (deptAdmin && ["accounts", "operations"].includes(staff.department));
-    // A rate typed over the daily one on a transaction.
-    const override = manage || worksAccounts(staff) ||
-      (staff.perms || {})["fx.override"] === true;
+    // The daily rates, for every currency: the CEO and the Accounts
+    // manager only (owner, 19 Dec).
+    const manage = owner || (deptAdmin && staff.department === "accounts");
+    // Who reads the override history and the currency report: as
+    // before the change, so nobody loses a report.
+    const oversee = manage || staff.role === "systemAdmin" ||
+      (staff.perms || {})["fx.manage"] === true ||
+      (deptAdmin && staff.department === "operations") ||
+      worksAccounts(staff);
+    // A rate typed over the daily one on an entry: anyone who may make
+    // the entry (each entry keeps its own gate). functions/fx.js still
+    // asks for a reason and records name, both rates and why.
+    const override = true;
     return { email: gate.email, name: String(staff.name || gate.email),
-      department: String(staff.department || ""), manage, override,
+      department: String(staff.department || ""), manage, override, oversee,
       seeAll: owner || staff.role === "systemAdmin" ||
         worksAccounts(staff) };
   };
@@ -5903,7 +5911,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         : pkToday();
       const [currencies, snap, ov] = await Promise.all([
         fx.listCurrencies(db), db.collection("fxDailyRates").get(),
-        who.manage || who.seeAll
+        who.oversee
           ? db.collection("fxOverrides").get() : { docs: [] }]);
       const rates = snap.docs.map((d) => ({ id: d.id, ...(d.data() || {}) }))
         .sort((a, b) => String(b.date).localeCompare(String(a.date)) ||
@@ -6021,7 +6029,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
     try {
       const who = await fxCaller(req, res);
       if (!who) return;
-      if (!who.manage && !who.seeAll) {
+      if (!who.oversee) {
         res.status(403).json({ error: "not authorised" });
         return;
       }
