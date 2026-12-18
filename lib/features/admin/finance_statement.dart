@@ -563,10 +563,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               // unlabelled glyph made the operator guess which was
               // which.
               Tooltip(
-                message: 'Export CSV',
+                message: 'Download this statement as an Excel file',
                 child: OutlinedButton.icon(
                   icon: const Icon(Icons.table_view_outlined, size: 16),
-                  label: const Text('CSV'),
+                  label: const Text('Excel'),
                   onPressed: () => exportSheet(
                   // Slugged, like every other exportSheet caller:
                   // the raw party name produced extensionless files
