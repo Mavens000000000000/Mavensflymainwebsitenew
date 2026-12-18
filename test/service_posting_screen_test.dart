@@ -175,6 +175,83 @@ class _FakeApi implements ServicePostingApi {
   }
 }
 
+/// The visa board as the server sends it since 19 Dec: the owner's
+/// import format, Passenger name, Passport number, Visa type, Gender.
+class _VisaApi extends _FakeApi {
+  _VisaApi(super.rows);
+  Map<String, String> saved = const {};
+
+  @override
+  Future<PostingBoard> board(String service) async {
+    final b = await super.board(service);
+    return PostingBoard(
+      service: b.service,
+      fields: const [
+        PostingField('name', 'Passenger name', 'text', true),
+        PostingField('passportNumber', 'Passport number', 'passport', true),
+        PostingField('nationality', 'Nationality', 'text', false, need: true),
+        PostingField('visaType', 'Visa type', 'text', true),
+        PostingField('gender', 'Gender', 'gender', false, need: true),
+        PostingField('agent', 'Agent', 'text', false),
+        PostingField('salePkr', 'Sale amount (PKR)', 'money', false),
+      ],
+      template: const [
+        ['Passenger name', 'Passport number', 'Visa type', 'Gender'],
+        ['Muhammad Ali', 'AB1234567', 'Umrah', 'Male'],
+      ],
+      rows: b.rows,
+      agents: b.agents,
+      batches: b.batches,
+      services: b.services,
+      canImport: b.canImport,
+      canPost: b.canPost,
+    );
+  }
+
+  @override
+  Future<ImportResult> import(String service, String source,
+      List<List<String>> table,
+      {required bool dryRun}) async {
+    calls.add('import dry=$dryRun rows=${table.length - 1}');
+    const keys = ['name', 'passportNumber', 'visaType', 'gender'];
+    return ImportResult(table.length - 1, table.length - 1, 0, 0, [
+      for (var i = 1; i < table.length; i++)
+        PreviewRow(i + 1, {
+          for (var c = 0; c < keys.length && c < table[i].length; c++)
+            keys[c]: table[i][c],
+        }, const [], '', ''),
+    ]);
+  }
+
+  @override
+  Future<List<String>> update(String id, Map<String, String> fields) async {
+    saved = fields;
+    return super.update(id, fields);
+  }
+}
+
+Future<_VisaApi> _pumpVisa(WidgetTester t, List<PostingRow> rows) async {
+  t.view.physicalSize = const Size(1800, 1000);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  final api = _VisaApi(rows);
+  await t.pumpWidget(ProviderScope(
+    overrides: [
+      servicePostingApiProvider.overrideWithValue(api),
+      travellerFilePickerProvider.overrideWithValue(() async => (
+            name: 'visas.csv',
+            bytes: Uint8List.fromList(utf8.encode(
+                'Passenger name,Passport number,Visa type,Gender\n'
+                'Ali Raza,AB1234567,Umrah,Male\n'
+                'Sara Khan,CD7654321,Visit,Female\n')),
+          )),
+    ],
+    child: const MaterialApp(home: Scaffold(body: ServicePostingScreen())),
+  ));
+  await t.pumpAndSettle();
+  return api;
+}
+
 Future<_FakeApi> _pump(WidgetTester t, List<PostingRow> rows,
     {bool canPost = true}) async {
   t.view.physicalSize = const Size(1800, 1000);
@@ -460,5 +537,102 @@ void main() {
     expect(api.calls.last, 'post 1 agent=AG1 rates=36190');
     expect(api.fx.$1['1'], (currency: 'SAR', amount: '470', rate: '77'));
     expect(api.fx.$2, isEmpty);
+  });
+
+  group('visa import format: name, passport, visa type, gender', () {
+    PostingRow withGender(String id, String name, String gender) {
+      final r = _row(id, name);
+      return PostingRow(
+        id: r.id,
+        line: r.line,
+        fields: {...r.fields, 'gender': gender},
+        errors: r.errors,
+        state: r.state,
+        agentId: r.agentId,
+        agentName: r.agentName,
+        importedAt: r.importedAt,
+        source: r.source,
+        postingRef: r.postingRef,
+        invoice: r.invoice,
+        postedBy: r.postedBy,
+        postedAt: r.postedAt,
+        paidPkr: r.paidPkr,
+        importStatus: r.importStatus,
+        allocation: r.allocation,
+        posting: r.posting,
+        payment: r.payment,
+        block: r.block,
+      );
+    }
+
+    test('the key columns follow the template, then other required fields',
+        () async {
+      final b = await _VisaApi(const []).board('visa');
+      expect([for (final f in keyFields(b)) f.key],
+          ['name', 'passportNumber', 'visaType', 'gender']);
+      // A board whose template lacks a required field still shows it.
+      final old = await _FakeApi(const []).board('visa');
+      expect([for (final f in keyFields(old)) f.key],
+          ['name', 'passportNumber', 'visaType']);
+    });
+
+    testWidgets('the table shows the four columns, gender included',
+        (t) async {
+      await _pumpVisa(t, [
+        withGender('1', 'Ali Raza', 'Male'),
+        withGender('2', 'Sara Khan', 'Female'),
+      ]);
+      for (final h in ['Passenger name', 'Passport number', 'Visa type',
+          'Gender']) {
+        expect(find.text(h), findsWidgets, reason: h);
+      }
+      expect(find.text('Female'), findsOneWidget);
+      expect(find.text('Male'), findsOneWidget);
+    });
+
+    testWidgets('the import check lists name, passport, visa type, gender',
+        (t) async {
+      final api = await _pumpVisa(t, const []);
+      await t.tap(find.text('Import Excel or CSV'));
+      await t.pumpAndSettle();
+      expect(find.text('Row 2: Ali Raza · AB1234567 · Umrah · Male'),
+          findsOneWidget);
+      expect(find.text('Row 3: Sara Khan · CD7654321 · Visit · Female'),
+          findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('posting-preview-import')));
+      await t.pumpAndSettle();
+      expect(api.calls.last, 'import dry=false rows=2');
+    });
+
+    testWidgets('the edit box picks Male or Female and saves it', (t) async {
+      final api = await _pumpVisa(t, [withGender('3', 'Bilal Khan', '')]);
+      await t.tap(find.byKey(const ValueKey('posting-edit-3')));
+      await t.pumpAndSettle();
+      expect(find.text('Gender (fill in later)'), findsOneWidget);
+      expect(find.textContaining('needed to post'), findsNothing);
+      await t.tap(find.byKey(const ValueKey('posting-edit-gender')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Female').last);
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('posting-edit-save')));
+      await t.pumpAndSettle();
+      expect(api.saved['gender'], 'Female');
+      expect(api.saved['name'], 'Bilal Khan');
+    });
+
+    testWidgets('a value from the sheet that is not Male or Female stays '
+        'listed until corrected', (t) async {
+      final api = await _pumpVisa(t, [withGender('5', 'Hina Shah', 'X')]);
+      await t.tap(find.byKey(const ValueKey('posting-edit-5')));
+      await t.pumpAndSettle();
+      expect(
+          find.descendant(
+              of: find.byKey(const ValueKey('posting-edit-gender')),
+              matching: find.text('X')),
+          findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('posting-edit-save')));
+      await t.pumpAndSettle();
+      expect(api.saved['gender'], 'X');
+    });
   });
 }

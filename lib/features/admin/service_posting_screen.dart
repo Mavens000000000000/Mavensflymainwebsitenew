@@ -336,7 +336,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
     final go = await showDialog<bool>(
         context: context,
         builder: (_) => _PreviewDialog(
-            file: file.name, result: preview, fields: _board!.fields));
+            file: file.name, result: preview, fields: keyFields(_board!)));
     if (go != true || !mounted) return;
     final done = await _run(
         () => _api.import(_service, file.name, table, dryRun: false));
@@ -937,6 +937,24 @@ class _State extends ConsumerState<ServicePostingScreen> {
   }
 }
 
+/// The columns that identify a row: the import template's columns in
+/// the template's order (for a visa: name, passport, visa type,
+/// gender), then any other required field. The table and the import
+/// check show these, so they match the sheet staff fill in.
+@visibleForTesting
+List<PostingField> keyFields(PostingBoard board) {
+  final byLabel = {for (final f in board.fields) f.label: f};
+  final out = <PostingField>[];
+  for (final h in board.template.isEmpty ? const <String>[] : board.template.first) {
+    final f = byLabel[h];
+    if (f != null && !out.contains(f)) out.add(f);
+  }
+  for (final f in board.fields) {
+    if (f.required && !out.contains(f)) out.add(f);
+  }
+  return out;
+}
+
 class _Table extends StatelessWidget {
   const _Table({
     required this.board,
@@ -960,10 +978,7 @@ class _Table extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cols = [
-      for (final f in board.fields)
-        if (f.required) f,
-    ].take(5).toList();
+    final cols = keyFields(board).take(5).toList();
     const wField = 120.0;
     final width = 44 + 48 + cols.length * wField + 160 + 100 + 260 + 400 + 180 + 96;
     Widget cell(double w, Widget child, {bool right = false}) => SizedBox(
@@ -1318,7 +1333,15 @@ class _EditDialogState extends State<_EditDialog> {
                       style: AppType.bodySmall(color: cc.error)),
                 ),
               for (final f in widget.fields)
-                if (f.key != 'agent')
+                if (f.key != 'agent' && f.type == 'gender')
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _GenderPick(
+                        key: ValueKey('posting-edit-${f.key}'),
+                        label: '${f.label}${f.need ? ' (fill in later)' : ''}',
+                        controller: _c[f.key]!),
+                  )
+                else if (f.key != 'agent')
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: TextField(
@@ -1329,7 +1352,7 @@ class _EditDialogState extends State<_EditDialog> {
                       decoration: InputDecoration(
                           isDense: true,
                           labelText:
-                              '${f.label}${f.required ? ' *' : f.need ? ' (needed to post)' : ''}${f.type == 'date' ? ' (year-month-day)' : ''}'),
+                              '${f.label}${f.required ? ' *' : f.need ? ' (fill in later)' : ''}${f.type == 'date' ? ' (year-month-day)' : ''}'),
                       onSubmitted: f.key == widget.fields.last.key
                           ? (_) => _save()
                           : null,
@@ -1348,4 +1371,35 @@ class _EditDialogState extends State<_EditDialog> {
               child: Text(_saving ? 'Saving…' : 'Save')),
         ],
       );
+}
+
+/// Male or Female, written into [controller] so the row saves it with
+/// the other fields. A value from the sheet that is neither (a failed
+/// row) stays listed until it is corrected.
+class _GenderPick extends StatefulWidget {
+  const _GenderPick(
+      {super.key, required this.label, required this.controller});
+  final String label;
+  final TextEditingController controller;
+
+  @override
+  State<_GenderPick> createState() => _GenderPickState();
+}
+
+class _GenderPickState extends State<_GenderPick> {
+  @override
+  Widget build(BuildContext context) {
+    final now = widget.controller.text;
+    final options = ['', 'Male', 'Female', if (!['', 'Male', 'Female'].contains(now)) now];
+    return DropdownButtonFormField<String>(
+      initialValue: now,
+      isDense: true,
+      decoration: InputDecoration(isDense: true, labelText: widget.label),
+      items: [
+        for (final o in options)
+          DropdownMenuItem(value: o, child: Text(o.isEmpty ? 'Not given' : o)),
+      ],
+      onChanged: (v) => setState(() => widget.controller.text = v ?? ''),
+    );
+  }
 }

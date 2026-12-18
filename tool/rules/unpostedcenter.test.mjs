@@ -28,11 +28,16 @@ await db.doc('parties/V1').set({ name: 'Saudi Visa Centre', type: 'vendor', enab
 await db.doc('parties/V2').set({ name: 'Makkah Towers', type: 'vendor', enabled: true });
 
 console.log('\n1. templates carry only what identifies the record');
-check('visa: what tracking needs, and no more', JSON.stringify(sp.template('visa')[0]) === JSON.stringify(['Passenger name', 'Passport number', 'Nationality', 'Passport expiry', 'Visa type', 'Visa country', 'Travel date', 'Return date']));
+check('visa: the owner\'s format: name, passport, visa type, gender', JSON.stringify(sp.template('visa')) === JSON.stringify([['Passenger name', 'Passport number', 'Visa type', 'Gender'], ['Muhammad Ali', 'AB1234567', 'Umrah', 'Male']]), JSON.stringify(sp.template('visa')));
 for (const s of Object.keys(sp.SERVICES)) {
   const t = sp.template(s);
-  check(`${s}: no agent, rate or note column, and it reads back`, !t[0].some((h) => /agent|sale|amount|note/i.test(h))
-    && sp.parseTable(s, [t[0], t[0].map((_, i) => t[1][i] || 'x')]).ok === true, t[0].join());
+  const own = t[1].map((v, i) => (i === 0 ? 'Zainab Bibi' : v));
+  const read = sp.parseTable(s, [t[0], t[1], own]);
+  check(`${s}: no agent, rate or note column; the example row is filled in, never imported, and a real row under it reads back`,
+    !t[0].some((h) => /agent|sale|amount|note/i.test(h)) && t[1].every((v) => String(v).trim())
+    && read.ok === true && read.rows.length === 1 && read.rows[0].fields.name === 'Zainab Bibi' && !read.rows[0].errors.length,
+    JSON.stringify([t, read]).slice(0, 400));
+  check(`${s}: a file with only the example row says so`, /only has the template's example row/.test(sp.parseTable(s, [t[0], t[1]]).error || ''));
 }
 check('an older sheet with every column is still read', sp.parseTable('visa', [['Traveller name', 'Passport No', 'Nationality', 'Visa type', 'Agent', 'Sale amount (PKR)'],
   ['Ali', 'AB1234567', 'Pakistani', 'Umrah', 'Al Noor Travels', '45,000']]).rows[0].fields.salePkr === 45000);

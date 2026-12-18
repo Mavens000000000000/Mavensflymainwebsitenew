@@ -82,6 +82,7 @@ const SERVICES = {
         "dateofexpiry", "doe"]),
       F("visaType", "Visa type", "text", ["visa", "type", "visacategory"],
         true),
+      F("gender", "Gender", "gender", ["sex", "malefemale"]),
       F("visaNumber", "Visa number", "text", ["visano"]),
       F("applicationDate", "Application date", "date", ["applied",
         "applieddate", "submissiondate", "submitted"]),
@@ -95,11 +96,11 @@ const SERVICES = {
       F("group", "Group", "text", ["groupname", "groupno", "groupnumber"]),
       AGENT, SALE, NOTE,
     ],
-    // A visa file that can be tracked: whose passport, valid until
-    // when, for which country.
-    template: ["name", "passportNumber", "nationality", "passportExpiry",
-      "visaType", "country", "travelDate", "returnDate"],
-    need: ["nationality", "passportExpiry", "country"],
+    // The owner's import format (19 Dec): who, which passport, which
+    // visa, male or female. Nationality, expiry and country are still
+    // read when a sheet carries them, and otherwise filled in later.
+    template: ["name", "passportNumber", "visaType", "gender"],
+    need: ["nationality", "passportExpiry", "country", "gender"],
     key: (f) => `${f.passportNumber}|${f.visaType.toLowerCase()}`,
     // "Umrah Visa" is not "Umrah Visa visa".
     title: (f) => `${/visa\s*$/i.test(String(f.visaType)) ? f.visaType : `${f.visaType} visa`} — ${f.name}`,
@@ -229,19 +230,44 @@ const SERVICES = {
 const serviceOf = (id) => (Object.prototype.hasOwnProperty.call(SERVICES, id)
   ? SERVICES[id] : null);
 
+/** What the template's example row shows, by field then by type. */
+const EXAMPLE = {
+  name: "Muhammad Ali", visaType: "Umrah", gender: "Male",
+  pnr: "ABC123", ticketNumber: "1572345678901", sector: "LHE-JED",
+  hotel: "Hilton Makkah", confirmationNumber: "HCN123456",
+  checkIn: "2027-01-15", checkOut: "2027-01-20",
+  pickup: "Jeddah Airport", dropoff: "Makkah hotel",
+  package: "15 days Umrah", destination: "Turkey",
+};
+const EXAMPLE_BY_TYPE = { text: "", passport: "AB1234567",
+  date: "2027-01-15", money: "45000", int: "1", gender: "Male" };
+const exampleOf = (f) => EXAMPLE[f.key] != null ? EXAMPLE[f.key]
+  : EXAMPLE_BY_TYPE[f.type];
+
 /**
  * The header row and one example row of a service's template: only
  * what identifies the record. Rates, agents, vendors and the rest are
  * completed in the console before posting; a sheet that carries more
- * columns is still read.
+ * columns is still read. The example row is never imported (see
+ * [isExampleRow]), so a sheet that keeps it imports only its own rows.
  */
 function template(service) {
   const s = serviceOf(service);
   if (!s) return [];
-  const example = { text: "", passport: "AB1234567", date: "2027-01-15",
-    money: "45000", int: "1" };
   const cols = s.template.map((k) => s.fields.find((f) => f.key === k));
-  return [cols.map((f) => f.label), cols.map((f) => example[f.type])];
+  return [cols.map((f) => f.label), cols.map(exampleOf)];
+}
+
+/** True when [fields] are exactly the template's example row. */
+function isExampleRow(service, fields) {
+  const s = serviceOf(service);
+  if (!s || !s.template.length) return false;
+  const same = (a, b) => String(a == null ? "" : a).trim().toLowerCase() ===
+    String(b == null ? "" : b).trim().toLowerCase();
+  return s.template.every((k) => {
+    const f = s.fields.find((x) => x.key === k);
+    return same((fields || {})[k], cleanField(f, exampleOf(f)).value);
+  });
 }
 
 /** Labels of what must still be filled in before a row can be posted. */
@@ -275,6 +301,12 @@ function cleanField(field, raw) {
     const n = Number(v);
     return Number.isInteger(n) && n >= 0 && n < 1000 ? { value: n }
       : { value: 0, error: `${field.label} "${v}" is not a whole number.` };
+  }
+  if (field.type === "gender") {
+    const g = { m: "Male", male: "Male", f: "Female", female: "Female" }[
+      v.toLowerCase().replace(/[^a-z]/g, "")];
+    return g ? { value: g }
+      : { value: v, error: `${field.label} "${v}" is not Male or Female.` };
   }
   if (field.type === "passport") {
     const p = v.toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -334,6 +366,7 @@ function parseTable(service, table) {
   }
   const seen = new Set();
   const rows = [];
+  let examples = 0;
   for (let r = 1; r < t.length; r++) {
     const line = Array.isArray(t[r]) ? t[r] : [];
     if (!line.some((c) => clip(c, 5))) continue;
@@ -342,12 +375,20 @@ function parseTable(service, table) {
       values[f.key] = at[f.key] == null ? "" : line[at[f.key]];
     }
     const { fields, errors } = cleanRow(service, values);
+    if (isExampleRow(service, fields)) {
+      examples++;
+      continue;
+    }
     const key = errors.length ? "" : s.key(fields);
     const duplicate = !!key && seen.has(key);
     if (key) seen.add(key);
     rows.push({ line: r + 1, fields, errors, key, duplicate });
   }
-  if (!rows.length) return { ok: false, error: "The file has no rows." };
+  if (!rows.length) {
+    return { ok: false, error: examples
+      ? "The file only has the template's example row. Add your own rows under the heading row."
+      : "The file has no rows." };
+  }
   return { ok: true, rows,
     columns: s.fields.filter((f) => at[f.key] != null).map((f) => f.key) };
 }
@@ -495,7 +536,7 @@ function invoiceItem(service, row) {
   const s = serviceOf(service);
   const f = row.fields || {};
   const details = s.fields
-    .filter((x) => !["agent", "salePkr", "note"].includes(x.key))
+    .filter((x) => !["agent", "salePkr", "note", "gender"].includes(x.key))
     .map((x) => ({ l: x.label, v: String(f[x.key] == null ? "" : f[x.key]) }))
     .filter((d) => d.v && d.v !== "0");
   const priced = fxNote(row.saleFx);
@@ -541,4 +582,5 @@ function publicRow(id, d, invoice, submittedPkr) {
 module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
   sheetDate, money, cleanRow, parseTable, rowId, statuses, postBlock,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
+  isExampleRow,
   withOverrides, summarise, cleanFx, fxNote };

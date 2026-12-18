@@ -46,7 +46,7 @@ console.log('\n1. a sheet is checked row by row');
   for (const s of ['visa', 'ticket', 'hotel', 'transport']) {
     const t = sp.template(s);
     check(`${s} template reads back through its own parser`,
-      sp.parseTable(s, [t[0], t[0].map((_, i) => t[1][i] || 'x')]).ok === true);
+      sp.parseTable(s, [t[0], t[1].map((v, i) => (i === 0 ? 'Zainab Bibi' : v))]).ok === true);
   }
   const hotel = sp.parseTable('hotel', [['Guest name', 'Hotel', 'City', 'Check-in', 'Check-out'],
     ['A', 'Swissotel', 'Makkah', '2027-01-10', '2027-01-05']]);
@@ -249,9 +249,32 @@ console.log('\n2. import, allocate, post, pay');
 }
 
 console.log('\nvisa files carry what tracking needs');
-check('a visa row without nationality, passport expiry and country cannot be posted',
+check('a visa row without nationality, passport expiry, country and gender is reminded of them',
   sp.missingOf('visa', { name: 'A', passportNumber: 'AB1', visaType: 'Umrah' }).join()
-    === 'Nationality,Passport expiry,Visa country');
+    === 'Nationality,Passport expiry,Visa country,Gender');
+
+console.log('\ngender in the visa import (owner format, 19 Dec)');
+{
+  const g = (v) => sp.parseTable('visa', [['Passenger name', 'Passport number', 'Visa type', 'Gender'], ['Ali', 'AB7654321', 'Umrah', v]]).rows[0];
+  check('M, male, F, FEMALE and "f." are read as Male or Female',
+    ['M', 'male', 'F', 'FEMALE', 'f.'].map((v) => g(v).fields.gender).join() === 'Male,Male,Female,Female,Female');
+  check('anything else is an error in words', /Gender "X" is not Male or Female/.test(g('X').errors.join()));
+  check('a blank gender is no error, only a reminder',
+    !g('').errors.length && g('').fields.gender === '' && sp.missingOf('visa', g('').fields).includes('Gender'));
+  const old = sp.parseTable('visa', [['Passenger name', 'Passport number', 'Visa type'], ['Ali', 'AB7654321', 'Umrah']]);
+  check('a sheet with no Gender column still imports', old.ok && old.rows.length === 1 && !old.rows[0].errors.length);
+  const t = sp.template('visa');
+  const keep = sp.parseTable('visa', [t[0], t[1], ['Sara Khan', 'CD7654321', 'Visit', 'F']]);
+  check('the example row left in the sheet is not imported; the real row is',
+    keep.ok && keep.rows.length === 1 && keep.rows[0].fields.name === 'Sara Khan' && keep.rows[0].fields.gender === 'Female');
+  const near = sp.parseTable('visa', [t[0], ['Muhammad Ali', 'AB1234567', 'Umrah', 'Female']]);
+  check('a row that differs from the example in one column is imported', near.ok && near.rows.length === 1);
+  const item = sp.invoiceItem('visa', { fields: { name: 'Ali', passportNumber: 'AB7654321', visaType: 'Umrah', gender: 'Male', salePkr: 45000 } });
+  check('gender stays off the invoice line, which reads as before',
+    !item.details.some((d) => d.l === 'Gender') && item.details.map((d) => d.l).join() === 'Passenger name,Passport number,Visa type');
+  check('the template column, the header the console reads, is "Gender"',
+    sp.SERVICES.visa.fields.find((f) => f.key === 'gender').aliases.includes('gender'));
+}
 
 console.log(`\n# tests ${pass + fail}\n# pass ${pass}\n# fail ${fail}`);
 process.exit(fail ? 1 : 0);
