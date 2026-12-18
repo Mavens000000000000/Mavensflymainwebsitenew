@@ -23,6 +23,7 @@ import '../../data/models/cms_models.dart'
     show InvoiceDoc, kServiceCategories, serviceCategoryLabel, serviceCategoryOf;
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
+import 'invoice_posting_queue.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
 import 'widgets/console_components.dart';
@@ -968,7 +969,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   : 'No transactions in this period',
               emptyHint: history.isEmpty
                   ? 'Nothing has ever been posted to ${party.name}\'s '
-                      'account.'
+                      'account. ${waitingHint(party, ref.watch(pendingLedgerInvoicesProvider), txns)}'
                   : '${party.name} has ${history.length} posted '
                       'entr${history.length == 1 ? 'y' : 'ies'} between '
                       '${_d.format(_firstEntry!)} and '

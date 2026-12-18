@@ -54,6 +54,37 @@ List<InvoiceDoc> pendingInvoices(List<InvoiceDoc> invoices, List<FinTxn> txns) {
       .compareTo(a.createdAt ?? DateTime(2000)));
 }
 
+/// Why a statement may be empty: what of [party]'s is not in its
+/// account yet. Empty words when nothing is waiting.
+String waitingHint(Party party, List<InvoiceDoc> pending, List<FinTxn> txns) {
+  final name = party.name.trim().toLowerCase();
+  final invoices = [
+    for (final i in pending)
+      if (i.agentId == party.id ||
+          (i.agentId.isEmpty &&
+              name.isNotEmpty &&
+              (i.customerName.trim().toLowerCase() == name ||
+                  i.agencyName.trim().toLowerCase() == name)))
+        i,
+  ];
+  final unapproved = txns
+      .where((t) => t.partyId == party.id && !t.voided && !t.approved)
+      .length;
+  final total = invoices.fold<num>(0, (s, i) => s + i.revenuePkr);
+  return [
+    if (invoices.isNotEmpty)
+      '${invoices.length} invoice${invoices.length == 1 ? ' is' : 's are'} '
+          'waiting to be posted (PKR ${MoneyFormat().format(total)}): '
+          '${invoices.take(3).map((i) => i.number).join(', ')}'
+          '${invoices.length > 3 ? ' and ${invoices.length - 3} more' : ''}. '
+          'Post ${invoices.length == 1 ? 'it' : 'them'} from Invoices, '
+          'under Waiting for Accounts.',
+    if (unapproved > 0)
+      '$unapproved posted entr${unapproved == 1 ? 'y is' : 'ies are'} '
+          'waiting for approval in Posting Center.',
+  ].join(' ');
+}
+
 /// Empty for everyone but Accounts and the CEO, and until both the
 /// invoices and the ledger have loaded.
 final pendingLedgerInvoicesProvider = Provider<List<InvoiceDoc>>((ref) {
