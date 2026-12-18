@@ -50,7 +50,8 @@ const _accounts = StaffMember(
   permsConfigured: true,
 );
 
-Future<void> _openNew(WidgetTester t, {FxApi fx = const _Fx()}) async {
+Future<void> _openNew(WidgetTester t,
+    {FxApi fx = const _Fx(), InvoiceDoc? existing}) async {
   t.view.physicalSize = const Size(1280, 2600);
   t.view.devicePixelRatio = 1.0;
   addTearDown(t.view.reset);
@@ -70,7 +71,8 @@ Future<void> _openNew(WidgetTester t, {FxApi fx = const _Fx()}) async {
       home: Scaffold(
         body: Builder(
           builder: (context) => TextButton(
-            onPressed: () => showInvoiceEditor(context, container),
+            onPressed: () =>
+                showInvoiceEditor(context, container, existing: existing),
             child: const Text('open'),
           ),
         ),
@@ -222,5 +224,36 @@ void main() {
     expect(box.enabled, isFalse);
     expect(_note(t), contains("1 SAR = PKR 77 (today's Daily ROE)"));
     expect(_note(t), isNot(contains('Type a rate')));
+  });
+
+  testWidgets('editing a part-paid SAR invoice keeps the money received: '
+      'the box is locked and nobody is told to clear it', (t) async {
+    const doc = InvoiceDoc(
+      id: 'inv2',
+      number: 'MF-INV-20261218-0002',
+      customerName: 'Bilal Ahmed',
+      phone: '+92 300 0000000',
+      dept: 'hotels',
+      currency: 'SAR',
+      fxRate: '75',
+      rateSource: 'daily',
+      totalFx: 1000,
+      items: [InvoiceItem(title: 'Hotel', unitPkr: 75000, unitFx: 1000)],
+      paidPkr: 52500,
+      status: 'partial',
+    );
+    await _openNew(t, existing: doc);
+    final paid = find.widgetWithText(MoneyField, 'Received so far (PKR)');
+    expect(paid, findsOneWidget);
+    expect(t.widget<MoneyField>(paid).enabled, isFalse);
+    expect(find.byKey(const ValueKey('invoice-fx-received')), findsOneWidget);
+    expect(
+        t.widget<Text>(find.byKey(const ValueKey('invoice-fx-received'))).data,
+        'Received so far PKR 52,500  ·  balance about PKR 22,500');
+    await t.tap(find.text('Save invoice'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('Clear those boxes'), findsNothing);
+    expect(find.textContaining('is more than the invoice total'), findsNothing);
   });
 }

@@ -2423,10 +2423,22 @@ Future<void> showInvoiceEditor(
                     key: const ValueKey('invoice-fx-pkr'),
                     style: AppType.bodySmall(color: cc.textSecondary)),
               ),
-            if (livePaid > 0) ...[
+            if (livePaid > 0 && !foreign()) ...[
               line('Paid (advance)', livePaid),
               line('Balance', liveTotal - livePaid),
             ],
+            // A SAR invoice's money in is kept in rupees at the rate it
+            // was received at: shown in rupees, never as SAR.
+            if (livePaid > 0 && foreign())
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                    'Received so far ${formatPkr(livePaid)}'
+                    '${fxRateNow() > 0 ? '  ·  balance about '
+                        '${formatPkr(money2(liveTotal * fxRateNow() - livePaid))}' : ''}',
+                    key: const ValueKey('invoice-fx-received'),
+                    style: AppType.bodySmall(color: cc.textSecondary)),
+              ),
           ]),
         );
       });
@@ -3233,8 +3245,15 @@ Future<void> showInvoiceEditor(
                 AdaptiveRow(spacing: AppSpace.sm, children: [
                   Expanded(
                     child: MoneyField(
-                      label: 'Paid amount (advance)',
+                      label: foreign()
+                          ? 'Received so far (PKR)'
+                          : 'Paid amount (advance)',
                       controller: paid,
+                      // On a SAR/USD/AED invoice money is recorded with
+                      // "Receive payment", with its own rate and the
+                      // exchange difference; editing the invoice keeps
+                      // what was received and never asks to clear it.
+                      enabled: !foreign(),
                       hintText: 'e.g. 100,000',
                       onChanged: (_) => setLocal(() {}),
                     ),
@@ -3382,7 +3401,7 @@ Future<void> showInvoiceEditor(
               if (foreign() &&
                   (marginAmount != 0 ||
                       taxAmount != 0 ||
-                      paidAmount != 0 ||
+                      paidAmount != (existing?.paidPkr ?? 0) ||
                       pct != 0)) {
                 setLocal(() => showFormError('On a $currency invoice, '
                     'add charges and tax as their own lines, give the '
@@ -3422,7 +3441,7 @@ Future<void> showInvoiceEditor(
                   money2((subtotal * pct / 100).round() + discountAmount);
               final totalPkr =
                   subtotal - discountTotal + marginAmount + taxAmount;
-              if (paidAmount > totalPkr) {
+              if (!foreign() && paidAmount > totalPkr) {
                 setLocal(() => showFormError(
                     'Paid amount (advance) ${formatPkr(paidAmount)} '
                     'is more than the invoice total '
@@ -3445,6 +3464,8 @@ Future<void> showInvoiceEditor(
               var saveItems = parsedItems;
               var saveDiscount = discountAmount;
               var saveFxRate = existing?.fxRate ?? '';
+              // What the invoice comes to in rupees, for its status.
+              num statusTotalPkr = totalPkr;
               var saveRateSource = existing?.rateSource ?? '';
               num saveTotalFx = 0;
               if (foreign()) {
@@ -3487,6 +3508,7 @@ Future<void> showInvoiceEditor(
                 ];
                 saveDiscount = money2(discountAmount * rate);
                 saveTotalFx = totalPkr;
+                statusTotalPkr = money2(totalPkr * rate);
               } else if (existing != null && existing.isForeign) {
                 // Made from a quotation: its rate stands; the foreign
                 // total follows the rupee total.
@@ -3526,7 +3548,7 @@ Future<void> showInvoiceEditor(
                     ? 'cancelled'
                     : paidAmount <= 0
                         ? 'unpaid'
-                        : totalPkr > 0 && paidAmount >= totalPkr
+                        : statusTotalPkr > 0 && paidAmount >= statusTotalPkr
                             ? 'paid'
                             : 'partial',
                 notes: notes.text.trim(),
