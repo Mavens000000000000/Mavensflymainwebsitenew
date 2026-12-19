@@ -26,7 +26,7 @@ const _invoice = InvoiceDoc(
   bookingNumber: 'MF-BKG-261219-112439',
   items: [
     InvoiceItem(
-        title: 'Visa · Umrah Visa · Saudia · 15 Days · kashif MTTL',
+        title: 'Visa · Umrah Visa · Saudia · 15 Days',
         qty: 3,
         unitPkr: 37730,
         details: [
@@ -40,8 +40,7 @@ const _invoice = InvoiceDoc(
           ItemDetail('Calculation', 'PKR 37,730 per person × 3 persons = PKR 113,190'),
         ]),
     InvoiceItem(
-        title: 'Visa · Dubai Visa · UAE · 30 Days · 2 adults · '
-            'Shah Sheraz DXB VISAS',
+        title: 'Visa · Dubai Visa · UAE · 30 Days · 2 adults',
         qty: 2,
         unitPkr: 25025,
         details: [ItemDetail('Duration', '30 Days')]),

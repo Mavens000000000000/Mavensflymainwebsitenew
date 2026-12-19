@@ -8,7 +8,12 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../../../data/invoice_service_lines.dart'
-    show kRupeeSourceLabel, perPersonCalculation;
+    show
+        isLegacyPerPersonTransport,
+        isTransportLine,
+        kRupeeSourceLabel,
+        perPersonCalculation,
+        vehiclesOnInvoiceLine;
 import '../../../data/models/cms_models.dart';
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
@@ -166,25 +171,22 @@ Future<Uint8List> buildInvoicePdfBytes(
     // facts (e.g. only "Travellers 3"): dropping it left invoices
     // reading just the heading. Segments a fact already says are
     // not repeated.
-    final said = shown.map((d) => d.value.toLowerCase()).join(' · ');
-    final rest = [
-      for (final s in item.title.split(' · ').skip(1))
-        if (s.trim().isNotEmpty && !said.contains(s.trim().toLowerCase()))
-          s.trim(),
-    ];
+    final rest = item.enteredDetailSegments;
     final facts = [
-      // Per service, per person, rate first — never a lump-sum total
-      // alone (owner rule). A hotel line's figure is its per-person
-      // share of the room total, labelled as such.
+      // Per service, rate first — per person, except transport
+      // whose rate is per vehicle for the route (owner rule). A
+      // hotel line's figure is its per-person share of the room
+      // total, labelled as such.
       if (!isReceipt)
         ItemDetail(
-            'Per person',
+            isTransportLine(item) ? 'Per vehicle' : 'Per person',
             perPersonCalculation(item,
                 currency: cur,
                 total: inFx ? lineFx(item) : item.totalPkr,
                 unit: inFx ? item.unitFx : item.unitPkr)),
-      if (rest.isNotEmpty && shown.isNotEmpty && shown.length <= 2)
-        ItemDetail('Details', rest.join(' · ')),
+      // Always: however many facts the line carries, the entered
+      // hotel / airline / visa wording prints (owner, 19 Dec).
+      if (rest.isNotEmpty) ItemDetail('Details', rest.join(' · ')),
       ...shown,
     ];
     if (facts.isEmpty && rest.isEmpty) {
@@ -420,9 +422,22 @@ Future<Uint8List> buildInvoicePdfBytes(
                 children: [
                   cell(pw.Text('${i + 1}', style: body), 0),
                   cell(itemCell(item), 1),
-                  cell(pw.Text('${item.qty}', style: body), 2),
+                  // A legacy per-person transport line displays as
+                  // the vehicle rate it is: qty is its vehicles,
+                  // price the route rate, total unchanged.
                   cell(
-                      pw.Text(_money.format(inFx ? item.unitFx : item.unitPkr),
+                      pw.Text(
+                          '${isLegacyPerPersonTransport(item) ? vehiclesOnInvoiceLine(item) : item.qty}',
+                          style: body),
+                      2),
+                  cell(
+                      pw.Text(
+                          _money.format(isLegacyPerPersonTransport(item)
+                              ? (inFx ? lineFx(item) : item.totalPkr) /
+                                  vehiclesOnInvoiceLine(item)
+                              : inFx
+                                  ? item.unitFx
+                                  : item.unitPkr),
                           style: body),
                       3),
                   cell(
@@ -438,8 +453,8 @@ Future<Uint8List> buildInvoicePdfBytes(
         ),
         if (!isReceipt) ...[
           pw.SizedBox(height: 12),
-          // The whole working at the end, per service per person,
-          // then the grand total in the totals block below it.
+          // The whole working at the end, per service (per person,
+          // per vehicle for transport), then the grand total.
           pw.Container(
             width: double.infinity,
             padding: const pw.EdgeInsets.symmetric(
@@ -452,7 +467,7 @@ Future<Uint8List> buildInvoicePdfBytes(
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                pw.Text('CALCULATION — PER SERVICE, PER PERSON',
+                pw.Text('CALCULATION — PER SERVICE',
                     style: pw.TextStyle(
                         color: mfNavy,
                         fontSize: 8.5,
@@ -463,7 +478,7 @@ Future<Uint8List> buildInvoicePdfBytes(
                   pw.Padding(
                     padding: const pw.EdgeInsets.only(bottom: 2),
                     child: pw.Text(
-                        '${i + 1}. ${item.cleanHeading}: '
+                        '${i + 1}. ${withCityNames(item.calculationLabel)}: '
                         '${perPersonCalculation(item, currency: cur, total: inFx ? lineFx(item) : item.totalPkr, unit: inFx ? item.unitFx : item.unitPkr)}',
                         style: const pw.TextStyle(fontSize: 8.5)),
                   ),

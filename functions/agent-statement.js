@@ -55,8 +55,19 @@ function itemWords(item) {
   const rest = linked ? facts.filter((f) =>
     !/^(Traveller|Passport|Passenger name|Guest name|Passport number):/
       .test(f)) : facts;
+  // The entered wording no fact already says — hotel name, airline,
+  // visa type — prints however sparse the stored facts are. A segment
+  // counts as said only when every word of it stands in the heading
+  // or a fact.
+  const words = (s) => new Set(String(s).toLowerCase()
+    .split(/[^a-z0-9]+/).filter(Boolean));
+  const saidWords = new Set([...words(head),
+    ...facts.flatMap((f) => [...words(f)])]);
+  const entered = title.split(" · ").slice(1).map((s) => s.trim())
+    .filter((s) => s && ![...words(s)].every((w) => saidWords.has(w)));
   const text = linked ? [title, ...rest].join(" · ")
-    : facts.length ? `${head} - ${facts.join(" · ")}` : title;
+    : facts.length || entered.length
+      ? `${head} - ${[...entered, ...facts].join(" · ")}` : title;
   return (qty > 1 ? `${qty} x ${text}` : text).slice(0, 900);
 }
 

@@ -122,6 +122,38 @@ List<int> costLineIndexesOf(String description) => [
         if (int.tryParse(m.group(1)!) case final int n when n >= 1) n - 1,
     ];
 
+/// The service detail a vendor's ledger / statement line carries for
+/// a cost bill (or its reversal): ONLY the costed service line(s),
+/// whole — hotel name, airline, visa type, travellers — never the
+/// invoice's other services and never a selling price. Empty for
+/// anything that is not a cost entry.
+List<String> costStatementDetails(
+    FinTxn txn, Iterable<InvoiceDoc> invoices) {
+  if (txn.voucher != VoucherType.bill && !txn.refNo.contains('-COST-')) {
+    return const [];
+  }
+  InvoiceDoc? invoice;
+  for (final d in invoices) {
+    if (d.kind != 'invoice') continue;
+    if ((txn.invoiceId ?? '').isNotEmpty && d.id == txn.invoiceId) {
+      invoice = d;
+      break;
+    }
+    if (d.number.isNotEmpty && txn.refNo.startsWith('${d.number}-COST-')) {
+      invoice = d;
+      break;
+    }
+  }
+  if (invoice == null) return const [];
+  return [
+    'Against invoice ${invoice.number}'
+        '${invoice.customerName.isEmpty ? '' : ' · ${invoice.customerName}'}'
+        '${invoice.bookingNumber.isEmpty ? '' : ' · Booking ${invoice.bookingNumber}'}',
+    for (final i in costLineIndexesOf(txn.description))
+      if (i < invoice.items.length) invoice.items[i].statementLine,
+  ];
+}
+
 /// The vendors offered for a cost of [service]: those marked as
 /// supplying it. When none is marked yet, or [all] is asked for, every
 /// vendor. [keep] (the vendor already chosen) is never dropped.
@@ -187,11 +219,15 @@ typedef ServiceCostLink = ({
   num amountPkr,
 
   /// Owner rule: costing is entered per person, never as a lump-sum
-  /// total. [fxAmount]/[amountPkr] are the bill totals the ledger
-  /// posts; these carry the per-person working behind them.
+  /// total — except transport, whose rate is per vehicle for the
+  /// route (persons never multiply it). [fxAmount]/[amountPkr] are
+  /// the bill totals the ledger posts; these carry the working
+  /// behind them: [persons] is the unit count (persons, or vehicles
+  /// when [perVehicle]), [perPersonFx]/[perPersonPkr] the unit cost.
   int persons,
   num perPersonFx,
   num perPersonPkr,
+  bool perVehicle,
 });
 
 /// The per-person cost working as it is written on the vendor bill:
@@ -211,6 +247,28 @@ String perPersonCostWords({
         '= PKR ${money.format(amountPkr)}';
   }
   return '$currency ${money.format(perPersonFx)} per person × $who '
+      '= $currency ${money.format(fxAmount)} '
+      'at ${money.format(fxRate)} = PKR ${money.format(amountPkr)}';
+}
+
+/// The per-vehicle cost working of a transport vendor bill:
+/// `PKR 20,000 per vehicle × 1 vehicle = PKR 20,000`. The route
+/// rate stands however many people ride in the vehicle.
+String perVehicleCostWords({
+  required String currency,
+  required num perVehicleFx,
+  required int vehicles,
+  required num fxAmount,
+  required double fxRate,
+  required num amountPkr,
+}) {
+  final money = MoneyFormat();
+  final who = '$vehicles vehicle${vehicles == 1 ? '' : 's'}';
+  if (currency == 'PKR') {
+    return 'PKR ${money.format(perVehicleFx)} per vehicle × $who '
+        '= PKR ${money.format(amountPkr)}';
+  }
+  return '$currency ${money.format(perVehicleFx)} per vehicle × $who '
       '= $currency ${money.format(fxAmount)} '
       'at ${money.format(fxRate)} = PKR ${money.format(amountPkr)}';
 }

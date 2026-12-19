@@ -42,6 +42,25 @@ class _State extends ConsumerState<_ForeignPayment> {
   late final _amount = TextEditingController(text: '${widget.doc.balanceFx}');
   final _rate = TextEditingController();
   final _reason = TextEditingController();
+
+  /// The rupee side, kept in step both ways with the foreign
+  /// amount: PKR typed + rate typed fills the foreign amount
+  /// automatic, foreign typed fills the rupees.
+  final _pkr = TextEditingController();
+  String _lastEdited = 'fx';
+  bool _reasonDemanded = false;
+
+  void _syncFromFx() {
+    final pkr = fxToPkr(parseMoneyInput(_amount.text).value, _today);
+    if (pkr != null) _pkr.text = '$pkr';
+  }
+
+  void _syncFromPkr() {
+    final fx = fxFromPkr(parseAmount(_pkr.text), _today);
+    if (fx != null) _amount.text = fxAmountText(fx);
+  }
+
+  void _syncFx() => _lastEdited == 'pkr' ? _syncFromPkr() : _syncFromFx();
   String _method = 'Bank Transfer';
   String _accountId = kBankId;
   DateTime _paidOn = DateTime.now();
@@ -78,7 +97,12 @@ class _State extends ConsumerState<_ForeignPayment> {
         .read(fxApiProvider)
         .rate(widget.doc.currency, date: day)
         .then((s) {
-          if (mounted && _day == day) setState(() => _stamp = s);
+          if (mounted && _day == day) {
+            setState(() {
+              _stamp = s;
+              _syncFx();
+            });
+          }
         })
         .catchError((_) {
           if (mounted && _day == day) {
@@ -93,6 +117,7 @@ class _State extends ConsumerState<_ForeignPayment> {
     _amount.dispose();
     _rate.dispose();
     _reason.dispose();
+    _pkr.dispose();
     super.dispose();
   }
 
@@ -151,7 +176,10 @@ class _State extends ConsumerState<_ForeignPayment> {
             '${left > 0 ? ' $cur ${_n.format(left)} is still owed.' : ' The invoice is paid.'}',
       );
     } on FxFailure catch (e) {
-      setState(() => _error = e.message);
+      setState(() {
+        _error = e.message;
+        if (e.message.contains('why the rate')) _reasonDemanded = true;
+      });
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -190,9 +218,28 @@ class _State extends ConsumerState<_ForeignPayment> {
                     key: const ValueKey('fx-payment-amount'),
                     controller: _amount,
                     keyboardType: TextInputType.number,
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) => setState(() {
+                      _lastEdited = 'fx';
+                      _syncFromFx();
+                    }),
                     decoration: InputDecoration(
                       labelText: 'Amount received ($cur) *',
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.sm),
+                  TextField(
+                    key: const ValueKey('fx-payment-amount-pkr'),
+                    controller: _pkr,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => setState(() {
+                      _lastEdited = 'pkr';
+                      _syncFromPkr();
+                    }),
+                    decoration: InputDecoration(
+                      labelText: 'Amount (PKR)',
+                      prefixText: 'Rs  ',
+                      helperText: 'Type rupees and the rate — the '
+                          '$cur amount fills in automatic.',
                     ),
                   ),
                   const SizedBox(height: AppSpace.smd),
@@ -247,7 +294,7 @@ class _State extends ConsumerState<_ForeignPayment> {
                           : cc.textSecondary,
                     ),
                   ),
-                  if (_stamp?.canOverride ?? false) ...[
+                  if ((_stamp?.canOverride ?? false) || _stamp == null) ...[
                     const SizedBox(height: AppSpace.sm),
                     Row(
                       children: [
@@ -255,7 +302,7 @@ class _State extends ConsumerState<_ForeignPayment> {
                           child: TextField(
                             controller: _rate,
                             keyboardType: TextInputType.number,
-                            onChanged: (_) => setState(() {}),
+                            onChanged: (_) => setState(_syncFx),
                             decoration: InputDecoration(
                               labelText: 'Different rate (optional)',
                               errorText: parseRateInput(_rate.text).error,
@@ -268,8 +315,10 @@ class _State extends ConsumerState<_ForeignPayment> {
                         Expanded(
                           child: TextField(
                             controller: _reason,
-                            decoration: const InputDecoration(
-                              labelText: 'Reason for the rate',
+                            decoration: InputDecoration(
+                              labelText: _reasonDemanded
+                                  ? 'Reason for the rate *'
+                                  : 'Reason for the rate',
                               isDense: true,
                             ),
                           ),

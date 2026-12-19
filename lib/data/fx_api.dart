@@ -55,6 +55,45 @@ import 'api_base.dart';
   return (value: v, error: null);
 }
 
+/// Rupees from a foreign amount at [rate] (PKR per 1 unit), held to
+/// two places — the ledger figure. Null when either side is unusable.
+num? fxToPkr(num? fx, num? rate) =>
+    fx == null || rate == null || fx <= 0 || rate <= 0
+        ? null
+        : money2(fx * rate);
+
+/// The foreign amount a rupee figure comes to at [rate]: PKR 250,000
+/// at 77 is SAR 3,246.75. Rounded to the currency's [decimals], so
+/// converting back lands within a rupee of the rupees typed.
+num? fxFromPkr(num? pkr, num? rate, {int decimals = 2}) {
+  if (pkr == null || rate == null || pkr <= 0 || rate <= 0) return null;
+  final f = decimals <= 0 ? 1 : (decimals == 1 ? 10 : 100);
+  return (pkr / rate * f).round() / f;
+}
+
+/// How a foreign amount is written into its box: no trailing zeros.
+String fxAmountText(num v) =>
+    v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(2);
+
+/// Whether a typed [rate] needs a reason on record. Only a rate that
+/// truly differs from the daily one does: the daily rate itself, and
+/// a rate typed when there is no daily rate to differ from, post
+/// without one. While the daily rate is still loading (or failed to
+/// load) the reason box must still be SHOWN — the server may yet
+/// find a different daily rate — so that case answers true for
+/// showing the field, and the server has the last word.
+bool fxRateNeedsReason({
+  required double? rate,
+  required bool stampLoaded,
+  required bool stampMissing,
+  required double stampValue,
+}) {
+  if (rate == null || rate <= 0) return false;
+  if (!stampLoaded) return true;
+  if (stampMissing) return false;
+  return rate != stampValue;
+}
+
 /// The Pakistan day of [at] (yyyy-mm-dd): the day the server stamps a
 /// rate for and posts an entry on, wherever the browser is.
 String pkDayOf(DateTime at) =>

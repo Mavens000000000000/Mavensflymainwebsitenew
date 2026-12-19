@@ -2,6 +2,8 @@
 // invoicing — total nahi. Rates are entered and shown per person;
 // the end of the invoice and the vendor bill shows the whole
 // calculation, then the grand total. Totals reconcile exactly.
+// Corrected same evening: transport has NO per-person rate — the
+// rate is per vehicle for the route, however many people ride.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/invoice_costs.dart';
 import 'package:mavensfly/data/invoice_service_lines.dart';
@@ -57,15 +59,62 @@ void main() {
         '= PKR 130,899.99 + rounding PKR 0.01 = PKR 130,900');
   });
 
-  test('transport invoices per person, not per vehicle total', () {
-    final t = transportLine(
-        route: 'Jeddah Airport › Makkah Hotel',
-        vehicles: 1,
-        persons: 3,
-        ratePkr: 3080);
-    expect([t.qty, t.totalPkr], [3, 9240]);
-    expect(perPersonCalculation(t),
-        'PKR 3,080 per person × 3 persons = PKR 9,240');
+  test('transport: rate per vehicle for the route, persons never '
+      'multiply it', () {
+    for (final persons in [2, 3, 4]) {
+      final t = transportLine(
+          route: 'Jeddah Airport › Makkah Hotel',
+          vehicle: 'HiAce',
+          vehicles: 1,
+          persons: persons,
+          passengers: 'Adeeba, Rameen, Shahzad',
+          ratePkr: 20000);
+      expect([t.qty, t.totalPkr], [1, 20000]);
+      expect(perPersonCalculation(t),
+          'PKR 20,000 per vehicle × 1 vehicle = PKR 20,000');
+      expect(t.title, contains('HiAce'));
+      expect(t.title, isNot(contains('per person')));
+    }
+    // A bigger vehicle is a different rate; two vehicles double.
+    final two = transportLine(
+        route: 'Makkah › Madinah',
+        vehicle: 'GMC',
+        vehicles: 2,
+        persons: 4,
+        ratePkr: 20000);
+    expect([two.qty, two.totalPkr], [2, 40000]);
+    expect(perPersonCalculation(two),
+        'PKR 20,000 per vehicle × 2 vehicles = PKR 40,000');
+  });
+
+  test('legacy per-person transport line shows its total as the '
+      'vehicle rate, total unchanged', () {
+    const old = InvoiceItem(
+        title: 'Transport · Jeddah Airport › Makkah Hotel · '
+            '6 Dec 2026 · 3 persons (per person)',
+        qty: 3,
+        unitPkr: 3080,
+        details: [
+          ItemDetail('Route', 'Jeddah Airport › Makkah Hotel'),
+          ItemDetail('Vehicle', 'HiAce'),
+          ItemDetail('Persons', '3'),
+          ItemDetail('Vehicles', '1'),
+        ]);
+    expect(old.totalPkr, 9240);
+    expect(perPersonCalculation(old),
+        'PKR 9,240 per vehicle × 1 vehicle = PKR 9,240');
+  });
+
+  test('transport vendor cost words: per vehicle, then the bill', () {
+    expect(
+        perVehicleCostWords(
+            currency: 'PKR',
+            perVehicleFx: 20000,
+            vehicles: 1,
+            fxAmount: 0,
+            fxRate: 1,
+            amountPkr: 20000),
+        'PKR 20,000 per vehicle × 1 vehicle = PKR 20,000');
   });
 
   test('ticket fare is one person at their own fare', () {
@@ -141,8 +190,9 @@ void main() {
             farePkr: 115115),
       transportLine(
           route: 'Jeddah Airport › Makkah Hotel',
+          vehicle: 'HiAce',
           persons: 3,
-          ratePkr: 3080),
+          ratePkr: 9240),
     ];
     expect(lines.fold<num>(0, (s, l) => s + l.totalPkr), 656040);
   });

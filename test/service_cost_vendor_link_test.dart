@@ -49,6 +49,7 @@ const _link = (
   persons: 3,
   perPersonFx: 470,
   perPersonPkr: 36190,
+  perVehicle: false,
 );
 
 class _Writer implements InvoiceCostWriter {

@@ -21,7 +21,7 @@ import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
 import '../../data/invoice_costs.dart';
 import '../../data/invoice_service_lines.dart'
-    show personsOnInvoiceLine;
+    show costUnitsOnInvoiceLine, isTransportLine;
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/models/permissions.dart';
@@ -137,13 +137,21 @@ Future<List<String>> postServiceCostLinks({
       now: now ?? DateTime.now(),
       note: [
         costLineTag(c.lineIndex, title),
-        perPersonCostWords(
-            currency: link.currency,
-            perPersonFx: link.perPersonFx,
-            persons: link.persons,
-            fxAmount: link.fxAmount,
-            fxRate: link.fxRate,
-            amountPkr: link.amountPkr),
+        link.perVehicle
+            ? perVehicleCostWords(
+                currency: link.currency,
+                perVehicleFx: link.perPersonFx,
+                vehicles: link.persons,
+                fxAmount: link.fxAmount,
+                fxRate: link.fxRate,
+                amountPkr: link.amountPkr)
+            : perPersonCostWords(
+                currency: link.currency,
+                perPersonFx: link.perPersonFx,
+                persons: link.persons,
+                fxAmount: link.fxAmount,
+                fxRate: link.fxRate,
+                amountPkr: link.amountPkr),
         if (invoice.bookingNumber.isNotEmpty)
           'Booking ${invoice.bookingNumber}',
         'Customer ${invoice.customerName}',
@@ -262,12 +270,13 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       if (kCostServices.containsKey(service)) _service = service;
       _vendorId = l.bill.partyId ?? '';
       _currency = foreign ? l.bill.currency : 'PKR';
-      // The bill stores its total; the box is per person.
-      final persons = _line == null
+      // The bill stores its total; the box is per unit (per person,
+      // or per vehicle for transport).
+      final units = _line == null
           ? 0
-          : personsOnInvoiceLine(widget.invoice.items[_line!]);
+          : costUnitsOnInvoiceLine(widget.invoice.items[_line!]);
       final total = foreign ? l.bill.amountFx : l.bill.amountPkr;
-      _amount.text = '${persons > 0 ? money2(total / persons) : total}';
+      _amount.text = '${units > 0 ? money2(total / units) : total}';
       _rate.text = foreign ? '${l.bill.fxRate}' : '';
       _note.clear();
       _error = null;
@@ -275,22 +284,37 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     });
   }
 
-  /// Persons on the line being costed (0 = no line / not stated).
-  int get _persons => _line == null
+  /// Units on the line being costed: persons, or vehicles for
+  /// transport — its rate is per vehicle for the route, however
+  /// many people ride in it (0 = no line / not stated).
+  int get _units => _line == null
       ? 0
-      : personsOnInvoiceLine(widget.invoice.items[_line!]);
+      : costUnitsOnInvoiceLine(widget.invoice.items[_line!]);
 
-  String get _costWords => perPersonCostWords(
-      currency: _currency,
-      perPersonFx: _whole,
-      persons: _persons < 1 ? 1 : _persons,
-      fxAmount: _billFx,
-      fxRate: _num(_rate),
-      amountPkr: _pkr);
+  bool get _perVehicle =>
+      _line != null && isTransportLine(widget.invoice.items[_line!]);
+
+  String get _unitWord => _perVehicle ? 'vehicle' : 'person';
+
+  String get _costWords => _perVehicle
+      ? perVehicleCostWords(
+          currency: _currency,
+          perVehicleFx: _whole,
+          vehicles: _units < 1 ? 1 : _units,
+          fxAmount: _billFx,
+          fxRate: _num(_rate),
+          amountPkr: _pkr)
+      : perPersonCostWords(
+          currency: _currency,
+          perPersonFx: _whole,
+          persons: _units < 1 ? 1 : _units,
+          fxAmount: _billFx,
+          fxRate: _num(_rate),
+          amountPkr: _pkr);
 
   String get _fullNote => [
     if (_line != null) costLineTag(_line!, widget.invoice.items[_line!].title),
-    if (_persons > 0 && _whole > 0) _costWords,
+    if (_units > 0 && _whole > 0) _costWords,
     if (_note.text.trim().isNotEmpty) _note.text.trim(),
   ].join(' — ');
 
@@ -394,9 +418,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     _note.text = p.note;
     _line = _lineFor(_service, p.lineTitle);
     _other = _line == null;
-    // A prefill carries the bill total; the box is per person.
+    // A prefill carries the bill total; the box is per unit.
     _amount.text =
-        '${_persons > 0 ? money2(p.amount / _persons) : p.amount}';
+        '${_units > 0 ? money2(p.amount / _units) : p.amount}';
   }
 
   @override
@@ -413,15 +437,16 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// The day the cost belongs to in the vendor ledger.
   DateTime _costDate = DateTime.now();
 
-  /// The amount box is the cost PER PERSON (owner rule: costing is
-  /// per service, per person, never a lump-sum total). The bill the
-  /// ledger posts is per-person × persons.
-  num get _billFx => money2(_whole * (_persons < 1 ? 1 : _persons));
+  /// The amount box is the cost PER UNIT (owner rule: costing is
+  /// per service, per person, never a lump-sum total; transport is
+  /// per vehicle for the route). The bill the ledger posts is
+  /// unit cost × units.
+  num get _billFx => money2(_whole * (_units < 1 ? 1 : _units));
 
   num get _pkr =>
       _currency == 'PKR' ? _billFx : pkrFor(_billFx, _num(_rate));
 
-  /// The per-person amount box (rupees, or riyals/dollars).
+  /// The per-unit amount box (rupees, or riyals/dollars).
   num get _whole => money2(_num(_amount));
 
   Future<void> _guard(Future<void> Function() work, String done) async {
@@ -561,10 +586,11 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     final targets = [_line!, ..._sameUncosted(lines)]..sort();
     final vendor = vendors.firstWhere((v) => v.id == _vendorId);
     final perms = ref.read(finPermsProvider);
-    // Entered per person: each line's bill is per-person × its persons.
+    // Entered per unit: each line's bill is unit cost × its units
+    // (persons, or vehicles for a transport line).
     num billPkrOf(int i) {
-      final persons = personsOnInvoiceLine(inv.items[i]);
-      final fx = money2(_whole * (persons < 1 ? 1 : persons));
+      final units = costUnitsOnInvoiceLine(inv.items[i]);
+      final fx = money2(_whole * (units < 1 ? 1 : units));
       return _currency == 'PKR' ? fx : pkrFor(fx, _num(_rate));
     }
 
@@ -574,7 +600,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       context,
       title: 'Post this cost on ${targets.length} services?',
       message: '${moneyPkr(_currency == 'PKR' ? _whole : pkrFor(_whole, _num(_rate)))} '
-          'per person, ${moneyPkr(allPkr)} '
+          'per $_unitWord, ${moneyPkr(allPkr)} '
           'in all, will be owed to ${vendor.name} for '
           '${targets.length} ${kCostServices[_service]} lines on invoice '
           '${inv.number}. Each line gets its own entry in the vendor '
@@ -600,25 +626,38 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           now: _costDate,
           note: [
             costLineTag(i, inv.items[i].title),
-            perPersonCostWords(
-                currency: _currency,
-                perPersonFx: _whole,
-                persons: personsOnInvoiceLine(inv.items[i]) < 1
-                    ? 1
-                    : personsOnInvoiceLine(inv.items[i]),
-                fxAmount: money2(_whole *
-                    (personsOnInvoiceLine(inv.items[i]) < 1
+            isTransportLine(inv.items[i])
+                ? perVehicleCostWords(
+                    currency: _currency,
+                    perVehicleFx: _whole,
+                    vehicles: costUnitsOnInvoiceLine(inv.items[i]) < 1
                         ? 1
-                        : personsOnInvoiceLine(inv.items[i]))),
-                fxRate: _num(_rate),
-                amountPkr: billPkrOf(i)),
+                        : costUnitsOnInvoiceLine(inv.items[i]),
+                    fxAmount: money2(_whole *
+                        (costUnitsOnInvoiceLine(inv.items[i]) < 1
+                            ? 1
+                            : costUnitsOnInvoiceLine(inv.items[i]))),
+                    fxRate: _num(_rate),
+                    amountPkr: billPkrOf(i))
+                : perPersonCostWords(
+                    currency: _currency,
+                    perPersonFx: _whole,
+                    persons: costUnitsOnInvoiceLine(inv.items[i]) < 1
+                        ? 1
+                        : costUnitsOnInvoiceLine(inv.items[i]),
+                    fxAmount: money2(_whole *
+                        (costUnitsOnInvoiceLine(inv.items[i]) < 1
+                            ? 1
+                            : costUnitsOnInvoiceLine(inv.items[i]))),
+                    fxRate: _num(_rate),
+                    amountPkr: billPkrOf(i)),
             if (extra.isNotEmpty) extra,
           ].join(' — '),
           currency: _currency,
           fxAmount: money2(_whole *
-              (personsOnInvoiceLine(inv.items[i]) < 1
+              (costUnitsOnInvoiceLine(inv.items[i]) < 1
                   ? 1
-                  : personsOnInvoiceLine(inv.items[i]))),
+                  : costUnitsOnInvoiceLine(inv.items[i]))),
           fxRate: _num(_rate),
         );
         await ref.read(invoiceCostWriterProvider).post(bill,
@@ -1270,7 +1309,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                             ),
                           ],
                           decoration: InputDecoration(
-                            labelText: 'Actual cost per person ($_currency) *',
+                            labelText: 'Actual cost per $_unitWord ($_currency) *',
                             isDense: true,
                           ),
                           onChanged: (_) => setState(() {}),
@@ -1329,7 +1368,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                     Padding(
                       padding: const EdgeInsets.only(top: AppSpace.sm),
                       child: Text(
-                        '${_persons > 0 ? '$_costWords. ' : ''}'
+                        '${_units > 0 ? '$_costWords. ' : ''}'
                         'Posts ${moneyPkr(_pkr)} to the vendor.'
                         '${ref.watch(profitVisibleProvider) ? ' Profit on this invoice becomes ${moneyPkr(t.salePkr - t.costPkr - _pkr)}.' : ''}',
                         key: const ValueKey('cost-preview'),

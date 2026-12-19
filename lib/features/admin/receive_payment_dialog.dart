@@ -80,6 +80,35 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
   FxStamp? _stamp;
   final _rate = TextEditingController();
   final _rateReason = TextEditingController();
+
+  /// The rupee side of a foreign payment, kept in step both ways:
+  /// PKR typed + rate typed fills the foreign amount automatic,
+  /// foreign typed fills the rupees. [_lastEdited] is the side the
+  /// operator typed in last; a rate change moves the other side.
+  final _pkr = TextEditingController();
+  String _lastEdited = 'fx';
+  bool _reasonDemanded = false;
+
+  void _syncFromFx() {
+    final pkr = fxToPkr(_units, _rateNow);
+    if (pkr != null) _pkr.text = '$pkr';
+  }
+
+  void _syncFromPkr() {
+    final fx = fxFromPkr(parseAmount(_pkr.text), _rateNow);
+    if (fx != null) _amount.text = fxAmountText(fx);
+  }
+
+  void _syncFx() => _lastEdited == 'pkr' ? _syncFromPkr() : _syncFromFx();
+
+  bool get _needsReason =>
+      _reasonDemanded ||
+      fxRateNeedsReason(
+        rate: double.tryParse(_rate.text.trim()),
+        stampLoaded: _stamp != null,
+        stampMissing: _stamp?.missing ?? false,
+        stampValue: _stamp?.value ?? 0,
+      );
   bool get _foreign => _currency != 'PKR';
   num get _units =>
       parseAmount(_amount.text) ?? 0;
@@ -102,7 +131,10 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
       got = await ref.read(fxApiProvider).rate(c, date: day);
     } catch (_) {}
     if (!mounted || c != _currency || day != _day) return;
-    setState(() => _stamp = got);
+    setState(() {
+      _stamp = got;
+      _syncFx();
+    });
   }
 
   @override
@@ -113,6 +145,7 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
     _remarks.dispose();
     _rate.dispose();
     _rateReason.dispose();
+    _pkr.dispose();
     super.dispose();
   }
 
@@ -148,7 +181,14 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
             reason: _rateReason.text.trim(),
             document: 'Payment on ${_doc.number}');
       } on FxFailure catch (e) {
-        if (mounted) setState(() => _error = e.message);
+        if (mounted) {
+          setState(() {
+            _error = e.message;
+            if (e.message.contains('why the rate')) {
+              _reasonDemanded = true;
+            }
+          });
+        }
         return;
       }
     }
@@ -260,7 +300,11 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
                     inputFormatters: [
                       FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]')),
                     ],
-                    onChanged: (_) => setState(() => _error = ''),
+                    onChanged: (_) => setState(() {
+                      _error = '';
+                      _lastEdited = 'fx';
+                      if (_foreign) _syncFromFx();
+                    }),
                     style: AppType.body().copyWith(
                         fontWeight: FontWeight.w700,
                         fontFeatures: const [FontFeature.tabularFigures()]),
@@ -277,12 +321,34 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
                           _amount.text = money(_foreign && _rateNow > 0
                               ? (due / _rateNow * 100).floor() / 100
                               : due);
+                          _lastEdited = 'fx';
+                          if (_foreign) _syncFromFx();
                           _error = '';
                         }),
                         child: const Text('Full'),
                       ),
                     ),
                   )),
+                  if (_foreign)
+                    cell(TextField(
+                      key: const ValueKey('receive-amount-pkr'),
+                      controller: _pkr,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]')),
+                      ],
+                      onChanged: (_) => setState(() {
+                        _error = '';
+                        _lastEdited = 'pkr';
+                        _syncFromPkr();
+                      }),
+                      decoration: InputDecoration(
+                        labelText: 'Amount (PKR)',
+                        prefixText: 'Rs  ',
+                        helperText: 'Type rupees and the rate — the '
+                            '$_currency amount fills in automatic.',
+                      ),
+                    )),
                   cell(InkWell(
                     key: const ValueKey('receive-date'),
                     borderRadius: BorderRadius.circular(8),
@@ -356,6 +422,8 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
                         _stamp = null;
                         _rate.clear();
                         _amount.clear();
+                        _pkr.clear();
+                        _reasonDemanded = false;
                         _error = '';
                       });
                       _loadRate();
@@ -383,7 +451,8 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
                                     color: _stamp != null && _stamp!.missing
                                         ? cc.error
                                         : cc.textSecondary)),
-                            if (_stamp?.canOverride ?? false)
+                            if ((_stamp?.canOverride ?? false) ||
+                                _stamp == null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 8),
                                 child: Row(children: [
@@ -392,18 +461,20 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
                                         key: const ValueKey('receive-fx-rate'),
                                         controller: _rate,
                                         keyboardType: TextInputType.number,
-                                        onChanged: (_) => setState(() {}),
+                                        onChanged: (_) => setState(_syncFx),
                                         decoration: const InputDecoration(
                                             labelText:
-                                                'Different rate (optional)',
+                                                'Rate (PKR per 1 unit)',
                                             isDense: true)),
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: TextField(
                                         controller: _rateReason,
-                                        decoration: const InputDecoration(
-                                            labelText: 'Reason for the rate',
+                                        decoration: InputDecoration(
+                                            labelText: _needsReason
+                                                ? 'Reason for the rate *'
+                                                : 'Reason for the rate',
                                             isDense: true)),
                                   ),
                                 ]),

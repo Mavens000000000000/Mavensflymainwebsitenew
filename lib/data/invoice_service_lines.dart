@@ -510,14 +510,66 @@ InvoiceItem transportLine({
         route,
         vehicle,
         if (date != null) serviceDate(date),
-        if (persons > 0) '$persons person${persons == 1 ? '' : 's'} (per person)',
+        if (persons > 0) '$persons person${persons == 1 ? '' : 's'}',
       ]),
-      // Owner rule: invoicing is per service, per person — never a
-      // lump-sum vehicle total. Legacy callers without a person count
-      // keep the old per-vehicle quantity.
-      qty: persons > 0 ? persons : (vehicles < 1 ? 1 : vehicles),
+      // Owner rule (corrected 19 Dec): transport has no per-person
+      // rate. The rate is per vehicle for the route — 2, 3 or 4
+      // people in the vehicle, the rate is the same; a bigger
+      // vehicle is a different rate. Persons are information only,
+      // never multiplied.
+      qty: vehicles < 1 ? 1 : vehicles,
       unitPkr: ratePkr,
     );
+
+/// True for a transport service line (route + vehicle rate).
+bool isTransportLine(InvoiceItem item) =>
+    item.heading.toLowerCase().contains('transport');
+
+/// A transport line written in the short-lived per-person form
+/// (qty = persons, title says "(per person)"). Its total stands;
+/// it displays as the vehicle rate it always was in substance.
+bool isLegacyPerPersonTransport(InvoiceItem item) =>
+    isTransportLine(item) &&
+    item.title.toLowerCase().contains('(per person)');
+
+/// Vehicles a transport line is for, from its Vehicles fact; a
+/// current line's quantity already is its vehicles.
+int vehiclesOnInvoiceLine(InvoiceItem item) {
+  for (final d in item.details) {
+    if (d.label == 'Vehicles') {
+      final n = int.tryParse(d.value.trim());
+      if (n != null && n > 0) return n;
+    }
+  }
+  return isLegacyPerPersonTransport(item) ? 1 : (item.qty < 1 ? 1 : item.qty);
+}
+
+/// The units a line's cost is entered by: vehicles for transport,
+/// persons for every other service.
+int costUnitsOnInvoiceLine(InvoiceItem item) =>
+    isTransportLine(item) ? vehiclesOnInvoiceLine(item) : personsOnInvoiceLine(item);
+
+/// The vehicle working of a transport line:
+/// `PKR 20,000 per vehicle × 1 vehicle = PKR 20,000`. A legacy
+/// per-person line shows its total as the vehicle rate, unchanged.
+String transportCalculation(InvoiceItem item,
+    {String currency = 'PKR', num? total, num? unit}) {
+  final money = MoneyFormat();
+  final lineTotal = money2(total ?? item.totalPkr);
+  final vehicles = vehiclesOnInvoiceLine(item);
+  final perVehicle = isLegacyPerPersonTransport(item)
+      ? money2(lineTotal / vehicles)
+      : money2(unit ?? item.unitPkr);
+  final product = money2(perVehicle * vehicles);
+  final remainder = money2(lineTotal - product);
+  final base = '$currency ${money.format(perVehicle)} per vehicle '
+      '× $vehicles vehicle${vehicles == 1 ? '' : 's'} '
+      '= $currency ${money.format(product)}';
+  if (remainder == 0) return base;
+  return '$base ${remainder > 0 ? '+' : '−'} rounding '
+      '$currency ${money.format(remainder.abs())} '
+      '= $currency ${money.format(lineTotal)}';
+}
 
 /// A package from the system's own list, per traveller.
 InvoiceItem packageLine({
@@ -635,6 +687,8 @@ int personsOnInvoiceLine(InvoiceItem item) {
 /// True when [item]'s unit price already is its per-person price.
 bool unitIsPerPerson(InvoiceItem item) {
   final head = item.heading.toLowerCase();
+  // Transport is priced per vehicle for the route, never per person.
+  if (head.contains('transport')) return false;
   if (head.contains('hotel')) return false;
   if (head.contains('air ticket') ||
       head.contains('visa') ||
@@ -657,6 +711,12 @@ bool unitIsPerPerson(InvoiceItem item) {
 /// is shown so the working always lands on the line amount exactly.
 String perPersonCalculation(InvoiceItem item,
     {String currency = 'PKR', num? total, num? unit}) {
+  // Transport is the one service with no per-person rate: its
+  // working is per vehicle for the route.
+  if (isTransportLine(item)) {
+    return transportCalculation(item,
+        currency: currency, total: total, unit: unit);
+  }
   final money = MoneyFormat();
   final lineTotal = money2(total ?? item.totalPkr);
   final persons = personsOnInvoiceLine(item);

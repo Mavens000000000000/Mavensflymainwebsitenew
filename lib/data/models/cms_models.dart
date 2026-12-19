@@ -769,6 +769,45 @@ class InvoiceItem {
     ];
   }
 
+  /// The entered wording after the heading that no fact already says:
+  /// "Umrah Visa", "Saudia", "Badar Al Maasa, Makkah", "Airblue (PA)".
+  /// A stored line may carry only sparse facts (Travellers, Duration)
+  /// while its title holds the whole service; dropping these segments
+  /// left hotel and airline names off invoices, vendor bills and
+  /// statements (owner, 19 Dec). A segment counts as said only when
+  /// every word of it already stands in the heading or a fact.
+  List<String> get enteredDetailSegments {
+    Set<String> words(String s) => s
+        .toLowerCase()
+        .split(RegExp(r'[^a-z0-9]+'))
+        .where((w) => w.isNotEmpty)
+        .toSet();
+    final said = <String>{
+      ...words(heading),
+      for (final d in details) ...words(d.label),
+      for (final d in details) ...words(d.value),
+    };
+    return [
+      for (final s in title.split(' · ').skip(1))
+        if (s.trim().isNotEmpty &&
+            !s.toLowerCase().contains('(per ') &&
+            !words(s).every(said.contains))
+          s.trim(),
+    ];
+  }
+
+  /// How the line is named in a calculation or statement list: the
+  /// heading with what distinguishes it — "Hotel — Badar Al Maasa,
+  /// Makkah", "Air ticket — Adeeba Shahzad · Airblue (PA)".
+  String get calculationLabel {
+    final rest = [
+      for (final s in title.split(' · ').skip(1))
+        if (s.trim().isNotEmpty) s.trim(),
+    ];
+    if (rest.isEmpty) return cleanHeading;
+    return '$cleanHeading — ${rest.take(2).join(' · ')}';
+  }
+
   /// The service on a statement or a ledger: the heading, then its
   /// facts beside it when they are short, under it when they are not.
   String get statementLine {
@@ -780,11 +819,19 @@ class InvoiceItem {
     final facts = details.isEmpty
         ? detailRows
         : [
+            if (enteredDetailSegments.isNotEmpty)
+              'Details: ${withCityNames(enteredDetailSegments.join(' · '))}',
             for (final d in cleanDetails)
               if (d.label != 'Calculation')
                 '${short[d.label] ?? d.label}: ${withCityNames(d.value)}',
           ];
-    final head = '${qty > 1 ? '$qty × ' : ''}$cleanHeading';
+    // A legacy per-person transport line's qty is its persons, not
+    // vehicles: its rate is per vehicle, so no qty prefix stands.
+    final legacyTransport =
+        cleanHeading.toLowerCase().contains('transport') &&
+            title.toLowerCase().contains('(per person)');
+    final head =
+        '${qty > 1 && !legacyTransport ? '$qty × ' : ''}$cleanHeading';
     if (facts.isEmpty) return head;
     final all = facts.join(' · ');
     return head.length + all.length <= 78 ? '$head · $all' : '$head\n   $all';
@@ -792,7 +839,12 @@ class InvoiceItem {
 
   /// The line in full, one fact per row.
   List<String> get detailRows => details.isNotEmpty
-      ? [for (final d in details) '${d.label}: ${withCityNames(d.value)}']
+      ? [
+          if (enteredDetailSegments.isNotEmpty)
+            'Details: ${withCityNames(enteredDetailSegments.join(' · '))}',
+          for (final d in details)
+            '${d.label}: ${withCityNames(d.value)}',
+        ]
       : title
           .split(' · ')
           .skip(1)

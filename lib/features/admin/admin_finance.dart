@@ -19,13 +19,17 @@ import '../../core/utils/format.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/pdf_deliver.dart';
 import '../../data/invoice_service_lines.dart'
-    show personsOnInvoiceLine;
+    show
+        costUnitsOnInvoiceLine,
+        isLegacyPerPersonTransport,
+        isTransportLine;
 import '../../data/invoice_costs.dart'
     show
         costLineIndexOf,
         costLineIndexesOf,
         kCostServices,
-        perPersonCostWords;
+        perPersonCostWords,
+        perVehicleCostWords;
 import '../../data/doc_numbers.dart';
 import '../../data/document_vault.dart';
 import 'documents/document_widgets.dart';
@@ -1845,6 +1849,21 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   FxStamp? _fxStamp;
   final _fxReason = TextEditingController();
 
+  /// Which amount box was typed in last: 'pkr' or 'fx'. A rate change
+  /// recalculates the OTHER side, so the figure the operator typed
+  /// is never the one that moves. Owner: PKR likhein aur rate
+  /// likhein to Riyal automatic aa jaye — and the reverse.
+  String _fxLastEdited = 'fx';
+
+  /// The operator typed in the rate box themselves: a daily rate
+  /// arriving late must not overwrite it.
+  bool _fxRateTouched = false;
+
+  /// The server asked for a reason the form had not shown (the daily
+  /// rate had not loaded when the form was filled): the reason box
+  /// appears and stays.
+  bool _fxReasonDemanded = false;
+
   String get _fxDay => _date.toIso8601String().substring(0, 10);
 
   /// Fills the rate box with the daily rate of the voucher's date.
@@ -1862,10 +1881,10 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     if (!mounted || c != _currency || day != _fxDay) return;
     setState(() {
       _fxStamp = got;
-      if (got != null && !got.missing) {
+      if (got != null && !got.missing && !_fxRateTouched) {
         _fxRate.text = got.rate;
-        _syncFxToPkr();
       }
+      _syncFx();
     });
   }
 
@@ -1874,6 +1893,19 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     if (s == null || s.missing) return true;
     return _fxRateValue != s.value;
   }
+
+  /// A reason is owed only when the typed rate truly differs from
+  /// the daily one. While the daily rate has not loaded the box is
+  /// shown anyway — hiding it was the bug: save refused with "Say
+  /// why the rate was changed." and nowhere to say it.
+  bool get _fxNeedsReason =>
+      _fxReasonDemanded ||
+      fxRateNeedsReason(
+        rate: _fxRateValue,
+        stampLoaded: _fxStamp != null,
+        stampMissing: _fxStamp?.missing ?? false,
+        stampValue: _fxStamp?.value ?? 0,
+      );
 
   VoucherType get type => widget.type;
 
@@ -2235,9 +2267,13 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
               // type is new; the "Will be saved as" preview below
               // already shows the exact figure.
               TextField(
+                key: const ValueKey('voucher-amount-pkr'),
                 controller: _amount,
                 keyboardType: TextInputType.number,
-                onChanged: (_) => setState(() {}),
+                onChanged: (_) => setState(() {
+                  _fxLastEdited = 'pkr';
+                  _syncFxFromPkr();
+                }),
                 style: AppType.bodyDense(color: cc.textPrimary)
                     .copyWith(fontSize: 14, fontFeatures: const [
                   FontFeature.tabularFigures()
@@ -2289,7 +2325,12 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                           child: Text('${c.code} — ${c.name}')),
                 ],
                 onChanged: (v) {
-                  setState(() => _currency = v ?? 'PKR');
+                  setState(() {
+                    _currency = v ?? 'PKR';
+                    _fxRateTouched = false;
+                    _fxReasonDemanded = false;
+                    _fxStamp = null;
+                  });
                   _loadFxRate();
                 },
               ),
@@ -2302,15 +2343,20 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                   children: [
                     Expanded(
                       child: TextField(
+                        key: const ValueKey('voucher-fx-amount'),
                         controller: _fxAmount,
                         keyboardType: TextInputType.number,
-                        onChanged: (_) => setState(_syncFxToPkr),
+                        onChanged: (_) => setState(() {
+                          _fxLastEdited = 'fx';
+                          _syncFxToPkr();
+                        }),
                         decoration: InputDecoration(
                             labelText: 'Amount ($_currency) *'),
                       ),
                     ),
                     Expanded(
                       child: TextField(
+                        key: const ValueKey('voucher-fx-rate'),
                         controller: _fxRate,
                         keyboardType: TextInputType.number,
                         // The daily rate; only a login allowed to may
@@ -2318,13 +2364,36 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                         readOnly: _fxStamp != null &&
                             !_fxStamp!.missing &&
                             !_fxStamp!.canOverride,
-                        onChanged: (_) => setState(_syncFxToPkr),
+                        onChanged: (_) => setState(() {
+                          _fxRateTouched = true;
+                          _syncFx();
+                        }),
                         decoration: InputDecoration(
                             labelText: 'Rate (PKR per 1 $_currency) *'),
                       ),
                     ),
                   ],
                 ),
+                if (_fxStamp == null && _fxRateValue != null) ...[
+                  const SizedBox(height: AppSpace.sm),
+                  Text(
+                      'Rate entered for this entry: 1 $_currency = PKR '
+                      '${_fxRate.text.trim()}. If a different daily rate '
+                      'is on record, say why below.',
+                      style: AppType.bodySmall(color: cc.textSecondary)),
+                ],
+                if (_fxNeedsReason) ...[
+                  const SizedBox(height: AppSpace.sm),
+                  TextField(
+                      key: const ValueKey('voucher-fx-reason'),
+                      controller: _fxReason,
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(
+                          labelText: 'Reason for a different rate *',
+                          helperText: 'Only needed when this rate is not '
+                              'the daily rate.',
+                          isDense: true)),
+                ],
                 if (_fxStamp != null) ...[
                   const SizedBox(height: AppSpace.sm),
                   Text(
@@ -2340,15 +2409,6 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                           color: _fxStamp!.missing
                               ? cc.error
                               : cc.textSecondary)),
-                  if (_fxRateChanged && _fxStamp!.canOverride) ...[
-                    const SizedBox(height: AppSpace.sm),
-                    TextField(
-                        key: const ValueKey('voucher-fx-reason'),
-                        controller: _fxReason,
-                        decoration: const InputDecoration(
-                            labelText: 'Reason for a different rate *',
-                            isDense: true)),
-                  ],
                 ],
                 const SizedBox(height: AppSpace.sm),
                 Text(
@@ -2607,11 +2667,23 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   /// multiplication rather than leaving a person to be caught by a
   /// permission error they cannot read.
   void _syncFxToPkr() {
-    final fx = _fxAmountValue;
-    final rate = _fxRateValue;
-    if (fx == null || rate == null || fx <= 0 || rate <= 0) return;
-    _amount.text = '${money2(fx * rate)}';
+    final pkr = fxToPkr(_fxAmountValue, _fxRateValue);
+    if (pkr == null) return;
+    _amount.text = '$pkr';
   }
+
+  /// Rupees typed + rate typed = the foreign amount, automatic:
+  /// PKR 250,000 at 77 fills SAR 3,246.75.
+  void _syncFxFromPkr() {
+    if (_currency == 'PKR') return;
+    final fx = fxFromPkr(_pkrTypedValue, _fxRateValue);
+    if (fx == null) return;
+    _fxAmount.text = fxAmountText(fx);
+  }
+
+  /// A rate change recalculates the side NOT typed last.
+  void _syncFx() =>
+      _fxLastEdited == 'pkr' ? _syncFxFromPkr() : _syncFxToPkr();
 
   bool _fxAgrees() {
     if (_currency == 'PKR') return true;
@@ -2673,6 +2745,16 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     } else if (_currency != 'PKR' &&
         (_fxRateValue == null || _fxRateValue! <= 0)) {
       error = 'Enter the rate (PKR per 1 $_currency) — e.g. 74.5.';
+    } else if (_currency != 'PKR' &&
+        _fxStamp != null &&
+        !_fxStamp!.missing &&
+        _fxRateChanged &&
+        _fxReason.text.trim().length < 3) {
+      // Named here, with the box on screen — never the server's
+      // bare "Say why the rate was changed." with nowhere to say it.
+      error = 'This rate is not the daily rate '
+          '(${_fxStamp!.rate}). Write the reason for the different '
+          'rate in the box below the rate.';
     } else if (!_fxAgrees()) {
       // Caught here so the message names the arithmetic. Left to the
       // server it arrives as "permission-denied", which tells an
@@ -2711,7 +2793,14 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
             reason: _fxReason.text.trim(),
             document: refNo);
       } on FxFailure catch (e) {
-        if (mounted) setState(() => _error = e.message);
+        if (mounted) {
+          setState(() {
+            _error = e.message;
+            if (e.message.contains('why the rate')) {
+              _fxReasonDemanded = true;
+            }
+          });
+        }
         return;
       } catch (_) {
         // No server to ask (offline test bench): the form's own checks
@@ -6585,7 +6674,7 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
                 ? txn.description
                 : costWords))
           if (i < invoice.items.length) ...[
-            '${invoice.items[i].qty > 1 ? '${invoice.items[i].qty} × ' : ''}'
+            '${invoice.items[i].qty > 1 && !isLegacyPerPersonTransport(invoice.items[i]) ? '${invoice.items[i].qty} × ' : ''}'
                 '${invoice.items[i].title}',
             for (final row in invoice.items[i].detailRows)
               if (!row.startsWith('Calculation:')) '   $row',
@@ -6595,8 +6684,9 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
       else
         ...invoice.detailLines,
     ],
-    // The whole working at the end, per person first, then the
-    // total this voucher posts — for this vendor's service only.
+    // The whole working at the end, unit rate first (per person,
+    // or per vehicle for transport), then the total this voucher
+    // posts — for this vendor's service only.
     if (invoice != null &&
         (txn.voucher == VoucherType.bill ||
             txn.refNo.contains('-COST-'))) ...[
@@ -6607,17 +6697,22 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
                     costLineIndexOf(txn.description) != null
                 ? txn.description
                 : costWords);
-        final persons = indexes
+        final units = indexes
             .where((i) => i < inv.items.length)
             .fold<int>(
-                0, (a, i) => a + personsOnInvoiceLine(inv.items[i]));
-        if (persons < 1) {
+                0, (a, i) => a + costUnitsOnInvoiceLine(inv.items[i]));
+        if (units < 1) {
           return 'Calculation: PKR '
               '${MoneyFormat().format(txn.amountPkr)}';
         }
         final foreign = txn.currency != 'PKR' && txn.amountFx > 0;
+        final perVehicle = indexes
+            .where((i) => i < inv.items.length)
+            .every((i) => isTransportLine(inv.items[i]));
+        final unitFx =
+            money2((foreign ? txn.amountFx : txn.amountPkr) / units);
         return 'Calculation: '
-            '${perPersonCostWords(currency: foreign ? txn.currency : 'PKR', perPersonFx: money2((foreign ? txn.amountFx : txn.amountPkr) / persons), persons: persons, fxAmount: txn.amountFx, fxRate: txn.fxRate, amountPkr: txn.amountPkr)}';
+            '${perVehicle ? perVehicleCostWords(currency: foreign ? txn.currency : 'PKR', perVehicleFx: unitFx, vehicles: units, fxAmount: txn.amountFx, fxRate: txn.fxRate, amountPkr: txn.amountPkr) : perPersonCostWords(currency: foreign ? txn.currency : 'PKR', perPersonFx: unitFx, persons: units, fxAmount: txn.amountFx, fxRate: txn.fxRate, amountPkr: txn.amountPkr)}';
       }(),
     ],
     if (txn.createdBy.isNotEmpty)

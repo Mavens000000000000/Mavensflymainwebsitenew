@@ -17,6 +17,7 @@ import '../../core/utils/export/statement_pdf.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/document_email.dart';
 import '../../data/finance_providers.dart';
+import '../../data/invoice_costs.dart' show costStatementDetails;
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/models/cms_models.dart'
@@ -493,6 +494,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
             // only: a payment against it does not repeat them.
             if (t.voucher == VoucherType.sale)
               ...?invoiceByNumber[t.refNo]?.detailLines,
+            // A vendor bill carries its own service whole in the
+            // vendor's ledger/statement — hotel, airline, visa,
+            // travellers — and no other service of the invoice.
+            ...costStatementDetails(t, invoiceByNumber.values),
           ].join('\n'),
           invoiceNo: statementInvoiceNo(t, invoiceByNumber),
           passenger: t.voucher == VoucherType.sale

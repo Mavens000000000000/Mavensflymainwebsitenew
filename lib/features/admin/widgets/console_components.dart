@@ -611,9 +611,26 @@ class MoneyField extends StatefulWidget {
 }
 
 class _MoneyFieldState extends State<MoneyField> {
-  late final TextEditingController _controller;
-  late final bool _ownsController;
+  late TextEditingController _controller;
+  late bool _ownsController;
   MoneyParseResult _result = const MoneyParseResult.empty();
+
+  MoneyParseResult _parse() => parseMoneyInput(_controller.text,
+      allowNegative: widget.allowNegative);
+
+  /// The preview follows the controller, whoever changed it: typed,
+  /// filled by a calculator, or handed a different controller when
+  /// the row it sits in was replaced (a picked passenger taking the
+  /// empty row's place). Without this the box showed one passenger's
+  /// fare while validation read another's empty controller, and the
+  /// form said "Write the fare of passenger 1" over a written fare.
+  void _syncResult() {
+    final result = _parse();
+    if (result.value == _result.value && result.error == _result.error) {
+      return;
+    }
+    if (mounted) setState(() => _result = result);
+  }
 
   @override
   void initState() {
@@ -623,12 +640,28 @@ class _MoneyFieldState extends State<MoneyField> {
     if (_controller.text.isEmpty && widget.initialValue != null) {
       _controller.text = rsBare(widget.initialValue!);
     }
-    _result = parseMoneyInput(_controller.text,
-        allowNegative: widget.allowNegative);
+    _result = _parse();
+    _controller.addListener(_syncResult);
+  }
+
+  @override
+  void didUpdateWidget(MoneyField old) {
+    super.didUpdateWidget(old);
+    if (widget.controller == old.controller) return;
+    _controller.removeListener(_syncResult);
+    if (_ownsController) _controller.dispose();
+    _ownsController = widget.controller == null;
+    _controller = widget.controller ?? TextEditingController();
+    if (_controller.text.isEmpty && widget.initialValue != null) {
+      _controller.text = rsBare(widget.initialValue!);
+    }
+    _result = _parse();
+    _controller.addListener(_syncResult);
   }
 
   @override
   void dispose() {
+    _controller.removeListener(_syncResult);
     if (_ownsController) _controller.dispose();
     super.dispose();
   }

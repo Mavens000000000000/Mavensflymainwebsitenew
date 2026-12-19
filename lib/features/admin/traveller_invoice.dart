@@ -384,9 +384,14 @@ List<ItemDetail> bookingServiceFacts(
       ItemDetail(who, '${n('pax') > 0 ? n('pax') : c.pax}'),
     if (c.supplierRef.trim().isNotEmpty)
       ItemDetail(spec.refLabel, c.supplierRef.trim()),
-    if (namesFromTravellersText([c.fields['travellers']])
-        case final names when names.isNotEmpty)
-      ItemDetail('Names', names.join(', ')),
+    // Every traveller whole — name, passport, gender as entered —
+    // never names alone (owner, 19 Dec).
+    for (final (i, row) in '${c.fields['travellers'] ?? ''}'
+        .split('\n')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .indexed)
+      ItemDetail('Traveller ${i + 1}', row),
   ];
   if (c.kind != 'hotel') return out;
   // A stay reads in the order a guest checks it: where, which room,
@@ -436,15 +441,16 @@ List<InvoiceItem> _linesOf(BookingComponent c, String Function(DateTime) day) {
   // named no service). That entered wording IS the detail: never
   // replace it with the spec label ("Other service").
   final enteredTitle = f('title');
-  final enteredSegments = [
-    for (final s in enteredTitle.split(' · '))
-      if (s.trim().isNotEmpty) s.trim(),
-  ];
-  // When the spec fields hold nothing but the traveller count, the
-  // entered segments after the heading are the printed facts.
-  final enteredFacts = enteredSegments.length > 1 && facts.length <= 1
-      ? [ItemDetail('Details', enteredSegments.skip(1).join(' · '))]
-      : const <ItemDetail>[];
+  // Whatever the entered wording says that the spec facts do not —
+  // hotel name, airline, visa type — is stored as a printed fact,
+  // however many facts there are (owner, 19 Dec).
+  final uncovered = enteredTitle.isEmpty
+      ? const <String>[]
+      : InvoiceItem(title: enteredTitle, unitPkr: 0, details: facts)
+          .enteredDetailSegments;
+  final enteredFacts = uncovered.isEmpty
+      ? const <ItemDetail>[]
+      : [ItemDetail('Details', uncovered.join(' · '))];
   String title(String last) => enteredTitle.isNotEmpty
       ? [
           enteredTitle,

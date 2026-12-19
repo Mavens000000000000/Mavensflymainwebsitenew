@@ -238,8 +238,16 @@ async function resolve(db, { currency, date, override, who, mayOverride,
       return { ok: false, status: 403, error: "Your login may not change " +
         "the rate of exchange on a transaction." };
     }
-    const reason = String(override.reason || "").trim().slice(0, 300);
-    if (reason.length < 3) {
+    // A reason is for CHANGING the daily rate. When there is no
+    // daily (or standing) rate, the typed rate is not a change —
+    // it is the only rate there is — so the entry posts without
+    // one and the record says so. Refusing it here while the form
+    // showed no reason box (the daily rate had not loaded) left a
+    // receipt that could never save: "Say why the rate was
+    // changed." with nowhere to say it.
+    const reason = String(override.reason || "").trim().slice(0, 300) ||
+      (auto ? "" : "No daily rate; rate entered on the transaction.");
+    if (auto && reason.length < 3) {
       return { ok: false, status: 400, error: "Say why the rate was changed." };
     }
     const at = new Date().toISOString();

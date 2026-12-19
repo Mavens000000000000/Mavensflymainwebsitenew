@@ -114,7 +114,14 @@ class _ServiceForm extends StatefulWidget {
 }
 
 class _Passenger {
+  static int _nextId = 0;
+
+  /// Row identity: keys follow the passenger, not the position, so
+  /// picking, editing or removing a row never hands one passenger's
+  /// field state to another.
+  final id = _nextId++;
   final name = TextEditingController();
+  final nameFocus = FocusNode();
   final passport = TextEditingController();
 
   /// The register record behind this row, when chosen from it: its
@@ -200,6 +207,7 @@ class _ServiceFormState extends State<_ServiceForm> {
       c.dispose();
     }
     for (final p in _passengers) {
+      p.nameFocus.dispose();
       p.name.dispose();
       p.passport.dispose();
       p.ticket.dispose();
@@ -221,7 +229,7 @@ class _ServiceFormState extends State<_ServiceForm> {
         key: ValueKey('svc-$key'),
         controller: _ctrl(key, initial),
         keyboardType: number ? TextInputType.number : null,
-        onChanged: (_) => setState(() {}),
+        onChanged: (_) => setState(() => _error = null),
         decoration: InputDecoration(
             labelText: label, hintText: hint.isEmpty ? null : hint),
       );
@@ -232,7 +240,7 @@ class _ServiceFormState extends State<_ServiceForm> {
         controller: _ctrl(key),
         currency: _cur,
         hintText: _foreign ? 'e.g. 450' : 'e.g. 45,000',
-        onChanged: (_) => setState(() {}),
+        onChanged: (_) => setState(() => _error = null),
       );
 
   Widget _date(String key, String label) {
@@ -375,6 +383,30 @@ class _ServiceFormState extends State<_ServiceForm> {
     });
   }
 
+  /// Take one passenger row out. The rest keep their own names and
+  /// fares; totals are worked out from the rows that remain. A
+  /// ticket always keeps at least one passenger.
+  void _removePassenger(_Passenger passenger) {
+    if (_passengers.length <= 1) return;
+    setState(() {
+      _passengers.remove(passenger);
+      _error = null;
+      final register = passenger.register;
+      if (register != null &&
+          !_passengers.any((p) => p.register == register)) {
+        _pickedTravellers.remove(register);
+      }
+    });
+    // After the row has left the tree, not while it is unmounting.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      passenger.nameFocus.dispose();
+      passenger.name.dispose();
+      passenger.passport.dispose();
+      passenger.ticket.dispose();
+      passenger.fare.dispose();
+    });
+  }
+
   /// Ticked travellers are added to the names box, one per line, and
   /// the head count follows when it was lower.
   Future<void> _pickNames(String key, {String? countKey}) async {
@@ -394,20 +426,86 @@ class _ServiceFormState extends State<_ServiceForm> {
     });
   }
 
-  /// Names with passport numbers, one traveller per line.
-  Widget _names(String key, String label) => Padding(
-        padding: const EdgeInsets.only(bottom: AppSpace.sm),
-        child: TextField(
-          key: ValueKey('svc-$key'),
-          controller: _ctrl(key),
-          minLines: 2,
-          maxLines: 6,
-          decoration: InputDecoration(
-              labelText: label,
-              alignLabelWithHint: true,
-              hintText: 'One per line, e.g.  Ayesha Khan · AB1234567'),
-        ),
-      );
+  /// Names with passport numbers, one traveller per line. The box
+  /// itself is edited in place; every traveller line also carries a
+  /// clear remove button, so a picked traveller can be taken out
+  /// without hunting through the text. The head count follows when
+  /// it was counting these lines.
+  Widget _names(String key, String label, {String? countKey}) {
+    final lines = _ctrl(key)
+        .text
+        .split('\n')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            key: ValueKey('svc-$key'),
+            controller: _ctrl(key),
+            minLines: 2,
+            maxLines: 6,
+            onChanged: (_) => setState(() => _error = null),
+            decoration: InputDecoration(
+                labelText: label,
+                alignLabelWithHint: true,
+                hintText: 'One per line, e.g.  Ayesha Khan · AB1234567'),
+          ),
+          if (lines.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpace.xs),
+              child: Wrap(
+                spacing: AppSpace.xs,
+                runSpacing: AppSpace.xs,
+                children: [
+                  for (final (i, line) in lines.indexed)
+                    Container(
+                      padding: const EdgeInsets.only(left: 10, right: 2),
+                      decoration: BoxDecoration(
+                        color: cc.paper,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                        border: Border.all(color: cc.line),
+                      ),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 320),
+                          child: Text(line,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.bodySmall(
+                                  color: cc.textPrimary)),
+                        ),
+                        IconButton(
+                          key: ValueKey('svc-remove-name-$i'),
+                          tooltip: 'Remove traveller ${i + 1}',
+                          iconSize: 16,
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.close),
+                          onPressed: () => setState(() {
+                            final kept = [...lines]..removeAt(i);
+                            _ctrl(key).text = kept.join('\n');
+                            _error = null;
+                            if (countKey != null &&
+                                kept.isNotEmpty &&
+                                (int.tryParse(
+                                            _ctrl(countKey).text.trim()) ??
+                                        0) ==
+                                    lines.length) {
+                              _ctrl(countKey).text = '${kept.length}';
+                            }
+                          }),
+                        ),
+                      ]),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   /// A box with a list of usual answers; the desk may type its own.
   Widget _pick(String key, String label, List<String> options) => TextField(
@@ -476,6 +574,10 @@ class _ServiceFormState extends State<_ServiceForm> {
 
   /// Persons this service is for: costing and invoicing are per
   /// service, per person — never a lump-sum total (owner rule).
+  /// Transport is the exception: its rate is per vehicle for the
+  /// route, persons are information only and never multiply it.
+  bool get _isTransport => widget.service == InvoiceService.transport;
+
   int get _persons {
     int n(String k) => int.tryParse(_ctrl(k).text.trim()) ?? 0;
     return switch (widget.service) {
@@ -487,6 +589,14 @@ class _ServiceFormState extends State<_ServiceForm> {
       InvoiceService.transport => n('persons'),
     };
   }
+
+  /// The units the cost is entered by: vehicles for transport,
+  /// persons for every other service.
+  int get _units => _isTransport
+      ? (int.tryParse(_ctrl('vehicles').text.trim()) ?? 0)
+      : _persons;
+
+  String get _unitWord => _isTransport ? 'vehicle' : 'person';
 
   /// The vendor cost entered in the box, or why it cannot post yet.
   /// No vendor chosen is not a problem: price only, as before.
@@ -507,16 +617,19 @@ class _ServiceFormState extends State<_ServiceForm> {
     if (cost == null || cost <= 0) {
       return (
         cost: null,
-        problem: 'Write the actual cost per person for '
+        problem: 'Write the actual cost per $_unitWord for '
             '${_vendorName.text.trim()}, or clear the vendor.'
       );
     }
-    if (_persons < 1) {
+    if (_units < 1) {
       return (
         cost: null,
-        problem: 'Write how many persons this service is for, so the '
-            'per-person cost can post to '
-            '${_vendorName.text.trim()}.'
+        problem: _isTransport
+            ? 'Write how many vehicles, so the per-vehicle cost can '
+                'post to ${_vendorName.text.trim()}.'
+            : 'Write how many persons this service is for, so the '
+                'per-person cost can post to '
+                '${_vendorName.text.trim()}.'
       );
     }
     final ownRate = _costCurrency != 'PKR' && _costCurrency != _cur;
@@ -538,14 +651,16 @@ class _ServiceFormState extends State<_ServiceForm> {
         vendorName: _vendorName.text.trim(),
         service: _costService,
         currency: _costCurrency,
-        // Entered per person; the bill the ledger posts is the
-        // per-person cost times the persons, worked out here.
-        fxAmount: _costCurrency == 'PKR' ? 0 : money2(cost * _persons),
+        // Entered per unit (per person, or per vehicle for
+        // transport); the bill the ledger posts is the unit cost
+        // times the units, worked out here.
+        fxAmount: _costCurrency == 'PKR' ? 0 : money2(cost * _units),
         fxRate: _costCurrency == 'PKR' ? 1 : rate,
-        amountPkr: money2(cost * _persons * rate),
-        persons: _persons,
+        amountPkr: money2(cost * _units * rate),
+        persons: _units,
         perPersonFx: money2(cost),
         perPersonPkr: money2(cost * rate),
+        perVehicle: _isTransport,
       ),
       problem: null,
     );
@@ -598,7 +713,7 @@ class _ServiceFormState extends State<_ServiceForm> {
               padding: const EdgeInsets.only(top: 4, bottom: AppSpace.sm),
               child: Text(
                   _vendorId.isEmpty
-                      ? 'Choose the vendor and the actual cost per person below: '
+                      ? 'Choose the vendor and the actual cost per $_unitWord below: '
                           'when the invoice saves, the cost posts to '
                           'that vendor\'s ledger with this service\'s '
                           'detail. Leave empty for price only.'
@@ -621,15 +736,15 @@ class _ServiceFormState extends State<_ServiceForm> {
               ],
               onChanged: (v) => setState(() => _costCurrency = v ?? 'SAR'),
             ),
-            _text('pCost', 'Actual cost per person', hint: '470', number: true),
+            _text('pCost', 'Actual cost per $_unitWord', hint: '470', number: true),
             if (ownRate)
               _text('pRate', 'Rate (PKR per 1 $_costCurrency)',
                   hint: '77', number: true),
           ]),
           _row([
-            _text('pCharges', 'Other charges per person $_cur',
+            _text('pCharges', 'Other charges per $_unitWord $_cur',
                 hint: _foreign ? '20' : '1,400', number: true),
-            _text('pMargin', 'Sales margin per person $_cur',
+            _text('pMargin', 'Sales margin per $_unitWord $_cur',
                 hint: _foreign ? '40' : '3,000', number: true),
           ]),
           Row(
@@ -642,13 +757,13 @@ class _ServiceFormState extends State<_ServiceForm> {
                               (cost ?? 0) > 0
                           ? 'The invoice has no rate of exchange yet: set '
                               'it on the invoice, or give the cost in $_cur.'
-                          : 'Enter the cost per person'
+                          : 'Enter the cost per $_unitWord'
                               '${ownRate ? ' and the rate' : ''} '
-                              'to work out the selling price per person.'
+                              'to work out the selling price per $_unitWord.'
                       : 'Cost $_cur ${MoneyFormat().format(p.totalCost)} '
-                          'per person  ·  Selling $_cur '
-                          '${MoneyFormat().format(p.selling)} per person'
-                          '${_persons > 0 ? ' × $_persons person${_persons == 1 ? '' : 's'} = $_cur ${MoneyFormat().format(money2(p.selling * _persons))}' : ''}',
+                          'per $_unitWord  ·  Selling $_cur '
+                          '${MoneyFormat().format(p.selling)} per $_unitWord'
+                          '${_units > 0 ? ' × $_units $_unitWord${_units == 1 ? '' : 's'} = $_cur ${MoneyFormat().format(money2(p.selling * _units))}' : ''}',
                   key: const ValueKey('svc-pricing-result'),
                   style: AppType.bodySmall(
                           color: p == null ? cc.textSecondary : cc.textPrimary)
@@ -858,6 +973,7 @@ class _ServiceFormState extends State<_ServiceForm> {
             const SizedBox(height: AppSpace.xs),
             for (final (i, p) in _passengers.indexed)
               Padding(
+                key: ValueKey('svc-passenger-row-${p.id}'),
                 padding: const EdgeInsets.only(bottom: AppSpace.sm),
                 child: LayoutBuilder(
                   builder: (context, box) {
@@ -886,7 +1002,9 @@ class _ServiceFormState extends State<_ServiceForm> {
                         TextField(
                             key: ValueKey('svc-passenger-$i'),
                             controller: p.name,
-                            onChanged: (_) => setState(() {}),
+                            focusNode: p.nameFocus,
+                            onChanged: (_) =>
+                                setState(() => _error = null),
                             decoration: dense('Full name')));
                     final passport = labelled(
                         'Passport number',
@@ -905,12 +1023,47 @@ class _ServiceFormState extends State<_ServiceForm> {
                         label: 'Fare $_cur',
                         currency: _cur,
                         controller: p.fare,
-                        onChanged: (_) => setState(() {}));
+                        onChanged: (_) =>
+                            setState(() => _error = null));
+                    // Edit in place, or take this passenger out.
+                    // Fields are always editable; the pencil puts
+                    // the cursor in the name. Remove is clear on
+                    // every row and disabled on the last passenger.
+                    final actions = Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          key: ValueKey('svc-edit-passenger-$i'),
+                          tooltip: 'Edit passenger ${i + 1}',
+                          iconSize: 18,
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: () => p.nameFocus.requestFocus(),
+                        ),
+                        IconButton(
+                          key: ValueKey('svc-remove-passenger-$i'),
+                          tooltip: _passengers.length <= 1
+                              ? 'A ticket keeps at least one passenger'
+                              : 'Remove passenger ${i + 1}',
+                          iconSize: 18,
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: _passengers.length <= 1
+                              ? null
+                              : () => _removePassenger(p),
+                        ),
+                      ],
+                    );
                     if (box.maxWidth < 560) {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          name,
+                          Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: name),
+                                actions,
+                              ]),
                           const SizedBox(height: AppSpace.sm),
                           Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -934,6 +1087,7 @@ class _ServiceFormState extends State<_ServiceForm> {
                         Expanded(flex: 2, child: ticket),
                         const SizedBox(width: AppSpace.sm),
                         Expanded(flex: 2, child: fare),
+                        actions,
                       ],
                     );
                   },
@@ -975,7 +1129,8 @@ class _ServiceFormState extends State<_ServiceForm> {
               _text('hcn', 'Hotel confirmation no. (HCN)',
                   hint: 'Add when the hotel allots it'),
             ]),
-            _names('names', 'Guest names and passport numbers (printed)'),
+            _names('names', 'Guest names and passport numbers (printed)',
+                countKey: 'guests'),
             _pickButton(() => _pickNames('names', countKey: 'guests')),
             _pricing('rate per night (room)', () => [_ctrl('rate')],
                 applyFactor: () {
@@ -997,7 +1152,8 @@ class _ServiceFormState extends State<_ServiceForm> {
               _text('country', 'Country', hint: 'Saudi Arabia')]),
             _row([_text('duration', 'Duration', hint: '28 days'),
               _text('travellers', 'Travellers', initial: '1', number: true)]),
-            _names('names', 'Traveller names and passport numbers (printed)'),
+            _names('names', 'Traveller names and passport numbers (printed)',
+                countKey: 'travellers'),
             _pickButton(() => _pickNames('names', countKey: 'travellers')),
             _pricing('fee per traveller', () => [_ctrl('fee')]),
             ..._priceByAge('fee', 'Fee per traveller $_cur', 'travellers'),
@@ -1010,11 +1166,20 @@ class _ServiceFormState extends State<_ServiceForm> {
               _text('vehicles', 'Vehicles', initial: '1', number: true),
             ]),
             _row([
-              _text('persons', 'Persons', initial: '1', number: true),
-              _text('passengers', 'Passenger names (optional)'),
+              _text('persons', 'Persons travelling (for information)',
+                  number: true),
             ]),
-            _pricing('rate per person', () => [_ctrl('rate')]),
-            _row([_moneyBox('rate', 'Rate per person $_cur')]),
+            _names('passengers', 'Passenger names (optional)',
+                countKey: 'persons'),
+            _pickButton(
+                () => _pickNames('passengers', countKey: 'persons')),
+            _pricing('rate per vehicle', () => [_ctrl('rate')]),
+            _row([_moneyBox('rate', 'Rate per vehicle $_cur')]),
+            Text(
+                'One rate for the vehicle and route, however many '
+                'people ride in it. A bigger vehicle is a different '
+                'rate.',
+                style: AppType.bodySmall(color: cc.textSecondary)),
           ],
         InvoiceService.umrahPackage => [
             if (widget.packages.isEmpty)
@@ -1067,7 +1232,8 @@ class _ServiceFormState extends State<_ServiceForm> {
               ),
             _row([_text('title', 'Package name'),
               _text('travellers', 'Travellers', initial: '1', number: true)]),
-            _names('names', 'Traveller names and passport numbers (printed)'),
+            _names('names', 'Traveller names and passport numbers (printed)',
+                countKey: 'travellers'),
             _pickButton(() => _pickNames('names', countKey: 'travellers')),
             _pricing('price per person', () => [_ctrl('price')]),
             ..._priceByAge('price', 'Price per person $_cur', 'travellers'),
@@ -1186,10 +1352,7 @@ class _ServiceFormState extends State<_ServiceForm> {
         final rate = _money(_ctrl('rate'));
         if (t('route').isEmpty) return no('Write the route.');
         if (_count('vehicles') < 1) return no('Write how many vehicles.');
-        if (_count('persons') < 1) {
-          return no('Write how many persons are travelling.');
-        }
-        if (rate == null) return no('Write the rate per person.');
+        if (rate == null) return no('Write the rate per vehicle.');
         return (
           lines: [
             _sourced(transportLine(

@@ -74,7 +74,9 @@ void main() {
     expect(d['Nights'], '5');
     expect(d['Guests'], '3 adults, 1 child, 1 infant (5 in all)');
     expect(d['Hotel confirmation number'], 'HCN-77');
-    expect(d['Names'], 'ALI KHAN, SARA KHAN');
+    // Travellers whole, one row each — never names alone.
+    expect(d['Traveller 1'], contains('ALI KHAN'));
+    expect(d['Traveller 2'], contains('SARA KHAN'));
     expect(d['Calculation'], contains('2 rooms × 5 nights'));
   });
 
