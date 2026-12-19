@@ -369,7 +369,7 @@ void main() {
       expect(find.text('BALANCED'), findsOneWidget);
     });
 
-    testWidgets('the one-line journal voucher refuses a receivable account',
+    testWidgets('the one-line journal voucher asks whose receivable it is',
         (t) async {
       await _pump(
           t,
@@ -387,7 +387,12 @@ void main() {
       await t.pump();
       await t.tap(find.text('Save entry'));
       await t.pumpAndSettle();
-      expect(find.textContaining('Post this in Journal Entry'), findsOneWidget);
+      // The journal voucher names the party (owner, 19 Dec): with none
+      // chosen it is refused in plain words, never posted without one.
+      expect(
+          find.textContaining(
+              'Choose the travel agent or customer this entry is for.'),
+          findsWidgets);
     });
   });
 

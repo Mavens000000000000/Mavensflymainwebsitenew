@@ -90,6 +90,9 @@ List<VendorPayable> vendorPayables(List<FinTxn> txns, String vendorId) {
       if (t.voucher == VoucherType.payment &&
           !t.voided &&
           t.partyId == vendorId &&
+          // The server re-files a payment from 'ap' to the vendor's own
+          // sub-head (ap_vendors, ap_…) within seconds; it still pays
+          // the bill.
           isPayableControl(t.debitAccountId))
         t,
   ]..sort((a, b) => a.date.compareTo(b.date));

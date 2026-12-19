@@ -23,6 +23,7 @@ import '../../data/doc_numbers.dart';
 import '../../data/document_vault.dart';
 import 'documents/document_widgets.dart';
 import '../../data/finance_providers.dart';
+import '../../data/voucher_party.dart';
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/models/booking.dart';
@@ -1921,14 +1922,229 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       type == VoucherType.payment ||
       type == VoucherType.expense;
 
+  /// A journal only: the one chosen account that belongs to a travel
+  /// agent, customer or vendor (receivable or payable). Null when
+  /// neither account does, or when both do (refused).
+  String? get _journalPartyAccount {
+    if (type != VoucherType.journal) return null;
+    return switch (journalPartySide(_debitId, _creditId)) {
+      JournalPartySide.debit => _debitId,
+      JournalPartySide.credit => _creditId,
+      _ => null,
+    };
+  }
+
+  bool get _journalBothParties =>
+      type == VoucherType.journal &&
+      journalPartySide(_debitId, _creditId) == JournalPartySide.both;
+
+  /// After a journal account changes: the named party is dropped when
+  /// the new account no longer offers it, so the voucher can never
+  /// carry a party the operator can no longer see.
+  void _dropUnofferedParty(List<Party> parties) {
+    final side = _journalPartyAccount;
+    if (_partyId == null) return;
+    if (side == null ||
+        !partiesForAccount(side, parties).any((p) => p.id == _partyId)) {
+      _partyId = null;
+    }
+  }
+
+  /// The cash or bank account the save posts to: the chosen one, else
+  /// the first switched-on one (the same choice the save makes).
+  String? _cashIdOf(List<FinAccount> accounts) {
+    final cash = [
+      for (final a in accounts)
+        if (a.isCash && a.enabled) a.id,
+    ];
+    if (cash.isEmpty) return null;
+    return cash.contains(_cashAccountId) ? _cashAccountId : cash.first;
+  }
+
+  /// The party search: type a name, code or phone number. Used by the
+  /// customer and vendor vouchers and by a journal's party side.
+  Widget _partyPicker({
+    required List<Party> list,
+    required Key fieldKey,
+    required String label,
+    required String hint,
+    required String Function(Party) show,
+    String Function(Party)? describe,
+  }) {
+    final partyList = list;
+    return Autocomplete<Party>(
+      key: fieldKey,
+      initialValue: TextEditingValue(
+          text: partyList
+                  .where((p) => p.id == _partyId)
+                  .map(show)
+                  .firstOrNull ??
+              ''),
+      displayStringForOption: show,
+      optionsBuilder: (v) {
+        final q = Party.normaliseName(v.text);
+        if (q.isEmpty) return partyList.take(12);
+        // Match the name the operator can see AND the
+        // phone they may be reading off a message.
+        final digits = v.text.replaceAll(RegExp(r'[^0-9]'), '');
+        return partyList.where((p) {
+          if (p.nameKey.contains(q)) return true;
+          if (Party.normaliseName(p.code).contains(q)) {
+            return true;
+          }
+          return digits.length >= 4 && p.phoneKey.contains(digits);
+        }).take(30);
+      },
+      onSelected: (p) => setState(() => _partyId = p.id),
+      fieldViewBuilder: (context, ctl, focus, onSubmit) => TextField(
+        controller: ctl,
+        focusNode: focus,
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hint,
+          isDense: true,
+          suffixIcon: _partyId == null
+              ? null
+              : IconButton(
+                  tooltip: 'Clear',
+                  icon: const Icon(Icons.close, size: 16),
+                  onPressed: () {
+                    ctl.clear();
+                    setState(() => _partyId = null);
+                  },
+                ),
+        ),
+        // Typing past a selection clears it, so the
+        // posted voucher can never carry a party the
+        // operator has visibly moved away from.
+        onChanged: (t) {
+          if (_partyId == null) return;
+          final sel =
+              partyList.where((p) => p.id == _partyId).map(show).firstOrNull;
+          if (sel != null && t != sel) {
+            setState(() => _partyId = null);
+          }
+        },
+      ),
+      optionsViewBuilder: (context, onSelected, options) => Align(
+        alignment: Alignment.topLeft,
+        child: Material(
+          elevation: 3,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 280, maxWidth: 420),
+            child: ListView(
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              children: [
+                for (final p in options)
+                  ListTile(
+                    dense: true,
+                    title: Text(show(p),
+                        style: AppType.bodySmall()
+                            .copyWith(color: cc.textPrimary)),
+                    subtitle: describe != null
+                        ? Text(describe(p), style: AppType.bodySmall())
+                        : p.phone.isEmpty
+                            ? null
+                            : Text(p.phone, style: AppType.bodySmall()),
+                    onTap: () => onSelected(p),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A journal's party side: who the entry is for, and the sub-head it
+  /// posts to. No "New" button here: a party made from a journal could
+  /// be filed under another sub-head than the one chosen.
+  List<Widget> _journalPartyField(
+      String account, List<Party> parties, List<FinAccount> accounts) {
+    final offered = partiesForAccount(account, parties);
+    final chosen = offered.where((p) => p.id == _partyId).firstOrNull;
+    final accountName = accountNameOf(account, accounts);
+    final control =
+        account == kAccountsReceivableId || account == kAccountsPayableId;
+    final who = isPayableControl(account)
+        ? 'vendor'
+        : 'travel agent or customer';
+    // A party whose own sub-head is switched off or gone cannot be
+    // posted to: said beside it in the list and, once chosen, under the
+    // field, not only when Save is pressed.
+    final problem = chosen == null ? null : subHeadProblem(chosen, accounts);
+    final onDebit = account == _debitId;
+    final other = onDebit ? _creditId : _debitId;
+    final settlement = journalSettlementNote(
+      partyAccount: account,
+      partyOnDebit: onDebit,
+      otherIsCash: accounts.any((a) => a.id == other && a.isCash),
+      party: chosen,
+    );
+    return [
+      KeyedSubtree(
+        key: const ValueKey('voucher-journal-party'),
+        child: _partyPicker(
+          list: offered,
+          fieldKey: ValueKey('journal-$account-${_partyId ?? 'none'}'),
+          label: journalPartyLabel(account),
+          hint: 'Type a name, code or phone number',
+          show: (p) => p.label,
+          describe: (p) => [
+            partyKindLabel(p),
+            if (p.phone.isNotEmpty) p.phone,
+            if (control) ?subHeadProblemTag(p, accounts),
+          ].join(' · '),
+        ),
+      ),
+      const SizedBox(height: AppSpace.xs),
+      Text(
+        problem ??
+            (chosen != null
+                ? 'Will be posted to the account of ${chosen.name}, under '
+                    '${accountNameOf(subHeadIdOf(chosen), accounts)}.'
+                : offered.isEmpty
+                    ? 'No $who is filed under $accountName yet. File one '
+                        'under it first, or choose another account.'
+                    : control
+                        ? 'This entry goes on the statement of the $who you '
+                            'choose, under their own sub-head.'
+                        : 'Only those filed under $accountName are listed. '
+                            'This entry goes on the statement of the one you '
+                            'choose.'),
+        key: const ValueKey('voucher-journal-party-note'),
+        style: AppType.bodySmall(
+            color: offered.isEmpty || problem != null
+                ? cc.error
+                : cc.textSecondary),
+      ),
+      if (settlement != null && problem == null) ...[
+        const SizedBox(height: AppSpace.xs),
+        Text(settlement,
+            key: const ValueKey('voucher-journal-settlement-note'),
+            style: AppType.bodySmall(color: cc.warning)),
+      ],
+      const SizedBox(height: AppSpace.md),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final accounts = ref.watch(finAccountsProvider).value ?? const [];
     final parties = ref.watch(partiesProvider).value ?? const [];
-    final cashAccounts =
-        accounts.where((a) => a.isCash && a.enabled).toList();
+    // An agent's, customer's or vendor's account is never a cash or bank
+    // account or an expense, even if someone has marked it so in Chart
+    // of Accounts: posting to it here would name nobody.
+    final cashAccounts = accounts
+        .where((a) => a.isCash && a.enabled && !isPartyAccount(a.id))
+        .toList();
     final expenseAccounts = accounts
-        .where((a) => a.type == AccountType.expense && a.enabled)
+        .where((a) =>
+            a.type == AccountType.expense &&
+            a.enabled &&
+            !isPartyAccount(a.id))
         .toList();
     final partyList = parties
         .where((p) =>
@@ -2041,97 +2257,12 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                     // a phone or name does not match EXACTLY, that menu
                     // is largely machine-made near-duplicates nobody
                     // typed. Hence "strange existing lists".
-                    child: Autocomplete<Party>(
-                      key: ValueKey(_partyId ?? 'none'),
-                      initialValue: TextEditingValue(
-                          text: partyList
-                                  .where((p) => p.id == _partyId)
-                                  .map((p) => p.name)
-                                  .firstOrNull ??
-                              ''),
-                      displayStringForOption: (p) => p.name,
-                      optionsBuilder: (v) {
-                        final q = Party.normaliseName(v.text);
-                        if (q.isEmpty) return partyList.take(12);
-                        // Match the name the operator can see AND the
-                        // phone they may be reading off a message.
-                        final digits =
-                            v.text.replaceAll(RegExp(r'[^0-9]'), '');
-                        return partyList.where((p) {
-                          if (p.nameKey.contains(q)) return true;
-                          if (Party.normaliseName(p.code).contains(q)) {
-                            return true;
-                          }
-                          return digits.length >= 4 &&
-                              p.phoneKey.contains(digits);
-                        }).take(30);
-                      },
-                      onSelected: (p) => setState(() => _partyId = p.id),
-                      fieldViewBuilder:
-                          (context, ctl, focus, onSubmit) => TextField(
-                        controller: ctl,
-                        focusNode: focus,
-                        decoration: InputDecoration(
-                          labelText:
-                              _needsCustomer ? 'Customer *' : 'Vendor *',
-                          hintText: 'Type a name or phone number',
-                          isDense: true,
-                          suffixIcon: _partyId == null
-                              ? null
-                              : IconButton(
-                                  tooltip: 'Clear',
-                                  icon: const Icon(Icons.close, size: 16),
-                                  onPressed: () {
-                                    ctl.clear();
-                                    setState(() => _partyId = null);
-                                  },
-                                ),
-                        ),
-                        // Typing past a selection clears it, so the
-                        // posted voucher can never carry a party the
-                        // operator has visibly moved away from.
-                        onChanged: (t) {
-                          if (_partyId == null) return;
-                          final sel = partyList
-                              .where((p) => p.id == _partyId)
-                              .map((p) => p.name)
-                              .firstOrNull;
-                          if (sel != null && t != sel) {
-                            setState(() => _partyId = null);
-                          }
-                        },
-                      ),
-                      optionsViewBuilder: (context, onSelected, options) =>
-                          Align(
-                        alignment: Alignment.topLeft,
-                        child: Material(
-                          elevation: 3,
-                          borderRadius:
-                              BorderRadius.circular(AppRadius.sm),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                                maxHeight: 280, maxWidth: 420),
-                            child: ListView(
-                              shrinkWrap: true,
-                              padding: EdgeInsets.zero,
-                              children: [
-                                for (final p in options)
-                                  ListTile(
-                                    dense: true,
-                                    title: Text(p.name,
-                                        style: AppType.bodySmall().copyWith(
-                                            color: cc.textPrimary)),
-                                    subtitle: p.phone.isEmpty
-                                        ? null
-                                        : Text(p.phone,
-                                            style: AppType.bodySmall()),
-                                    onTap: () => onSelected(p),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+                    child: _partyPicker(
+                      list: partyList,
+                      fieldKey: ValueKey(_partyId ?? 'none'),
+                      label: _needsCustomer ? 'Customer *' : 'Vendor *',
+                      hint: 'Type a name or phone number',
+                      show: (p) => p.name,
                     ),
                   ),
                   const SizedBox(width: AppSpace.sm),
@@ -2231,7 +2362,10 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                   ],
                   value: _debitId,
                   label: 'Debit account *',
-                  onChanged: (v) => setState(() => _debitId = v),
+                  onChanged: (v) => setState(() {
+                    _debitId = v;
+                    _dropUnofferedParty(parties);
+                  }),
                 ),
                 const SizedBox(height: AppSpace.md),
                 AccountPickerField(
@@ -2242,9 +2376,26 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                   ],
                   value: _creditId,
                   label: 'Credit account *',
-                  onChanged: (v) => setState(() => _creditId = v),
+                  onChanged: (v) => setState(() {
+                    _creditId = v;
+                    _dropUnofferedParty(parties);
+                  }),
                 ),
                 const SizedBox(height: AppSpace.md),
+                // Owner, 19 Dec: paying a travel agent must hit that
+                // agent's account and the sub-head linked with them. A
+                // receivable or payable account on either side asks who
+                // the entry is for; that side posts to their sub-head.
+                if (_journalBothParties) ...[
+                  Text(
+                      journalBothPartiesRefusal(
+                          _debitId!, _creditId!, accounts),
+                      key: const ValueKey('voucher-journal-both'),
+                      style: AppType.bodySmall(color: cc.error)),
+                  const SizedBox(height: AppSpace.md),
+                ] else if (_journalPartyAccount != null)
+                  ..._journalPartyField(
+                      _journalPartyAccount!, parties, accounts),
               ],
               ])),
               EntrySection(
@@ -2671,6 +2822,22 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     // under the field now shows the rounded figure before posting.
     final typed = _amount.text.replaceAll(',', '').trim();
     final amount = _pkrTypedValue;
+    final accounts =
+        ref.read(finAccountsProvider).value ?? const <FinAccount>[];
+    // A journal on an agent's, customer's or vendor's account names
+    // them and posts to their own sub-head (voucher_party.dart).
+    final journal = type == VoucherType.journal &&
+            _debitId != null &&
+            _creditId != null &&
+            _debitId != _creditId
+        ? planJournalVoucher(
+            debitId: _debitId!,
+            creditId: _creditId!,
+            partyId: _partyId,
+            parties: ref.read(partiesProvider).value ?? const <Party>[],
+            accounts: accounts)
+        : null;
+    final cashSide = _needsCash ? _cashIdOf(accounts) : null;
     String? error;
     if (amount == null || amount <= 0) {
       error = typed.isEmpty
@@ -2688,15 +2855,14 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     } else if (type == VoucherType.journal &&
         (_debitId == null || _creditId == null || _debitId == _creditId)) {
       error = 'Pick two different accounts.';
-    } else if (type == VoucherType.journal &&
-        [_debitId!, _creditId!].any(
-            (id) => isReceivableControl(id) || isPayableControl(id))) {
-      // This form names no party, so a line on a receivable or payable
-      // account moved the trial balance and no customer, agent or
-      // vendor: their statements and the books then disagreed.
-      error = 'A receivable or payable account needs the customer, agent '
-          'or vendor it is for. Post this in Journal Entry, where each '
-          'such line names its party.';
+    } else if (journal?.refusal != null) {
+      error = journal!.refusal;
+    } else if (cashSide != null && isPartyAccount(cashSide)) {
+      // Only when someone has marked an agent's, customer's or vendor's
+      // account as cash or bank in Chart of Accounts.
+      error = '${accountNameOf(cashSide, accounts)} belongs to travel '
+          'agents, customers or vendors, so it cannot be the cash or bank '
+          'account. Choose a cash or bank account.';
     } else if (_currency != 'PKR' &&
         (_fxAmountValue == null || _fxAmountValue! <= 0)) {
       // Named per field: garbage in an FX box used to surface only
@@ -2758,11 +2924,18 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
             .where((p) => p.id == _partyId)
             .map((p) => p.name)
             .firstOrNull;
+    // A journal reads back the party it names and the sub-head it posts
+    // to; a journal with no party side names nobody, as before.
+    final named = type == VoucherType.journal
+        ? (journal?.party == null
+            ? null
+            : '${journal!.party!.name} (${journal.subHeadName})')
+        : partyName;
     final sure = await confirmDialog(context,
         title: 'Post this ${type.label}?',
         message:
             'Voucher $refNo · ${_rs(amount!)}'
-            '${partyName == null ? '' : ' · $partyName'} '
+            '${named == null ? '' : ' · $named'} '
             'will be posted to the ledger. A posted voucher can '
             'be voided for the audit trail, but never edited '
             'or deleted.',
@@ -2811,7 +2984,8 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
         VoucherType.payment => (kAccountsPayableId, cashId),
         VoucherType.expense => (_debitId!, cashId),
         VoucherType.transfer => (_debitId!, _creditId!),
-        VoucherType.journal => (_debitId!, _creditId!),
+        // The party side posts to the party's own sub-head.
+        VoucherType.journal => (journal!.debit, journal.credit),
       };
       final perms = ref.read(finPermsProvider);
       final txn = FinTxn(
@@ -2820,7 +2994,9 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
         debitAccountId: debit,
         creditAccountId: credit,
         amountPkr: amount,
-        partyId: _partyId,
+        // A journal carries the party it planned, and none when neither
+        // account belongs to an agent, customer or vendor.
+        partyId: type == VoucherType.journal ? journal!.partyId : _partyId,
         dept: (type == VoucherType.sale || type == VoucherType.bill)
             ? _dept
             : type == VoucherType.payment && _paidFor.isNotEmpty
@@ -2873,7 +3049,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
             (stored['amountPkr'] as num?);
         final storedParty = stored['partyId'] as String?;
         final sameAmount = storedAmount == amount;
-        final sameParty = storedParty == _partyId;
+        final sameParty = storedParty == txn.partyId;
         if (sameAmount && sameParty) {
           if (context.mounted) {
             Navigator.pop(context);
