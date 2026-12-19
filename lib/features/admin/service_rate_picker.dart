@@ -43,7 +43,21 @@ class PickedRate {
       required this.basisText,
       required this.rate,
       required this.currency,
+      this.rateChild = 0,
+      this.rateInfant = 0,
       this.row = const {}});
+
+  /// The rate's own price for a child and for an infant (B2B or B2C,
+  /// as [rate]); 0 when the rate has none. A supplier cost has only
+  /// the adult figure.
+  final num rateChild;
+  final num rateInfant;
+
+  /// Charged per person with its own child or infant price: a booking
+  /// that counts its travellers by age is priced by age, the way a
+  /// quotation prices it, not at the adult rate for everyone.
+  bool get byAge =>
+      basis.id == 'person' && (rateChild > 0 || rateInfant > 0);
 
   /// The whole rate (hotel name, city, room type…), to fill a form.
   final Map<String, dynamic> row;
@@ -158,6 +172,18 @@ Future<Map<String, int>?> askRateQuantities(
           }));
 }
 
+/// The price a rate row gives for one traveller of [who] ('Adult',
+/// 'Child' or 'Infant'): the B2B or B2C rate asked for, else the
+/// other one; for a supplier cost the cost rate, which is the adult's
+/// only (the sheet keeps no child or infant cost).
+num pickedRateOf(Map<String, dynamic> r, bool b2b,
+    {bool cost = false, String who = 'Adult'}) {
+  num of(String k) => num.tryParse('${r[k] ?? ''}') ?? 0;
+  if (cost) return who == 'Adult' ? of('costAdult') : 0;
+  final want = of(b2b ? 'b2b$who' : 'b2c$who');
+  return want > 0 ? want : of(b2b ? 'b2c$who' : 'b2b$who');
+}
+
 const _wordKeys = [
   'city', 'roomType', 'roomCategory', 'mealPlan', 'visaType', 'duration',
   'route', 'vehicle', 'capacity', 'destination', 'details', 'season',
@@ -222,12 +248,7 @@ class _State extends ConsumerState<_Picker> {
     }
   }
 
-  num _rate(Map<String, dynamic> r) {
-    num of(String k) => num.tryParse('${r[k] ?? ''}') ?? 0;
-    if (widget.cost) return of('costAdult');
-    final want = of(_b2b ? 'b2bAdult' : 'b2cAdult');
-    return want > 0 ? want : of(_b2b ? 'b2cAdult' : 'b2bAdult');
-  }
+  num _rate(Map<String, dynamic> r) => pickedRateOf(r, _b2b, cost: widget.cost);
 
   String _words(Map<String, dynamic> r) => [
         for (final k in _wordKeys)
@@ -365,6 +386,12 @@ class _State extends ConsumerState<_Picker> {
                                         tab: tab.key,
                                         basisText: basisText,
                                         rate: rate,
+                                        rateChild: pickedRateOf(r, _b2b,
+                                            cost: widget.cost,
+                                            who: 'Child'),
+                                        rateInfant: pickedRateOf(r, _b2b,
+                                            cost: widget.cost,
+                                            who: 'Infant'),
                                         currency: cur,
                                         row: r)),
                               );

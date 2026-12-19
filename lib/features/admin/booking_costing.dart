@@ -73,58 +73,41 @@ class BookingCostingPanel extends ConsumerWidget {
     final money = ref.watch(bookingMoneyProvider(b));
     // The selling figure the margin is measured against is the INVOICE
     // when there is one — the document the customer was actually sent,
-    // and the number the ledger agrees with. The components' total is
+    // and the number the ledger agrees with — less the tax on it, which
+    // is the government's and never profit. The components' total is
     // the working estimate before that, and is labelled as one.
-    final sell = money.hasInvoice ? money.invoicedPkr : b.sellPkr;
-    // ONE cost figure: once the invoice has a cost posted to a vendor,
-    // that ledger figure is the cost. The lines below are then the
-    // working estimate it replaced, not a second cost.
+    final sell = money.hasInvoice ? money.revenuePkr : b.sellPkr;
     final invoice = !money.hasInvoice
         ? null
         : (ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[])
             .where((i) => i.number == b.invoiceNumber && i.kind == 'invoice')
             .firstOrNull;
-    final canPost =
-        invoice != null && canAllocateCosts(ref.watch(staffSelfProvider).value);
-    final posted = !canPost
-        ? 0
-        : ledgerCostByInvoice(
-                ref.watch(finTxnsProvider).value ?? const <FinTxn>[])[
-            invoice.number] ??
-            0;
-    final cost = posted > 0 ? posted : b.costPkr;
-    // The costs posted on the invoice, by the invoice line they are
-    // for. A booking made from an invoice has one service per line
-    // (`inv1`, `inv2`…), so each service shows its own posted cost and
-    // vendor: the same ledger entries, read, never copied.
-    final postedByLine = <int, List<InvoiceCostLine>>{};
-    final unplaced = <InvoiceCostLine>[];
-    if (posted > 0 && invoice != null) {
-      for (final l in invoiceCostLines(invoice.number,
-          ref.watch(finTxnsProvider).value ?? const <FinTxn>[])) {
-        if (!l.counts) continue;
-        final i = costLineIndexOf(l.bill.description);
-        if (i != null && b.components.any((c) => c.id == 'inv${i + 1}')) {
-          (postedByLine[i] ??= []).add(l);
-        } else {
-          unplaced.add(l);
-        }
-      }
-    }
-    final vendorName = {
-      for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
-        p.id: p.name,
-    };
-    List<InvoiceCostLine> postedOf(BookingComponent c) {
-      final m = RegExp(r'^inv(\d+)$').firstMatch(c.id);
-      return m == null
-          ? const []
-          : postedByLine[int.parse(m.group(1)!) - 1] ?? const [];
-    }
-
     final me = ref.watch(staffSelfProvider).value;
+    final canPost = invoice != null && canAllocateCosts(me);
+    if (canPost) {
+      // Accounts reads the ledger live: when a cost bill of this
+      // invoice is posted, approved, voided or reversed, the booking's
+      // costs are read again, so the figures below follow at once.
+      ref.listen(costBillsOfInvoiceProvider(invoice.number), (was, now) {
+        if (was != null && was != now) ref.invalidate(bookingCostsProvider);
+      });
+    }
     final links =
         ref.watch(bookingCostsProvider).value?[b.number]?.links ?? const {};
+    // ONE cost figure, the same for every login that may see costs and
+    // the same as the reports: for each service, the vendor bills
+    // posted for it once there are any, else its estimate; plus the
+    // costs that belong to no service. The server lays the bills over
+    // the estimates service by service (booking-costs.js withPosted).
+    final cost = b.costPkr;
+    final postedPkr = [
+          for (final c in b.components)
+            if (links[c.id]?.posted == true) c.costPkr,
+        ].fold<num>(0, (a, v) => a + v) +
+        [
+          for (final l in b.otherCosts)
+            if (isPostedBillLine(l)) l.amountPkr,
+        ].fold<num>(0, (a, v) => a + v);
     final profit = sell - cost;
     final pct = sell == 0 ? 0 : (profit / sell * 100).round();
 
@@ -155,17 +138,17 @@ class BookingCostingPanel extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: cc.line)),
                   child: Text(
-                      posted > 0 && posted >= b.costPkr
+                      postedPkr > 0 && postedPkr >= cost
                           ? 'Cost posted to vendor'
-                          : posted > 0
+                          : postedPkr > 0
                               ? 'Cost part posted'
-                              : b.costPkr > 0
+                              : cost > 0
                                   ? 'Cost entered · not yet posted'
                                   : 'Cost pending',
                       style: AppType.bodySmall(
-                          color: posted > 0
+                          color: postedPkr > 0
                               ? cc.success
-                              : b.costPkr > 0
+                              : cost > 0
                                   ? cc.textPrimary
                                   : cc.warning)),
                 ),
@@ -199,19 +182,6 @@ class BookingCostingPanel extends ConsumerWidget {
                     style: AppType.eyebrow(color: cc.textTertiary)
                         .copyWith(fontSize: 10)),
                 for (final c in b.components) ...[
-                  if (postedOf(c).isNotEmpty)
-                    _line(
-                      '${c.fields['title'] ?? ''}'.trim().isEmpty
-                          ? bookingSpecFor(c.kind).label
-                          : '${c.fields['title']}',
-                      '${{
-                        for (final l in postedOf(c))
-                          vendorName[l.bill.partyId] ?? 'Vendor',
-                      }.join(', ')} · posted',
-                      postedOf(c)
-                          .fold<num>(0, (s, l) => s + l.bill.amountPkr),
-                    )
-                  else
                   _line(
                     '${c.fields['title'] ?? ''}'.trim().isEmpty
                         ? bookingSpecFor(c.kind).label
@@ -223,7 +193,7 @@ class BookingCostingPanel extends ConsumerWidget {
                             '${l.posted ? 'posted' : 'linked'}'
                       else
                       c.supplierName.isEmpty
-                          ? (posted > 0 ? 'no cost posted' : '—')
+                          ? (postedPkr > 0 ? 'no cost posted' : '—')
                           : c.supplierName,
                       if ('${c.fields['costCurrency'] ?? ''}'.isNotEmpty)
                         '${c.fields['costCurrency']} ${c.fields['costFx']} '
@@ -235,7 +205,6 @@ class BookingCostingPanel extends ConsumerWidget {
                   // vendor's existing bills, or enter a new cost.
                   if (c.status != ComponentStatus.cancelled &&
                       links[c.id]?.posted != true &&
-                      postedOf(c).isEmpty &&
                       canCost(me, c.costPkr > 0 ? 'edit' : 'add'))
                     Align(
                       alignment: Alignment.centerRight,
@@ -250,38 +219,24 @@ class BookingCostingPanel extends ConsumerWidget {
                     ),
                   // The estimate becomes the vendor's bill in one step:
                   // the vendor, the amount, the currency and the rate
-                  // arrive filled, and Accounts checks and posts.
+                  // arrive filled, and Accounts checks and posts. Once
+                  // the service has a bill the button goes: a second
+                  // press would post the same cost twice.
                   if (canPost &&
                       c.costPkr > 0 &&
                       !links.containsKey(c.id) &&
-                      c.supplierId.isNotEmpty &&
-                      posted < b.costPkr)
+                      c.supplierId.isNotEmpty)
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton.icon(
                         key: ValueKey('booking-cost-to-vendor-${c.id}'),
                         icon: const Icon(Icons.north_east, size: 14),
                         label: Text('Post to ${c.supplierName}'),
-                        onPressed: () {
-                          final fx =
-                              '${c.fields['costCurrency'] ?? ''}'.isNotEmpty;
-                          showInvoiceCosts(context, invoice, prefill: (
-                            vendorId: c.supplierId,
-                            service: vendorServiceOf(c.kind),
-                            currency:
-                                fx ? '${c.fields['costCurrency']}' : 'PKR',
-                            amount: fx
-                                ? num.tryParse('${c.fields['costFx']}') ?? 0
-                                : c.costPkr,
-                            rate: fx
-                                ? double.tryParse('${c.fields['costRate']}') ??
-                                    0
-                                : 0,
-                            note: 'Booking ${b.number}'
-                                '${c.supplierRef.isEmpty ? '' : ' · ${c.supplierRef}'}',
-                            lineTitle: bookingSpecFor(c.kind).label,
-                          ));
-                        },
+                        onPressed: () => showInvoiceCosts(context, invoice,
+                            prefill: vendorBillPrefill(b, c),
+                            // The invoice line of this service: the
+                            // bill is that line's cost, counted once.
+                            line: invoiceLineOfService(invoice, b, c)),
                       ),
                     ),
                 ],
@@ -299,12 +254,7 @@ class BookingCostingPanel extends ConsumerWidget {
                     'correction when a supplier\'s final invoice did not '
                     'match the quote.'),
               ]),
-              for (final l in unplaced)
-                _line(
-                    'Posted on the invoice',
-                    vendorName[l.bill.partyId] ?? 'Vendor',
-                    l.bill.amountPkr),
-              if (b.otherCosts.isEmpty && unplaced.isEmpty)
+              if (b.otherCosts.isEmpty)
                 Text('None recorded.',
                     style: AppType.bodySmall(color: cc.textTertiary))
               else
@@ -317,27 +267,58 @@ class BookingCostingPanel extends ConsumerWidget {
                         ? '—'
                         : b.otherCosts[i].vendor,
                     b.otherCosts[i].amountPkr,
+                    // A bill posted on the invoice is in the vendor
+                    // ledger: it is reversed there, not removed here.
                     onRemove: canManage &&
+                            !isPostedBillLine(b.otherCosts[i]) &&
                             canCost(
                                 ref.watch(staffSelfProvider).value, 'edit')
                         ? () => _removeCost(context, ref, b, i)
                         : null,
                   ),
+              // A bill posted from this booking that could not be told
+              // to be whose: its service's estimate is counted as well
+              // until it is posted again on its line.
+              if (b.otherCosts.any(isUnmatchedBillLine))
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                      'A bill marked "not matched to a service" was posted '
+                      'from this booking without saying which service it '
+                      'paid for, so it is counted on top of that '
+                      'service\'s estimate. To put it right, open Costs '
+                      'and vendors on invoice ${b.invoiceNumber}, remove '
+                      'the bill and post it again on its service.',
+                      key: const ValueKey('booking-cost-unmatched'),
+                      style: AppType.bodySmall(color: cc.warning)),
+                ),
 
               const Divider(height: AppSpace.lg),
               Wrap(spacing: AppSpace.lg, runSpacing: AppSpace.sm, children: [
-                _fig('Selling', sell,
+                // From an invoice it is the sale without its tax: the
+                // booking's Money section shows the invoice total with
+                // the tax as "Selling", so this one is named apart.
+                _fig(money.hasInvoice ? 'Sale without tax' : 'Selling', sell,
+                    key: const ValueKey('booking-costing-selling'),
                     caption: money.hasInvoice
-                        ? 'from invoice ${b.invoiceNumber}'
+                        ? money.taxPkr > 0
+                            ? 'from invoice ${b.invoiceNumber}, less its '
+                                'tax of ${rs(money.taxPkr)}'
+                            : 'from invoice ${b.invoiceNumber}'
                         : 'estimate — no invoice yet'),
                 _fig('Total cost', cost,
-                    caption: posted > 0
+                    key: const ValueKey('booking-costing-cost'),
+                    caption: postedPkr > 0 && postedPkr >= cost
                         ? 'posted to vendors on ${b.invoiceNumber}'
-                        : money.hasInvoice
-                            ? 'estimate — no cost posted yet'
-                            : 'estimate'),
+                        : postedPkr > 0
+                            ? 'part posted to vendors on '
+                                '${b.invoiceNumber}, the rest estimated'
+                            : money.hasInvoice
+                                ? 'estimate — no cost posted yet'
+                                : 'estimate'),
                 if (ref.watch(profitVisibleProvider))
                   _fig('Gross profit', profit,
+                      key: const ValueKey('booking-costing-profit'),
                       caption: '$pct%',
                       colour: profit < 0 ? cc.error : cc.success),
               ]),
@@ -378,8 +359,9 @@ class BookingCostingPanel extends ConsumerWidget {
         ]),
       );
 
-  Widget _fig(String label, num pkr, {String? caption, Color? colour}) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+  Widget _fig(String label, num pkr,
+          {String? caption, Color? colour, Key? key}) =>
+      Column(key: key, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(label.toUpperCase(),
             style: AppType.eyebrow(color: cc.textTertiary)
                 .copyWith(fontSize: 10)),
@@ -472,13 +454,21 @@ class _CostLineDialogState extends State<_CostLineDialog> {
             FxConvert(
                 what: 'Cost',
                 pkr: _amount,
+                onTypedOver: () => setState(() => _fx = null),
                 onChanged: (p) => setState(() => _fx = p)),
             MoneyField(
               label: 'Amount (PKR) *',
               controller: _amount,
-              allowNegative: true,
-              hintText: 'e.g. 45,000 — negative records a refund',
+              hintText: 'e.g. 45,000',
             ),
+            const SizedBox(height: AppSpace.sm),
+            Text(
+                'A refund from a vendor is not a minus cost here. Accounts '
+                'records it in Posting Center as a debit note on the '
+                'vendor\'s account: it lowers what is owed to the vendor '
+                'and the cost in the books.',
+                key: const ValueKey('booking-cost-refund-note'),
+                style: AppType.bodySmall(color: cc.textSecondary)),
             if (_error.isNotEmpty) ...[
               const SizedBox(height: AppSpace.sm),
               Container(
@@ -515,11 +505,11 @@ class _CostLineDialogState extends State<_CostLineDialog> {
   FxPrice? _fx;
 
   void _save() {
-    // H-17: the one money parser — commas are fine ("45,000"), a
-    // decimal or garbage is refused with its reason, and a negative
-    // amount stays legal for refunds/corrections (see helper text).
-    // The old bare int.tryParse refused every comma-grouped amount.
-    final parsed = parseMoneyInput(_amount.text, allowNegative: true);
+    // H-17: the one money parser — commas are fine ("45,000"), two
+    // decimal places are kept, and garbage is refused with its reason.
+    // A minus amount is refused too: the server keeps no negative cost,
+    // and a vendor's refund is a debit note in Posting Center.
+    final parsed = parseMoneyInput(_amount.text);
     final amount = parsed.value;
     if (_what.text.trim().isEmpty || amount == null) {
       setState(() => _error = parsed.error ??
@@ -527,15 +517,74 @@ class _CostLineDialogState extends State<_CostLineDialog> {
           'An unnamed figure in a margin is a figure nobody can check.');
       return;
     }
+    if (amount <= 0) {
+      setState(() => _error = 'Write the cost, an amount above 0.');
+      return;
+    }
+    // The SAR or USD figure is named only while it gives the rupees.
+    final fx = _fx != null &&
+            fxGivesPkr(amount, num.tryParse(_fx!.amount.replaceAll(',', '')) ?? 0,
+                num.tryParse(_fx!.rate) ?? 0)
+        ? _fx
+        : null;
     Navigator.pop(
         context,
         CostLine(
-          description: _fx == null
+          description: fx == null
               ? _what.text.trim()
-              : '${_what.text.trim()} (${_fx!.currency} ${_fx!.amount} at '
-                  '${_fx!.rate})',
+              : '${_what.text.trim()} (${fx.currency} ${fx.amount} at '
+                  '${fx.rate})',
           vendor: _who.text.trim(),
           amountPkr: amount,
         ));
   }
+}
+
+/// The bills of [invoice] in the vendor ledger, as one text that
+/// changes whenever one of them is posted, approved, voided or
+/// reversed.
+final costBillsOfInvoiceProvider =
+    Provider.family<String, String>((ref, invoice) {
+  final prefix = '$invoice-COST-';
+  return [
+    for (final t in ref.watch(finTxnsProvider).value ?? const <FinTxn>[])
+      if (t.refNo.startsWith(prefix))
+        '${t.refNo}|${t.approved}|${t.voided}|${t.amountPkr}|${t.partyId}',
+  ].join(',');
+});
+
+/// The server's line for a bill posted on the invoice that belongs to
+/// no service of the booking (functions/booking-costs.js withPosted).
+/// It is a bill in the vendor ledger, not a cost typed here.
+bool isPostedBillLine(CostLine l) =>
+    l.description.startsWith('Posted to vendor · ');
+
+/// A posted bill the server could not place on a service: it was posted
+/// from the booking without a line, and more than one service could be
+/// its (functions/booking-costs.js placeUntagged).
+bool isUnmatchedBillLine(CostLine l) =>
+    isPostedBillLine(l) &&
+    l.description.endsWith(' · not matched to a service');
+
+/// The vendor bill a booking service's estimate becomes, filled from
+/// the service: its supplier, its service, and its cost in SAR or USD
+/// at the rate it was entered at while that still gives the rupees the
+/// booking shows, else the rupees.
+CostPrefill vendorBillPrefill(ConfirmedBooking b, BookingComponent c) {
+  final currency = '${c.fields['costCurrency'] ?? ''}';
+  final amount = num.tryParse('${c.fields['costFx'] ?? ''}'.replaceAll(',', '')) ?? 0;
+  final rate = double.tryParse('${c.fields['costRate'] ?? ''}') ?? 0;
+  final fx = currency.isNotEmpty &&
+      currency != 'PKR' &&
+      fxGivesPkr(c.costPkr, amount, rate);
+  return (
+    vendorId: c.supplierId,
+    service: vendorServiceOf(c.kind),
+    currency: fx ? currency : 'PKR',
+    amount: fx ? amount : c.costPkr,
+    rate: fx ? rate : 0,
+    note: 'Booking ${b.number}'
+        '${c.supplierRef.isEmpty ? '' : ' · ${c.supplierRef}'}',
+    lineTitle: bookingSpecFor(c.kind).label,
+  );
 }

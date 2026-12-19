@@ -109,6 +109,7 @@ class BookingMoney {
     required this.receivedPkr,
     required this.hasInvoice,
     required this.invoiceStatus,
+    this.invoiceRevenuePkr,
   });
 
   final num sellPkr;
@@ -117,18 +118,33 @@ class BookingMoney {
   /// The invoice total, or zero when there is no invoice yet.
   final num invoicedPkr;
 
+  /// The invoice less its tax (InvoiceDoc.revenuePkr); null in a
+  /// figure made without it.
+  final num? invoiceRevenuePkr;
+
+  /// What the agency earned on the invoice: its total less the tax it
+  /// only collects for the government. The base of the margin, the
+  /// same as the margin report and the invoice's own Costs and
+  /// vendors. The invoice total when no tax was given.
+  num get revenuePkr => invoiceRevenuePkr ?? invoicedPkr;
+
+  /// The tax on the invoice, which is never profit.
+  num get taxPkr => invoicedPkr - revenuePkr;
+
   /// What the customer has actually paid, from the invoice.
   final num receivedPkr;
 
   final bool hasInvoice;
   final String invoiceStatus;
 
-  /// Against the INVOICE when one exists — the same base the panel
-  /// prints as "Selling". Measured against the components' estimate
-  /// while the invoice total sat beside it, the margin disagreed
-  /// with the costing panel and the margin report by exactly the
-  /// difference between the estimate and the invoice.
-  num get marginPkr => (hasInvoice ? invoicedPkr : sellPkr) - costPkr;
+  /// Against the INVOICE when one exists, less its tax: the same base
+  /// the margin report, the invoice list and the invoice's Costs and
+  /// vendors use. Measured against the components' estimate while the
+  /// invoice total sat beside it, the margin disagreed with the
+  /// costing panel and the margin report by exactly the difference
+  /// between the estimate and the invoice; measured against the
+  /// invoice total, it counted the tax as profit.
+  num get marginPkr => (hasInvoice ? revenuePkr : sellPkr) - costPkr;
 
   /// What the customer still owes. Against the INVOICE when one exists,
   /// because that is the document they were sent and the number the
@@ -140,7 +156,7 @@ class BookingMoney {
   bool get isPaid => hasInvoice && outstandingPkr <= 0;
 
   double get marginPct {
-    final base = hasInvoice ? invoicedPkr : sellPkr;
+    final base = hasInvoice ? revenuePkr : sellPkr;
     return base == 0 ? 0 : marginPkr / base;
   }
 }
@@ -176,6 +192,7 @@ BookingMoney bookingMoney(
     sellPkr: b.sellPkr,
     costPkr: b.costPkr,
     invoicedPkr: live ? inv.totalPkr : 0,
+    invoiceRevenuePkr: live ? inv.revenuePkr : 0,
     receivedPkr: live ? inv.paidPkr : 0,
     hasInvoice: live,
     invoiceStatus: inv?.status ?? '',

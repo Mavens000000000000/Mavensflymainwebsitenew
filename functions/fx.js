@@ -68,9 +68,18 @@ function rateText(m) {
   return frac ? `${whole}.${frac}` : `${whole}`;
 }
 
+/**
+ * a / b to the nearest whole, a half rounding up. Right for an [a] of
+ * zero or more only: BigInt division cuts towards zero, so a negative
+ * [a] that is not a whole half comes out one too high (-1.4 gives 0,
+ * not -1; -1.6 gives -1, not -2).
+ */
 const divRound = (a, b) => (a + b / 2n) / b;
 
-/** An amount typed in a currency -> whole minor units; null when not money. */
+/**
+ * An amount typed in a currency -> whole minor units; null when not
+ * money. A negative amount is not money here: it answers null.
+ */
 function toMinor(amount, decimals) {
   const s = String(amount == null ? "" : amount).trim().replace(/,/g, "");
   if (!/^\d{1,12}(\.\d+)?$/.test(s)) return null;
@@ -80,14 +89,30 @@ function toMinor(amount, decimals) {
     BigInt((frac.slice(0, decimals) || "").padEnd(decimals, "0") || "0");
 }
 
-/** Minor units of a currency at a rate -> whole rupees. */
+/**
+ * Minor units of a currency at a rate -> whole rupees, a half rupee
+ * rounding up. For an amount of zero or more: a negative one is cut
+ * towards zero (see divRound), so -1,999 halalas at 74.85 give -1,495
+ * where 1,999 give 1,496.
+ *
+ * Not used by any live path today (only tool/rules/fx.test.mjs calls
+ * it). Every screen of the console, and the posting it does, converts
+ * with money2(amount x rate), to the paisa: USD 1,234.56 at 280.35 is
+ * PKR 346,108.90 there and 346,109 here. Anything that starts using
+ * this must first settle which of the two is the rule.
+ */
 function toBasePkr(minor, decimals, rate) {
   const m = rateMicro(rate);
   if (m == null) return null;
   return Number(divRound(BigInt(minor) * m, MICRO * 10n ** BigInt(decimals)));
 }
 
-/** Whole rupees -> minor units of a currency at a rate (for reports). */
+/**
+ * Rupees (to the paisa) -> minor units of a currency at a rate, for
+ * reports. The sign is put back after rounding, so a negative amount
+ * rounds the same way as a positive one. Not used by any live path
+ * today (only tool/rules/fx.test.mjs calls it).
+ */
 function fromBasePkr(pkr, decimals, rate) {
   const m = rateMicro(rate);
   if (m == null) return null;

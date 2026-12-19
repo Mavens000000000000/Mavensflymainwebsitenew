@@ -114,6 +114,16 @@ int? costLineIndexOf(String description) {
   return n == null || n < 1 ? null : n - 1;
 }
 
+/// What a cost's note carries when Accounts chose "A cost not listed
+/// above": a cost of the invoice that is no service's (a courier, an
+/// extra night). The booking's costing then never lays it over a
+/// service's estimate (functions/booking-costs.js NOT_LISTED).
+const kNotListedTag = 'Not for a service on the invoice';
+
+/// True when a posted cost carries [kNotListedTag].
+bool costNotListed(String description) =>
+    description.split(' — ').any((p) => p.trim() == kNotListedTag);
+
 /// The vendors offered for a cost of [service]: those marked as
 /// supplying it. When none is marked yet, or [all] is asked for, every
 /// vendor. [keep] (the vendor already chosen) is never dropped.
@@ -409,12 +419,26 @@ FinTxn buildCostReversal(FinTxn bill,
       approved: approved,
     );
 
-/// PKR for a foreign amount at a rate, to the whole rupee.
+/// PKR for a foreign amount at a rate, to the paisa (two decimal
+/// places): SAR 1,234.50 at 74.92 is PKR 92,488.74.
 num pkrFor(num fxAmount, double fxRate) => money2(fxAmount * fxRate);
 
-/// Shares [total] over [weights] (each line's sale price): whole
-/// rupees that add up to [total] exactly. Equal shares when no line
-/// carries a weight.
+/// True when [fxAmount] at [fxRate] still comes to [pkr]. A rupee
+/// figure typed over the converted one no longer belongs to the
+/// foreign amount, and the pair is not kept: a vendor bill made from
+/// it would post the old conversion, not the cost the booking shows.
+/// The cent of rounding of an amount worked back from rupees is
+/// allowed for, the same as the server allows (booking-costs.js).
+bool fxGivesPkr(num pkr, num fxAmount, num fxRate) {
+  if (fxAmount <= 0 || fxRate <= 0) return false;
+  final allowed = fxRate / 200 + 0.01;
+  return (pkrFor(fxAmount, fxRate.toDouble()) - pkr).abs() <=
+      (allowed > 1 ? allowed : 1);
+}
+
+/// Shares [total] over [weights] (each line's sale price): amounts to
+/// the paisa that add up to [total] exactly, any paisa left over going
+/// to the first lines. Equal shares when no line carries a weight.
 List<num> splitCostTotal(num total, List<num> weights) {
   final n = weights.length;
   final paisa = (total * 100).round();
