@@ -128,6 +128,7 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
               : pkr.toStringAsFixed(2));
       if (cur != 'PKR' && f != null && _rate.text.trim().isEmpty) {
         _rate.text = f.rate;
+        _rateTyped = true;
       }
       filled++;
     }
@@ -160,13 +161,24 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
     final inv = widget.invoice;
     final lines = invoiceCostLines(
         inv.number, ref.read(finTxnsProvider).value ?? const <FinTxn>[]);
+    // What each line sold for, the way the invoice itself counts it:
+    // its share of the sale without tax (the lines less the discount,
+    // plus the service charges), the same figure the invoice's Costs
+    // and vendors shows its profit on. Shared to the paisa, so the
+    // shares add up to that sale exactly.
+    final sold = splitCostTotal(inv.revenuePkr,
+        [for (final item in inv.items) item.totalPkr]);
     for (var i = 0; i < inv.items.length; i++) {
       final c = costChoicesForLine(inv.items[i].title, fallback: inv.dept);
       final own = [
         for (final l in lines)
           if (!l.reversed && costLineIndexOf(l.bill.description) == i) l,
       ];
-      for (final s in c.services) {
+      // A package line's sale shared over its services, every paisa
+      // kept (a whole-rupee division dropped the remainder).
+      final parts = splitCostTotal(
+          sold[i], List<num>.filled(c.services.length, 1));
+      for (final (k, s) in c.services.indexed) {
         final has = c.services.length == 1
             ? own.isNotEmpty
             : own.any((l) => costServiceOf(l.bill) == s);
@@ -178,7 +190,7 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                 ? inv.items[i].title
                 : '${inv.items[i].title} · '
                     '${costChoiceLabel(s, package: c.package)}',
-            inv.items[i].totalPkr ~/ c.services.length));
+            parts[k]));
       }
     }
   }
@@ -206,13 +218,28 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
     setState(() {
       _currency = c;
       _rate.text = '';
+      _rateTyped = false;
       _error = null;
     });
+    await _dailyRate();
+  }
+
+  /// True once a rate was typed (or came from the booking): a change
+  /// of date then leaves it alone.
+  bool _rateTyped = false;
+
+  String get _day => _costDate.toIso8601String().substring(0, 10);
+
+  /// The Daily ROE of the cost date, the rate every cost form starts
+  /// from, unless one was typed.
+  Future<void> _dailyRate() async {
+    final c = _currency;
+    final day = _day;
     if (c == 'PKR') return;
     try {
-      final s = await ref.read(fxApiProvider).rate(c);
-      if (!mounted || _currency != c || _rate.text.isNotEmpty) return;
-      if (!s.missing && s.value > 0) setState(() => _rate.text = s.rate);
+      final s = await ref.read(fxApiProvider).rate(c, date: day);
+      if (!mounted || _currency != c || day != _day || _rateTyped) return;
+      setState(() => _rate.text = !s.missing && s.value > 0 ? s.rate : '');
     } catch (_) {
       // No daily rate: the operator types one.
     }
@@ -304,6 +331,9 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       _error = 'Check your connection and try again.';
     }
     if (!mounted) return;
+    // The booking's costs are read again: each bill now stands where
+    // its estimate was.
+    if (done > 0) ref.invalidate(bookingCostsProvider);
     setState(() {
       _busy = false;
       _posted += done;
@@ -382,7 +412,8 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                   controller: _rate,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) => setState(
+                      () => _rateTyped = _rate.text.trim().isNotEmpty),
                   decoration: InputDecoration(
                       isDense: true,
                       labelText: 'ROE (PKR per 1 $_currency)'),
@@ -392,7 +423,10 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
               key: const ValueKey('steps-date'),
               label: 'Cost date',
               value: _costDate,
-              onPicked: (d) => setState(() => _costDate = d),
+              onPicked: (d) {
+                setState(() => _costDate = d);
+                if (!_rateTyped) _dailyRate();
+              },
             ),
             FilterChip(
               key: const ValueKey('steps-every-vendor'),
@@ -502,8 +536,8 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                           style: AppType.bodySmall(color: cc.textPrimary)
                               .copyWith(fontWeight: FontWeight.w600)),
                       Text(
-                          '${kCostServices[r.service]} · sold '
-                          '${moneyPkr(r.salePkr)}',
+                          '${kCostServices[r.service]} · sold for '
+                          '${moneyPkr(r.salePkr)} without tax',
                           style:
                               AppType.bodySmall(color: cc.textSecondary)),
                     ],
@@ -569,7 +603,8 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       children: [
         Wrap(runSpacing: AppSpace.sm, children: [
           fact('Services', '${_ticked.length}'),
-          fact('Sold for', moneyPkr(sale)),
+          fact('Sold for (without tax)', moneyPkr(sale),
+              key: const ValueKey('steps-sale')),
           fact('Cost to post', moneyPkr(_totalPkr),
               key: const ValueKey('steps-total')),
           ProfitOnly(

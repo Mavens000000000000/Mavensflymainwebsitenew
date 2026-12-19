@@ -265,6 +265,10 @@ String _sha256(List<int> data) {
 /// `app_table.dart` re-frozen 2026-12-17 (owner: tick boxes and bulk
 /// actions on the rows of Service Rate Management). Rows can be ticked
 /// and acted on together; nothing else in the table moved.
+/// `booking_providers.dart` re-frozen 2026-12-18 (owner: audit the
+/// console's calculations): a booking's margin is measured on its
+/// invoice less the tax, the same as the margin report. What a
+/// department may read did not move.
 const _frozen = <String, String>{
   'firestore.rules':
       '40c60a930d1f56a9287510efcf01ba1912ea1872cb0ea1e18aa8de3787523595',
@@ -285,7 +289,7 @@ const _frozen = <String, String>{
   'server/triggers.js':
       'a773d49a85e6a08e1baf0a58042eae434fcfc095ff53f7c5af0ce7765f8e8cb4',
   'lib/features/admin/booking_providers.dart':
-      '166c014b1f7907750cbdb97015086470c16c2c3f75deab18c42beed39e7b8d62',
+      'a0ab6cf200807be090a48b7755963e343f7d6e917f095eb3ea208ae02bd0a69d',
   'lib/features/admin/widgets/app_table.dart':
       '60b664a3f8e8e6c799752fd71822fdc67ba20ce97777e80dfe907f01973f1589',
 };

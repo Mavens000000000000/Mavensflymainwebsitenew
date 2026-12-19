@@ -22,13 +22,14 @@ import '../../data/finance_providers.dart';
 import '../../data/invoice_costs.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
+import '../../data/fx_api.dart';
 import '../../data/models/permissions.dart';
-import '../../data/rate_table_repo.dart';
 import 'admin_finance.dart' show showPartyDialog;
 import 'admin_providers.dart';
 import 'cost_entry_steps.dart';
 import 'widgets/fx_convert.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
+import 'traveller_invoice.dart' show bookingInvoiceLines;
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/search_picker.dart';
@@ -108,19 +109,107 @@ typedef CostPrefill = ({
   String lineTitle,
 });
 
+/// The line of [invoice] that service [c] of booking [b] was invoiced
+/// as, or null when it cannot be told. A booking made from its invoice
+/// names its services after the lines (inv1, inv2…). An invoice raised
+/// from the booking carries each service's own wording: the line that
+/// reads as [c], and as no other service of the booking, is its line.
+int? invoiceLineOfService(
+    InvoiceDoc invoice, ConfirmedBooking b, BookingComponent c) {
+  final m = RegExp(r'^inv(\d+)$').firstMatch(c.id);
+  if (m != null) {
+    final i = int.parse(m.group(1)!) - 1;
+    return i >= 0 && i < invoice.items.length ? i : null;
+  }
+  Set<String> titles(Iterable<BookingComponent> cs) => {
+        for (final l in bookingInvoiceLines(b.copyWith(components: [...cs])))
+          l.title,
+      };
+  final own = titles([c]);
+  final others = titles([
+    for (final x in b.components)
+      if (x.id != c.id) x,
+  ]);
+  for (var i = 0; i < invoice.items.length; i++) {
+    final t = invoice.items[i].title;
+    if (own.contains(t) && !others.contains(t)) return i;
+  }
+  return null;
+}
+
+/// The first service of booking [b] whose cost is not yet a bill on
+/// [invoice], or null: the one Costs and vendors offers when it is
+/// opened on an invoice raised from the booking. A service has its bill
+/// when the booking's costing lays one over it ([costs] links), or when
+/// its own line of the invoice already has a cost entry that is not
+/// reversed, posted or waiting for a finance approver. Entries posted on
+/// no line that the costing could not place (older ones, or one waiting
+/// for approval) may be any service's: as many services are passed
+/// over, in booking order, as before. "A cost not listed above" is no
+/// service's and passes over none.
+BookingComponent? firstUnbilledService(InvoiceDoc invoice, ConfirmedBooking b,
+    BookingCosts costs, List<FinTxn> txns) {
+  final standing = [
+    for (final l in invoiceCostLines(invoice.number, txns))
+      if (!l.reversed) l,
+  ];
+  final billedLines = {
+    for (final l in standing)
+      if (costLineIndexOf(l.bill.description) case final int i) i,
+  };
+  final placed = {for (final l in costs.links.values) l.refNo};
+  final loose = standing
+      .where((l) =>
+          costLineIndexOf(l.bill.description) == null &&
+          !costNotListed(l.bill.description) &&
+          !placed.contains(l.bill.refNo))
+      .length;
+  final open = [
+    for (final c in b.components)
+      // A cost that is already a vendor bill (linked, posted with the
+      // invoice, or waiting for approval on its line) is never offered
+      // for posting again.
+      if ((costs.components[c.id] ?? 0) > 0 &&
+          !costs.links.containsKey(c.id) &&
+          !billedLines.contains(invoiceLineOfService(invoice, b, c)))
+        c,
+  ];
+  return loose < open.length ? open[loose] : null;
+}
+
+/// The profit of the invoice once [addPkr] more cost is posted: its
+/// sale (without tax) less the cost that counts now and [addPkr]. A
+/// cost being corrected ([replacing]) is taken back out first, as its
+/// reversal does, when it counts today.
+num profitAfterCost(InvoiceCostTotals t, num addPkr,
+        {InvoiceCostLine? replacing}) =>
+    t.salePkr -
+    (t.costPkr - (replacing != null && replacing.counts
+        ? replacing.bill.amountPkr
+        : 0)) -
+    addPkr;
+
 Future<void> showInvoiceCosts(
   BuildContext context,
   InvoiceDoc invoice, {
   CostPrefill? prefill,
+  int? line,
 }) => showDialog<void>(
   context: context,
-  builder: (_) => InvoiceCostsDialog(invoice: invoice, prefill: prefill),
+  builder: (_) =>
+      InvoiceCostsDialog(invoice: invoice, prefill: prefill, line: line),
 );
 
 class InvoiceCostsDialog extends ConsumerStatefulWidget {
-  const InvoiceCostsDialog({super.key, required this.invoice, this.prefill});
+  const InvoiceCostsDialog(
+      {super.key, required this.invoice, this.prefill, this.line});
   final InvoiceDoc invoice;
   final CostPrefill? prefill;
+
+  /// The invoice line the prefilled cost is for, when the caller knows
+  /// it (a booking service posted to its vendor): the cost is posted
+  /// against that line, so it is counted once, as that line's cost.
+  final int? line;
 
   @override
   ConsumerState<InvoiceCostsDialog> createState() => _State();
@@ -147,6 +236,16 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// True while entering a cost that belongs to no line of the invoice.
   bool _other = false;
 
+  /// True once Accounts chose "A cost not listed above" for the cost in
+  /// the form (or is correcting one posted so): the bill then says it is
+  /// no service's, so it is never laid over a service's estimate.
+  bool _notListed = false;
+
+  /// True while a cost filled in from a booking or a quotation waits for
+  /// the line it is for: the line could not be told from its wording,
+  /// so Accounts chooses it rather than the cost going on no line.
+  bool _needLine = false;
+
   ({List<String> services, bool package}) _choices(int i) => costChoicesForLine(
     widget.invoice.items[i].title,
     fallback: widget.invoice.dept,
@@ -162,6 +261,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   void _pick(int i, String service) => setState(() {
     _line = i;
     _other = false;
+    _notListed = false;
+    _needLine = false;
     _service = service;
     _error = null;
     _editing = null;
@@ -192,11 +293,14 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     setState(() {
       _line = i != null && i < widget.invoice.items.length ? i : null;
       _other = _line == null;
+      _notListed = _line == null && costNotListed(l.bill.description);
+      _needLine = false;
       if (kCostServices.containsKey(service)) _service = service;
       _vendorId = l.bill.partyId ?? '';
       _currency = foreign ? l.bill.currency : 'PKR';
       _amount.text = '${foreign ? l.bill.amountFx : l.bill.amountPkr}';
       _rate.text = foreign ? '${l.bill.fxRate}' : '';
+      _rateTyped = foreign;
       _note.clear();
       _error = null;
       _editing = l;
@@ -205,6 +309,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   String get _fullNote => [
     if (_line != null) costLineTag(_line!, widget.invoice.items[_line!].title),
+    if (_line == null && _other && _notListed) kNotListedTag,
     if (_note.text.trim().isNotEmpty) _note.text.trim(),
   ].join(' — ');
 
@@ -235,7 +340,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       _fromBooking();
       return;
     }
-    _apply(p);
+    _apply(p, line: widget.line);
   }
 
   /// '' or the booking the vendor and cost were taken from.
@@ -259,25 +364,17 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           .firstOrNull;
       final costs = all[number];
       if (booking == null || costs == null) return;
-      final standing = invoiceCostLines(number.isEmpty ? '' : widget.invoice.number,
-              ref.read(finTxnsProvider).value ?? const <FinTxn>[])
-          .where((l) => !l.reversed)
-          .length;
-      // The first service of the booking whose cost is not yet a bill.
-      final open = [
-        for (final c in booking.components)
-          // A cost that is already a vendor bill (linked, or posted
-          // with the invoice) is never offered for posting again.
-          if ((costs.components[c.id] ?? 0) > 0 &&
-              !costs.links.containsKey(c.id))
-            c,
-      ];
-      final at = standing -
-          costs.links.values.where((l) => l.posted).length;
-      if (at < 0 || at >= open.length) return;
-      final c = open[at];
+      final c = firstUnbilledService(widget.invoice, booking, costs,
+          ref.read(finTxnsProvider).value ?? const <FinTxn>[]);
+      if (c == null) return;
       final f = costs.fx[c.id];
-      final fx = f != null && (double.tryParse(f.rate) ?? 0) > 0;
+      // A SAR or USD figure is posted only while it gives the cost the
+      // booking shows; otherwise the rupees are.
+      final fx = f != null &&
+          fxGivesPkr(
+              costs.components[c.id]!,
+              num.tryParse(f.amount.replaceAll(',', '')) ?? 0,
+              double.tryParse(f.rate) ?? 0);
       setState(() {
         _apply((
           vendorId: c.supplierId,
@@ -290,7 +387,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           note: 'Booking $number'
               '${c.supplierRef.isEmpty ? '' : ' · ${c.supplierRef}'}',
           lineTitle: '',
-        ));
+        ), line: invoiceLineOfService(widget.invoice, booking, c));
         _bookingSource = number;
         _bookingCost = fx
             ? '${f.currency} ${f.amount} at ROE ${f.rate} = '
@@ -300,15 +397,29 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     }).catchError((_) {});
   }
 
-  void _apply(CostPrefill p) {
+  void _apply(CostPrefill p, {int? line}) {
     _vendorId = p.vendorId;
     if (kCostServices.containsKey(p.service)) _service = p.service;
     _currency = p.currency;
     _amount.text = '${p.amount}';
-    if (p.currency != 'PKR') _rate.text = '${p.rate}';
+    if (p.currency != 'PKR') {
+      _rate.text = '${p.rate}';
+      _rateTyped = true;
+    }
     _note.text = p.note;
-    _line = _lineFor(_service, p.lineTitle);
-    _other = _line == null;
+    // The line the caller named, when it takes this service; else the
+    // one line its wording points to. When neither tells the line, the
+    // form asks for it: a cost posted on no line is counted beside the
+    // estimates, on top of its own service's.
+    _line = line != null &&
+            line >= 0 &&
+            line < widget.invoice.items.length &&
+            _choices(line).services.contains(_service)
+        ? line
+        : _lineFor(_service, p.lineTitle);
+    _other = false;
+    _notListed = false;
+    _needLine = _line == null && widget.invoice.items.isNotEmpty;
   }
 
   @override
@@ -327,8 +438,37 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   num get _pkr => _currency == 'PKR' ? _whole : pkrFor(_whole, _num(_rate));
 
-  /// The amount box as a whole number (rupees, or whole riyals/dollars).
-  num get _whole => money2(_num(_amount));
+  /// The amount box read by the one money parser: SAR 1,234.50 is
+  /// 1234.5, and a third decimal place or a stray character is refused
+  /// with its reason, never dropped in silence.
+  MoneyParseResult get _parsed => parseMoneyInput(_amount.text);
+
+  /// The amount typed (rupees, or riyals and halalas, dollars and
+  /// cents), to two decimal places; 0 while it cannot be read.
+  num get _whole => _parsed.value ?? 0;
+
+  /// The Daily ROE of the cost date in the rate box, unless one was
+  /// typed for this cost: the rate every cost form starts from.
+  Future<void> _dailyRate() async {
+    final c = _currency;
+    final day = _costDate.toIso8601String().substring(0, 10);
+    if (c == 'PKR') return;
+    FxStamp? got;
+    try {
+      got = await ref.read(fxApiProvider).rate(c, date: day);
+    } catch (_) {}
+    if (!mounted ||
+        c != _currency ||
+        day != _costDate.toIso8601String().substring(0, 10)) {
+      return;
+    }
+    if (_rateTyped) return;
+    setState(() => _rate.text = got == null || got.missing ? '' : got.rate);
+  }
+
+  /// True once a rate was typed (or came with the cost being edited):
+  /// a change of date then leaves it alone.
+  bool _rateTyped = false;
 
   Future<void> _guard(Future<void> Function() work, String done) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -344,11 +484,17 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     } catch (_) {
       _error = 'Nothing was posted. Check your connection and try again.';
     }
+    // The booking's costs are read again: a bill now stands where its
+    // estimate was, for every login that sees the booking's cost.
+    if (mounted) ref.invalidate(bookingCostsProvider);
     if (mounted) setState(() => _busy = false);
   }
 
   Future<void> _post(List<FinTxn> txns, List<Party> vendors) async {
     final inv = widget.invoice;
+    if (!_parsed.isValid) {
+      return setState(() => _error = 'Actual cost: ${_parsed.error}');
+    }
     final problem = costLineProblem(
       invoice: inv,
       vendorId: _vendorId,
@@ -426,6 +572,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       setState(() {
         _line = null;
         _other = false;
+        _notListed = false;
+        _needLine = false;
         _editing = null;
       });
     }
@@ -454,6 +602,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   Future<void> _postAll(List<FinTxn> txns, List<Party> vendors,
       List<InvoiceCostLine> lines) async {
     final inv = widget.invoice;
+    if (!_parsed.isValid) {
+      return setState(() => _error = 'Actual cost: ${_parsed.error}');
+    }
     final problem = costLineProblem(
       invoice: inv,
       vendorId: _vendorId,
@@ -734,7 +885,6 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     final salePosted = (txns ?? const <FinTxn>[]).any(
       (x) => x.voucher == VoucherType.sale && x.refNo == inv.number,
     );
-    final rates = ref.watch(rateTableProvider).value;
     Widget fact(String label, String value, {Color? colour, Key? key}) =>
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -868,8 +1018,10 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
                         'Entered on booking $_bookingSource: $_bookingCost. '
-                        'Not yet posted to the vendor. It is filled in '
-                        'below: check it and post, nothing is typed again.',
+                        'Not yet posted to the vendor. '
+                        '${_needLine ? 'Choose its service below, then check '
+                            'it and post' : 'It is filled in below: check it '
+                            'and post'}, nothing is typed again.',
                         key: const ValueKey('cost-entered-on-booking'),
                         style: AppType.bodySmall(color: cc.success)
                             .copyWith(fontWeight: FontWeight.w700)),
@@ -972,16 +1124,22 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                             : _other
                             ? 'A cost that belongs to no service '
                                   'listed on the invoice.'
+                            : _needLine
+                            ? 'Which service above is this cost for? '
+                                  'Choose it there: the vendor and '
+                                  'amount are already filled in.'
                             : 'Choose a service above to enter '
                                   'what its vendor charged.',
                         key: const ValueKey('cost-for'),
                         style:
                             AppType.bodySmall(
-                              color: _line == null
+                              color: _line == null && !_needLine
                                   ? cc.textSecondary
+                                  : _line == null
+                                  ? cc.warning
                                   : cc.textPrimary,
                             ).copyWith(
-                              fontWeight: _line == null
+                              fontWeight: _line == null && !_needLine
                                   ? FontWeight.w400
                                   : FontWeight.w700,
                             ),
@@ -995,6 +1153,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                             : () => setState(() {
                                 _line = null;
                                 _other = true;
+                                _notListed = true;
+                                _needLine = false;
                               }),
                         child: const Text('A cost not listed above'),
                       ),
@@ -1111,15 +1271,17 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                           ],
                           onChanged: _busy
                               ? null
-                              : (v) => setState(() {
-                                  _currency = v ?? 'PKR';
-                                  // Today's rate from the rates screen;
-                                  // Accounts can overwrite it.
-                                  final r = rates?.rows[_currency]?.market ?? 0;
-                                  _rate.text = _currency == 'PKR' || r <= 0
-                                      ? ''
-                                      : '$r';
-                                }),
+                              : (v) {
+                                  setState(() {
+                                    _currency = v ?? 'PKR';
+                                    _rate.clear();
+                                    _rateTyped = false;
+                                  });
+                                  // The Daily ROE of the cost date, the
+                                  // same rate every cost form starts
+                                  // from; Accounts can type over it.
+                                  _dailyRate();
+                                },
                         ),
                         ),
                       ),
@@ -1127,7 +1289,10 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                         key: const ValueKey('cost-date'),
                         label: 'Cost date',
                         value: _costDate,
-                        onPicked: (d) => setState(() => _costDate = d),
+                        onPicked: (d) {
+                          setState(() => _costDate = d);
+                          if (!_rateTyped) _dailyRate();
+                        },
                       ),
                       if (_bookingSource.isNotEmpty)
                         SizedBox(
@@ -1145,14 +1310,19 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                           key: const ValueKey('cost-amount'),
                           controller: _amount,
                           enabled: !_busy,
-                          keyboardType: TextInputType.number,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          // The decimal point stays: a bill of SAR
+                          // 1,234.50 is not SAR 123,450.
                           inputFormatters: [
                             FilteringTextInputFormatter.allow(
-                              RegExp(r'[0-9,]'),
+                              RegExp(r'[0-9,.]'),
                             ),
                           ],
                           decoration: InputDecoration(
                             labelText: 'Actual cost ($_currency) *',
+                            errorText: _parsed.error,
                             isDense: true,
                           ),
                           onChanged: (_) => setState(() {}),
@@ -1177,7 +1347,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                               labelText: 'Rupees for 1 $_currency *',
                               isDense: true,
                             ),
-                            onChanged: (_) => setState(() {}),
+                            onChanged: (_) => setState(
+                                () => _rateTyped = _rate.text.trim().isNotEmpty),
                           ),
                         ),
                       SizedBox(
@@ -1214,7 +1385,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                         ref.watch(profitVisibleProvider)
                             ? 'Posts ${moneyPkr(_pkr)} to the vendor. Profit '
                                   'on this invoice becomes '
-                                  '${moneyPkr(t.salePkr - t.costPkr - _pkr)}.'
+                                  '${moneyPkr(profitAfterCost(t, _pkr, replacing: _editing))}.'
                             : 'Posts ${moneyPkr(_pkr)} to the vendor.',
                         key: const ValueKey('cost-preview'),
                         style: AppType.bodySmall(
@@ -1222,6 +1393,28 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                         ).copyWith(fontWeight: FontWeight.w600),
                       ),
                     ),
+                if (_pkr > 0 &&
+                    _line != null &&
+                    _editing == null &&
+                    txns != null &&
+                    _sameUncosted(lines).isNotEmpty)
+                  Builder(builder: (context) {
+                    final n = _sameUncosted(lines).length + 1;
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        ref.watch(profitVisibleProvider)
+                            ? '"Post same cost on all $n uncosted" posts '
+                                  '${moneyPkr(_pkr * n)} in all. Profit on '
+                                  'this invoice then becomes '
+                                  '${moneyPkr(profitAfterCost(t, _pkr * n))}.'
+                            : '"Post same cost on all $n uncosted" posts '
+                                  '${moneyPkr(_pkr * n)} in all.',
+                        key: const ValueKey('cost-preview-all'),
+                        style: AppType.bodySmall(color: cc.textSecondary),
+                      ),
+                    );
+                  }),
                 ],
               ],
               if (_error != null) ...[

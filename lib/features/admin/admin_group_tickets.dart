@@ -1278,9 +1278,21 @@ class _GroupTicketEditorState
             if (seatsAvailable == null) return;
             final seatsTotal = wholeField(_seatsTotal, 'Seats total');
             if (seatsTotal == null) return;
-            final costPrice = wholeField(_cost, 'Cost price');
+            // A price keeps its halalas and cents: what the strip
+            // above shows (SAR 1,299.50) is what is stored, not a
+            // figure rounded to 1,300. Seats are counted whole.
+            num? priceField(TextEditingController c, String label) {
+              final p = parseMoneyInput(c.text);
+              if (!p.isValid) {
+                setState(() => _error = '$label: ${p.error}');
+                return null;
+              }
+              return p.value ?? 0;
+            }
+
+            final costPrice = priceField(_cost, 'Cost price');
             if (costPrice == null) return;
-            final sellingPrice = wholeField(_sell, 'Selling price');
+            final sellingPrice = priceField(_sell, 'Selling price');
             if (sellingPrice == null) return;
             // Selling price is marked required, but an empty field
             // parsed to 0 and published "PKR 0" on the website.

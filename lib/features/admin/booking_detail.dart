@@ -10,10 +10,7 @@ library;
 
 import 'widgets/profit_gate.dart';
 import '../../data/pricing_basis.dart';
-import 'invoice_costs_dialog.dart' show canAllocateCosts;
-import '../../data/invoice_costs.dart' show ledgerCostByInvoice;
-import '../../data/models/finance_models.dart' show FinTxn;
-import '../../data/finance_providers.dart' show finTxnsProvider;
+import '../../data/invoice_costs.dart' show fxGivesPkr;
 import 'ops/ops_desk_status.dart';
 import 'widgets/fx_convert.dart';
 import 'widgets/vendor_field.dart';
@@ -423,15 +420,22 @@ class BookingDetailDialog extends ConsumerWidget {
           // that cannot see what it sold something for cannot work.
           Wrap(spacing: AppSpace.lg, runSpacing: AppSpace.sm, children: [
             _fig('Selling', m.hasInvoice ? m.invoicedPkr : m.sellPkr,
-                caption: m.hasInvoice ? null : _soldIn(b)),
-            // One cost figure on the whole screen: once costs are
-            // posted to vendors on the invoice, that is the cost.
-            if (showCosts) _fig('Cost', _cost(ref, b, m)),
+                caption: m.hasInvoice
+                    ? (m.taxPkr > 0
+                        ? 'includes tax ${rs(m.taxPkr)}, which is not profit'
+                        : null)
+                    : _soldIn(b)),
+            // One cost figure on the whole screen, the same for every
+            // login that may see costs: the vendor bills posted for the
+            // services that have one, the estimate for the rest.
+            if (showCosts)
+              _fig('Cost', _cost(m), key: const ValueKey('booking-cost')),
             if (showCosts && ref.watch(profitVisibleProvider))
-              _fig('Margin', _sold(m) - _cost(ref, b, m),
+              _fig('Margin', _sold(m) - _cost(m),
+                  key: const ValueKey('booking-margin'),
                   caption: _sold(m) == 0
                       ? '0%'
-                      : '${((_sold(m) - _cost(ref, b, m)) / _sold(m) * 100).round()}%'),
+                      : '${((_sold(m) - _cost(m)) / _sold(m) * 100).round()}%'),
             if (m.hasInvoice) _fig('Received', m.receivedPkr),
             if (m.hasInvoice)
               _fig('Outstanding', m.outstandingPkr,
@@ -547,8 +551,9 @@ class BookingDetailDialog extends ConsumerWidget {
     return '${cur.first} ${money(total)} at ${rate.first}';
   }
 
-  Widget _fig(String label, num pkr, {String? caption, Color? colour}) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+  Widget _fig(String label, num pkr,
+          {String? caption, Color? colour, Key? key}) =>
+      Column(key: key, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(label.toUpperCase(),
             style: AppType.eyebrow(color: cc.textTertiary)
                 .copyWith(fontSize: 10)),
@@ -1601,6 +1606,9 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                   counts: _counts,
                   initialBasis: _costBasis,
                   onBasis: (b) => _costBasis = b,
+                  // Rupees typed over the SAR or USD cost: the cost is
+                  // the rupees, and the foreign figure is not kept.
+                  onTypedOver: () => _costFx = null,
                   onChanged: (p) => setState(() {
                         _costFx = p;
                         _fxEpoch++;
@@ -2032,6 +2040,16 @@ class _ComponentEditorState extends State<_ComponentEditor> {
       start: _start,
       end: _end,
     );
+    // A SAR or USD cost is kept only while it still gives the rupees
+    // saved beside it. Rupees typed over the conversion are the cost:
+    // keeping the old pair made a vendor bill posted from this service
+    // later post the conversion instead of the cost the booking shows.
+    FxPrice? inStep(FxPrice? f, num pkr) => f != null &&
+            fxGivesPkr(pkr, num.tryParse(f.amount.replaceAll(',', '')) ?? 0,
+                num.tryParse(f.rate.replaceAll(',', '')) ?? 0)
+        ? f
+        : null;
+    final costFx = inStep(_costFx, costP.value ?? 0);
     final c = BookingComponent(
       id: widget.existing?.id ?? widget.nextId,
       kind: _kind,
@@ -2048,16 +2066,19 @@ class _ComponentEditorState extends State<_ComponentEditor> {
       fields: {
         ...dates.fields,
         for (final e in _sellBasis.entries) 'sellBasis_${e.key}': e.value,
-        for (final e in _costBasis.entries) 'costBasis_${e.key}': e.value,
+        // A cost worked out in SAR or USD whose rupees were typed over:
+        // the working (rate, rooms, nights) went with the SAR figure.
+        if (_costFx == null || costFx != null)
+          for (final e in _costBasis.entries) 'costBasis_${e.key}': e.value,
         if (_sellFx != null) ...{
           'sellCurrency': _sellFx!.currency,
           'sellFx': _sellFx!.amount,
           'sellRate': _sellFx!.rate,
         },
-        if (_costFx != null) ...{
-          'costCurrency': _costFx!.currency,
-          'costFx': _costFx!.amount,
-          'costRate': _costFx!.rate,
+        if (costFx != null) ...{
+          'costCurrency': costFx.currency,
+          'costFx': costFx.amount,
+          'costRate': costFx.rate,
         },
       },
       confirmedAt: _status == ComponentStatus.confirmed
@@ -2082,19 +2103,15 @@ class _ComponentEditorState extends State<_ComponentEditor> {
   }
 }
 
-/// What the booking sold for: the invoice once there is one.
-num _sold(BookingMoney m) => m.hasInvoice ? m.invoicedPkr : m.sellPkr;
+/// What the booking earned on its sale, the base of its margin: the
+/// invoice less its tax once there is one (the same base as the
+/// margin report and the invoice's Costs and vendors), else the
+/// services' selling prices.
+num _sold(BookingMoney m) => m.hasInvoice ? m.revenuePkr : m.sellPkr;
 
-/// The booking's cost: what is posted to vendors on its invoice once
-/// anything is, else the estimate on its services.
-num _cost(WidgetRef ref, ConfirmedBooking b, BookingMoney m) {
-  if (!m.hasInvoice ||
-      !canAllocateCosts(ref.watch(staffSelfProvider).value)) {
-    return m.costPkr;
-  }
-  final posted = ledgerCostByInvoice(
-          ref.watch(finTxnsProvider).value ?? const <FinTxn>[])[
-      b.invoiceNumber] ??
-      0;
-  return posted > 0 ? posted : m.costPkr;
-}
+/// The booking's cost, the same for every login that may see it and
+/// the same as the reports: for each service, the vendor bills posted
+/// for it once there are any, else its estimate; plus the costs that
+/// belong to no service. The server merges them service by service
+/// (functions/booking-costs.js withPosted).
+num _cost(BookingMoney m) => m.costPkr;

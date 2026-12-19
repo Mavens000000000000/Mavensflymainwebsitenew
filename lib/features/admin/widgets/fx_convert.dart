@@ -11,6 +11,7 @@ import 'package:intl/intl.dart';
 import '../../../core/design/console_palette.dart';
 import '../../../core/design/typography.dart';
 import '../../../data/fx_api.dart';
+import '../../../data/invoice_costs.dart' show fxGivesPkr;
 import '../../../data/pricing_basis.dart';
 import '../service_rate_picker.dart';
 
@@ -30,7 +31,18 @@ class FxConvert extends ConsumerStatefulWidget {
       this.rateCost = false,
       this.onRatePicked,
       this.onBasis,
-      this.onProblem});
+      this.onProblem,
+      this.onTypedOver});
+
+  /// Set on a cost box whose rupees may be typed over by hand: told
+  /// when they were, after the foreign figure, its ROE and its working
+  /// were cleared here (the cost is then the rupees as typed, in PKR).
+  /// A SAR or USD figure kept beside rupees it no longer gives made a
+  /// vendor bill posted from it later post the old conversion. The form
+  /// drops the foreign figure it holds; [onChanged] is not called, so a
+  /// form that rebuilds its rupee box on every change does not take the
+  /// box away from the person typing in it.
+  final VoidCallback? onTypedOver;
 
   /// Told why the amount typed cannot be saved yet (a foreign amount
   /// with no ROE), or '' when there is nothing wrong. A form must
@@ -126,6 +138,49 @@ class _FxConvertState extends ConsumerState<FxConvert> {
   /// Bumped when a rate is picked, so the dropdowns show what it set.
   int _picked = 0;
 
+  /// Said once the rupees were typed over a foreign figure; '' else.
+  String _typedOverNote = '';
+
+  @override
+  void initState() {
+    super.initState();
+    widget.pkr.addListener(_pkrEdited);
+  }
+
+  /// The rupee box was typed over by hand: when the foreign figure no
+  /// longer gives what it now says, the figure, its ROE and its working
+  /// are cleared and the cost is the rupees as typed.
+  void _pkrEdited() {
+    if (widget.onTypedOver == null || _currency == 'PKR') return;
+    final units =
+        double.tryParse(_amount.text.replaceAll(',', '').trim()) ?? 0;
+    final rate = double.tryParse(_rate) ?? 0;
+    if (units <= 0 || rate <= 0) return;
+    final typed = parseAmount(widget.pkr.text) ?? 0;
+    if (fxGivesPkr(typed, units, rate)) return;
+    final was = '$_currency ${_amount.text.trim()} at ROE $_rate';
+    setState(() {
+      _currency = 'PKR';
+      _amount.clear();
+      _roe.clear();
+      _daily = '';
+      _missing = false;
+      _basis = kTotalBasis;
+      _unitRate.clear();
+      for (final c in _paxRate.values) {
+        c.clear();
+      }
+      _rateName = '';
+      _picked++;
+      _typedOverNote = '${widget.what} typed in rupees over $was: the '
+          'rupees are the ${widget.what.toLowerCase()}, and $was is not '
+          'kept with it.';
+    });
+    widget.onProblem?.call('');
+    widget.onBasis?.call(const {});
+    widget.onTypedOver!();
+  }
+
   Future<void> _fromRates() async {
     final r = await showServiceRatePicker(context,
         kind: widget.kind!,
@@ -133,9 +188,24 @@ class _FxConvertState extends ConsumerState<FxConvert> {
         cost: widget.rateCost);
     if (r == null || !mounted) return;
     widget.onRatePicked?.call(r);
+    // A rate with its own child and infant prices, for travellers
+    // counted by age: each is charged their own rate, the same as a
+    // quotation, not the adult rate for everyone.
+    final counts = _counts;
+    final byAge = r.byAge &&
+        (counts['adults'] ?? 0) +
+                (counts['children'] ?? 0) +
+                (counts['infants'] ?? 0) >
+            0;
     setState(() {
-      _basis = r.basis;
+      _basis = byAge ? kPaxTypeBasis : r.basis;
       _unitRate.text = '${r.rate}';
+      if (byAge) {
+        _paxRate['rateAdult']!.text = '${r.rate}';
+        _paxRate['rateChild']!.text = r.rateChild > 0 ? '${r.rateChild}' : '';
+        _paxRate['rateInfant']!.text =
+            r.rateInfant > 0 ? '${r.rateInfant}' : '';
+      }
       _rateName = r.title;
       _picked++;
     });
@@ -152,6 +222,10 @@ class _FxConvertState extends ConsumerState<FxConvert> {
   @override
   void didUpdateWidget(FxConvert old) {
     super.didUpdateWidget(old);
+    if (old.pkr != widget.pkr) {
+      old.pkr.removeListener(_pkrEdited);
+      widget.pkr.addListener(_pkrEdited);
+    }
     // Dates or rooms changed on the form: the quantities follow, and
     // the total is worked out again.
     var changed = false;
@@ -170,6 +244,7 @@ class _FxConvertState extends ConsumerState<FxConvert> {
 
   /// Rate × quantities into the amount box, then the rupees from it.
   void _work() {
+    _typedOverNote = '';
     if (_basis.factors.isEmpty) {
       widget.onBasis?.call(const {});
       return;
@@ -207,6 +282,7 @@ class _FxConvertState extends ConsumerState<FxConvert> {
 
   @override
   void dispose() {
+    widget.pkr.removeListener(_pkrEdited);
     _amount.dispose();
     _roe.dispose();
     _unitRate.dispose();
@@ -225,6 +301,7 @@ class _FxConvertState extends ConsumerState<FxConvert> {
       _roe.text = '';
       _daily = '';
       _missing = false;
+      _typedOverNote = '';
     });
     if (c == 'PKR') {
       widget.onProblem?.call('');
@@ -232,6 +309,11 @@ class _FxConvertState extends ConsumerState<FxConvert> {
       _work();
       return;
     }
+    // A rate × quantity total is now in [c]: it goes into the amount
+    // box at once, so the rupee box is never left holding the figure
+    // worked out in the old currency with nothing said. Until the ROE
+    // is known the form is told there is no rupee amount yet.
+    _refill();
     try {
       final s = await ref.read(fxApiProvider).rate(c);
       if (!mounted || _currency != c) return;
@@ -244,10 +326,15 @@ class _FxConvertState extends ConsumerState<FxConvert> {
     } catch (_) {
       if (mounted) setState(() => _missing = true);
     }
-    _apply();
+    if (mounted && _currency == c) _refill();
   }
 
+  /// The amount box from the rate × quantities when the price is
+  /// charged that way, then the rupees from the amount.
+  void _refill() => _basis.factors.isNotEmpty ? _work() : _apply();
+
   void _apply() {
+    _typedOverNote = '';
     final units = double.tryParse(_amount.text.replaceAll(',', '').trim()) ?? 0;
     final rate = double.tryParse(_rate) ?? 0;
     widget.onProblem?.call(_currency != 'PKR' && units > 0 && rate <= 0
@@ -446,6 +533,13 @@ class _FxConvertState extends ConsumerState<FxConvert> {
               ),
             ],
           ]),
+          if (_typedOverNote.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 6),
+              child: Text(_typedOverNote,
+                  key: ValueKey('fx-convert-${widget.what}-typed-over'),
+                  style: AppType.bodySmall(color: cc.textSecondary)),
+            ),
           if (_currency != 'PKR')
             Padding(
               padding: const EdgeInsets.only(top: 4, bottom: 6),

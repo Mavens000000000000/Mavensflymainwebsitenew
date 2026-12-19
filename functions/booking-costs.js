@@ -74,6 +74,38 @@ function fxOf(v) {
     rate: String((v || {}).rate).slice(0, 20) };
 }
 
+/**
+ * Does the foreign amount [f] at its rate still come to [pkr]? When
+ * the rupees were typed over after the conversion, the SAR or USD
+ * figure no longer describes them: it is not saved with them, and not
+ * shown with them, so a vendor bill made from it later posts the
+ * rupees the booking shows, not the old conversion. The rounding of an
+ * amount worked back from rupees (a linked bill, rounded to the cent)
+ * is allowed for.
+ */
+function fxInStep(f, pkr) {
+  const rate = Number(f.rate);
+  const worked = Math.round(Number(f.amount) * rate * 100) / 100;
+  return Math.abs(worked - Number(pkr)) <= Math.max(1, rate / 200 + 0.01);
+}
+
+/**
+ * A stored costing document as it is shown: a SAR or USD figure that
+ * no longer gives the rupees beside it is left out. Only what is
+ * served changes; the stored document is not rewritten.
+ */
+function served(doc) {
+  const out = clean(doc);
+  if (!out.fx) return out;
+  const fx = {};
+  for (const [id, f] of Object.entries(out.fx)) {
+    if (fxInStep(f, out.components[id])) fx[id] = f;
+  }
+  const rest = { ...out };
+  delete rest.fx;
+  return Object.keys(fx).length ? { ...rest, fx } : rest;
+}
+
 const lines = (booking) => Array.isArray((booking || {}).components)
   ? booking.components : [];
 
@@ -154,8 +186,10 @@ function applyOp(current, booking, body) {
     const components = { ...current.components };
     if (n > 0) components[id] = n; else delete components[id];
     const fx = { ...(current.fx || {}) };
+    // The SAR or USD figure is saved only while it gives the rupees
+    // saved with it: rupees typed over a conversion are the cost.
     const f = n > 0 ? fxOf(b.fx) : null;
-    if (f) fx[id] = f; else delete fx[id];
+    if (f && fxInStep(f, n)) fx[id] = f; else delete fx[id];
     // A cost typed by hand is no longer the linked vendor bill.
     const links = { ...(current.links || {}) };
     delete links[id];
@@ -187,6 +221,199 @@ const billLine = (description) => {
   return m ? parseInt(m[1], 10) - 1 : null;
 };
 
+/** The service a cost bill was posted as, from its cost account. */
+const billService = (t) => {
+  const m = /^cos_([a-z]+)$/.exec(String((t || {}).debitAccountId || ""));
+  return m ? m[1] : "";
+};
+
+/** The service a booking line of [kind] is bought as. */
+const KIND_SERVICE = { hotel: "hotels", flight: "ticketing",
+  groupTicket: "ticketing", visa: "visas", transport: "transport",
+  umrah: "umrah", hajj: "umrah", tour: "tours" };
+const PACKAGE_PARTS = ["hotels", "visas", "transport", "ticketing"];
+
+/**
+ * May a bill posted as [service] be the cost of booking line [c]? A
+ * package (Umrah, a tour) is bought part by part, so it takes the
+ * parts too; a line or a bill of no known service takes anything.
+ */
+function kindFits(c, service) {
+  const own = KIND_SERVICE[String((c || {}).kind || "")] || "";
+  if (!service || !own || own === service) return true;
+  return (own === "umrah" || own === "tours") &&
+    PACKAGE_PARTS.includes(service);
+}
+
+/** The words a booking service is named by on an invoice line. */
+const NAME_FIELDS = ["hotelName", "city", "roomType", "airline", "flightNo",
+  "from", "to", "visaType", "country", "packageName", "makkahHotel",
+  "madinahHotel", "vehicle", "route", "destination"];
+
+/** The word an invoice line raised from a booking starts with. */
+const KIND_LABEL = { flight: "air ticket", hotel: "hotel", visa: "visa",
+  umrah: "umrah package", transport: "transport", tour: "tour" };
+
+/** The title of the invoice line a bill is tagged with ("Line n: …"). */
+const billLineTitle = (description) => {
+  const m = / — Line \d+: (.*?)(?: — |$)/.exec(String(description || ""));
+  return m ? m[1].toLowerCase() : "";
+};
+
+/**
+ * How well the invoice line [title] names service [c]: one for the
+ * kind it starts with ("Transport · …"), one for each of the service's
+ * own names it carries (the hotel, the city, the route…).
+ */
+const namedIn = (title, c) => {
+  const label = KIND_LABEL[String((c || {}).kind || "")] || "";
+  const kind = label && (title === label || title.startsWith(`${label} · `))
+    ? 1 : 0;
+  return kind + NAME_FIELDS.filter((k) => {
+    const v = String(((c || {}).fields || {})[k] || "").trim().toLowerCase();
+    return v.length > 1 && title.includes(v);
+  }).length;
+};
+
+/**
+ * The note "Booking BK-…" that a bill posted from a service of booking
+ * [number] carries ("Post to <vendor>" on the booking, or Costs and
+ * vendors filled from the booking), with the supplier's reference
+ * written after it; null when the bill names no such booking.
+ */
+function postedFrom(t, number) {
+  const head = `Booking ${number}`;
+  for (const part of String((t || {}).description || "").split(" — ")) {
+    const p = part.trim();
+    if (p === head) return { ref: "" };
+    if (p.startsWith(`${head} · `)) return { ref: p.slice(head.length + 3).trim() };
+  }
+  return null;
+}
+
+/**
+ * The words the cost form writes on a bill Accounts posted as "A cost
+ * not listed above": a cost of the booking that is no service's, so it
+ * is never laid over a service's estimate (lib/data/invoice_costs.dart
+ * kNotListedTag).
+ */
+const NOT_LISTED = "Not for a service on the invoice";
+const notListed = (t) => String((t || {}).description || "").split(" — ")
+  .some((p) => p.trim() === NOT_LISTED);
+
+/** What the booking's costing shows beside a bill it cannot place. */
+const UNMATCHED = "not matched to a service";
+
+/**
+ * The service of booking [b] that a bill tagged "Line n" ([i] = n - 1)
+ * is the cost of, or null.
+ *
+ * A booking made from an invoice names its services after the lines
+ * (inv1, inv2…), so the line's service is found by its id, cancelled or
+ * not: a cancelled service keeps its own bill. Otherwise the n-th
+ * service of the booking, whatever the bill was posted as: the cost
+ * form chooses the cost account from the line's wording, so a
+ * transport whose route names a hotel is posted as a hotel cost and is
+ * still the transport's. Only when a cancelled service moves the
+ * position are there two services the line can be: the n-th counting
+ * the cancelled one (an invoice raised before it was cancelled still
+ * lists it) and the n-th live one (one raised after does not). The one
+ * whose supplier sent the bill is taken, else the one the line's
+ * wording names, else the one of the bill's kind, else the live one,
+ * as before.
+ */
+function lineOfTagged(t, b, i) {
+  const all = lines(b);
+  const byId = all.find((x) => x && String(x.id) === `inv${i + 1}`);
+  if (byId) return byId;
+  const live = all.filter((c) => c && c.status !== "cancelled");
+  const a = all[i] && all[i].id != null ? all[i] : null;
+  const l = live[i] && live[i].id != null ? live[i] : null;
+  if (!a || !l || a === l) return l || a;
+  const pair = [a, l];
+  const vendor = String(t.partyId || "");
+  const sent = pair.filter((c) => vendor && String(c.supplierId || "") === vendor);
+  if (sent.length === 1) return sent[0];
+  const title = billLineTitle(t.description);
+  const [x, y] = pair.map((c) => namedIn(title, c));
+  if (x !== y) return x > y ? a : l;
+  const fits = pair.filter((c) => kindFits(c, billService(t)));
+  if (fits.length === 1) return fits[0];
+  return l;
+}
+
+/**
+ * Where the bills of booking [b] posted without a line go: a Map of
+ * bill to the service it is the cost of, or to null (counted beside
+ * the estimates), and the set of those beside the estimates that were
+ * posted for a service and could not be told to be whose.
+ *
+ * A bill is the cost of a service only when it can be told which.
+ * The services it may be are those of its kind that have no bill yet
+ * and whose supplier sent it; for a bill posted from this booking
+ * ("Booking BK-…" in its note, written by "Post to <vendor>" and by
+ * the cost form filled from the booking) also those with no supplier
+ * saved. Of those, the one with the supplier's reference its note
+ * names, or the one whose estimate it equals; else, for a bill posted
+ * from this booking, the one service it may be when no other such
+ * bill may be that service's too. Any other bill stays beside the
+ * estimates, as before: a cost that is no service's (a courier, an
+ * extra night, "A cost not listed above"), or one of several bills that
+ * cannot be told apart, which is shown as not matched to a service so
+ * Accounts can post it again on its line. A guess is never spread over
+ * the other services.
+ */
+function placeUntagged(bills, b, { taken, estimates }) {
+  const all = lines(b);
+  const out = new Map();
+  const unmatched = new Set();
+  const mayBe = (t) => {
+    const vendor = String(t.partyId || "");
+    const from = postedFrom(t, b.number);
+    return all.filter((c) => {
+      if (!c || c.id == null || taken.has(String(c.id))) return false;
+      if (!kindFits(c, billService(t))) return false;
+      const supplier = String(c.supplierId || "").trim();
+      return supplier ? !!vendor && supplier === vendor : !!from;
+    });
+  };
+  const place = (t, c) => {
+    out.set(t, c);
+    taken.add(String(c.id));
+  };
+  const rest = [];
+  for (const t of bills) {
+    if (notListed(t)) {
+      out.set(t, null);
+      continue;
+    }
+    const may = mayBe(t);
+    const from = postedFrom(t, b.number);
+    const byRef = from && from.ref ? may.filter((c) =>
+      String(c.supplierRef || "").trim() === from.ref) : [];
+    const amount = whole(t.amountPkr);
+    const same = may.find((c) =>
+      Math.abs(whole(estimates[String(c.id)]) - amount) <= 1);
+    if (byRef.length === 1) place(t, byRef[0]);
+    else if (same) place(t, same);
+    else rest.push(t);
+  }
+  const options = new Map(rest.map((t) =>
+    [t, postedFrom(t, b.number) ? mayBe(t) : []]));
+  for (const t of rest) {
+    const may = options.get(t);
+    const alone = may.length === 1 &&
+      rest.every((u) => u === t || !options.get(u).includes(may[0]));
+    if (alone) {
+      place(t, may[0]);
+    } else {
+      out.set(t, null);
+      if (may.length) unmatched.add(t);
+    }
+  }
+  return { out, unmatched };
+}
+
 /**
  * The costs of a booking as every desk must see them: what was entered
  * on the booking, AND the vendor bills already posted against its
@@ -194,13 +421,20 @@ const billLine = (description) => {
  * Those are the same ledger entries, read here, never copied: before
  * this a booking whose cost was entered with its invoice showed
  * "Cost pending, Rs 0" to everyone but Accounts.
+ *
+ * A bill counts once a finance approver has approved it, and until it
+ * is voided or taken out by a reversal that still stands: the same
+ * rule as the console's own cost figures.
  */
 function withPosted(costs, bookings, bills, vendorNames) {
   const reversed = new Set(bills.filter((t) => t.voucher === "journal" &&
+    t.voided !== true &&
     String(t.refNo || "").endsWith("-REV")).map((t) => String(t.refNo)));
   const byInvoice = new Map();
   for (const t of bills) {
-    if (t.voucher !== "bill" || t.voided === true) continue;
+    if (t.voucher !== "bill" || t.voided === true || t.approved === false) {
+      continue;
+    }
     const ref = String(t.refNo || "");
     const at = ref.lastIndexOf("-COST-");
     if (at <= 0 || reversed.has(`${ref}-REV`)) continue;
@@ -212,20 +446,29 @@ function withPosted(costs, bookings, bills, vendorNames) {
     const posted = byInvoice.get(String(b.invoiceNumber || ""));
     if (!posted || !b.number) continue;
     const doc = costs[b.number] || { components: {}, otherCosts: [] };
-    const live = lines(b).filter((c) => c && c.status !== "cancelled");
     const links = { ...(doc.links || {}) };
     const components = { ...doc.components };
     const fx = { ...(doc.fx || {}) };
     const otherCosts = [...doc.otherCosts];
     const sums = {};
+    // Bills tagged with their line first, so a bill without one goes
+    // only to a service that has no bill yet.
+    const tagged = posted.filter((t) => billLine(t.description) != null);
+    const where = new Map(tagged.map((t) =>
+      [t, lineOfTagged(t, b, billLine(t.description))]));
+    const taken = new Set([...Object.keys(links),
+      ...[...where.values()].filter(Boolean).map((c) => String(c.id))]);
+    const loose = placeUntagged(
+      posted.filter((t) => billLine(t.description) == null), b,
+      { taken, estimates: doc.components });
+    for (const [t, c] of loose.out) where.set(t, c);
     for (const t of posted) {
-      const i = billLine(t.description);
-      const c = i == null ? null
-        : live.find((x) => String(x.id) === `inv${i + 1}`) || live[i];
+      const c = where.get(t);
       const vendorName = vendorNames.get(String(t.partyId || "")) || "";
       const amount = whole(t.amountPkr);
       if (!c) {
-        otherCosts.push({ description: `Posted to vendor · ${t.refNo}`,
+        otherCosts.push({ description: `Posted to vendor · ${t.refNo}` +
+          (loose.unmatched.has(t) ? ` · ${UNMATCHED}` : ""),
           vendor: vendorName, amountPkr: amount });
         continue;
       }
@@ -240,8 +483,13 @@ function withPosted(costs, bookings, bills, vendorNames) {
           rate: String(rate) }) : null;
       if (f) fx[id] = f; else delete fx[id];
     }
-    // The ledger is the truth for a service it has a bill for.
-    for (const [id, v] of Object.entries(sums)) components[id] = v;
+    // The ledger is the truth for a service it has a bill for: its
+    // bills replace the estimate, and a foreign amount is shown only
+    // while it gives the rupees posted.
+    for (const [id, v] of Object.entries(sums)) {
+      components[id] = v;
+      if (fx[id] && !fxInStep(fx[id], v)) delete fx[id];
+    }
     costs[b.number] = { ...doc, components, otherCosts, links,
       ...(Object.keys(fx).length ? { fx } : {}) };
   }
@@ -256,7 +504,7 @@ async function readAll(db) {
     db.collection("parties").get()]);
   const costs = {};
   for (const d of snap.docs) {
-    if (!d.id.startsWith("_")) costs[d.id] = clean(d.data());
+    if (!d.id.startsWith("_")) costs[d.id] = served(d.data());
   }
   return withPosted(costs,
     bookings.docs.map((d) => ({ number: d.id, ...(d.data() || {}) })),
@@ -560,5 +808,5 @@ async function runBookingCostSweep(db, { FieldValue, log }) {
   return { moved, ok: true };
 }
 
-module.exports = { needs, vendorBills, allBills, withPosted, COLLECTION, clean, hasLegacy, legacyOf, merged, stripped,
+module.exports = { needs, vendorBills, allBills, withPosted, fxInStep, served, COLLECTION, clean, hasLegacy, legacyOf, merged, stripped,
   applyOp, readAll, change, moveOne, runBookingCostSweep };

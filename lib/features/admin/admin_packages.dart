@@ -36,6 +36,15 @@ String packagePriceLabel(num amount, String currency) =>
         ? formatPkr(amount)
         : '${currency.trim().toUpperCase()} ${_grouped.format(amount)}';
 
+/// Why a package's imported price cannot be read, or null. The same
+/// money parser as the editor: two decimal places are a price (the
+/// export writes USD 1,299.99 as `1299.99`), anything else is refused
+/// with its reason instead of being saved as 0.
+String? packagePriceProblem(String v) {
+  final p = parseMoneyInput(v);
+  return p.value != null ? null : p.error ?? 'must be a number';
+}
+
 /// Common service types offered as suggestions — the field stays free
 /// text so any future type works without a code change.
 const kPackageTypes = [
@@ -562,7 +571,7 @@ class _AdminPackagesSectionState
             example: 'Comfortable pilgrimage for families'),
         ImportColumn('Price PKR',
             required: true, example: '285000',
-            validator: requiredNumber),
+            validator: packagePriceProblem),
         ImportColumn('Currency', example: 'PKR'),
         ImportColumn('Nights', example: '14',
             validator: optionalNumber),
@@ -591,9 +600,9 @@ class _AdminPackagesSectionState
             type: r['Type'] ?? '',
             title: r['Title'] ?? '',
             subtitle: r['Subtitle'] ?? '',
-            pricePkr:
-                int.tryParse((r['Price PKR'] ?? '').replaceAll(',', '')) ??
-                    0,
+            // The price as exported, halalas and cents kept: USD
+            // 1,299.99 comes back as 1299.99, not 0.
+            pricePkr: parseMoneyInput(r['Price PKR'] ?? '').value ?? 0,
             // The export carries the currency now; without this the
             // round trip silently re-priced every non-PKR package
             // as PKR.
