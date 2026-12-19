@@ -11,6 +11,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/models/permissions.dart';
 import '../../data/models/procurement.dart';
+import '../../data/sale_agent.dart';
 import 'widgets/admin_nav_config.dart' show kProcurementDeskArchived;
 import 'admin_booking_crm.dart' show BookingLens, applyLens;
 import 'admin_hotel_desk.dart';
@@ -270,7 +271,13 @@ class AdminDashboardHome extends ConsumerWidget {
                         onOpenSection: onOpenSection)
                     : null,
               ),
-              if (isSuper) CeoOverview(onOpenSection: onOpenSection),
+              if (isSuper) ...[
+                CeoOverview(onOpenSection: onOpenSection),
+                // The whole sales team's figures, from the CEO's own
+                // dashboard (owner, 19 Dec 2026).
+                const SizedBox(height: AppSpace.md),
+                SalesPerformanceLinks(me: me),
+              ],
               const SizedBox(height: AppSpace.md),
               // The CEO reads the company overview above, not a desk's
               // working panels (owner brief 2026-12-14).
@@ -278,6 +285,15 @@ class AdminDashboardHome extends ConsumerWidget {
                 _MonthTrend(leads: scoped, now: now),
                 const SizedBox(height: AppSpace.md),
                 SalesMonth(now: now),
+                const SizedBox(height: AppSpace.md),
+              ],
+              // A sale agent whose desk makes no quotations still opens
+              // their own Sales performance from their dashboard.
+              if (!sells &&
+                  !isSuper &&
+                  (canSeeOwnSalesPerformance(me) ||
+                      canSeeTeamSalesPerformance(me))) ...[
+                SalesPerformanceLinks(me: me),
                 const SizedBox(height: AppSpace.md),
               ],
               if (opsFirst) ...[

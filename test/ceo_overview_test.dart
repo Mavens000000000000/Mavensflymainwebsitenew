@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
+import 'package:mavensfly/data/sale_agent.dart';
 import 'package:mavensfly/features/admin/dashboard/ceo_overview.dart';
 import 'package:mavensfly/features/admin/uncosted_report.dart';
 
@@ -147,5 +148,29 @@ void main() {
     ]);
     expect([for (final d in f.weakDeals) '${d.invoice.number}:${d.pkr}'],
         ['LOSS:-20000', 'THIN:3000']);
+  });
+
+  // Owner, 19 Dec 2026: a weak deal says which sale agent it counts for,
+  // not the Accounts login that typed it ("dealt by" before).
+  test('a weak deal names its sale agent, by the sale agent rule', () {
+    const sana = StaffMember(
+        email: 'sana.sales@example.test',
+        name: 'Sana Khalid',
+        department: Department.sales);
+    const nida = StaffMember(
+        email: 'nida.accounts@example.test',
+        name: 'Nida Akram',
+        department: Department.accounts);
+    final people = staffByEmailOf(const [sana, nida]);
+    InvoiceDoc inv(String by, {String? agent}) => InvoiceDoc(
+        id: 'x', number: 'x', customerName: 'C', phone: '', dept: 'umrah',
+        items: const [], createdBy: by, saleAgent: agent);
+    expect(saleAgentLine(inv(sana.email), people), 'sale agent Sana Khalid');
+    expect(saleAgentLine(inv(nida.email), people), 'sale agent not set');
+    expect(saleAgentLine(inv(nida.email, agent: sana.email), people),
+        'sale agent Sana Khalid');
+    expect(saleAgentLine(inv(nida.email, agent: ''), people),
+        'no sale agent (office sale)');
+    expect(saleAgentLine(inv(''), people), 'sale agent not set');
   });
 }

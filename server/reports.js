@@ -51,14 +51,19 @@ function mountReports(app, { express, db, log, requireStaffAny,
   const cache = new Map();
   const COLLECTION = { quotations: "quotations",
     bookings: "quotationBookings", invoices: "invoices", txns: "finTxns",
-    parties: "parties" };
+    parties: "parties", staff: "staff" };
+  // eslint-disable-next-line global-require
+  const { staffByEmailOf } = require("../functions/sale-agent.js");
   const load = async (need) => {
     const hit = cache.get(need);
     if (hit && now().getTime() - hit.at < 30000) return hit.value;
     const snap = await db.collection(COLLECTION[need]).get();
     const docs = snap.docs.map((d) => ({ id: d.id, ...(d.data() || {}) }));
+    // Staff by address in lower case: whom an invoice counts for
+    // (functions/sale-agent.js). Never sent to the browser.
     const value = need === "parties"
-      ? Object.fromEntries(docs.map((d) => [d.id, d])) : docs;
+      ? Object.fromEntries(docs.map((d) => [d.id, d]))
+      : need === "staff" ? staffByEmailOf(docs) : docs;
     cache.set(need, { at: now().getTime(), value });
     return value;
   };

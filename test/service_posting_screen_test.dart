@@ -15,7 +15,7 @@ import 'package:mavensfly/features/admin/traveller_lists.dart'
 PostingRow _row(String id, String name,
         {String agent = '', int sale = 45000, String invoice = '',
         String state = 'imported', String payment = '',
-        List<String> missing = const []}) =>
+        List<String> missing = const [], String agentId = 'AG1'}) =>
     PostingRow(
       id: id,
       missing: missing,
@@ -28,7 +28,7 @@ PostingRow _row(String id, String name,
       },
       errors: state == 'failed' ? ['Passport number is missing.'] : [],
       state: state,
-      agentId: agent.isEmpty ? '' : 'AG1',
+      agentId: agent.isEmpty ? '' : agentId,
       agentName: agent,
       importedAt: '2026-12-12T08:00:00Z',
       source: 'group.xlsx',
@@ -79,7 +79,17 @@ class _FakeApi implements ServicePostingApi {
           ['']
         ],
         rows: rows,
-        agents: const [PostingAgent('AG1', 'Al Noor Travels')],
+        // Al Noor and Bukhari: the CEO linked a sale agent to each (owner,
+        // 19 Dec 2026). Hira Tours: nobody is linked.
+        agents: const [
+          PostingAgent('AG1', 'Al Noor Travels', salesAgent: 'sana@x'),
+          PostingAgent('AG2', 'Hira Tours'),
+          PostingAgent('AG3', 'Bukhari Travels', salesAgent: 'omar@x'),
+        ],
+        saleAgents: const [
+          (email: 'omar@x', name: 'Omar Umrah'),
+          (email: 'sana@x', name: 'Sana Khalid'),
+        ],
         batches: const [
           PostingBatch('group.xlsx', 'Nida', '2026-12-12T08:00:00Z', 4, 3, 1, 0)
         ],
@@ -145,6 +155,9 @@ class _FakeApi implements ServicePostingApi {
   (String, String) travel = ('', '');
   (Map<String, PostingFx>, Map<String, PostingFx>) fx = ({}, {});
 
+  /// The sale agent each posting sent (null: none sent).
+  final saleAgents = <String?>[];
+
   @override
   Future<PostingOutcome> post(List<String> ids,
       {String agentId = '',
@@ -153,7 +166,9 @@ class _FakeApi implements ServicePostingApi {
       Map<String, PostingFx> rateFx = const {},
       Map<String, PostingFx> costFx = const {},
       String departure = '',
-      String returnDate = ''}) async {
+      String returnDate = '',
+      String? saleAgent}) async {
+    saleAgents.add(saleAgent);
     travel = (departure, returnDate);
     fx = (rateFx, costFx);
     calls.add('post ${ids.join(',')}'
@@ -201,6 +216,7 @@ class _VisaApi extends _FakeApi {
       ],
       rows: b.rows,
       agents: b.agents,
+      saleAgents: b.saleAgents,
       batches: b.batches,
       services: b.services,
       canImport: b.canImport,
@@ -537,6 +553,169 @@ void main() {
     expect(api.calls.last, 'post 1 agent=AG1 rates=36190');
     expect(api.fx.$1['1'], (currency: 'SAR', amount: '470', rate: '77'));
     expect(api.fx.$2, isEmpty);
+  });
+
+  group('the sale agent of a posting (owner, 19 Dec)', () {
+    Finder saleBox() => find.descendant(
+        of: find.byKey(const ValueKey('post-sale-agent')),
+        matching: find.byType(TextField));
+    String saleShown(WidgetTester t) =>
+        t.widget<TextField>(saleBox()).controller!.text;
+    Future<void> pick(WidgetTester t, Finder menu, String label) async {
+      await t.tap(menu);
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(MenuItemButton, label).last);
+      await t.pumpAndSettle();
+    }
+
+    Future<void> openPost(WidgetTester t) async {
+      await t.tap(find.byKey(const ValueKey('posting-tick-all')));
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('posting-post')));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('an agent the CEO linked starts on that sale agent, and the '
+        'posting carries it', (t) async {
+      final api = await _pump(t, [
+        _row('1', 'Ali Raza', agent: 'Al Noor Travels'),
+        _row('2', 'Sara Raza', agent: 'Al Noor Travels'),
+      ]);
+      await openPost(t);
+      expect(find.byKey(const ValueKey('post-sale-agent')), findsOneWidget);
+      expect(saleShown(t), 'Sana Khalid');
+      expect(find.text("Counts in this sale agent's Sales performance."),
+          findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('post-confirm')));
+      await t.pumpAndSettle();
+      expect(api.calls.last, 'post 1,2 agent=AG1 rates=45000,45000');
+      expect(api.saleAgents.last, 'sana@x');
+    });
+
+    testWidgets('the box lists sale agents and the office sale only; a '
+        'sale agent chosen by hand wins over the link', (t) async {
+      final api = await _pump(t, [
+        _row('1', 'Ali Raza', agent: 'Al Noor Travels'),
+      ]);
+      await openPost(t);
+      await t.tap(saleBox());
+      await t.pumpAndSettle();
+      for (final n in [
+        'Omar Umrah',
+        'Sana Khalid',
+        'No sale agent (office sale)'
+      ]) {
+        expect(find.widgetWithText(MenuItemButton, n), findsWidgets,
+            reason: n);
+      }
+      // One account: no "each agent's own" choice.
+      expect(find.widgetWithText(MenuItemButton, "Each agent's linked sale agent"),
+          findsNothing);
+      await t.tap(find.widgetWithText(MenuItemButton, 'Omar Umrah').last);
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('post-confirm')));
+      await t.pumpAndSettle();
+      expect(api.saleAgents.last, 'omar@x');
+    });
+
+    testWidgets('an agent nobody is linked to: nothing is chosen and Post '
+        'asks; the office sale is sent as empty, never the poster',
+        (t) async {
+      final api = await _pump(t, [
+        _row('1', 'Ali Raza', agent: 'Hira Tours', agentId: 'AG2'),
+      ]);
+      await openPost(t);
+      expect(saleShown(t), '');
+      await t.tap(find.byKey(const ValueKey('post-confirm')));
+      await t.pumpAndSettle();
+      expect(api.calls.where((c) => c.startsWith('post')), isEmpty);
+      expect(
+          find.text(
+              'Choose the sale agent, or "No sale agent (office sale)"'),
+          findsOneWidget);
+      await pick(t, saleBox(), 'No sale agent (office sale)');
+      await t.tap(find.byKey(const ValueKey('post-confirm')));
+      await t.pumpAndSettle();
+      expect(api.calls.last, 'post 1 agent=AG2 rates=45000');
+      expect(api.saleAgents.last, '');
+    });
+
+    testWidgets('choosing another agent follows its link until the box is '
+        'changed by hand', (t) async {
+      final api = await _pump(t, [_row('1', 'Ali Raza')]);
+      await openPost(t);
+      expect(saleShown(t), '', reason: 'no agent chosen yet');
+      final agentMenu = find.descendant(
+          of: find.byWidgetPredicate((w) =>
+              w is DropdownMenu<String> &&
+              '${w.key}'.contains('post-agent-')),
+          matching: find.byType(TextField));
+      await pick(t, agentMenu, 'Bukhari Travels');
+      expect(saleShown(t), 'Omar Umrah');
+      await pick(t, agentMenu, 'Hira Tours');
+      expect(saleShown(t), '', reason: 'Hira Tours has no linked sale agent');
+      await pick(t, saleBox(), 'Sana Khalid');
+      await pick(t, agentMenu, 'Bukhari Travels');
+      expect(saleShown(t), 'Sana Khalid', reason: 'chosen by hand: kept');
+      await t.tap(find.byKey(const ValueKey('post-confirm')));
+      await t.pumpAndSettle();
+      expect(api.calls.last, 'post 1 agent=AG3 rates=45000');
+      expect(api.saleAgents.last, 'sana@x');
+    });
+
+    testWidgets('rows going to two linked agents: each invoice counts for '
+        "its own agent's sale agent (nothing is sent)", (t) async {
+      final api = await _pump(t, [
+        _row('1', 'Ali Raza', agent: 'Al Noor Travels'),
+        _row('2', 'Sara Raza', agent: 'Bukhari Travels', agentId: 'AG3'),
+      ]);
+      await openPost(t);
+      expect(saleShown(t), "Each agent's linked sale agent");
+      await t.tap(find.byKey(const ValueKey('post-confirm')));
+      await t.pumpAndSettle();
+      expect(api.calls.last, 'post 1,2 rates=45000,45000');
+      expect(api.saleAgents.last, isNull);
+    });
+
+    testWidgets('two agents and one has no link: Post asks for a sale agent',
+        (t) async {
+      final api = await _pump(t, [
+        _row('1', 'Ali Raza', agent: 'Al Noor Travels'),
+        _row('2', 'Sara Raza', agent: 'Hira Tours', agentId: 'AG2'),
+      ]);
+      await openPost(t);
+      expect(saleShown(t), '');
+      await t.tap(find.byKey(const ValueKey('post-confirm')));
+      await t.pumpAndSettle();
+      expect(api.calls.where((c) => c.startsWith('post')), isEmpty);
+      await pick(t, saleBox(), 'Sana Khalid');
+      await t.tap(find.byKey(const ValueKey('post-confirm')));
+      await t.pumpAndSettle();
+      expect(api.saleAgents.last, 'sana@x');
+    });
+
+    // Review ATTR-6: "Each agent's linked sale agent" would send nothing,
+    // and the unlinked account's invoice would go out with no answer.
+    testWidgets('two agents and one has no link: "Each agent\'s linked sale '
+        'agent" is not offered', (t) async {
+      final api = await _pump(t, [
+        _row('1', 'Ali Raza', agent: 'Al Noor Travels'),
+        _row('2', 'Sara Raza', agent: 'Hira Tours', agentId: 'AG2'),
+      ]);
+      await openPost(t);
+      await t.tap(saleBox());
+      await t.pumpAndSettle();
+      expect(
+          find.widgetWithText(MenuItemButton, "Each agent's linked sale agent"),
+          findsNothing);
+      expect(find.widgetWithText(MenuItemButton, 'Sana Khalid'), findsWidgets);
+      await t.tapAt(Offset.zero);
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('post-confirm')));
+      await t.pumpAndSettle();
+      expect(api.calls.where((c) => c.startsWith('post')), isEmpty,
+          reason: 'nothing posted without an answer');
+    });
   });
 
   group('visa import format: name, passport, visa type, gender', () {

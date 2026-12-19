@@ -26,6 +26,14 @@ bool canPostLedger(StaffMember? me) =>
     (me.worksAccounts ||
         me.department == Department.superAdmin);
 
+/// Who typed the invoice: the login recorded when it was entered, or,
+/// on an invoice older than that record, the person it was filed under.
+String _raisedBy(InvoiceDoc d) => d.enteredBy.trim().isNotEmpty
+    ? d.enteredBy
+    : d.createdBy.trim().isNotEmpty
+        ? d.createdBy
+        : 'unknown';
+
 /// The invoice keeps the person who raised it, whoever saves it later.
 String invoiceOwner(InvoiceDoc? existing, StaffMember? me) =>
     (existing?.createdBy ?? '').trim().isNotEmpty
@@ -184,7 +192,7 @@ class _QueueState extends ConsumerState<InvoicePostingQueue> {
                       Text(
                           '${d.number} · ${d.customerName} · '
                           '${moneyPkr(d.totalPkr)} · raised by '
-                          '${d.createdBy.isEmpty ? 'unknown' : d.createdBy}'
+                          '${_raisedBy(d)}'
                           ' (${Department.byId(d.dept).label})',
                           style: AppType.bodySmall(color: cc.textPrimary)),
                       OutlinedButton(

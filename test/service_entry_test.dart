@@ -8,6 +8,7 @@ import 'package:mavensfly/data/service_entry_types.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/rate_table.dart';
 import 'package:mavensfly/data/rate_table_repo.dart';
+import 'package:mavensfly/data/sale_agent.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/service_entry_dialog.dart';
 
@@ -39,7 +40,202 @@ Future<void> _pump(WidgetTester t, String service, Size size,
   await t.pumpAndSettle();
 }
 
+final _saleBox = find.byWidgetPredicate((w) =>
+    w is DropdownButtonFormField<String> &&
+    w.key is ValueKey<String> &&
+    (w.key! as ValueKey<String>).value.startsWith('entry-sale-agent-'));
+
+Future<void> _pickSaleAgent(WidgetTester t, String label) async {
+  await t.ensureVisible(_saleBox);
+  await t.tap(_saleBox);
+  await t.pumpAndSettle();
+  await t.tap(find.text(label).last);
+  await t.pumpAndSettle();
+}
+
+StaffMember _person(String e, String n, Department d) => StaffMember(
+    email: e, name: n, department: d, perms: const {}, permsConfigured: true);
+final _sana = _person('sana.sales@example.test', 'Sana Khalid', Department.sales);
+final _nida =
+    _person('nida.accounts@example.test', 'Nida Akram', Department.accounts);
+final _hina = _person('hina.hr@example.test', 'Hina Malik', Department.hr);
+
+/// Saves into a list instead of the database.
+class _Repo extends AdminRepo {
+  _Repo() : super(null);
+  final saved = <InvoiceDoc>[];
+  @override
+  Future<InvoiceSaveResult> saveInvoice(InvoiceDoc doc,
+      {String? existingId}) async {
+    saved.add(doc);
+    return InvoiceSaveResult(id: 'id-${saved.length}', ledgerPosted: true);
+  }
+}
+
+/// Add entry opened by [me], with the staff and the saved accounts given.
+Future<_Repo> _openEntry(WidgetTester t, StaffMember me,
+    {List<Party> parties = const []}) async {
+  t.view.physicalSize = const Size(1400, 1600);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  final repo = _Repo();
+  await t.pumpWidget(ProviderScope(
+    overrides: [
+      entryTypeBookProvider.overrideWith((ref) => Stream.value(
+          EntryTypeBook.fromMap({
+            'types': [
+              {
+                'id': 'c1',
+                'label': 'Travel insurance',
+                'dept': '',
+                'fields': [
+                  {'key': 'f1', 'label': 'Policy number', 'type': 'text'}
+                ]
+              }
+            ]
+          }))),
+      partiesProvider.overrideWith((ref) => Stream.value(parties)),
+      staffSelfProvider.overrideWith((ref) => Stream.value(me)),
+      staffListProvider
+          .overrideWith((ref) => Stream.value([_sana, _nida, _hina])),
+      invoicesProvider.overrideWith((ref) => Stream.value(const <InvoiceDoc>[])),
+      rateTableProvider.overrideWith((ref) => Stream.value(RateTable.empty)),
+      adminRepoProvider.overrideWithValue(repo),
+    ],
+    child: MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => const ServiceEntryDialog(
+                    initialService: 'c1', airports: _airports)),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ),
+  ));
+  await t.pumpAndSettle();
+  await t.tap(find.text('open'));
+  await t.pumpAndSettle();
+  return repo;
+}
+
+/// Fills the form with one priced service.
+Future<void> _visa(WidgetTester t) async {
+  Finder input(String k) => find.descendant(
+      of: find.byKey(ValueKey(k)), matching: find.byType(TextField));
+  final box = find.byKey(const ValueKey('entry-f1'));
+  await t.enterText(
+      t.widget(box) is TextField ? box : input('entry-f1').first, 'P-300');
+  await t.enterText(find.byKey(const ValueKey('entry-amount')), '40000');
+  await t.pumpAndSettle();
+}
+
+Future<void> _customer(WidgetTester t, String name) async {
+  await t.tap(find.descendant(
+          of: find.byWidgetPredicate((w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('entry-customer-')),
+          matching: find.byType(TextField))
+      .first);
+  await t.pumpAndSettle();
+  await t.tap(find.text(name).hitTestable().last);
+  await t.pumpAndSettle();
+}
+
 void main() {
+  group('the Sale agent box (owner, 19 Dec 2026)', () {
+    testWidgets('Accounts sees the sale agents only; the customer\'s linked '
+        'sale agent is offered and credited', (t) async {
+      final repo = await _openEntry(t, _nida, parties: const [
+        Party(
+            id: 'a1',
+            name: 'Al Noor Travels',
+            type: 'agent',
+            salesAgent: 'Sana.Sales@example.test'),
+      ]);
+      expect(find.text('Sale agent *'), findsOneWidget);
+      expect(find.text('Choose the sale agent'), findsOneWidget);
+      await t.ensureVisible(_saleBox);
+      await t.tap(_saleBox);
+      await t.pumpAndSettle();
+      expect(find.text(kOfficeSaleLabel), findsWidgets);
+      expect(find.text('Sana Khalid'), findsWidgets);
+      expect(find.text('Nida Akram'), findsNothing);
+      expect(find.text('Hina Malik'), findsNothing);
+      await t.tap(find.text(kOfficeSaleLabel).last);
+      await t.pumpAndSettle();
+      await _customer(t, 'Al Noor Travels');
+      // A choice made by hand stays; a fresh form takes the link.
+      expect(
+          t.widget<DropdownButtonFormField<String>>(_saleBox).initialValue,
+          '');
+      await _visa(t);
+      await _pickSaleAgent(t, 'Sana Khalid');
+      await t.tap(find.byKey(const ValueKey('entry-save')));
+      await t.pumpAndSettle();
+      final d = repo.saved.single;
+      expect(d.saleAgent, 'sana.sales@example.test');
+      expect(d.createdBy, 'sana.sales@example.test');
+      expect(d.enteredBy, 'nida.accounts@example.test');
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('a linked customer pre-fills the sale agent', (t) async {
+      await _openEntry(t, _nida, parties: const [
+        Party(
+            id: 'a1',
+            name: 'Al Noor Travels',
+            type: 'agent',
+            salesAgent: 'sana.sales@example.test'),
+        Party(
+            id: 'a2',
+            name: 'Hira Tours',
+            type: 'agent',
+            salesAgent: 'nida.accounts@example.test'),
+      ]);
+      await _customer(t, 'Al Noor Travels');
+      expect(
+          t.widget<DropdownButtonFormField<String>>(_saleBox).initialValue,
+          'sana.sales@example.test');
+      // Linked to an Accounts login: nobody is offered.
+      await _customer(t, 'Hira Tours');
+      expect(
+          t.widget<DropdownButtonFormField<String>>(_saleBox).initialValue,
+          isNull);
+    });
+
+    testWidgets('Save asks for the sale agent, and the office sale is filed '
+        'under the login', (t) async {
+      final repo = await _openEntry(t, _nida, parties: const [
+        Party(id: 'c1', name: 'Rafiq Ahmed'),
+      ]);
+      await _customer(t, 'Rafiq Ahmed');
+      await _visa(t);
+      await t.tap(find.byKey(const ValueKey('entry-save')));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Choose the sale agent: the sale counts'), findsOneWidget);
+      expect(repo.saved, isEmpty);
+      await _pickSaleAgent(t, kOfficeSaleLabel);
+      await t.tap(find.byKey(const ValueKey('entry-save')));
+      await t.pumpAndSettle();
+      final d = repo.saved.single;
+      expect(d.saleAgent, '');
+      expect(d.createdBy, 'nida.accounts@example.test');
+      expect(d.enteredBy, 'nida.accounts@example.test');
+    });
+
+    testWidgets('a sale agent is locked to themselves', (t) async {
+      await _openEntry(t, _sana);
+      expect(find.text('Sale agent'), findsOneWidget);
+      final box = t.widget<DropdownButtonFormField<String>>(_saleBox);
+      expect(box.initialValue, 'sana.sales@example.test');
+      expect(box.onChanged, isNull);
+    });
+  });
+
   test('seven services built in; staff types and visa types join them', () {
     final book = EntryTypeBook.fromMap({
       'types': [
@@ -307,6 +503,13 @@ void main() {
         find.byKey(const ValueKey('entry-ask')), 'Al Noor Travels');
     await t.tap(find.byKey(const ValueKey('entry-ask-ok')));
     await t.pumpAndSettle();
+    // Owner, 19 Dec 2026: the sale agent is answered before Save goes
+    // on (a step added to this test; what it checks is unchanged).
+    await t.tap(find.byKey(const ValueKey('entry-save')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Choose the sale agent: the sale counts'), findsOneWidget);
+    expect(find.byKey(const ValueKey('entry-duplicate')), findsNothing);
+    await _pickSaleAgent(t, kOfficeSaleLabel);
     await t.tap(find.byKey(const ValueKey('entry-save')));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('entry-duplicate')), findsOneWidget);
@@ -315,6 +518,9 @@ void main() {
     await t.pumpAndSettle();
     // Still open, both services kept.
     expect(find.byKey(const ValueKey('entry-line-0')), findsOneWidget);
+    // Choosing the sale agent scrolled the form: bring the line back.
+    await t.ensureVisible(find.byKey(const ValueKey('entry-line-remove-0')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('entry-line-remove-0')));
     await t.pump();
     expect(find.byKey(const ValueKey('entry-line-0')), findsNothing);

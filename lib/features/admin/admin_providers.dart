@@ -624,6 +624,14 @@ final invoicesProvider = StreamProvider<List<InvoiceDoc>>((ref) {
             .where('confirmedBy', isEqualTo: scope.email)
             .snapshots()
             .map(read)),
+        // And the ones this login typed for a sale agent (owner, 19 Dec
+        // 2026): those carry the sale agent in createdBy. Refused, and
+        // so empty, until the rules publish lets a login read the
+        // invoices it entered.
+        _softLive(col
+            .where('enteredBy', isEqualTo: scope.email)
+            .snapshots()
+            .map(read)),
       ],
       id: (d) => d.id,
       sort: (a, b) => (b.createdAt ?? DateTime(2000))

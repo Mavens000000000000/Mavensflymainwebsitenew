@@ -31,6 +31,7 @@ import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/admin_api.dart' show nextInvoiceNumber;
+import '../../data/dept_scope.dart' show viewScopeOf;
 import '../../data/doc_numbers.dart';
 import '../../data/document_email.dart';
 import '../../data/invoice_cancel.dart';
@@ -70,6 +71,7 @@ import 'invoice_service_form.dart';
 import 'uncosted_report.dart';
 import 'invoice_posting_queue.dart';
 import 'sales_performance.dart';
+import '../../data/sale_agent.dart';
 import 'widgets/fx_convert.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
@@ -394,7 +396,11 @@ class _AdminInvoicesSectionState
                         size: 16),
                     label: const Text('Agent statements'),
                   ),
-                  if (canSeeSalesPerformance(
+                  // The whole team's figures: the CEO, a system admin and
+                  // the head of Sales. Accounts no longer opens it, and a
+                  // sale agent opens their own from the dashboard (owner,
+                  // 19 Dec 2026).
+                  if (canSeeTeamSalesPerformance(
                       ref.watch(staffSelfProvider).value))
                     OutlinedButton.icon(
                       key: const ValueKey('invoices-sales-performance'),
@@ -1942,6 +1948,11 @@ Future<void> receivePaymentOn(
   }
 }
 
+/// Where the editor reads the month-end lock and the approval limit
+/// from: the server. A provider so a test can answer without one.
+final invoiceBooksProvider =
+    Provider<Future<Books> Function()>((ref) => fetchBooks);
+
 /// Invoice editor — also used by the Leads screen (prefilled) and
 /// by quotation -> invoice conversion (H3, 2026-12-07: full lines +
 /// discount prefilled from a saved quotation; staff still review
@@ -1952,6 +1963,11 @@ Future<void> receivePaymentOn(
 /// READS providers (staff self, repo), and the quotation screens
 /// that now open it are plain StatefulWidgets with no WidgetRef of
 /// their own — they pass `ProviderScope.containerOf(context)`.
+///
+/// [prefillSaleAgent] is the sale agent the invoice is for when it
+/// comes from a booking or a lead (the booking's `saleAgent`, the lead's
+/// holder): offered first to a login that chooses, when that person is
+/// a sale agent today. '' is the office's own sale.
 Future<void> showInvoiceEditor(
     BuildContext context, ProviderContainer container,
     {InvoiceDoc? existing,
@@ -1964,6 +1980,7 @@ Future<void> showInvoiceEditor(
     String? prefillAgency,
     String? prefillCategory,
     String prefillAgentId = '',
+    String? prefillSaleAgent,
     num? prefillDiscountPkr,
     String? prefillNotes,
     List<InvoiceItem>? prefillItems,
@@ -1980,14 +1997,47 @@ Future<void> showInvoiceEditor(
   Future<List<QuotationAgent>>? customersFuture;
   // The saved agent account the invoice posts to; '' when typed.
   var agentId = existing?.agentId ?? prefillAgentId;
-  // Who deals with this customer: the invoice counts for them in
-  // Sales performance. A salesperson files under their own login;
-  // Accounts, the manager and the CEO may choose anyone.
-  var dealtBy = invoiceOwner(existing, me);
-  final mayChooseDealer = me != null &&
-      (me.department == Department.superAdmin ||
-          me.worksAccounts ||
-          me.role == StaffRole.systemAdmin.id);
+  // The sale agent this sale counts for in Sales performance (owner,
+  // 19 Dec 2026: Accounts & Finance is not a sales team). A sale agent
+  // making an invoice is locked to themselves, even for a travel agent
+  // the CEO linked to a colleague. Accounts, the CEO, a system admin
+  // or a desk that does not sell chooses: the sale agent the CEO
+  // linked to the chosen travel agent or customer is offered first;
+  // otherwise nothing is chosen and Save asks for a sale agent or "No
+  // sale agent (office sale)". Never the login itself by default.
+  final lockedSaleAgent = isSaleAgent(me) && !mayChooseSaleAgent(me);
+  // Chosen by hand in the box; null until then. '' is the office sale.
+  String? pickedSaleAgent =
+      existing == null && prefillSaleAgent == '' ? '' : null;
+  // The CEO's link on the travel agent or customer chosen here, or the
+  // sale agent of the booking or lead the invoice comes from.
+  var linkedSaleAgent = prefillSaleAgent ?? '';
+  // A party chosen in this editor offers its own sale agent; an invoice
+  // opened for editing keeps its own until then.
+  var partyPicked = existing == null;
+  // Save was pressed with no sale agent chosen: the box says so.
+  var saleAgentMissing = false;
+  String? orNone(String v) => v.isEmpty ? null : v;
+  // The sale agent as the box shows it and Save stores it. Null: none
+  // chosen yet (or, for a locked login editing an older invoice that
+  // names nobody, none to store: the key stays absent).
+  String? saleAgentNow(Map<String, StaffMember> people) {
+    // An older invoice keeps its credit: its stored sale agent, or its
+    // maker if that person is a sale agent today. Nothing is written
+    // until Save.
+    String? kept() => existing == null
+        ? null
+        : existing.saleAgent ?? orNone(effectiveSaleAgent(existing, people));
+    if (lockedSaleAgent) {
+      return existing == null ? saleAgentKey(me!.email) : kept();
+    }
+    if (pickedSaleAgent != null) return pickedSaleAgent;
+    if (partyPicked) {
+      final offered = defaultSaleAgent(me, linkedSaleAgent, people);
+      if (offered != null) return offered;
+    }
+    return kept();
+  }
   var agentLinkedName = existing?.agentId.isNotEmpty == true
       ? existing!.customerName
       : prefillAgentId.isNotEmpty
@@ -2184,6 +2234,22 @@ Future<void> showInvoiceEditor(
           ? existing?.currency ?? 'PKR'
           : 'PKR';
   StateSetter? repaint;
+  // The agent list, once: a travel agent passed in (from a booking)
+  // offers the sale agent the CEO linked to it.
+  Future<List<QuotationAgent>> loadAgents() =>
+      fetchQuotationAgents().then((list) {
+        if (existing == null &&
+            prefillSaleAgent == null &&
+            linkedSaleAgent.isEmpty &&
+            agentId.isNotEmpty) {
+          final a = list.where((a) => a.id == agentId).firstOrNull;
+          if (a != null && a.salesAgent.isNotEmpty) {
+            linkedSaleAgent = a.salesAgent;
+            repaint?.call(() {});
+          }
+        }
+        return list;
+      });
   FxStamp? fxStamp = fxLines
       ? FxStamp(
           currency: existing.currency,
@@ -2823,8 +2889,12 @@ Future<void> showInvoiceEditor(
                               value: true, label: Text('B2B — Travel agent')),
                         ],
                         selected: {isB2b},
-                        onSelectionChanged: (v) =>
-                            setLocal(() => isB2b = v.first),
+                        onSelectionChanged: (v) => setLocal(() {
+                          isB2b = v.first;
+                          // The travel agent or customer chosen before
+                          // no longer offers its sale agent.
+                          linkedSaleAgent = prefillSaleAgent ?? '';
+                        }),
                       ),
                     ),
                   ),
@@ -2832,7 +2902,7 @@ Future<void> showInvoiceEditor(
                   // Type to find the agent; choosing one fills the
                   // name, phone and email.
                   FutureBuilder<List<QuotationAgent>>(
-                    future: agentsFuture ??= fetchQuotationAgents(),
+                    future: agentsFuture ??= loadAgents(),
                     builder: (context, snap) {
                       final agents = snap.data ?? const <QuotationAgent>[];
                       if (snap.hasError) {
@@ -2852,7 +2922,8 @@ Future<void> showInvoiceEditor(
                             agentId = a.id;
                             agentLinkedName = a.name;
                             name.text = a.name;
-                            if (a.salesAgent.isNotEmpty) dealtBy = a.salesAgent;
+                            linkedSaleAgent = a.salesAgent;
+                            partyPicked = true;
                             if (agency.text.trim().isEmpty) {
                               agency.text =
                                   a.company.isEmpty ? a.name : a.company;
@@ -2904,7 +2975,11 @@ Future<void> showInvoiceEditor(
                               agentId = a.id;
                               agentLinkedName = a.name;
                               name.text = a.name;
-                              if (a.salesAgent.isNotEmpty) dealtBy = a.salesAgent;
+                              // The sale agent the CEO linked to this
+                              // agent is offered (never over a choice
+                              // made by hand).
+                              linkedSaleAgent = a.salesAgent;
+                              partyPicked = true;
                               if (agency.text.trim().isEmpty) {
                                 agency.text = a.name;
                               }
@@ -2926,8 +3001,10 @@ Future<void> showInvoiceEditor(
                                   '$agentLinkedName'),
                               deleteButtonTooltipMessage:
                                   'Unlink this agent',
-                              onDeleted: () =>
-                                  setLocal(() => agentId = ''),
+                              onDeleted: () => setLocal(() {
+                                agentId = '';
+                                linkedSaleAgent = prefillSaleAgent ?? '';
+                              }),
                             ),
                           ),
                         ]),
@@ -2945,6 +3022,10 @@ Future<void> showInvoiceEditor(
                             name.text = a.name;
                             phone.text = a.phone;
                             email.text = a.email;
+                            // A customer the CEO linked to a sale agent
+                            // offers that sale agent too.
+                            linkedSaleAgent = a.salesAgent;
+                            partyPicked = true;
                           });
                       return Padding(
                         padding:
@@ -3038,37 +3119,105 @@ Future<void> showInvoiceEditor(
                 const SizedBox(height: AppSpace.md),
                 Consumer(builder: (context, ref, _) {
                   // Watched here, so the names fill in as soon as the
-                  // staff list arrives.
-                  final team = [
-                    for (final m in ref.watch(staffListProvider).value ??
-                        const <StaffMember>[])
-                      if (m.enabled &&
-                          m.department != Department.superAdmin)
-                        m,
-                  ];
-                  return DropdownButtonFormField<String>(
-                  key: ValueKey('invoice-dealt-by-$dealtBy-${team.length}'),
-                  initialValue: dealtBy,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                      labelText: 'Dealt by (sales agent)',
-                      helperText: mayChooseDealer
-                          ? 'This invoice counts for this person in Sales '
-                              'performance.'
-                          : 'Filed under your own login.'),
-                  items: [
-                    for (final m in team)
-                      if (mayChooseDealer || m.email == dealtBy)
-                        DropdownMenuItem(
-                            value: m.email,
-                            child: Text(m.name.isEmpty ? m.email : m.name)),
-                    if (!team.any((m) => m.email == dealtBy))
-                      DropdownMenuItem(value: dealtBy, child: Text(dealtBy)),
-                  ],
-                  onChanged: mayChooseDealer
-                      ? (v) => setLocal(() => dealtBy = v ?? dealtBy)
-                      : null,
-                );
+                  // staff list arrives. The box lists the sale agents
+                  // only, never Accounts, HR or the CEO (owner, 19 Dec
+                  // 2026), and the office's own sale.
+                  final staff = ref.watch(staffListProvider).value ??
+                      const <StaffMember>[];
+                  final people = staffByEmailOf(staff);
+                  final agents = saleAgentsOf(staff);
+                  final listed = {
+                    for (final a in agents) saleAgentKey(a.email),
+                  };
+                  final now = saleAgentNow(people);
+                  // A login that reads only its department's invoices and
+                  // its own (not an overseer, not a sale agent: Operations,
+                  // HR...) loses sight of an invoice it files under a sale
+                  // agent for another desk: createdBy becomes that sale
+                  // agent. Said before Save, plainly (owner, 19 Dec 2026).
+                  final scope = viewScopeOf(me);
+                  final leavesMyList = scope != null &&
+                      !scope.all &&
+                      now != null &&
+                      now.isNotEmpty &&
+                      now != saleAgentKey(me?.email) &&
+                      dept != scope.dept;
+                  String nameOf(String e) {
+                    final m = people[e];
+                    return m == null || m.name.trim().isEmpty ? e : m.name;
+                  }
+
+                  return KeyedSubtree(
+                    key: const ValueKey('invoice-sale-agent'),
+                    child: DropdownButtonFormField<String>(
+                      key: ValueKey('invoice-sale-agent-${now ?? '-'}-'
+                          '${agents.length}-$saleAgentMissing'),
+                      initialValue: now,
+                      isExpanded: true,
+                      hint: const Text('Choose the sale agent'),
+                      disabledHint: Text(now == null
+                          ? kSaleAgentNotSetLabel
+                          : now.isEmpty
+                              ? kOfficeSaleLabel
+                              : nameOf(now)),
+                      decoration: InputDecoration(
+                          labelText:
+                              lockedSaleAgent ? 'Sale agent' : 'Sale agent *',
+                          helperMaxLines: 3,
+                          helperText: !lockedSaleAgent
+                              ? leavesMyList
+                                  ? 'Counts in this sale agent\'s Sales '
+                                      'performance. Once saved, this invoice '
+                                      'leaves your own invoice list: it is '
+                                      'filed under this sale agent and is not '
+                                      'your department\'s.'
+                                  : 'Counts in this sale agent\'s Sales '
+                                      'performance.'
+                              : existing == null
+                                  ? 'Your own sale: it counts in your Sales '
+                                      'performance.'
+                                  : 'Counts in this sale agent\'s Sales '
+                                      'performance. Accounts or the CEO can '
+                                      'change it.',
+                          errorText: saleAgentMissing && now == null
+                              ? 'Choose the sale agent, or "$kOfficeSaleLabel".'
+                              : null),
+                      items: [
+                        if (!lockedSaleAgent) ...[
+                          const DropdownMenuItem(
+                              value: '', child: Text(kOfficeSaleLabel)),
+                          for (final a in agents)
+                            DropdownMenuItem(
+                                value: saleAgentKey(a.email),
+                                child: Text(a.name.trim().isEmpty
+                                    ? a.email
+                                    : a.name)),
+                        ],
+                        // What the invoice already names, when it is not
+                        // offered above: a locked login's own value, or a
+                        // person who is no longer a sale agent.
+                        if (now != null &&
+                            (lockedSaleAgent ||
+                                (now.isNotEmpty && !listed.contains(now))))
+                          DropdownMenuItem(
+                              value: now,
+                              child: Text(now.isEmpty
+                                  ? kOfficeSaleLabel
+                                  : lockedSaleAgent ||
+                                          staff.isEmpty ||
+                                          isSaleAgent(people[now])
+                                      ? nameOf(now)
+                                      : '${nameOf(now)} (not a sale agent '
+                                          'now)')),
+                      ],
+                      onChanged: lockedSaleAgent
+                          ? null
+                          : (v) => setLocal(() {
+                                pickedSaleAgent = v;
+                                saleAgentMissing = false;
+                              }),
+                    ),
+                  );
                 }),
                 ]),
                 InvoiceEditorSection(no: '2', title: 'Service', children: [
@@ -3587,6 +3736,20 @@ Future<void> showInvoiceEditor(
                         'issued to them.'));
                 return;
               }
+              // The sale agent is answered, never guessed: Accounts and
+              // the CEO are not sale agents (owner, 19 Dec 2026).
+              final saleAgent = saleAgentNow(staffByEmailOf(
+                  container.read(staffListProvider).value ??
+                      const <StaffMember>[]));
+              if (!lockedSaleAgent && saleAgent == null) {
+                setLocal(() {
+                  saleAgentMissing = true;
+                  showFormError('Choose the sale agent: the invoice counts '
+                      'in that person\'s Sales performance. If no sale '
+                      'agent dealt with it, choose "$kOfficeSaleLabel".');
+                });
+                return;
+              }
               final parsedItems = <InvoiceItem>[];
               // The row of each line, to turn a rupee-priced one again
               // at the rate the server stamps.
@@ -3898,9 +4061,31 @@ Future<void> showInvoiceEditor(
                             : 'partial',
                 notes: notes.text.trim(),
                 terms: terms.text.trim(),
-                // The person who raised it stays its owner when
-                // somebody else edits or posts it later.
-                createdBy: dealtBy,
+                // The sale agent it counts for ('' the office's own
+                // sale; absent on an older invoice nobody chose for).
+                saleAgent: saleAgent,
+                // The sale agent when one is chosen, so they keep
+                // seeing it; otherwise the person who raised it stays
+                // its owner when somebody else edits it later.
+                createdBy: (saleAgent ?? '').isNotEmpty
+                    ? saleAgent!
+                    : invoiceOwner(existing, me),
+                // Who typed it: this login on a new invoice. An edit
+                // keeps what was recorded. An older invoice has no
+                // record: it keeps the person it was filed under (what
+                // the posting queue has always shown as "raised by"),
+                // so neither an edit nor choosing its sale agent makes
+                // the editor, or the sale agent, the one who typed it.
+                enteredBy: existing == null
+                    ? saleAgentKey(me?.email)
+                    : existing.enteredBy.trim().isNotEmpty
+                        ? existing.enteredBy
+                        : invoiceOwner(existing, me),
+                // Written by the server; the document is replaced on
+                // save, so they are carried or they are lost.
+                postedBy: existing?.postedBy ?? '',
+                postingRef: existing?.postingRef ?? '',
+                confirmedBy: existing?.confirmedBy ?? '',
                 createdAt: existing?.createdAt ?? invoiceDate,
                 paidAt: existing?.paidAt,
                 quotationNumber: existing?.quotationNumber.isNotEmpty == true
@@ -3926,7 +4111,7 @@ Future<void> showInvoiceEditor(
               // The safeguards: a closed month, and the approval limit.
               final Books books;
               try {
-                books = await fetchBooks();
+                books = await container.read(invoiceBooksProvider)();
               } catch (e) {
                 setLocal(() => saving = false);
                 if (context.mounted) {

@@ -40,6 +40,7 @@ import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
+import '../../data/sale_agent.dart';
 import 'admin_providers.dart';
 import 'booking_repo.dart';
 import 'booking_service_form.dart';
@@ -66,6 +67,7 @@ class BookingPrefill {
     this.requestRef = '',
     this.quotationNumber = '',
     this.sellPkr = 0,
+    this.saleAgent = '',
   });
 
   final String customerName;
@@ -79,6 +81,10 @@ class BookingPrefill {
   final String requestRef;
   final String quotationNumber;
   final num sellPkr;
+
+  /// Whom the booking's sale is likely for: the lead's holder. Offered
+  /// as the sale agent only when that person is a sale agent today.
+  final String saleAgent;
 
   /// Everything a lead contributes, taken from the ONE mapping that
   /// already decides it.
@@ -102,6 +108,7 @@ class BookingPrefill {
       requestRef: draft.requestRef,
       quotationNumber: draft.quotationNumber,
       sellPkr: draft.components.isEmpty ? 0 : draft.components.first.sellPkr,
+      saleAgent: draft.assignedTo,
     );
   }
 }
@@ -163,6 +170,23 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   DateTime? _end;
   bool _saving = false;
   String _error = '';
+
+  /// The sale agent the booking's sale counts for (owner, 19 Dec 2026):
+  /// chosen by hand (null until then; '' is the office's own sale), or
+  /// offered from the travel agent's CEO link or the lead's holder.
+  String? _pickedSaleAgent;
+  late String _linkedSaleAgent = widget.prefill.saleAgent;
+
+  /// A sale agent adding a booking is locked to themselves.
+  bool get _saleAgentLocked =>
+      isSaleAgent(widget.me) && !mayChooseSaleAgent(widget.me);
+
+  /// The sale agent as the box shows it and Save stores it; null when
+  /// nobody is chosen yet, which Save asks about.
+  String? _saleAgentNow(Map<String, StaffMember> people) => _saleAgentLocked
+      ? saleAgentKey(widget.me!.email)
+      : _pickedSaleAgent ??
+          defaultSaleAgent(widget.me, _linkedSaleAgent, people);
 
   /// B2B: the booking is a travel agent's, chosen from the agent accounts.
   bool _b2b = false;
@@ -319,6 +343,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                         _b2b = v.first;
                         _agentId = '';
                         _agentCode = '';
+                        _linkedSaleAgent = widget.prefill.saleAgent;
                       }),
                     ),
                     const SizedBox(height: AppSpace.sm2),
@@ -331,6 +356,8 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                         onPicked: (a) => setState(() {
                           _agentId = a.id;
                           _agentCode = a.code;
+                          // The sale agent the CEO linked to this agent.
+                          _linkedSaleAgent = a.salesAgent;
                           _name.text = a.name;
                           if (a.phone.isNotEmpty) _phone.text = a.phone;
                           if (a.email.isNotEmpty) _email.text = a.email;
@@ -339,6 +366,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                         onCleared: () => setState(() {
                           _agentId = '';
                           _agentCode = '';
+                          _linkedSaleAgent = widget.prefill.saleAgent;
                           _name.clear();
                         }),
                       ),
@@ -371,6 +399,8 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                               decoration: const InputDecoration(
                                   labelText: 'Email', isDense: true))),
                     ]),
+                    const SizedBox(height: AppSpace.sm2),
+                    _saleAgentBox(),
                     if (canPickDept) ...[
                       const SizedBox(height: AppSpace.sm2),
                       DropdownButtonFormField<String>(
@@ -691,6 +721,52 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
           label: Text(_saving ? 'Saving…' : 'Save & Open'),
         ),
       ],
+    );
+  }
+
+  /// The Sale agent box: the sale agents only, and the office's own
+  /// sale. Locked for a sale agent, who adds their own bookings.
+  Widget _saleAgentBox() {
+    final staff = ref.watch(staffListProvider).value ?? const <StaffMember>[];
+    final people = staffByEmailOf(staff);
+    final agents = saleAgentsOf(staff);
+    final now = _saleAgentNow(people);
+    final locked = _saleAgentLocked;
+    String nameOf(String e) {
+      final m = people[e];
+      return m == null || m.name.trim().isEmpty ? e : m.name;
+    }
+
+    return DropdownButtonFormField<String>(
+      key: ValueKey('booking-sale-agent-${now ?? '-'}-${agents.length}'),
+      initialValue: now,
+      isExpanded: true,
+      hint: const Text('Choose the sale agent'),
+      decoration: InputDecoration(
+          labelText: locked ? 'Sale agent' : 'Sale agent *',
+          prefixIcon: const Icon(Icons.badge_outlined, size: 18),
+          helperText: locked
+              ? 'Your own sale: it counts in your Sales performance.'
+              : 'Counts in this sale agent\'s Sales performance.',
+          helperMaxLines: 2,
+          isDense: true),
+      items: [
+        if (locked)
+          DropdownMenuItem(value: now, child: Text(nameOf(now!)))
+        else ...[
+          const DropdownMenuItem(value: '', child: Text(kOfficeSaleLabel)),
+          for (final a in agents)
+            DropdownMenuItem(
+                value: saleAgentKey(a.email),
+                child: Text(a.name.trim().isEmpty ? a.email : a.name)),
+        ],
+      ],
+      onChanged: locked
+          ? null
+          : (v) => setState(() {
+                _pickedSaleAgent = v;
+                _error = '';
+              }),
     );
   }
 
@@ -1015,6 +1091,9 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
     _sellEpoch++;
     _start = null;
     _end = null;
+    // The sale agent belongs to the customer just saved.
+    _pickedSaleAgent = null;
+    _linkedSaleAgent = widget.prefill.saleAgent;
     // Department and service stay. A visa officer entering forty visas
     // does not want to pick "Visa" forty times.
     _inputs.switchTo(_spec);
@@ -1095,6 +1174,16 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
       setState(() => _error = 'Choose the travel agent this booking is for.');
       return;
     }
+    // Whom the sale counts for: answered, never guessed (owner, 19 Dec
+    // 2026).
+    final saleAgent = _saleAgentNow(staffByEmailOf(
+        ref.read(staffListProvider).value ?? const <StaffMember>[]));
+    if (saleAgent == null) {
+      setState(() => _error = 'Choose the sale agent: the sale counts in '
+          'that person\'s Sales performance. If no sale agent dealt with '
+          'it, choose "$kOfficeSaleLabel".');
+      return;
+    }
     // A foreign amount with no ROE has no rupee figure: saving would
     // drop it without a word (the cost that "did not save first time").
     final fxProblem = _sellProblem.isNotEmpty
@@ -1152,6 +1241,9 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         partyType: _b2b ? 'b2b' : 'b2c',
         agentId: _b2b ? _agentId : '',
         assignedTo: me?.email ?? '',
+        // Filed under the sale agent too when one is named (the repo
+        // writes createdBy from it), so they see their sale.
+        saleAgent: saleAgent,
         notes: _notes.text.trim(),
         leadId: widget.prefill.leadId,
         leadCollection: widget.prefill.leadCollection,

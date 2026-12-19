@@ -2948,6 +2948,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
     return service;
   };
+  // Who is a sale agent and whom a selling entry is credited to (owner,
+  // 19 Dec 2026).
+  // eslint-disable-next-line global-require
+  const saleAgentRules = require("../functions/sale-agent.js");
+  // `salesAgent`: the sale agent the CEO linked to the account. A
+  // posting credits that person when the screen names nobody. It used
+  // to be dropped here, so every posting counted for the Accounts login
+  // that posted it.
   const postingAgents = async () =>
     (await db.collection("parties").where("type", "==", "agent").get()).docs
       .map((d) => ({ id: d.id, ...(d.data() || {}) }))
@@ -2955,7 +2963,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       .map((p) => ({ id: p.id, name: String(p.name).trim(),
         phone: String(p.phone || ""), email: String(p.email || ""),
         code: String(p.code || ""),
-        company: String(p.company || p.agencyName || "") }))
+        company: String(p.company || p.agencyName || ""),
+        salesAgent: saleAgentRules.normEmail(p.salesAgent) }))
       .sort((a, b) => a.name.localeCompare(b.name));
 
   // B2C / cash sale: the direct customers a posting may be raised for.
@@ -2965,8 +2974,43 @@ function createApp(db, { log, auth = null, FieldValue = null,
       .filter((p) => p.enabled !== false && String(p.name || "").trim())
       .map((p) => ({ id: p.id, name: String(p.name).trim(),
         phone: String(p.phone || ""), email: String(p.email || ""),
-        code: String(p.code || ""), company: "", b2c: true }))
+        code: String(p.code || ""), company: "", b2c: true,
+        salesAgent: saleAgentRules.normEmail(p.salesAgent) }))
       .sort((a, b) => a.name.localeCompare(b.name));
+
+  // The sale agents a posting may be credited to: [{ email, name }].
+  const postingSaleAgents = async () => saleAgentRules.saleAgentsOf(
+    (await db.collection("staff").get()).docs
+      .map((d) => ({ id: d.id, ...(d.data() || {}) })));
+
+  /** A `staff/{email}` document's data, or null: what pickSaleAgent reads. */
+  const staffDocOf = async (email) => {
+    const s = await db.collection("staff").doc(String(email)).get();
+    return s.exists ? (s.data() || {}) : null;
+  };
+
+  /**
+   * The `staff` documents needed to name whom each of [invoices] counts
+   * for (functions/sale-agent.js effectiveSaleAgent): the maker of each
+   * older invoice, the one with no sale agent. Keyed by address in lower
+   * case; a failed read leaves that person out (not a sale agent then).
+   */
+  const saleAgentStaffOf = async (invoices) => {
+    const want = [...new Set((invoices || [])
+      .filter((i) => i && typeof i.saleAgent !== "string")
+      .map((i) => saleAgentRules.normEmail(i.createdBy))
+      .filter((e) => /@/.test(e)))];
+    const out = {};
+    await Promise.all(want.map(async (e) => {
+      try {
+        const d = await staffDocOf(e);
+        if (d) out[e] = d;
+      } catch (_) {
+        // Left out: counted as not a sale agent.
+      }
+    }));
+    return out;
+  };
 
   const postingVendors = async () =>
     (await db.collection("parties").where("type", "==", "vendor").get()).docs
@@ -3008,7 +3052,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       if (!service) return;
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
-      const [rowSnap, agents, customers, vendors, batchSnap, subSnap, revSnap] = await Promise.all([
+      const [rowSnap, agents, customers, vendors, batchSnap, subSnap, revSnap,
+        saleAgents] = await Promise.all([
         db.collection("postingRows").where("service", "==", service).get(),
         postingAgents(),
         who.canPost ? postingCustomers() : Promise.resolve([]),
@@ -3016,7 +3061,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
         who.canPost ? postingVendors() : Promise.resolve([]),
         db.collection("postingBatches").where("service", "==", service).get(),
         db.collection("paymentSubmissions").get(),
-        db.collection("postingReversals").where("service", "==", service).get()]);
+        db.collection("postingReversals").where("service", "==", service).get(),
+        // The Sale agent box of the posting: only those who post see it.
+        who.canPost ? postingSaleAgents() : Promise.resolve([])]);
       const reversals = revSnap.docs.map((d) => d.data() || {})
         .sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")))
         .slice(0, 100);
@@ -3055,7 +3102,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
           type: f.type, required: f.required,
           need: s.need.includes(f.key) })),
         template: sp.template(service), rows, agents, customers, vendors, batches,
-        reversals, summary: sp.summarise(rowSnap.docs.map((d) => d.data() || {})).all,
+        reversals, saleAgents,
+        summary: sp.summarise(rowSnap.docs.map((d) => d.data() || {})).all,
         services: who.services, canImport: who.canImport,
         canPost: who.canPost });
     } catch (e) {
@@ -3486,6 +3534,25 @@ function createApp(db, { log, auth = null, FieldValue = null,
         res.status(400).json({ error: "Choose a travel agent or customer from the list." });
         return;
       }
+      // The sale agent this posting counts for in Sales performance
+      // (owner, 19 Dec 2026; functions/sale-agent.js). The screen sends
+      // a sale agent, or '' for "No sale agent (office sale)"; anybody
+      // else is refused before anything is posted. When it sends none
+      // (an older console, or "each account's own sale agent"), each
+      // invoice goes to the sale agent the CEO linked to its account,
+      // and never to an Accounts login that posts it; with no such
+      // link it is saved without one and reads "Sale agent not set".
+      const sa = saleAgentRules;
+      let askedSaleAgent = null;
+      if (body.saleAgent !== undefined && body.saleAgent !== null) {
+        const picked = await sa.pickSaleAgent({ asked: body.saleAgent,
+          staffOf: staffDocOf });
+        if (picked.error) {
+          res.status(picked.status).json({ error: picked.error });
+          return;
+        }
+        askedSaleAgent = picked.saleAgent;
+      }
       // Optional going and coming-back dates for the ticked visas
       // (functions/visa-travel.js). Posting never waits on them.
       // eslint-disable-next-line global-require
@@ -3570,6 +3637,16 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const s = sp.serviceOf(service);
         const at = new Date().toISOString();
         try {
+          const credit = askedSaleAgent !== null
+            ? { saleAgent: askedSaleAgent }
+            // eslint-disable-next-line no-await-in-loop
+            : await sa.pickSaleAgent({ linked: agent.salesAgent,
+              caller: who.email, staffOf: staffDocOf });
+          // null: nobody chose and nobody applies. The key is left out,
+          // so the invoice reads "Sale agent not set" (never the office
+          // sale nobody picked), and the CEO can set it.
+          const saleAgent = typeof credit.saleAgent === "string"
+            ? credit.saleAgent : null;
           // eslint-disable-next-line no-await-in-loop
           const [number, ref] = await Promise.all([
             nextInvoiceNumber(db),
@@ -3614,9 +3691,13 @@ function createApp(db, { log, auth = null, FieldValue = null,
               discountPct: 0, marginPkr: 0, taxPkr: 0, paidPkr: 0,
               status: "unpaid",
               notes: `Bulk ${s.label.toLowerCase()} posting ${ref}: ${fresh.length} ${s.noun}${fresh.length === 1 ? "" : "s"}.`,
-              // Counts for the sales agent the CEO linked to this agent.
-              terms: "", createdBy: String((agent || {}).salesAgent || "")
-                || who.email, createdAt: at, paidAt: null,
+              // Counts for the sale agent ('' = the office's own sale;
+              // no key = not set). createdBy is that sale agent, so they
+              // see the invoice; with none, it stays the login that
+              // posted it.
+              terms: "", ...(saleAgent === null ? {} : { saleAgent }),
+              createdBy: saleAgent || who.email,
+              enteredBy: who.email, createdAt: at, paidAt: null,
               paymentMethod: null, relatedNumber: null, postingRef: ref,
               // Whoever posted it sees it in their own invoice list.
               postedBy: who.email });
@@ -4860,11 +4941,12 @@ function createApp(db, { log, auth = null, FieldValue = null,
         res.status(404).json({ error: "Not found." });
         return;
       }
-      const [txns, subs, reconSnap] = await Promise.all([
+      const [txns, subs, reconSnap, people] = await Promise.all([
         txnsOf(invoice.id), subsOf(invoice.id),
-        db.collection("transactionRecon").doc(invoice.id).get()]);
+        db.collection("transactionRecon").doc(invoice.id).get(),
+        saleAgentStaffOf([invoice])]);
       const status = ps.transactionStatus(invoice, txns, subs,
-        reconSnap.exists ? reconSnap.data() : null, who.see);
+        reconSnap.exists ? reconSnap.data() : null, who.see, people);
       if (status.vendors) {
         const names = {};
         await Promise.all([...new Set(status.vendors.map((v) => v.partyId))]
@@ -4909,10 +4991,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
         return;
       }
       if (action === "reconcile") {
-        const [txns, subs] = await Promise.all([
-          txnsOf(invoice.id), subsOf(invoice.id)]);
+        const [txns, subs, people] = await Promise.all([
+          txnsOf(invoice.id), subsOf(invoice.id),
+          saleAgentStaffOf([invoice])]);
         const st = ps.transactionStatus(invoice, txns, subs, null,
-          { finance: true, costs: false });
+          { finance: true, costs: false }, people);
         const blocking = st.problems.filter((p) =>
           !p.startsWith("No vendor cost"));
         if (blocking.length) {
@@ -5020,7 +5103,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const invoices = (await whereIn("invoices", "quotationNumber", mine))
       .filter((i) => i.kind !== "receipt");
     const ids = invoices.map((i) => i.id);
-    const [txns, subs, recons, costs, bookings] = await Promise.all([
+    const [txns, subs, recons, costs, bookings, people] = await Promise.all([
       whereIn("finTxns", "invoiceId", ids),
       whereIn("paymentSubmissions", "invoice", ids),
       Promise.all(ids.map(async (id) => {
@@ -5029,6 +5112,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       })),
       who.see.vendorCost ? whereIn("quotationCosts", "quotation", mine) : [],
       whereIn("quotationBookings", "quotationNo", mine),
+      saleAgentStaffOf(invoices),
     ]);
     return quotes.map((q) => {
       const inv = invoices.filter((i) => i.quotationNumber === q.number)
@@ -5039,7 +5123,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           const s = subs.filter((x) => x.invoice === i.id);
           const recon = recons.find((r) => r && r.invoice === i.id) || null;
           return { doc: i, txns: t, subs: s, recon,
-            status: ps.transactionStatus(i, t, s, recon, who.see) };
+            status: ps.transactionStatus(i, t, s, recon, who.see, people) };
         });
       return { q, invoices: inv,
         costs: costs.filter((c) => c.quotation === q.number),
@@ -5784,8 +5868,15 @@ function createApp(db, { log, auth = null, FieldValue = null,
           .data()) || {};
         const out = await require("../functions/quotation-confirm.js")
           .confirmQuotation(db, { number, invoice: body.invoice,
-            by: gate.email }, {
+            by: gate.email,
+            // The sale agent the screen chose (owner, 19 Dec 2026);
+            // absent from an older console or a sale agent's own.
+            saleAgent: body.saleAgent,
+            // Whom it would count for, nothing written: what the
+            // screen's Sale agent box starts on.
+            preview: body.preview === true }, {
             nextInvoiceNumber,
+            staffOf: staffDocOf,
             setConfirmed: async (n) => {
               const cur = String(((await db.collection("quotations").doc(n)
                 .get()).data() || {}).status || "");

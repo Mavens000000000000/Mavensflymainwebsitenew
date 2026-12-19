@@ -51,6 +51,11 @@ function bookingOf(inv, at) {
     })),
     tasks: [],
     notes: `Created from invoice ${number}.`,
+    // The invoice's sale agent ('' = the office's own sale; owner,
+    // 19 Dec 2026). An older invoice without one gives a booking
+    // without one: the rule for old records is applied when read.
+    ...(typeof inv.saleAgent === "string"
+      ? { saleAgent: text(inv.saleAgent, 120).toLowerCase() } : {}),
     createdBy: by,
     createdAt: at,
     confirmedAt: text(inv.createdAt, 40) || at,

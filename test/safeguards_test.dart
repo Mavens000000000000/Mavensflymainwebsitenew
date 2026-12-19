@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/quotation_agents.dart';
@@ -90,6 +91,87 @@ void main() {
         .containsKey('salesAgent'), isFalse);
     expect(QuotationAgent.fromMap({'id': 'a', 'name': 'A', 'salesAgent': 's@x'})
         .salesAgent, 's@x');
+  });
+
+  // A re-save replaces the whole invoice (set without merge), so every
+  // stored field must come back out of toMap (owner, 19 Dec 2026).
+  Map<String, dynamic> storedInvoice([Map<String, dynamic> extra = const {}]) =>
+      {
+        'number': 'MF-INV-X',
+        'kind': 'invoice',
+        'customerName': 'C',
+        'phone': '',
+        'dept': 'visas',
+        'items': [
+          {'title': 'Visa', 'qty': 1, 'unitPkr': 1}
+        ],
+        'createdBy': 'a@x',
+        ...extra,
+      };
+  Map<String, dynamic> roundTrip(Map<String, dynamic> m) =>
+      InvoiceDoc.fromMap('x', m).toMap();
+
+  test('an old invoice re-saved gets no sale agent and no new keys', () {
+    final back = roundTrip(storedInvoice());
+    expect(InvoiceDoc.fromMap('x', storedInvoice()).saleAgent, isNull);
+    for (final k in [
+      'saleAgent',
+      'enteredBy',
+      'postedBy',
+      'postingRef',
+      'confirmedBy'
+    ]) {
+      expect(back.containsKey(k), isFalse, reason: k);
+    }
+    expect(back['createdBy'], 'a@x');
+  });
+
+  test('the office sale ("") stays "", a sale agent stays', () {
+    expect(roundTrip(storedInvoice({'saleAgent': ''}))['saleAgent'], '');
+    expect(roundTrip(storedInvoice({'saleAgent': ''})).containsKey('saleAgent'),
+        isTrue);
+    expect(roundTrip(storedInvoice({'saleAgent': 's@x'}))['saleAgent'], 's@x');
+    expect(
+        InvoiceDoc.fromMap('x', roundTrip(storedInvoice({'saleAgent': ''})))
+            .saleAgent,
+        '');
+  });
+
+  test('who entered, posted and confirmed survive a re-save', () {
+    final back = roundTrip(storedInvoice({
+      'saleAgent': 'd@x',
+      'enteredBy': 'e@x',
+      'postedBy': 'b@x',
+      'postingRef': 'MF-PST-1',
+      'confirmedBy': 'c@x',
+    }));
+    expect(back['saleAgent'], 'd@x');
+    expect(back['enteredBy'], 'e@x');
+    expect(back['postedBy'], 'b@x');
+    expect(back['postingRef'], 'MF-PST-1');
+    expect(back['confirmedBy'], 'c@x');
+    expect(back['createdBy'], 'a@x');
+    // And again: nothing is lost on a second save either.
+    final again = roundTrip(back)..remove('createdAt');
+    expect(again, {...back}..remove('createdAt'));
+  });
+
+  test('a booking carries its sale agent through every copy', () {
+    const old = {'number': 'MF-BKG-1', 'createdBy': 'a@x'};
+    final none = ConfirmedBooking.fromMap('MF-BKG-1', old);
+    expect(none.saleAgent, isNull);
+    expect(none.toMap().containsKey('saleAgent'), isFalse);
+    expect(none.copyWith(notes: 'n').toMap().containsKey('saleAgent'), isFalse);
+    final office = ConfirmedBooking.fromMap('MF-BKG-1', {...old, 'saleAgent': ''});
+    expect(office.saleAgent, '');
+    expect(office.toMap()['saleAgent'], '');
+    final sold =
+        ConfirmedBooking.fromMap('MF-BKG-1', {...old, 'saleAgent': 's@x'});
+    expect(sold.copyWith(notes: 'n').saleAgent, 's@x');
+    expect(sold.rollUp().toMap()['saleAgent'], 's@x');
+    expect(none.copyWith(saleAgent: 's@x').toMap()['saleAgent'], 's@x');
+    expect(ConfirmedBooking.fromMap('MF-BKG-1', {...old, 'saleAgent': 7})
+        .saleAgent, isNull);
   });
 
   testWidgets('the overdue list shows each party with a reminder button',

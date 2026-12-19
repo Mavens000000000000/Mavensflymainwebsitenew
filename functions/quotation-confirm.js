@@ -114,10 +114,27 @@ const liveInvoice = (d) => {
 
 /**
  * [deps]: nextInvoiceNumber(db), setConfirmed(number) -> {bookingNo},
- * postSale(invoiceId) -> {status, body}, audit({action, number, detail}).
+ * postSale(invoiceId) -> {status, body}, audit({action, number, detail}),
+ * staffOf(email) -> the `staff/{email}` document's data or null.
+ *
+ * [saleAgent]: whom the sale counts for in Sales performance (owner,
+ * 19 Dec 2026; functions/sale-agent.js). A sale agent's address, or ''
+ * for "No sale agent (office sale)"; anyone else is refused. A sale
+ * agent confirming is locked to themselves: naming anyone else is
+ * refused. When the screen sends none, the first sale agent of: the
+ * quotation's maker, the sale agent the CEO linked to the B2B travel
+ * agent (not for a sale agent confirming: they are credited, not a
+ * colleague), the person confirming. When none is, the invoice is saved
+ * without a sale agent and reads "Sale agent not set" (never the office
+ * sale nobody picked, never an Accounts login).
+ *
+ * [preview]: answer whom the sale would count for, `{ ok, preview,
+ * saleAgent, from }` (saleAgent null when nobody applies; from 'maker',
+ * 'link', 'confirmer' or ''), and write nothing. The confirm screen
+ * starts its Sale agent box on it.
  */
-async function confirmQuotation(db, { number, invoice, by, now = new Date() },
-  deps) {
+async function confirmQuotation(db, { number, invoice, by, saleAgent,
+  preview = false, now = new Date() }, deps) {
   const qRef = db.collection("quotations").doc(number);
   const invoicesOf = () => db.collection("invoices")
     .where("quotationNumber", "==", number);
@@ -173,6 +190,54 @@ async function confirmQuotation(db, { number, invoice, by, now = new Date() },
   // rupees (QA-02): before, every quotation became a SAR invoice and
   // collecting the rupees posted a false exchange gain.
   const fxFields = quotationFxFields(q0, payload, total, items.length);
+  // Whom the sale counts for (owner, 19 Dec 2026; D3).
+  // eslint-disable-next-line global-require
+  const rules = require("./sale-agent.js");
+  let callerDoc = null;
+  try {
+    callerDoc = typeof deps.staffOf === "function"
+      ? (await deps.staffOf(by)) || null : null;
+  } catch (_) {
+    callerDoc = null;
+  }
+  const mayChoose = rules.mayChooseSaleAgent(callerDoc, by);
+  const asked = saleAgent === undefined || saleAgent === null ? null
+    : saleAgent;
+  if (!mayChoose && asked !== null &&
+      !(typeof asked === "string" && rules.normEmail(asked) ===
+        rules.normEmail(by))) {
+    return { status: 400, body: { error: "A sale agent's confirmations " +
+      "count for them, or for the sale agent who made the quotation. " +
+      "Another sale agent cannot be named here. Nothing was confirmed." } };
+  }
+  let credit;
+  let from = "";
+  if (asked !== null) {
+    credit = await rules.pickSaleAgent({ asked, staffOf: deps.staffOf });
+    if (credit.error) {
+      return { status: credit.status, body: { error: credit.error } };
+    }
+  } else {
+    const maker = /@/.test(String(q0.createdBy || "")) ? String(q0.createdBy)
+      : "";
+    let link = "";
+    if (mayChoose && agentId) {
+      try {
+        link = String(((await db.collection("parties").doc(agentId).get())
+          .data() || {}).salesAgent || "");
+      } catch (_) {
+        link = "";
+      }
+    }
+    const hit = await rules.firstSaleAgent([maker, link, by],
+      deps.staffOf);
+    credit = { saleAgent: hit.saleAgent };
+    from = ["maker", "link", "confirmer"][hit.index] || "";
+  }
+  if (preview) {
+    return { status: 200, body: { ok: true, preview: true,
+      saleAgent: credit.saleAgent, from } };
+  }
   const invoiceNumber = await deps.nextInvoiceNumber(db);
   const made = await db.runTransaction(async (tx) => {
     const qSnap = await tx.get(qRef);
@@ -184,6 +249,8 @@ async function confirmQuotation(db, { number, invoice, by, now = new Date() },
     // same moment cannot both be written.
     const ref = db.collection("invoices")
       .doc(`qtn_${number}${all.length ? `_${all.length + 1}` : ""}`);
+    // The maker keeps sight of the invoice through createdBy, as
+    // before; a chosen sale agent is createdBy instead, so they see it.
     const owner = /@/.test(String(q.createdBy || "")) ? String(q.createdBy) : by;
     tx.create(ref, {
       number: invoiceNumber, kind: "invoice",
@@ -198,7 +265,10 @@ async function confirmQuotation(db, { number, invoice, by, now = new Date() },
       items, discountPkr, discountPct: 0, marginPkr: 0, taxPkr: 0,
       paidPkr: 0, status: "unpaid",
       notes: text((invoice || {}).notes, 600) || `Quotation ${number}`,
-      terms: "", createdBy: owner, createdAt: now.toISOString(),
+      terms: "",
+      ...(credit.saleAgent === null ? {} : { saleAgent: credit.saleAgent }),
+      createdBy: credit.saleAgent || owner, enteredBy: by,
+      createdAt: now.toISOString(),
       paidAt: null, paymentMethod: null, relatedNumber: null,
       quotationNumber: number, confirmedBy: by, ...fxFields,
     });

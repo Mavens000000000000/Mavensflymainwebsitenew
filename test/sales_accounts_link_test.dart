@@ -5,22 +5,27 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/invoice_costs.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
+import 'package:mavensfly/data/sale_agent.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/booking_providers.dart';
 import 'package:mavensfly/features/admin/invoice_posting_queue.dart';
 import 'package:mavensfly/features/admin/sales_performance.dart';
 
 StaffMember _staff(String email, String name, Department d,
-        {Map<String, bool> perms = const {}, bool enabled = true}) =>
+        {Map<String, bool> perms = const {},
+        bool enabled = true,
+        String role = 'staff'}) =>
     StaffMember(
         email: email,
         name: name,
         department: d,
         enabled: enabled,
+        role: role,
         perms: perms,
         permsConfigured: true);
 
@@ -39,8 +44,12 @@ InvoiceDoc _inv(String n, String by, int unit,
         String status = 'unpaid',
         String kind = 'invoice',
         String category = '',
+        String? saleAgent,
+        String enteredBy = '',
         DateTime? at}) =>
     InvoiceDoc(
+        saleAgent: saleAgent,
+        enteredBy: enteredBy,
         id: 'id-$n',
         number: n,
         kind: kind,
@@ -142,6 +151,8 @@ void main() {
       final pending = [
         _inv('MF-INV-1', 'sana@example.test', 150000, paid: 50000),
         _inv('MF-INV-2', 'omar@example.test', 90000, dept: 'ticketing'),
+        _inv('MF-INV-3', 'sana@example.test', 70000,
+            saleAgent: 'sana@example.test', enteredBy: 'nida@example.test'),
       ];
       await t.pumpWidget(ProviderScope(
         overrides: [
@@ -157,11 +168,16 @@ void main() {
         ),
       ));
       await _settle(t);
-      expect(find.text('WAITING FOR ACCOUNTS (2)'), findsOneWidget);
-      expect(find.textContaining('PKR 240,000 in all'), findsOneWidget);
+      expect(find.text('WAITING FOR ACCOUNTS (3)'), findsOneWidget);
+      expect(find.textContaining('PKR 310,000 in all'), findsOneWidget);
       expect(
           find.text('MF-INV-1 · Customer MF-INV-1 · PKR 150,000 · raised by '
               'sana@example.test (${Department.sales.label})'),
+          findsOneWidget);
+      // Raised by whoever typed it, not the sale agent it counts for.
+      expect(
+          find.text('MF-INV-3 · Customer MF-INV-3 · PKR 70,000 · raised by '
+              'nida@example.test (${Department.sales.label})'),
           findsOneWidget);
       await t.tap(find.byKey(const ValueKey('posting-queue-post-id-MF-INV-1')));
       await _settle(t);
@@ -344,10 +360,22 @@ void main() {
       expect(r.uncostedSalesPkr, r.salesPkr);
     });
 
+    // Changed on purpose (owner, 19 Dec 2026): Accounts & Finance no
+    // longer opens Sales performance, and every sale agent opens their
+    // own. Before, Accounts did and a salesperson could not.
     test('who may open it', () {
       expect(canSeeSalesPerformance(_ceo), isTrue);
-      expect(canSeeSalesPerformance(_nida), isTrue);
-      expect(canSeeSalesPerformance(_sana), isFalse);
+      expect(canSeeTeamSalesPerformance(_ceo), isTrue);
+      expect(canSeeSalesPerformance(_nida), isFalse);
+      expect(canSeeSalesPerformance(_sana), isTrue);
+      expect(canSeeOwnSalesPerformance(_sana), isTrue);
+      expect(canSeeTeamSalesPerformance(_sana), isFalse);
+      // The head of Sales sees the whole team.
+      expect(
+          canSeeTeamSalesPerformance(_staff(
+              'head@example.test', 'Head', Department.sales,
+              role: 'deptAdmin')),
+          isTrue);
       expect(canSeeSalesPerformance(null), isFalse);
     });
 
@@ -386,19 +414,26 @@ void main() {
           expect(find.text('Sana Khalid'), findsOneWidget);
           expect(find.text('Hotel PKR 150,000 · Air ticket PKR 80,000'),
               findsOneWidget);
-          expect(find.text('Confirmed profit'), findsNWidgets(2));
+          // The fact above the table, and the table's heading, which
+          // wraps on screen so every column fits (owner pictures, 19 Dec).
+          expect(find.text('Confirmed profit'), findsOneWidget);
+          expect(find.text('Confirmed\nprofit'), findsOneWidget);
           expect(find.text('PKR 80,000 (1)'), findsOneWidget);
         });
       }
     }
 
-    testWidgets('Accounts without booking access sees no cost columns',
-        (t) async {
+    // Changed on purpose (owner, 19 Dec 2026): this was an Accounts
+    // reports login, which no longer opens the report. The same point,
+    // a team-view login without booking access sees no costs, is made
+    // with the head of Sales.
+    testWidgets('the head of Sales without booking access sees no cost '
+        'columns', (t) async {
       t.view.physicalSize = const Size(1280, 1200);
       t.view.devicePixelRatio = 1.0;
       addTearDown(t.view.reset);
-      final reports = _staff('r@example.test', 'Reports', Department.hr,
-          perms: {'accounts.view': true, 'accounts.reports': true});
+      final reports = _staff('head@example.test', 'Head', Department.sales,
+          role: 'deptAdmin', perms: {'invoices.view': true});
       await t.pumpWidget(ProviderScope(
         overrides: [
           staffSelfProvider.overrideWith((ref) => Stream.value(reports)),
@@ -414,6 +449,198 @@ void main() {
       expect(find.text('PKR 430,000'), findsOneWidget);
       expect(find.text('Confirmed profit'), findsNothing);
       expect(find.text('Confirmed cost'), findsNothing);
+    });
+
+    group('credited to the sale agent, not to whoever typed it (owner, '
+        '19 Dec 2026)', () {
+      final mixed = [
+        // Typed by Accounts before the change, nobody chosen: nobody's.
+        _inv('A1', 'nida@example.test', 90000, category: 'Hotel'),
+        // Typed by Accounts for Sana: hers.
+        _inv('A2', 'sana@example.test', 45000,
+            saleAgent: 'sana@example.test', enteredBy: 'nida@example.test'),
+        // A chosen sale agent wins over the person it is filed under.
+        _inv('A3', 'nida@example.test', 30000, saleAgent: 'omar@example.test'),
+        // The office's own sale.
+        _inv('A4', 'nida@example.test', 20000, saleAgent: ''),
+        // Older, by Sana: still hers.
+        _inv('A5', 'sana@example.test', 10000),
+      ];
+      const linkedToAccounts = Party(
+          id: 'p1', name: 'Al Huda Travels', type: 'agent',
+          salesAgent: 'nida@example.test');
+      PerfReport rep({String employee = ''}) => salesPerformance(
+          mixed, const [], staff,
+          parties: const [linkedToAccounts],
+          from: DateTime.utc(2026, 12, 1),
+          to: DateTime.utc(2026, 12, 9),
+          employee: employee);
+
+      test('Accounts is never a row, and the totals still add up', () {
+        final r = rep();
+        expect(r.rows.map((x) => x.name), [
+          'Sana Khalid', 'Omar Farooq', kSaleAgentNotSetLabel, //
+          kOfficeSaleLabel,
+        ]);
+        expect(r.rows.map((x) => x.salesPkr), [55000, 30000, 90000, 20000]);
+        expect(r.salesPkr, 195000);
+        expect(r.rows.where((x) => x.email == 'nida@example.test'), isEmpty);
+        expect(r.rows.map((x) => x.unassigned), [false, false, true, true]);
+        expect(r.rows[2].docs.single.number, 'A1');
+        expect(r.rows[3].docs.single.number, 'A4');
+        expect(r.rows.first.docs.map((d) => d.number), ['A2', 'A5']);
+      });
+
+      test('one sale agent alone: no other person and no "not set" row', () {
+        final r = rep(employee: 'SANA@example.test');
+        expect(r.rows.single.name, 'Sana Khalid');
+        expect(r.salesPkr, 55000);
+        expect(rep(employee: kPerfNotSetKey).rows.single.docs.single.number,
+            'A1');
+      });
+
+      Future<void> pump(WidgetTester t, StaffMember me,
+          {bool onlyMe = false,
+          List<InvoiceDoc>? feed,
+          List<Party> parties = const [linkedToAccounts],
+          List<Party> apiLinks = const [linkedToAccounts]}) async {
+        t.view.physicalSize = const Size(1280, 1400);
+        t.view.devicePixelRatio = 1.0;
+        addTearDown(t.view.reset);
+        await t.pumpWidget(ProviderScope(
+          overrides: [
+            staffSelfProvider.overrideWith((ref) => Stream.value(me)),
+            invoicesProvider
+                .overrideWith((ref) => Stream.value(feed ?? mixed)),
+            staffListProvider.overrideWith((ref) => Stream.value(staff)),
+            // `parties` as a login that may read them gets it.
+            partiesProvider.overrideWith((ref) => Stream.value(parties)),
+            // The same links from the API, for everyone else.
+            perfAgentLinksProvider.overrideWith((ref) async => apiLinks),
+          ],
+          child: MaterialApp(
+            theme: consoleTheme(cc, AppTheme.console),
+            home: Scaffold(
+                body: SalesPerformanceView(now: _now, onlyMe: onlyMe)),
+          ),
+        ));
+        await _settle(t);
+        expect(t.takeException(), isNull);
+      }
+
+      testWidgets('a sale agent opens only their own figures', (t) async {
+        for (final onlyMe in [true, false]) {
+          await pump(t, _sana, onlyMe: onlyMe);
+          expect(find.text('My sales performance'), findsOneWidget);
+          expect(find.text('Sana Khalid'), findsOneWidget);
+          expect(find.text('Omar Farooq'), findsNothing);
+          expect(find.text(kSaleAgentNotSetLabel), findsNothing);
+          expect(find.text(kOfficeSaleLabel), findsNothing);
+          // Locked to her: there is no one else to choose.
+          expect(find.byKey(const ValueKey('perf-employee')), findsNothing);
+          expect(find.text('PKR 55,000'), findsWidgets);
+          expect(find.text('PKR 195,000'), findsNothing);
+          // One row ranks nothing (review R7).
+          expect(find.text('Rank'), findsNothing);
+        }
+      });
+
+      // Review ATTR-7: `parties` is closed to a sale agent; the links come
+      // from the API, so her linked agents are on her row.
+      const linkedToSana = Party(
+          id: 'p2', name: 'Madina Link', type: 'agent',
+          salesAgent: 'sana@example.test');
+      testWidgets('a sale agent sees the travel agents the CEO linked to her, '
+          'though she cannot read the accounts', (t) async {
+        await pump(t, _sana,
+            onlyMe: true,
+            parties: const [], // refused to her
+            apiLinks: const [linkedToAccounts, linkedToSana]);
+        await t.tap(find.text('Sana Khalid'));
+        await _settle(t);
+        expect(find.text('Madina Link'), findsOneWidget);
+        expect(find.text('Al Huda Travels'), findsNothing,
+            reason: 'linked to Accounts, not a sale agent');
+      });
+
+      testWidgets('a sale agent with a linked agent and no sale this period '
+          'still has her row', (t) async {
+        await pump(t, _sana,
+            onlyMe: true,
+            feed: const [],
+            parties: const [],
+            apiLinks: const [linkedToSana]);
+        expect(find.byKey(const ValueKey('perf-empty')), findsNothing);
+        expect(find.text('Sana Khalid'), findsOneWidget);
+      });
+
+      // Review R4 / ATTR-2 and R5: the head of Sales' team view is fed only
+      // the invoices that login can open; it says so. The head is a sale
+      // agent, locked in the editor, so no "Set sale agent" button.
+      final head = _staff('head@example.test', 'Head of Sales',
+          Department.sales,
+          role: 'deptAdmin',
+          perms: {
+            'invoices.view': true,
+            'invoices.create': true,
+            'invoices.edit': true,
+          });
+      testWidgets('the head of Sales is told what the team view counts, and '
+          'gets no button that leads nowhere', (t) async {
+        await pump(t, head);
+        expect(find.text('Sales performance by sale agent'), findsOneWidget);
+        expect(find.byKey(const ValueKey('perf-scope-note')), findsOneWidget);
+        expect(find.textContaining('open it and choose its sale agent'),
+            findsNothing);
+        await t.tap(find.text(kSaleAgentNotSetLabel));
+        await _settle(t);
+        expect(find.byKey(const ValueKey('perf-detail-$kPerfNotSetKey')),
+            findsOneWidget);
+        expect(find.byKey(const ValueKey('perf-set-agent-A1')), findsNothing);
+      });
+
+      testWidgets('a system admin reads every invoice: no such note',
+          (t) async {
+        await pump(
+            t,
+            _staff('admin@example.test', 'Admin', Department.operations,
+                role: 'systemAdmin'));
+        expect(find.text('Sales performance by sale agent'), findsOneWidget);
+        expect(find.byKey(const ValueKey('perf-scope-note')), findsNothing);
+      });
+
+      testWidgets('Accounts is told the report is not theirs', (t) async {
+        await pump(t, _nida);
+        expect(find.byKey(const ValueKey('perf-not-for-you')), findsOneWidget);
+        expect(find.text('PKR 195,000'), findsNothing);
+        expect(find.text('Nida Akram'), findsNothing);
+      });
+
+      testWidgets('the CEO sees every sale agent and the invoices nobody is '
+          'credited with, and can open one to set its sale agent',
+          (t) async {
+        await pump(t, _ceo);
+        expect(find.text('Sales performance by sale agent'), findsOneWidget);
+        expect(find.byKey(const ValueKey('perf-scope-note')), findsNothing);
+        expect(find.text('Rank'), findsOneWidget);
+        expect(find.text('PKR 195,000'), findsWidgets);
+        expect(find.text(kSaleAgentNotSetLabel), findsOneWidget);
+        expect(find.text('Nida Akram'), findsNothing);
+        expect(find.byKey(const ValueKey('perf-employee')), findsOneWidget);
+        // Press the row: its invoices open below the table.
+        await t.tap(find.text(kSaleAgentNotSetLabel));
+        await _settle(t);
+        expect(find.byKey(const ValueKey('perf-detail-$kPerfNotSetKey')),
+            findsOneWidget);
+        expect(find.byKey(const ValueKey('perf-set-agent-A1')), findsOneWidget);
+        // A sale agent's own row has nothing to set.
+        await t.tap(find.text('Sana Khalid').first);
+        await _settle(t);
+        expect(find.byKey(const ValueKey('perf-detail-sana@example.test')),
+            findsOneWidget);
+        expect(find.byKey(const ValueKey('perf-set-agent-A1')), findsNothing);
+        expect(find.byKey(const ValueKey('perf-set-agent-A2')), findsNothing);
+      });
     });
   });
 }

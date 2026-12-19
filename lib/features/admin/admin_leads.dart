@@ -1643,6 +1643,11 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                       prefillName: lead.name,
                       prefillPhone: lead.phone,
                       prefillDept: lead.dept,
+                      // The lead's holder, offered as the sale agent when
+                      // that person is one (owner, 19 Dec 2026).
+                      prefillSaleAgent: lead.assignedTo.trim().isEmpty
+                          ? null
+                          : lead.assignedTo,
                       prefillItem: lead.raw['packageTitle']
                               as String? ??
                           (lead.service.isNotEmpty

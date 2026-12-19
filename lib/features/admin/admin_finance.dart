@@ -31,6 +31,7 @@ import '../../data/admin_api.dart' show syncPartyAccounts;
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart' show StaffRole;
 import '../../data/models/finance_models.dart';
+import '../../data/sale_agent.dart';
 import 'admin_invoices.dart' show invoiceCategoryLabel;
 import 'admin_providers.dart';
 import 'vendor_spend_report.dart';
@@ -3970,38 +3971,50 @@ Future<String?> showPartyDialog(
                     if (forceType != 'vendor') ...[
                       const SizedBox(height: AppSpace.smd),
                       Consumer(builder: (context, ref, _) {
-                        final staff = [
-                          for (final m in ref.watch(staffListProvider).value ??
-                              const <StaffMember>[])
-                            if (m.enabled &&
-                                m.department != Department.superAdmin)
-                              m,
-                        ];
+                        // The sale agents only: Accounts, HR and the CEO
+                        // do not sell (owner, 19 Dec 2026).
+                        final all = ref.watch(staffListProvider).value ??
+                            const <StaffMember>[];
+                        final people = staffByEmailOf(all);
+                        final agents = saleAgentsOf(all);
                         final ceo = ref.watch(staffSelfProvider).value
                                 ?.department ==
                             Department.superAdmin;
+                        // The link as saved. One to somebody who is not
+                        // a sale agent now is shown as such and kept
+                        // unless the CEO changes it.
+                        final linked = saleAgentKey(salesAgent);
+                        final offered = {
+                          for (final m in agents) saleAgentKey(m.email),
+                        };
+                        final other = people[linked];
                         return DropdownButtonFormField<String>(
-                          key: const ValueKey('party-sales-agent'),
-                          initialValue:
-                              staff.any((m) => m.email == salesAgent)
-                                  ? salesAgent
-                                  : '',
+                          key: ValueKey(
+                              'party-sales-agent-${agents.length}'),
+                          initialValue: linked,
                           isExpanded: true,
                           decoration: InputDecoration(
-                              labelText: 'Dealt by (sales agent)',
+                              labelText: 'Sale agent',
                               helperText: ceo
-                                  ? 'Invoices for this account count '
-                                      'for this person.'
-                                  : 'Only the CEO links a sales agent.'),
+                                  ? 'Invoices for this account are offered '
+                                      'to this sale agent first.'
+                                  : 'Only the CEO links a sale agent.'),
                           items: [
                             const DropdownMenuItem(
                                 value: '', child: Text('Nobody yet')),
-                            for (final m in staff)
+                            for (final m in agents)
                               DropdownMenuItem(
-                                  value: m.email,
-                                  child: Text(m.name.isEmpty
+                                  value: saleAgentKey(m.email),
+                                  child: Text(m.name.trim().isEmpty
                                       ? m.email
                                       : m.name)),
+                            if (linked.isNotEmpty && !offered.contains(linked))
+                              DropdownMenuItem(
+                                  value: linked,
+                                  child: Text(all.isEmpty
+                                      ? linked
+                                      : '${other == null || other.name.trim().isEmpty ? linked : other.name} '
+                                          '(not a sale agent)')),
                           ],
                           onChanged: ceo
                               ? (v) => setDialogState(() => salesAgent = v ?? '')

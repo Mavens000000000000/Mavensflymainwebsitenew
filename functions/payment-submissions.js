@@ -11,6 +11,7 @@
  * number. One submission, one voucher.
  */
 const crypto = require("crypto");
+const saleAgentRules = require("./sale-agent.js");
 
 const METHODS = ["Bank Transfer", "Cash", "Card"];
 const MAX_FILE_BYTES = 700 * 1024;
@@ -151,9 +152,11 @@ const live = (t) => t.voided !== true;
  * The state of one invoice's transaction, from its ledger rows, its
  * payment submissions and its reconciliation record. `see` says what
  * the caller may be told: costs (Accounts with costing, the CEO) and
- * finance (Accounts, the manager, the CEO).
+ * finance (Accounts, the manager, the CEO). [staffByEmail]: `staff`
+ * documents keyed by address in lower case, at least for the invoice's
+ * maker; whom an older invoice counts for depends on them.
  */
-function transactionStatus(invoice, txns, subs, recon, see) {
+function transactionStatus(invoice, txns, subs, recon, see, staffByEmail) {
   const number = String(invoice.number || invoice.id || "");
   const total = invoiceTotal(invoice);
   const paid = Number(invoice.paidPkr) || 0;
@@ -205,7 +208,12 @@ function transactionStatus(invoice, txns, subs, recon, see) {
     quotation: String(invoice.quotationNumber || invoice.relatedNumber || ""),
     booking: String(invoice.bookingNumber || ""),
     customer: String(invoice.customerName || ""),
-    salesperson: String(invoice.createdBy || ""),
+    // Whom the sale counts for, by the rule of Sales performance (owner,
+    // 19 Dec 2026; functions/sale-agent.js): the invoice's sale agent
+    // ('' = the office's own sale); on an older invoice, its maker only
+    // if that person is a sale agent today, else '' (not set).
+    salesperson: saleAgentRules.effectiveSaleAgent(invoice,
+      staffByEmail || {}),
     totalPkr: total, paidPkr: paid, pendingPkr,
     // The total less the tax collected for the government: what the
     // agency earned (InvoiceDoc.revenuePkr). The customer owes totalPkr.

@@ -8,6 +8,7 @@
 
 const clip = (v, n = 200) => String(v == null ? "" : v).trim().slice(0, n);
 const num = (v) => Number(v) || 0;
+const saleAgentRules = require("./sale-agent.js");
 
 /**
  * A stored date (string, Timestamp, Date, millis) as the Pakistan day
@@ -99,19 +100,23 @@ const REPORTS = {
     totals: ["pax", "valuePkr", "receivedPkr", "remainingPkr"] },
   invoices: { title: "Invoice Register", category: "Accounts & Finance",
     about: "Invoices by date, department and status with paid and balance",
-    access: "billing", needs: ["invoices"], section: "Invoices & Receipts",
+    // `staff`: whom an older invoice counts for depends on whether its
+    // maker is a sale agent today (owner, 19 Dec 2026).
+    access: "billing", needs: ["invoices", "staff"],
+    section: "Invoices & Receipts",
     filters: ["date", "status", "department", "staff", "search"],
     columns: [C("date", "Date", "day"), C("number", "Invoice"),
       C("customer", "Customer"), C("department", "Department"),
       C("service", "Service"), C("status", "Status"),
-      C("staff", "Created by"), C("valuePkr", "Total PKR", "money"),
+      C("staff", "Sale agent"), C("valuePkr", "Total PKR", "money"),
       C("receivedPkr", "Paid PKR", "money"),
       C("remainingPkr", "Balance PKR", "money")],
     totals: ["valuePkr", "receivedPkr", "remainingPkr"] },
   receivables: { title: "Outstanding Receivables",
     category: "Outstanding Reports",
     about: "Unpaid and partly paid invoices, oldest first, with age in days",
-    access: "billing", needs: ["invoices"], section: "Invoices & Receipts",
+    access: "billing", needs: ["invoices", "staff"],
+    section: "Invoices & Receipts",
     filters: ["date", "department", "staff", "search"],
     columns: [C("date", "Date", "day"), C("number", "Invoice"),
       C("customer", "Customer"), C("department", "Department"),
@@ -244,7 +249,19 @@ function bookingRow(d, id, quotes) {
     remainingPkr: Math.round(num(q.remainingPkr)) };
 }
 
-function invoiceRow(d, today) {
+/**
+ * Whom an invoice counts for (owner, 19 Dec 2026), by the same rule as
+ * Sales performance (functions/sale-agent.js): its sale agent when the
+ * invoice names one ("No sale agent (office sale)" for ''); on an older
+ * invoice, its maker only if that person is a sale agent today, else
+ * "Sale agent not set". [staffByEmail]: `staff` documents keyed by
+ * address in lower case.
+ */
+function invoiceStaff(d, staffByEmail) {
+  return clip(saleAgentRules.saleAgentLabel(d, staffByEmail || {}));
+}
+
+function invoiceRow(d, today, staffByEmail) {
   const total = invoiceTotal(d);
   const paid = num(d.paidPkr);
   const date = dayOf(d.createdAt);
@@ -256,7 +273,8 @@ function invoiceRow(d, today) {
     kind: clip(d.kind) || "invoice",
     customer: clip(d.customerName || d.agencyName),
     department: clip(d.dept), service: clip(d.serviceCategory),
-    status: clip(d.status) || "unpaid", staff: clip(d.createdBy),
+    status: clip(d.status) || "unpaid", staff: invoiceStaff(d, staffByEmail),
+    // Who may read the row: unchanged. A chosen sale agent is createdBy.
     by: clip(d.createdBy).toLowerCase(), ageDays: age, valuePkr: total,
     receivedPkr: paid, remainingPkr: paisa(total - paid) },
   clip(d.status) === "cancelled");
@@ -296,7 +314,7 @@ function baseRows(key, data, scope, today) {
       .filter(mineQ);
   }
   if (key === "invoices" || key === "receivables") {
-    return (data.invoices || []).map((d) => invoiceRow(d, today))
+    return (data.invoices || []).map((d) => invoiceRow(d, today, data.staff))
       // A service desk reads its department's; a salesperson their own.
       .filter((r) => wide || r.by === scope.email ||
         (scope.department !== "sales" && r.department === scope.department))
