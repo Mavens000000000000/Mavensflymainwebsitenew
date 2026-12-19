@@ -92,7 +92,23 @@ String _statusOf(FinTxn t) => t.voided
     ? 'Posted'
     : 'Awaiting approval';
 
+/// The sub-heads of a head account, as the Chart of Accounts adds them
+/// to the head's figure: switched-on accounts filed under [headId].
+List<FinAccount> subHeadsOf(String headId, Map<String, FinAccount> accounts) =>
+    [
+      for (final a in accounts.values)
+        if (headId.isNotEmpty &&
+            a.parentId == headId &&
+            a.id != headId &&
+            a.enabled)
+          a,
+    ];
+
 /// The ledger lines for a filter. Pure, so the figures are testable.
+///
+/// A head account's ledger includes its sub-heads (each line names the
+/// account it is on), so its closing balance is the figure the Chart of
+/// Accounts shows for the head.
 ({List<LedgerLine> lines, num opening, num debit, num credit, num? closing})
 buildLedger({
   required List<FinTxn> txns,
@@ -108,8 +124,10 @@ buildLedger({
 }) {
   final single = accountId.isNotEmpty ? accounts[accountId] : null;
   final sign = single != null && !_debitNormal(single.type) ? -1 : 1;
+  final kids = single == null ? const <FinAccount>[] : subHeadsOf(accountId, accounts);
+  final mine = {accountId, for (final k in kids) k.id};
   bool wanted(String id) => accountId.isNotEmpty
-      ? id == accountId
+      ? mine.contains(id)
       : type == null || accounts[id]?.type == type;
   final q = query.trim().toLowerCase();
   bool matches(FinTxn t) =>
@@ -125,7 +143,10 @@ buildLedger({
         '${t.amountPkr}',
       ].any((v) => v.toLowerCase().contains(q));
   final sorted = [...txns]..sort((a, b) => a.date.compareTo(b.date));
-  var opening = single?.openingPkr ?? 0;
+  // A head opens with its sub-heads' openings too.
+  num opening = single == null
+      ? 0
+      : single.openingPkr + kids.fold<num>(0, (s, k) => s + k.openingPkr);
   var bal = opening;
   num dr = 0, cr = 0;
   final lines = <LedgerLine>[];
@@ -172,12 +193,13 @@ buildLedger({
       );
     }
   }
+  // Added up first, rounded once.
   return (
     lines: lines,
-    opening: opening,
-    debit: dr,
-    credit: cr,
-    closing: single == null ? null : bal,
+    opening: money2(opening),
+    debit: money2(dr),
+    credit: money2(cr),
+    closing: single == null ? null : money2(bal),
   );
 }
 
@@ -528,7 +550,10 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
       ),
     );
 
-    final balanced = r.debit == r.credit;
+    // Compared at the paisa: two sums of doubles can differ in the
+    // last bit on balanced books.
+    final balanced = sameMoney(r.debit, r.credit);
+    final kids = subHeadsOf(_account, accounts);
     final tiles = single != null
         ? [
             KpiTile(
@@ -559,7 +584,10 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
             KpiTile(
               'Closing balance',
               moneyPkr(r.closing),
-              '${single.name} · ${single.type.label}',
+              kids.isEmpty
+                  ? '${single.name} · ${single.type.label}'
+                  : '${single.name} with its ${kids.length} sub-head'
+                      '${kids.length == 1 ? '' : 's'}',
               Icons.account_balance_wallet_outlined,
               color: (r.closing ?? 0) < 0 ? cc.error : cc.success,
               id: 'gl-kpi-closing',
@@ -1281,6 +1309,22 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                         LedgerHeader(
                           joined
                               ? (compact ? _colsEntryCompact : _colsEntry)
+                              // A head with sub-heads: the account
+                              // column says which sub-head a line is on.
+                              : kids.isNotEmpty
+                              ? [
+                                  for (final c
+                                      in compact ? _colsCompact : _cols)
+                                    c.label == 'Account'
+                                        ? const LedgerCol(
+                                            'Account or sub-head',
+                                            flex: 5)
+                                        : c.label == 'Account / description'
+                                        ? const LedgerCol(
+                                            'Sub-head / description',
+                                            flex: 6)
+                                        : c,
+                                ]
                               : (compact ? _colsCompact : _cols),
                         ),
                       if (single != null)

@@ -1481,7 +1481,9 @@ class _AccountsPulse extends ConsumerWidget {
     final txns = txnsAsync.value!;
     final parties = partiesAsync.value!;
     final accounts = accountsAsync.value!;
-    final now = DateTime.now();
+    // Today in Pakistan: voucher dates are read on the Pakistan wall
+    // clock (in a Lahore browser, the browser's own clock).
+    final now = pakistanNow();
     final today0 = DateTime(now.year, now.month, now.day);
     final today1 = today0.add(const Duration(days: 1));
     // isLiveTxn, and an UPPER bound.

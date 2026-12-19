@@ -18,14 +18,21 @@ class VendorPayable {
     required this.paid,
     required this.earlier,
     required this.shares,
+    this.pending = 0,
   });
   final FinTxn bill;
 
-  /// Paid so far, in the bill's own currency (rupees on a rupee bill).
+  /// Paid so far, in the bill's own currency (rupees on a rupee bill):
+  /// posted payments only, as the vendor's balance counts them.
   final num paid;
 
   /// The part of [paid] that comes from payments naming no bill.
   final num earlier;
+
+  /// Paid by payments still awaiting approval, in the bill's currency.
+  /// Not paid yet (the books do not count them), but not to be paid a
+  /// second time either.
+  final num pending;
 
   /// The payments that name this bill, oldest first.
   final List<FinTxn> shares;
@@ -37,6 +44,11 @@ class VendorPayable {
   num get total => foreign ? bill.amountFx : bill.amountPkr;
   num get outstanding => money2(total - paid) < 0 ? 0 : money2(total - paid);
   bool get settled => outstanding <= 0;
+
+  /// What may still be paid: the outstanding less what is awaiting
+  /// approval.
+  num get payable =>
+      money2(outstanding - pending) < 0 ? 0 : money2(outstanding - pending);
 
   /// What is still owed in rupees, at the rate the bill was booked at.
   num get outstandingPkr =>
@@ -69,19 +81,26 @@ List<VendorPayable> vendorPayables(List<FinTxn> txns, String vendorId) {
           !reversed.contains(costReversalRef(t.refNo)))
         t,
   ]..sort((a, b) => a.date.compareTo(b.date));
+  // A payment debits the payable: the general account, or the vendor
+  // sub-head the party sync files it under (ap_vendors, or the vendor's
+  // own). Matching 'ap' alone lost every payment once it was re-filed,
+  // and a paid bill was offered for payment again.
   final payments = [
     for (final t in txns)
       if (t.voucher == VoucherType.payment &&
           !t.voided &&
           t.partyId == vendorId &&
-          t.debitAccountId == kAccountsPayableId)
+          isPayableControl(t.debitAccountId))
         t,
   ]..sort((a, b) => a.date.compareTo(b.date));
   final ids = {for (final b in bills) b.id};
-  // Rupees paid with no bill named (or naming one no longer standing).
-  var loose = payments
-      .where((p) => !ids.contains(p.billId))
+  // Rupees paid with no bill named (or naming one no longer standing):
+  // posted, and awaiting approval.
+  num looseOf(bool live) => payments
+      .where((p) => isLiveTxn(p) == live && !ids.contains(p.billId))
       .fold<num>(0, (s, p) => s + p.amountPkr);
+  var loose = looseOf(true);
+  var loosePending = looseOf(false);
   final out = <VendorPayable>[];
   for (final b in bills) {
     final foreign = b.currency != 'PKR' && b.amountFx > 0;
@@ -89,27 +108,41 @@ List<VendorPayable> vendorPayables(List<FinTxn> txns, String vendorId) {
       for (final p in payments)
         if (p.billId == b.id && b.id.isNotEmpty) p,
     ];
-    var paid = shares.fold<num>(
-        0,
-        (s, p) =>
-            s +
-            (!foreign
-                ? p.amountPkr
-                : p.currency == b.currency && p.amountFx > 0
-                    ? p.amountFx
-                    : p.amountPkr / b.fxRate));
+    num inBill(FinTxn p) => !foreign
+        ? p.amountPkr
+        : p.currency == b.currency && p.amountFx > 0
+            ? p.amountFx
+            : p.amountPkr / b.fxRate;
+    // Only a posted payment (approved, not voided) pays the bill, as
+    // the vendor's balance and the trial balance count it.
+    var paid = shares
+        .where(isLiveTxn)
+        .fold<num>(0, (s, p) => s + inBill(p));
+    var pending = shares
+        .where((p) => !isLiveTxn(p))
+        .fold<num>(0, (s, p) => s + inBill(p));
     final total = foreign ? b.amountFx : b.amountPkr;
+    final rate = foreign ? b.fxRate : 1;
     var earlier = 0 as num;
     if (loose > 0 && paid < total) {
-      final rate = foreign ? b.fxRate : 1;
       final room = (total - paid) * rate;
       final take = loose < room ? loose : room;
       loose -= take;
       earlier = money2(take / rate);
       paid += earlier;
     }
+    if (loosePending > 0 && paid + pending < total) {
+      final room = (total - paid - pending) * rate;
+      final take = loosePending < room ? loosePending : room;
+      loosePending -= take;
+      pending += money2(take / rate);
+    }
     out.add(VendorPayable(
-        bill: b, paid: money2(paid), earlier: earlier, shares: shares));
+        bill: b,
+        paid: money2(paid),
+        earlier: earlier,
+        shares: shares,
+        pending: money2(pending)));
   }
   return out;
 }
@@ -139,12 +172,38 @@ String? allocationProblem(List<({VendorPayable bill, num amount})> shares) {
     if (s.bill.settled) {
       return '${s.bill.bill.refNo} is already settled.';
     }
-    if (s.amount > s.bill.outstanding + 0.005) {
-      return '${s.bill.bill.refNo}: ${s.bill.currency} ${s.amount} is more '
-          'than the ${s.bill.currency} ${s.bill.outstanding} outstanding.';
+    if (s.bill.payable <= 0) {
+      return '${s.bill.bill.refNo} is already being paid: '
+          '${s.bill.currency} ${s.bill.pending} is awaiting approval.';
+    }
+    if (s.amount > s.bill.payable + 0.005) {
+      return s.bill.pending > 0
+          ? '${s.bill.bill.refNo}: ${s.bill.currency} ${s.amount} is more '
+              'than the ${s.bill.currency} ${s.bill.payable} left to pay '
+              '(${s.bill.currency} ${s.bill.pending} is awaiting approval).'
+          : '${s.bill.bill.refNo}: ${s.bill.currency} ${s.amount} is more '
+              'than the ${s.bill.currency} ${s.bill.outstanding} outstanding.';
     }
   }
   return null;
+}
+
+/// The vouchers that go with [txn] when it is voided. A vendor payment
+/// share takes its own exchange-difference journal with it (the
+/// `-FX` entry posted beside it), so the books never keep the exchange
+/// loss or gain, and the extra payable, of a payment that was voided.
+List<FinTxn> voidsWith(FinTxn txn, List<FinTxn> txns) {
+  if (txn.voucher != VoucherType.payment || txn.payGroup.isEmpty) {
+    return const [];
+  }
+  return [
+    for (final t in txns)
+      if (!t.voided &&
+          t.voucher == VoucherType.journal &&
+          t.id == '${txn.id}-FX' &&
+          t.payGroup == txn.payGroup)
+        t,
+  ];
 }
 
 /// The ledger id of share [n] of payment [group].

@@ -117,7 +117,16 @@ void main() {
     expect(
         (posted[1].debitAccountId, posted[1].creditAccountId, posted[1].amountPkr),
         (kFxLossId, kAccountsPayableId, 2000));
-    expect(vendorPayables([a, ...posted], 'V1').single.settled, isTrue);
+    // Posted by a desk without approval rights: the bill is not paid
+    // until it is approved, but it cannot be paid a second time.
+    final waiting = vendorPayables([a, ...posted], 'V1').single;
+    expect((waiting.settled, waiting.pending, waiting.payable),
+        (false, 1000, 0));
+    // Approved, it is settled.
+    final approved = [
+      for (final p in posted) FinTxn.fromMap(p.id, {...p.toMap(), 'approved': true}),
+    ];
+    expect(vendorPayables([a, ...approved], 'V1').single.settled, isTrue);
   });
 
   test('payments made before shares existed count against the oldest bills; '

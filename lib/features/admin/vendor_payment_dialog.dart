@@ -62,12 +62,16 @@ class FirestoreVendorPaymentWriter implements VendorPaymentWriter {
     for (final v in vouchers.where((v) => v.voucher == VoucherType.payment)) {
       final bill = now.where((b) => b.bill.id == v.billId).firstOrNull;
       final paying = bill != null && bill.foreign ? v.amountFx : v.amountPkr;
-      if (bill == null || paying > bill.outstanding + 0.005) {
+      // What may still be paid: a payment awaiting approval is not
+      // paid yet, but it is not paid a second time either.
+      if (bill == null || paying > bill.payable + 0.005) {
         throw VendorPaymentRefused(bill == null
             ? 'A bill on this payment is no longer payable. Nothing was '
                 'posted.'
             : '${bill.bill.refNo} now has only ${bill.currency} '
-                '${bill.outstanding} outstanding. Nothing was posted.');
+                '${bill.payable} left to pay'
+                '${bill.pending > 0 ? ' (${bill.currency} ${bill.pending} is awaiting approval)' : ''}'
+                '. Nothing was posted.');
       }
     }
     final col = _db.collection('finTxns');
@@ -103,6 +107,43 @@ final vendorPaymentWriterProvider = Provider<VendorPaymentWriter>(
   (ref) => FirestoreVendorPaymentWriter(
     FirebaseFirestore.instance,
     ref.watch(staffSelfProvider).value,
+  ),
+);
+
+/// Voids vouchers that stand or fall together, in one write: a vendor
+/// payment share and its exchange-difference journal ([voidsWith]).
+abstract interface class VoucherVoidWriter {
+  Future<void> voidTogether(List<FinTxn> vouchers, {required String logAs});
+}
+
+class FirestoreVoucherVoidWriter implements VoucherVoidWriter {
+  FirestoreVoucherVoidWriter(this._db, this._log);
+  final FirebaseFirestore _db;
+  final Future<void> Function(String summary) _log;
+
+  @override
+  Future<void> voidTogether(List<FinTxn> vouchers,
+      {required String logAs}) async {
+    // One batch: both are voided, or neither is.
+    final batch = _db.batch();
+    for (final v in vouchers) {
+      batch.set(_db.collection('finTxns').doc(v.id), {'voided': true},
+          SetOptions(merge: true));
+    }
+    await batch.commit();
+    try {
+      await _log(logAs);
+    } catch (_) {
+      // The vouchers are voided; only the audit note is missing.
+    }
+  }
+}
+
+final voucherVoidWriterProvider = Provider<VoucherVoidWriter>(
+  (ref) => FirestoreVoucherVoidWriter(
+    FirebaseFirestore.instance,
+    (summary) =>
+        ref.read(adminRepoProvider).logChange(action: 'save', summary: summary),
   ),
 );
 
@@ -155,7 +196,7 @@ class _State extends ConsumerState<VendorPaymentDialog> {
   /// Shares the amount over the ticked bills, oldest first.
   void _spread(List<VendorPayable> ticked) {
     final shares = allocateInOrder(
-        _num(_amount.text), [for (final b in ticked) b.outstanding]);
+        _num(_amount.text), [for (final b in ticked) b.payable]);
     for (var i = 0; i < ticked.length; i++) {
       _ctl(ticked[i].bill.id).text = shares[i] > 0 ? _amt(shares[i]) : '';
     }
@@ -204,7 +245,7 @@ class _State extends ConsumerState<VendorPaymentDialog> {
               for (final s in live)
                 Text(
                     '${s.bill.bill.refNo}: $cur ${_amt(s.amount)}'
-                    '${money2(s.bill.outstanding - s.amount) <= 0 ? '  (settled)' : '  ($cur ${_amt(money2(s.bill.outstanding - s.amount))} left)'}',
+                    '${money2(s.bill.payable - s.amount) <= 0 ? '  (settled)' : '  ($cur ${_amt(money2(s.bill.payable - s.amount))} left)'}',
                     style: AppType.bodySmall()),
             ],
           ),
@@ -352,7 +393,9 @@ class _State extends ConsumerState<VendorPaymentDialog> {
     final foreign = ticked.isNotEmpty && ticked.first.foreign;
     final selTotal = ticked.fold<num>(0, (s, b) => s + b.total);
     final selPaid = ticked.fold<num>(0, (s, b) => s + b.paid);
-    final selDue = money2(ticked.fold<num>(0, (s, b) => s + b.outstanding));
+    // What is left to pay on the ticked bills: a payment awaiting
+    // approval is not paid yet, but is not paid a second time either.
+    final selDue = money2(ticked.fold<num>(0, (s, b) => s + b.payable));
     final amount = _num(_amount.text);
     final allocated = money2(
         ticked.fold<num>(0, (s, b) => s + _num(_ctl(b.bill.id).text)));
@@ -418,9 +461,11 @@ class _State extends ConsumerState<VendorPaymentDialog> {
                 key: ValueKey('vpay-tick-${b.bill.id}'),
                 value: _picked.contains(b.bill.id),
                 // Bills in another currency are paid separately.
-                onChanged: cur.isNotEmpty &&
-                        b.currency != cur &&
-                        !_picked.contains(b.bill.id)
+                onChanged: (cur.isNotEmpty &&
+                            b.currency != cur &&
+                            !_picked.contains(b.bill.id)) ||
+                        // Already being paid in full, awaiting approval.
+                        (b.payable <= 0 && !_picked.contains(b.bill.id))
                     ? null
                     : (v) => setState(() {
                           _error = '';
@@ -435,7 +480,7 @@ class _State extends ConsumerState<VendorPaymentDialog> {
                           // Nothing typed yet: pay what is ticked in full.
                           if (!_manual) {
                             _amount.text = _amt(money2(now.fold<num>(
-                                0, (s, x) => s + x.outstanding)));
+                                0, (s, x) => s + x.payable)));
                             if (now.isNotEmpty &&
                                 now.first.foreign &&
                                 _rate.text.trim().isEmpty) {
@@ -471,6 +516,13 @@ class _State extends ConsumerState<VendorPaymentDialog> {
                           'Booked at ROE ${b.bill.fxRate} = '
                           '${moneyPkr(b.bill.amountPkr)}',
                           style: AppType.bodySmall(color: cc.textTertiary)
+                              .copyWith(fontSize: 11.5)),
+                    if (b.pending > 0)
+                      Text(
+                          '${b.currency} ${_amt(b.pending)} awaiting '
+                          'approval: not counted as paid yet',
+                          key: ValueKey('vpay-pending-${b.bill.id}'),
+                          style: AppType.bodySmall(color: cc.warning)
                               .copyWith(fontSize: 11.5)),
                   ]),
             ),
@@ -636,7 +688,11 @@ class _State extends ConsumerState<VendorPaymentDialog> {
                           key: const ValueKey('vpay-sel-total')),
                       fact('Already paid', '$cur ${_amt(selPaid)}',
                           key: const ValueKey('vpay-sel-paid')),
-                      fact('Outstanding', '$cur ${_amt(selDue)}',
+                      fact(
+                          ticked.any((b) => b.pending > 0)
+                              ? 'Left to pay'
+                              : 'Outstanding',
+                          '$cur ${_amt(selDue)}',
                           color: cc.warning,
                           key: const ValueKey('vpay-sel-due')),
                       fact('This payment', '$cur ${_amt(amount)}',
