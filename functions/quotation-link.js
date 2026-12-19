@@ -331,14 +331,19 @@ function profitSnapshot(invoices, costs) {
   const sum = (f) => standing.reduce((a, i) => a + (Number(f(i.status)) || 0),
     0);
   const invoicedPkr = sum((s) => s.totalPkr);
+  // Earned: the invoiced total less the tax collected for the
+  // government (InvoiceDoc.revenuePkr). Profit and margin are on it.
+  const revenuePkr = Math.round(sum((s) => (s.revenuePkr != null
+    ? s.revenuePkr : (Number(s.totalPkr) || 0) - (Number(s.taxPkr) || 0)))
+    * 100) / 100;
   const postedCostPkr = sum((s) => s.costPkr);
   const waitingCostPkr = (costs || []).filter((c) => c.status === "entered")
     .reduce((a, c) => a + (Number(c.amountPkr) || 0), 0);
-  const profitPkr = invoicedPkr - postedCostPkr;
-  return { invoicedPkr, collectedPkr: sum((s) => s.paidPkr), postedCostPkr,
-    waitingCostPkr, profitPkr,
-    marginPct: invoicedPkr > 0
-      ? Math.round(profitPkr * 1000 / invoicedPkr) / 10 : null,
+  const profitPkr = Math.round((revenuePkr - postedCostPkr) * 100) / 100;
+  return { invoicedPkr, revenuePkr, collectedPkr: sum((s) => s.paidPkr),
+    postedCostPkr, waitingCostPkr, profitPkr,
+    marginPct: revenuePkr > 0
+      ? Math.round(profitPkr * 1000 / revenuePkr) / 10 : null,
     expectedProfitPkr: profitPkr - waitingCostPkr,
     state: !standing.length ? "Not invoiced"
       : waitingCostPkr > 0 ? "Costs waiting"
@@ -348,13 +353,18 @@ function profitSnapshot(invoices, costs) {
 
 /** The same figures added up over many quotations. */
 function profitTotal(rows) {
-  const t = { invoicedPkr: 0, collectedPkr: 0, postedCostPkr: 0,
-    waitingCostPkr: 0 };
-  for (const r of rows) for (const k of Object.keys(t)) t[k] += r[k];
-  const profitPkr = t.invoicedPkr - t.postedCostPkr;
+  const t = { invoicedPkr: 0, revenuePkr: 0, collectedPkr: 0,
+    postedCostPkr: 0, waitingCostPkr: 0 };
+  for (const r of rows) {
+    for (const k of Object.keys(t)) {
+      t[k] += Number(r[k] != null ? r[k]
+        : k === "revenuePkr" ? r.invoicedPkr : 0) || 0;
+    }
+  }
+  const profitPkr = Math.round((t.revenuePkr - t.postedCostPkr) * 100) / 100;
   return { ...t, profitPkr,
-    marginPct: t.invoicedPkr > 0
-      ? Math.round(profitPkr * 1000 / t.invoicedPkr) / 10 : null,
+    marginPct: t.revenuePkr > 0
+      ? Math.round(profitPkr * 1000 / t.revenuePkr) / 10 : null,
     expectedProfitPkr: profitPkr - t.waitingCostPkr };
 }
 

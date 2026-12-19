@@ -271,13 +271,25 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final open = [
+    final unpaid = [
       for (final d
           in ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[])
         if (d.kind == 'invoice' && d.status != 'cancelled' && d.balancePkr > 0)
           d,
+    ];
+    // A SAR or USD invoice is paid in its own currency, with Receive
+    // payment (SAR) on the invoice: the receivable is cleared at the
+    // invoice's rate and the exchange gain or loss is posted. Rupees
+    // shared out here could never clear it (audit INV-2).
+    final open = [
+      for (final d in unpaid)
+        if (!d.isForeign) d,
     ]..sort((a, b) => (a.createdAt ?? DateTime(2000))
         .compareTo(b.createdAt ?? DateTime(2000)));
+    final foreignLeft = [
+      for (final d in unpaid)
+        if (d.isForeign && d.partyType == _type) d,
+    ];
     final byAccount = <String, List<InvoiceDoc>>{};
     for (final d in open) {
       if (d.partyType == _type) {
@@ -344,6 +356,37 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
             .firstOrNull
             ?.invoices ??
         const <InvoiceDoc>[];
+    // The SAR invoices left out: all of this kind while choosing the
+    // account, the chosen account's own once it is chosen.
+    final accountKeys =
+        rows.where((r) => r.keys.contains(_account)).firstOrNull?.keys ??
+            [_account];
+    final fxLeft = _account.isEmpty
+        ? foreignLeft
+        : [
+            for (final d in foreignLeft)
+              if (accountKeys.contains(receiptAccountKey(d))) d,
+          ];
+    Widget fxNote() {
+      final curs = {for (final d in fxLeft) d.currency}.toList()..sort();
+      final n = fxLeft.length;
+      return Container(
+        key: const ValueKey('combined-fx-note'),
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: cc.warning.withValues(alpha: .08),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: cc.warning.withValues(alpha: .35)),
+        ),
+        child: Text(
+            '$n ${curs.join(' and ')} invoice${n == 1 ? ' is' : 's are'} not '
+            'listed here. '
+            '${[for (final c in curs) '$c invoices are paid with Receive payment ($c) on the invoice'].join('. ')}.',
+            style: AppType.bodySmall(color: cc.textPrimary)),
+      );
+    }
     final ticked = [
       for (final d in mine)
         if (_picked.contains(d.id)) d,
@@ -585,6 +628,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                   onSelectionChanged: (v) => setState(() => _type = v.first),
                 ),
                 const SizedBox(height: 12),
+                if (fxLeft.isNotEmpty) fxNote(),
                 accountList(),
               ])
             : LayoutBuilder(builder: (context, box) {
@@ -663,6 +707,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                     'INVOICES THIS PAYMENT IS FOR',
                     Icons.receipt_long_outlined,
                     Column(mainAxisSize: MainAxisSize.min, children: [
+                      if (fxLeft.isNotEmpty) fxNote(),
                       invoiceRows(),
                       const SizedBox(height: 8),
                       Row(children: [

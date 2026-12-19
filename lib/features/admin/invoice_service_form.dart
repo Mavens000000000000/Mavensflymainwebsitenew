@@ -99,6 +99,37 @@ class _ServiceFormState extends State<_ServiceForm> {
   TextEditingController _ctrl(String key, [String initial = '']) =>
       _c.putIfAbsent(key, () => TextEditingController(text: initial));
 
+  /// A price box filled by turning rupees into the invoice's currency
+  /// (a rupee package, a rupee cost): where it came from, and the text
+  /// it was filled with. A box typed over afterwards has no source.
+  final _src = <TextEditingController, (RupeeSource, String)>{};
+
+  RupeeSource? _sourceOf(TextEditingController c) {
+    final s = _src[c];
+    return s != null && s.$2 == c.text ? s.$1 : null;
+  }
+
+  void _fill(TextEditingController c, String text, RupeeSource? s) {
+    c.text = text;
+    if (s == null) {
+      _src.remove(c);
+    } else {
+      _src[c] = (s, text);
+    }
+  }
+
+  /// [line] with the source of the price in [box], when it has one.
+  InvoiceItem _sourced(InvoiceItem line, TextEditingController box) {
+    final s = _sourceOf(box);
+    return s == null ? line : withRupeeSource(line, s);
+  }
+
+  /// A rate as people write it: 77, 75.5 (never 77.00).
+  static String _rateText(double r) {
+    final t = r.toStringAsFixed(6).replaceFirst(RegExp(r'0+$'), '');
+    return t.endsWith('.') ? t.substring(0, t.length - 1) : t;
+  }
+
   /// The invoice's currency: every price box is in it.
   String get _cur => widget.currency;
   bool get _foreign => _cur != 'PKR';
@@ -283,13 +314,15 @@ class _ServiceFormState extends State<_ServiceForm> {
     if (list == null || !mounted) return;
     setState(() {
       final fare = _passengers.last.fare.text;
+      final source = _sourceOf(_passengers.last.fare);
       // Rows left empty give way to the chosen names.
       _passengers.removeWhere((p) => p.name.text.trim().isEmpty);
       for (final t in list) {
-        _passengers.add(_Passenger()
+        final p = _Passenger()
           ..name.text = t.name
-          ..passport.text = t.passportNumber
-          ..fare.text = fare);
+          ..passport.text = t.passportNumber;
+        _fill(p.fare, fare, source);
+        _passengers.add(p);
       }
     });
   }
@@ -350,12 +383,31 @@ class _ServiceFormState extends State<_ServiceForm> {
 
   int _legs = 0;
 
+  static String _packageCurrency(TravelPackage p) =>
+      p.currency.trim().isEmpty ? 'PKR' : p.currency.trim().toUpperCase();
+
+  /// A package as the list shows it: its own price, and on an invoice
+  /// in another currency what that comes to at the invoice's rate.
+  String _packageWords(TravelPackage p) {
+    final pc = _packageCurrency(p);
+    final money = MoneyFormat();
+    final turned = _foreign && pc == 'PKR' && widget.rate > 0
+        ? ' (about $_cur ${money.format(priceFromRupees((pkr: p.pricePkr, fx: 0), widget.rate))}'
+            ' at 1 $_cur = PKR ${_rateText(widget.rate)})'
+        : '';
+    return '${p.title} · ${p.nights} nights · $pc '
+        '${money.format(p.pricePkr)}$turned';
+  }
+
   late String _costCurrency = widget.currency == 'PKR' ? 'SAR' : widget.currency;
 
   /// Works the selling price out of the cost: cost in the vendor's
   /// currency, the rate, extra charges and the margin. Internal only:
-  /// nothing here is written on the invoice except the price it gives.
-  Widget _pricing(String target, void Function(num sellingPkr) apply) {
+  /// nothing here is written on the invoice except the price it gives,
+  /// which goes into each of [boxes]. A cost turned through rupees into
+  /// the invoice's currency keeps where it came from, so the invoice
+  /// turns it again when its rate changes.
+  Widget _pricing(String target, List<TextEditingController> Function() boxes) {
     if (!widget.costing) return const SizedBox.shrink();
     double? num(String k) =>
         double.tryParse(_ctrl(k).text.replaceAll(',', '').trim());
@@ -437,7 +489,24 @@ class _ServiceFormState extends State<_ServiceForm> {
               if (p != null)
                 OutlinedButton(
                   key: const ValueKey('svc-pricing-apply'),
-                  onPressed: () => setState(() => apply(p.selling)),
+                  onPressed: () => setState(() {
+                    // The rupees behind the cost, when it was turned
+                    // into the invoice's currency at the invoice's rate.
+                    final RupeeSource? source = _foreign &&
+                            _costCurrency != _cur &&
+                            cost != null
+                        ? (
+                            pkr: _costCurrency == 'PKR'
+                                ? cost
+                                : cost * (costRate ?? 0),
+                            fx: money2(money2(num('pCharges') ?? 0) +
+                                money2(num('pMargin') ?? 0)),
+                          )
+                        : null;
+                    for (final c in boxes()) {
+                      _fill(c, '${p.selling}', source);
+                    }
+                  }),
                   child: Text('Use as $target'),
                 ),
             ],
@@ -530,14 +599,25 @@ class _ServiceFormState extends State<_ServiceForm> {
     }
     if (a > 0 && pa == null) return no('Write the price per adult.');
     if (c > 0 && pc == null) return no('Write the price per child.');
+    final lines = byAgeLines(base,
+        adults: a,
+        children: c,
+        infants: i,
+        adultPkr: pa ?? 0,
+        childPkr: pc ?? 0,
+        infantPkr: pi ?? 0);
+    // byAgeLines gives the adults, the children, then the infants, each
+    // only when counted: each keeps the source of its own price box.
+    final boxes = [
+      if (a > 0) _ctrl(key),
+      if (c > 0) _ctrl('${key}Child'),
+      if (i > 0) _ctrl('${key}Infant'),
+    ];
     return (
-      lines: byAgeLines(base,
-          adults: a,
-          children: c,
-          infants: i,
-          adultPkr: pa ?? 0,
-          childPkr: pc ?? 0,
-          infantPkr: pi ?? 0),
+      lines: [
+        for (final (k, l) in lines.indexed)
+          k < boxes.length ? _sourced(l, boxes[k]) : l,
+      ],
       problem: null
     );
   }
@@ -592,11 +672,8 @@ class _ServiceFormState extends State<_ServiceForm> {
                   ),
               ]),
             ),
-            _pricing('fare for each passenger', (v) {
-              for (final p in _passengers) {
-                p.fare.text = '$v';
-              }
-            }),
+            _pricing('fare for each passenger',
+                () => [for (final p in _passengers) p.fare]),
             Text('PASSENGERS', style: AppType.eyebrow(color: cc.textTertiary)),
             const SizedBox(height: AppSpace.xs),
             for (final (i, p) in _passengers.indexed)
@@ -631,7 +708,9 @@ class _ServiceFormState extends State<_ServiceForm> {
                 icon: const Icon(Icons.person_add_alt, size: 16),
                 label: const Text('Add passenger'),
                 onPressed: () => setState(() {
-                  final p = _Passenger()..fare.text = _passengers.last.fare.text;
+                  final p = _Passenger();
+                  _fill(p.fare, _passengers.last.fare.text,
+                      _sourceOf(_passengers.last.fare));
                   _passengers.add(p);
                 }),
               ),
@@ -660,7 +739,7 @@ class _ServiceFormState extends State<_ServiceForm> {
             ]),
             _names('names', 'Guest names and passport numbers (printed)'),
             _pickButton(() => _pickNames('names', countKey: 'guests')),
-            _pricing('rate per night', (v) => _ctrl('rate').text = '$v'),
+            _pricing('rate per night', () => [_ctrl('rate')]),
             _row([_moneyBox('rate', 'Rate per night $_cur')]),
             Text(
                 'More than one hotel? Add this one, then press Add line › '
@@ -674,7 +753,7 @@ class _ServiceFormState extends State<_ServiceForm> {
               _text('travellers', 'Travellers', initial: '1', number: true)]),
             _names('names', 'Traveller names and passport numbers (printed)'),
             _pickButton(() => _pickNames('names', countKey: 'travellers')),
-            _pricing('fee per traveller', (v) => _ctrl('fee').text = '$v'),
+            _pricing('fee per traveller', () => [_ctrl('fee')]),
             ..._priceByAge('fee', 'Fee per traveller $_cur', 'travellers'),
           ],
         InvoiceService.transport => [
@@ -685,7 +764,7 @@ class _ServiceFormState extends State<_ServiceForm> {
               _text('vehicles', 'Vehicles', initial: '1', number: true),
             ]),
             _row([_text('passengers', 'Passengers', hint: 'Names or how many')]),
-            _pricing('rate per vehicle', (v) => _ctrl('rate').text = '$v'),
+            _pricing('rate per vehicle', () => [_ctrl('rate')]),
             _row([_moneyBox('rate', 'Rate per vehicle $_cur')]),
           ],
         InvoiceService.umrahPackage => [
@@ -709,10 +788,7 @@ class _ServiceFormState extends State<_ServiceForm> {
                     for (final p in widget.packages)
                       DropdownMenuItem(
                           value: p,
-                          child: Text(
-                              '${p.title} · ${p.nights} nights · '
-                              '${p.currency.toUpperCase()} '
-                              '${MoneyFormat().format(p.pricePkr)}',
+                          child: Text(_packageWords(p),
                               overflow: TextOverflow.ellipsis)),
                   ],
                   onChanged: (p) => setState(() {
@@ -725,14 +801,18 @@ class _ServiceFormState extends State<_ServiceForm> {
                     // A package in the invoice's currency goes in as
                     // it is; a rupee one on a SAR invoice turns at the
                     // invoice's rate; any other is left to type.
-                    final pc = p.currency.trim().isEmpty
-                        ? 'PKR'
-                        : p.currency.trim().toUpperCase();
-                    _ctrl('price').text = pc == _cur
-                        ? '${p.pricePkr}'
-                        : pc == 'PKR' && widget.rate > 0
-                            ? '${money2(p.pricePkr / widget.rate)}'
-                            : '';
+                    // A rupee package keeps its rupee price, so the
+                    // invoice turns it again if its rate changes.
+                    final pc = _packageCurrency(p);
+                    if (pc == _cur) {
+                      _fill(_ctrl('price'), '${p.pricePkr}', null);
+                    } else if (pc == 'PKR' && widget.rate > 0) {
+                      final RupeeSource s = (pkr: p.pricePkr, fx: 0);
+                      _fill(_ctrl('price'),
+                          '${priceFromRupees(s, widget.rate)}', s);
+                    } else {
+                      _fill(_ctrl('price'), '', null);
+                    }
                   }),
                 ),
               ),
@@ -740,7 +820,7 @@ class _ServiceFormState extends State<_ServiceForm> {
               _text('travellers', 'Travellers', initial: '1', number: true)]),
             _names('names', 'Traveller names and passport numbers (printed)'),
             _pickButton(() => _pickNames('names', countKey: 'travellers')),
-            _pricing('price per person', (v) => _ctrl('price').text = '$v'),
+            _pricing('price per person', () => [_ctrl('price')]),
             ..._priceByAge('price', 'Price per person $_cur', 'travellers'),
           ],
       };
@@ -773,7 +853,7 @@ class _ServiceFormState extends State<_ServiceForm> {
           }
           final fare = _money(p.fare);
           if (fare == null) return no('Write the fare of passenger ${i + 1}.');
-          lines.add(airTicketLine(
+          lines.add(_sourced(airTicketLine(
               passenger: p.name.text,
               airline: t('airline'),
               from: t('from'),
@@ -787,7 +867,7 @@ class _ServiceFormState extends State<_ServiceForm> {
               bookingClass: t('class'),
               baggage: t('baggage'),
               onward: onward,
-              farePkr: fare));
+              farePkr: fare), p.fare));
         }
         return (lines: lines, problem: null);
       case InvoiceService.hotel:
@@ -802,7 +882,7 @@ class _ServiceFormState extends State<_ServiceForm> {
         if (rate == null) return no('Write the rate per night.');
         return (
           lines: [
-            hotelLine(
+            _sourced(hotelLine(
                 hotel: t('hotel'),
                 city: t('city'),
                 roomType: t('roomType'),
@@ -816,7 +896,7 @@ class _ServiceFormState extends State<_ServiceForm> {
                 guestNames: t('names'),
                 confirmationNo: t('hcn'),
                 ratePerNightPkr: rate,
-                currency: _cur)
+                currency: _cur), _ctrl('rate'))
           ],
           problem: null
         );
@@ -839,13 +919,13 @@ class _ServiceFormState extends State<_ServiceForm> {
         if (fee == null) return no('Write the fee per traveller.');
         return (
           lines: [
-            visaLine(
+            _sourced(visaLine(
                 visaType: t('visaType'),
                 country: t('country'),
                 duration: t('duration'),
                 travellers: _count('travellers'),
                 travellerNames: t('names'),
-                feePkr: fee)
+                feePkr: fee), _ctrl('fee'))
           ],
           problem: null
         );
@@ -856,13 +936,13 @@ class _ServiceFormState extends State<_ServiceForm> {
         if (rate == null) return no('Write the rate per vehicle.');
         return (
           lines: [
-            transportLine(
+            _sourced(transportLine(
                 route: t('route'),
                 vehicle: t('vehicle'),
                 date: _dates['date'],
                 vehicles: _count('vehicles'),
                 passengers: t('passengers'),
-                ratePkr: rate)
+                ratePkr: rate), _ctrl('rate'))
           ],
           problem: null
         );
@@ -885,14 +965,14 @@ class _ServiceFormState extends State<_ServiceForm> {
         if (price == null) return no('Write the price per person.');
         return (
           lines: [
-            packageLine(
+            _sourced(packageLine(
                 title: t('title'),
                 nights: p?.nights ?? 0,
                 makkahHotel: p?.makkahHotel ?? '',
                 madinahHotel: p?.madinahHotel ?? '',
                 travellers: _count('travellers'),
                 travellerNames: t('names'),
-                pricePerPersonPkr: price)
+                pricePerPersonPkr: price), _ctrl('price'))
           ],
           problem: null
         );

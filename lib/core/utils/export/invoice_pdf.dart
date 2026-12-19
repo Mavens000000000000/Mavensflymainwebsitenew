@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../../data/invoice_service_lines.dart' show kRupeeSourceLabel;
 import '../../../data/models/cms_models.dart';
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
@@ -89,11 +90,27 @@ Future<Uint8List> buildInvoicePdfBytes(
   final signatureLabel = setting('signatureLabel', 'Authorized Signature');
   final heading = isReceipt ? 'OFFICIAL RECEIPT' : 'INVOICE';
 
+  // An invoice priced in SAR or USD (its prices typed in that currency)
+  // prints in it: its prices and totals, then its one rate of exchange
+  // and what the total comes to in rupees. A line at 0 (a complimentary
+  // item) prints as 0 in that currency. Decided as the editor decides
+  // it (review RV-INV-4). Lines kept in rupees (an invoice made from a
+  // quotation: no line has a foreign price) print in rupees as before.
+  final inFx = !isReceipt &&
+      doc.isForeign &&
+      doc.items.any((i) => i.unitFx > 0);
+  final cur = inFx ? doc.currency : 'PKR';
+  num lineFx(InvoiceItem i) => money2(i.qty * i.unitFx);
+  final subtotalFx = inFx
+      ? money2(doc.items.fold<num>(0, (a, i) => a + lineFx(i)))
+      : 0;
+
   pw.Widget totalLine(
     String label,
     num amount, {
     bool bold = false,
     PdfColor? color,
+    String currency = 'PKR',
   }) {
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
@@ -109,7 +126,7 @@ Future<Uint8List> buildInvoicePdfBytes(
             ),
           ),
           pw.Text(
-            'PKR ${_money.format(amount)}',
+            '$currency ${_money.format(amount)}',
             style: pw.TextStyle(
               fontSize: bold ? 10.5 : 9,
               color: color ?? (bold ? mfNavy : PdfColors.grey800),
@@ -135,7 +152,14 @@ Future<Uint8List> buildInvoicePdfBytes(
   // The service in bold, then every fact of it: label and value, two
   // to a row. A line typed by hand prints as it was typed.
   pw.Widget itemCell(InvoiceItem item) {
-    final facts = item.cleanDetails;
+    // On an invoice in SAR no line prints a rate of its own: the
+    // invoice's one rate is printed under the total.
+    final facts = [
+      for (final d in item.cleanDetails)
+        if (d.label != kRupeeSourceLabel &&
+            !(inFx && (d.label == 'Rate of exchange' || d.label == 'ROE')))
+          d,
+    ];
     final rest = item.details.isEmpty ? item.detailRows : const <String>[];
     if (facts.isEmpty && rest.isEmpty) {
       return pw.Text(withCityNames(item.title), style: body);
@@ -342,9 +366,9 @@ Future<Uint8List> buildInvoicePdfBytes(
                 ),
               ),
               children: [
-                for (final (i, h) in const [
-                  '#', 'Service and details', 'Qty', 'Price (PKR)',
-                  'Total (PKR)', //
+                for (final (i, h) in [
+                  '#', 'Service and details', 'Qty', 'Price ($cur)',
+                  'Total ($cur)', //
                 ].indexed)
                   cell(
                     pw.Text(
@@ -371,10 +395,13 @@ Future<Uint8List> buildInvoicePdfBytes(
                   cell(pw.Text('${i + 1}', style: body), 0),
                   cell(itemCell(item), 1),
                   cell(pw.Text('${item.qty}', style: body), 2),
-                  cell(pw.Text(_money.format(item.unitPkr), style: body), 3),
+                  cell(
+                      pw.Text(_money.format(inFx ? item.unitFx : item.unitPkr),
+                          style: body),
+                      3),
                   cell(
                     pw.Text(
-                      _money.format(item.totalPkr),
+                      _money.format(inFx ? lineFx(item) : item.totalPkr),
                       style: body.copyWith(fontWeight: pw.FontWeight.bold),
                     ),
                     4,
@@ -412,7 +439,34 @@ Future<Uint8List> buildInvoicePdfBytes(
                   border: pw.Border.all(color: mfAccentSoft, width: 0.8),
                 ),
                 child: pw.Column(
-                  children: [
+                  children: inFx ? [
+                    totalLine('Subtotal', subtotalFx, currency: cur),
+                    if (doc.discountFx > 0)
+                      totalLine('Discount', -doc.discountFx, currency: cur),
+                    pw.Divider(color: mfAccentSoft, thickness: .6),
+                    totalLine('Total', doc.totalFx, bold: true, currency: cur),
+                    pw.SizedBox(height: 3),
+                    pw.Align(
+                      alignment: pw.Alignment.centerRight,
+                      child: pw.Text(
+                        'Rate of exchange: 1 ${doc.currency} = PKR ${doc.fxRate}',
+                        style: const pw.TextStyle(fontSize: 8.5, color: mfMuted),
+                      ),
+                    ),
+                    totalLine('Total in PKR', doc.totalPkr),
+                    if (doc.paidPkr > 0) ...[
+                      totalLine('Received', doc.paidPkr),
+                      totalLine(
+                        'Balance due',
+                        doc.balanceFx,
+                        bold: true,
+                        currency: cur,
+                        color: doc.balancePkr > 0
+                            ? const PdfColor.fromInt(0xFFC62828)
+                            : const PdfColor.fromInt(0xFF1E8E5A),
+                      ),
+                    ],
+                  ] : [
                     totalLine('Subtotal', doc.subtotalPkr),
                     if (doc.discountTotalPkr > 0)
                       totalLine(

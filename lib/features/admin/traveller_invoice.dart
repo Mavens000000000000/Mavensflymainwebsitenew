@@ -119,6 +119,15 @@ FreshChange withInvoiceLinked(ConfirmedBooking fresh, String number,
 
 typedef BillPick = ({BillSource source, List<InvoiceItem> lines});
 
+/// The currency a price for [invoice] is typed in: an invoice priced in
+/// SAR or USD opens in that currency, so its new lines are priced in it;
+/// a new invoice, or one kept in rupees, in PKR.
+String billCurrency(InvoiceDoc? invoice) => invoice != null &&
+        invoice.isForeign &&
+        invoice.items.any((i) => i.unitFx > 0)
+    ? invoice.currency
+    : 'PKR';
+
 /// Chooses the service, the names and the price for each.
 class BillTravellersDialog extends StatefulWidget {
   const BillTravellersDialog(
@@ -157,6 +166,10 @@ class _BillState extends State<BillTravellersDialog> {
     final unit = parseAmount(_price.text) ?? 0;
     final n = _ticked.length;
     final inv = widget.invoice;
+    // On a SAR invoice the price is typed in SAR, as every price on it.
+    final cur = billCurrency(inv);
+    String amount(num v) =>
+        cur == 'PKR' ? moneyPkr(v) : '$cur ${MoneyFormat().format(v)}';
     return AlertDialog(
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -217,8 +230,8 @@ class _BillState extends State<BillTravellersDialog> {
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]')),
                   ],
-                  decoration: const InputDecoration(
-                      labelText: 'Price for each traveller (PKR)',
+                  decoration: InputDecoration(
+                      labelText: 'Price for each traveller ($cur)',
                       helperText: 'Leave empty to type each price on the '
                           'invoice',
                       isDense: true),
@@ -259,8 +272,8 @@ class _BillState extends State<BillTravellersDialog> {
                 n == 0
                     ? 'Tick at least one traveller.'
                     : unit > 0
-                        ? '$n line${n == 1 ? '' : 's'} of ${moneyPkr(unit)} '
-                            '= ${moneyPkr(n * unit)} added to the invoice.'
+                        ? '$n line${n == 1 ? '' : 's'} of ${amount(unit)} '
+                            '= ${amount(n * unit)} added to the invoice.'
                         : '$n line${n == 1 ? '' : 's'}. You type each price '
                             'on the invoice.',
                 key: const ValueKey('bill-summary'),

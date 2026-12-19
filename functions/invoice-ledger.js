@@ -51,8 +51,14 @@ const nameKeyOf = (raw) => String(raw || "").toLowerCase()
 /** The invoice's figures, as InvoiceDoc computes them. */
 function totals(inv) {
   const n = (v) => Math.round((Number(v) || 0) * 100) / 100;
-  const subtotal = (inv.items || []).reduce(
-    (a, i) => a + n(i.qty === undefined ? 1 : i.qty) * n(i.unitPkr), 0);
+  // A line priced in the invoice's own currency (unitFx) keeps its
+  // rupees to more than two places: rounded once, as the whole line.
+  const line = (i) => {
+    const q = i.qty === undefined ? 1 : i.qty;
+    return Number(i.unitFx) > 0 ? n(n(q) * (Number(i.unitPkr) || 0))
+      : n(q) * n(i.unitPkr);
+  };
+  const subtotal = (inv.items || []).reduce((a, i) => a + line(i || {}), 0);
   const discount = Math.round(subtotal * (Number(inv.discountPct) || 0) / 100)
     + n(inv.discountPkr);
   const tax = n(inv.taxPkr);
@@ -218,11 +224,21 @@ async function postInvoiceSale(db, id, who) {
     return { advance: !!split(advances).mine };
   });
   if (out.status) return out;
-  // Money taken with the invoice is Accounts' to verify and post.
-  const advancePending = t.paid > 0 && !out.advance;
+  // Money taken with the invoice is Accounts' to verify and post. What
+  // a receipt has already settled (a payment received later, in rupees
+  // or in the invoice's currency) is not an advance: only the rest is,
+  // as InvoiceDoc.advanceGiven counts it in the console.
+  const settled = (await db.collection("finTxns")
+    .where("invoiceId", "==", snap.id).get()).docs
+    .map((d) => d.data() || {})
+    .filter((x) => x.voucher === "receipt" && x.voided !== true &&
+      String(x.refNo || "") !== `${number}-ADV`)
+    .reduce((a, x) => a + (Number(x.amountPkr) || 0), 0);
+  const advance = Math.max(0, Math.round((t.paid - settled) * 100) / 100);
+  const advancePending = advance > 0 && !out.advance;
   await ref.set({ ledgerPending: advancePending,
     ledgerError: advancePending
-      ? `PKR ${t.paid.toLocaleString("en-US")} received with this invoice `
+      ? `PKR ${advance.toLocaleString("en-US")} received with this invoice `
         + "is waiting for Accounts to verify." : "",
     ledgerPostedBy: who.email, ledgerPostedAt: at }, { merge: true });
   return { status: 200, body: { ok: true, posted: true, advancePending,

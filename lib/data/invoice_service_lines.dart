@@ -285,12 +285,116 @@ const kBookingClasses = ['Economy', 'Premium Economy', 'Business', 'First'];
   return (cost: costIn, totalCost: total, selling: money2(total + margin));
 }
 
+/// The rupees of one line priced in a foreign currency: [unitFx] (two
+/// decimals) × [qty] × [rate], rounded once to the paisa. Worked in
+/// whole cents and millionths of the rate, as the server reads a rate,
+/// so the same figures always give the same paisa. This is what the
+/// line posts: the invoice's PKR total is these less the discount.
+num fxLinePkr(num unitFx, int qty, num rate) {
+  if (qty <= 0 || unitFx <= 0 || rate <= 0) return 0;
+  final cents = BigInt.from((unitFx * 100).round());
+  final micro = BigInt.from((rate * 1000000).round());
+  final e8 = cents * BigInt.from(qty) * micro; // PKR × 10^8
+  final paisa = (e8 + BigInt.from(500000)) ~/ BigInt.from(1000000);
+  return money2(paisa.toInt() / 100);
+}
+
+/// A line priced in rupees and turned into the invoice's currency at
+/// its rate: where its price came from, so that it can be turned again
+/// at the rate in force when that changes. [pkr] is the rupee part of
+/// one unit and [fx] a part already in the invoice's currency (charges
+/// and margin added in it). Never saved or printed: the invoice editor
+/// takes it off the line when the line is added.
+const kRupeeSourceLabel = 'Rupee price (not printed)';
+
+typedef RupeeSource = ({num pkr, num fx});
+
+/// The price of one unit at [rate]: the rupees turned, then the part
+/// already in the invoice's currency added.
+num priceFromRupees(RupeeSource s, num rate) =>
+    rate <= 0 ? 0 : money2(money2(s.pkr / rate) + s.fx);
+
+/// [line] carrying where its price came from.
+InvoiceItem withRupeeSource(InvoiceItem line, RupeeSource s) => InvoiceItem(
+      title: line.title,
+      qty: line.qty,
+      unitPkr: line.unitPkr,
+      unitFx: line.unitFx,
+      rowId: line.rowId,
+      details: [
+        ...line.details.where((d) => d.label != kRupeeSourceLabel),
+        ItemDetail(kRupeeSourceLabel, '${s.pkr}|${s.fx}'),
+      ],
+    );
+
+/// Where [line]'s price came from, or null when it was typed.
+RupeeSource? rupeeSourceOf(InvoiceItem line) {
+  for (final d in line.details) {
+    if (d.label != kRupeeSourceLabel) continue;
+    final parts = d.value.split('|');
+    final pkr = num.tryParse(parts.first);
+    final fx = parts.length > 1 ? num.tryParse(parts[1]) ?? 0 : 0;
+    return pkr == null ? null : (pkr: pkr, fx: fx);
+  }
+  return null;
+}
+
+/// [line] without the note of where its price came from.
+InvoiceItem withoutRupeeSource(InvoiceItem line) =>
+    line.details.every((d) => d.label != kRupeeSourceLabel)
+        ? line
+        : InvoiceItem(
+            title: line.title,
+            qty: line.qty,
+            unitPkr: line.unitPkr,
+            unitFx: line.unitFx,
+            rowId: line.rowId,
+            details: [
+              for (final d in line.details)
+                if (d.label != kRupeeSourceLabel) d,
+            ],
+          );
+
 /// Nights between two dates, never less than one.
 int hotelNights(DateTime checkIn, DateTime checkOut) {
   final n = DateTime.utc(checkOut.year, checkOut.month, checkOut.day)
       .difference(DateTime.utc(checkIn.year, checkIn.month, checkIn.day))
       .inDays;
   return n < 1 ? 1 : n;
+}
+
+/// The sum the customer checks on a hotel line: the rate × rooms ×
+/// nights, in the invoice's currency.
+String hotelCalculation(String currency, num rate, int rooms, int nights) =>
+    '$currency ${MoneyFormat().format(rate)} × $rooms room${rooms == 1 ? '' : 's'} '
+    '× $nights night${nights == 1 ? '' : 's'} = $currency '
+    '${MoneyFormat().format(money2(rate * nights * rooms))}';
+
+/// The [facts] of a line whose price is now [unit] in [currency]. The
+/// sum the customer checks ('Calculation') is worked again from the
+/// line's rooms and nights, so a line priced again at another rate never
+/// prints the sum of its old price beside its new one (review RV-INV-1).
+/// A sum that cannot be worked again is left off. Facts with no price
+/// in them are returned as they are.
+List<ItemDetail> factsAtPrice(
+    List<ItemDetail> facts, num unit, String currency) {
+  if (facts.every((d) => d.label != 'Calculation')) return facts;
+  int? count(String label) {
+    for (final d in facts) {
+      if (d.label == label) return int.tryParse(d.value.trim());
+    }
+    return null;
+  }
+
+  final rooms = count('Rooms'), nights = count('Nights');
+  final worked = rooms != null && nights != null && rooms > 0 && nights > 0;
+  return [
+    for (final d in facts)
+      if (d.label != 'Calculation')
+        d
+      else if (worked)
+        ItemDetail('Calculation', hotelCalculation(currency, unit, rooms, nights)),
+  ];
 }
 
 /// Rooms × nights at the nightly rate.
@@ -338,12 +442,7 @@ InvoiceItem hotelLine({
       ('Hotel confirmation no. (HCN)', confirmationNo),
       ..._travellerFacts(guestNames),
       // The sum the customer can check: rate × rooms × nights.
-      (
-        'Calculation',
-        '$currency ${MoneyFormat().format(ratePerNightPkr)} × $r room${r == 1 ? '' : 's'} '
-            '× $nights night${nights == 1 ? '' : 's'} = $currency '
-            '${MoneyFormat().format(money2(ratePerNightPkr * nights * r))}'
-      ),
+      ('Calculation', hotelCalculation(currency, ratePerNightPkr, r, nights)),
     ]),
     title: _join([
       'Hotel',
