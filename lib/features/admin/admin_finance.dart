@@ -33,6 +33,8 @@ import '../../data/models/finance_models.dart';
 import 'admin_invoices.dart' show invoiceCategoryLabel;
 import 'admin_providers.dart';
 import 'vendor_spend_report.dart';
+import '../../data/vendor_payables.dart' show voidsWith;
+import 'vendor_payment_dialog.dart' show voucherVoidWriterProvider;
 import 'invoice_posting_queue.dart' show canPostLedger;
 import 'finance_statement.dart';
 import 'service_entry_dialog.dart' show showReceivePayment;
@@ -167,7 +169,9 @@ class BankCashScreen extends ConsumerWidget {
         accounts.where((a) => a.isCash && a.enabled).toList();
     final total = cashAccounts.fold(
         0, (num s, a) => s + accountDisplayBalance(a, txns));
-    final now = DateTime.now();
+    // "This month" in Pakistan: voucher dates are read on the Pakistan
+    // wall clock, so the month they are compared with is too.
+    final now = pakistanNow();
     final cashIds = {for (final a in cashAccounts) a.id};
     final nameById = {for (final a in accounts) a.id: a.name};
     // This month's movement, per account and across all of them. A
@@ -175,7 +179,11 @@ class BankCashScreen extends ConsumerWidget {
     final monthIn = <String, num>{}, monthOut = <String, num>{};
     num allIn = 0, allOut = 0;
     for (final t in txns) {
-      if (t.voided || t.date.year != now.year || t.date.month != now.month) {
+      // Only what counts in the balance above (approved, not voided):
+      // a receipt awaiting approval is not money in yet.
+      if (!isLiveTxn(t) ||
+          t.date.year != now.year ||
+          t.date.month != now.month) {
         continue;
       }
       final dr = cashIds.contains(t.debitAccountId);
@@ -193,7 +201,7 @@ class BankCashScreen extends ConsumerWidget {
     }
     final recent = [
       for (final t in txns)
-        if (!t.voided &&
+        if (isLiveTxn(t) &&
             (cashIds.contains(t.debitAccountId) ||
                 cashIds.contains(t.creditAccountId)))
           t,
@@ -590,7 +598,9 @@ class _OverviewTab extends ConsumerWidget {
         .where((p) => !p.isReceivable && p.enabled)
         .fold<num>(0, (acc, p) => acc + partyBalance(p, txns));
 
-    final now = DateTime.now();
+    // This month up to now, on the Pakistan wall clock the voucher
+    // dates are read on (in a Lahore browser, the browser's own clock).
+    final now = pakistanNow();
     final monthStart = DateTime(now.year, now.month, 1);
     final pnl = profitAndLoss(accounts, txns, monthStart, now);
     final openFiles = files.where((f) => f.status == 'open').toList();
@@ -1562,26 +1572,47 @@ class _VoucherTile extends ConsumerWidget {
             IconButton(
               iconSize: 16,
               tooltip: 'Void voucher (kept for audit)',
-              onPressed: () => showDialog<void>(
+              onPressed: () {
+                // A vendor payment share takes its exchange-difference
+                // journal with it: voiding the payment alone left the
+                // exchange loss and the extra payable in the books.
+                final also = voidsWith(
+                    txn, ref.read(finTxnsProvider).value ?? const []);
+                showDialog<void>(
                 context: context,
                 builder: (context) => AlertDialog(
                   title: const Text('Void this voucher?'),
                   content: Text(
                       '${txn.voucher.label} of ${_rs(txn.amountPkr)} will '
                       'be excluded from all balances and reports, but '
-                      'stays visible for the audit trail.'),
+                      'stays visible for the audit trail.'
+                      '${also.isEmpty ? '' : '\n\nIts exchange difference '
+                          '${also.map((t) => '${t.refNo} of ${_rs(t.amountPkr)}').join(', ')} '
+                          'is voided with it.'}',
+                      key: const ValueKey('void-voucher-message')),
                   actions: [
                     TextButton(
                         onPressed: () => Navigator.pop(context),
                         child: const Text('Cancel')),
                     FilledButton(
+                      key: const ValueKey('void-voucher-confirm'),
                       onPressed: () async {
                         final voided = await runGuarded(
                             context,
-                            () => ref.read(adminRepoProvider).saveDoc(
-                                'finTxns', txn.id, {'voided': true},
-                                logAs: 'Voucher ${txn.refNo} voided'),
-                            success: 'Voucher ${txn.refNo} voided.');
+                            () => also.isEmpty
+                                ? ref.read(adminRepoProvider).saveDoc(
+                                    'finTxns', txn.id, {'voided': true},
+                                    logAs: 'Voucher ${txn.refNo} voided')
+                                : ref
+                                    .read(voucherVoidWriterProvider)
+                                    .voidTogether([txn, ...also],
+                                        logAs: 'Voucher ${txn.refNo} voided '
+                                            'with its exchange difference '
+                                            '${also.map((t) => t.refNo).join(', ')}'),
+                            success: also.isEmpty
+                                ? 'Voucher ${txn.refNo} voided.'
+                                : 'Voucher ${txn.refNo} and its exchange '
+                                    'difference voided.');
                         if (voided && context.mounted) {
                           Navigator.pop(context);
                         }
@@ -1590,7 +1621,8 @@ class _VoucherTile extends ConsumerWidget {
                     ),
                   ],
                 ),
-              ),
+              );
+              },
               icon: Icon(Icons.block, color: cc.error),
             ),
     ];
@@ -2656,6 +2688,15 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     } else if (type == VoucherType.journal &&
         (_debitId == null || _creditId == null || _debitId == _creditId)) {
       error = 'Pick two different accounts.';
+    } else if (type == VoucherType.journal &&
+        [_debitId!, _creditId!].any(
+            (id) => isReceivableControl(id) || isPayableControl(id))) {
+      // This form names no party, so a line on a receivable or payable
+      // account moved the trial balance and no customer, agent or
+      // vendor: their statements and the books then disagreed.
+      error = 'A receivable or payable account needs the customer, agent '
+          'or vendor it is for. Post this in Journal Entry, where each '
+          'such line names its party.';
     } else if (_currency != 'PKR' &&
         (_fxAmountValue == null || _fxAmountValue! <= 0)) {
       // Named per field: garbage in an FX box used to surface only
@@ -3946,7 +3987,7 @@ class _PartyStatementDialog extends ConsumerWidget {
         .where((t) => !t.voided && t.approved && t.partyId == party.id)
         .toList()
       ..sort((a, b) => a.date.compareTo(b.date));
-    final aging = partyAging(party, txns, DateTime.now());
+    final aging = partyAging(party, txns, pakistanNow());
     final balance = partyBalance(party, txns);
 
     var running = party.openingPkr;
@@ -5961,10 +6002,9 @@ class _ReportsTab extends ConsumerWidget {
           start: DateTime(now.year, now.month, 1), end: now),
     );
     if (range == null) return null;
-    return (
-      range.start,
-      range.end.add(const Duration(hours: 23, minutes: 59))
-    );
+    // To the end of the last day: ending at 23:59:00 left anything
+    // stamped in the last minute out of every period.
+    return (range.start, endOfDay(range.end));
   }
 
   void _trialBalance(BuildContext context, WidgetRef ref) {
@@ -5973,8 +6013,12 @@ class _ReportsTab extends ConsumerWidget {
     final rowsData = trialBalance(accounts, txns)
         .where((r) => r.debit != 0 || r.credit != 0)
         .toList();
-    final totalDr = rowsData.fold<num>(0, (s, r) => s + r.debit);
-    final totalCr = rowsData.fold<num>(0, (s, r) => s + r.credit);
+    // Added up first, rounded once, and compared at the paisa: an exact
+    // comparison of two sums of doubles called balanced books OUT OF
+    // BALANCE.
+    final totalDr = money2(rowsData.fold<num>(0, (s, r) => s + r.debit));
+    final totalCr = money2(rowsData.fold<num>(0, (s, r) => s + r.credit));
+    final inBalance = sameMoney(totalDr, totalCr);
     final grouped = trialBySubHead(rowsData, accounts);
     final rows = [
       for (final g in grouped)
@@ -5988,9 +6032,11 @@ class _ReportsTab extends ConsumerWidget {
     ];
     _showReport(context, 'Trial Balance',
         const ['Account', 'Type', 'Debit', 'Credit'], rows,
-        note: totalDr == totalCr
-            ? 'Balanced (Dr ${_rs(totalDr)} = Cr ${_rs(totalCr)})'
-            : 'OUT OF BALANCE — check opening balances',
+        note: inBalance
+            ? 'IN BALANCE: debits ${_rs(totalDr)} equal credits '
+                '${_rs(totalCr)}'
+            : 'OUT OF BALANCE by ${_rs(money2((totalDr - totalCr).abs()))}. '
+                'Check opening balances.',
         pdf: () {
           final out = <ReportPdfRow>[];
           for (final type in AccountType.values) {
@@ -6012,8 +6058,8 @@ class _ReportsTab extends ConsumerWidget {
             out.add(ReportPdfRow([
               'Total ${type.label.toLowerCase()}',
               '',
-              _n.format(list.fold<num>(0, (s, r) => s + r.debit)),
-              _n.format(list.fold<num>(0, (s, r) => s + r.credit)),
+              _n.format(money2(list.fold<num>(0, (s, r) => s + r.debit))),
+              _n.format(money2(list.fold<num>(0, (s, r) => s + r.credit))),
             ], ReportRowKind.total));
           }
           out.add(ReportPdfRow(
@@ -6032,14 +6078,14 @@ class _ReportsTab extends ConsumerWidget {
                 ('Total credits', 'PKR ${_n.format(totalCr)}'),
                 (
                   'Difference',
-                  totalDr == totalCr
+                  inBalance
                       ? 'Nil. Balanced'
-                      : 'PKR ${_n.format((totalDr - totalCr).abs())}'
+                      : 'PKR ${_n.format(money2((totalDr - totalCr).abs()))}'
                 ),
               ],
               headers: const ['Account', 'Code', 'Debit', 'Credit'],
               rows: out,
-              note: totalDr == totalCr
+              note: inBalance
                   ? 'The books balance: total debits equal total credits.'
                   : 'OUT OF BALANCE. Check opening balances.',
               printedBy: ref.read(staffSelfProvider).value?.name ?? '');
@@ -6052,25 +6098,27 @@ class _ReportsTab extends ConsumerWidget {
     final accounts = ref.read(finAccountsProvider).value ?? const [];
     final txns = ref.read(finTxnsProvider).value ?? const [];
     final pnl = profitAndLoss(accounts, txns, range.$1, range.$2);
-    final cos = pnl.expenses.entries
-        .where((e) => e.key.group == 'Cost of Sales')
-        .toList();
-    final opex = pnl.expenses.entries
-        .where((e) => e.key.group != 'Cost of Sales')
-        .toList();
-    final cosTotal = cos.fold<num>(0, (s, e) => s + e.value);
-    final grossProfit = pnl.totalIncome - cosTotal;
+    // Gross Profit is what trading earned: operating income less the
+    // cost of sales. Other Income (exchange gain, commission) is not
+    // trading, so it comes below it; Net Profit is unchanged. The line
+    // above Cost of Sales is the sales income only, and says so:
+    // "income" alone means all income, as the Overview tile shows it.
+    final p = PnlLayout(pnl);
     final rows = <List<String>>[
       ['INCOME', ''],
-      for (final e in pnl.income.entries)
-        ['  ${e.key.name}', _n.format(e.value)],
-      ['Total Income', _n.format(pnl.totalIncome)],
+      for (final e in p.operating) ['  ${e.key.name}', _n.format(e.value)],
+      ['Total sales income', _n.format(p.operatingIncome)],
       ['COST OF SALES', ''],
-      for (final e in cos) ['  ${e.key.name}', _n.format(e.value)],
-      ['Gross Profit', _n.format(grossProfit)],
+      for (final e in p.costOfSales) ['  ${e.key.name}', _n.format(e.value)],
+      ['Gross Profit', _n.format(p.grossProfit)],
+      if (p.other.isNotEmpty) ...[
+        ['OTHER INCOME', ''],
+        for (final e in p.other) ['  ${e.key.name}', _n.format(e.value)],
+        ['Total Other Income', _n.format(p.otherIncome)],
+      ],
       ['OPERATING EXPENSES', ''],
-      for (final e in opex) ['  ${e.key.name}', _n.format(e.value)],
-      ['NET PROFIT', _n.format(pnl.netProfit)],
+      for (final e in p.expenses) ['  ${e.key.name}', _n.format(e.value)],
+      ['NET PROFIT', _n.format(p.netProfit)],
     ];
     _showReport(
         context,
@@ -6145,15 +6193,15 @@ class _ReportsTab extends ConsumerWidget {
       ['Total Equity', _n.format(bs.totalEquity)],
       [
         'LIABILITIES + EQUITY',
-        _n.format(bs.totalLiabilities + bs.totalEquity)
+        _n.format(money2(bs.totalLiabilities + bs.totalEquity))
       ],
     ];
     _showReport(context, 'Balance Sheet (as of ${_d(DateTime.now())})',
         const ['', 'PKR'], rows,
-        note: bs.totalAssets == bs.totalLiabilities + bs.totalEquity
+        note: bs.balanced
             ? 'Balanced — Assets ${_rs(bs.totalAssets)}'
             : 'Assets ${_rs(bs.totalAssets)} vs L+E '
-                '${_rs(bs.totalLiabilities + bs.totalEquity)}');
+                '${_rs(money2(bs.totalLiabilities + bs.totalEquity))}');
   }
 
   Future<void> _salesReport(BuildContext context, WidgetRef ref,
@@ -6300,7 +6348,7 @@ class _ReportsTab extends ConsumerWidget {
       {required bool customers}) {
     final parties = ref.read(partiesProvider).value ?? const [];
     final txns = ref.read(finTxnsProvider).value ?? const [];
-    final now = DateTime.now();
+    final now = pakistanNow();
     final shown = parties
         .where((p) => p.enabled && p.isReceivable == customers)
         .toList();

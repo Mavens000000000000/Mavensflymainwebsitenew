@@ -97,6 +97,56 @@ void main() {
     expect(find.text('RECONCILED'), findsNothing);
   });
 
+  testWidgets('ticked entries with paisa reconcile when the difference is '
+      'zero to the paisa', (t) async {
+    t.view.physicalSize = const Size(1400, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    FinTxn r(String id, num pkr) => FinTxn(
+        id: id,
+        voucher: VoucherType.receipt,
+        date: DateTime.utc(2026, 12, 1 + int.parse(id)),
+        debitAccountId: 'bank_ubl',
+        creditAccountId: 'ar',
+        amountPkr: pkr,
+        refNo: 'RV-$id',
+        description: 'receipt $id',
+        reconciled: true);
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        staffSelfProvider.overrideWith((ref) => Stream.value(const StaffMember(
+            email: 'a@x.com', name: 'A', department: Department.superAdmin,
+            enabled: true))),
+        finAccountsProvider.overrideWith((ref) => Stream.value(const [
+              FinAccount(
+                  id: 'bank_ubl',
+                  name: 'UBL Current',
+                  type: AccountType.asset,
+                  isCash: true,
+                  openingPkr: 180000),
+            ])),
+        // Their sum as doubles is 391,741.32999999996.
+        finTxnsProvider.overrideWith((ref) => Stream.value([
+              r('1', 26571.75),
+              r('2', 149685.12),
+              r('3', 35484.46),
+            ])),
+      ],
+      child: const MaterialApp(home: Scaffold(body: BankReconcileScreen())),
+    ));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Cash / bank account'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('UBL Current').last);
+    await t.pumpAndSettle();
+    await t.enterText(
+        find.widgetWithText(TextField, 'Statement closing balance (PKR)'),
+        '391,741.33');
+    await t.pumpAndSettle();
+    expect(find.text('PKR 391,741.33'), findsWidgets);
+    expect(find.text('RECONCILED'), findsOneWidget);
+  });
+
   testWidgets('a desk outside Accounts reads it and cannot tick', (t) async {
     await _pump(t, Department.sales);
     await _pick(t);

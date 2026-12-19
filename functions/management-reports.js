@@ -9,16 +9,48 @@
 const clip = (v, n = 200) => String(v == null ? "" : v).trim().slice(0, n);
 const num = (v) => Number(v) || 0;
 
-/** A stored date (string, Timestamp, Date, millis) as `YYYY-MM-DD`. */
+/**
+ * A stored date (string, Timestamp, Date, millis) as the Pakistan day
+ * `YYYY-MM-DD`. Every stored instant is turned into the Pakistan day
+ * first: a date picked as 1 Dec in a Lahore browser is stored as
+ * 2026-11-30T19:00:00.000Z, and slicing that string put it on 30 Nov
+ * (in November's statement and totals). A date-only string, or a time
+ * written with no zone, is already a Pakistan day and is read as it is.
+ */
 function dayOf(v) {
   if (!v) return "";
-  if (typeof v === "string") return v.slice(0, 10);
+  if (typeof v === "string") {
+    const s = v.trim();
+    // An instant: a time with a zone (Z or +hh:mm).
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i
+      .test(s)) {
+      const ms = Date.parse(s);
+      if (!Number.isNaN(ms)) {
+        return new Date(ms + 5 * 3600 * 1000).toISOString().slice(0, 10);
+      }
+    }
+    return s.slice(0, 10);
+  }
   const d = typeof v.toDate === "function" ? v.toDate()
     : (v instanceof Date ? v : new Date(v));
   if (Number.isNaN(d.getTime())) return "";
   // Karachi has no daylight saving: UTC+5 all year.
   return new Date(d.getTime() + 5 * 3600 * 1000).toISOString().slice(0, 10);
 }
+
+/** Rupees to the paisa: a total is added up first and rounded once. */
+const paisa = (v) => Math.round((Number(v) || 0) * 100) / 100;
+
+/**
+ * The rows that are listed but never totalled: a voided or unapproved
+ * voucher, a cancelled invoice. Kept off the row itself, so the search
+ * box (which reads every value of a row) never matches it.
+ */
+const NOT_TOTALLED = new WeakSet();
+const listedOnly = (row, yes) => {
+  if (yes) NOT_TOTALLED.add(row);
+  return row;
+};
 
 function invoiceTotal(d) {
   const sub = (Array.isArray(d.items) ? d.items : []).reduce((s, i) =>
@@ -90,7 +122,8 @@ const REPORTS = {
     totals: ["valuePkr", "receivedPkr", "remainingPkr"],
     sort: { key: "date", dir: "asc" } },
   collections: { title: "Collections", category: "Accounts & Finance",
-    about: "Customer receipts posted to the books",
+    about: "Customer receipts posted to the books. Voided receipts and " +
+      "those awaiting approval are listed but not totalled",
     access: "finance", needs: ["txns", "parties"], section: "Journal",
     filters: ["date", "department", "staff", "search"],
     columns: [C("date", "Date", "day"), C("number", "Receipt"),
@@ -100,14 +133,18 @@ const REPORTS = {
     totals: ["valuePkr"] },
   vendorPayments: { title: "Vendor Bills & Payments",
     category: "Vendor Reports",
-    about: "Vendor bills booked and payments made",
+    about: "Vendor bills booked and payments made, each totalled on " +
+      "its own",
     access: "finance", needs: ["txns", "parties"], section: "Journal",
     filters: ["date", "status", "department", "search"],
+    // A bill and a payment are not added together: one is what is
+    // owed, the other what was paid, so each has its own column.
     columns: [C("date", "Date", "day"), C("number", "Voucher"),
       C("customer", "Vendor"), C("status", "Type"),
       C("department", "Department"), C("staff", "Posted by"),
-      C("valuePkr", "Amount PKR", "money")],
-    totals: ["valuePkr"] },
+      C("billPkr", "Bill PKR", "money"),
+      C("paidPkr", "Payment PKR", "money")],
+    totals: ["billPkr", "paidPkr"] },
   agentBusiness: { title: "Agent Business", category:
     "Agent & Customer Reports",
     about: "B2B quotations, confirmations and value for each agent",
@@ -214,17 +251,22 @@ function invoiceRow(d, today) {
   const age = date && today
     ? Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) -
       Date.parse(`${date}T00:00:00Z`)) / 86400000)) : 0;
-  return { id: clip(d.number), date, number: clip(d.number),
+  // A cancelled invoice is listed, never totalled.
+  return listedOnly({ id: clip(d.number), date, number: clip(d.number),
     kind: clip(d.kind) || "invoice",
     customer: clip(d.customerName || d.agencyName),
     department: clip(d.dept), service: clip(d.serviceCategory),
     status: clip(d.status) || "unpaid", staff: clip(d.createdBy),
     by: clip(d.createdBy).toLowerCase(), ageDays: age, valuePkr: total,
-    receivedPkr: paid, remainingPkr: total - paid };
+    receivedPkr: paid, remainingPkr: paisa(total - paid) },
+  clip(d.status) === "cancelled");
 }
 
 function txnRow(d, parties) {
-  return { id: clip(d.refNo), date: dayOf(d.date), number: clip(d.refNo),
+  // Only a posted voucher (not voided, not awaiting approval) is
+  // totalled; the others are listed and marked.
+  return listedOnly({ id: clip(d.refNo), date: dayOf(d.date),
+    number: clip(d.refNo),
     voucher: clip(d.voucher),
     customer: clip((parties[clip(d.partyId)] || {}).name) ||
       clip(d.description, 80),
@@ -232,7 +274,10 @@ function txnRow(d, parties) {
     status: d.voided === true ? "Voided"
       : (d.approved === false ? "Awaiting approval" : "Posted"),
     staff: clip(d.createdBy), by: clip(d.createdBy).toLowerCase(),
-    valuePkr: Math.round(num(d.amountPkr)) };
+    // To the paisa, as the ledger holds it: rounding each voucher to
+    // whole rupees made the total drift from the cash book.
+    valuePkr: paisa(d.amountPkr) },
+  d.voided === true || d.approved === false);
 }
 
 /** The rows of [key] this login may read, before any filter. */
@@ -269,6 +314,8 @@ function baseRows(key, data, scope, today) {
           r.status = r.status === "Posted"
             ? (r.voucher === "bill" ? "Vendor Bill" : "Vendor Payment")
             : r.status;
+          r.billPkr = r.voucher === "bill" ? r.valuePkr : 0;
+          r.paidPkr = r.voucher === "bill" ? 0 : r.valuePkr;
         }
         return r;
       });
@@ -372,9 +419,13 @@ function run(key, data, scope, perms, { filters = {}, sort = null, page = 1,
   }
   rows = sortRows(rows, def.columns,
     sort || def.sort || { key: "date", dir: "desc" });
+  // Totals count what is live only (a voided or unapproved voucher, a
+  // cancelled invoice is listed but not added), and are added up
+  // first and rounded once.
   const totals = {};
   for (const k of def.totals || []) {
-    totals[k] = rows.reduce((s, r) => s + num(r[k]), 0);
+    totals[k] = paisa(rows.reduce((s, r) =>
+      s + (NOT_TOTALLED.has(r) ? 0 : num(r[k])), 0));
   }
   const size = Math.min(Math.max(Number(pageSize) || 50, 1), 500);
   const pages = Math.max(1, Math.ceil(rows.length / size));
@@ -401,7 +452,8 @@ function summary(data, scope, perms, today) {
     89 * 86400000).toISOString().slice(0, 10), to: today };
   const within = (r, range) => r.date !== "" && r.date >= range.from &&
     r.date <= range.to;
-  const sum = (rows, k = "valuePkr") => rows.reduce((t, r) => t + num(r[k]), 0);
+  const sum = (rows, k = "valuePkr") =>
+    paisa(rows.reduce((t, r) => t + num(r[k]), 0));
   if (canOpen("sales", scope, perms)) {
     const live = baseRows("quotations", data, scope, today)
       .filter((r) => r.status !== "Cancelled");

@@ -291,6 +291,17 @@ List<TrialLine> trialBySubHead(List<TrialRow> rows, List<FinAccount> accounts) {
   return out;
 }
 
+/// Do two money figures agree? Compared at the paisa: the books hold
+/// rupees to two decimals, and a sum of doubles such as 63,624.73 can
+/// come out as 63,624.729999999996 on one side only.
+bool sameMoney(num a, num b) => money2(a) == money2(b);
+
+/// The last moment of [day]: a period "to 31 Dec" runs to the end of
+/// 31 Dec, not to 23:59:00, so nothing stamped in its last minute falls
+/// into no period. Stored dates carry milliseconds at most.
+DateTime endOfDay(DateTime day) => DateTime(day.year, day.month, day.day + 1)
+    .subtract(const Duration(milliseconds: 1));
+
 /// Profit & Loss for a period: per-account movement of income and
 /// expense accounts (openings excluded — P&L is movement, not balance).
 class PnlResult {
@@ -298,9 +309,54 @@ class PnlResult {
   final Map<FinAccount, num> income;
   final Map<FinAccount, num> expenses;
 
-  num get totalIncome => income.values.fold<num>(0, (a, b) => a + b);
-  num get totalExpenses => expenses.values.fold<num>(0, (a, b) => a + b);
-  num get netProfit => totalIncome - totalExpenses;
+  // Added up first, rounded once.
+  num get totalIncome => money2(income.values.fold<num>(0, (a, b) => a + b));
+  num get totalExpenses =>
+      money2(expenses.values.fold<num>(0, (a, b) => a + b));
+  num get netProfit => money2(totalIncome - totalExpenses);
+}
+
+/// The income group that is not part of trading: exchange gain,
+/// commission and the like. Listed below Gross Profit.
+const kOtherIncomeGroup = 'Other Income';
+
+/// The expense group that is the cost of what was sold.
+const kCostOfSalesGroup = 'Cost of Sales';
+
+/// The P&L in the order it is read: operating income less cost of sales
+/// is Gross Profit; Other Income comes below it, then the operating
+/// expenses, then Net Profit (the same net as [PnlResult.netProfit]).
+class PnlLayout {
+  PnlLayout(PnlResult pnl)
+      : operating = [
+          for (final e in pnl.income.entries)
+            if (e.key.group != kOtherIncomeGroup) e,
+        ],
+        other = [
+          for (final e in pnl.income.entries)
+            if (e.key.group == kOtherIncomeGroup) e,
+        ],
+        costOfSales = [
+          for (final e in pnl.expenses.entries)
+            if (e.key.group == kCostOfSalesGroup) e,
+        ],
+        expenses = [
+          for (final e in pnl.expenses.entries)
+            if (e.key.group != kCostOfSalesGroup) e,
+        ],
+        netProfit = pnl.netProfit;
+
+  final List<MapEntry<FinAccount, num>> operating, other, costOfSales,
+      expenses;
+  final num netProfit;
+
+  static num _sum(List<MapEntry<FinAccount, num>> l) =>
+      money2(l.fold<num>(0, (s, e) => s + e.value));
+  num get operatingIncome => _sum(operating);
+  num get otherIncome => _sum(other);
+  num get costOfSalesTotal => _sum(costOfSales);
+  num get expensesTotal => _sum(expenses);
+  num get grossProfit => money2(operatingIncome - costOfSalesTotal);
 }
 
 PnlResult profitAndLoss(List<FinAccount> accounts, List<FinTxn> txns,
@@ -361,11 +417,16 @@ class BalanceSheetResult {
   final Map<FinAccount, num> equity;
   final num retainedProfit;
 
-  num get totalAssets => assets.values.fold<num>(0, (a, b) => a + b);
+  // Added up first, rounded once.
+  num get totalAssets => money2(assets.values.fold<num>(0, (a, b) => a + b));
   num get totalLiabilities =>
-      liabilities.values.fold<num>(0, (a, b) => a + b);
-  num get totalEquity =>
-      equity.values.fold<num>(0, (a, b) => a + b) + retainedProfit;
+      money2(liabilities.values.fold<num>(0, (a, b) => a + b));
+  num get totalEquity => money2(
+      equity.values.fold<num>(0, (a, b) => a + b) + retainedProfit);
+
+  /// Assets equal liabilities plus equity, to the paisa.
+  bool get balanced =>
+      sameMoney(totalAssets, totalLiabilities + totalEquity);
 }
 
 BalanceSheetResult balanceSheet(
@@ -389,7 +450,7 @@ BalanceSheetResult balanceSheet(
         profit -= bal;
     }
   }
-  return BalanceSheetResult(assets, liabilities, equity, profit);
+  return BalanceSheetResult(assets, liabilities, equity, money2(profit));
 }
 
 /// Sales vouchers grouped per day (or per month when [byMonth]).

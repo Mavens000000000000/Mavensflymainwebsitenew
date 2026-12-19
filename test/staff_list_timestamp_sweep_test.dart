@@ -192,7 +192,11 @@ void main() {
         'amountPkr': 1000,
         'createdAt': _ts(2026, 11, 10, 6, 30),
       });
-      expect(t.date.toUtc(), DateTime.utc(2026, 11, 10, 5, 30));
+      // The voucher date reads on the Pakistan wall clock (05:30 UTC is
+      // 10:30 in Lahore), whatever zone this machine is in, and goes
+      // back as the same instant.
+      expect(t.date, DateTime(2026, 11, 10, 10, 30));
+      expect(t.toMap()['date'], '2026-11-10T05:30:00.000Z');
       expect(t.createdAt!.toUtc(), DateTime.utc(2026, 11, 10, 6, 30));
     });
 
@@ -205,7 +209,8 @@ void main() {
         'amountPkr': 1000,
         'createdAt': '2026-11-10T06:30:00.000Z',
       });
-      expect(t.date.toUtc(), DateTime.utc(2026, 11, 10, 5, 30));
+      expect(t.date, DateTime(2026, 11, 10, 10, 30));
+      expect(t.toMap()['date'], '2026-11-10T05:30:00.000Z');
       expect(t.createdAt!.toUtc(), DateTime.utc(2026, 11, 10, 6, 30));
     });
 

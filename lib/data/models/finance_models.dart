@@ -27,6 +27,45 @@ DateTime? _dt(dynamic v) {
   return null;
 }
 
+/// [instant] on the Pakistan wall clock (UTC+5, no summer time), as a
+/// local DateTime with those fields. In a Lahore browser this is
+/// exactly `instant.toLocal()`; in Riyadh, London or a UTC machine it
+/// is what a clock in Lahore showed at that moment.
+DateTime pakistanWallClock(DateTime instant) {
+  final p = instant.toUtc().add(const Duration(hours: 5));
+  return DateTime(
+          p.year, p.month, p.day, p.hour, p.minute, p.second, p.millisecond)
+      .add(Duration(microseconds: p.microsecond));
+}
+
+/// The moment it is now, on the Pakistan wall clock: "today" and "this
+/// month" for comparing with voucher dates.
+DateTime pakistanNow() => pakistanWallClock(DateTime.now());
+
+/// The date as it was stored, for each voucher date read by [_pkDate]:
+/// a voucher read and written back keeps its stored date to the
+/// millisecond, whatever zone the browser is in.
+final _storedDate = Expando<DateTime>('stored voucher date');
+final _zoned = RegExp(r'(Z|[+-]\d{2}:?\d{2})$', caseSensitive: false);
+
+/// A voucher's date on the Pakistan wall clock. One day rule with the
+/// server (desk statement, management reports, fx-ledger): a date
+/// picked as 1 Dec in a Lahore browser is stored as
+/// 2026-11-30T19:00:00.000Z and is 1 Dec here too, whatever zone the
+/// browser is in. Read in the browser's own zone, it was 30 Nov in
+/// Riyadh or on a UTC machine, so the console's P&L, statements and
+/// ledgers put it in November while the server put it in December. A
+/// date-only string, or a time with no zone, is already a Pakistan
+/// wall clock (as on the server) and is read as it is.
+DateTime? _pkDate(dynamic v) {
+  final read = _dt(v);
+  if (read == null) return null;
+  final naive = v is String && !_zoned.hasMatch(v.trim());
+  final wall = naive ? read : pakistanWallClock(read);
+  _storedDate[wall] = read;
+  return wall;
+}
+
 enum AccountType {
   asset('Asset'),
   liability('Liability'),
@@ -419,7 +458,9 @@ class FinTxn {
 
   Map<String, dynamic> toMap() => {
         'voucher': voucher.name,
-        'date': date.toUtc().toIso8601String(),
+        // A date read from the ledger goes back as it was stored; a new
+        // one (a picked day, now) is saved as it always was.
+        'date': (_storedDate[date] ?? date).toUtc().toIso8601String(),
         'debitAccountId': debitAccountId,
         'creditAccountId': creditAccountId,
         'amountPkr': money2(amountPkr),
@@ -456,7 +497,7 @@ class FinTxn {
   factory FinTxn.fromMap(String id, Map<String, dynamic> m) => FinTxn(
         id: id,
         voucher: VoucherType.byName(m['voucher'] as String?),
-        date: _dt(m['date']) ?? DateTime(2000),
+        date: _pkDate(m['date']) ?? DateTime(2000),
         debitAccountId: m['debitAccountId'] as String? ?? '',
         creditAccountId: m['creditAccountId'] as String? ?? '',
         amountPkr: (m['amountPkr'] as num?) ?? 0,

@@ -26,11 +26,64 @@ import 'widgets/posting_ui.dart';
 /// Implementation preserves the existing single-pair ledger engine: each
 /// line posts one FinTxn against the system "Journal Clearing" account,
 /// which nets to exactly zero per entry — every existing ledger, party
-/// statement, trial balance and P&L keeps working untouched.
+/// statement, trial balance and P&L keeps working untouched. A line on
+/// a receivable or payable account names its customer, agent or vendor,
+/// so that party's statement moves with the trial balance.
 /// ─────────────────────────────────────────────────────────────────────────
+
+/// Why a journal may not be posted as its lines stand, or null. A line
+/// on a receivable or payable account must name the customer, agent or
+/// vendor it is for, filed under that account: a line naming nobody
+/// moved the trial balance and the balance sheet but no statement, so
+/// the books and the party balances disagreed.
+String? journalPartyProblem(
+  List<({String? accountId, String? partyId})> lines, {
+  required Map<String, FinAccount> accounts,
+  required Map<String, Party> parties,
+}) {
+  for (final (i, l) in lines.indexed) {
+    final id = l.accountId;
+    if (id == null) continue;
+    final receivable = isReceivableControl(id);
+    if (!receivable && !isPayableControl(id)) continue;
+    final name = accounts[id]?.name ?? id;
+    final who = receivable ? 'customer or agent' : 'vendor';
+    final p = parties[l.partyId ?? ''];
+    if (p == null) {
+      return 'Line ${i + 1} is on $name: choose the $who it is for.';
+    }
+    if (p.isReceivable != receivable) {
+      return 'Line ${i + 1}: ${p.name} is not a $who. Choose the $who '
+          'this line on $name is for.';
+    }
+    // The general account is filed under the party's sub-head by the
+    // server; another sub-head would put the money in the wrong one.
+    final general = id == kAccountsReceivableId || id == kAccountsPayableId;
+    final head = subHeadIdOf(p);
+    if (!general && id != head) {
+      return 'Line ${i + 1}: ${p.name} is filed under '
+          '${accounts[head]?.name ?? head}. Choose that account for this '
+          'line.';
+    }
+  }
+  return null;
+}
+
+/// The control side of an account: 'ar', 'ap', or '' for any other.
+String _sideOf(String? id) => id == null
+    ? ''
+    : isReceivableControl(id)
+        ? kAccountsReceivableId
+        : isPayableControl(id)
+            ? kAccountsPayableId
+            : '';
 
 class _JLine {
   String? accountId;
+
+  /// The customer, agent or vendor of a line on a receivable or
+  /// payable account.
+  String? partyId;
   bool debit = true;
   final amount = TextEditingController();
   void dispose() => amount.dispose();
@@ -116,6 +169,16 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
 
   String _rs(num v) => '$_cur ${MoneyFormat().format(v)}';
 
+  /// Why the lines may not be posted for want of a party, or null.
+  String? _partyProblem(List<FinAccount> accounts, List<Party> parties) =>
+      journalPartyProblem([
+        for (final l in _lines) (accountId: l.accountId, partyId: l.partyId),
+      ], accounts: {
+        for (final a in accounts) a.id: a,
+      }, parties: {
+        for (final p in parties) p.id: p,
+      });
+
   String? _existingClearingId(List<FinAccount> accounts) {
     for (final a in accounts) {
       if (a.name == 'Journal Clearing') return a.id;
@@ -137,6 +200,13 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             duration: const Duration(milliseconds: 250),
             curve: Curves.easeOut);
       }
+      return;
+    }
+    final partyProblem = _partyProblem(accounts,
+        ref.read(partiesProvider).value ?? const <Party>[]);
+    if (partyProblem != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          backgroundColor: cc.error, content: Text(partyProblem)));
       return;
     }
     // Posting is irreversible — read the totals back before the
@@ -222,6 +292,9 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
               currency: _cur,
               fxRate: _cur == 'PKR' ? 1 : _rate,
               amountFx: _cur == 'PKR' ? 0 : l.value,
+              // The party of a receivable or payable line, so its
+              // statement moves with the trial balance.
+              partyId: _sideOf(l.accountId).isEmpty ? null : l.partyId,
               description:
                   '${_description.text.trim()} (compound $refNo)',
               refNo: refNo,
@@ -335,13 +408,22 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
       );
     }
 
+    final parties = [
+      for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
+        if (p.enabled) p,
+    ];
     final narrated = _description.text.trim().isNotEmpty;
     final allAccounts = _lines.every((l) => l.accountId != null);
     final allAmounts = _lines.every((l) => l.value > 0);
     final equal = _drTotal > 0 && _drTotal == _crTotal;
+    final anyControl = _lines.any((l) => _sideOf(l.accountId).isNotEmpty);
+    final partyProblem = _partyProblem(
+        ref.watch(finAccountsProvider).value ?? const <FinAccount>[],
+        ref.watch(partiesProvider).value ?? const <Party>[]);
+    final canPost = _balanced && partyProblem == null;
 
     Widget lineRow(int i, _JLine l, bool wide) {
-      final side = SegmentedButton<bool>(
+      final debitCredit = SegmentedButton<bool>(
         segments: const [
           ButtonSegment(value: true, label: Text('Debit')),
           ButtonSegment(value: false, label: Text('Credit')),
@@ -363,8 +445,27 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
         accounts: accounts,
         value: l.accountId,
         hint: 'Search and choose the account',
-        onChanged: (v) => setState(() => l.accountId = v),
+        onChanged: (v) => setState(() {
+          // A party of the other side does not follow the line.
+          if (_sideOf(v) != _sideOf(l.accountId)) l.partyId = null;
+          l.accountId = v;
+        }),
       );
+      final side = _sideOf(l.accountId);
+      final party = side.isEmpty
+          ? null
+          : _LinePartyField(
+              key: ValueKey('journal-party-$i'),
+              parties: [
+                for (final p in parties)
+                  if (p.isReceivable == (side == kAccountsReceivableId)) p,
+              ],
+              value: l.partyId,
+              label: side == kAccountsReceivableId
+                  ? 'Customer or agent *'
+                  : 'Vendor *',
+              onChanged: (v) => setState(() => l.partyId = v),
+            );
       // The shared money field (spec §3): commas are fine, a bad
       // amount errors on its own line. ObjectKey keeps the field's
       // state with its line when lines are removed.
@@ -408,12 +509,21 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                 Padding(
                     padding: const EdgeInsets.only(top: 28), child: number),
                 const SizedBox(width: 12),
-                Padding(padding: const EdgeInsets.only(top: 24), child: side),
+                Padding(
+                    padding: const EdgeInsets.only(top: 24), child: debitCredit),
                 const SizedBox(width: 12),
                 Expanded(
                     child: Padding(
                         padding: const EdgeInsets.only(top: 20),
-                        child: account)),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              account,
+                              if (party != null) ...[
+                                const SizedBox(height: 10),
+                                party,
+                              ],
+                            ]))),
                 const SizedBox(width: 12),
                 SizedBox(width: 190, child: amount),
                 remove,
@@ -424,12 +534,16 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                   Row(children: [
                     number,
                     const SizedBox(width: 10),
-                    side,
+                    debitCredit,
                     const Spacer(),
                     if (_lines.length > 2) remove,
                   ]),
                   const SizedBox(height: 10),
                   account,
+                  if (party != null) ...[
+                    const SizedBox(height: 10),
+                    party,
+                  ],
                   const SizedBox(height: 10),
                   amount,
                 ],
@@ -472,6 +586,9 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
         check('An account on every line', allAccounts),
         check('An amount on every line', allAmounts),
         check('Debits equal credits', equal),
+        if (anyControl)
+          check('A party on every receivable or payable line',
+              partyProblem == null),
         Divider(height: 24, color: cc.line),
         figure('Total debits', _drTotal),
         figure('Total credits', _crTotal),
@@ -610,7 +727,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             ]);
 
     void postNow() {
-      if (_balanced && !_saving) _save(accounts);
+      if (canPost && !_saving) _save(accounts);
     }
 
     return CallbackShortcuts(
@@ -673,8 +790,11 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
           padding: const EdgeInsets.symmetric(
               horizontal: AppSpace.lg, vertical: AppSpace.sm2),
           child: LayoutBuilder(builder: (context, constraints) {
-            final balanceChip = _balanced
+            final balanceChip = canPost
                 ? const StatusChip.confirmed('BALANCED')
+                : _balanced
+                ? const StatusChip.cancelled(
+                    'NAME THE PARTY ON EVERY RECEIVABLE OR PAYABLE LINE')
                 // Name the actual blocker: amounts can balance
                 // while a line still has no account, and "OUT BY
                 // PKR 0" sent the operator hunting for a difference
@@ -693,7 +813,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                         CircularProgressIndicator(strokeWidth: 2.5))
                 : FilledButton.icon(
                     onPressed:
-                        _balanced ? () => _save(accounts) : null,
+                        canPost ? () => _save(accounts) : null,
                     // Ice primary when balanced (the console's
                     // accent grammar); the disabled state is the
                     // theme's, exactly as before.
@@ -761,6 +881,57 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                   FontFeature.tabularFigures()
                 ])),
       ],
+    );
+  }
+}
+
+/// The customer, agent or vendor of one journal line: type a name, code
+/// or phone and choose.
+class _LinePartyField extends StatelessWidget {
+  const _LinePartyField({
+    super.key,
+    required this.parties,
+    required this.value,
+    required this.label,
+    required this.onChanged,
+  });
+  final List<Party> parties;
+  final String? value;
+  final String label;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final chosen = parties.where((p) => p.id == value).firstOrNull;
+    return Autocomplete<Party>(
+      key: ValueKey(value ?? 'none'),
+      initialValue: TextEditingValue(text: chosen?.name ?? ''),
+      displayStringForOption: (p) => p.name,
+      optionsBuilder: (v) {
+        final q = Party.normaliseName(v.text);
+        if (q.isEmpty) return parties.take(12);
+        final digits = v.text.replaceAll(RegExp(r'[^0-9]'), '');
+        return parties.where((p) =>
+            p.nameKey.contains(q) ||
+            Party.normaliseName(p.code).contains(q) ||
+            (digits.length >= 4 && p.phoneKey.contains(digits))).take(30);
+      },
+      onSelected: (p) => onChanged(p.id),
+      fieldViewBuilder: (context, ctl, focus, onSubmit) => TextField(
+        controller: ctl,
+        focusNode: focus,
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: 'Type a name, code or phone number',
+          isDense: true,
+          errorText: chosen == null ? 'Choose who this line is for' : null,
+        ),
+        // Typing past a choice clears it: the line never posts for a
+        // party the operator has visibly moved away from.
+        onChanged: (t) {
+          if (chosen != null && t != chosen.name) onChanged(null);
+        },
+      ),
     );
   }
 }

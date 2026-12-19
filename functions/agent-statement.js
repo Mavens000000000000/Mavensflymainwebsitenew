@@ -27,7 +27,10 @@ function signed(t) {
 const label = (t) => ({ sale: "Invoice", receipt: "Receipt",
   payment: "Refund" })[t.voucher] || "Adjustment";
 
-const day = (v) => String(v || "").slice(0, 10);
+// The Pakistan day of a stored date: one rule with the management
+// reports and the ledger. A voucher dated 1 Dec in Lahore is stored as
+// 2026-11-30T19:00:00.000Z; slicing that string put it in November.
+const { dayOf: day } = require("./management-reports.js");
 
 /** A real `yyyy-MM-dd`, or "". */
 function isoDay(v) {

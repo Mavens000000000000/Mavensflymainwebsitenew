@@ -71,12 +71,15 @@ class _BankReconcileScreenState
     num signed(FinTxn t) =>
         t.debitAccountId == account!.id ? t.amountPkr : -t.amountPkr;
     final opening = account?.openingPkr ?? 0;
+    // Added up first, rounded to the paisa once: an unrounded sum such
+    // as 391,741.32999999996 never equalled the statement's 391,741.33,
+    // so a reconciled account could never say RECONCILED.
     final book =
-        opening + rows.fold<num>(0, (s, t) => s + signed(t));
-    final cleared = opening +
+        money2(opening + rows.fold<num>(0, (s, t) => s + signed(t)));
+    final cleared = money2(opening +
         rows
             .where((t) => t.reconciled)
-            .fold<num>(0, (s, t) => s + signed(t));
+            .fold<num>(0, (s, t) => s + signed(t)));
     // The closing balance is judged by the ledger's one parser
     // (parsePkr), not by stripping every non-digit: the old strip
     // turned "250,000.50" into 25000050 — a 100× figure the
@@ -108,7 +111,7 @@ class _BankReconcileScreenState
         statement = negative ? -parsed : parsed;
       }
     }
-    final diff = statement == null ? null : statement - cleared;
+    final diff = statement == null ? null : money2(statement - cleared);
 
     // Bank Reconciliation had no page padding: the screen where a
     // human ticks off real bank lines against the ledger sat flush
