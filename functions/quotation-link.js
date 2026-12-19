@@ -265,6 +265,13 @@ function confirmedSale(q, byQ) {
   return Math.round((inv ? inv.totalPkr : Number(q.netTotalPkr) || 0) * 100) / 100;
 }
 
+/**
+ * QA-15: the one conversion figure of the quotation reports: quotations
+ * confirmed out of quotations made, in whole percent.
+ */
+const conversionPct = (confirmed, made) =>
+  made > 0 ? Math.round((confirmed / made) * 100) : 0;
+
 /** Conversion by one field of the quotation (type, clientType). */
 function conversionBy(quotations, field, invoices) {
   const byQ = invoicedBy(invoices);
@@ -280,7 +287,7 @@ function conversionBy(quotations, field, invoices) {
     }
   }
   return Object.values(rows).map((r) => ({ ...r,
-    conversionPct: Math.round((r.confirmed / r.quotations) * 100) }))
+    conversionPct: conversionPct(r.confirmed, r.quotations) }))
     .sort((x, y) => y.quotations - x.quotations);
 }
 
@@ -312,9 +319,13 @@ function performance(quotations, invoices) {
       r.collectedPkr += inv.paidPkr;
     }
   }
+  // QA-15: one "Conversion" on the report: quotations confirmed out of
+  // quotations made, in whole percent, as conversionBy and the screen's
+  // summary count it. (It was invoiced out of made, to one decimal, so
+  // a confirmed quotation whose invoice was cancelled read 0 here and
+  // 100 a few rows down.) What was invoiced stays its own column.
   return Object.values(rows).map((r) => ({ ...r,
-    conversionPct: r.quotations
-      ? Math.round(r.invoiced * 1000 / r.quotations) / 10 : 0 }))
+    conversionPct: conversionPct(r.confirmed, r.quotations) }))
     .sort((a, b) => b.invoicedPkr - a.invoicedPkr ||
       b.quotations - a.quotations || a.name.localeCompare(b.name));
 }

@@ -43,6 +43,20 @@ const List<String> unmappedBuilderFields = [
 
 String _fmt(double v) => v.toStringAsFixed(v == v.roundToDouble() ? 0 : 2);
 
+/// [_fmt] with thousands separated: 85000 reads 85,000.
+String _fmtG(double v) {
+  final raw = _fmt(v.abs());
+  final dot = raw.indexOf('.');
+  final whole = dot < 0 ? raw : raw.substring(0, dot);
+  final frac = dot < 0 ? '' : raw.substring(dot);
+  final b = StringBuffer();
+  for (var i = 0; i < whole.length; i++) {
+    if (i > 0 && (whole.length - i) % 3 == 0) b.write(',');
+    b.write(whole[i]);
+  }
+  return '${v < 0 ? '-' : ''}$b$frac';
+}
+
 String _date(DateTime? d) => d == null
     ? ''
     : '${d.day.toString().padLeft(2, '0')} '
@@ -63,19 +77,30 @@ const _months = [
   'Dec',
 ];
 
-/// SAR total for one hotel line (see library docs for the formula).
+/// Total for one hotel line IN ITS OWN CURRENCY (SAR, or PKR for a
+/// hotel priced in rupees, QA-03). See library docs for the formula.
 /// V-19 D2: qty = Per Room ? rooms × nights : pax × nights for EVERY
 /// basis (the sheet's `computeQuotation_`); the old perNight ×rooms
 /// special case made the wizard PDF disagree with the central DB.
 /// V-19 D6: a blank hotel name excludes the line (extra beds too —
 /// the sheet gates its extra-bed line on the same name check).
-double hotelLineTotalSar(HotelLine h) {
+double hotelLineTotal(HotelLine h) {
   if (h.hotel.trim().isEmpty) return 0;
   final nights = h.nights ?? 0;
   final qty = h.basis == RateBasis.perRoom
       ? h.rooms * nights
       : h.pax * nights;
   return h.rateSar * qty + h.extraBeds * h.extraBedRatePerNightSar * nights;
+}
+
+/// SAR value of one hotel line: a SAR line as it is; a hotel priced in
+/// rupees (QA-03) turned at the quotation's [roe], the same way a
+/// rupee transport or service line is. [roe] matters only for a rupee
+/// line; every line saved before hotels had a currency is SAR.
+double hotelLineTotalSar(HotelLine h, [double roe = 0]) {
+  final total = hotelLineTotal(h);
+  if (!h.inPkr) return total;
+  return roe == 0 ? 0 : total / roe;
 }
 
 /// SAR total for one visa line. Blank visa type → excluded (V-19 D6).
@@ -90,11 +115,74 @@ double serviceLineTotal(ServiceLine l) =>
 
 bool _isPkr(String currency) => currency.trim().toUpperCase() == 'PKR';
 
+/// QA-04: the currencies a quotation line may be priced in. A quotation
+/// has one rate of exchange (SAR to PKR), so a line is in riyals or in
+/// rupees; a rate in dollars or dirhams is turned into rupees at its
+/// Daily ROE when it is picked, or refused.
+const quotationLineCurrencies = ['SAR', 'PKR'];
+
+/// True when [currency] is one a quotation line may carry. An empty
+/// currency reads as SAR, the wire default.
+bool quotationCurrencyOk(String currency) {
+  final c = currency.trim().toUpperCase();
+  return c.isEmpty || quotationLineCurrencies.contains(c);
+}
+
+/// The currency a Service Rate Management rate is in, as a quotation
+/// reads it: blank and SAR are riyals, PKR (or Rs) rupees, anything
+/// else as written (USD, AED, ...). The rates screen keeps the currency
+/// as free text, so the quotation reads it forgivingly.
+String rateCurrencyOf(String raw) {
+  final c = raw.trim().toUpperCase();
+  if (c.isEmpty || c == 'SAR' || c == 'SR') return 'SAR';
+  if (c == 'PKR' || c == 'RS' || c == 'RS.') return 'PKR';
+  return c;
+}
+
+/// QA-05: the hotel line's basis for a rate's own Rate Basis, by the
+/// console's one rule for a hotel rate (the invoice rate picker's
+/// rateBasisId in service_rate_picker.dart, the server and the sheet
+/// read it the same way): a rate that names a room ("Per Room") prices
+/// by rooms; any other ("Per Person", "Sharing", "Quad", "Per Night")
+/// by travellers. Null when the rate names no basis, so the line keeps
+/// its own (Per Room for a new line, as before).
+RateBasis? hotelBasisOf(String basis) {
+  final b = basis.trim();
+  if (b.isEmpty) return null;
+  return b.toLowerCase().contains('room')
+      ? RateBasis.perRoom
+      : RateBasis.perPerson;
+}
+
+/// QA-04: true while a transport or service line carries a currency a
+/// quotation cannot price (a USD or AED line saved before the pick
+/// refused them): Save stays off until the line is put in SAR or PKR.
+bool quotationHasOtherCurrency({
+  required List<TransportLine> transport,
+  required List<ServiceLine> services,
+}) =>
+    transport.any((t) => !quotationCurrencyOk(t.currency)) ||
+    services.any((s) => !quotationCurrencyOk(s.currency));
+
+/// QA-02: true when any priced line of the quotation is priced in
+/// rupees. Such a quotation is invoiced in rupees: a rupee price never
+/// becomes a SAR amount. An all-riyal quotation is invoiced in SAR at
+/// its own ROE. (The server decides the same way from the saved lines,
+/// functions/quotation-confirm.js quotationInvoiceCurrency.)
+bool quotationHasRupeeLine({
+  required List<HotelLine> hotels,
+  required List<TransportLine> transport,
+  required List<ServiceLine> services,
+}) =>
+    hotels.any((h) => h.inPkr && hotelLineTotal(h) > 0) ||
+    transport.any((t) => _isPkr(t.currency) && lineTotal(t) > 0) ||
+    services.any((s) => _isPkr(s.currency) && serviceLineTotal(s) > 0);
+
 /// Phase 1 (wizard wiring) — a line counts as PRICED only when its
 /// computed total is above zero. A blank line (rate 0, qty 0, no nights)
 /// totals 0 and must NOT satisfy the "at least one priced line"
 /// readiness check (audit §2 F12).
-bool hotelLineIsPriced(HotelLine h) => hotelLineTotalSar(h) > 0;
+bool hotelLineIsPriced(HotelLine h) => hotelLineTotal(h) > 0;
 bool visaLineIsPriced(VisaLine v) => visaLineTotalSar(v) > 0;
 bool transportLineIsPriced(TransportLine l) => lineTotal(l) > 0;
 bool serviceLineIsPriced(ServiceLine l) => serviceLineTotal(l) > 0;
@@ -127,7 +215,7 @@ QuotationPricing liveQuotationPricing({
   required DiscountType discountType,
   required double? discountValue,
 }) {
-  final hotelSub = hotels.fold(0.0, (a, h) => a + hotelLineTotalSar(h));
+  final hotelSub = hotels.fold(0.0, (a, h) => a + hotelLineTotalSar(h, roe));
   final visaSub = visas.fold(0.0, (a, v) => a + visaLineTotalSar(v));
   double transportSub = 0;
   for (final t in transport) {
@@ -214,7 +302,10 @@ List<DocumentSection> buildQuotationSections({
     var sub = 0.0;
     final lines = <DocumentLine>[];
     for (final h in hotels) {
-      final total = hotelLineTotalSar(h);
+      final own = hotelLineTotal(h);
+      final pkr = h.inPkr;
+      final total = hotelLineTotalSar(h, roe);
+      final cur = pkr ? 'PKR' : 'SAR';
       sub += total;
       final nights = h.nights ?? 0;
       lines.add(
@@ -228,16 +319,22 @@ List<DocumentSection> buildQuotationSections({
               'HCN ${h.confirmationNo.trim()}',
             if (h.mealPlan.trim().isNotEmpty) h.mealPlan.trim(),
             if (h.pax > 0) '${h.pax} guest${h.pax == 1 ? '' : 's'}',
-            // The sum the customer can check.
-            if (total > 0 && nights > 0)
-              'SAR ${_fmt(h.rateSar)} × '
+            // The sum the customer can check, in the hotel's own
+            // currency.
+            if (own > 0 && nights > 0)
+              '$cur ${_fmt(h.rateSar)} × '
                   '${h.basis == RateBasis.perRoom ? '${h.rooms} room${h.rooms == 1 ? '' : 's'}' : '${h.pax} guest${h.pax == 1 ? '' : 's'}'}'
                   ' × $nights night${nights == 1 ? '' : 's'}'
-                  '${h.extraBeds > 0 ? ' + ${h.extraBeds} extra bed${h.extraBeds == 1 ? '' : 's'} × SAR ${_fmt(h.extraBedRatePerNightSar)} × $nights' : ''}'
-                  ' = SAR ${_fmt(total)}',
+                  '${h.extraBeds > 0 ? ' + ${h.extraBeds} extra bed${h.extraBeds == 1 ? '' : 's'} × $cur ${_fmt(h.extraBedRatePerNightSar)} × $nights' : ''}'
+                  ' = $cur ${_fmt(own)}',
           ].join(' · '),
           columns: [h.roomType, '$nights', '${h.rooms}'],
-          rateLabel: 'SAR ${_fmt(h.rateSar)}',
+          // A hotel priced in rupees reads like a rupee transport or
+          // service line: its rate in rupees at the quotation's ROE.
+          rateLabel: pkr
+              ? 'PKR ${_fmtG(h.rateSar)} @ ${_fmt(roe)}'
+              : 'SAR ${_fmt(h.rateSar)}',
+          amountNote: pkr ? 'SAR ${_fmt(total)}' : '',
           amountSar: total,
           cardNote: [
             h.city,
@@ -328,9 +425,11 @@ List<DocumentSection> buildQuotationSections({
           subtitle: t.route,
           detail: t.vehicle,
           columns: [t.basis.label, '${t.qty}'],
+          // QA-09: the RATE column shows the rate per unit; the line
+          // total is the amount column.
           rateLabel: pkr
-              ? 'PKR ${_fmt(total)} @ ${_fmt(roe)}'
-              : 'SAR ${_fmt(total)}',
+              ? 'PKR ${_fmtG(t.rate)} @ ${_fmt(roe)}'
+              : 'SAR ${_fmtG(t.rate)}',
           amountNote: pkr ? 'SAR ${_fmt(sar)}' : '',
           amountSar: sar,
         ),
@@ -376,9 +475,10 @@ List<DocumentSection> buildQuotationSections({
             s.basis.label,
             '${s.qty}',
           ],
+          // QA-09: the rate per unit, not the line total.
           rateLabel: pkr
-              ? 'PKR ${_fmt(total)} @ ${_fmt(roe)}'
-              : '${s.currency} ${_fmt(total)}',
+              ? 'PKR ${_fmtG(s.rate)} @ ${_fmt(roe)}'
+              : '${s.currency} ${_fmtG(s.rate)}',
           amountNote: pkr ? 'SAR ${_fmt(sar)}' : '',
           amountSar: sar,
           cardNote: flight
@@ -452,7 +552,7 @@ DocumentPriceSummary buildQuotationPricing({
   double? discountValue,
   required List<QuotationPayment> payments,
 }) {
-  final hotelSub = hotels.fold(0.0, (a, h) => a + hotelLineTotalSar(h));
+  final hotelSub = hotels.fold(0.0, (a, h) => a + hotelLineTotalSar(h, roe));
   final visaSub = visas.fold(0.0, (a, v) => a + visaLineTotalSar(v));
   double transportSub = 0;
   for (final t in transport) {
@@ -591,7 +691,16 @@ const List<String> companySettingsKeys = [
 
 /// What the adults, the children and the infants each pay, from the
 /// lines priced by age (visa lines by category, service lines charged
-/// per adult / per child / per infant). Empty when no line is.
+/// per adult / per child / per infant). Empty when fewer than two age
+/// groups have such a line, or when none of them pays anything.
+///
+/// QA-10: a line counts here exactly as it counts in the totals: a
+/// line with a blank name is left out of both (V-19 D6).
+/// QA-08: a group whose lines are all at 0 (a free infant visa) is
+/// listed as not charged, so nobody's share is spread over it.
+/// QA-11: the parts of a group are kept by how many people each line
+/// covers, so an add-on taken by one adult of two is printed as its
+/// own part, not averaged into a rate no adult pays.
 List<AgePrice> ageBreakdown(
     List<VisaLine> visas, List<ServiceLine> services, double roe) {
   const groups = {
@@ -601,20 +710,93 @@ List<AgePrice> ageBreakdown(
   };
   final out = <AgePrice>[];
   for (final e in groups.entries) {
-    var qty = 0;
+    var people = 0;
     var sum = 0.0;
+    var listed = false;
+    // Rupees per head, summed over the lines that cover this many.
+    final perHead = <int, double>{};
+    void add(int qty, double linePkr) {
+      listed = true;
+      if (qty > people) people = qty;
+      sum += linePkr;
+      if (linePkr > 0) perHead[qty] = (perHead[qty] ?? 0) + linePkr / qty;
+    }
+
     for (final v in visas) {
       if (v.category != e.key || v.pax <= 0) continue;
-      qty = v.pax > qty ? v.pax : qty;
-      sum += visaLineTotalSar(v) * roe;
+      if (v.visaType.trim().isEmpty) continue;
+      add(v.pax, visaLineTotalSar(v) * roe);
     }
     for (final s in services) {
       if (s.basis != e.value.$2 || s.qty <= 0) continue;
-      qty = s.qty > qty ? s.qty : qty;
-      sum += s.qty * s.rate * (_isPkr(s.currency) ? 1 : roe);
+      if (s.service.trim().isEmpty) continue;
+      final total = serviceLineTotal(s);
+      add(s.qty, _isPkr(s.currency) ? total : total * roe);
     }
-    if (qty > 0 && sum > 0) out.add(AgePrice(e.value.$1, qty, sum));
+    if (listed && people > 0) {
+      final qtys = perHead.keys.toList()..sort((a, b) => b.compareTo(a));
+      out.add(AgePrice(e.value.$1, people, sum,
+          parts: [for (final q in qtys) (q, perHead[q]!)]));
+    }
   }
-  // One group alone is not a price by age.
-  return out.length < 2 ? const [] : out;
+  // One group alone is not a price by age; nor is nobody paying.
+  if (out.length < 2 || !out.any((a) => a.subtotalPkr > 0)) return const [];
+  return out;
 }
+
+/// QA-08: true when a priced line charges the infants of the trip:
+///  * an infant visa, or a Per Infant line, with a price; or
+///  * QR-1: a line priced per traveller that covers more travellers
+///    than the adults and children, so the infants are in it: a Per
+///    Person or Per Ticket transport or service line (Per Person is a
+///    service line's default), a Per Person hotel line, or a visa line
+///    of no age group.
+/// When no line charges them, the infants of the trip are not counted
+/// in a "per person" figure, so the total is never shared out over
+/// travellers who pay nothing.
+bool infantsCharged(
+  QuotationHeader header, {
+  required List<HotelLine> hotels,
+  required List<VisaLine> visas,
+  required List<TransportLine> transport,
+  required List<ServiceLine> services,
+}) {
+  final others = header.adults + header.children;
+  bool perHead(RateBasis b) =>
+      b == RateBasis.perPerson || b == RateBasis.perTicket;
+  return visas.any((v) =>
+          visaLineTotalSar(v) > 0 &&
+          (v.category == 'Infant' ||
+              (v.category != 'Adult' &&
+                  v.category != 'Child' &&
+                  v.pax > others))) ||
+      services.any((s) =>
+          serviceLineTotal(s) > 0 &&
+          (s.basis == RateBasis.perInfant ||
+              (perHead(s.basis) && s.qty > others))) ||
+      transport.any(
+          (t) => lineTotal(t) > 0 && perHead(t.basis) && t.qty > others) ||
+      hotels.any((h) =>
+          hotelLineTotal(h) > 0 &&
+          h.basis == RateBasis.perPerson &&
+          h.pax > others);
+}
+
+/// How many travellers a "per person" figure is shared over: everyone
+/// but infants no priced line charges (QA-08, QR-1).
+int perPersonTravellers(
+  QuotationHeader header, {
+  required List<HotelLine> hotels,
+  required List<VisaLine> visas,
+  required List<TransportLine> transport,
+  required List<ServiceLine> services,
+}) =>
+    header.adults +
+    header.children +
+    (infantsCharged(header,
+            hotels: hotels,
+            visas: visas,
+            transport: transport,
+            services: services)
+        ? header.infants
+        : 0);

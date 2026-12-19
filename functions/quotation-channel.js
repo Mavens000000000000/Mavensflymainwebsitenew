@@ -253,7 +253,10 @@ function toScriptQuotation(quotation, number) {
       rate: num(h.rateSar), total: num(h.rateSar) * nights *
         (/room/i.test(String(h.basis || "Per Room")) ? num(h.rooms)
           : num(h.pax)),
-      basis: String(h.basis || ""), cur: "SAR", meal: "",
+      // A hotel priced in rupees (QA-03) says so; every other is SAR.
+      basis: String(h.basis || ""),
+      cur: String(h.currency || "").toUpperCase() === "PKR" ? "PKR" : "SAR",
+      meal: "",
       xbeds: num(h.extraBeds), xrate: num(h.extraBedRatePerNightSar),
       xtotal: num(h.extraBeds) * num(h.extraBedRatePerNightSar) * nights,
     };

@@ -548,7 +548,8 @@ void main() {
     await t.pumpWidget(_host(const QuotationConversionView(), _Api()));
     await t.pumpAndSettle();
     expect(find.textContaining('Your quotations'), findsOneWidget);
-    expect(find.text('50.0%'), findsOneWidget);
+    // QA-15: one conversion figure on the report, in whole percent.
+    expect(find.text('50%'), findsOneWidget);
     expect(find.text('PKR 590,000'), findsOneWidget);
     expect(find.text('PKR 100,000'), findsOneWidget);
   });

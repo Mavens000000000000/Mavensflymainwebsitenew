@@ -30,6 +30,7 @@
 /// locally from the same draft.
 library;
 
+import '../../../core/utils/format.dart' show money2;
 import '../../../data/fx_api.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import '../../../core/utils/export/umrah_voucher_pdf.dart';
@@ -92,6 +93,23 @@ typedef _RecentQuotation = ({
 /// masters read lands). [UnconnectedQuotationAdapter]
 /// stays for tests / offline use: every call fails honestly — the wizard
 /// never pretends a save happened.
+Future<FxStamp> _liveDailyRate(String currency) =>
+    const FxApi().rate(currency);
+
+/// How a rate picked from Service Rate Management goes onto a line
+/// (QA-03/QA-04): in [currency] at [factor] times the stored rate, with
+/// a [note] saying so; or not filled in at all, with [warning] saying
+/// why.
+class _PickPrice {
+  const _PickPrice(this.currency, this.factor,
+      {this.note = '', this.warning});
+  final String currency;
+  final double factor;
+  final String note;
+  final String? warning;
+  bool get filled => warning == null;
+}
+
 class AdminQuotationBuilder extends StatefulWidget {
   // The adapter is not const (its transport holds state), so the
   // default is applied in the initializer, not the parameter list.
@@ -106,8 +124,14 @@ class AdminQuotationBuilder extends StatefulWidget {
     this.onSaved,
     this.draftStore,
     this.loadAgents = fetchQuotationAgents,
+    this.dailyRate = _liveDailyRate,
     super.key,
   }) : adapter = adapter ?? LiveQuotationAdapter();
+
+  /// The Daily ROE of a currency (rupees per unit). A rate in dollars
+  /// or dirhams picked from Service Rate Management is turned into
+  /// rupees at it (QA-04). Tests pass their own.
+  final Future<FxStamp> Function(String currency) dailyRate;
 
   /// The agent accounts of Agent Management, for a B2B quotation.
   final Future<List<QuotationAgent>> Function() loadAgents;
@@ -192,7 +216,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// A new quotation starts at today's SAR rate from Daily ROE.
   Future<void> _loadDailyRoe() async {
     try {
-      final s = await const FxApi().rate('SAR');
+      final s = await widget.dailyRate('SAR');
       if (!mounted || _roeTouched || s.missing || s.value <= 0) return;
       setState(() {
         _roe = s.value;
@@ -923,7 +947,62 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       label: 'Hotel line: check-out must be after check-in',
       ok: !_hotels.any(hotelLineDatesInvalid),
     ),
+    // QA-04: a quotation has one rate of exchange, SAR to PKR. A line
+    // in any other currency (saved before the pick refused them) was
+    // priced as if in riyals; Save stays off until it is put right.
+    (
+      label: 'Every line priced in SAR or PKR',
+      ok: !quotationHasOtherCurrency(
+        transport: _transport,
+        services: _services,
+      ),
+    ),
   ];
+
+  /// QA-03/QA-04: how a picked rate goes onto a line. A SAR or PKR rate
+  /// keeps its own currency (a rupee rate is never priced as riyals);
+  /// a rate in any other currency is turned into rupees at its Daily
+  /// ROE, or left for staff to type when Daily ROE has none.
+  Future<_PickPrice> _pickPrice(MasterRow m) async {
+    final cur = rateCurrencyOf(m.currency);
+    if (quotationLineCurrencies.contains(cur)) return _PickPrice(cur, 1);
+    FxStamp? stamp;
+    try {
+      stamp = await widget.dailyRate(cur);
+    } catch (_) {}
+    final fx = stamp == null || stamp.missing ? 0.0 : stamp.value;
+    if (fx <= 0) {
+      return _PickPrice('', 0,
+          warning: 'This rate is in $cur. Daily ROE Management has no '
+              '$cur rate, so the price was not filled in. Add the $cur '
+              'rate there, or type the price in SAR or PKR.');
+    }
+    final which = stamp!.source == 'standing'
+        ? 'the standing rate (no daily rate set today)'
+        : 'the daily rate';
+    return _PickPrice('PKR', fx,
+        note: 'The rate is in $cur: turned into rupees at $which, '
+            '1 $cur = PKR ${stamp.rate}.');
+  }
+
+  /// Calls [apply] with the picked rate's price: at once for a SAR or
+  /// PKR rate, after the Daily ROE lookup for any other. A dialog
+  /// closed while the lookup runs is left alone.
+  void _withPickPrice(MasterRow m, void Function(_PickPrice) apply) {
+    final cur = rateCurrencyOf(m.currency);
+    if (quotationLineCurrencies.contains(cur)) {
+      apply(_PickPrice(cur, 1));
+      return;
+    }
+    _pickPrice(m).then((p) {
+      if (!mounted) return;
+      try {
+        apply(p);
+      } on FlutterError {
+        // The line's dialog was closed before the rate came back.
+      }
+    });
+  }
 
   bool get _ready => _readiness.every((r) => r.ok);
 
@@ -1236,6 +1315,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       );
       return;
     }
+    // QA-04/QR-3: a line saved in dollars or dirhams is never
+    // invoiced as riyals.
+    final refusal = quotationInvoiceRefusal(_draft());
+    if (refusal != null) {
+      showRootSnack(refusal, error: true);
+      return;
+    }
     final prefill = quotationToInvoicePrefill(_draft(), quotationNo: no);
     if (prefill.items.isEmpty) {
       showRootSnack(
@@ -1366,7 +1452,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       await _createInvoice();
     } else if (next == 'amend') {
       final prefill = quotationToInvoicePrefill(_draft(), quotationNo: no);
-      if (prefill.items.isEmpty) {
+      final refusal = quotationInvoiceRefusal(_draft());
+      if (refusal != null) {
+        showRootSnack(refusal, error: true);
+      } else if (prefill.items.isEmpty) {
         showRootSnack('This quotation has no priced lines.', error: true);
       } else {
         await showAmendQuotation(
@@ -1611,6 +1700,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       pricing: pricing,
       sections: sections,
       byAge: ageBreakdown(_visas, _services, pricing.roe),
+      perPersonCount: perPersonTravellers(_header,
+          hotels: _hotels,
+          visas: _visas,
+          transport: _transport,
+          services: _services),
       terms: loadQuotationTerms(settings, _language),
       included: loadIncluded(settings),
       excluded: loadExcluded(settings),
@@ -3225,7 +3319,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   }
 
   Widget _hotelSummaryRow(HotelLine h, int i) {
-    final total = hotelLineTotalSar(h);
+    // In the hotel's own currency (QA-03): a hotel priced in rupees
+    // reads in rupees.
+    final total = hotelLineTotal(h);
     final nights = h.nights;
     final digest = [
       if (h.city.isNotEmpty) h.city,
@@ -3239,7 +3335,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       title:
           '${i + 1}. ${h.hotel.trim().isEmpty ? 'New hotel line' : h.hotel.trim()}',
       digest: digest,
-      totalText: 'SAR ${_grouped(total)}',
+      totalText: '${h.inPkr ? 'PKR' : 'SAR'} ${_grouped(total)}',
       priced: hotelLineIsPriced(h),
       started: h.hotel.trim().isNotEmpty || h.rateSar > 0,
       onTap: () => _editHotelLine(i),
@@ -3269,26 +3365,46 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     var showOptions = false;
     String? pickedName;
     var pickEpoch = 0;
+    // QA-03/QA-04: what the picked rate's currency did to the line.
+    String? pickWarning;
+    var pickNote = '';
+    var open = true;
 
     void applyPick(MasterRow m, void Function(VoidCallback) setDlg) {
-      setDlg(() {
-        draft = draft.copyWith(
-          hotel: m.name,
-          city: m.city,
-          stars: m.stars,
-          roomType: m.roomType.isNotEmpty ? m.roomType : draft.roomType,
-          rateSar: _masterRate(m),
-          extraBedRatePerNightSar: m.extraBedRateSar,
-        );
-        pickEpoch++;
-        nameCtrl.text = m.name;
-        nameCtrl.selection = TextSelection.collapsed(
-          offset: nameCtrl.text.length,
-        );
-        pickedName = m.name;
-        showOptions = false;
-        dlgInvalid.remove('hotel-$k-rate');
-        dlgInvalid.remove('hotel-$k-bedrate');
+      // QA-05: a rate per person prices by travellers, a rate per room
+      // by rooms; a rate naming no basis leaves the line's own.
+      final basis = hotelBasisOf(m.basis);
+      final rate = _masterRate(m);
+      _withPickPrice(m, (price) {
+        if (!open) return;
+        setDlg(() {
+          draft = draft.copyWith(
+            hotel: m.name,
+            city: m.city,
+            stars: m.stars,
+            roomType: m.roomType.isNotEmpty ? m.roomType : draft.roomType,
+            basis: basis,
+          );
+          if (price.filled) {
+            draft = draft.copyWith(
+              rateSar: money2(rate * price.factor).toDouble(),
+              extraBedRatePerNightSar:
+                  money2(m.extraBedRateSar * price.factor).toDouble(),
+              currency: price.currency,
+            );
+            dlgInvalid.remove('hotel-$k-rate');
+            dlgInvalid.remove('hotel-$k-bedrate');
+          }
+          pickWarning = price.warning;
+          pickNote = price.note;
+          pickEpoch++;
+          nameCtrl.text = m.name;
+          nameCtrl.selection = TextSelection.collapsed(
+            offset: nameCtrl.text.length,
+          );
+          pickedName = m.name;
+          showOptions = false;
+        });
       });
     }
 
@@ -3297,11 +3413,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       barrierDismissible: false,
       builder: (dlgCtx) => StatefulBuilder(
         builder: (dlgCtx, setDlg) {
-          final total = hotelLineTotalSar(draft);
+          final total = hotelLineTotal(draft);
+          final cur = draft.inPkr ? 'PKR' : 'SAR';
           final perRoom = draft.basis == RateBasis.perRoom;
           final nights = draft.nights;
           final digest = total > 0 && nights != null
-              ? 'SAR ${_grouped(draft.rateSar)} × '
+              ? '$cur ${_grouped(draft.rateSar)} × '
                     '${perRoom ? '${draft.rooms} ${_plural(draft.rooms, 'room', 'rooms')}' : '${draft.pax} ${_plural(draft.pax, 'traveller', 'travellers')}'}'
                     ' × $nights ${_plural(nights, 'night', 'nights')}'
                     '${draft.extraBeds > 0 ? ' + ${draft.extraBeds} ${_plural(draft.extraBeds, 'extra bed', 'extra beds')}' : ''}'
@@ -3336,7 +3453,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             dlgCtx: dlgCtx,
             title: isNew ? 'Add hotel line' : 'Edit hotel line',
             icon: Icons.hotel_outlined,
-            totalText: 'SAR ${_grouped(total)}',
+            totalText: '$cur ${_grouped(total)}',
             digest: digest,
             canSave: dlgInvalid.isEmpty,
             onCancel: () => Navigator.of(dlgCtx).pop(),
@@ -3364,6 +3481,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   showOptions = v.trim().isNotEmpty;
                   if (pickedName != null && v != pickedName) {
                     pickedName = null;
+                    pickWarning = null;
+                    pickNote = '';
                   }
                 }),
                 onPick: (m) => applyPick(m, setDlg),
@@ -3372,6 +3491,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   if (m != null) applyPick(m, setDlg);
                 },
               ),
+              if (pickWarning != null) _errorText(pickWarning!),
+              if (pickNote.isNotEmpty) _helperText(pickNote),
               _miniHeader('Stay'),
               _fieldRow([
                 _dateButton(
@@ -3475,13 +3596,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 _dlgNumField(
                   fieldKey: 'hotel-$k-bedrate',
                   epoch: pickEpoch,
-                  label: 'Extra-bed rate / night (SAR)',
+                  label: 'Extra-bed rate / night ($cur)',
                   initialValue: draft.extraBedRatePerNightSar,
                   invalid: dlgInvalid,
                   setDlg: setDlg,
                   onChanged: (v) =>
                       draft = draft.copyWith(extraBedRatePerNightSar: v),
-                  helper: 'SAR per extra bed, per night.',
+                  helper: '$cur per extra bed, per night.',
                 ),
               ],
               _miniHeader('Price'),
@@ -3527,18 +3648,32 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               _dlgNumField(
                 fieldKey: 'hotel-$k-rate',
                 epoch: pickEpoch,
-                label: 'Rate (SAR)',
+                label: 'Rate ($cur)',
                 initialValue: draft.rateSar,
                 invalid: dlgInvalid,
                 setDlg: setDlg,
                 onChanged: (v) => draft = draft.copyWith(rateSar: v),
-                helper: 'SAR per night.',
+                helper: '$cur per night.',
+              ),
+              // QA-03: a hotel may be priced in rupees; it then stays
+              // in rupees on the quotation, the PDF and the invoice.
+              _dropdownField<String>(
+                label: 'Currency',
+                value: cur,
+                items: quotationLineCurrencies,
+                display: (c) => c,
+                onChanged: (c) {
+                  if (c != null) {
+                    setDlg(() => draft = draft.copyWith(currency: c));
+                  }
+                },
               ),
             ],
           );
         },
       ),
     );
+    open = false;
     nameCtrl.dispose();
   }
 
@@ -3812,24 +3947,38 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     var showOptions = false;
     String? pickedName;
     var pickEpoch = 0;
+    // QA-04: what the picked rate's currency did to the line.
+    String? pickWarning;
+    var pickNote = '';
+    var open = true;
 
     void applyPick(MasterRow m, void Function(VoidCallback) setDlg) {
-      setDlg(() {
-        draft = draft.copyWith(
-          service: m.name,
-          route: m.route,
-          vehicle: m.vehicle,
-          rate: _masterRate(m),
-          currency: m.currency,
-        );
-        pickEpoch++;
-        nameCtrl.text = m.name;
-        nameCtrl.selection = TextSelection.collapsed(
-          offset: nameCtrl.text.length,
-        );
-        pickedName = m.name;
-        showOptions = false;
-        dlgInvalid.remove('trn-$k-rate');
+      final rate = _masterRate(m);
+      _withPickPrice(m, (price) {
+        if (!open) return;
+        setDlg(() {
+          draft = draft.copyWith(
+            service: m.name,
+            route: m.route,
+            vehicle: m.vehicle,
+          );
+          if (price.filled) {
+            draft = draft.copyWith(
+              rate: money2(rate * price.factor).toDouble(),
+              currency: price.currency,
+            );
+            dlgInvalid.remove('trn-$k-rate');
+          }
+          pickWarning = price.warning;
+          pickNote = price.note;
+          pickEpoch++;
+          nameCtrl.text = m.name;
+          nameCtrl.selection = TextSelection.collapsed(
+            offset: nameCtrl.text.length,
+          );
+          pickedName = m.name;
+          showOptions = false;
+        });
       });
     }
 
@@ -3880,6 +4029,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   showOptions = v.trim().isNotEmpty;
                   if (pickedName != null && v != pickedName) {
                     pickedName = null;
+                    pickWarning = null;
+                    pickNote = '';
                   }
                 }),
                 onPick: (m) => applyPick(m, setDlg),
@@ -3888,6 +4039,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   if (m != null) applyPick(m, setDlg);
                 },
               ),
+              if (pickWarning != null) _errorText(pickWarning!),
+              if (pickNote.isNotEmpty) _helperText(pickNote),
               _dateButton(
                 label: 'Travel date',
                 value: draft.date,
@@ -3964,23 +4117,42 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   helper: 'Per unit, in the currency below.',
                 ),
               ]),
-              _dropdownField<String>(
-                label: 'Currency',
-                value: draft.currency,
-                items: const ['SAR', 'PKR'],
-                display: (c) => c,
-                onChanged: (c) {
-                  if (c != null) {
-                    setDlg(() => draft = draft.copyWith(currency: c));
-                  }
-                },
+              _lineCurrencyField(
+                draft.currency,
+                (c) => setDlg(() => draft = draft.copyWith(currency: c)),
               ),
             ],
           );
         },
       ),
     );
+    open = false;
     nameCtrl.dispose();
+  }
+
+  /// QA-04: the currency of a transport or service line: SAR or PKR. A
+  /// line saved in any other currency shows no choice made and says
+  /// so, until staff choose SAR or PKR and type the price in it.
+  Widget _lineCurrencyField(String current, ValueChanged<String> onPick) {
+    final cur = current.trim().toUpperCase();
+    final ok = quotationCurrencyOk(cur);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _dropdownField<String?>(
+          label: 'Currency',
+          value: ok ? (cur.isEmpty ? 'SAR' : cur) : null,
+          items: quotationLineCurrencies,
+          display: (c) => c ?? '',
+          onChanged: (c) {
+            if (c != null) onPick(c);
+          },
+        ),
+        if (!ok)
+          _errorText('This line is in $cur. A quotation is priced in SAR '
+              'or PKR: choose one and type the price in it.'),
+      ],
+    );
   }
 
   /// The service block's wording for the chosen service: a flight is a
@@ -4136,25 +4308,42 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     String? pickedName;
     var pickEpoch = 0;
 
+    // QA-04: what the picked rate's currency did to the line.
+    String? pickWarning;
+    var pickNote = '';
+    var open = true;
+
     void applyPick(MasterRow m, void Function(VoidCallback) setDlg) {
-      setDlg(() {
-        draft = draft.copyWith(
-          service: m.name,
-          route: m.route,
-          rate: _masterRate(m),
-          currency: m.currency,
-          type: m.category.isNotEmpty ? m.category : null,
-        );
-        childRate = _visaMasterRate(m, 'Child');
-        infantRate = _visaMasterRate(m, 'Infant');
-        pickEpoch++;
-        nameCtrl.text = m.name;
-        nameCtrl.selection = TextSelection.collapsed(
-          offset: nameCtrl.text.length,
-        );
-        pickedName = m.name;
-        showOptions = false;
-        dlgInvalid.remove('svc-$k-rate');
+      final rate = _masterRate(m);
+      final child = _visaMasterRate(m, 'Child');
+      final infant = _visaMasterRate(m, 'Infant');
+      _withPickPrice(m, (price) {
+        if (!open) return;
+        setDlg(() {
+          draft = draft.copyWith(
+            service: m.name,
+            route: m.route,
+            type: m.category.isNotEmpty ? m.category : null,
+          );
+          if (price.filled) {
+            draft = draft.copyWith(
+              rate: money2(rate * price.factor).toDouble(),
+              currency: price.currency,
+            );
+            childRate = money2(child * price.factor).toDouble();
+            infantRate = money2(infant * price.factor).toDouble();
+            dlgInvalid.remove('svc-$k-rate');
+          }
+          pickWarning = price.warning;
+          pickNote = price.note;
+          pickEpoch++;
+          nameCtrl.text = m.name;
+          nameCtrl.selection = TextSelection.collapsed(
+            offset: nameCtrl.text.length,
+          );
+          pickedName = m.name;
+          showOptions = false;
+        });
       });
     }
 
@@ -4230,6 +4419,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   showOptions = v.trim().isNotEmpty;
                   if (pickedName != null && v != pickedName) {
                     pickedName = null;
+                    pickWarning = null;
+                    pickNote = '';
                   }
                 }),
                 onPick: (m) => applyPick(m, setDlg),
@@ -4241,6 +4432,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   if (m != null) applyPick(m, setDlg);
                 },
               ),
+              if (pickWarning != null) _errorText(pickWarning!),
+              if (pickNote.isNotEmpty) _helperText(pickNote),
               _moreToggle(
                 expanded: moreOpen,
                 digest: moreDigest,
@@ -4379,22 +4572,16 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     ),
                   ]),
               ],
-              _dropdownField<String>(
-                label: 'Currency',
-                value: draft.currency,
-                items: const ['SAR', 'PKR'],
-                display: (c) => c,
-                onChanged: (c) {
-                  if (c != null) {
-                    setDlg(() => draft = draft.copyWith(currency: c));
-                  }
-                },
+              _lineCurrencyField(
+                draft.currency,
+                (c) => setDlg(() => draft = draft.copyWith(currency: c)),
               ),
             ],
           );
         },
       ),
     );
+    open = false;
     nameCtrl.dispose();
   }
 

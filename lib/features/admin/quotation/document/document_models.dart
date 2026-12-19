@@ -316,6 +316,7 @@ class QuotationDocument {
     this.sections = const <DocumentSection>[],
     this.pricing = const DocumentPriceSummary(),
     this.byAge = const [],
+    this.perPersonCount,
     this.terms = const <String>[],
     this.included = const <String>[],
     this.excluded = const <String>[],
@@ -324,6 +325,11 @@ class QuotationDocument {
   });
 
   final DocumentTheme theme;
+
+  /// QA-08: the travellers a "per person" figure is shared over, when
+  /// the wiring knows it (infants nobody charges are not counted);
+  /// null reads as every traveller ([totalPax]).
+  final int? perPersonCount;
 
   /// Per-quotation language (English default). Mirrors [DocumentTheme].
   final DocumentLanguage language;
@@ -381,7 +387,7 @@ class QuotationDocument {
 
   int get totalPax => adults + children + infants;
   int? get tripDays => takeOff != null && returnDate != null
-      ? returnDate!.difference(takeOff!).inDays
+      ? calendarDaysBetween(takeOff!, returnDate!)
       : null;
 
   /// Builds a display document from builder models. Pure mapping — no
@@ -396,6 +402,7 @@ class QuotationDocument {
     required List<DocumentSection> sections,
     required List<String> terms,
     List<AgePrice> byAge = const [],
+    int? perPersonCount,
     List<String> included = const <String>[],
     List<String> excluded = const <String>[],
     String journeyTitle = '',
@@ -437,6 +444,7 @@ class QuotationDocument {
       sections: sections,
       pricing: pricing,
       byAge: byAge,
+      perPersonCount: perPersonCount,
       terms: terms,
       included: included,
       excluded: excluded,
@@ -587,9 +595,87 @@ class ReceiptDocument {
 /// One age group's price on a quotation: how many, the rate each, and
 /// what they come to together.
 class AgePrice {
-  const AgePrice(this.label, this.qty, this.subtotalPkr);
+  const AgePrice(this.label, this.qty, this.subtotalPkr,
+      {this.parts = const []});
   final String label;
+
+  /// The people in the group: its largest line.
   final int qty;
   final double subtotalPkr;
+
+  /// QA-11: (people, rupees per head) for each set of lines covering
+  /// that many people of the group, largest first. One part when every
+  /// line covers the whole group. Empty for a group not charged.
+  final List<(int, double)> parts;
+
   double get ratePkr => qty == 0 ? 0 : subtotalPkr / qty;
+
+  /// QA-08: a group listed by age that pays nothing (a free infant).
+  bool get isFree => subtotalPkr <= 0;
+
+  /// True when every person in the group pays the same: one rate.
+  bool get uniform =>
+      parts.isEmpty || (parts.length == 1 && parts.first.$1 == qty);
+
+  /// The line the document prints, adding up to [subtotalPkr]. [money]
+  /// formats a whole-rupee figure ("150,000"), as the document prints
+  /// its amounts; [cents], when given, a figure to the paisa
+  /// ("23,668.50").
+  ///
+  /// QR-5 (the QA-12 rule, as on the invoice): "n × PKR rate" is
+  /// printed only when it multiplies out exactly to the subtotal
+  /// printed. A riyal rate at a fractional ROE often does not (3 × SAR
+  /// 485 at 76.35 is PKR 111,089.25, so "3 × PKR 37,030" would be
+  /// 111,090): the line then says what the group comes to in all and
+  /// about how much each.
+  String describe(String Function(double) money,
+      {String Function(double)? cents}) {
+    if (isFree) return '$label: $qty, not charged';
+    final steps = uniform ? [(qty, ratePkr)] : parts;
+    // A rate printed exactly: in whole rupees, or to the paisa.
+    String? exact(double r) {
+      if ((r - r.roundToDouble()).abs() < 0.005) {
+        return money(r.roundToDouble());
+      }
+      final paisa = r * 100;
+      if (cents != null && (paisa - paisa.roundToDouble()).abs() < 0.0005) {
+        return cents(paisa.roundToDouble() / 100);
+      }
+      return null;
+    }
+
+    final shown = [for (final (_, r) in steps) exact(r)];
+    final printed = subtotalPkr.roundToDouble();
+    var product = 0.0;
+    for (final (n, r) in steps) {
+      product += n * ((r * 100).roundToDouble() / 100);
+    }
+    if ((subtotalPkr - printed).abs() < 0.005 &&
+        shown.every((s) => s != null) &&
+        (product - printed).abs() < 0.005) {
+      final sum = [
+        for (var i = 0; i < steps.length; i++)
+          '${steps[i].$1} × PKR ${shown[i]}',
+      ].join(' + ');
+      return '$label: $sum = PKR ${money(subtotalPkr)}';
+    }
+    if (steps.length == 1) {
+      return '$label: $qty, PKR ${money(subtotalPkr)} in all '
+          '(about PKR ${money(ratePkr)} each)';
+    }
+    // A part is said exactly when it comes to whole rupees itself.
+    bool wholePart(int i) {
+      final (n, r) = steps[i];
+      final v = n * ((r * 100).roundToDouble() / 100);
+      return shown[i] != null && (v - v.roundToDouble()).abs() < 0.005;
+    }
+
+    final each = [
+      for (var i = 0; i < steps.length; i++)
+        wholePart(i)
+            ? '${steps[i].$1} at PKR ${shown[i]} each'
+            : '${steps[i].$1} at about PKR ${money(steps[i].$2)} each',
+    ].join(', ');
+    return '$label: PKR ${money(subtotalPkr)} in all ($each)';
+  }
 }
