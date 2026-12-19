@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
+import 'package:mavensfly/data/sale_agent.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/core/utils/export/invoice_pdf.dart';
@@ -211,7 +212,30 @@ Future<void> _rate(WidgetTester t, String text) async {
   await t.pumpAndSettle();
 }
 
+/// Invoices now name the sale agent (owner, 19 Dec): a login that may
+/// choose must answer before Save. These tests are about money, so they
+/// answer "No sale agent (office sale)" when nothing is chosen yet.
+Future<void> _officeSaleIfAsked(WidgetTester t) async {
+  final box = find.byKey(const ValueKey('invoice-sale-agent'));
+  if (box.evaluate().isEmpty) return;
+  final field = find.descendant(
+      of: box, matching: find.byType(DropdownButtonFormField<String>));
+  if (field.evaluate().isEmpty) return;
+  if (t.state<FormFieldState<String>>(field).value != null) return;
+  await t.ensureVisible(box);
+  await t.tap(box, warnIfMissed: false);
+  for (var i = 0; i < 6; i++) {
+    await t.pump(const Duration(milliseconds: 100));
+  }
+  await t.tap(find.text(kOfficeSaleLabel).last);
+  for (var i = 0; i < 6; i++) {
+    await t.pump(const Duration(milliseconds: 100));
+  }
+}
+
+
 Future<void> _save(WidgetTester t) async {
+  await _officeSaleIfAsked(t);
   await t.tap(find.byKey(const ValueKey('invoice-save')));
   await t.pump();
   await t.pump(const Duration(milliseconds: 300));
