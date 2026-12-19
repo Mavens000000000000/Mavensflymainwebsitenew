@@ -12,6 +12,13 @@ const MAX_ROWS = 500;
 
 const clip = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
 
+/** `Male` / `Female` as the register keeps it, else "". */
+function genderOf(v) {
+  const t = clip(v, 20).toLowerCase();
+  return t === "male" || t === "m" ? "Male"
+    : t === "female" || t === "f" ? "Female" : "";
+}
+
 /** A real `yyyy-MM-dd` calendar date, or "". */
 function isoDate(v) {
   const s = clip(v, 10);
@@ -63,6 +70,7 @@ function validateImport(body) {
       passportExpiry: isoDate(r.passportExpiry),
       dateOfBirth: isoDate(r.dateOfBirth),
       nationality: clip(r.nationality, 40),
+      gender: genderOf(r.gender),
     });
   }
   return { ok: true, value: { accountId, source: clip(b.source, 120),
@@ -94,6 +102,7 @@ function publicTraveller(id, d) {
     passportExpiry: t.passportExpiry || "",
     dateOfBirth: t.dateOfBirth || "",
     nationality: t.nationality || "",
+    gender: t.gender || "",
     source: t.source || "",
     addedAt: t.addedAt || "",
     posted: (Array.isArray(t.posted) ? t.posted : []).map((p) => ({
@@ -104,5 +113,61 @@ function publicTraveller(id, d) {
   };
 }
 
-module.exports = { CASH, MAX_ROWS, isoDate, travellerKey, travellerId,
-  validateImport, validatePost, publicTraveller };
+/**
+ * Checks a "used on a document, post to the account" request: the
+ * travellers chosen from the register for an invoice, its vendor
+ * bill, a booking or a voucher. Status and link only — no money.
+ */
+function validatePostUse(body) {
+  const b = body || {};
+  const rows = Array.isArray(b.travellers) ? b.travellers : [];
+  if (!rows.length) return { ok: false, error: "No traveller was named." };
+  if (rows.length > MAX_ROWS) {
+    return { ok: false, error: "Too many travellers in one press." };
+  }
+  const invoice = clip(b.invoice, 60);
+  const booking = clip(b.booking, 60);
+  if (!invoice && !booking) {
+    return { ok: false, error: "The document is missing." };
+  }
+  const travellers = [];
+  for (const r of rows) {
+    const t = r || {};
+    const name = clip(t.name, 80);
+    if (!name) continue;
+    travellers.push({
+      name,
+      passportNumber: clip(t.passportNumber, 20).toUpperCase(),
+      passportExpiry: isoDate(t.passportExpiry),
+      dateOfBirth: isoDate(t.dateOfBirth),
+      nationality: clip(t.nationality, 40),
+      gender: genderOf(t.gender),
+      account: clip(t.account, 120),
+    });
+  }
+  if (!travellers.length) {
+    return { ok: false, error: "No traveller was named." };
+  }
+  return { ok: true, value: { travellers, invoice, booking,
+    service: clip(b.service, 40), accountName: clip(b.accountName, 120),
+    accountType: ["agent", "customer", "cash"].includes(b.accountType)
+      ? b.accountType : "" } };
+}
+
+/**
+ * [posted] with one use added, or unchanged when this document
+ * already holds the traveller: re-saving an invoice never posts a
+ * traveller twice.
+ */
+function mergePostedUse(posted, use) {
+  const list = Array.isArray(posted) ? posted : [];
+  const same = list.some((p) =>
+    (use.invoice && (p.invoice || "") === use.invoice) ||
+    (!use.invoice && use.booking && (p.booking || "") === use.booking &&
+      (p.service || "") === (use.service || "")));
+  return same ? list : [...list, use];
+}
+
+module.exports = { CASH, MAX_ROWS, isoDate, genderOf, travellerKey,
+  travellerId, validateImport, validatePost, validatePostUse,
+  mergePostedUse, publicTraveller };

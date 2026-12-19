@@ -114,6 +114,14 @@ int? costLineIndexOf(String description) {
   return n == null || n < 1 ? null : n - 1;
 }
 
+/// Every invoice line (from 0) a posted cost was entered for — one
+/// bill normally covers one line, but a bill entered against several
+/// lines of the same vendor carries a tag for each.
+List<int> costLineIndexesOf(String description) => [
+      for (final m in RegExp(r' — Line (\d+): ').allMatches(description))
+        if (int.tryParse(m.group(1)!) case final int n when n >= 1) n - 1,
+    ];
+
 /// The vendors offered for a cost of [service]: those marked as
 /// supplying it. When none is marked yet, or [all] is asked for, every
 /// vendor. [keep] (the vendor already chosen) is never dropped.
@@ -163,6 +171,73 @@ Map<String, List<FinTxn>> standingCostBills(List<FinTxn> txns) {
 }
 
 String costRef(String invoiceNumber, int n) => '$invoiceNumber-COST-$n';
+
+/// A vendor cost entered with a service line while the invoice is
+/// being made: the vendor chosen in the COST AND MARGIN box, the
+/// actual cost in the vendor's currency and its rupee value. It
+/// becomes a Vendor Bill when the invoice saves; left unchosen
+/// (no link), nothing posts, exactly as before.
+typedef ServiceCostLink = ({
+  String vendorId,
+  String vendorName,
+  String service,
+  String currency,
+  num fxAmount,
+  double fxRate,
+  num amountPkr,
+
+  /// Owner rule: costing is entered per person, never as a lump-sum
+  /// total. [fxAmount]/[amountPkr] are the bill totals the ledger
+  /// posts; these carry the per-person working behind them.
+  int persons,
+  num perPersonFx,
+  num perPersonPkr,
+});
+
+/// The per-person cost working as it is written on the vendor bill:
+/// `SAR 470 per person × 3 persons = SAR 1,410 at 77 = PKR 108,570`.
+String perPersonCostWords({
+  required String currency,
+  required num perPersonFx,
+  required int persons,
+  required num fxAmount,
+  required double fxRate,
+  required num amountPkr,
+}) {
+  final money = MoneyFormat();
+  final who = '$persons person${persons == 1 ? '' : 's'}';
+  if (currency == 'PKR') {
+    return 'PKR ${money.format(perPersonFx)} per person × $who '
+        '= PKR ${money.format(amountPkr)}';
+  }
+  return '$currency ${money.format(perPersonFx)} per person × $who '
+      '= $currency ${money.format(fxAmount)} '
+      'at ${money.format(fxRate)} = PKR ${money.format(amountPkr)}';
+}
+
+/// Is [link]'s bill for line [lineIndex] already standing in [txns]?
+/// The same vendor, the same amount, tagged for the same line: a
+/// re-save must never post it twice.
+bool serviceCostAlreadyPosted(
+    String invoiceNumber, ServiceCostLink link, int lineIndex,
+    Iterable<FinTxn> txns) {
+  final tag = ' — Line ${lineIndex + 1}: ';
+  final reversed = {
+    for (final t in txns)
+      if (t.voucher == VoucherType.journal &&
+          !t.voided &&
+          t.refNo.endsWith('-REV'))
+        t.refNo,
+  };
+  return txns.any((t) =>
+      t.voucher == VoucherType.bill &&
+      !t.voided &&
+      t.refNo.startsWith('$invoiceNumber-COST-') &&
+      !reversed.contains(costReversalRef(t.refNo)) &&
+      t.partyId == link.vendorId &&
+      t.amountPkr == link.amountPkr &&
+      t.description.contains(tag));
+}
 String costReversalRef(String billRef) => '$billRef-REV';
 
 /// The ledger document id for a reference: one document per reference,
@@ -355,6 +430,7 @@ FinTxn buildCostBill({
   String currency = 'PKR',
   num fxAmount = 0,
   double fxRate = 1,
+  String invoiceId = '',
 }) =>
     FinTxn(
       voucher: VoucherType.bill,
@@ -366,7 +442,7 @@ FinTxn buildCostBill({
       // The rules require a voucher tied to an invoice to carry that
       // invoice's department.
       dept: invoice.dept,
-      invoiceId: invoice.id,
+      invoiceId: invoiceId.isEmpty ? invoice.id : invoiceId,
       description: [
         'Cost of invoice ${invoice.number}',
         kCostServices[service]!,
@@ -397,8 +473,12 @@ FinTxn buildCostReversal(FinTxn bill,
       partyId: bill.partyId,
       dept: bill.dept,
       invoiceId: bill.invoiceId,
+      // Carry the bill's own words (invoice, service, vendor, the
+      // entered line) so the reversal voucher shows what it reverses,
+      // not only the reference it takes back.
       description: [
         'Reversal of ${bill.refNo}',
+        if (bill.description.trim().isNotEmpty) bill.description.trim(),
         if (reason.trim().isNotEmpty) reason.trim(),
       ].join(' — '),
       refNo: costReversalRef(bill.refNo),

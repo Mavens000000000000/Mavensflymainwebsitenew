@@ -7,7 +7,8 @@ import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
-import '../../../data/invoice_service_lines.dart' show kRupeeSourceLabel;
+import '../../../data/invoice_service_lines.dart'
+    show kRupeeSourceLabel, perPersonCalculation;
 import '../../../data/models/cms_models.dart';
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
@@ -172,6 +173,16 @@ Future<Uint8List> buildInvoicePdfBytes(
           s.trim(),
     ];
     final facts = [
+      // Per service, per person, rate first — never a lump-sum total
+      // alone (owner rule). A hotel line's figure is its per-person
+      // share of the room total, labelled as such.
+      if (!isReceipt)
+        ItemDetail(
+            'Per person',
+            perPersonCalculation(item,
+                currency: cur,
+                total: inFx ? lineFx(item) : item.totalPkr,
+                unit: inFx ? item.unitFx : item.unitPkr)),
       if (rest.isNotEmpty && shown.isNotEmpty && shown.length <= 2)
         ItemDetail('Details', rest.join(' · ')),
       ...shown,
@@ -425,6 +436,53 @@ Future<Uint8List> buildInvoicePdfBytes(
               ),
           ],
         ),
+        if (!isReceipt) ...[
+          pw.SizedBox(height: 12),
+          // The whole working at the end, per service per person,
+          // then the grand total in the totals block below it.
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.symmetric(
+                horizontal: 14, vertical: 10),
+            decoration: pw.BoxDecoration(
+              color: mfPaper,
+              borderRadius: pw.BorderRadius.circular(6),
+              border: pw.Border.all(color: mfAccentSoft, width: 0.8),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text('CALCULATION — PER SERVICE, PER PERSON',
+                    style: pw.TextStyle(
+                        color: mfNavy,
+                        fontSize: 8.5,
+                        fontWeight: pw.FontWeight.bold,
+                        letterSpacing: 1.2)),
+                pw.SizedBox(height: 4),
+                for (final (i, item) in doc.items.indexed)
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.only(bottom: 2),
+                    child: pw.Text(
+                        '${i + 1}. ${item.cleanHeading}: '
+                        '${perPersonCalculation(item, currency: cur, total: inFx ? lineFx(item) : item.totalPkr, unit: inFx ? item.unitFx : item.unitPkr)}',
+                        style: const pw.TextStyle(fontSize: 8.5)),
+                  ),
+                pw.Divider(color: mfAccentSoft, thickness: .6),
+                pw.Text(
+                    'Grand total: $cur '
+                    '${_money.format(inFx ? subtotalFx : doc.subtotalPkr)}'
+                    '${(inFx ? doc.discountFx : doc.discountTotalPkr) > 0 ? ' less discount $cur ${_money.format(inFx ? doc.discountFx : doc.discountTotalPkr)}' : ''}'
+                    '${!inFx && doc.marginPkr > 0 ? ' plus service charges $cur ${_money.format(doc.marginPkr)}' : ''}'
+                    '${!inFx && doc.taxPkr > 0 ? ' plus tax & fees $cur ${_money.format(doc.taxPkr)}' : ''}'
+                    '${(inFx ? doc.discountFx : doc.discountTotalPkr) > 0 || (!inFx && (doc.marginPkr > 0 || doc.taxPkr > 0)) ? ' = $cur ${_money.format(inFx ? doc.totalFx : doc.totalPkr)}' : ''}',
+                    style: pw.TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: pw.FontWeight.bold,
+                        color: mfNavy)),
+              ],
+            ),
+          ),
+        ],
         pw.SizedBox(height: 12),
         // Totals block
         pw.Inseparable(

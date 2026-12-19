@@ -426,7 +426,7 @@ void main() {
           t.widget<TextField>(find.byKey(const ValueKey('svc-names')))
               .controller!
               .text,
-          'Ali Raza · AB1234567\nSara Raza · CD7654321');
+          'Ali Raza · Passport AB1234567\nSara Raza · Passport CD7654321');
       expect(
           t.widget<TextField>(find.byKey(const ValueKey('svc-travellers')))
               .controller!

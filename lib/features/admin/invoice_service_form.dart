@@ -11,12 +11,14 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
+import '../../data/invoice_costs.dart' show ServiceCostLink;
 import '../../data/invoice_service_lines.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/travel_package.dart';
 import '../../data/traveller_lists.dart';
 import 'widgets/admin_ui.dart' show dialogWidth;
 import 'widgets/console_components.dart';
+import 'widgets/vendor_field.dart';
 
 List<Airport>? _airports;
 
@@ -32,10 +34,37 @@ Future<List<InvoiceItem>?> showInvoiceServiceForm(
   List<TravelPackage> packages = const [],
   List<Airport>? airports,
   String customerName = '',
+  bool costing = false,
+  String currency = 'PKR',
+  double rate = 0,
+}) async =>
+    (await showInvoiceServiceFormWithCost(context, service,
+            packages: packages,
+            airports: airports,
+            customerName: customerName,
+            costing: costing,
+            currency: currency,
+            rate: rate))
+        ?.lines;
+
+/// The same form, also returning the vendor cost entered in the
+/// COST AND MARGIN box when a vendor was chosen: on invoice save it
+/// posts as that vendor's bill, linked to the invoice line. No
+/// vendor chosen, no cost — the form behaves as it always has.
+/// [vendorLink] is only for a login that may post costs.
+Future<({List<InvoiceItem> lines, ServiceCostLink? cost,
+        List<ListedTraveller> travellers})?>
+    showInvoiceServiceFormWithCost(
+  BuildContext context,
+  InvoiceService service, {
+  List<TravelPackage> packages = const [],
+  List<Airport>? airports,
+  String customerName = '',
 
   /// The cost-and-margin calculator: a login that may enter costs AND
   /// see profit. Everyone else types the selling price.
   bool costing = false,
+  bool vendorLink = false,
 
   /// The invoice's currency: every price in the form is typed in it and
   /// the lines come back in it. [rate] is the invoice's rate of
@@ -44,7 +73,8 @@ Future<List<InvoiceItem>?> showInvoiceServiceForm(
   String currency = 'PKR',
   double rate = 0,
 }) =>
-    showDialog<List<InvoiceItem>>(
+    showDialog<({List<InvoiceItem> lines, ServiceCostLink? cost,
+        List<ListedTraveller> travellers})>(
       context: context,
       builder: (_) => _ServiceForm(
           service: service,
@@ -52,6 +82,7 @@ Future<List<InvoiceItem>?> showInvoiceServiceForm(
           airports: airports,
           customerName: customerName,
           costing: costing,
+          vendorLink: vendorLink,
           currency: currency,
           rate: rate),
     );
@@ -63,10 +94,12 @@ class _ServiceForm extends StatefulWidget {
       this.airports,
       this.customerName = '',
       this.costing = false,
+      this.vendorLink = false,
       this.currency = 'PKR',
       this.rate = 0});
 
   final bool costing;
+  final bool vendorLink;
   final String currency;
   final double rate;
 
@@ -83,6 +116,11 @@ class _ServiceForm extends StatefulWidget {
 class _Passenger {
   final name = TextEditingController();
   final passport = TextEditingController();
+
+  /// The register record behind this row, when chosen from it: its
+  /// gender, birth date and nationality print on the line, and the
+  /// traveller posts to the account when the invoice saves.
+  ListedTraveller? register;
   final ticket = TextEditingController();
   final fare = TextEditingController();
 }
@@ -95,6 +133,13 @@ class _ServiceFormState extends State<_ServiceForm> {
   String _airportBox = '';
   TravelPackage? _package;
   String? _error;
+
+  /// The vendor chosen in the COST AND MARGIN box, if any.
+  final _vendorName = TextEditingController();
+  String _vendorId = '';
+
+  /// Every traveller chosen from the register in this form.
+  final _pickedTravellers = <ListedTraveller>[];
 
   TextEditingController _ctrl(String key, [String initial = '']) =>
       _c.putIfAbsent(key, () => TextEditingController(text: initial));
@@ -150,6 +195,7 @@ class _ServiceFormState extends State<_ServiceForm> {
 
   @override
   void dispose() {
+    _vendorName.dispose();
     for (final c in _c.values) {
       c.dispose();
     }
@@ -295,6 +341,7 @@ class _ServiceFormState extends State<_ServiceForm> {
         pickFor: 'this ${widget.service.label.toLowerCase()}',
         account: widget.customerName);
     if (picked == null || picked.isEmpty) return null;
+    _pickedTravellers.addAll(picked);
     return picked;
   }
 
@@ -320,7 +367,8 @@ class _ServiceFormState extends State<_ServiceForm> {
       for (final t in list) {
         final p = _Passenger()
           ..name.text = t.name
-          ..passport.text = t.passportNumber;
+          ..passport.text = t.passportNumber
+          ..register = t;
         _fill(p.fare, fare, source);
         _passengers.add(p);
       }
@@ -336,8 +384,7 @@ class _ServiceFormState extends State<_ServiceForm> {
       final box = _ctrl(key);
       final lines = [
         ...box.text.split('\n').map((s) => s.trim()).where((s) => s.isNotEmpty),
-        for (final t in list)
-          t.passportNumber.isEmpty ? t.name : '${t.name} · ${t.passportNumber}',
+        for (final t in list) t.detailLine,
       ];
       box.text = lines.join('\n');
       if (countKey != null &&
@@ -403,11 +450,109 @@ class _ServiceFormState extends State<_ServiceForm> {
 
   /// Works the selling price out of the cost: cost in the vendor's
   /// currency, the rate, extra charges and the margin. Internal only:
-  /// nothing here is written on the invoice except the price it gives,
-  /// which goes into each of [boxes]. A cost turned through rupees into
+  /// nothing here is printed on the invoice except the price it gives,
+  /// which goes into each of [boxes]. With a vendor chosen, the
+  /// actual cost also posts to that vendor's ledger on invoice save. A cost turned through rupees into
   /// the invoice's currency keeps where it came from, so the invoice
   /// turns it again when its rate changes.
-  Widget _pricing(String target, List<TextEditingController> Function() boxes) {
+  /// The Vendor Master's service word for this form's service, so
+  /// its vendors are offered first.
+  String get _vendorService => switch (widget.service) {
+        InvoiceService.airTicket => 'flight',
+        InvoiceService.hotel => 'hotel',
+        InvoiceService.visa => 'visa',
+        InvoiceService.transport => 'transport',
+        InvoiceService.umrahPackage => 'umrah',
+      };
+
+  /// The cost service the vendor bill posts under.
+  String get _costService => switch (widget.service) {
+        InvoiceService.airTicket => 'ticketing',
+        InvoiceService.hotel => 'hotels',
+        InvoiceService.visa => 'visas',
+        InvoiceService.transport => 'transport',
+        InvoiceService.umrahPackage => 'umrah',
+      };
+
+  /// Persons this service is for: costing and invoicing are per
+  /// service, per person — never a lump-sum total (owner rule).
+  int get _persons {
+    int n(String k) => int.tryParse(_ctrl(k).text.trim()) ?? 0;
+    return switch (widget.service) {
+      InvoiceService.airTicket => _passengers.length,
+      InvoiceService.hotel => n('guests') + n('children') + n('infants'),
+      InvoiceService.visa ||
+      InvoiceService.umrahPackage =>
+        _byAge ? n('adults') + n('children') + n('infants') : n('travellers'),
+      InvoiceService.transport => n('persons'),
+    };
+  }
+
+  /// The vendor cost entered in the box, or why it cannot post yet.
+  /// No vendor chosen is not a problem: price only, as before.
+  ({ServiceCostLink? cost, String? problem}) _vendorCost() {
+    if (!widget.vendorLink || _vendorName.text.trim().isEmpty) {
+      return (cost: null, problem: null);
+    }
+    if (_vendorId.isEmpty) {
+      return (
+        cost: null,
+        problem: 'Choose the vendor from the list, or add them as a '
+            'new vendor, so the bill reaches their account.'
+      );
+    }
+    double? num(String k) =>
+        double.tryParse(_ctrl(k).text.replaceAll(',', '').trim());
+    final cost = num('pCost');
+    if (cost == null || cost <= 0) {
+      return (
+        cost: null,
+        problem: 'Write the actual cost per person for '
+            '${_vendorName.text.trim()}, or clear the vendor.'
+      );
+    }
+    if (_persons < 1) {
+      return (
+        cost: null,
+        problem: 'Write how many persons this service is for, so the '
+            'per-person cost can post to '
+            '${_vendorName.text.trim()}.'
+      );
+    }
+    final ownRate = _costCurrency != 'PKR' && _costCurrency != _cur;
+    final rate = _costCurrency == 'PKR'
+        ? 1.0
+        : ownRate
+            ? (num('pRate') ?? 0)
+            : widget.rate;
+    if (_costCurrency != 'PKR' && rate <= 0) {
+      return (
+        cost: null,
+        problem: 'Write the rate (PKR per 1 $_costCurrency) so the '
+            'vendor bill can post.'
+      );
+    }
+    return (
+      cost: (
+        vendorId: _vendorId,
+        vendorName: _vendorName.text.trim(),
+        service: _costService,
+        currency: _costCurrency,
+        // Entered per person; the bill the ledger posts is the
+        // per-person cost times the persons, worked out here.
+        fxAmount: _costCurrency == 'PKR' ? 0 : money2(cost * _persons),
+        fxRate: _costCurrency == 'PKR' ? 1 : rate,
+        amountPkr: money2(cost * _persons * rate),
+        persons: _persons,
+        perPersonFx: money2(cost),
+        perPersonPkr: money2(cost * rate),
+      ),
+      problem: null,
+    );
+  }
+
+  Widget _pricing(String target, List<TextEditingController> Function() boxes,
+      {double Function()? applyFactor}) {
     if (!widget.costing) return const SizedBox.shrink();
     double? num(String k) =>
         double.tryParse(_ctrl(k).text.replaceAll(',', '').trim());
@@ -442,6 +587,28 @@ class _ServiceFormState extends State<_ServiceForm> {
           Text('COST AND MARGIN  ·  INTERNAL, NOT PRINTED',
               style: AppType.eyebrow(color: cc.textTertiary)),
           const SizedBox(height: AppSpace.sm),
+          if (widget.vendorLink) ...[
+            VendorField(
+              controller: _vendorName,
+              service: _vendorService,
+              label: 'Vendor (bill posts to their account)',
+              onPicked: (id) => setState(() => _vendorId = id),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: AppSpace.sm),
+              child: Text(
+                  _vendorId.isEmpty
+                      ? 'Choose the vendor and the actual cost per person below: '
+                          'when the invoice saves, the cost posts to '
+                          'that vendor\'s ledger with this service\'s '
+                          'detail. Leave empty for price only.'
+                      : 'On invoice save, this cost posts to '
+                          '${_vendorName.text.trim()}\u2019s ledger, '
+                          'linked to this invoice line.',
+                  key: const ValueKey('svc-vendor-note'),
+                  style: AppType.bodySmall(color: cc.textSecondary)),
+            ),
+          ],
           _row([
             DropdownButtonFormField<String>(
               key: const ValueKey('svc-pCurrency'),
@@ -454,61 +621,74 @@ class _ServiceFormState extends State<_ServiceForm> {
               ],
               onChanged: (v) => setState(() => _costCurrency = v ?? 'SAR'),
             ),
-            _text('pCost', 'Actual cost', hint: '800', number: true),
+            _text('pCost', 'Actual cost per person', hint: '470', number: true),
             if (ownRate)
               _text('pRate', 'Rate (PKR per 1 $_costCurrency)',
                   hint: '77', number: true),
           ]),
           _row([
-            _text('pCharges', 'Other charges $_cur',
+            _text('pCharges', 'Other charges per person $_cur',
                 hint: _foreign ? '20' : '1,400', number: true),
-            _text('pMargin', 'Sales margin $_cur',
+            _text('pMargin', 'Sales margin per person $_cur',
                 hint: _foreign ? '40' : '3,000', number: true),
           ]),
-          Wrap(
-            spacing: AppSpace.md,
-            runSpacing: AppSpace.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text(
+              Expanded(
+                child: Text(
                   p == null
                       ? needsInvoiceRate && widget.rate <= 0 &&
                               (cost ?? 0) > 0
                           ? 'The invoice has no rate of exchange yet: set '
                               'it on the invoice, or give the cost in $_cur.'
-                          : 'Enter the cost${ownRate ? ' and the rate' : ''} '
-                              'to work out the selling price.'
-                      : 'Cost $_cur ${MoneyFormat().format(p.totalCost)}  ·  '
-                          'Selling $_cur ${MoneyFormat().format(p.selling)}',
+                          : 'Enter the cost per person'
+                              '${ownRate ? ' and the rate' : ''} '
+                              'to work out the selling price per person.'
+                      : 'Cost $_cur ${MoneyFormat().format(p.totalCost)} '
+                          'per person  ·  Selling $_cur '
+                          '${MoneyFormat().format(p.selling)} per person'
+                          '${_persons > 0 ? ' × $_persons person${_persons == 1 ? '' : 's'} = $_cur ${MoneyFormat().format(money2(p.selling * _persons))}' : ''}',
                   key: const ValueKey('svc-pricing-result'),
                   style: AppType.bodySmall(
                           color: p == null ? cc.textSecondary : cc.textPrimary)
                       .copyWith(
                           fontWeight:
                               p == null ? FontWeight.w400 : FontWeight.w700)),
-              if (p != null)
+              ),
+              if (p != null) ...[
+                const SizedBox(width: AppSpace.md),
                 OutlinedButton(
                   key: const ValueKey('svc-pricing-apply'),
                   onPressed: () => setState(() {
                     // The rupees behind the cost, when it was turned
                     // into the invoice's currency at the invoice's rate.
+                    // The selling price worked out is per person. A
+                    // hotel line is priced per room per night, so its
+                    // box takes the per-person price shared over the
+                    // rooms and nights (applyFactor); every other
+                    // service takes the per-person price as it is.
+                    final factor = applyFactor?.call() ?? 1;
                     final RupeeSource? source = _foreign &&
                             _costCurrency != _cur &&
                             cost != null
                         ? (
-                            pkr: _costCurrency == 'PKR'
-                                ? cost
-                                : cost * (costRate ?? 0),
-                            fx: money2(money2(num('pCharges') ?? 0) +
-                                money2(num('pMargin') ?? 0)),
+                            pkr: (_costCurrency == 'PKR'
+                                    ? cost
+                                    : cost * (costRate ?? 0)) *
+                                factor,
+                            fx: money2((money2(num('pCharges') ?? 0) +
+                                    money2(num('pMargin') ?? 0)) *
+                                factor),
                           )
                         : null;
                     for (final c in boxes()) {
-                      _fill(c, '${p.selling}', source);
+                      _fill(c, '${money2(p.selling * factor)}', source);
                     }
                   }),
                   child: Text('Use as $target'),
                 ),
+              ],
             ],
           ),
         ],
@@ -677,30 +857,88 @@ class _ServiceFormState extends State<_ServiceForm> {
             Text('PASSENGERS', style: AppType.eyebrow(color: cc.textTertiary)),
             const SizedBox(height: AppSpace.xs),
             for (final (i, p) in _passengers.indexed)
-              _row([
-                TextField(
-                    key: ValueKey('svc-passenger-$i'),
-                    controller: p.name,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                        labelText: 'Passenger ${i + 1} name')),
-                TextField(
-                    key: ValueKey('svc-passport-$i'),
-                    controller: p.passport,
-                    decoration:
-                        const InputDecoration(labelText: 'Passport number')),
-                TextField(
-                    key: ValueKey('svc-ticket-$i'),
-                    controller: p.ticket,
-                    decoration:
-                        const InputDecoration(labelText: 'Ticket number')),
-                MoneyField(
-                    key: ValueKey('svc-fare-$i'),
-                    label: 'Fare $_cur',
-                    currency: _cur,
-                    controller: p.fare,
-                    onChanged: (_) => setState(() {})),
-              ], alignBottom: true),
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    Widget labelled(String label, Widget field) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(label,
+                                style: AppType.bodySmall(
+                                        color: cc.textPrimary)
+                                    .copyWith(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 6),
+                            field,
+                          ],
+                        );
+                    InputDecoration dense(String hint) => InputDecoration(
+                          isDense: true,
+                          hintText: hint,
+                          constraints:
+                              const BoxConstraints(minHeight: 48),
+                        );
+                    final name = labelled(
+                        'Passenger ${i + 1} name',
+                        TextField(
+                            key: ValueKey('svc-passenger-$i'),
+                            controller: p.name,
+                            onChanged: (_) => setState(() {}),
+                            decoration: dense('Full name')));
+                    final passport = labelled(
+                        'Passport number',
+                        TextField(
+                            key: ValueKey('svc-passport-$i'),
+                            controller: p.passport,
+                            decoration: dense('AB1234567')));
+                    final ticket = labelled(
+                        'Ticket number',
+                        TextField(
+                            key: ValueKey('svc-ticket-$i'),
+                            controller: p.ticket,
+                            decoration: dense('Ticket no.')));
+                    final fare = MoneyField(
+                        key: ValueKey('svc-fare-$i'),
+                        label: 'Fare $_cur',
+                        currency: _cur,
+                        controller: p.fare,
+                        onChanged: (_) => setState(() {}));
+                    if (box.maxWidth < 560) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          name,
+                          const SizedBox(height: AppSpace.sm),
+                          Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: passport),
+                                const SizedBox(width: AppSpace.sm),
+                                Expanded(child: ticket),
+                              ]),
+                          const SizedBox(height: AppSpace.sm),
+                          fare,
+                        ],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 3, child: name),
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(flex: 2, child: passport),
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(flex: 2, child: ticket),
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(flex: 2, child: fare),
+                      ],
+                    );
+                  },
+                ),
+              ),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
@@ -739,7 +977,15 @@ class _ServiceFormState extends State<_ServiceForm> {
             ]),
             _names('names', 'Guest names and passport numbers (printed)'),
             _pickButton(() => _pickNames('names', countKey: 'guests')),
-            _pricing('rate per night', () => [_ctrl('rate')]),
+            _pricing('rate per night (room)', () => [_ctrl('rate')],
+                applyFactor: () {
+              final inD = _dates['checkIn'], outD = _dates['checkOut'];
+              final nights = inD != null && outD != null
+                  ? hotelNights(inD, outD)
+                  : 1;
+              final rooms = _count('rooms') < 1 ? 1 : _count('rooms');
+              return (_persons < 1 ? 1 : _persons) / (rooms * nights);
+            }),
             _row([_moneyBox('rate', 'Rate per night $_cur')]),
             Text(
                 'More than one hotel? Add this one, then press Add line › '
@@ -763,9 +1009,12 @@ class _ServiceFormState extends State<_ServiceForm> {
               _date('date', 'Service date'),
               _text('vehicles', 'Vehicles', initial: '1', number: true),
             ]),
-            _row([_text('passengers', 'Passengers', hint: 'Names or how many')]),
-            _pricing('rate per vehicle', () => [_ctrl('rate')]),
-            _row([_moneyBox('rate', 'Rate per vehicle $_cur')]),
+            _row([
+              _text('persons', 'Persons', initial: '1', number: true),
+              _text('passengers', 'Passenger names (optional)'),
+            ]),
+            _pricing('rate per person', () => [_ctrl('rate')]),
+            _row([_moneyBox('rate', 'Rate per person $_cur')]),
           ],
         InvoiceService.umrahPackage => [
             if (widget.packages.isEmpty)
@@ -863,6 +1112,10 @@ class _ServiceFormState extends State<_ServiceForm> {
               pnr: t('pnr'),
               ticketNo: p.ticket.text,
               passport: p.passport.text,
+              gender: p.register?.gender ?? '',
+              dateOfBirth: p.register?.dateOfBirth ?? '',
+              nationality: p.register?.nationality ?? '',
+              passportExpiry: p.register?.passportExpiry ?? '',
               flightNo: t('flightNo'),
               bookingClass: t('class'),
               baggage: t('baggage'),
@@ -933,7 +1186,10 @@ class _ServiceFormState extends State<_ServiceForm> {
         final rate = _money(_ctrl('rate'));
         if (t('route').isEmpty) return no('Write the route.');
         if (_count('vehicles') < 1) return no('Write how many vehicles.');
-        if (rate == null) return no('Write the rate per vehicle.');
+        if (_count('persons') < 1) {
+          return no('Write how many persons are travelling.');
+        }
+        if (rate == null) return no('Write the rate per person.');
         return (
           lines: [
             _sourced(transportLine(
@@ -942,6 +1198,7 @@ class _ServiceFormState extends State<_ServiceForm> {
                 date: _dates['date'],
                 vehicles: _count('vehicles'),
                 passengers: t('passengers'),
+                persons: _count('persons'),
                 ratePkr: rate), _ctrl('rate'))
           ],
           problem: null
@@ -1001,8 +1258,8 @@ class _ServiceFormState extends State<_ServiceForm> {
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
-                        '${l.title} — ${l.qty} × $_cur '
-                        '${MoneyFormat().format(l.unitPkr)}',
+                        '${l.title}\n'
+                        '${perPersonCalculation(l, currency: _cur)}',
                         style: AppType.bodySmall(color: cc.textSecondary)),
                   ),
                 Padding(
@@ -1036,7 +1293,16 @@ class _ServiceFormState extends State<_ServiceForm> {
               setState(() => _error = b.problem);
               return;
             }
-            Navigator.pop(context, b.lines);
+            final vc = _vendorCost();
+            if (vc.problem != null) {
+              setState(() => _error = vc.problem);
+              return;
+            }
+            Navigator.pop(context, (
+              lines: b.lines,
+              cost: vc.cost,
+              travellers: _pickedTravellers,
+            ));
           },
           child: const Text('Add to invoice'),
         ),

@@ -2903,6 +2903,119 @@ function createApp(db, { log, auth = null, FieldValue = null,
   });
 
   /**
+   * Travellers chosen from the register and used on a document (an
+   * invoice, its vendor bill, a booking, a voucher) post to the
+   * agent/customer account: the register then says Posted with the
+   * document named, never "Not posted" for a traveller already
+   * used. Status and link only — no money moves, and the same
+   * document never posts a traveller twice.
+   */
+  app.post("/admin/travellers/post-use", async (req, res, next) => {
+    try {
+      // Whoever used the traveller on a document may post them:
+      // bookings, invoices or Accounts.
+      const gate = await requireStaffAny(req,
+        ["bookings.update", "invoices.create", "invoices.edit",
+          "accounts.post"]);
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const tl = require("../functions/traveller-lists.js");
+      const checked = tl.validatePostUse(req.body);
+      if (!checked.ok) {
+        res.status(400).json({ error: checked.error });
+        return;
+      }
+      const v = checked.value;
+      const wall = await travellerWall(gate.email);
+      const parties = (await db.collection("parties").get()).docs
+        .map((d) => ({ id: d.id, ...(d.data() || {}) }))
+        .filter((x) => x.enabled !== false && String(x.name || "").trim());
+      const accountOf = (name, type) => {
+        const want = String(name || "").trim().toLowerCase();
+        if (!want) return null;
+        const hit = parties.find((x) =>
+          String(x.name).trim().toLowerCase() === want &&
+          (!type || (x.type === "agent" ? "agent" : "customer") === type));
+        return hit ? { id: hit.id, name: String(hit.name).trim(),
+          type: hit.type === "agent" ? "agent" : "customer" } : null;
+      };
+      const at = new Date().toISOString();
+      const use = { booking: v.booking, componentId: "",
+        service: v.service, invoice: v.invoice, by: gate.email, at };
+      let posted = 0;
+      for (const t of v.travellers) {
+        const account = accountOf(v.accountName, v.accountType) ||
+          accountOf(t.account, "") || tl.CASH;
+        const id = tl.travellerId(account.id, tl.travellerKey(t));
+        const ref = db.collection("accountTravellers").doc(id);
+        // eslint-disable-next-line no-await-in-loop
+        const snap = await ref.get();
+        const old = snap.exists ? snap.data() || {} : null;
+        if (old && !(await wall.sees(old))) continue;
+        const merged = tl.mergePostedUse(old ? old.posted : [], use);
+        const fill = (k) => (old && old[k]) || t[k] || "";
+        // eslint-disable-next-line no-await-in-loop
+        await ref.set({
+          name: fill("name"), passportNumber: fill("passportNumber"),
+          passportExpiry: fill("passportExpiry"),
+          dateOfBirth: fill("dateOfBirth"),
+          nationality: fill("nationality"), gender: fill("gender"),
+          accountId: account.id, accountName: account.name,
+          accountType: account.type,
+          source: (old && old.source) || "Traveller Register",
+          depts: old && Array.isArray(old.depts) && old.depts.length
+            ? old.depts : wall.department ? [wall.department] : [],
+          addedBy: (old && old.addedBy) || gate.email,
+          addedAt: (old && old.addedAt) || at,
+          posted: merged,
+          ...(v.invoice ? { invoiceLinked: true,
+            invoiceNumbers: [...new Set([
+              ...((old && old.invoiceNumbers) || []), v.invoice])] } : {}),
+        }, { merge: true });
+        posted++;
+      }
+      // An imported sheet row for the same traveller on the same
+      // account links to the invoice too, so it cannot be billed
+      // again and the register reads Posted from either source. A
+      // row another invoice already holds is left alone.
+      if (v.invoice) {
+        const rows = await db.collection("postingRows").get();
+        for (const d of rows.docs) {
+          const r = d.data() || {};
+          const f = r.fields || {};
+          if ((r.posting || {}).invoice) continue;
+          const hit = v.travellers.some((t) => {
+            const pp = String(f.passportNumber || f.passport || "")
+              .toUpperCase().replace(/[^A-Z0-9]/g, "");
+            const mine = t.passportNumber.replace(/[^A-Z0-9]/g, "");
+            const samePerson = pp && mine ? pp === mine
+              : String(f.name || "").trim().toLowerCase() ===
+                t.name.toLowerCase();
+            const acc = String(r.agentName || r.customer || "")
+              .trim().toLowerCase();
+            return samePerson && (!acc || !v.accountName ||
+              acc === v.accountName.trim().toLowerCase());
+          });
+          if (!hit) continue;
+          // eslint-disable-next-line no-await-in-loop
+          await d.ref.update({ posting: { invoice: v.invoice,
+            via: "invoice", reserved: false,
+            account: v.accountType === "agent" ? "agent" : "customer",
+            by: gate.email, at,
+            prevAgentId: r.agentId || "",
+            prevAgentName: r.agentName || "" } });
+        }
+      }
+      res.status(200).json({ ok: true, posted });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
    * Service imports and bulk posting to an agent's account
    * (functions/service-posting.js). `postingRows` is opened by no
    * Firestore rule; these routes are its only door.

@@ -84,6 +84,20 @@ class _FakeApi implements TravellerListApi {
     return 'MF-INV-7';
   }
 
+  final postUses = <({List<ListedTraveller> travellers, String invoice, String booking})>[];
+
+  @override
+  Future<int> postUse(List<ListedTraveller> travellers,
+      {String invoice = '',
+      String booking = '',
+      String service = '',
+      String accountName = '',
+      String accountType = ''}) async {
+    postUses.add(
+        (travellers: travellers, invoice: invoice, booking: booking));
+    return travellers.length;
+  }
+
   @override
   Future<({int removed, int kept})> remove(List<String> ids) async {
     removed.addAll(ids);
@@ -221,6 +235,7 @@ void main() {
           'passportExpiry': '2031-04-18',
           'dateOfBirth': '1984-02-09',
           'nationality': 'Pakistani',
+          'gender': '',
         },
         {
           'name': 'Sara Raza',
@@ -228,6 +243,7 @@ void main() {
           'passportExpiry': '',
           'dateOfBirth': '',
           'nationality': '',
+          'gender': '',
         },
       ]);
     });

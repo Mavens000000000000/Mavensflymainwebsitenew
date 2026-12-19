@@ -86,6 +86,9 @@ List<InvoiceItem> travellerInvoiceLines(String label, List<Pilgrim> travellers,
                 ItemDetail('Passport no.', p.passportNumber),
               if (p.passportExpiry.isNotEmpty)
                 ItemDetail('Passport expiry', p.passportExpiry),
+              if (p.gender.isNotEmpty) ItemDetail('Gender', p.gender),
+              if (p.ageGroup.isNotEmpty)
+                ItemDetail('Age group', p.ageGroup),
               ItemDetail('Visa', p.visa.label),
               if (p.room.isNotEmpty) ItemDetail('Room', p.room),
             ]),

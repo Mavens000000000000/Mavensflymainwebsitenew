@@ -17,6 +17,8 @@ import 'admin_providers.dart';
 import '../../data/models/booking_spec.dart';
 import 'booking_repo.dart'
     show BookingSaveRefused, bookingTimelineEvent, rederiveBooking;
+import '../../data/traveller_lists.dart'
+    show ListedTraveller, travellerListApiProvider;
 import 'traveller_lists.dart';
 import 'traveller_register.dart';
 import 'widgets/admin_ui.dart';
@@ -358,6 +360,10 @@ class _PilgrimsEditorState extends ConsumerState<PilgrimsEditor> {
   bool _saving = false;
   String? _error;
 
+  /// Travellers chosen from the register for this booking: on save
+  /// they post to the account, so the register says Posted.
+  final _picked = <ListedTraveller>[];
+
   List<String> get _packageNames => namesFromTravellersText([
         for (final c in widget.booking.components) c.fields['travellers'],
       ]);
@@ -404,6 +410,23 @@ class _PilgrimsEditorState extends ConsumerState<PilgrimsEditor> {
       await ref.read(pilgrimWriterProvider).save(widget.booking.number,
           base: widget.booking.pilgrims,
           next: [for (final r in rows) r.value]);
+      // Register travellers used here post to the account: status
+      // and link only, no money, never twice for one booking.
+      if (_picked.isNotEmpty) {
+        try {
+          await ref.read(travellerListApiProvider).postUse(_picked,
+              booking: widget.booking.number,
+              invoice: widget.booking.invoiceNumber,
+              service: 'Traveller list',
+              accountName: widget.booking.customerName);
+          _picked.clear();
+        } catch (e) {
+          messenger.showSnackBar(SnackBar(
+              backgroundColor: cc.error,
+              content: Text('Traveller list saved, but the travellers '
+                  'did not post to the account: $e')));
+        }
+      }
       messenger.showSnackBar(SnackBar(
           content: Text('Traveller list saved, ${rows.length} on the list')));
       navigator.pop();
@@ -489,16 +512,14 @@ class _PilgrimsEditorState extends ConsumerState<PilgrimsEditor> {
                   final picked = await showTravellerRegister(context,
                       pickFor: 'this booking');
                   if (picked == null || !mounted) return;
+                  _picked.addAll(picked);
                   final have = {
                     for (final r in _rows) r.name.text.trim().toLowerCase()
                   };
                   setState(() => _rows.addAll([
                         for (final t in picked)
                           if (have.add(t.name.trim().toLowerCase()))
-                            _Row(Pilgrim(
-                                name: t.name,
-                                passportNumber: t.passportNumber,
-                                passportExpiry: t.passportExpiry)),
+                            _Row(t.toPilgrim()),
                       ]));
                 },
               ),

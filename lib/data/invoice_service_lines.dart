@@ -182,12 +182,20 @@ InvoiceItem airTicketLine({
   String baggage = '',
   List<FlightLeg> onward = const [],
   String passport = '',
+  String gender = '',
+  String dateOfBirth = '',
+  String nationality = '',
+  String passportExpiry = '',
   required num farePkr,
 }) =>
     InvoiceItem(
       details: _facts([
         ('Passenger', passenger),
         ('Passport no.', passport.toUpperCase()),
+        ('Gender', gender),
+        ('Date of birth', dateOfBirth),
+        ('Nationality', nationality),
+        ('Passport expiry', passportExpiry),
         ('Airline', airline),
         (
           'Sector',
@@ -485,6 +493,7 @@ InvoiceItem transportLine({
   DateTime? date,
   int vehicles = 1,
   String passengers = '',
+  int persons = 0,
   required num ratePkr,
 }) =>
     InvoiceItem(
@@ -493,6 +502,7 @@ InvoiceItem transportLine({
         ('Vehicle', vehicle),
         ('Service date', date == null ? '' : serviceDate(date)),
         ('Vehicles', '${vehicles < 1 ? 1 : vehicles}'),
+        if (persons > 0) ('Persons', '$persons'),
         ('Passengers', passengers),
       ]),
       title: _join([
@@ -500,8 +510,12 @@ InvoiceItem transportLine({
         route,
         vehicle,
         if (date != null) serviceDate(date),
+        if (persons > 0) '$persons person${persons == 1 ? '' : 's'} (per person)',
       ]),
-      qty: vehicles < 1 ? 1 : vehicles,
+      // Owner rule: invoicing is per service, per person — never a
+      // lump-sum vehicle total. Legacy callers without a person count
+      // keep the old per-vehicle quantity.
+      qty: persons > 0 ? persons : (vehicles < 1 ? 1 : vehicles),
       unitPkr: ratePkr,
     );
 
@@ -573,4 +587,94 @@ List<InvoiceItem> byAgeLines(
     ));
   }
   return out;
+}
+
+
+/// Persons a service line is for, from what the line itself carries:
+/// its Travellers/Guests/Persons fact, its named travellers, or — for
+/// a line already priced per person — its quantity. 0 when the line
+/// does not say (a hotel with no guest count, a hand-typed line).
+int personsOnInvoiceLine(InvoiceItem item) {
+  // A by-age line is for its own age group only, though its facts
+  // name the whole party: its quantity is its persons.
+  if (RegExp(r'\(per (adult|child|infant)\)')
+      .hasMatch(item.title.toLowerCase())) {
+    return item.qty;
+  }
+  for (final d in item.details) {
+    if (!{'Travellers', 'Guests', 'Persons', 'Passengers'}
+        .contains(d.label)) {
+      continue;
+    }
+    final all = RegExp(r'\((\d+) in all\)').firstMatch(d.value);
+    if (all != null) return int.parse(all.group(1)!);
+    final ages = RegExp(r'(\d+)\s+(?:adults?|children|child|infants?|guests?|travellers?|persons?|passengers?)')
+        .allMatches(d.value.toLowerCase())
+        .fold<int>(0, (s, m) => s + int.parse(m.group(1)!));
+    if (ages > 0) return ages;
+    final plain = int.tryParse(d.value.trim());
+    if (plain != null && plain > 0) return plain;
+    if (d.label == 'Passengers' && d.value.contains(',')) {
+      return d.value.split(',').where((x) => x.trim().isNotEmpty).length;
+    }
+  }
+  final named = item.details
+      .where((d) => RegExp(r'^Traveller \d+$').hasMatch(d.label))
+      .length;
+  if (named > 0) return named;
+  final head = item.heading.toLowerCase();
+  if (head.contains('air ticket')) return 1;
+  if (head.contains('visa') ||
+      head.contains('package') ||
+      item.title.toLowerCase().contains('(per ')) {
+    return item.qty;
+  }
+  return 0;
+}
+
+/// True when [item]'s unit price already is its per-person price.
+bool unitIsPerPerson(InvoiceItem item) {
+  final head = item.heading.toLowerCase();
+  if (head.contains('hotel')) return false;
+  if (head.contains('air ticket') ||
+      head.contains('visa') ||
+      head.contains('package')) {
+    return true;
+  }
+  if (item.title.toLowerCase().contains('(per person') ||
+      item.title.toLowerCase().contains('(per adult') ||
+      item.title.toLowerCase().contains('(per child') ||
+      item.title.toLowerCase().contains('(per infant')) {
+    return true;
+  }
+  return item.details.any((d) => d.label == 'Persons');
+}
+
+/// The per-person working of one service line, per-person rate first:
+/// `PKR 37,730 per person × 3 persons = PKR 113,190`. A room-based
+/// hotel line keeps its room total; its per-person figure is the
+/// share of that total, labelled as such, and any paisa of rounding
+/// is shown so the working always lands on the line amount exactly.
+String perPersonCalculation(InvoiceItem item,
+    {String currency = 'PKR', num? total, num? unit}) {
+  final money = MoneyFormat();
+  final lineTotal = money2(total ?? item.totalPkr);
+  final persons = personsOnInvoiceLine(item);
+  if (persons <= 0) {
+    return '$currency ${money.format(unit ?? item.unitPkr)} × ${item.qty} '
+        '= $currency ${money.format(lineTotal)}';
+  }
+  final derived = !unitIsPerPerson(item);
+  final perPerson =
+      derived ? money2(lineTotal / persons) : money2(unit ?? item.unitPkr);
+  final product = money2(perPerson * persons);
+  final remainder = money2(lineTotal - product);
+  final who = '$persons person${persons == 1 ? '' : 's'}';
+  final base = '${derived ? 'Per-person share: ' : ''}'
+      '$currency ${money.format(perPerson)} per person × $who '
+      '= $currency ${money.format(product)}';
+  if (remainder == 0) return base;
+  return '$base ${remainder > 0 ? '+' : '−'} rounding '
+      '$currency ${money.format(remainder.abs())} '
+      '= $currency ${money.format(lineTotal)}';
 }

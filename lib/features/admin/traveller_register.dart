@@ -248,6 +248,7 @@ class _State extends ConsumerState<TravellerRegisterDialog> {
                                 itemBuilder: (_, i) {
                                   final t = shown[i];
                                   final where = [
+                                    if (t.gender.isNotEmpty) t.gender,
                                     if (t.account.isNotEmpty) t.account,
                                     if (t.services.isNotEmpty)
                                       t.services.join(', '),
@@ -368,6 +369,7 @@ Future<({String name, String passport})?> typeNewTraveller(
     final passport = TextEditingController();
     final nationality = TextEditingController();
     final expiry = TextEditingController();
+    var gender = '';
     final messenger = ScaffoldMessenger.of(context);
     List<TravellerAccount> accounts = const [];
     try {
@@ -424,6 +426,21 @@ Future<({String name, String passport})?> typeNewTraveller(
                       ]),
                       const SizedBox(height: AppSpace.sm),
                       DropdownButtonFormField<String>(
+                        key: const ValueKey('new-traveller-gender'),
+                        initialValue: gender,
+                        isExpanded: true,
+                        decoration:
+                            const InputDecoration(labelText: 'Gender'),
+                        items: const [
+                          DropdownMenuItem(value: '', child: Text('Not said')),
+                          DropdownMenuItem(value: 'Male', child: Text('Male')),
+                          DropdownMenuItem(
+                              value: 'Female', child: Text('Female')),
+                        ],
+                        onChanged: (v) => gender = v ?? '',
+                      ),
+                      const SizedBox(height: AppSpace.sm),
+                      DropdownButtonFormField<String>(
                         key: const ValueKey('new-traveller-account'),
                         initialValue: accountId,
                         isExpanded: true,
@@ -472,7 +489,8 @@ Future<({String name, String passport})?> typeNewTraveller(
                                           .trim()
                                           .toUpperCase(),
                                       passportExpiry: expiry.text.trim(),
-                                      nationality: nationality.text.trim()),
+                                      nationality: nationality.text.trim(),
+                                      gender: gender),
                                 ]);
                             if (!d.mounted) return;
                             if (r.added == 0) {
@@ -525,7 +543,9 @@ class RegisterNamesButton extends StatelessWidget {
                 .toList();
             final seen = {for (final l in have) l.toLowerCase()};
             for (final t in picked) {
-              if (seen.add(t.name.trim().toLowerCase())) have.add(t.name.trim());
+              if (seen.add(t.name.trim().toLowerCase())) {
+                have.add(t.detailLine);
+              }
             }
             names.text = have.join('\n');
             onPicked?.call(picked);

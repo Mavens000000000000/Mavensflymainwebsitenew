@@ -19,11 +19,12 @@ function buildRegister({ listed = [], accounts = {}, rows = [],
   const out = new Map();
   const put = (k, base, link) => {
     const cur = out.get(k) || { key: k, name: "", passportNumber: "",
-      passportExpiry: "", dateOfBirth: "", nationality: "", account: "",
+      passportExpiry: "", dateOfBirth: "", nationality: "", gender: "",
+      account: "",
       accountType: "", services: [], batches: [], invoices: [],
       bookings: [], status: "Saved", addedAt: "", sources: [] };
     for (const f of ["name", "passportNumber", "passportExpiry",
-      "dateOfBirth", "nationality", "account", "accountType"]) {
+      "dateOfBirth", "nationality", "gender", "account", "accountType"]) {
       if (!cur[f] && base[f]) cur[f] = base[f];
     }
     if (base.addedAt && (!cur.addedAt || base.addedAt < cur.addedAt)) {
@@ -46,6 +47,7 @@ function buildRegister({ listed = [], accounts = {}, rows = [],
     const base = { name: text(t.name), passportNumber: text(t.passportNumber, 40),
       passportExpiry: text(t.passportExpiry, 20),
       dateOfBirth: text(t.dateOfBirth, 20), nationality: text(t.nationality, 40),
+      gender: text(t.gender, 20),
       account: text(acc.name || t.accountName), accountType: acc.type || "",
       addedAt: text(t.addedAt, 30) };
     if (!base.name) continue;
@@ -67,7 +69,7 @@ function buildRegister({ listed = [], accounts = {}, rows = [],
     const base = { name: text(f.name || f.passenger || f.guest),
       passportNumber: text(f.passportNumber || f.passport, 40),
       passportExpiry: text(f.expiry, 20), dateOfBirth: text(f.dob, 20),
-      nationality: text(f.nationality, 40),
+      nationality: text(f.nationality, 40), gender: text(f.gender, 20),
       account: text(r.agentName || r.customer),
       accountType: r.agentId ? "agent" : r.customer ? "customer" : "",
       addedAt: text(r.importedAt, 30) };

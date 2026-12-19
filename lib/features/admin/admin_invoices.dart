@@ -10,7 +10,8 @@ import '../../core/utils/format.dart';
 import 'daily_roe.dart';
 import '../../data/fx_api.dart';
 import 'fx_payment_dialog.dart';
-import '../../data/traveller_lists.dart' show ListedTraveller;
+import '../../data/traveller_lists.dart'
+    show ListedTraveller, travellerListApiProvider;
 import 'traveller_register.dart';
 import '../../data/safeguards_api.dart';
 import '../../data/airports.dart';
@@ -2073,6 +2074,18 @@ Future<void> showInvoiceEditor(
   // is as the form wrote it; a line reworded by hand prints as typed.
   final lineDetails = <TextEditingController, (String, List<ItemDetail>)>{};
 
+  /// Vendor costs entered with a service line (the COST AND MARGIN
+  /// box's vendor), keyed by the line's description box. They post
+  /// as vendor bills when the invoice saves; a line removed before
+  /// saving takes its cost with it. Empty vendor, nothing here.
+  final lineCosts = <TextEditingController, ServiceCostLink>{};
+
+  /// Travellers chosen from the register for this invoice: on save
+  /// they post to the agent/customer account (status and link, no
+  /// money), so the register never still says "Not posted" for a
+  /// traveller this invoice used.
+  final pickedTravellers = <ListedTraveller>[];
+
   // The imported traveller record a line bills. It stays with the line
   // when its description is edited; the record itself is never changed.
   final lineRows = <TextEditingController, String>{};
@@ -2412,7 +2425,8 @@ Future<void> showInvoiceEditor(
   // One line for each traveller; a name already on the invoice is
   // left out and said, so nobody is billed twice.
   Future<void> addTravellers(BuildContext context, StateSetter setLocal,
-      List<({String name, String passport})> people) async {
+      List<({String name, String passport, ListedTraveller? register})>
+          people) async {
     final messenger = ScaffoldMessenger.of(context);
     final ask = await askTravellerLineRate(context,
         count: people.length,
@@ -2432,12 +2446,23 @@ Future<void> showInvoiceEditor(
           skipped++;
           continue;
         }
+        final r = t.register;
+        if (r != null) pickedTravellers.add(r);
         addItem(
             title: travellerLineTitle(ask.service, t.name, t.passport),
             unit: ask.ratePkr == 0 ? null : ask.ratePkr,
             details: [
               ItemDetail('Traveller', t.name),
-              if (t.passport.isNotEmpty) ItemDetail('Passport', t.passport),
+              if (t.passport.isNotEmpty)
+                ItemDetail('Passport no.', t.passport),
+              if ((r?.gender ?? '').isNotEmpty)
+                ItemDetail('Gender', r!.gender),
+              if ((r?.dateOfBirth ?? '').isNotEmpty)
+                ItemDetail('Date of birth', r!.dateOfBirth),
+              if ((r?.nationality ?? '').isNotEmpty)
+                ItemDetail('Nationality', r!.nationality),
+              if ((r?.passportExpiry ?? '').isNotEmpty)
+                ItemDetail('Passport expiry', r!.passportExpiry),
             ]);
       }
       if (items.isEmpty) addItem();
@@ -3232,7 +3257,8 @@ Future<void> showInvoiceEditor(
                           icon: const Icon(Icons.add, size: 15),
                           label: Text(s.label),
                           onPressed: () async {
-                            final lines = await showInvoiceServiceForm(
+                            final made =
+                                await showInvoiceServiceFormWithCost(
                                 context, s,
                                 packages: umrahPackages,
                                 // Every price in the form is typed in
@@ -3242,10 +3268,15 @@ Future<void> showInvoiceEditor(
                                 rate: foreign() ? fxRateNow() : 0,
                                 costing: canCost(me, 'add') &&
                                     canSeeProfit(me),
+                                // The vendor box only for a login that
+                                // may post the bill it promises.
+                                vendorLink: canAllocateCosts(me),
                                 customerName: agency.text.trim().isNotEmpty
                                     ? agency.text.trim()
                                     : name.text.trim());
-                            if (lines == null || lines.isEmpty) return;
+                            if (made == null || made.lines.isEmpty) return;
+                            pickedTravellers.addAll(made.travellers);
+                            final lines = made.lines;
                             setLocal(() {
                               // The empty first row gives way.
                               items.removeWhere((r) =>
@@ -3274,6 +3305,11 @@ Future<void> showInvoiceEditor(
                                     // (review RV-INV-1).
                                     detailsFor: (u) =>
                                         factsAtPrice(shown, u, cur));
+                              }
+                              if (made.cost != null && items.isNotEmpty) {
+                                lineCosts[items[items.length -
+                                        lines.length]
+                                    .$1] = made.cost!;
                               }
                               if (category.text.trim().isEmpty) {
                                 category.text = s.category;
@@ -3423,7 +3459,10 @@ Future<void> showInvoiceEditor(
                             !context.mounted) {
                           return;
                         }
-                        await addTravellers(context, setLocal, typed);
+                        await addTravellers(context, setLocal, [
+                          for (final t in typed)
+                            (name: t.name, passport: t.passport, register: null),
+                        ]);
                       },
                     ),
                     for (final import in [false, true])
@@ -3460,7 +3499,11 @@ Future<void> showInvoiceEditor(
                         }
                         await addTravellers(context, setLocal, [
                           for (final t in chosen)
-                            (name: t.name, passport: t.passportNumber),
+                            (
+                              name: t.name,
+                              passport: t.passportNumber,
+                              register: t,
+                            ),
                         ]);
                       },
                       icon: Icon(
@@ -4047,6 +4090,78 @@ Future<void> showInvoiceEditor(
                     .read(adminRepoProvider)
                     .saveInvoice(doc, existingId: savedId);
                 savedId = saved.id;
+                // Travellers chosen from the register post to the
+                // agent/customer account now: status and link only,
+                // no money. A failure is said out loud; the invoice
+                // itself is saved either way.
+                if (pickedTravellers.isNotEmpty) {
+                  try {
+                    await container.read(travellerListApiProvider).postUse(
+                          pickedTravellers,
+                          invoice: docNumber,
+                          booking: doc.bookingNumber,
+                          service: serviceCategoryLabel(doc.dept),
+                          accountName: doc.agencyName.isNotEmpty
+                              ? doc.agencyName
+                              : doc.customerName,
+                          accountType:
+                              doc.partyType == 'b2b' ? 'agent' : 'customer',
+                        );
+                    pickedTravellers.clear();
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          backgroundColor: cc.error,
+                          duration: const Duration(seconds: 10),
+                          content: Text('Invoice saved, but the '
+                              'travellers did not post to the account: '
+                              '$e')));
+                    }
+                  }
+                }
+                // Vendor costs entered with the service lines post
+                // to those vendors' ledgers now, linked to this
+                // invoice and line. A failure is said out loud; the
+                // invoice itself is saved either way, and Costs and
+                // vendors can post it by hand.
+                final pendingCosts = [
+                  for (final (k, row) in parsedRows.indexed)
+                    if (lineCosts[row.$1] != null)
+                      (link: lineCosts[row.$1]!, lineIndex: k),
+                ];
+                if (pendingCosts.isNotEmpty) {
+                  try {
+                    final txns = container.read(finTxnsProvider).value ??
+                        await container.read(finTxnsProvider.future) ?? const <FinTxn>[];
+                    final perms = container.read(finPermsProvider);
+                    final posted = await postServiceCostLinks(
+                      writer: container.read(invoiceCostWriterProvider),
+                      invoice: doc,
+                      invoiceId: saved.id,
+                      costs: pendingCosts,
+                      existingTxns: txns,
+                      by: perms.email,
+                      approved: perms.can('approve'),
+                    );
+                    lineCosts.clear();
+                    if (posted.isNotEmpty && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          backgroundColor: cc.success,
+                          content: Text('Vendor bill '
+                              '${posted.join(', ')} posted to the '
+                              'vendor ledger.')));
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          backgroundColor: cc.error,
+                          duration: const Duration(seconds: 10),
+                          content: Text('Invoice saved, but the vendor '
+                              'cost did not post: $e Post it from '
+                              'Costs and vendors.')));
+                    }
+                  }
+                }
                 // The voucher's hotel, transport and flights go on the
                 // booking now, not at the next sweep.
                 if (doc.kind == 'invoice' &&

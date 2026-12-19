@@ -18,7 +18,14 @@ import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/pdf_deliver.dart';
-import '../../data/invoice_costs.dart' show kCostServices;
+import '../../data/invoice_service_lines.dart'
+    show personsOnInvoiceLine;
+import '../../data/invoice_costs.dart'
+    show
+        costLineIndexOf,
+        costLineIndexesOf,
+        kCostServices,
+        perPersonCostWords;
 import '../../data/doc_numbers.dart';
 import '../../data/document_vault.dart';
 import 'documents/document_widgets.dart';
@@ -1504,7 +1511,8 @@ class _VoucherTile extends ConsumerWidget {
                 credit: credit,
                 partyName: partyName,
                 details: voucherDetailLines(
-                    txn, ref.watch(invoicesProvider).value ?? const [])),
+                    txn, ref.watch(invoicesProvider).value ?? const [],
+                    txns: ref.watch(finTxnsProvider).value ?? const [])),
           DocumentsIconButton(
               link: DocLink(
                   switch (txn.voucher) {
@@ -6483,8 +6491,13 @@ class _ReportTable extends StatelessWidget {
 
 
 /// What a voucher is for, for its PDF: the services of the invoice it
-/// names (a receipt names its invoice), then who entered it and when.
-List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs) {
+/// belongs to (a receipt names its invoice; a vendor cost bill and
+/// its reversal carry the invoice in their reference —
+/// `<invoice>-COST-<n>` / `…-REV` — and in [FinTxn.invoiceId]), then
+/// who entered it and when. [txns] lets a reversal written before
+/// reversals carried the bill's words still show the cost it reverses.
+List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
+    {List<FinTxn> txns = const []}) {
   InvoiceDoc? named;
   for (final d in docs) {
     if (d.number.isNotEmpty && d.number == txn.refNo) {
@@ -6502,6 +6515,40 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs) {
       }
     }
   }
+  // A cost bill / reversal never equals the invoice number, so the
+  // exact match above misses it: resolve by the linked invoice id,
+  // else by the `<invoice>-COST-` reference prefix.
+  if (invoice == null) {
+    for (final d in docs) {
+      if (d.kind != 'invoice') continue;
+      if ((txn.invoiceId ?? '').isNotEmpty && d.id == txn.invoiceId) {
+        invoice = d;
+        break;
+      }
+      if (d.number.isNotEmpty &&
+          txn.refNo.startsWith('${d.number}-COST-')) {
+        invoice = d;
+        break;
+      }
+    }
+  }
+  // The bill a reversal takes back, for reversals whose own
+  // description is only "Reversal of …".
+  FinTxn? reversedBill;
+  if (txn.refNo.endsWith('-REV')) {
+    final billRef = txn.refNo.substring(0, txn.refNo.length - 4);
+    for (final t in txns) {
+      if (t.refNo == billRef) {
+        reversedBill = t;
+        break;
+      }
+    }
+  }
+  final costWords = reversedBill?.description.trim() ?? '';
+  final lineIndex = costLineIndexOf(
+      txn.description.isNotEmpty && costLineIndexOf(txn.description) != null
+          ? txn.description
+          : costWords);
   return [
     if (named != null && named.kind == 'receipt') ...[
       if ((named.relatedNumber ?? '').isNotEmpty)
@@ -6509,9 +6556,69 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs) {
       if ((named.paymentMethod ?? '').isNotEmpty)
         'Method: ${named.paymentMethod}',
     ],
+    if (invoice != null && txn.refNo != invoice.number)
+      'Against invoice ${invoice.number}',
+    if (costWords.isNotEmpty &&
+        !txn.description.contains(costWords))
+      costWords,
     if (invoice != null) ...[
       'Customer: ${invoice.customerName}',
-      ...invoice.detailLines,
+      if (invoice.agencyName.isNotEmpty)
+        'Agency: ${invoice.agencyName}',
+      if (invoice.bookingNumber.isNotEmpty)
+        'Booking: ${invoice.bookingNumber}',
+      if (invoice.quotationNumber.isNotEmpty)
+        'Quotation: ${invoice.quotationNumber}',
+      if (invoice.serviceCategory.isNotEmpty)
+        'Service: ${invoice.serviceCategory}',
+      // Owner rule: a vendor bill / cost voucher carries ONLY the
+      // service line(s) this vendor's cost is for — that line in
+      // full, passenger names and every fact as the invoice shows
+      // them, never the invoice's other services. The amount is
+      // the vendor COST, so no selling price or price calculation
+      // is printed here.
+      if (txn.voucher == VoucherType.bill ||
+          txn.refNo.contains('-COST-')) ...[
+        for (final i in costLineIndexesOf(
+            txn.description.isNotEmpty &&
+                    costLineIndexOf(txn.description) != null
+                ? txn.description
+                : costWords))
+          if (i < invoice.items.length) ...[
+            '${invoice.items[i].qty > 1 ? '${invoice.items[i].qty} × ' : ''}'
+                '${invoice.items[i].title}',
+            for (final row in invoice.items[i].detailRows)
+              if (!row.startsWith('Calculation:')) '   $row',
+          ],
+      ] else if (lineIndex != null && lineIndex < invoice.items.length)
+        invoice.items[lineIndex].statementLine
+      else
+        ...invoice.detailLines,
+    ],
+    // The whole working at the end, per person first, then the
+    // total this voucher posts — for this vendor's service only.
+    if (invoice != null &&
+        (txn.voucher == VoucherType.bill ||
+            txn.refNo.contains('-COST-'))) ...[
+      () {
+        final inv = invoice!;
+        final indexes = costLineIndexesOf(
+            txn.description.isNotEmpty &&
+                    costLineIndexOf(txn.description) != null
+                ? txn.description
+                : costWords);
+        final persons = indexes
+            .where((i) => i < inv.items.length)
+            .fold<int>(
+                0, (a, i) => a + personsOnInvoiceLine(inv.items[i]));
+        if (persons < 1) {
+          return 'Calculation: PKR '
+              '${MoneyFormat().format(txn.amountPkr)}';
+        }
+        final foreign = txn.currency != 'PKR' && txn.amountFx > 0;
+        return 'Calculation: '
+            '${perPersonCostWords(currency: foreign ? txn.currency : 'PKR', perPersonFx: money2((foreign ? txn.amountFx : txn.amountPkr) / persons), persons: persons, fxAmount: txn.amountFx, fxRate: txn.fxRate, amountPkr: txn.amountPkr)}';
+      }(),
     ],
     if (txn.createdBy.isNotEmpty)
       'Entered by ${txn.createdBy}'

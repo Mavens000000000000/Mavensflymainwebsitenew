@@ -74,7 +74,8 @@ class TravellerDraft {
       this.passportNumber = '',
       this.passportExpiry = '',
       this.dateOfBirth = '',
-      this.nationality = ''});
+      this.nationality = '',
+      this.gender = ''});
 
   final String name;
   final String passportNumber;
@@ -82,13 +83,29 @@ class TravellerDraft {
   final String dateOfBirth;
   final String nationality;
 
+  /// `Male` / `Female`, empty when the register does not say.
+  final String gender;
+
   Map<String, dynamic> toJson() => {
         'name': name,
         'passportNumber': passportNumber,
         'passportExpiry': passportExpiry,
         'dateOfBirth': dateOfBirth,
         'nationality': nationality,
+        'gender': gender,
       };
+
+  /// The traveller as one printed line: name, passport, gender and
+  /// every other register fact held, so an invoice line and its
+  /// vendor bill show the whole record, not the name alone.
+  String get detailLine => [
+        name,
+        if (passportNumber.isNotEmpty) 'Passport $passportNumber',
+        if (gender.isNotEmpty) gender,
+        if (dateOfBirth.isNotEmpty) 'DOB $dateOfBirth',
+        if (nationality.isNotEmpty) nationality,
+        if (passportExpiry.isNotEmpty) 'Passport expiry $passportExpiry',
+      ].join(' · ');
 }
 
 class ListedTraveller extends TravellerDraft {
@@ -99,7 +116,9 @@ class ListedTraveller extends TravellerDraft {
       super.passportExpiry,
       super.dateOfBirth,
       super.nationality,
+      super.gender,
       this.source = '',
+      this.account = '',
       this.posted = const []});
 
   factory ListedTraveller.fromMap(Map<String, dynamic> m) => ListedTraveller(
@@ -109,7 +128,9 @@ class ListedTraveller extends TravellerDraft {
         passportExpiry: '${m['passportExpiry'] ?? ''}',
         dateOfBirth: '${m['dateOfBirth'] ?? ''}',
         nationality: '${m['nationality'] ?? ''}',
+        gender: '${m['gender'] ?? ''}',
         source: '${m['source'] ?? ''}',
+        account: '${m['account'] ?? ''}',
         posted: [
           for (final p in (m['posted'] as List? ?? const []))
             if (p is Map) TravellerPosting.fromMap(Map<String, dynamic>.from(p)),
@@ -120,6 +141,9 @@ class ListedTraveller extends TravellerDraft {
 
   /// The file it came from.
   final String source;
+
+  /// The agent or customer account the register keeps them under.
+  final String account;
   final List<TravellerPosting> posted;
 
   bool get isPosted => posted.isNotEmpty;
@@ -127,16 +151,18 @@ class ListedTraveller extends TravellerDraft {
   Pilgrim toPilgrim() => Pilgrim(
       name: name,
       passportNumber: passportNumber,
-      passportExpiry: passportExpiry);
+      passportExpiry: passportExpiry,
+      gender: gender);
 }
 
 // ── Reading an uploaded file ───────────────────────────────────────────
 
 const kTravellerSheetHeaders = [
-  'Name', 'Passport number', 'Passport expiry', 'Date of birth', 'Nationality', //
+  'Name', 'Passport number', 'Passport expiry', 'Date of birth', 'Nationality',
+  'Gender', //
 ];
 const kTravellerSheetExample = [
-  'Ali Raza', 'AB1234567', '2031-04-18', '1984-02-09', 'Pakistani', //
+  'Ali Raza', 'AB1234567', '2031-04-18', '1984-02-09', 'Pakistani', 'Male', //
 ];
 
 const _months = [
@@ -195,6 +221,7 @@ const _columns = <String, List<String>>{
   ],
   'dob': ['dateofbirth', 'dob', 'birthdate'],
   'nationality': ['nationality', 'country'],
+  'gender': ['gender', 'sex', 'malefemale', 'mf'],
 };
 
 class TravellerSheet {
@@ -261,7 +288,12 @@ TravellerSheet parseTravellerSheet(List<List<String>> table) {
           passportNumber: passport,
           passportExpiry: expiry,
           dateOfBirth: dob,
-          nationality: cell(row, 'nationality')));
+          nationality: cell(row, 'nationality'),
+          gender: switch (cell(row, 'gender').toLowerCase()) {
+            'male' || 'm' => 'Male',
+            'female' || 'f' => 'Female',
+            _ => '',
+          }));
     }
   }
   return TravellerSheet(rows, problems);
@@ -325,6 +357,17 @@ abstract class TravellerListApi {
   /// number, empty when it has none yet.
   Future<String> post(List<String> ids,
       {required String booking, String componentId = '', String service = ''});
+
+  /// Tags [travellers] as posted to the agent/customer account for
+  /// the document they were used on (an invoice, its vendor bill, a
+  /// booking or a voucher). Status and link only — no money moves.
+  /// Idempotent: the same document never posts a traveller twice.
+  Future<int> postUse(List<ListedTraveller> travellers,
+      {String invoice = '',
+      String booking = '',
+      String service = '',
+      String accountName = '',
+      String accountType = ''});
 
   Future<({int removed, int kept})> remove(List<String> ids);
 }
@@ -420,6 +463,27 @@ class HttpTravellerListApi implements TravellerListApi {
   }
 
   @override
+  Future<int> postUse(List<ListedTraveller> travellers,
+      {String invoice = '',
+      String booking = '',
+      String service = '',
+      String accountName = '',
+      String accountType = ''}) async {
+    final m = await _call('/admin/travellers/post-use', body: {
+      'travellers': [
+        for (final t in travellers)
+          {...t.toJson(), 'account': t.account},
+      ],
+      'invoice': invoice,
+      'booking': booking,
+      'service': service,
+      'accountName': accountName,
+      'accountType': accountType,
+    });
+    return (m['posted'] as num?)?.toInt() ?? 0;
+  }
+
+  @override
   Future<({int removed, int kept})> remove(List<String> ids) async {
     final m = await _call('/admin/travellers/remove', body: {'ids': ids});
     return (
@@ -437,7 +501,9 @@ class RegisterTraveller {
       required this.name,
       this.passportNumber = '',
       this.passportExpiry = '',
+      this.dateOfBirth = '',
       this.nationality = '',
+      this.gender = '',
       this.account = '',
       this.accountType = '',
       this.services = const [],
@@ -455,7 +521,9 @@ class RegisterTraveller {
         name: '${m['name'] ?? ''}',
         passportNumber: '${m['passportNumber'] ?? ''}',
         passportExpiry: '${m['passportExpiry'] ?? ''}',
+        dateOfBirth: '${m['dateOfBirth'] ?? ''}',
         nationality: '${m['nationality'] ?? ''}',
+        gender: '${m['gender'] ?? ''}',
         account: '${m['account'] ?? ''}',
         accountType: '${m['accountType'] ?? ''}',
         services: l('services'),
@@ -470,7 +538,9 @@ class RegisterTraveller {
   final String name;
   final String passportNumber;
   final String passportExpiry;
+  final String dateOfBirth;
   final String nationality;
+  final String gender;
   final String account;
   final String accountType;
   final List<String> services;
@@ -487,7 +557,10 @@ class RegisterTraveller {
       name: name,
       passportNumber: passportNumber,
       passportExpiry: passportExpiry,
-      nationality: nationality);
+      dateOfBirth: dateOfBirth,
+      nationality: nationality,
+      gender: gender,
+      account: account);
 }
 
 /// Loads the Traveller Register from the server.
