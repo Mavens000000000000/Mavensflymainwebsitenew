@@ -8,6 +8,22 @@
 
 const KIND = { ticketing: "flight", groupTickets: "flight", hotels: "hotel",
   visas: "visa", transport: "transport", tours: "tour" };
+/** The service an entered line names, when the department does not
+ * (an Accounts invoice of visas, hotels and tickets): without this
+ * every leg became kind "other" and its invoice line regenerated as
+ * "Other service", losing the entered detail. */
+function kindOfItem(it, dept) {
+  if (KIND[dept]) return KIND[dept];
+  const head = String((it || {}).title || "").split("·")[0].trim()
+    .toLowerCase();
+  if (/^(air ticket|flight|ticket)/.test(head)) return "flight";
+  if (/^hotel/.test(head)) return "hotel";
+  if (/^visa/.test(head)) return "visa";
+  if (/^transport/.test(head)) return "transport";
+  if (/^(umrah|hajj)/.test(head)) return "umrah";
+  if (/^tour/.test(head)) return "tour";
+  return "other";
+}
 const text = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
 const num = (v) => (Number.isFinite(Number(v))
   ? Math.round(Number(v) * 100) / 100 : 0);
@@ -38,7 +54,7 @@ function bookingOf(inv, at) {
     agentId: text(inv.agentId, 80),
     components: items.slice(0, 40).map((it, i) => ({
       id: `inv${i + 1}`,
-      kind: KIND[dept] || "other",
+      kind: kindOfItem(it, dept),
       status: "draft",
       supplierId: "", supplierName: "",
       // eslint-disable-next-line global-require

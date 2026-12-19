@@ -428,12 +428,34 @@ List<InvoiceItem> _linesOf(BookingComponent c, String Function(DateTime) day) {
       : c.endAt != null && c.endAt != c.startAt
           ? '${day(c.startAt!)} to ${day(c.endAt!)}'
           : day(c.startAt!);
-  String title(String last) => [
-        spec.label,
-        if (named.isNotEmpty) named,
-        if (dates.isNotEmpty) dates,
-        if (last.isNotEmpty) last,
-      ].join(' · ');
+  // A service made from an invoice line carries the entered line in
+  // fields['title'] (kind may be 'other' when the invoice department
+  // named no service). That entered wording IS the detail: never
+  // replace it with the spec label ("Other service").
+  final enteredTitle = f('title');
+  final enteredSegments = [
+    for (final s in enteredTitle.split(' · '))
+      if (s.trim().isNotEmpty) s.trim(),
+  ];
+  // When the spec fields hold nothing but the traveller count, the
+  // entered segments after the heading are the printed facts.
+  final enteredFacts = enteredSegments.length > 1 && facts.length <= 1
+      ? [ItemDetail('Details', enteredSegments.skip(1).join(' · '))]
+      : const <ItemDetail>[];
+  String title(String last) => enteredTitle.isNotEmpty
+      ? [
+          enteredTitle,
+          if (last.isNotEmpty &&
+              last.contains('(per') &&
+              !enteredTitle.contains(last))
+            last,
+        ].join(' · ')
+      : [
+          spec.label,
+          if (named.isNotEmpty) named,
+          if (dates.isNotEmpty) dates,
+          if (last.isNotEmpty) last,
+        ].join(' · ');
   num unit(num rate) => foreign ? money2(rate * roe) : rate;
   final cur = foreign ? f('sellCurrency') : 'PKR';
   final money = MoneyFormat();
@@ -472,6 +494,7 @@ List<InvoiceItem> _linesOf(BookingComponent c, String Function(DateTime) day) {
           unitFx: foreign ? rate : 0,
           // The facts are printed once, under the first line.
           details: [
+            if (lines.isEmpty) ...enteredFacts,
             if (lines.isEmpty) ...facts,
             if (lines.isEmpty)
               ItemDetail('This line', '$n ${n == 1 ? one : many}, per $one'),
@@ -517,6 +540,7 @@ List<InvoiceItem> _linesOf(BookingComponent c, String Function(DateTime) day) {
         unitPkr: !worked ? c.sellPkr : unit(rate),
         unitFx: !worked ? totalFx : (foreign ? rate : 0),
         details: [
+          ...enteredFacts,
           ...facts,
           if (worked)
             ItemDetail('Priced',

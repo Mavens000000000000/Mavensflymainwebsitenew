@@ -154,13 +154,28 @@ Future<Uint8List> buildInvoicePdfBytes(
   pw.Widget itemCell(InvoiceItem item) {
     // On an invoice in SAR no line prints a rate of its own: the
     // invoice's one rate is printed under the total.
-    final facts = [
+    final shown = [
       for (final d in item.cleanDetails)
         if (d.label != kRupeeSourceLabel &&
             !(inFx && (d.label == 'Rate of exchange' || d.label == 'ROE')))
           d,
     ];
-    final rest = item.details.isEmpty ? item.detailRows : const <String>[];
+    // The entered detail after the heading ("Visa · Umrah Visa ·
+    // Saudia · 15 Days …") must print even when the line also carries
+    // facts (e.g. only "Travellers 3"): dropping it left invoices
+    // reading just the heading. Segments a fact already says are
+    // not repeated.
+    final said = shown.map((d) => d.value.toLowerCase()).join(' · ');
+    final rest = [
+      for (final s in item.title.split(' · ').skip(1))
+        if (s.trim().isNotEmpty && !said.contains(s.trim().toLowerCase()))
+          s.trim(),
+    ];
+    final facts = [
+      if (rest.isNotEmpty && shown.isNotEmpty && shown.length <= 2)
+        ItemDetail('Details', rest.join(' · ')),
+      ...shown,
+    ];
     if (facts.isEmpty && rest.isEmpty) {
       return pw.Text(withCityNames(item.title), style: body);
     }
@@ -348,7 +363,7 @@ Future<Uint8List> buildInvoicePdfBytes(
         // Items table
         pw.Table(
           columnWidths: const {
-            0: pw.FixedColumnWidth(24),
+            0: pw.FixedColumnWidth(30),
             1: pw.FlexColumnWidth(4.4),
             2: pw.FixedColumnWidth(34),
             3: pw.FlexColumnWidth(1.3),

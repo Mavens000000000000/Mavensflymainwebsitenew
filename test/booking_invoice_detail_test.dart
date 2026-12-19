@@ -202,4 +202,64 @@ void main() {
     expect(plan.same, 1);
     expect(plan.skipped.single, contains('I3'));
   });
+
+  test('entered line on an other-kind leg keeps its detail (Gill Travel)',
+      () {
+    // An Accounts invoice's legs land as kind 'other' carrying only
+    // the entered line in fields['title']; regenerating the invoice
+    // must not collapse them to "Other service / Travellers N".
+    final b = ConfirmedBooking(
+        number: 'MF-BKG-261219-112439',
+        customerName: 'Gill Travel',
+        components: const [
+          BookingComponent(
+              id: 'inv1',
+              kind: 'other',
+              pax: 3,
+              sellPkr: 113190,
+              fields: {
+                'title': 'Visa · Umrah Visa · Saudia · 15 Days · '
+                    'kashif MTTL · SAR 1410 at 77'
+              }),
+          BookingComponent(
+              id: 'inv4',
+              kind: 'other',
+              pax: 3,
+              sellPkr: 130900,
+              fields: {
+                'title': 'Hotel · Badar Al Maasa, Makkah · Double · '
+                    'Room only · 3 guests · 6 Dec 2026 › 11 Dec 2026'
+              }),
+          BookingComponent(
+              id: 'inv7',
+              kind: 'other',
+              pax: 1,
+              sellPkr: 115115,
+              fields: {
+                'title': 'Air ticket · Adeeba Shahzad · Airblue (PA) · '
+                    'Lahore (LHE) › Jeddah (JED) · Economy · 6 Dec 2026'
+              }),
+          BookingComponent(
+              id: 'inv10',
+              kind: 'other',
+              pax: 1,
+              sellPkr: 20020,
+              fields: {
+                'title': 'Transport · Jeddah Airport - Makkah Hotel · '
+                    '6 Dec 2026'
+              }),
+        ]);
+    final lines = bookingInvoiceLines(b);
+    expect(lines.map((l) => l.title), [
+      contains('Umrah Visa'),
+      contains('Badar Al Maasa'),
+      contains('Adeeba Shahzad'),
+      contains('Jeddah Airport'),
+    ]);
+    for (final l in lines) {
+      expect(l.title, isNot(startsWith('Other service')));
+      expect(l.details.map((d) => d.label), contains('Details'));
+    }
+    expect(lines.first.details.first.value, contains('SAR 1410 at 77'));
+  });
 }
