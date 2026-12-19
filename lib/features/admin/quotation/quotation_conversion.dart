@@ -29,6 +29,12 @@ Future<void> showQuotationConversion(BuildContext context,
       ),
     );
 
+/// QA-15: the one conversion figure of this report, everywhere on it:
+/// quotations confirmed out of quotations made, in whole percent (the
+/// server's quotation-link.js conversionPct counts the same way).
+int conversionPercent(int confirmed, int made) =>
+    made <= 0 ? 0 : (confirmed * 100 / made).round();
+
 class QuotationConversionView extends ConsumerStatefulWidget {
   const QuotationConversionView({super.key, this.from = '', this.to = ''});
   final String from;
@@ -272,7 +278,7 @@ class _ConvState extends ConsumerState<QuotationConversionView> {
                 children: [
                   Text(
                       '$made quotations  ·  $confirmed confirmed '
-                      '(${made == 0 ? 0 : (confirmed * 100 / made).round()}%)'
+                      '(${conversionPercent(confirmed, made)}%)'
                       '  ·  Confirmed sales ${moneyPkr(sales)}',
                       key: const ValueKey('conv-summary'),
                       style: AppType.body(color: cc.textPrimary)
@@ -293,7 +299,9 @@ class _ConvState extends ConsumerState<QuotationConversionView> {
                             '${r.confirmed}',
                             '${r.lost}',
                             '${r.invoiced}',
-                            '${r.conversionPct}%',
+                            // QA-15: the same whole percent as the
+                            // summary and the tables below.
+                            '${r.conversionPct.round()}%',
                             moneyPkr(r.quotedPkr),
                             moneyPkr(r.confirmedPkr),
                             moneyPkr(r.invoicedPkr),

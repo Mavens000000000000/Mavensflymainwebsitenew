@@ -66,6 +66,9 @@ class QuotationInvoicePrefill {
     required this.subtotalPkr,
     required this.totalPkr,
     required this.quotationNetPkr,
+    this.currency = 'PKR',
+    this.roe = 0,
+    this.totalSar = 0,
   });
 
   /// 'b2c' | 'b2b' — the quotation's own client type.
@@ -108,6 +111,19 @@ class QuotationInvoicePrefill {
 
   /// The saved quotation's NET TOTAL in PKR (0dp, as stored).
   final num quotationNetPkr;
+
+  /// QA-01/QA-02: the currency the invoice is issued in. 'SAR' when every
+  /// priced line of the quotation is in riyals: the invoice is in SAR at
+  /// the quotation's own [roe]. 'PKR' as soon as one line is priced in
+  /// rupees: a rupee price never becomes a SAR amount. The server makes
+  /// the same choice from the saved lines.
+  final String currency;
+
+  /// The quotation's own rate of exchange (1 SAR = PKR [roe]).
+  final double roe;
+
+  /// The NET in SAR, as the quotation stores it (2dp); 0 on a PKR invoice.
+  final num totalSar;
 }
 
 String _num(double v) =>
@@ -133,11 +149,12 @@ String _deptFor(QuotationType type) => switch (type) {
 
 String _hotelTitle(HotelLine h) {
   final nights = h.nights ?? 0;
+  final cur = h.inPkr ? 'PKR' : 'SAR';
   final qty = h.basis == RateBasis.perRoom
       ? '$nights nights x ${h.rooms} rooms'
       : '$nights nights x ${h.pax} pax';
   final beds = h.extraBeds > 0
-      ? ' + ${h.extraBeds} extra beds @ SAR '
+      ? ' + ${h.extraBeds} extra beds @ $cur '
           '${_num(h.extraBedRatePerNightSar)}/night'
       : '';
   final where = [
@@ -145,7 +162,20 @@ String _hotelTitle(HotelLine h) {
     if (h.roomType.isNotEmpty) h.roomType,
   ].join(', ');
   return 'Hotel: ${h.hotel}${where.isEmpty ? '' : ' ($where)'} - '
-      '$qty @ SAR ${_num(h.rateSar)}$beds';
+      '$qty @ $cur ${_num(h.rateSar)}$beds';
+}
+
+/// "adults", "children", "infants" or "travellers", for [n] of them.
+String _travellers(String category, int n) {
+  final c = category.trim().toLowerCase();
+  if (n == 1) return c.isEmpty ? 'traveller' : c;
+  return switch (c) {
+    'adult' => 'adults',
+    'child' => 'children',
+    'infant' => 'infants',
+    '' => 'travellers',
+    _ => c,
+  };
 }
 
 String _visaTitle(VisaLine v) =>
@@ -171,6 +201,29 @@ String _serviceTitle(ServiceLine s) {
       'x ${s.qty} @ ${s.currency} ${_num(s.rate)}';
 }
 
+/// QA-04/QR-3: why [draft] cannot be confirmed, or its invoice updated,
+/// as it is saved; null when it can. A priced line in a currency other
+/// than SAR or PKR (a line saved before the rate pick turned dollars
+/// and dirhams into rupees) was priced as if in riyals: USD 150 would
+/// be invoiced as SAR 150. The server refuses the same lines
+/// (functions/quotation-confirm.js quotationOtherCurrencyLine).
+String? quotationInvoiceRefusal(QuotationDraft draft) {
+  final lines = [
+    for (final t in draft.transport) (t.service, t.currency, lineTotal(t)),
+    for (final s in draft.services)
+      (s.service, s.currency, serviceLineTotal(s)),
+  ];
+  for (final (name, currency, total) in lines) {
+    if (total > 0 && !quotationCurrencyOk(currency)) {
+      return 'The line "${name.trim()}" is in '
+          '${currency.trim().toUpperCase()}. A quotation is priced in SAR '
+          'or PKR: open the quotation, choose one for that line, type the '
+          'price in it and save. Then try again.';
+    }
+  }
+  return null;
+}
+
 /// Builds the invoice prefill for [draft] (a saved quotation;
 /// [quotationNo] is its issued MFLY number, used in the trace
 /// note). Lines with a blank name or a zero total contribute
@@ -193,45 +246,77 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
   final netInt = pricing.netTotalPkr.round();
   final discountInt = pricing.discountPkr.round();
 
+  // QA-02: a quotation with any line priced in rupees is invoiced in
+  // rupees; an all-riyal one in SAR at the quotation's own ROE.
+  final inSar = !quotationHasRupeeLine(
+    hotels: draft.hotels,
+    transport: draft.transport,
+    services: draft.services,
+  );
+  final money = MoneyFormat();
+  String sar(num v) => money.format(money2(v));
+
   final items = <InvoiceItem>[];
-  void addLine(String title, num pkr, [List<(String, String)> facts = const []]) {
+  // What each line's "Calculation" says, worked out AFTER the rounding
+  // drift is placed (QA-12), so it multiplies out to the line's own
+  // amount: (how many, what of, what basis).
+  final calcs = <(int, String, String)?>[];
+  // The riyal price of each line on a rupee invoice (QA-02): "SAR x at
+  // ROE y", so the customer sees what the rupees come from.
+  void addLine(String title, num pkr,
+      [List<(String, String)> facts = const [],
+      (int, String, String)? calc,
+      num? priceSar]) {
     if (pkr <= 0) return;
     items.add(InvoiceItem(title: title, qty: 1, unitPkr: pkr, details: [
       for (final (l, v) in facts)
         if (v.trim().isNotEmpty && v.trim() != '0') ItemDetail(l, v.trim()),
+      if (!inSar && priceSar != null && priceSar > 0)
+        ItemDetail('Priced in SAR', 'SAR ${sar(priceSar)} at ROE ${_num(roe)}'),
     ]));
+    calcs.add(calc);
   }
 
   String day(DateTime? d) => d == null ? '' : serviceDate(d);
 
   for (final h in draft.hotels) {
-    addLine(_hotelTitle(h), (hotelLineTotalSar(h) * roe).round(), [
-      ('Hotel', h.hotel),
-      ('City', h.city),
-      ('Room type', h.roomType),
-      ('Check-in', day(h.checkIn)),
-      ('Check-out', day(h.checkOut)),
-      ('Nights', '${h.nights ?? 0}'),
-      ('Rooms', '${h.rooms}'),
-      ('Guests', '${h.pax}'),
-      ('Hotel confirmation no. (HCN)', h.confirmationNo),
-    ]);
+    final own = hotelLineTotal(h);
+    addLine(
+        _hotelTitle(h),
+        h.inPkr ? own.round() : (own * roe).round(),
+        [
+          ('Hotel', h.hotel),
+          ('City', h.city),
+          ('Room type', h.roomType),
+          ('Check-in', day(h.checkIn)),
+          ('Check-out', day(h.checkOut)),
+          ('Nights', '${h.nights ?? 0}'),
+          ('Rooms', '${h.rooms}'),
+          ('Guests', '${h.pax}'),
+          ('Hotel confirmation no. (HCN)', h.confirmationNo),
+        ],
+        null,
+        h.inPkr ? null : own);
   }
   for (final v in draft.visas) {
-    addLine(_visaTitle(v), (visaLineTotalSar(v) * roe).round(), [
-      ('Visa type', v.visaType),
-      ('Category', v.category),
-      ('Duration', v.duration),
-      ('Travellers', '${v.pax}'),
-      // The rate each traveller of this category pays stays visible.
-      if (v.pax > 0)
-        (
-          'Calculation',
-          '${v.pax} × PKR ${MoneyFormat().format((visaLineTotalSar(v) * roe / v.pax).round())} '
-              'per ${v.category.isEmpty ? 'traveller' : v.category.toLowerCase()} '
-              '= PKR ${MoneyFormat().format((visaLineTotalSar(v) * roe).round())}'
-        ),
-    ]);
+    addLine(
+        _visaTitle(v),
+        (visaLineTotalSar(v) * roe).round(),
+        [
+          ('Visa type', v.visaType),
+          ('Category', v.category),
+          ('Duration', v.duration),
+          ('Travellers', '${v.pax}'),
+        ],
+        // The rate each traveller of this category pays stays visible.
+        v.pax > 0
+            ? (
+                v.pax,
+                'per ${v.category.isEmpty ? 'traveller' : v.category.toLowerCase()}',
+                '${v.pax} ${_travellers(v.category, v.pax)}',
+              )
+            : null,
+        visaLineTotalSar(v));
   }
   for (final t in draft.transport) {
     final total = lineTotal(t);
@@ -243,7 +328,9 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
           ('Route', t.route),
           ('Vehicle', t.vehicle),
           ('Quantity', '${t.qty}'),
-        ]);
+        ],
+        null,
+        _isPkr(t.currency) ? null : total);
   }
   for (final s in draft.services) {
     final total = serviceLineTotal(s);
@@ -256,14 +343,15 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
           ('Details', s.details),
           ('Class', s.travelClass),
           ('Quantity', '${s.qty}'),
-          if (s.qty > 0 && (s.qty * s.rate - total).abs() < 0.01)
-            (
-              'Calculation',
-              '${s.qty} × PKR ${MoneyFormat().format((_isPkr(s.currency) ? s.rate : s.rate * roe).round())} '
-                  '(${s.basis.label.toLowerCase()}) = PKR '
-                  '${MoneyFormat().format((_isPkr(s.currency) ? total : total * roe).round())}'
-            ),
-        ]);
+        ],
+        s.qty > 0 && (s.qty * s.rate - total).abs() < 0.01
+            ? (
+                s.qty,
+                '(${s.basis.label.toLowerCase()})',
+                '${s.qty} (${s.basis.label.toLowerCase()})',
+              )
+            : null,
+        _isPkr(s.currency) ? null : total);
   }
 
   // Absorb per-line rounding drift into the largest line so the
@@ -294,6 +382,30 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
         if (discount < 0) discount = 0;
       }
     }
+  }
+
+  // QA-12: the Calculation is written from each line's FINAL amount.
+  // When the amount shares out evenly it reads "3 × PKR 37,030 per
+  // adult = PKR 111,090"; when it does not (a riyal rate at a
+  // fractional ROE), it says what the line comes to and about how much
+  // each, never a product that does not multiply out.
+  for (var i = 0; i < items.length; i++) {
+    final c = calcs[i];
+    if (c == null) continue;
+    final (n, what, lead) = c;
+    final amount = items[i].unitPkr;
+    final each = money2(amount / n);
+    final exact = (each * n - amount).abs() < 0.005;
+    final text = exact
+        ? '$n × PKR ${money.format(each)} $what = PKR ${money.format(amount)}'
+        : '$lead: PKR ${money.format(amount)} in all, about PKR '
+            '${money.format(each.round())} each';
+    items[i] = InvoiceItem(
+      title: items[i].title,
+      qty: items[i].qty,
+      unitPkr: items[i].unitPkr,
+      details: [...items[i].details, ItemDetail('Calculation', text)],
+    );
   }
 
   final subtotal = items.fold<num>(0, (sum, i) => sum + i.totalPkr);
@@ -330,5 +442,8 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
     subtotalPkr: subtotal,
     totalPkr: subtotal - discount,
     quotationNetPkr: netInt,
+    currency: inSar ? 'SAR' : 'PKR',
+    roe: roe,
+    totalSar: inSar ? money2(pricing.netTotalSar) : 0,
   );
 }

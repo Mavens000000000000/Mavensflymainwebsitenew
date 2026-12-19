@@ -6,12 +6,16 @@
  */
 "use strict";
 
-const { cleanItems } = require("./quotation-confirm.js");
+const { cleanItems, quotationInvoiceCurrency, quotationOtherCurrencyLine,
+  otherCurrencyError } = require("./quotation-confirm.js");
 const { totals } = require("./invoice-ledger.js");
 
 const text = (v, max = 300) => String(v == null ? "" : v).trim().slice(0, max);
 const whole = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const rs = (n) => `Rs ${whole(n).toLocaleString("en-US")}`;
+/** The money of invoice lines: how many and at what, line by line. */
+const moneyOf = (list) => JSON.stringify((Array.isArray(list) ? list : [])
+  .map((i) => [Number((i || {}).qty) || 0, whole((i || {}).unitPkr)]));
 const live = (d) => {
   const x = d.data() || {};
   return (x.kind || "invoice") === "invoice" && x.status !== "cancelled";
@@ -57,9 +61,72 @@ async function amendQuotation(db, { number, invoice, reason, by,
       `saved quotation (${rs(net)}). Open it, save it, then update the ` +
       "invoice again." } };
   }
-  const same = after.total === before.total &&
-    JSON.stringify(items) === JSON.stringify(inv.items || []);
   const invoiceNumber = String(inv.number || "");
+  // QA-01: a SAR invoice is brought to the quotation's OWN rate of
+  // exchange as it now reads, with its NET in riyals, so receiving the
+  // SAR the customer was quoted clears it with no exchange gain or
+  // loss. (Before, only the riyal total moved and the rate stayed at
+  // the one of the first confirmation.) An invoice keeps the currency
+  // it was raised in; a rupee invoice stays in rupees.
+  const payload = (q.quotation && typeof q.quotation === "object")
+    ? q.quotation : {};
+  // QA-04/QR-3: a line in dollars or dirhams is never billed as riyals.
+  const other = quotationOtherCurrencyLine(payload);
+  if (other) {
+    return { status: 409, body: { error: otherCurrencyError(other) } };
+  }
+  const sarInvoice = String(inv.currency || "") === "SAR";
+  const sameLines = after.total === before.total &&
+    JSON.stringify(items) === JSON.stringify(inv.items || []);
+  let fxChange = {};
+  if (sarInvoice) {
+    // QR-2: a SAR invoice for a quotation with a line priced in rupees.
+    // Every invoice raised from a quotation before the QA-02 rule was
+    // in SAR, so this is mostly an old record. Its money is judged on
+    // the amounts only (how many and at what, the discount, the
+    // total), not on the wording of the details, which the console
+    // now writes differently: an old invoice whose amounts still match
+    // is left exactly as it stands. A change of amount is refused: a
+    // rupee price is never billed as riyals.
+    if (quotationInvoiceCurrency(payload) === "PKR") {
+      const sameMoney = after.total === before.total &&
+        discountPkr === whole(inv.discountPkr) &&
+        moneyOf(items) === moneyOf(inv.items);
+      if (sameMoney) {
+        return { status: 200, body: { ok: true, unchanged: true,
+          invoiceNumber, invoiceId: invSnap.id, beforePkr: before.total,
+          afterPkr: after.total, note: `Invoice ${invoiceNumber} is in ` +
+            "SAR and the quotation has a line priced in rupees. Its " +
+            "amounts already match the quotation, so it was left exactly " +
+            "as it stands." } };
+      }
+      return { status: 409, body: { error: `Invoice ${invoiceNumber} is ` +
+        "in SAR, and the quotation has a line priced in rupees. A rupee " +
+        "price is never billed as riyals, so the amounts on this invoice " +
+        "cannot be changed here. Ask Accounts to cancel invoice " +
+        `${invoiceNumber}, then confirm the quotation again: it will be ` +
+        "invoiced in rupees." } };
+    }
+    // eslint-disable-next-line global-require
+    const fx = require("./fx.js");
+    const m = fx.rateMicro((payload.pricing || {}).roe);
+    const sar = Number(q.netTotalSar) || 0;
+    if (m != null && sar > 0 && quotationInvoiceCurrency(payload) === "SAR") {
+      const rate = fx.rateText(m);
+      const was = fx.rateMicro(inv.fxRate);
+      // Money already received was cleared at the invoice's rate; a
+      // new rate would leave a false balance on what was paid.
+      if (before.paid > 0 && was != null && was !== m) {
+        return { status: 409, body: { error: `${rs(before.paid)} is ` +
+          `already received on invoice ${invoiceNumber} at 1 SAR = PKR ` +
+          `${fx.rateText(was)}, so its rate cannot change now. Keep the ` +
+          `quotation's ROE at ${fx.rateText(was)}, or ask Accounts.` } };
+      }
+      fxChange = { fxRate: rate, totalFx: sar, rateSource: "quotation" };
+    }
+  }
+  const same = sameLines &&
+    Object.entries(fxChange).every(([k, v]) => String(inv[k]) === String(v));
   if (same) {
     return { status: 200, body: { ok: true, unchanged: true, invoiceNumber,
       invoiceId: invSnap.id, beforePkr: before.total, afterPkr: after.total } };
@@ -77,13 +144,10 @@ async function amendQuotation(db, { number, invoice, reason, by,
   const entry = { at: now.toISOString(), by, reason: why,
     beforePkr: before.total, afterPkr: after.total,
     revision: Number(q.revision) || 0 };
-  const sar = Number(q.netTotalSar) || 0;
   const change = { items, discountPkr, discountPct: 0, status,
     amendments: [...(Array.isArray(inv.amendments) ? inv.amendments : []),
       entry].slice(-50),
-    amendedAt: entry.at, amendedBy: by,
-    ...(String(inv.currency || "") === "SAR" && sar > 0
-      ? { totalFx: sar } : {}) };
+    amendedAt: entry.at, amendedBy: by, ...fxChange };
   await invSnap.ref.update(change);
   // The ledger follows the invoice. If it cannot (a closed month),
   // the invoice goes back to what it was: the two never disagree.
@@ -101,7 +165,9 @@ async function amendQuotation(db, { number, invoice, reason, by,
       status: inv.status || "unpaid",
       amendments: Array.isArray(inv.amendments) ? inv.amendments : [],
       amendedAt: inv.amendedAt || null, amendedBy: inv.amendedBy || null,
-      ...(inv.totalFx !== undefined ? { totalFx: inv.totalFx } : {}) });
+      ...(inv.totalFx !== undefined ? { totalFx: inv.totalFx } : {}),
+      ...(inv.fxRate !== undefined ? { fxRate: inv.fxRate } : {}),
+      ...(inv.rateSource !== undefined ? { rateSource: inv.rateSource } : {}) });
     return { status: posted.status === 500 ? 500 : 409, body: { error:
       (posted.body || {}).error || "The ledger could not be updated, so " +
         "the invoice was left as it was." } };

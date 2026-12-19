@@ -274,8 +274,9 @@ class QuotationHeader {
 
   int get totalPax => adults + children + infants;
 
+  /// Counted by calendar date (QA-14), as [HotelLine.nights] is.
   int? get tripDays => takeOff != null && returnDate != null
-      ? returnDate!.difference(takeOff!).inDays
+      ? calendarDaysBetween(takeOff!, returnDate!)
       : null;
 
   /// Phase 1 (wizard wiring): headers are edited in place by the builder.
@@ -346,10 +347,19 @@ class HotelLine {
     this.extraBeds = 0,
     this.extraBedRatePerNightSar = 0,
     this.confirmationNo = '',
+    this.currency = 'SAR',
   });
 
   /// The hotel's own confirmation number (HCN), typed once it is allotted.
   final String confirmationNo;
+
+  /// The currency the rate (and the extra-bed rate) is in: 'SAR', or
+  /// 'PKR' for a hotel priced in rupees (QA-03). A line saved before
+  /// hotels had a currency reads 'SAR', as it always priced.
+  final String currency;
+
+  /// True when this hotel is priced in rupees.
+  bool get inPkr => currency.trim().toUpperCase() == 'PKR';
   final String city;
   final String hotel;
   final String stars;
@@ -371,16 +381,23 @@ class HotelLine {
   /// quotation gross. The formula itself is unchanged; Save is
   /// separately blocked while any stay is reversed (see
   /// hotelLineDatesInvalid in document_wiring).
+  ///
+  /// QA-14: nights are counted by calendar date, not by 24-hour
+  /// spans: a stay across a daylight-saving change in the browser's
+  /// time zone is 47 or 49 hours long and still two nights, as the
+  /// server's nightsBetween counts it.
   int? get nights {
     final inDate = checkIn;
     final outDate = checkOut;
     if (inDate == null || outDate == null) return null;
-    final days = outDate.difference(inDate).inDays;
+    final days = calendarDaysBetween(inDate, outDate);
     return days < 0 ? 0 : days;
   }
 
   /// Master rate pre-fills; editable per quotation (override recorded in
-  /// LINE ITEMS + AUDIT LOG, never propagated to the master).
+  /// LINE ITEMS + AUDIT LOG, never propagated to the master). Despite
+  /// the name it is in [currency] (SAR for every line saved before
+  /// hotels had a currency); the stored key stays `rateSar`.
   final double rateSar;
 
   /// Per Person / Per Room from the master; editable per line.
@@ -405,9 +422,11 @@ class HotelLine {
     int? extraBeds,
     double? extraBedRatePerNightSar,
     String? confirmationNo,
+    String? currency,
   }) {
     return HotelLine(
       confirmationNo: confirmationNo ?? this.confirmationNo,
+      currency: currency ?? this.currency,
       city: city ?? this.city,
       hotel: hotel ?? this.hotel,
       stars: stars ?? this.stars,
@@ -786,3 +805,12 @@ bool quotationAgentReady(QuotationHeader header) =>
     header.agentId.trim().isNotEmpty ||
     (header.agentOrAgency.trim().isNotEmpty &&
         header.agentCode.trim().isNotEmpty);
+
+/// Whole days from [from] to [to] by calendar date (QA-14): the two
+/// dates' year, month and day only, counted in UTC, so a daylight-
+/// saving change in the browser's time zone never adds or loses a day.
+/// Negative when [to] is before [from].
+int calendarDaysBetween(DateTime from, DateTime to) =>
+    DateTime.utc(to.year, to.month, to.day)
+        .difference(DateTime.utc(from.year, from.month, from.day))
+        .inDays;

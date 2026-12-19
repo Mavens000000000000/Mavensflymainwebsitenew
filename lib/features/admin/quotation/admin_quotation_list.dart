@@ -612,6 +612,15 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         );
         return;
       }
+      // QA-04/QR-3: a line saved in dollars or dirhams is never
+      // invoiced as riyals; Confirm and Update invoice both wait until
+      // it is put in SAR or PKR.
+      final refusal = quotationInvoiceRefusal(draft);
+      if (refusal != null) {
+        messenger.showSnackBar(
+            SnackBar(content: Text('${r.number}: $refusal')));
+        return;
+      }
       // Already confirmed: the invoice standing is brought to the
       // quotation as saved, with the reason. Never a second invoice.
       if (standing != null) {

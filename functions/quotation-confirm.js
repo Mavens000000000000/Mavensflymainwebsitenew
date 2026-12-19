@@ -28,6 +28,85 @@ function cleanItems(raw) {
   })).filter((i) => i.title && i.unitPkr > 0);
 }
 
+const isPkr = (c) => String(c == null ? "" : c).trim().toUpperCase() === "PKR";
+const num = (v) => Number(v) || 0;
+const named = (v) => String(v == null ? "" : v).trim() !== "";
+const nightsOf = (h) => {
+  const a = Date.parse(String((h || {}).checkIn || ""));
+  const b = Date.parse(String((h || {}).checkOut || ""));
+  return Number.isFinite(a) && Number.isFinite(b)
+    ? Math.max(0, Math.round((b - a) / 86400000)) : 0;
+};
+
+/**
+ * QA-02: the currency a quotation is invoiced in, from its saved lines.
+ * "PKR" as soon as one priced line is priced in rupees (a rupee price
+ * never becomes a SAR amount); otherwise "SAR", at the quotation's own
+ * rate of exchange. A line with a blank name, or one that comes to 0,
+ * counts for nothing, as in the quotation's own totals. The builder
+ * makes the same choice (document_wiring.dart quotationHasRupeeLine).
+ */
+function quotationInvoiceCurrency(payload) {
+  const lines = ((payload || {}).lines) || {};
+  const list = (k) => (Array.isArray(lines[k]) ? lines[k] : []);
+  const rupeeHotel = list("hotels").some((h) => isPkr(h.currency) &&
+    named(h.hotel) && nightsOf(h) * (num(h.rateSar) *
+      num(/room/i.test(String(h.basis || "Per Room")) ? h.rooms : h.pax) +
+      num(h.extraBeds) * num(h.extraBedRatePerNightSar)) > 0);
+  const rupeeLine = (l, name) => isPkr(l.currency) && named(name) &&
+    num(l.rate) * num(l.qty) > 0;
+  return rupeeHotel ||
+    list("transport").some((t) => rupeeLine(t, t.service)) ||
+    list("services").some((x) => rupeeLine(x, x.service)) ? "PKR" : "SAR";
+}
+
+/**
+ * QA-04/QR-3: the first priced transport or service line in a currency
+ * other than SAR or PKR (blank reads as SAR), as { name, currency }; or
+ * null. Such a line, saved before the rate pick turned dollars and
+ * dirhams into rupees, was priced as if in riyals: USD 150 would be
+ * invoiced as SAR 150. The builder refuses the same lines
+ * (quotation_to_invoice.dart quotationInvoiceRefusal).
+ */
+function quotationOtherCurrencyLine(payload) {
+  const lines = ((payload || {}).lines) || {};
+  const list = (k) => (Array.isArray(lines[k]) ? lines[k] : []);
+  for (const l of [...list("transport"), ...list("services")]) {
+    const c = String((l || {}).currency == null ? "" : l.currency)
+      .trim().toUpperCase();
+    if (named(l.service) && num(l.rate) * num(l.qty) > 0 &&
+        c !== "" && c !== "SAR" && c !== "PKR") {
+      return { name: String(l.service).trim(), currency: c };
+    }
+  }
+  return null;
+}
+
+/** The plain refusal for [quotationOtherCurrencyLine]'s line. */
+const otherCurrencyError = (l) => `The line "${l.name}" is in ` +
+  `${l.currency}. A quotation is priced in SAR or PKR: open the ` +
+  "quotation, choose one for that line, type the price in it and save. " +
+  "Then try again.";
+
+/**
+ * QA-01/QA-02: the SAR fields of the invoice raised from a quotation:
+ * the quotation's own rate of exchange and its NET in riyals, when the
+ * quotation is priced in riyals only; none for a quotation invoiced in
+ * rupees.
+ */
+function quotationFxFields(q, payload, totalPkr, lineCount) {
+  // eslint-disable-next-line global-require
+  const fx = require("./fx.js");
+  const roe = ((payload || {}).pricing || {}).roe;
+  const sar = Number((q || {}).netTotalSar) || 0;
+  const net = whole((q || {}).netTotalPkr);
+  if (quotationInvoiceCurrency(payload) !== "SAR") return {};
+  return fx.rateMicro(roe) != null && sar > 0 && net > 0 &&
+    Math.abs(totalPkr - net) <= Math.max(5, lineCount)
+    ? { currency: "SAR", fxRate: fx.rateText(fx.rateMicro(roe)),
+      totalFx: sar, rateSource: "quotation" } : {};
+}
+
 const liveInvoice = (d) => {
   const x = d.data() || {};
   return (x.kind || "invoice") === "invoice" && x.status !== "cancelled";
@@ -77,6 +156,10 @@ async function confirmQuotation(db, { number, invoice, by, now = new Date() },
   }
   const payload = (q0.quotation && typeof q0.quotation === "object")
     ? q0.quotation : {};
+  const other = quotationOtherCurrencyLine(payload);
+  if (other) {
+    return { status: 409, body: { error: otherCurrencyError(other) } };
+  }
   const b2b = String(q0.clientType || payload.clientType || "") === "B2B";
   const agentId = b2b ? text((payload.agent || {}).accountId ||
     (invoice || {}).agentId, 120) : "";
@@ -86,15 +169,10 @@ async function confirmQuotation(db, { number, invoice, by, now = new Date() },
   }
   // A quotation priced in riyals keeps its own rate of exchange on the
   // invoice and in the ledger: the rate frozen when it was saved, not
-  // today's.
-  // eslint-disable-next-line global-require
-  const fx = require("./fx.js");
-  const roe = (payload.pricing || {}).roe;
-  const sar = Number(q0.netTotalSar) || 0;
-  const fxFields = fx.rateMicro(roe) != null && sar > 0 && net > 0 &&
-    Math.abs(total - net) <= Math.max(5, items.length)
-    ? { currency: "SAR", fxRate: fx.rateText(fx.rateMicro(roe)),
-      totalFx: sar, rateSource: "quotation" } : {};
+  // today's. A quotation with a line priced in rupees is invoiced in
+  // rupees (QA-02): before, every quotation became a SAR invoice and
+  // collecting the rupees posted a false exchange gain.
+  const fxFields = quotationFxFields(q0, payload, total, items.length);
   const invoiceNumber = await deps.nextInvoiceNumber(db);
   const made = await db.runTransaction(async (tx) => {
     const qSnap = await tx.get(qRef);
@@ -158,4 +236,6 @@ async function confirmQuotation(db, { number, invoice, by, now = new Date() },
     confirmedBy: by, confirmedAt: now.toISOString() } };
 }
 
-module.exports = { confirmQuotation, cleanItems, CLOSED };
+module.exports = { confirmQuotation, cleanItems, CLOSED,
+  quotationInvoiceCurrency, quotationFxFields, quotationOtherCurrencyLine,
+  otherCurrencyError };

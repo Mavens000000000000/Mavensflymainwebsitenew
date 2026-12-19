@@ -390,8 +390,19 @@ pw.Widget _subtotal(DocumentSection s, DocStrings l, double roe) =>
 pw.Widget _totalCard(QuotationDocument doc, DocStrings l) {
   final p = doc.pricing;
   final cross = l.rtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start;
-  final pax = doc.totalPax == 0 ? 1 : doc.totalPax;
+  // QA-08: shared only over the travellers who are charged; infants
+  // nobody charges are not counted.
+  final sharedBy = doc.perPersonCount ?? doc.totalPax;
+  final pax = sharedBy <= 0 ? 1 : sharedBy;
   final perPkr = p.netTotalPkr.roundToDouble() / pax;
+  final infantsLeftOut = doc.perPersonCount != null &&
+      doc.infants > 0 &&
+      doc.perPersonCount! < doc.totalPax;
+  // QA-07: the by-age prices are before any discount, so what is left
+  // for the other services is the price BEFORE discount less them.
+  // The discount and the total follow in the right-hand column.
+  final byAgeSum = doc.byAge.fold<double>(0, (s, a) => s + a.subtotalPkr);
+  final otherPkr = p.grossTotalPkr - byAgeSum;
   final faceSar = pkrPricedSar(doc);
   final riyals = p.grossTotalSar - faceSar;
   final rupees = faceSar * p.roe + p.pkrItems;
@@ -430,26 +441,25 @@ pw.Widget _totalCard(QuotationDocument doc, DocStrings l) {
               // is never divided equally among the travellers.
               if (doc.byAge.isNotEmpty) ...[
                 pw.SizedBox(height: 5),
+                // QA-11: each group at its own rate; a group whose
+                // lines cover different numbers of people prints each
+                // part, never an average.
                 for (final a in doc.byAge)
-                  pw.Text(
-                      '${a.label}: ${a.qty} × PKR ${pdfMoney0(a.ratePkr)} '
-                      '= PKR ${pdfMoney0(a.subtotalPkr)}',
+                  pw.Text(a.describe(pdfMoney0, cents: pdfMoney),
                       style: l.b(9, PdfColors.white)),
-                if ((p.netTotalPkr -
-                            doc.byAge.fold<double>(
-                                0, (s, a) => s + a.subtotalPkr))
-                        .abs() >=
-                    1)
+                // QA-07: never negative, never the discount.
+                if (otherPkr >= 0.5)
                   pw.Text(
                       'Other services and charges: PKR '
-                      '${pdfMoney0(p.netTotalPkr - doc.byAge.fold<double>(0, (s, a) => s + a.subtotalPkr))}',
+                      '${pdfMoney0(otherPkr)}',
                       style: l.b(9, PdfColors.white)),
               ] else if (pax > 1) ...[
                 pw.SizedBox(height: 4),
                 pw.Text(
                     l.urdu
                         ? l.seq([l.moneyPkr(perPkr), l.perPerson])
-                        : 'PKR ${pdfMoney0(perPkr)} per person · $pax travellers',
+                        : 'PKR ${pdfMoney0(perPkr)} per person · $pax travellers'
+                            '${infantsLeftOut ? ' (infants not counted)' : ''}',
                     style: l.b(9.5, PdfColors.white)),
               ],
             ],

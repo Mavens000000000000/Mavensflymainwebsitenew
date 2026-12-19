@@ -140,7 +140,13 @@ class MasterRow {
     this.childInfantRule = '',
     this.currency = 'SAR',
     this.extraBedRateSar = 0,
+    this.basis = '',
   });
+
+  /// The rate's own basis as Service Rate Management stores it
+  /// ("Per Person", "Per Room", "Quad", ...); '' when none was set.
+  /// QA-05: a hotel rate per person must price by travellers.
+  final String basis;
 
   /// Hotel name / visa type / service name.
   final String name;
@@ -290,6 +296,9 @@ class QuotationDraft {
               'extraBedRatePerNightSar': h.extraBedRatePerNightSar,
               if (h.confirmationNo.trim().isNotEmpty)
                 'confirmationNo': h.confirmationNo.trim(),
+              // QA-03: only a hotel priced in rupees carries its
+              // currency; a SAR line saves exactly as before.
+              if (h.inPkr) 'currency': 'PKR',
             },
         ],
         'visas': [
@@ -466,6 +475,9 @@ class QuotationDraft {
             extraBeds: _jsonInt(h['extraBeds']),
             extraBedRatePerNightSar:
                 _jsonDouble(h['extraBedRatePerNightSar']),
+            currency: _jsonString(h['currency']).trim().toUpperCase() == 'PKR'
+                ? 'PKR'
+                : 'SAR',
           ),
       ],
       visas: [
@@ -887,6 +899,7 @@ class LiveQuotationMastersSource implements QuotationMastersSource {
       childInfantRule: '${r['childInfantRule'] ?? ''}',
       currency: '${r['currency'] ?? 'SAR'}',
       extraBedRateSar: asDouble(r['extraBedRateSar']),
+      basis: '${r['basis'] ?? ''}',
     );
   }
 }
@@ -1207,6 +1220,15 @@ QuotationDocument buildQuotationDocumentFromDraft(
       roe: draft.roe,
       type: draft.type,
     ),
+    // QA-06: the emailed, shared and downloaded PDF prints the same
+    // prices by age as the builder's own download (it printed the
+    // total divided equally).
+    byAge: ageBreakdown(draft.visas, draft.services, draft.roe),
+    perPersonCount: perPersonTravellers(header,
+        hotels: draft.hotels,
+        visas: draft.visas,
+        transport: draft.transport,
+        services: draft.services),
     terms: terms,
     included: included,
     excluded: excluded,

@@ -304,6 +304,21 @@ class _ConfirmState extends State<ConfirmQuotationDialog> {
                       key: const ValueKey('quotation-confirm-total'),
                       style: AppType.h3().copyWith(fontSize: 15)),
                 ]),
+                // QA-01/QA-02: the currency the invoice is issued in.
+                const SizedBox(height: 4),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                      p.currency == 'SAR'
+                          ? 'Invoiced in SAR: SAR '
+                              '${MoneyFormat().format(p.totalSar)} at the '
+                              'quotation\'s ROE, 1 SAR = PKR '
+                              '${p.roe == p.roe.roundToDouble() ? p.roe.toStringAsFixed(0) : '${p.roe}'}'
+                          : 'Invoiced in rupees (a line is priced in '
+                              'rupees)',
+                      key: const ValueKey('quotation-confirm-currency'),
+                      style: AppType.bodySmall(color: cc.textSecondary)),
+                ),
               ]),
             ),
             if (_error != null) ...[
@@ -347,8 +362,14 @@ class QuotationAmendResult {
       {required this.unchanged,
       required this.invoiceNumber,
       required this.beforePkr,
-      required this.afterPkr});
+      required this.afterPkr,
+      this.note = ''});
   final bool unchanged;
+
+  /// What the server says about an invoice it left as it stands, when
+  /// it has more to say than "already matches" (QR-2: an old SAR
+  /// invoice of a quotation with a line priced in rupees).
+  final String note;
   final String invoiceNumber;
   final num beforePkr;
   final num afterPkr;
@@ -390,7 +411,8 @@ Future<QuotationAmendResult> amendQuotationOnServer(
       unchanged: map['unchanged'] == true,
       invoiceNumber: '${map['invoiceNumber'] ?? ''}',
       beforePkr: (map['beforePkr'] as num?) ?? 0,
-      afterPkr: (map['afterPkr'] as num?) ?? 0);
+      afterPkr: (map['afterPkr'] as num?) ?? 0,
+      note: '${map['note'] ?? ''}');
 }
 
 /// A confirmed quotation was changed: bring its invoice to match, with
@@ -476,7 +498,9 @@ class _AmendState extends State<_AmendDialog> {
         width: dialogWidth(context, 480),
         child: done != null
             ? Text(
-                done.unchanged
+                done.unchanged && done.note.isNotEmpty
+                    ? done.note
+                    : done.unchanged
                     ? 'Invoice ${done.invoiceNumber} already matches the '
                         'quotation. Nothing was changed.'
                     : 'Invoice ${done.invoiceNumber} changed from '

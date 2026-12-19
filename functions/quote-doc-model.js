@@ -214,13 +214,24 @@ function composeGroupTicket(req, pairs, t, q) {
   return sections;
 }
 
+/**
+ * QA-16: the nights of a stay from its dates, by calendar date. A
+ * same-day or reversed stay is 0 nights, said plainly, never an
+ * invented 1 night. "" when either date is missing or unreadable.
+ */
+function stayNights(checkIn, checkOut) {
+  const a = Date.parse(String(checkIn || ""));
+  const b = Date.parse(String(checkOut || ""));
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return "";
+  const n = Math.round((b - a) / 86400000);
+  return n > 0 ? String(n)
+    : "0 (the check-out date is not after the check-in date)";
+}
+
 function composeHotel(req, pairs, t, q) {
   const d = { ...(req.details || {}), ...req };
   const nights = pairs["Nights"] ||
-    (d.checkIn && d.checkOut
-      ? String(Math.max(1, Math.round(
-          (Date.parse(d.checkOut) - Date.parse(d.checkIn)) / 86400000)))
-      : "");
+    (d.checkIn && d.checkOut ? stayNights(d.checkIn, d.checkOut) : "");
   return [
     { title: "Stay summary", kind: "kv", rows: kv([
       ["City", pairs["City"]],
@@ -624,4 +635,5 @@ function buildDocModel(request, ratePkr,
 }
 
 module.exports = { buildDocModel, sanitiseQuote, ticketSegments,
-  splitRoute, bookingSection, bookingFromRequest, SERVICE_COMPOSERS };
+  splitRoute, bookingSection, bookingFromRequest, SERVICE_COMPOSERS,
+  stayNights };
