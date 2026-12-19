@@ -17,10 +17,25 @@ import '../../../data/finance_providers.dart';
 import '../../../data/invoice_costs.dart';
 import '../../../data/models/cms_models.dart';
 import '../../../data/models/finance_models.dart';
+import '../../../data/sale_agent.dart';
 import '../admin_providers.dart';
 
 /// A margin below this, on the sale before tax, is a weak deal.
 const kWeakMarginPercent = 5;
+
+/// Whom [invoice] counts for, in words: "sale agent Sana Khalid", or
+/// "sale agent not set" for an older invoice whose maker is not a sale
+/// agent, or the office's own sale.
+String saleAgentLine(InvoiceDoc invoice, Map<String, StaffMember> people) {
+  final agent = effectiveSaleAgent(invoice, people);
+  if (agent.isNotEmpty) {
+    final name = people[agent]?.name.trim() ?? '';
+    return 'sale agent ${name.isEmpty ? agent : name}';
+  }
+  return isOfficeSale(invoice)
+      ? 'no sale agent (office sale)'
+      : 'sale agent not set';
+}
 
 /// The figures, apart from the widget so they can be checked.
 class CeoFigures {
@@ -103,6 +118,10 @@ class CeoOverview extends ConsumerWidget {
     }
     final f = CeoFigures(
         invoices: invoices, txns: txns, accounts: accounts, now: DateTime.now());
+    // Whom each sale counts for, by the sale agent rule (owner, 19 Dec
+    // 2026), not whoever typed it.
+    final people = staffByEmailOf(
+        ref.watch(staffListProvider).value ?? const <StaffMember>[]);
 
     Widget tile(String label, num pkr,
             {String note = '', Color? color, String open = ''}) =>
@@ -291,8 +310,7 @@ class CeoOverview extends ConsumerWidget {
                                       d.invoice.agencyName.trim().isNotEmpty
                                           ? d.invoice.agencyName.trim()
                                           : d.invoice.customerName,
-                                      if (d.invoice.createdBy.isNotEmpty)
-                                        'dealt by ${d.invoice.createdBy}',
+                                      saleAgentLine(d.invoice, people),
                                     ].join(' · '),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,

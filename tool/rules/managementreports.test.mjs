@@ -93,6 +93,49 @@ console.log('\n3. money reports');
   check('the salesperson who prepared it reads it; a colleague does not', mr.run('bookings', d2, sana, salesPerms, { today: T }).total === 1 && mr.run('bookings', d2, { ...sana, name: 'Bilal', email: 'bilal@mf.dev' }, salesPerms, { today: T }).total === 0);
 }
 
+console.log('\n3b. invoices count for their sale agent (owner, 19 Dec)');
+{
+  const acc = 'nida.accounts@mf.dev';
+  const d3 = { invoices: [
+    // Posted by Accounts for an agent linked to Sana: Sana is the sale agent.
+    { number: 'INV-S1', kind: 'invoice', customerName: 'Al Noor', dept: 'visas', saleAgent: 'sana@mf.dev', createdBy: 'sana@mf.dev', enteredBy: acc, postedBy: acc, createdAt: '2026-12-11T06:00:00.000Z', status: 'unpaid', items: [{ qty: 1, unitPkr: 30000 }] },
+    // The office's own sale, raised by Accounts.
+    { number: 'INV-S2', kind: 'invoice', customerName: 'Walk-in', dept: 'visas', saleAgent: '', createdBy: acc, enteredBy: acc, createdAt: '2026-12-12T06:00:00.000Z', status: 'unpaid', items: [{ qty: 1, unitPkr: 20000 }] },
+    // An older invoice with no sale agent key, raised by a sale agent:
+    // it keeps that sale agent (the rule of Sales performance, D4).
+    { number: 'INV-S3', kind: 'invoice', customerName: 'Ali', dept: 'sales', createdBy: 'bilal@mf.dev', createdAt: '2026-12-13T06:00:00.000Z', status: 'unpaid', items: [{ qty: 1, unitPkr: 10000 }] },
+    // The key wins wherever createdBy says something else.
+    { number: 'INV-S4', kind: 'invoice', customerName: 'Hira', dept: 'umrah', saleAgent: 'Omar@MF.dev', createdBy: acc, createdAt: '2026-12-13T07:00:00.000Z', status: 'unpaid', items: [{ qty: 1, unitPkr: 5000 }] },
+    // An older invoice the Accounts login raised: nobody is its sale
+    // agent ("Sale agent not set"), never the Accounts login.
+    { number: 'INV-S5', kind: 'invoice', customerName: 'Rehman', dept: 'visas', createdBy: acc, createdAt: '2026-12-14T07:00:00.000Z', status: 'unpaid', items: [{ qty: 1, unitPkr: 7000 }] },
+  ],
+  // The staff records, keyed by address in lower case (server/reports.js
+  // loads them for these two reports).
+  staff: { 'bilal@mf.dev': { name: 'Bilal', department: 'sales', enabled: true },
+    'sana@mf.dev': { name: 'Sana', department: 'sales', enabled: true },
+    'omar@mf.dev': { name: 'Omar', department: 'umrah', enabled: true },
+    [acc]: { name: 'Nida', department: 'accounts', enabled: true } } };
+  let r = mr.run('invoices', d3, scope(), {}, { today: T, sort: { key: 'number', dir: 'asc' } });
+  const staffOf = Object.fromEntries(r.rows.map((x) => [x.number, x.staff]));
+  check('the invoice register names the sale agent, not the Accounts login that posted it', staffOf['INV-S1'] === 'sana@mf.dev', JSON.stringify(staffOf));
+  check('the office\'s own sale says so', staffOf['INV-S2'] === 'No sale agent (office sale)', JSON.stringify(staffOf));
+  check('an older invoice a sale agent raised keeps that sale agent', staffOf['INV-S3'] === 'bilal@mf.dev', JSON.stringify(staffOf));
+  check('an older invoice the Accounts login raised reads "Sale agent not set", never the Accounts login', staffOf['INV-S5'] === 'Sale agent not set', JSON.stringify(staffOf));
+  check('the sale agent key wins over createdBy, in lower case', staffOf['INV-S4'] === 'omar@mf.dev', JSON.stringify(staffOf));
+  check('the column is called Sale agent', r.columns.find((c) => c.key === 'staff').label === 'Sale agent');
+  check('the Sale agent filter offers sale agents, the office sale and "not set"; never the Accounts login',
+    r.options.staff.join('|') === 'No sale agent (office sale)|Sale agent not set|bilal@mf.dev|omar@mf.dev|sana@mf.dev', r.options.staff.join('|'));
+  r = mr.run('invoices', d3, scope(), {}, { today: T, filters: { staff: 'sana@mf.dev' } });
+  check('filtering by a sale agent finds the invoices Accounts posted for her', r.total === 1 && r.rows[0].number === 'INV-S1' && r.totals.valuePkr === 30000);
+  r = mr.run('receivables', d3, scope(), {}, { today: T, filters: { staff: 'sana@mf.dev' } });
+  check('so does the receivables report', r.total === 1 && r.rows[0].number === 'INV-S1');
+  r = mr.run('invoices', d3, sana, { 'invoices.view': true }, { today: T });
+  check('who may read a row is unchanged: the sale agent reads the invoice credited to her', r.total === 1 && r.rows[0].number === 'INV-S1');
+  r = mr.run('invoices', d3, { ...sana, email: acc, name: 'Nida', department: 'accounts' }, {}, { today: T });
+  check('and Accounts reads all five, as before', r.total === 5 && r.totals.valuePkr === 72000);
+}
+
 console.log('\n4. grouped reports and their drill-down');
 {
   let r = mr.run('agentBusiness', data, scope(), {}, { today: T });

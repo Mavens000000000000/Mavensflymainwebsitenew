@@ -1,9 +1,18 @@
-/// Sales by employee: what each person invoiced, collected and is still
-/// owed, and the profit on the sales whose cost Accounts has confirmed.
+/// Sales by sale agent: what each sale agent sold, collected and is
+/// still owed, and the profit on the sales whose cost Accounts has
+/// confirmed.
 ///
 /// Read from the invoices and bookings already in the console. Nothing
 /// is estimated: a sale without a confirmed cost is counted under
 /// "cost not confirmed" and contributes no profit.
+///
+/// Owner, 19 Dec 2026: Sales performance belongs to the sale agents, not
+/// to whoever typed the invoice. An invoice counts for its sale agent
+/// (`saleAgent`, or for an older invoice its maker if that person is a
+/// sale agent today: lib/data/sale_agent.dart). Every sale agent opens
+/// their own figures ("My sales performance"); the CEO, a system admin
+/// and the head of Sales see the whole team, with the invoices nobody is
+/// credited with under "Sale agent not set". Accounts no longer opens it.
 library;
 
 import 'package:flutter/material.dart';
@@ -19,7 +28,11 @@ import '../../data/invoice_costs.dart';
 import '../../data/models/booking_crm.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
+import '../../data/dept_scope.dart';
 import '../../data/models/permissions.dart';
+import '../../data/quotation_agents.dart';
+import '../../data/sale_agent.dart';
+import 'admin_invoices.dart' show canEditInvoices, showInvoiceEditor;
 import 'admin_providers.dart';
 import 'booking_cost_providers.dart';
 import 'booking_providers.dart';
@@ -84,9 +97,24 @@ class PerfAgent {
   num get outstandingPkr => salesPkr - collectedPkr;
 }
 
+/// The row of the invoices no sale agent is credited with: older
+/// invoices whose maker is not a sale agent (team view only).
+const kPerfNotSetKey = '-not-set-';
+
+/// The row of the invoices saved as the office's own sale
+/// ([kOfficeSaleLabel]; team view only).
+const kPerfOfficeKey = '-office-';
+
 class PerfRow {
   PerfRow(this.email, this.name, this.dept);
+
+  /// The sale agent's address in lower case, or [kPerfNotSetKey] or
+  /// [kPerfOfficeKey] for the two rows that are nobody's.
   final String email;
+
+  /// True for the two rows that are nobody's.
+  bool get unassigned => email == kPerfNotSetKey || email == kPerfOfficeKey;
+
   final String name;
   final String dept;
   int invoices = 0;
@@ -157,7 +185,8 @@ PerfReport salesPerformance(
         b.invoiceNumber: confirmedBookingCost(b),
     ...ledgerCosts,
   };
-  final people = {for (final s in staff) s.email.toLowerCase(): s};
+  final people = staffByEmailOf(staff);
+  final only = saleAgentKey(employee);
   final rows = <String, PerfRow>{};
   DateTime? oldest;
   for (final i in invoices) {
@@ -170,14 +199,26 @@ PerfReport salesPerformance(
     if (day.isBefore(from) || day.isAfter(to)) continue;
     if (dept.isNotEmpty && i.dept != dept) continue;
     if (category.isNotEmpty && serviceCategoryOf(i.dept) != category) continue;
-    final email = i.createdBy.trim().toLowerCase();
-    if (employee.isNotEmpty && email != employee.toLowerCase()) continue;
+    // Whom the sale counts for: its sale agent; an older invoice, its
+    // maker if that person is a sale agent today. Never the login that
+    // typed it just because it typed it (owner, 19 Dec 2026).
+    final agent = effectiveSaleAgent(i, people);
+    final email = agent.isNotEmpty
+        ? agent
+        : isOfficeSale(i)
+            ? kPerfOfficeKey
+            : kPerfNotSetKey;
+    if (only.isNotEmpty && email != only) continue;
     final who = people[email];
     final r = rows.putIfAbsent(
         email,
         () => PerfRow(
             email,
-            who?.name ?? (email.isEmpty ? 'Not recorded' : email),
+            switch (email) {
+              kPerfNotSetKey => kSaleAgentNotSetLabel,
+              kPerfOfficeKey => kOfficeSaleLabel,
+              _ => who == null || who.name.trim().isEmpty ? email : who.name,
+            },
             who == null ? '' : who.department.label));
     r.invoices++;
     r.docs.add(i);
@@ -208,53 +249,100 @@ PerfReport salesPerformance(
       r.confirmedCostPkr += c;
     }
   }
-  // Every agent the CEO linked to a salesperson is on that person's
-  // row, with or without a sale in the period.
+  // Every agent the CEO linked to a sale agent is on that person's
+  // row, with or without a sale in the period. A link to somebody who
+  // is not a sale agent (Accounts, or a person who has left) makes no
+  // row: Sales performance is the sale agents'.
   for (final p in parties) {
-    final email = p.salesAgent.trim().toLowerCase();
+    final email = saleAgentKey(p.salesAgent);
     if (p.type != 'agent' || !p.enabled || email.isEmpty) continue;
-    if (employee.isNotEmpty && email != employee.toLowerCase()) continue;
+    if (only.isNotEmpty && email != only) continue;
     final who = people[email];
+    if (!isSaleAgent(who)) continue;
     rows
         .putIfAbsent(
             email,
-            () => PerfRow(email, who?.name ?? email,
-                who == null ? '' : who.department.label))
+            () => PerfRow(email, who!.name.trim().isEmpty ? email : who.name,
+                who.department.label))
         .agents
         .putIfAbsent(p.id, () => PerfAgent(p.name))
         .linked = true;
   }
+  // The sale agents by sales, highest first; the two rows that are
+  // nobody's after them, so the ranking is the sale agents' alone and
+  // the totals still add up to every sale.
+  final ranked = [
+    for (final r in rows.values)
+      if (!r.unassigned) r,
+  ]..sort((a, b) => b.salesPkr.compareTo(a.salesPkr));
   return PerfReport(
-      rows.values.toList()..sort((a, b) => b.salesPkr.compareTo(a.salesPkr)),
+      [
+        ...ranked,
+        for (final k in const [kPerfNotSetKey, kPerfOfficeKey])
+          if (rows[k] != null) rows[k]!,
+      ],
       windowFull && oldest != null && from.isBefore(oldest),
       cost);
 }
 
-/// The CEO office and anyone given accounts reports.
-bool canSeeSalesPerformance(StaffMember? me) =>
-    me != null &&
-    me.enabled &&
-    (me.department == Department.superAdmin ||
-        me.role == StaffRole.systemAdmin.id ||
-        staffCan(me, 'accounts.reports'));
+/// The travel agent accounts and the sale agent the CEO linked to each,
+/// from the API (`/admin/quotation-agents`). The `parties` collection is
+/// open to Accounts and the CEO only, so without this a sale agent's own
+/// view, the head of Sales' view and a system admin's would show none of
+/// the agents linked to them.
+final perfAgentLinksProvider =
+    FutureProvider.autoDispose<List<Party>>((ref) async {
+  final list = await fetchQuotationAgents();
+  return [
+    for (final a in list)
+      if (a.id.isNotEmpty)
+        Party(id: a.id, name: a.name, type: 'agent', salesAgent: a.salesAgent),
+  ];
+});
 
-Future<void> showSalesPerformance(BuildContext context) => showDialog<void>(
+/// The long column headings, on two lines on screen.
+const _twoLines = {
+  'Travel agents': 'Travel\nagents',
+  'Confirmed cost': 'Confirmed\ncost',
+  'Confirmed profit': 'Confirmed\nprofit',
+  'Sales with cost not confirmed': 'Sales with cost\nnot confirmed',
+};
+
+/// Whether [me] may open Sales performance at all: the team view
+/// ([canSeeTeamSalesPerformance]) or their own ([canSeeOwnSalesPerformance]).
+/// Accounts & Finance does not (owner, 19 Dec 2026).
+bool canSeeSalesPerformance(StaffMember? me) =>
+    canSeeTeamSalesPerformance(me) || canSeeOwnSalesPerformance(me);
+
+/// Opens the report: the team view for the CEO, a system admin and the
+/// head of Sales; with [onlyMe], or for any other sale agent, the
+/// sale agent's own figures ("My sales performance").
+Future<void> showSalesPerformance(BuildContext context,
+        {bool onlyMe = false}) =>
+    showDialog<void>(
       context: context,
       builder: (_) => Dialog(
         insetPadding: const EdgeInsets.all(AppSpace.md),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1180, maxHeight: 860),
-          child: const Padding(
-            padding: EdgeInsets.all(AppSpace.md),
-            child: SalesPerformanceView(),
+          // Wide enough for every column, the costs included, on a
+          // laptop screen; narrower screens scroll the table sideways.
+          constraints: const BoxConstraints(maxWidth: 1400, maxHeight: 860),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.md),
+            child: SalesPerformanceView(onlyMe: onlyMe),
           ),
         ),
       ),
     );
 
 class SalesPerformanceView extends ConsumerStatefulWidget {
-  const SalesPerformanceView({super.key, this.now});
+  const SalesPerformanceView({super.key, this.now, this.onlyMe = false});
   final DateTime? now;
+
+  /// "My sales performance": the signed-in sale agent's own figures, no
+  /// other person and no "Sale agent not set" row. A login that may not
+  /// see the team gets this view whatever is asked.
+  final bool onlyMe;
 
   @override
   ConsumerState<SalesPerformanceView> createState() => _PerfState();
@@ -275,7 +363,39 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
   @override
   Widget build(BuildContext context) {
     final now = widget.now ?? DateTime.now();
-    final me = ref.watch(staffSelfProvider).value;
+    final self = ref.watch(staffSelfProvider);
+    final me = self.value;
+    // The whole team: the CEO office, a system admin and the head of
+    // Sales. Every other sale agent: their own figures, whatever was
+    // asked for. Anybody else (Accounts, HR...): nothing.
+    final team = !widget.onlyMe && canSeeTeamSalesPerformance(me);
+    final own = !team && canSeeOwnSalesPerformance(me);
+    if (!team && !own) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(children: [
+            Expanded(
+                child: Text('Sales performance', style: AppType.h2Page())),
+            IconButton(
+              tooltip: 'Close',
+              icon: const Icon(Icons.close),
+              onPressed: () => Navigator.maybePop(context),
+            ),
+          ]),
+          if (self.isLoading && me == null)
+            const LinearProgressIndicator(minHeight: 2)
+          else
+            Text(
+                'Sales performance is for the sale agents, the CEO and the '
+                'head of Sales.',
+                key: const ValueKey('perf-not-for-you'),
+                style: AppType.bodySmall(color: cc.textSecondary)),
+        ],
+      );
+    }
+    final mine = own ? saleAgentKey(me!.email) : '';
     // Costs and profit here are a report: the CEO, and whoever the CEO
     // ticked for profit in reports.
     final showCosts = canSeeProfitReports(me) &&
@@ -294,8 +414,20 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
           _custom!.start.year, _custom!.start.month, _custom!.start.day);
       to = DateTime.utc(_custom!.end.year, _custom!.end.month, _custom!.end.day);
     }
+    // The agents the CEO linked to each sale agent: the accounts
+    // themselves for a login that reads them (Accounts, the CEO), the
+    // API's list for everyone else.
+    final readsParties = me != null &&
+        (me.worksAccounts || me.department == Department.superAdmin);
+    final parties = readsParties
+        ? ref.watch(partiesProvider).value ?? const <Party>[]
+        : ref.watch(perfAgentLinksProvider).value ?? const <Party>[];
+    // A team view built from a partial feed: the head of Sales reads the
+    // Sales department's invoices and their own only (the rules), so the
+    // screen says so instead of passing those totals off as the team's.
+    final partial = team && !(viewScopeOf(me)?.all ?? false);
     final report = salesPerformance(invoices, bookings, staff,
-        parties: ref.watch(partiesProvider).value ?? const <Party>[],
+        parties: parties,
         ledgerCosts: showCosts && canPostLedger(me)
             ? ledgerCostByInvoice(
                 ref.watch(finTxnsProvider).value ?? const <FinTxn>[])
@@ -303,24 +435,40 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
         from: from,
         to: to,
         category: _dept,
-        employee: _employee,
+        employee: own ? mine : _employee,
         windowFull: invoices.length >= ref.watch(invoicesWindowProvider));
-    final sellers = {
-      for (final i in invoices)
-        if (i.createdBy.trim().isNotEmpty) i.createdBy.trim().toLowerCase(),
-    }.toList()
-      ..sort();
+    // The filter offers the sale agents by name, then the two rows that
+    // are nobody's.
+    final sellers = [
+      for (final s in saleAgentsOf(staff))
+        (saleAgentKey(s.email), s.name.trim().isEmpty ? s.email : s.name),
+      (kPerfNotSetKey, kSaleAgentNotSetLabel),
+      (kPerfOfficeKey, kOfficeSaleLabel),
+    ];
+    if (_employee.isNotEmpty && !sellers.any((e) => e.$1 == _employee)) {
+      sellers.add((_employee, _employee));
+    }
+    // Setting the sale agent of an invoice that has none: whoever may
+    // edit invoices and choose a sale agent (the CEO, a system admin). The
+    // head of Sales is a sale agent, locked to themselves in the editor,
+    // so they get no button that leads nowhere.
+    final canOpen = team && canEditInvoices(me) && mayChooseSaleAgent(me);
+    // No rank in "My sales performance": one row ranks nothing.
     final headers = [
-      'Rank', 'Employee', 'Department', 'Travel agents', 'Invoices', 'Sales',
+      if (!own) 'Rank',
+      'Sale agent', 'Department', 'Travel agents', 'Invoices', 'Sales',
       'Collected', 'Outstanding', //
       if (showCosts) ...[
         'Confirmed cost', 'Confirmed profit', 'Sales with cost not confirmed', //
       ],
     ];
+    final nameColumn = own ? 0 : 1;
     List<String> cells(int i, PerfRow r, {bool money = true}) {
       String m(num v) => money ? moneyPkr(v) : '$v';
       return [
-        '${i + 1}', r.name, r.dept, '${r.agents.length}', '${r.invoices}',
+        if (!own) r.unassigned ? '' : '${i + 1}',
+        r.name, r.dept, '${r.agents.length}',
+        '${r.invoices}',
         m(r.salesPkr),
         m(r.collectedPkr), m(r.outstandingPkr), //
         if (showCosts) ...[
@@ -347,7 +495,9 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
       children: [
         Row(children: [
           Expanded(
-              child: Text('Sales performance by employee',
+              child: Text(
+                  own ? 'My sales performance' : 'Sales performance by sale agent',
+                  key: const ValueKey('perf-title'),
                   style: AppType.h2Page())),
           IconButton(
             tooltip: 'Close',
@@ -356,12 +506,32 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
           ),
         ]),
         Text(
-            'From the invoices each person dealt with, ${_d(from)} to '
-            '${_d(to)} (Pakistan dates). Sales exclude tax and cancelled '
-            'invoices. Press a row for that person\'s travel agents and '
-            'invoices.',
+            own
+                ? 'The invoices credited to you as sale agent, ${_d(from)} '
+                    'to ${_d(to)} (Pakistan dates). Sales exclude tax and '
+                    'cancelled invoices. Press your row for your travel '
+                    'agents and invoices.'
+                : 'The invoices credited to each sale agent, ${_d(from)} to '
+                    '${_d(to)} (Pakistan dates). Sales exclude tax and '
+                    'cancelled invoices. An invoice with no sale agent is '
+                    'under "$kSaleAgentNotSetLabel"'
+                    '${canOpen ? ': open it and choose its sale agent' : ''}'
+                    '. Press a row for that person\'s travel agents and '
+                    'invoices.',
             key: const ValueKey('perf-range'),
             style: AppType.bodySmall(color: cc.textSecondary)),
+        if (partial)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpace.xs),
+            child: Text(
+                'Your login opens the Sales department\'s invoices and your '
+                'own, so these figures count those only. Sale agents of '
+                'the other desks (Umrah, Visa and the rest), and sales '
+                'another desk raised for a Sales agent, are not in them. '
+                'The CEO\'s view counts every sale agent.',
+                key: const ValueKey('perf-scope-note'),
+                style: AppType.bodySmall(color: cc.warning)),
+          ),
         const SizedBox(height: AppSpace.sm),
         Wrap(
           spacing: AppSpace.sm,
@@ -374,6 +544,9 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
                 key: const ValueKey('perf-period'),
                 initialValue: _period,
                 isDense: true,
+                // The longest period name fits whatever the theme's
+                // padding (it overflowed under the plain theme).
+                isExpanded: true,
                 decoration:
                     const InputDecoration(labelText: 'Period', isDense: true),
                 items: [
@@ -411,26 +584,30 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
                 onChanged: (v) => setState(() => _dept = v ?? ''),
               ),
             ),
-            SizedBox(
-              width: 260,
-              child: DropdownButtonFormField<String>(
-                key: const ValueKey('perf-employee'),
-                initialValue: _employee,
-                isDense: true,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                    labelText: 'Employee', isDense: true),
-                items: [
-                  const DropdownMenuItem(
-                      value: '', child: Text('All employees')),
-                  for (final e in sellers)
-                    DropdownMenuItem(
-                        value: e,
-                        child: Text(e, overflow: TextOverflow.ellipsis)),
-                ],
-                onChanged: (v) => setState(() => _employee = v ?? ''),
+            // The sale agent's own view is locked to them: no one
+            // else to choose.
+            if (team)
+              SizedBox(
+                width: 260,
+                child: DropdownButtonFormField<String>(
+                  key: const ValueKey('perf-employee'),
+                  initialValue: _employee,
+                  isDense: true,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                      labelText: 'Sale agent', isDense: true),
+                  items: [
+                    const DropdownMenuItem(
+                        value: '', child: Text('All sale agents')),
+                    for (final (v, label) in sellers)
+                      DropdownMenuItem(
+                          value: v,
+                          child:
+                              Text(label, overflow: TextOverflow.ellipsis)),
+                  ],
+                  onChanged: (v) => setState(() => _employee = v ?? ''),
+                ),
               ),
-            ),
             OutlinedButton.icon(
               key: const ValueKey('perf-conversion'),
               icon: const Icon(Icons.swap_horiz, size: 16),
@@ -497,20 +674,30 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
         const SizedBox(height: AppSpace.sm),
         Expanded(
           child: report.rows.isEmpty
-              ? Text('No invoices were raised in this period.',
+              ? Text(
+                  own
+                      ? 'No invoice is credited to you in this period.'
+                      : 'No invoices were raised in this period.',
+                  key: const ValueKey('perf-empty'),
                   style: AppType.bodySmall(color: cc.textSecondary))
               : ListView(children: [
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: DataTable(
                       showCheckboxColumn: false,
-                      headingRowHeight: 36,
+                      // Narrower gaps, so Sales, Collected and Outstanding
+                      // (and the cost columns) fit the dialog's width.
+                      columnSpacing: 20,
+                      horizontalMargin: 12,
+                      headingRowHeight: 44,
                       dataRowMinHeight: 40,
                       dataRowMaxHeight: 56,
                       columns: [
                         for (final h in headers)
                           DataColumn(
-                              label: Text(h,
+                              // The long headings on two lines on screen;
+                              // the Excel keeps them whole.
+                              label: Text(_twoLines[h] ?? h,
                                   style: AppType.bodySmall(
                                           color: cc.textSecondary)
                                       .copyWith(fontWeight: FontWeight.w600))),
@@ -524,7 +711,7 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
                                   _open == r.email ? null : r.email),
                               cells: [
                             for (final (j, c) in cells(i, r).indexed)
-                              DataCell(j == 1
+                              DataCell(j == nameColumn
                                   ? Column(
                                       mainAxisAlignment:
                                           MainAxisAlignment.center,
@@ -534,17 +721,25 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
                                         Text(c,
                                             style: AppType.bodySmall(
                                                 color: cc.textPrimary)),
-                                        Text(
-                                            (r.byService.entries.toList()
-                                                  ..sort((a, b) =>
-                                                      b.value.compareTo(a.value)))
-                                                .take(3)
-                                                .map((e) =>
-                                                    '${e.key} ${moneyPkr(e.value)}')
-                                                .join(' · '),
-                                            style: AppType.bodySmall(
-                                                    color: cc.textTertiary)
-                                                .copyWith(fontSize: 11)),
+                                        ConstrainedBox(
+                                          // The services under the name
+                                          // never widen the column.
+                                          constraints: const BoxConstraints(
+                                              maxWidth: 250),
+                                          child: Text(
+                                              (r.byService.entries.toList()
+                                                    ..sort((a, b) => b.value
+                                                        .compareTo(a.value)))
+                                                  .take(3)
+                                                  .map((e) =>
+                                                      '${e.key} ${moneyPkr(e.value)}')
+                                                  .join(' · '),
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: AppType.bodySmall(
+                                                      color: cc.textTertiary)
+                                                  .copyWith(fontSize: 11)),
+                                        ),
                                       ],
                                     )
                                   : Text(c,
@@ -557,7 +752,14 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
                   for (final r in report.rows)
                     if (r.email == _open)
                       _PerfDetail(r,
-                          costOf: showCosts ? report.costOf : null),
+                          costOf: showCosts ? report.costOf : null,
+                          // The CEO sets the sale agent of an invoice
+                          // that has none, in the invoice itself.
+                          onOpen: canOpen && r.email == kPerfNotSetKey
+                              ? (d) => showInvoiceEditor(
+                                  context, ProviderScope.containerOf(context),
+                                  existing: d, partyType: d.partyType)
+                              : null),
                 ]),
         ),
       ],
@@ -568,11 +770,15 @@ class _PerfState extends ConsumerState<SalesPerformanceView> {
 
 /// One person's travel agents and invoices.
 class _PerfDetail extends StatelessWidget {
-  const _PerfDetail(this.row, {this.costOf});
+  const _PerfDetail(this.row, {this.costOf, this.onOpen});
   final PerfRow row;
 
   /// Given for the logins that may read costs: adds the profit column.
   final Map<String, num?>? costOf;
+
+  /// Given on the "Sale agent not set" row for a login that may edit
+  /// invoices: a button that opens the invoice to choose its sale agent.
+  final void Function(InvoiceDoc invoice)? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -591,6 +797,8 @@ class _PerfDetail extends StatelessWidget {
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: DataTable(
+            columnSpacing: 28,
+            horizontalMargin: 12,
             headingRowHeight: 32,
             dataRowMinHeight: 34,
             dataRowMaxHeight: 40,
@@ -626,8 +834,10 @@ class _PerfDetail extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: cell(
-                  'No travel agent is linked to this person and none was '
-                  'invoiced in this period.',
+                  row.unassigned
+                      ? 'None of these invoices names a sale agent.'
+                      : 'No travel agent is linked to this person and none '
+                          'was invoiced in this period.',
                   c: cc.textSecondary),
             )
           else
@@ -658,6 +868,8 @@ class _PerfDetail extends StatelessWidget {
             table([
               'Invoice', 'Customer or agent', 'Total', 'Paid', 'Balance', //
               if (costOf != null) 'Profit',
+              // Last, so the figures before it are never pushed off.
+              if (onOpen != null) 'Sale agent',
             ], [
               for (final d in docs)
                 [
@@ -677,6 +889,12 @@ class _PerfDetail extends StatelessWidget {
                             c: d.revenuePkr - costOf![d.number]! < 0
                                 ? cc.error
                                 : cc.success),
+                  if (onOpen != null)
+                    TextButton(
+                      key: ValueKey('perf-set-agent-${d.number}'),
+                      onPressed: () => onOpen!(d),
+                      child: const Text('Set sale agent'),
+                    ),
                 ],
             ]),
         ],

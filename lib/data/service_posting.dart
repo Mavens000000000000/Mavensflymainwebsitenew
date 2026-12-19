@@ -36,16 +36,25 @@ class PostingField {
 }
 
 class PostingAgent {
-  const PostingAgent(this.id, this.name, {this.code = ''});
+  const PostingAgent(this.id, this.name, {this.code = '', this.salesAgent = ''});
   final String id;
   final String name;
 
   /// The account's code (AG-0001, VN-0001, CU-0001); '' when not given.
   final String code;
 
+  /// The sale agent (staff address, lower case) the CEO linked to this
+  /// travel agent or customer; '' when none. A posting to the account
+  /// starts on that sale agent (owner, 19 Dec 2026).
+  final String salesAgent;
+
   /// What a picker shows and searches: the code, then the name.
   String get label => code.isEmpty ? name : '$code · $name';
 }
+
+/// A sale agent a posting may be credited to (owner, 19 Dec 2026): the
+/// staff address in lower case and the name to show.
+typedef PostingSaleAgent = ({String email, String name});
 
 /// Where a vendor is, offered when one is added.
 const kVendorLocations = [
@@ -322,7 +331,12 @@ class PostingBoard {
     this.reversals = const [],
     this.vendors = const [],
     this.customers = const [],
+    this.saleAgents = const [],
   });
+
+  /// The sale agents a posting may be credited to (selling desks only);
+  /// empty for a login that may not post.
+  final List<PostingSaleAgent> saleAgents;
 
   /// Direct customers (B2C / cash sale); empty for a login that may
   /// not post.
@@ -447,6 +461,12 @@ abstract class ServicePostingApi {
   Future<List<String>> update(String id, Map<String, String> fields);
   Future<({int done, int skipped})> allocate(List<String> ids, String agentId,
       {bool reject = false});
+
+  /// Posts the ticked rows to the agent's or customer's account.
+  /// [saleAgent]: whom the invoices count for in Sales performance: a
+  /// sale agent's address, or '' for "No sale agent (office sale)". Null
+  /// sends nothing, and each invoice then counts for the sale agent the
+  /// CEO linked to its account (never for the login that posts).
   Future<PostingOutcome> post(List<String> ids,
       {String agentId = '',
       Map<String, num> rates = const {},
@@ -454,7 +474,8 @@ abstract class ServicePostingApi {
       Map<String, PostingFx> rateFx = const {},
       Map<String, PostingFx> costFx = const {},
       String departure = '',
-      String returnDate = ''});
+      String returnDate = '',
+      String? saleAgent});
 
   /// The Unposted Entries Center's counters.
   Future<PostingSummary> summary();
@@ -535,12 +556,22 @@ class HttpServicePostingApi implements ServicePostingApi {
       agents: [
         for (final a in (m['agents'] as List? ?? const []))
           PostingAgent('${a['id']}', '${a['name']}',
-              code: '${a['code'] ?? ''}'),
+              code: '${a['code'] ?? ''}',
+              salesAgent: '${a['salesAgent'] ?? ''}'.trim().toLowerCase()),
       ],
       customers: [
         for (final a in (m['customers'] as List? ?? const []))
           PostingAgent('${a['id']}', '${a['name']}',
-              code: '${a['code'] ?? ''}'),
+              code: '${a['code'] ?? ''}',
+              salesAgent: '${a['salesAgent'] ?? ''}'.trim().toLowerCase()),
+      ],
+      saleAgents: [
+        for (final a in (m['saleAgents'] as List? ?? const []))
+          if (a is Map && '${a['email'] ?? ''}'.trim().isNotEmpty)
+            (
+              email: '${a['email']}'.trim().toLowerCase(),
+              name: '${a['name'] ?? a['email']}',
+            ),
       ],
       batches: [
         for (final b in (m['batches'] as List? ?? const []))
@@ -609,7 +640,8 @@ class HttpServicePostingApi implements ServicePostingApi {
       Map<String, PostingFx> rateFx = const {},
       Map<String, PostingFx> costFx = const {},
       String departure = '',
-      String returnDate = ''}) async {
+      String returnDate = '',
+      String? saleAgent}) async {
     Map<String, Object> fx(Map<String, PostingFx> m) => {
           for (final e in m.entries)
             e.key: {
@@ -625,6 +657,7 @@ class HttpServicePostingApi implements ServicePostingApi {
       if (departure.isNotEmpty || returnDate.isNotEmpty)
         'travel': {'departure': departure, 'return': returnDate},
       if (agentId.isNotEmpty) 'agentId': agentId,
+      'saleAgent': ?saleAgent,
       if (rates.isNotEmpty) 'rates': rates,
       if (costs.isNotEmpty)
         'costs': {

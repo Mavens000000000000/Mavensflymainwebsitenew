@@ -149,6 +149,119 @@ check('Accounts sees every service counted', Object.keys(sum.services).sort().jo
 const live = docs('finTxns').filter((t) => !t.voided);
 const dr = live.reduce((a, t) => a + t.amountPkr, 0);
 check('every entry is one debit and one credit of the same amount', live.every((t) => t.debitAccountId && t.creditAccountId && t.amountPkr > 0) && dr > 0);
+
+console.log('\n4. the sale agent of a posting (owner, 19 Dec): never the Accounts login that posts');
+{
+  const ACC = 'accounts.desk@example.test';
+  const SANA = 'sana.sales@example.test', OMAR = 'omar.umrah@example.test';
+  await db.doc(`staff/${SANA}`).set({ name: 'Sana Khalid', department: 'sales', enabled: true, permsConfigured: true, perms: { 'quotations.manage': true } });
+  await db.doc(`staff/${OMAR}`).set({ name: 'Omar Umrah', department: 'umrah', enabled: true, permsConfigured: true, perms: {} });
+  await db.doc('staff/gone.sales@example.test').set({ name: 'Gone Sales', department: 'sales', enabled: false });
+  await db.doc('staff/hr.desk@example.test').set({ name: 'Hina HR', department: 'hr', enabled: true });
+  // AG3: the CEO linked Sana (typed with capitals). AG4: nobody linked.
+  // AG5: linked to the Accounts login, who is not a sale agent.
+  await db.doc('parties/AG3').set({ name: 'Bukhari Travels', type: 'agent', enabled: true, salesAgent: 'Sana.Sales@Example.test' });
+  await db.doc('parties/AG4').set({ name: 'Hira Tours', type: 'agent', enabled: true });
+  await db.doc('parties/AG5').set({ name: 'Zam Zam Agency', type: 'agent', enabled: true, salesAgent: ACC });
+  await db.doc('parties/CU1').set({ name: 'Bilal Hussain', type: 'customer', enabled: true, salesAgent: SANA });
+  let n = 0;
+  const fresh = async (count) => {
+    const names = Array.from({ length: count }, () => `Sale Agent Case ${++n}`);
+    const table = [['Passenger name', 'Passport number', 'Visa type'],
+      ...names.map((nm, i) => [nm, `SA${String(4000000 + n * 10 + i).slice(0, 7)}`, 'Umrah'])];
+    const imp = await call('/admin/posting/import', { service: 'visa', source: 'sa.csv', table });
+    const rows = (await call('/admin/posting/rows?service=visa')).body.rows;
+    return { ok: imp.status === 200, ids: names.map((nm) => (rows.find((x) => x.fields.name === nm) || {}).id) };
+  };
+  const invoiceOf = (res) => db.store.get(`invoices/${(res.body.postings[0] || {}).invoice}`) || {};
+  const post = (ids, agentId, extra = {}) => call('/admin/posting/post',
+    { ids, agentId, rates: Object.fromEntries(ids.map((id) => [id, 30000])), ...extra });
+
+  who = ACC;
+  let board = (await call('/admin/posting/rows?service=visa')).body;
+  check('the posting board carries the CEO link of each agent and customer, in lower case',
+    board.agents.find((a) => a.id === 'AG3').salesAgent === SANA && board.agents.find((a) => a.id === 'AG4').salesAgent === ''
+    && board.customers.find((c) => c.id === 'CU1').salesAgent === SANA, JSON.stringify(board.agents.map((a) => [a.id, a.salesAgent])));
+  const listed = (board.saleAgents || []).map((s) => s.email);
+  check('and lists the sale agents to choose from: selling desks only, enabled, with names',
+    listed.includes(SANA) && listed.includes(OMAR) && !listed.includes(ACC) && !listed.includes('hr.desk@example.test')
+    && !listed.includes('gone.sales@example.test') && board.saleAgents.find((s) => s.email === SANA).name === 'Sana Khalid', JSON.stringify(listed));
+  who = 'visa.desk@example.test';
+  check('a desk that cannot post is given no sale agent list', ((await call('/admin/posting/rows?service=visa')).body.saleAgents || []).length === 0);
+  who = ACC;
+
+  let f = await fresh(1);
+  r = await post(f.ids, 'AG3');
+  let i = invoiceOf(r);
+  check('an agent the CEO linked to a sale agent: the posting counts for that sale agent, not the Accounts poster (the proven bug)',
+    f.ok && r.status === 200 && i.saleAgent === SANA && i.createdBy === SANA && i.enteredBy === ACC && i.postedBy === ACC, JSON.stringify([r.body, i.saleAgent, i.createdBy]));
+  check('the posted row still records who posted it', db.store.get(`postingRows/${f.ids[0]}`).posting.by === ACC);
+
+  f = await fresh(1);
+  r = await post(f.ids, 'AG3', { saleAgent: OMAR });
+  i = invoiceOf(r);
+  check('a sale agent chosen on the screen wins over the link', r.status === 200 && i.saleAgent === OMAR && i.createdBy === OMAR && i.enteredBy === ACC, JSON.stringify(i));
+
+  f = await fresh(1);
+  r = await post(f.ids, 'AG3', { saleAgent: '  Sana.Sales@EXAMPLE.test ' });
+  check('a chosen address is stored trimmed and in lower case', r.status === 200 && invoiceOf(r).saleAgent === SANA);
+
+  f = await fresh(1);
+  r = await post(f.ids, 'AG3', { saleAgent: '' });
+  i = invoiceOf(r);
+  check('"No sale agent (office sale)" is kept as \'\', and the invoice stays with the login that posted it',
+    r.status === 200 && i.saleAgent === '' && i.createdBy === ACC && i.enteredBy === ACC, JSON.stringify(i));
+
+  for (const [label, bad] of [['an Accounts address', ACC], ['an HR address', 'hr.desk@example.test'],
+    ['a disabled salesperson', 'gone.sales@example.test'], ['an address that is not staff', 'someone@example.test'], ['a number', 42]]) {
+    f = await fresh(1);
+    const before = docs('invoices').length;
+    r = await post(f.ids, 'AG3', { saleAgent: bad });
+    check(`${label} as sale agent is refused with a 400 in plain words, and nothing is posted`,
+      r.status === 400 && /not a sale agent/.test(r.body.error) && !/@/.test(r.body.error)
+      && docs('invoices').length === before && !db.store.get(`postingRows/${f.ids[0]}`).posting, JSON.stringify(r));
+  }
+
+  f = await fresh(1);
+  r = await post(f.ids, 'AG4');
+  i = invoiceOf(r);
+  check('an agent nobody is linked to, and no choice sent (an older console): saved without a sale agent, so it reads "Sale agent not set"; never the Accounts login, never the office sale nobody picked',
+    r.status === 200 && !('saleAgent' in i) && i.createdBy === ACC && i.postedBy === ACC && i.enteredBy === ACC, JSON.stringify(i));
+
+  f = await fresh(1);
+  r = await post(f.ids, 'AG5');
+  check('a link to someone who is not a sale agent is not credited (not set)', r.status === 200 && !('saleAgent' in invoiceOf(r)), JSON.stringify(invoiceOf(r)));
+
+  f = await fresh(1);
+  r = await post(f.ids, 'CU1');
+  i = invoiceOf(r);
+  check('B2C: a customer the CEO linked to a sale agent counts for that sale agent', r.status === 200 && i.partyType === 'b2c' && i.saleAgent === SANA, JSON.stringify(i));
+
+  // Rows already allocated to two agents, posted together with no agent
+  // and no sale agent chosen: each invoice goes to its own account's link.
+  f = await fresh(2);
+  await call('/admin/posting/allocate', { ids: [f.ids[0]], agentId: 'AG3' });
+  await call('/admin/posting/allocate', { ids: [f.ids[1]], agentId: 'AG4' });
+  r = await call('/admin/posting/post', { ids: f.ids, rates: { [f.ids[0]]: 30000, [f.ids[1]]: 30000 } });
+  const byAgent = Object.fromEntries(r.body.postings.map((p) => [p.agent,
+    'saleAgent' in db.store.get(`invoices/${p.invoice}`) ? db.store.get(`invoices/${p.invoice}`).saleAgent : 'not set']));
+  check('two accounts in one posting: each invoice counts for its own account\'s sale agent; the unlinked one is not set, not the office sale',
+    r.status === 200 && r.body.postings.length === 2 && byAgent['Bukhari Travels'] === SANA && byAgent['Hira Tours'] === 'not set', JSON.stringify(byAgent));
+
+  // A system admin filed under Sales is a sale agent: an older console
+  // that sends no choice credits them for an unlinked agent.
+  const SYS = 'sys.sales@example.test';
+  await db.doc(`staff/${SYS}`).set({ name: 'Sami Admin', department: 'sales', role: 'systemAdmin', enabled: true, permsConfigured: true, perms: { 'accounts.view': true, 'accounts.post': true } });
+  who = SYS;
+  f = await fresh(1);
+  r = await post(f.ids, 'AG4');
+  i = invoiceOf(r);
+  check('a poster who is a sale agent is credited when nothing is chosen and nobody is linked', r.status === 200 && i.saleAgent === SYS && i.createdBy === SYS && i.enteredBy === SYS, JSON.stringify([r.status, i]));
+  f = await fresh(1);
+  r = await post(f.ids, 'AG3');
+  check('but the CEO link still comes first', r.status === 200 && invoiceOf(r).saleAgent === SANA);
+  who = ACC;
+}
 srv.close();
 console.log(`\nunpostedcenter: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -19,9 +19,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
+import 'package:mavensfly/data/sale_agent.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/booking_quick_add.dart';
+import 'package:mavensfly/features/admin/booking_repo.dart';
 
 const _me = StaffMember(
   email: 'sales@mavensflytravel.com',
@@ -29,10 +32,33 @@ const _me = StaffMember(
   department: Department.sales,
 );
 
-Widget host({BookingPrefill prefill = const BookingPrefill()}) =>
+/// Made-up people for the Sale agent box (owner, 19 Dec 2026).
+const _sana = StaffMember(
+  email: 'sana.sales@example.test',
+  name: 'Sana Khalid',
+  department: Department.sales,
+);
+const _ops = StaffMember(
+  email: 'ops.desk@example.test',
+  name: 'Usman Ops',
+  department: Department.operations,
+  perms: {'bookings.view': true, 'bookings.update': true},
+  permsConfigured: true,
+);
+const _hr = StaffMember(
+  email: 'hr.desk@example.test',
+  name: 'Hina Malik',
+  department: Department.hr,
+);
+
+Widget host(
+        {BookingPrefill prefill = const BookingPrefill(),
+        StaffMember me = _me}) =>
     ProviderScope(
       overrides: [
-        staffSelfProvider.overrideWith((ref) => Stream.value(_me)),
+        staffSelfProvider.overrideWith((ref) => Stream.value(me)),
+        staffListProvider
+            .overrideWith((ref) => Stream.value([_sana, _ops, _hr])),
       ],
       child: MaterialApp(
         home: Scaffold(
@@ -54,13 +80,16 @@ Widget host({BookingPrefill prefill = const BookingPrefill()}) =>
       ),
     );
 
-Future<void> open(WidgetTester t, {Size? size}) async {
+Future<void> open(WidgetTester t,
+    {Size? size,
+    StaffMember me = _me,
+    BookingPrefill prefill = const BookingPrefill()}) async {
   if (size != null) {
     t.view.physicalSize = size;
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
   }
-  await t.pumpWidget(host());
+  await t.pumpWidget(host(me: me, prefill: prefill));
   // The staff record arrives on a stream; the button reads it with
   // `ref.read`, so it has to have landed before the tap or the form
   // refuses on a permission it does hold.
@@ -169,5 +198,85 @@ void main() {
     // The form itself is still whole.
     expect(find.text('Customer name *'), findsOneWidget);
     expect(find.text('Save & New'), findsOneWidget);
+  });
+
+  group('the Sale agent box (owner, 19 Dec 2026)', () {
+    final box = find.byWidgetPredicate((w) =>
+        w is DropdownButtonFormField<String> &&
+        w.key is ValueKey<String> &&
+        (w.key! as ValueKey<String>).value.startsWith('booking-sale-agent-'));
+
+    testWidgets('a sale agent adding a booking is locked to themselves',
+        (t) async {
+      await open(t, me: _sana);
+      expect(find.text('Sale agent'), findsOneWidget);
+      final f = t.widget<DropdownButtonFormField<String>>(box);
+      expect(f.initialValue, 'sana.sales@example.test');
+      expect(f.onChanged, isNull);
+      expect(find.text('Sana Khalid'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('a desk that does not sell must answer it, from the sale '
+        'agents only', (t) async {
+      await open(t, me: _ops, size: const Size(1366, 1400));
+      expect(find.text('Sale agent *'), findsOneWidget);
+      expect(t.widget<DropdownButtonFormField<String>>(box).initialValue,
+          isNull);
+      await t.tap(find.text('Save & Open'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Choose the sale agent: the sale counts'),
+          findsOneWidget);
+      expect(find.text('Add booking'), findsOneWidget);
+      await t.ensureVisible(box);
+      await t.tap(box);
+      await t.pumpAndSettle();
+      expect(find.text('Sana Khalid'), findsWidgets);
+      expect(find.text('Usman Ops'), findsNothing);
+      expect(find.text('Hina Malik'), findsNothing);
+      await t.tap(find.text(kOfficeSaleLabel).last);
+      await t.pumpAndSettle();
+      // Answered: Save goes on to the next question.
+      await t.tap(find.text('Save & Open'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Choose the sale agent: the sale counts'),
+          findsNothing);
+      expect(find.textContaining('needs a customer name'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('a lead held by a sale agent offers that person',
+        (t) async {
+      await open(t,
+          me: _ops,
+          prefill: const BookingPrefill(saleAgent: 'Sana.Sales@example.test'));
+      expect(t.widget<DropdownButtonFormField<String>>(box).initialValue,
+          'sana.sales@example.test');
+    });
+
+    testWidgets('a lead held by HR offers nobody', (t) async {
+      await open(t,
+          me: _ops,
+          prefill: const BookingPrefill(saleAgent: 'hr.desk@example.test'));
+      expect(t.widget<DropdownButtonFormField<String>>(box).initialValue,
+          isNull);
+    });
+
+    test('a new booking is filed under its sale agent; the login is who '
+        'typed it', () {
+      ConfirmedBooking b(String? agent) => ConfirmedBooking(
+          number: 'MF-BKG-261219-0001', customerName: 'Rafiq', saleAgent: agent);
+      final named = newBookingDoc(b('Sana.Sales@example.test'), 'ops.desk@example.test');
+      expect(named['saleAgent'], 'Sana.Sales@example.test');
+      expect(named['createdBy'], 'sana.sales@example.test');
+      expect(named['enteredBy'], 'ops.desk@example.test');
+      final office = newBookingDoc(b(''), 'ops.desk@example.test');
+      expect(office['saleAgent'], '');
+      expect(office['createdBy'], 'ops.desk@example.test');
+      // A booking made the old way (no sale agent) is written as before.
+      final old = newBookingDoc(b(null), 'ops.desk@example.test');
+      expect(old.containsKey('saleAgent'), isFalse);
+      expect(old['createdBy'], 'ops.desk@example.test');
+    });
   });
 }

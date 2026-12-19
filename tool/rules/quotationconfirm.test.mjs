@@ -97,6 +97,128 @@ check('B2C: the invoice is the customer\'s, with no agent', forC[0].partyType ==
   && forC[0].customerName === 'Bilal Hussain');
 check('one sale entry per invoice in all', all('finTxns').filter((t) => t.voucher === 'sale').length === 2);
 
+console.log('\n5. the sale agent of a confirmed quotation (owner, 19 Dec)');
+{
+  check('a salesperson confirming her own quotation is its sale agent', one.saleAgent === SALES && one.createdBy === SALES
+    && one.enteredBy === SALES && one.confirmedBy === SALES, JSON.stringify([one.saleAgent, one.createdBy, one.enteredBy]));
+  const made = (n) => all('invoices').find((i) => i.quotationNumber === n) || {};
+  const confirmAs = (as, number, extra = {}) => call(as, '/admin/quotation-confirm',
+    { number, invoice: inv('Bilal Hussain', [['Hotel', 200000]], { dept: 'hotel' }), ...extra });
+  let n = 10;
+  const quote = async (createdBy) => {
+    const number = `MFLY-HTL-2026-00${++n}`;
+    await q(number, { customer: 'Bilal Hussain', type: 'HTL', clientType: 'B2C', netTotalPkr: 200000, createdBy,
+      quotation: { clientType: 'B2C', typeCode: 'HTL', customer: { name: 'Bilal Hussain' }, trip: { adults: 2 } } });
+    return number;
+  };
+
+  let num = await quote(SALES);
+  let r5 = await confirmAs(ACC, num);
+  let i = made(num);
+  check('Accounts confirms a quotation a salesperson made: the maker is the sale agent, Accounts only confirmed it',
+    r5.status === 200 && i.saleAgent === SALES && i.createdBy === SALES && i.confirmedBy === ACC && i.enteredBy === ACC, JSON.stringify([r5.status, i.saleAgent, i.createdBy]));
+
+  num = await quote('Sana Khalid'); // an older row: a name, not an address
+  r5 = await confirmAs(ACC, num);
+  i = made(num);
+  check('Accounts confirms an older quotation that names its maker only, from an older console: saved without a sale agent (not set), never Accounts, never the office sale',
+    r5.status === 200 && !('saleAgent' in i) && i.confirmedBy === ACC, JSON.stringify([r5.status, i.saleAgent, i.createdBy]));
+  check('…and the invoice stays visible to the login that confirmed it, as before', i.createdBy === ACC);
+
+  num = await quote('Sana Khalid');
+  r5 = await confirmAs(ACC, num, { saleAgent: SALES2 });
+  i = made(num);
+  check('Accounts chooses a sale agent on the confirm screen: that person is credited and sees it',
+    r5.status === 200 && i.saleAgent === SALES2 && i.createdBy === SALES2 && i.confirmedBy === ACC, JSON.stringify([r5.status, i.saleAgent, i.createdBy]));
+
+  num = await quote(SALES);
+  r5 = await confirmAs(ACC, num, { saleAgent: '' });
+  i = made(num);
+  check('"No sale agent (office sale)" is kept as \'\'; the maker still sees the invoice', r5.status === 200 && i.saleAgent === ''
+    && i.createdBy === SALES, JSON.stringify([i.saleAgent, i.createdBy]));
+
+  num = await quote(SALES);
+  const before = all('invoices').length;
+  r5 = await confirmAs(ACC, num, { saleAgent: ACC });
+  check('an Accounts address as sale agent is refused with a 400 in plain words; nothing is written and the quotation is not confirmed',
+    r5.status === 400 && /not a sale agent/.test(r5.body.error) && !/@/.test(r5.body.error) && all('invoices').length === before
+    && doc(`quotations/${num}`).status === 'Sent', JSON.stringify(r5));
+  r5 = await confirmAs(ACC, num, { saleAgent: VIEW });
+  check('a salesperson (any selling desk) may be chosen even when they may not raise invoices', r5.status === 200 && made(num).saleAgent === VIEW, JSON.stringify(r5));
+
+  num = await quote(ACC); // made by an Accounts login
+  r5 = await confirmAs(ACC, num);
+  i = made(num);
+  check('a quotation an Accounts login made and confirmed (older console): sale agent not set, the login keeps sight of it',
+    r5.status === 200 && !('saleAgent' in i) && i.createdBy === ACC, JSON.stringify([i.saleAgent, i.createdBy]));
+
+  num = await quote(SALES);
+  r5 = await confirmAs(ACC, num, { saleAgent: SALES2 });
+  const again5 = await confirmAs(ACC, num, { saleAgent: ACC });
+  check('confirming again answers with the invoice standing, whatever sale agent is sent', again5.status === 200
+    && again5.body.existing === true && made(num).saleAgent === SALES2, JSON.stringify(again5));
+
+  // D3: the sale agent the CEO linked to the B2B travel agent.
+  await db.doc('parties/AG2').set({ name: 'Bukhari Travels', type: 'agent', enabled: true, salesAgent: SALES2 });
+  await db.doc('parties/AG3').set({ name: 'Hira Tours', type: 'agent', enabled: true });
+  const b2bQuote = async (createdBy, agentId, preparedBy = 'Sana Khalid') => {
+    const number = `MFLY-UVS-2026-00${++n}`;
+    await q(number, { customer: 'Agent', type: 'UVS', clientType: 'B2B', netTotalPkr: 90000, createdBy, preparedBy,
+      quotation: { clientType: 'B2B', typeCode: 'UVS', customer: { name: 'Agent' },
+        agent: { accountId: agentId, name: 'Agent', code: 'AG' }, trip: { adults: 2 } } });
+    return number;
+  };
+  const confirmB2B = (as, number, extra = {}) => call(as, '/admin/quotation-confirm',
+    { number, invoice: inv('Agent', [['Visa', 90000]]), ...extra });
+
+  num = await b2bQuote(ACC, 'AG2');
+  let invoicesBefore = all('invoices').length;
+  let pv = await confirmB2B(ACC, num, { preview: true });
+  check('preview: an Accounts-made B2B quotation for an agent linked to Bilal starts on Bilal, from the link',
+    pv.status === 200 && pv.body.preview === true && pv.body.saleAgent === SALES2 && pv.body.from === 'link', JSON.stringify(pv.body));
+  check('preview writes nothing: no invoice, the quotation still Sent', all('invoices').length === invoicesBefore
+    && doc(`quotations/${num}`).status === 'Sent' && !doc(`quotations/${num}`).invoiceNumber);
+  r5 = await confirmB2B(ACC, num);
+  i = made(num);
+  check('Accounts confirms an Accounts-made B2B quotation for a linked agent: the linked sale agent is credited',
+    r5.status === 200 && i.saleAgent === SALES2 && i.createdBy === SALES2 && i.enteredBy === ACC && i.agentId === 'AG2',
+    JSON.stringify([r5.status, i.saleAgent, i.createdBy]));
+
+  num = await b2bQuote('Sana Khalid', 'AG2');
+  pv = await confirmB2B(ACC, num, { preview: true });
+  check('preview: a name-only maker falls to the link', pv.body.saleAgent === SALES2 && pv.body.from === 'link', JSON.stringify(pv.body));
+
+  num = await b2bQuote(SALES, 'AG2');
+  pv = await confirmB2B(ACC, num, { preview: true });
+  check('preview: the maker, when a sale agent, comes before the link', pv.body.saleAgent === SALES && pv.body.from === 'maker', JSON.stringify(pv.body));
+
+  num = await b2bQuote(ACC, 'AG3');
+  invoicesBefore = all('invoices').length;
+  pv = await confirmB2B(ACC, num, { preview: true });
+  check('preview: no maker and no link that is a sale agent gives nobody, so the screen asks',
+    pv.status === 200 && pv.body.preview === true && pv.body.saleAgent === null && pv.body.from === '', JSON.stringify(pv.body));
+  check('…and still writes nothing', all('invoices').length === invoicesBefore);
+  r5 = await confirmB2B(ACC, num, { saleAgent: '' });
+  check('the screen then sends an answer: the office sale is kept as \'\'', r5.status === 200 && made(num).saleAgent === '');
+
+  // A sale agent is locked to themselves (D3; refused on the server too).
+  num = await b2bQuote('Sana Khalid', 'AG2');
+  invoicesBefore = all('invoices').length;
+  r5 = await confirmB2B(SALES, num, { saleAgent: SALES2 });
+  check('a sale agent confirming cannot name a colleague: 400 in plain words, nothing written',
+    r5.status === 400 && !/@/.test(r5.body.error) && all('invoices').length === invoicesBefore
+    && doc(`quotations/${num}`).status === 'Sent', JSON.stringify(r5));
+  r5 = await confirmB2B(SALES, num, { saleAgent: '' });
+  check('nor the office sale', r5.status === 400 && all('invoices').length === invoicesBefore);
+  r5 = await confirmB2B(SALES, num);
+  i = made(num);
+  check('a sale agent confirming a name-only quotation for an agent linked to a colleague is credited, not the colleague',
+    r5.status === 200 && i.saleAgent === SALES && i.createdBy === SALES, JSON.stringify([r5.status, i.saleAgent]));
+  num = await b2bQuote('Sana Khalid', 'AG2');
+  r5 = await confirmB2B(SALES, num, { saleAgent: ' Sana@Example.test ' });
+  check('naming herself is allowed', r5.status === 200 && made(num).saleAgent === SALES, JSON.stringify(r5));
+}
+
 console.log(`\nquotationconfirm: ${pass} passed, ${fail} failed`);
 srv.close();
 process.exit(fail ? 1 : 0);

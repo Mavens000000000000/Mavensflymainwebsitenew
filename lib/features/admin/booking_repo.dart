@@ -174,6 +174,20 @@ T _settle<T>(TxOutcome o, T Function() value) => switch (o) {
         Error.throwWithStackTrace(error, stack),
     };
 
+/// What a new booking is written as: the booking, filed under its sale
+/// agent when one is named (so they see it), otherwise under [me], the
+/// login that typed it, as before; and who typed it (owner, 19 Dec
+/// 2026). The login stays `assignedTo` on the booking, so it keeps
+/// seeing what it made.
+Map<String, dynamic> newBookingDoc(ConfirmedBooking booking, String me) {
+  final agent = (booking.saleAgent ?? '').trim().toLowerCase();
+  return {
+    ...booking.toMap(),
+    'createdBy': agent.isNotEmpty ? agent : me,
+    if (me.trim().isNotEmpty) 'enteredBy': me.trim().toLowerCase(),
+  };
+}
+
 class BookingRepo {
   BookingRepo(this._db, this._me, [this._dept = '']);
   final FirebaseFirestore _db;
@@ -257,8 +271,7 @@ class BookingRepo {
         .rollUp(now: now);
     final ref = _col.doc(booking.number);
     final batch = _db.batch()
-      ..set(ref, {...booking.toMap(), 'createdBy': _me},
-          SetOptions(merge: true))
+      ..set(ref, newBookingDoc(booking, _me), SetOptions(merge: true))
       ..set(ref.collection('timeline').doc(),
           _event('Booking created', _me,
               detail: '${booking.components.length} service(s)'));

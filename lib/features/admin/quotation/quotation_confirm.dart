@@ -3,6 +3,15 @@
 /// posts it to the agent's or the customer's ledger and sets the
 /// quotation to Confirmed. Pressing it again shows the invoice that
 /// already stands. Payment is not recorded here.
+///
+/// The sale agent (owner, 19 Dec 2026): a login that is not a sale agent
+/// (Accounts, the CEO) names the sale agent the sale counts for, or
+/// "No sale agent (office sale)". The box starts on the quotation's maker
+/// when they are a sale agent, else on the sale agent the CEO linked to
+/// the travel agent (the server works this out and writes nothing:
+/// [suggestQuotationSaleAgent]); with neither, nothing is chosen and
+/// Confirm asks. Never the Accounts login that confirms. A sale agent
+/// sees no box: the server credits the maker, else them.
 library;
 
 import '../../../core/utils/format.dart';
@@ -10,6 +19,7 @@ import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../../../core/design/console_palette.dart';
@@ -17,6 +27,9 @@ import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../core/widgets/package_card.dart' show formatPkr;
 import '../../../data/api_base.dart';
+import '../../../data/models/cms_models.dart' show StaffMember;
+import '../../../data/sale_agent.dart';
+import '../admin_providers.dart' show staffListProvider, staffSelfProvider;
 import '../widgets/admin_ui.dart';
 import 'quotation_to_invoice.dart';
 
@@ -55,15 +68,61 @@ class QuotationConfirmFailure implements Exception {
   final String message;
 }
 
-/// Sends the confirmation. Tests pass their own.
+/// Sends the confirmation. Tests pass their own. [saleAgent]: a sale
+/// agent's address, or '' for "No sale agent (office sale)"; null sends
+/// nothing and the server credits the quotation's maker if a sale agent.
 typedef QuotationConfirmCall = Future<QuotationConfirmResult> Function(
+    String number, QuotationInvoicePrefill prefill,
+    {String? saleAgent});
+
+/// Whom a confirmation would count for, before anything is written:
+/// [saleAgent] null when nobody applies (the box then asks); [from] is
+/// 'maker', 'link' or 'confirmer'.
+typedef QuotationSaleAgentHint = ({String? saleAgent, String from});
+
+/// Asks whom the confirmation would count for. Tests pass their own.
+typedef QuotationSaleAgentSuggest = Future<QuotationSaleAgentHint?> Function(
     String number, QuotationInvoicePrefill prefill);
 
-/// What the server is sent: the lines as the saved quotation prices them.
+/// The server's answer to "whom would this count for", from the same
+/// rule it confirms with (functions/quotation-confirm.js, `preview`).
+/// Nothing is written. Null when it cannot be asked; the box then starts
+/// empty and Confirm asks.
+Future<QuotationSaleAgentHint?> suggestQuotationSaleAgent(
+    String number, QuotationInvoicePrefill prefill) async {
+  try {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return null;
+    final token = await user.getIdToken() ?? '';
+    final r = await http
+        .post(Uri.parse('$kApiBase/admin/quotation-confirm'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: json.encode(
+                {...quotationConfirmBody(number, prefill), 'preview': true}))
+        .timeout(const Duration(seconds: 30));
+    if (r.statusCode != 200) return null;
+    final m = Map<String, dynamic>.from(json.decode(r.body) as Map);
+    if (m['preview'] != true) return null;
+    final sa = m['saleAgent'];
+    return (
+      saleAgent: sa is String && sa.trim().isNotEmpty ? saleAgentKey(sa) : null,
+      from: '${m['from'] ?? ''}',
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+/// What the server is sent: the lines as the saved quotation prices them,
+/// and the sale agent when one was chosen.
 Map<String, dynamic> quotationConfirmBody(
-        String number, QuotationInvoicePrefill p) =>
+        String number, QuotationInvoicePrefill p, {String? saleAgent}) =>
     {
       'number': number,
+      if (saleAgent != null) 'saleAgent': saleAgentKey(saleAgent),
       'invoice': {
         'customerName': p.customerName,
         'agencyName': p.agencyName,
@@ -79,7 +138,8 @@ Map<String, dynamic> quotationConfirmBody(
     };
 
 Future<QuotationConfirmResult> confirmQuotationOnServer(
-    String number, QuotationInvoicePrefill prefill) async {
+    String number, QuotationInvoicePrefill prefill,
+    {String? saleAgent}) async {
   final user = FirebaseAuth.instance.currentUser;
   if (user == null) throw const QuotationConfirmFailure('Sign in again.');
   final token = await user.getIdToken() ?? '';
@@ -91,7 +151,8 @@ Future<QuotationConfirmResult> confirmQuotationOnServer(
               'Content-Type': 'application/json',
               'Authorization': 'Bearer $token',
             },
-            body: json.encode(quotationConfirmBody(number, prefill)))
+            body: json.encode(
+                quotationConfirmBody(number, prefill, saleAgent: saleAgent)))
         .timeout(const Duration(seconds: 60));
   } catch (_) {
     throw const QuotationConfirmFailure('Could not reach the server. Nothing '
@@ -116,12 +177,21 @@ Future<QuotationConfirmResult?> showConfirmQuotation(
   required String number,
   required QuotationInvoicePrefill prefill,
   QuotationConfirmCall confirm = confirmQuotationOnServer,
+  QuotationSaleAgentSuggest suggest = suggestQuotationSaleAgent,
 }) =>
     showDialog<QuotationConfirmResult>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => ConfirmQuotationDialog(
-          number: number, prefill: prefill, confirm: confirm),
+      // Who is confirming and the staff list decide the Sale agent box.
+      builder: (_) => Consumer(
+        builder: (context, ref, _) => ConfirmQuotationDialog(
+            number: number,
+            prefill: prefill,
+            confirm: confirm,
+            suggest: suggest,
+            me: ref.watch(staffSelfProvider).value,
+            staff: ref.watch(staffListProvider).value ?? const []),
+      ),
     );
 
 class ConfirmQuotationDialog extends StatefulWidget {
@@ -129,10 +199,23 @@ class ConfirmQuotationDialog extends StatefulWidget {
       {super.key,
       required this.number,
       required this.prefill,
-      required this.confirm});
+      required this.confirm,
+      this.suggest = suggestQuotationSaleAgent,
+      this.me,
+      this.staff = const []});
   final String number;
   final QuotationInvoicePrefill prefill;
   final QuotationConfirmCall confirm;
+
+  /// Whom the box starts on; asked once, for a login that names one.
+  final QuotationSaleAgentSuggest suggest;
+
+  /// The login confirming; null while unknown (no Sale agent box then,
+  /// and the server's rule applies).
+  final StaffMember? me;
+
+  /// Every staff member; the Sale agent box lists the sale agents.
+  final List<StaffMember> staff;
 
   @override
   State<ConfirmQuotationDialog> createState() => _ConfirmState();
@@ -143,14 +226,80 @@ class _ConfirmState extends State<ConfirmQuotationDialog> {
   String? _error;
   QuotationConfirmResult? _done;
 
+  /// The Sale agent box: null while nobody is chosen (Confirm then
+  /// asks), a sale agent's address, or '' for the office's own sale.
+  String? _saleAgent;
+
+  /// Where the box's starting choice came from: 'maker', 'link' or ''.
+  String _from = '';
+  bool _touched = false;
+  bool _suggesting = false;
+  bool _asked = false;
+  bool _tried = false;
+
+  /// Only a login that is not a sale agent names one (owner, 19 Dec
+  /// 2026); a sale agent's own confirmation follows the server's rule.
+  bool get _asksSaleAgent => widget.me != null && !isSaleAgent(widget.me);
+
+  @override
+  void initState() {
+    super.initState();
+    _suggest();
+  }
+
+  @override
+  void didUpdateWidget(covariant ConfirmQuotationDialog old) {
+    super.didUpdateWidget(old);
+    // The login may arrive after the dialog opens.
+    _suggest();
+  }
+
+  /// Starts the box on the maker or the linked sale agent (D3), once.
+  void _suggest() {
+    if (_asked || !_asksSaleAgent) return;
+    _asked = true;
+    _suggesting = true;
+    widget.suggest(widget.number, widget.prefill).then((hint) {
+      if (!mounted) return;
+      setState(() {
+        _suggesting = false;
+        final sa = hint?.saleAgent;
+        if (_touched || sa == null) return;
+        // Shown, and sent, only while the box lists that sale agent.
+        _saleAgent = sa;
+        _from = hint!.from;
+      });
+    }, onError: (_) {
+      if (mounted) setState(() => _suggesting = false);
+    });
+  }
+
+  /// The choice as the box shows it: a sale agent it lists, the office
+  /// sale, or null.
+  String? get _chosen {
+    final v = _saleAgent;
+    if (v == null) return null;
+    if (v.isEmpty) return '';
+    return saleAgentsOf(widget.staff).any((a) => saleAgentKey(a.email) == v)
+        ? v
+        : null;
+  }
+
+  bool get _needSaleAgent => _asksSaleAgent && _chosen == null;
+
   Future<void> _go() async {
     if (_busy) return;
+    if (_needSaleAgent) {
+      setState(() => _tried = true);
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final r = await widget.confirm(widget.number, widget.prefill);
+      final r = await widget.confirm(widget.number, widget.prefill,
+          saleAgent: _asksSaleAgent ? _chosen : null);
       if (mounted) setState(() => _done = r);
     } on QuotationConfirmFailure catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -262,6 +411,13 @@ class _ConfirmState extends State<ConfirmQuotationDialog> {
             if (b2b && p.agencyName.isNotEmpty) _fact('Agency', p.agencyName),
             if (p.phone.isNotEmpty) _fact('Phone', p.phone),
             if (p.serviceCategory.isNotEmpty) _fact('Service', p.serviceCategory),
+            if (_asksSaleAgent) ...[
+              const SizedBox(height: AppSpace.sm),
+              KeyedSubtree(
+                key: const ValueKey('quotation-confirm-sale-agent'),
+                child: _saleAgentBox(),
+              ),
+            ],
             const SizedBox(height: AppSpace.sm),
             Container(
               decoration: BoxDecoration(
@@ -314,6 +470,48 @@ class _ConfirmState extends State<ConfirmQuotationDialog> {
                       .copyWith(fontWeight: FontWeight.w700)),
             ],
           ]);
+
+  /// The Sale agent box: the sale agents and the office sale only.
+  Widget _saleAgentBox() {
+    final agents = saleAgentsOf(widget.staff);
+    final value = _chosen;
+    final started = switch (value == null ? '' : _from) {
+      'maker' when !_touched => 'Started on whoever made the quotation. ',
+      'link' when !_touched =>
+        'Started on the sale agent the CEO linked to this '
+            '${widget.prefill.partyType == 'b2b' ? 'travel agent' : 'customer'}. ',
+      _ => '',
+    };
+    return DropdownButtonFormField<String>(
+      // A new key when the starting choice arrives, so the box shows it.
+      key: ValueKey('quotation-confirm-sale-agent-$value-${agents.length}'),
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(
+          labelText: 'Sale agent *',
+          hintText: _suggesting ? 'Finding the sale agent…' : 'Choose',
+          helperText: "${started}Counts in this sale agent's Sales "
+              'performance.',
+          helperMaxLines: 2,
+          errorText: _tried && _needSaleAgent
+              ? 'Choose the sale agent, or "$kOfficeSaleLabel"'
+              : null),
+      items: [
+        for (final a in agents)
+          DropdownMenuItem(
+              value: saleAgentKey(a.email),
+              child: Text(a.name.isEmpty ? a.email : a.name,
+                  overflow: TextOverflow.ellipsis)),
+        const DropdownMenuItem(value: '', child: Text(kOfficeSaleLabel)),
+      ],
+      onChanged: _busy
+          ? null
+          : (v) => setState(() {
+                _saleAgent = v;
+                _touched = true;
+              }),
+    );
+  }
 
   Widget _result(QuotationConfirmResult r) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,

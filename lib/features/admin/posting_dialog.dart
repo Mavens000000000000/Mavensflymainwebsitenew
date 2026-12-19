@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../data/sale_agent.dart' show kOfficeSaleLabel, saleAgentKey;
 import '../../data/service_posting.dart';
 import '../../core/utils/format.dart';
 import 'travel_dates_editor.dart';
@@ -21,7 +22,14 @@ class PostingRequest {
       {this.departure = '',
       this.returnDate = '',
       this.rateFx = const {},
-      this.costFx = const {}});
+      this.costFx = const {},
+      this.saleAgent});
+
+  /// Whom the invoices count for in Sales performance (owner, 19 Dec
+  /// 2026): a sale agent's address, or '' for "No sale agent (office
+  /// sale)". Null: each invoice counts for the sale agent the CEO linked
+  /// to its own account (rows going to several accounts at once).
+  final String? saleAgent;
 
   /// Rows priced in another currency: what was typed and the ROE used.
   final Map<String, PostingFx> rateFx;
@@ -90,7 +98,68 @@ class _State extends State<PostToAccountDialog> {
   final Map<String, (FxPrice, num)> _costFx = {};
   bool _tried = false;
 
+  /// The sale agent of this posting: null while nobody is chosen (Post
+  /// then asks), '' for the office's own sale, a sale agent's address,
+  /// or [_eachLinked]. It starts on the sale agent the CEO linked to the
+  /// account, and follows the account until changed by hand.
+  String? _saleAgent;
+  bool _saleTouched = false;
+  static const _eachLinked = '__each__';
+
   bool get _costs => widget.board.canPost;
+
+  /// The accounts the ticked rows go to: the one chosen, or each row's own.
+  Set<String> get _partiesInPlay => {
+        for (final r in widget.rows)
+          if (_agentOf(r).isNotEmpty) _agentOf(r),
+      };
+
+  /// The sale agent the CEO linked to account [id], when that person is
+  /// a sale agent today (on the board's list); '' otherwise.
+  String _linkOf(String id) {
+    PostingAgent? party;
+    for (final a in [...widget.board.agents, ..._customers]) {
+      if (a.id == id) party = a;
+    }
+    final link = saleAgentKey(party?.salesAgent);
+    return link.isNotEmpty &&
+            widget.board.saleAgents.any((s) => s.email == link)
+        ? link
+        : '';
+  }
+
+  /// What the Sale agent box starts on (owner, 19 Dec 2026): the linked
+  /// sale agent of the account; for several accounts, each one's own
+  /// when every one has one; otherwise nothing, and Post asks.
+  String? _prefill() {
+    final parties = _partiesInPlay;
+    if (parties.isEmpty) return null;
+    final links = {for (final p in parties) _linkOf(p)};
+    if (links.contains('')) return null;
+    return links.length == 1 ? links.first : _eachLinked;
+  }
+
+  /// "Each agent's linked sale agent" is a choice only when the ticked
+  /// rows go to several accounts and every one of them has a linked sale
+  /// agent. Otherwise an account without one would be posted with no
+  /// answer, which Post must ask for (owner, 19 Dec 2026).
+  bool get _eachLinkedOffered {
+    final parties = _partiesInPlay;
+    return parties.length > 1 && parties.every((p) => _linkOf(p).isNotEmpty);
+  }
+
+  /// Call inside setState when the account changes.
+  void _refill() {
+    if (_saleAgent == _eachLinked && !_eachLinkedOffered) {
+      _saleTouched = false;
+    }
+    if (!_saleTouched) _saleAgent = _prefill();
+  }
+
+  bool get _needSaleAgent =>
+      widget.board.canPost &&
+      (_saleAgent == null ||
+          (_saleAgent == _eachLinked && !_eachLinkedOffered));
 
   /// B2B posts to a travel agent; B2C to a direct customer.
   bool _b2c = false;
@@ -205,6 +274,7 @@ class _State extends State<PostToAccountDialog> {
     // One agent already allocated to all of them: start on that agent.
     final agents = {for (final r in widget.rows) r.agentId};
     if (agents.length == 1) _agentId = agents.first;
+    _saleAgent = _prefill();
   }
 
   @override
@@ -253,6 +323,7 @@ class _State extends State<PostToAccountDialog> {
   void _submit(List<PostingRow> ok) {
     setState(() => _tried = true);
     if (ok.isEmpty) return;
+    if (_needSaleAgent) return;
     if (TravelDatesEditor.problem(_departure, _return) != null) return;
     Navigator.pop(
         context,
@@ -270,6 +341,9 @@ class _State extends State<PostToAccountDialog> {
           },
           departure: _departure,
           returnDate: _return,
+          saleAgent: !widget.board.canPost || _saleAgent == _eachLinked
+              ? null
+              : _saleAgent,
           // Kept only where the rupees were not changed afterwards.
           rateFx: {
             for (final r in ok)
@@ -360,6 +434,7 @@ class _State extends State<PostToAccountDialog> {
                   onSelectionChanged: (v) => setState(() {
                     _b2c = v.first;
                     _agentId = '';
+                    _refill();
                   }),
                 ),
                 const SizedBox(height: AppSpace.sm),
@@ -384,10 +459,18 @@ class _State extends State<PostToAccountDialog> {
                     onSelected: (v) async {
                       if (v == _addNew) {
                         final made = await _add('customer');
-                        if (made != null) setState(() => _agentId = made.id);
+                        if (made != null) {
+                          setState(() {
+                            _agentId = made.id;
+                            _refill();
+                          });
+                        }
                         return;
                       }
-                      setState(() => _agentId = v ?? '');
+                      setState(() {
+                        _agentId = v ?? '';
+                        _refill();
+                      });
                     },
                     dropdownMenuEntries: [
                       if (_b2c)
@@ -400,6 +483,45 @@ class _State extends State<PostToAccountDialog> {
                         DropdownMenuEntry(value: a.id, label: a.label),
                     ],
                   ),
+                  // Owner, 19 Dec 2026: every selling entry names its
+                  // sale agent; the Accounts login that posts is never
+                  // credited by default.
+                  if (widget.board.canPost)
+                    KeyedSubtree(
+                      key: const ValueKey('post-sale-agent'),
+                      child: DropdownMenu<String>(
+                        key: ValueKey('post-sale-agent-$_saleAgent-'
+                            '$_eachLinkedOffered'),
+                        width: 280,
+                        enableFilter: true,
+                        requestFocusOnTap: true,
+                        initialSelection: _saleAgent,
+                        label: const Text('Sale agent *'),
+                        hintText: 'Type a name',
+                        helperText:
+                            "Counts in this sale agent's Sales performance.",
+                        errorText: _tried && _needSaleAgent
+                            ? 'Choose the sale agent, or '
+                                '"$kOfficeSaleLabel"'
+                            : null,
+                        onSelected: (v) => setState(() {
+                          _saleAgent = v;
+                          _saleTouched = v != null;
+                        }),
+                        dropdownMenuEntries: [
+                          // Rows already allocated to several agents,
+                          // each with a linked sale agent.
+                          if (_eachLinkedOffered)
+                            const DropdownMenuEntry(
+                                value: _eachLinked,
+                                label: "Each agent's linked sale agent"),
+                          for (final a in widget.board.saleAgents)
+                            DropdownMenuEntry(value: a.email, label: a.name),
+                          const DropdownMenuEntry(
+                              value: '', label: kOfficeSaleLabel),
+                        ],
+                      ),
+                    ),
                   SizedBox(
                     width: 380,
                     child: FxConvert(

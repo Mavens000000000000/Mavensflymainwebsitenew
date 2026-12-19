@@ -466,4 +466,68 @@ void main() {
     expect(t.widget<Text>(find.text('CONTACTED')).style?.fontSize, 10);
     expect(t.getSize(find.byType(Row).first).width, lessThanOrEqualTo(134));
   });
+
+  // Owner, 19 Dec 2026: the Sales performance link belongs in the sale
+  // agent's own console, and in the CEO's; not with Accounts.
+  group('the way into Sales performance', () {
+    const seller = StaffMember(
+      email: 'bilal.sales@example.test',
+      name: 'Bilal Ahmed',
+      department: Department.sales,
+    );
+    const accounts = StaffMember(
+      email: 'amna.accounts@example.test',
+      name: 'Amna',
+      department: Department.accounts,
+    );
+    const mine = ValueKey('dashboard-my-sales-performance');
+    const team = ValueKey('dashboard-sales-performance');
+
+    for (final w in [390.0, 1144.0]) {
+      testWidgets('a sale agent\'s dashboard has My sales performance at '
+          '${w.toInt()} px', (t) async {
+        _window(t, w);
+        await t.pumpWidget(_home(seller));
+        await _settle(t);
+        expect(find.byKey(mine), findsOneWidget);
+        expect(find.byKey(team), findsNothing);
+        expect(find.text('My sales performance'), findsOneWidget);
+        expect(t.takeException(), isNull);
+      });
+
+      testWidgets('the CEO\'s dashboard has the team\'s Sales performance at '
+          '${w.toInt()} px', (t) async {
+        _window(t, w);
+        await t.pumpWidget(_home(_ceo));
+        await _settle(t);
+        expect(find.byKey(team), findsOneWidget);
+        expect(find.byKey(mine), findsNothing);
+        expect(t.takeException(), isNull);
+      });
+    }
+
+    testWidgets('an Accounts dashboard has neither', (t) async {
+      _window(t, 1144);
+      await t.pumpWidget(_home(accounts));
+      await _settle(t);
+      expect(find.byKey(mine), findsNothing);
+      expect(find.byKey(team), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('the button opens the sale agent\'s own figures', (t) async {
+      _window(t, 1144);
+      await t.pumpWidget(_home(seller));
+      await _settle(t);
+      await t.ensureVisible(find.byKey(mine));
+      await t.tap(find.byKey(mine));
+      await _settle(t);
+      expect(find.byKey(const ValueKey('perf-title')), findsOneWidget);
+      expect(
+          t.widget<Text>(find.byKey(const ValueKey('perf-title'))).data,
+          'My sales performance');
+      expect(find.byKey(const ValueKey('perf-employee')), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+  });
 }

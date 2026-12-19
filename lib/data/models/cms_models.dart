@@ -197,12 +197,23 @@ class StaffMember {
     this.createdBy = '',
     this.isTestAccount = false,
     this.notify,
+    this.storedDepartmentId,
   });
 
   final String email;
   final String name;
   final Department department;
   final bool enabled;
+
+  /// The department id exactly as the staff record stores it ('' when
+  /// the record has none); null for a member built in code, which reads
+  /// [department]'s id. [department] reads a missing or unknown id as
+  /// Umrah ([Department.byId]); the sale agent test must not (owner,
+  /// 19 Dec 2026: lib/data/sale_agent.dart).
+  final String? storedDepartmentId;
+
+  /// The stored department id, without the Umrah fallback.
+  String get departmentId => storedDepartmentId ?? department.id;
   final DateTime? createdAt;
 
   /// Accounts by department, or by the CEO's own grant to this person
@@ -308,6 +319,7 @@ class StaffMember {
         notify: m['notify'] is Map
             ? Map<String, dynamic>.from(m['notify'] as Map)
             : null,
+        storedDepartmentId: _s(m['department']),
       );
 }
 
@@ -868,7 +880,32 @@ class InvoiceDoc {
     this.discountFx = 0,
     this.rateSource = '',
     this.amendments = const [],
+    this.saleAgent,
+    this.enteredBy = '',
+    this.postedBy = '',
+    this.postingRef = '',
+    this.confirmedBy = '',
   });
+
+  /// The sale agent this sale counts for in Sales performance (owner,
+  /// 19 Dec 2026): a staff address in lower case. '' is the office's own
+  /// sale ("No sale agent (office sale)"). Null when the stored invoice
+  /// has no such key, as every invoice made before it did; who those
+  /// count for is worked out when read (lib/data/sale_agent.dart,
+  /// effectiveSaleAgent) and nothing is written back.
+  final String? saleAgent;
+
+  /// The login that typed or posted the invoice, for the record. '' on
+  /// invoices made before it was kept.
+  final String enteredBy;
+
+  /// Server-written, carried so that a re-save (the editor and the
+  /// posting queue replace the whole document) keeps them: who posted a
+  /// Posting Center invoice and the posting's reference, and who
+  /// confirmed the quotation it came from. '' when there is none.
+  final String postedBy;
+  final String postingRef;
+  final String confirmedBy;
 
   /// The currency the invoice was issued in. The books stay in rupees:
   /// every PKR figure here is that amount at [fxRate], the rate fixed
@@ -1051,6 +1088,13 @@ class InvoiceDoc {
         if (currency != 'PKR' && discountFx > 0) 'discountFx': money2(discountFx),
         if (currency != 'PKR') 'rateSource': rateSource,
         if (amendments.isNotEmpty) 'amendments': amendments,
+        // Absent stays absent: an old invoice keeps falling under the
+        // rule for old invoices until somebody chooses its sale agent.
+        if (saleAgent != null) 'saleAgent': saleAgent,
+        if (enteredBy.isNotEmpty) 'enteredBy': enteredBy,
+        if (postedBy.isNotEmpty) 'postedBy': postedBy,
+        if (postingRef.isNotEmpty) 'postingRef': postingRef,
+        if (confirmedBy.isNotEmpty) 'confirmedBy': confirmedBy,
       };
 
   factory InvoiceDoc.fromMap(String id, Map<String, dynamic> m) =>
@@ -1096,6 +1140,13 @@ class InvoiceDoc {
         discountFx: (m['discountFx'] as num?) ?? 0,
         rateSource: m['rateSource'] as String? ?? '',
         amendments: m['amendments'] as List? ?? const [],
+        // A type test, never a cast: a missing key, a null or anything
+        // that is not text reads as "not set", never as a crash.
+        saleAgent: _sn(m['saleAgent']),
+        enteredBy: _s(m['enteredBy']),
+        postedBy: _s(m['postedBy']),
+        postingRef: _s(m['postingRef']),
+        confirmedBy: _s(m['confirmedBy']),
       );
 }
 

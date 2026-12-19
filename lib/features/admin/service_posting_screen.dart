@@ -417,7 +417,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
         rateFx: ask.rateFx,
         costFx: ask.costFx,
         departure: ask.departure,
-        returnDate: ask.returnDate));
+        returnDate: ask.returnDate,
+        saleAgent: ask.saleAgent));
     if (r == null || !mounted) return;
     final held = rows.length - ask.ids.length + r.blocked.length;
     _say([

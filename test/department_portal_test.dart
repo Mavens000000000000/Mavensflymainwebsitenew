@@ -723,6 +723,28 @@ void main() {
       expect(find.text('Switch department'), findsNothing);
     });
 
+    // Owner, 19 Dec 2026: the sale agent's own console carries the
+    // Sales performance link; Accounts' does not.
+    testWidgets('a Sales login\'s dashboard opens My sales performance; '
+        'an Accounts login\'s has no Sales performance link', (t) async {
+      _wide(t);
+      _ignoreOverflow();
+      await t.pumpWidget(_console(_salesAgent));
+      await _settle(t);
+      expect(find.byKey(const ValueKey('dashboard-my-sales-performance')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('dashboard-sales-performance')),
+          findsNothing);
+
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(_console(_accountant));
+      await _settle(t);
+      expect(find.byKey(const ValueKey('dashboard-my-sales-performance')),
+          findsNothing);
+      expect(find.byKey(const ValueKey('dashboard-sales-performance')),
+          findsNothing);
+    });
+
     testWidgets('a Sales login that asked for Accounts & Finance is told '
         'so, and one tap opens its own department', (t) async {
       _wide(t);

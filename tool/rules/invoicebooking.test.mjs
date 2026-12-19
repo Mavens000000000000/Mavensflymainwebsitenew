@@ -69,5 +69,19 @@ check('a copy somebody worked on is never removed', !!db.cols.confirmedBookings[
   check('travel: a bad date is left out', !('startAt' in tc[1]));
   check('travel: none typed, none made', ib.travelComponents({}).length === 0 && ib.travelComponents({ travel: { hotels: 'x' } }).length === 0);
 }
+// The sale agent (owner, 19 Dec): a booking made from an invoice carries it.
+{
+  check('sale agent: an older invoice without one gives a booking without one', !('saleAgent' in b));
+  const sa = ib.bookingOf({ ...inv, saleAgent: 'Sana@X.test', createdBy: 'sana@x.test', enteredBy: 'nida.accounts@x.test' }, 'x');
+  check('sale agent: carried onto the booking, in lower case; the booking is still the sale agent\'s',
+    sa.saleAgent === 'sana@x.test' && sa.assignedTo === 'sana@x.test' && sa.createdBy === 'sana@x.test', JSON.stringify(sa));
+  const office = ib.bookingOf({ ...inv, saleAgent: '', createdBy: 'nida.accounts@x.test' }, 'x');
+  check('sale agent: the office\'s own sale stays \'\' on the booking', office.saleAgent === '' && office.assignedTo === 'nida.accounts@x.test');
+  check('sale agent: anything that is not text is not copied', !('saleAgent' in ib.bookingOf({ ...inv, saleAgent: null }, 'x'))
+    && !('saleAgent' in ib.bookingOf({ ...inv, saleAgent: 7 }, 'x')));
+  const sdb = fakeDb({ invoices: { s1: { ...inv, number: 'MF-INV-20261219-0001', saleAgent: 'omar@x.test', createdBy: 'omar@x.test' } }, confirmedBookings: {} });
+  await ib.ensureInvoiceBooking(sdb, 's1');
+  check('sale agent: the stored booking carries it', sdb.cols.confirmedBookings['MF-BKG-20261219-0001'].saleAgent === 'omar@x.test');
+}
 console.log(`invoicebooking: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

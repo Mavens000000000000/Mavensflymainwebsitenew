@@ -751,6 +751,7 @@ class ConfirmedBooking {
     this.umrahVoucher = const {},
     this.pilgrims = const [],
     this.ticketChanges = const [],
+    this.saleAgent,
   });
 
   /// `MF-BKG-YYMMDD-NNNN`. Its own prefix namespace, deliberately:
@@ -830,6 +831,13 @@ class ConfirmedBooking {
   final DateTime? createdAt;
   final DateTime? confirmedAt;
   final DateTime? updatedAt;
+
+  /// The sale agent this booking's sale counts for (owner, 19 Dec 2026):
+  /// a staff address in lower case, '' for the office's own sale, null
+  /// when the stored booking has no such key (every booking made before
+  /// it). Read and written like any other field; `save()` merges, so a
+  /// booking without it keeps having none.
+  final String? saleAgent;
 
   // ── Rolled up from the components. A CACHE, never authoritative. ───
   //
@@ -1046,6 +1054,7 @@ class ConfirmedBooking {
           'travelEndAt': travelEndAt!.toUtc().toIso8601String(),
         if (nextDeadlineAt != null)
           'nextDeadlineAt': nextDeadlineAt!.toUtc().toIso8601String(),
+        if (saleAgent != null) 'saleAgent': saleAgent,
       };
 
   factory ConfirmedBooking.fromMap(String id, Map<String, dynamic> m) =>
@@ -1113,6 +1122,8 @@ class ConfirmedBooking {
             : const {},
         pilgrims: pilgrimsFromRaw(m['pilgrims']),
         ticketChanges: ticketChangesFromRaw(m['ticketChanges']),
+        // A type test: absent, null or not text reads as "not set".
+        saleAgent: m['saleAgent'] is String ? m['saleAgent'] as String : null,
       );
 
   /// Recomputes the three cached roll-ups from the components.
@@ -1195,6 +1206,7 @@ class ConfirmedBooking {
     DateTime? travelStartAt,
     DateTime? travelEndAt,
     DateTime? nextDeadlineAt,
+    String? saleAgent,
     /// `copyWith` cannot otherwise set a nullable field back to null,
     /// and `rollUp` must be able to: a booking whose last dated
     /// component was removed has no travel date, and leaving the old
@@ -1247,5 +1259,7 @@ class ConfirmedBooking {
         umrahVoucher: umrahVoucher,
         pilgrims: pilgrims,
         ticketChanges: ticketChanges,
+        // Carried on every copy, so a save never drops it.
+        saleAgent: saleAgent ?? this.saleAgent,
       );
 }

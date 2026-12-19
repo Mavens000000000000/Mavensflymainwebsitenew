@@ -23,6 +23,7 @@ import '../../data/invoice_service_lines.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/rate_table_repo.dart';
+import '../../data/sale_agent.dart';
 import '../../data/service_entry_types.dart';
 import 'admin_finance.dart' show showPartyDialog;
 import 'admin_invoices.dart' show receivePaymentOn;
@@ -285,6 +286,24 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
   String _currency = 'PKR';
   String _costService = '';
 
+  /// The sale agent the sale counts for (owner, 19 Dec 2026): chosen
+  /// by hand (null until then; '' is the office's own sale), or offered
+  /// from the CEO's link on the customer or agent chosen.
+  String? _pickedSaleAgent;
+  String _linkedSaleAgent = '';
+
+  /// The sale agent as the box shows it and Save stores it; null when
+  /// nobody is chosen yet. A sale agent entering a sale is locked to
+  /// themselves. Anyone else (Accounts, the CEO) starts on the sale
+  /// agent linked to the customer, or on nobody, and must answer.
+  String? _saleAgentNow(StaffMember? me, Map<String, StaffMember> people) {
+    if (isSaleAgent(me) && !mayChooseSaleAgent(me)) {
+      return saleAgentKey(me!.email);
+    }
+    return _pickedSaleAgent ??
+        defaultSaleAgent(me, _linkedSaleAgent, people);
+  }
+
   /// Extra charges and discount on the sale, in rupees.
   final _extra = TextEditingController();
   final _discount = TextEditingController();
@@ -541,6 +560,18 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
     if (name.length < 2) {
       return setState(() => _error = 'Enter the customer or agent.');
     }
+    // Whom the sale counts for in Sales performance: answered, never
+    // the Accounts login by default (owner, 19 Dec 2026).
+    final saleAgent = _saleAgentNow(
+        ref.read(staffSelfProvider).value,
+        staffByEmailOf(
+            ref.read(staffListProvider).value ?? const <StaffMember>[]));
+    if (saleAgent == null) {
+      return setState(() => _error =
+          'Choose the sale agent: the sale counts in that person\'s Sales '
+          'performance. If no sale agent dealt with it, choose '
+          '"$kOfficeSaleLabel".');
+    }
     final lines = [..._lines];
     // The service still in the form is part of the sale, unless
     // services were added and the form was left empty.
@@ -569,7 +600,12 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
             {for (final l in lines) l.type.label}.join(', '),
         items: [for (final l in lines) l.item],
         notes: _note.text.trim(),
-        createdBy: ref.read(finPermsProvider).email,
+        // The sale agent, so they see their sale; with none, the login
+        // that entered it, as before.
+        saleAgent: saleAgent,
+        createdBy:
+            saleAgent.isNotEmpty ? saleAgent : ref.read(finPermsProvider).email,
+        enteredBy: saleAgentKey(ref.read(finPermsProvider).email),
         createdAt: _date,
       );
     }
@@ -657,6 +693,44 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
     }
   }
 
+  /// The Sale agent box: the sale agents only, and the office's own
+  /// sale. Locked for a sale agent, who enters their own sales.
+  Widget _saleAgentBox() {
+    final me = ref.watch(staffSelfProvider).value;
+    final staff = ref.watch(staffListProvider).value ?? const <StaffMember>[];
+    final people = staffByEmailOf(staff);
+    final agents = saleAgentsOf(staff);
+    final locked = isSaleAgent(me) && !mayChooseSaleAgent(me);
+    final now = _saleAgentNow(me, people);
+    String nameOf(StaffMember m) => m.name.trim().isEmpty ? m.email : m.name;
+    return DropdownButtonFormField<String>(
+      key: ValueKey('entry-sale-agent-${now ?? '-'}-${agents.length}'),
+      initialValue: now,
+      isExpanded: true,
+      hint: const Text('Choose the sale agent'),
+      decoration: InputDecoration(
+          labelText: locked ? 'Sale agent' : 'Sale agent *'),
+      items: [
+        if (locked)
+          DropdownMenuItem(
+              value: now,
+              child: Text(people[now] == null ? now! : nameOf(people[now]!)))
+        else ...[
+          const DropdownMenuItem(value: '', child: Text(kOfficeSaleLabel)),
+          for (final a in agents)
+            DropdownMenuItem(
+                value: saleAgentKey(a.email), child: Text(nameOf(a))),
+        ],
+      ],
+      onChanged: locked
+          ? null
+          : (v) => setState(() {
+                _pickedSaleAgent = v;
+                _error = '';
+              }),
+    );
+  }
+
   Future<void> _addVendor(String service) async {
     final id = await showPartyDialog(
       context,
@@ -707,6 +781,8 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
     setState(() {
       if (v != null && v.length >= 2) _newName = v;
       _customer.text = v != null && v.length >= 2 ? v : '';
+      // A new name has no sale agent linked to it.
+      _linkedSaleAgent = '';
     });
   }
 
@@ -1177,6 +1253,13 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                                 p.name == v &&
                                                 p.type == 'agent',
                                           );
+                                          // The sale agent the CEO linked
+                                          // to this customer or agent.
+                                          _linkedSaleAgent = parties
+                                                  .where((p) => p.name == v)
+                                                  .firstOrNull
+                                                  ?.salesAgent ??
+                                              '';
                                         });
                                       },
                                       dropdownMenuEntries: [
@@ -1261,6 +1344,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                       ),
                                     ),
                                   ),
+                                  cell(_saleAgentBox()),
                                 ]),
                               ),
                               _section(
