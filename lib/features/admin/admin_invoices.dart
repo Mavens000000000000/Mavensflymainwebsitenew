@@ -87,6 +87,24 @@ final _fmt = DateFormat('d MMM y');
 String newInvoiceNumber({bool b2b = false}) =>
     docNumber('MF-INV${b2b ? '-B2B' : ''}');
 
+/// A line's quantity as typed: a whole number of at least 1, the one
+/// figure both the live total and the save use. Empty is 1; 2.5 and 0
+/// are refused (2.5 used to show 2.5 in the total and save 3, and 0.4
+/// slipped past the "at least 1" check and saved a Rs 0 line).
+({int? qty, String? error}) invoiceQty(String raw) {
+  final s = raw.trim().replaceAll(',', '').replaceAll(' ', '');
+  if (s.isEmpty) return (qty: 1, error: null);
+  final m = RegExp(r'^(\d{1,6})(\.0*)?$').firstMatch(s);
+  final n = m == null ? null : int.tryParse(m.group(1)!);
+  if (n == null || n < 1) {
+    return (
+      qty: null,
+      error: 'The quantity is a whole number of at least 1, e.g. 1, 2 or 3.'
+    );
+  }
+  return (qty: n, error: null);
+}
+
 Color _docColor(InvoiceDoc d) => (d.kind == 'receipt'
         ? StatusTone.good
         : switch (d.status) {
@@ -1329,8 +1347,14 @@ class _InvoiceDetailDialogState
                             style: AppType.bodySmall().copyWith(
                                 color: cc.textPrimary))),
                     Text(
-                        '${item.qty} × ${formatPkr(item.unitPkr)}'
-                        '  =  ${formatPkr(item.totalPkr)}',
+                        // A line priced in SAR says its SAR price: its
+                        // rupees are qty × SAR × rate, rounded once.
+                        doc.isForeign && item.unitFx > 0
+                            ? '${item.qty} × ${doc.currency} '
+                                '${MoneyFormat().format(item.unitFx)}'
+                                '  =  ${formatPkr(item.totalPkr)}'
+                            : '${item.qty} × ${formatPkr(item.unitPkr)}'
+                                '  =  ${formatPkr(item.totalPkr)}',
                         softWrap: false,
                         style: AppType.bodySmall().copyWith(
                             fontFeatures: const [
@@ -1524,7 +1548,7 @@ class _InvoiceDetailDialogState
             const ['Item', 'Qty', 'Unit PKR', 'Total PKR'],
             [
               for (final i in doc.items)
-                [i.title, '${i.qty}', '${i.unitPkr}', '${i.totalPkr}'],
+                [i.title, '${i.qty}', '${money2(i.unitPkr)}', '${i.totalPkr}'],
               ['Subtotal', '', '', '${doc.subtotalPkr}'],
               ['Discount', '', '', '-${doc.discountTotalPkr}'],
               ['Service charges', '', '', '${doc.marginPkr}'],
@@ -2052,19 +2076,39 @@ Future<void> showInvoiceEditor(
   // The imported traveller record a line bills. It stays with the line
   // when its description is edited; the record itself is never changed.
   final lineRows = <TextEditingController, String>{};
+
+  // A line whose price was turned from rupees into the invoice's
+  // currency keeps its rupee price, keyed by its price box: the text the
+  // box was given, and how its printed facts read at a price. When the
+  // rate in force changes the price is turned again from the rupees, so
+  // every line follows the invoice's one rate. A price typed over by
+  // hand is the desk's own and is left alone.
+  final lineSource = <TextEditingController,
+      (RupeeSource, String, List<ItemDetail> Function(num unit)?)>{};
   void addItem(
       {String? title,
       int? qty,
       num? unit,
       List<ItemDetail> details = const [],
-      String rowId = ''}) {
+      String rowId = '',
+      RupeeSource? source,
+      List<ItemDetail> Function(num unit)? detailsFor}) {
     final t = TextEditingController(text: title);
     if (rowId.isNotEmpty) lineRows[t] = rowId;
-    if (details.isNotEmpty) lineDetails[t] = (title ?? '', details);
+    // The note of where a price came from is never saved or printed.
+    final shown = [
+      for (final d in details)
+        if (d.label != kRupeeSourceLabel) d,
+    ];
+    if (shown.isNotEmpty) lineDetails[t] = (title ?? '', shown);
+    final price = TextEditingController(text: unit == null ? '' : '$unit');
+    if (source != null && unit != null) {
+      lineSource[price] = (source, price.text, detailsFor);
+    }
     items.add((
       t,
       TextEditingController(text: '${qty ?? 1}'),
-      TextEditingController(text: unit == null ? '' : '$unit'),
+      price,
     ));
   }
 
@@ -2087,9 +2131,19 @@ Future<void> showInvoiceEditor(
     }
   } else if (prefillItems != null && prefillItems.isNotEmpty && prefillFx) {
     // A booking sold in SAR or USD: its prices arrive as typed, and the
-    // invoice is issued in that currency at the day's rate.
+    // invoice is issued in that currency at the day's rate. The
+    // booking's own rate of exchange is not printed on the lines: the
+    // invoice is stamped with its own rate, printed once (audit D19).
     for (final i in prefillItems) {
-      addItem(title: i.title, qty: i.qty, unit: i.unitFx, details: i.details, rowId: i.rowId);
+      addItem(
+          title: i.title,
+          qty: i.qty,
+          unit: i.unitFx,
+          details: [
+            for (final d in i.details)
+              if (d.label != 'Rate of exchange' && d.label != 'ROE') d,
+          ],
+          rowId: i.rowId);
     }
   } else if (prefillItems != null && prefillItems.isNotEmpty) {
     // H3: full prefilled lines (quotation conversion) — amounts
@@ -2136,19 +2190,12 @@ Future<void> showInvoiceEditor(
           rate: existing.fxRate,
           source: existing.rateSource)
       : null;
-  var fxLoading = prefillFx;
-  if (prefillFx) {
-    container
-        .read(fxApiProvider)
-        .rate(currency, date: invoiceDate.toIso8601String().substring(0, 10))
-        .then<FxStamp?>((v) => v)
-        .catchError((_) => null)
-        .then((got) {
-      fxStamp = got;
-      fxLoading = false;
-      repaint?.call(() {});
-    });
-  }
+  var fxLoading = false;
+  // Why the rate could not be read (no network, a refusal), kept apart
+  // from "there is no Daily ROE": the two need different words.
+  String? fxFailed;
+  // The server asked why a typed rate is used: the reason box shows.
+  var serverWantsReason = false;
   final fxRateBox = TextEditingController();
   final fxReason = TextEditingController();
   bool foreign() => currency != 'PKR';
@@ -2163,11 +2210,43 @@ Future<void> showInvoiceEditor(
     return t.endsWith('.') ? t.substring(0, t.length - 1) : t;
   }
 
-  /// The rate typed on this invoice, 0 when none (or not a number).
-  double typedRate() {
-    final t = parseDecimalInput(fxRateBox.text);
-    return fxRateBox.text.trim().isNotEmpty && t.isValid ? (t.value ?? 0) : 0;
+  // The currencies an invoice may be issued in: PKR and the ones
+  // switched on in Daily ROE (the server's own three until the list
+  // has been read). AED is offered only when it is switched on.
+  var currencyChoices = <String>['PKR', 'SAR', 'USD'];
+  unawaited(container.read(fxCurrenciesProvider.future).then((list) {
+    currencyChoices = [
+      'PKR',
+      for (final c in list)
+        if (c.active && c.code != 'PKR') c.code,
+    ];
+    repaint?.call(() {});
+  }).catchError((_) {}));
+
+  /// The invoice's own day in Pakistan: the rate is asked, shown and
+  /// stamped for it, and the ledger checks it against the same day.
+  String invoiceDay() => pkDayOf(invoiceDate);
+
+  /// "today's Daily ROE", or "the Daily ROE for 15 Dec" on a back-dated
+  /// invoice.
+  String dailyWords() {
+    if (invoiceDay() == pkDayOf(DateTime.now())) return "today's Daily ROE";
+    final d = DateTime.parse(invoiceDay());
+    final sameYear = d.year == DateTime.now().year;
+    return 'the Daily ROE for ${DateFormat(sameYear ? 'd MMM' : 'd MMM y').format(d)}';
   }
+
+  /// "today", or "15 Dec" on a back-dated invoice.
+  String dayWords() {
+    final w = dailyWords();
+    return w.startsWith('today') ? 'today' : w.substring('the Daily ROE for '.length);
+  }
+
+  /// The rate typed on this invoice, 0 when none or not a rate.
+  double typedRate() => parseRateInput(fxRateBox.text).value ?? 0;
+
+  /// Why the rate typed cannot be used, or null.
+  String? rateError() => parseRateInput(fxRateBox.text).error;
 
   /// Whether this login may type its own rate (the server decides; a
   /// rate it has not answered yet is offered and checked on save).
@@ -2181,12 +2260,153 @@ Future<void> showInvoiceEditor(
     return day <= 0 || (t - day).abs() > 0.0000005;
   }
 
+  /// Whether a reason must be given: a rate typed that is not the Daily
+  /// ROE, or one the server asked about. A box cleared to use the Daily
+  /// ROE needs none, whatever the server said of the rate it held
+  /// (review RV-INV-3).
+  bool reasonNeeded() =>
+      rateDiffers() ||
+      (serverWantsReason && fxRateBox.text.trim().isNotEmpty);
+
+  /// The rate in force: the one typed (0 while it cannot be read), else
+  /// the Daily ROE of the invoice's day.
   double fxRateNow() {
-    final typed = parseDecimalInput(fxRateBox.text);
-    if (fxRateBox.text.trim().isNotEmpty && typed.isValid) {
-      return typed.value ?? 0;
+    if (fxRateBox.text.trim().isNotEmpty) return typedRate();
+    return fxStamp == null || fxStamp!.missing ? 0 : fxStamp!.value;
+  }
+
+  /// Turns every line priced from rupees again at [rate] (the rate in
+  /// force when none is given), so no line keeps an older rate.
+  void reprice([double? rate]) {
+    final r = rate ?? fxRateNow();
+    if (!foreign() || fxLines || r <= 0) return;
+    for (final row in items) {
+      final src = lineSource[row.$3];
+      if (src == null) continue;
+      if (row.$3.text != src.$2) {
+        // Typed over by hand: the desk's own price from now on.
+        lineSource.remove(row.$3);
+        continue;
+      }
+      final unit = priceFromRupees(src.$1, r);
+      final text = '$unit';
+      row.$3.text = text;
+      lineSource[row.$3] = (src.$1, text, src.$3);
+      final kept = lineDetails[row.$1];
+      if (src.$3 != null && kept != null) {
+        lineDetails[row.$1] = (kept.$1, src.$3!(unit));
+      }
     }
-    return fxStamp?.value ?? 0;
+  }
+
+  /// Asks the server for the rate of the invoice's own day.
+  Future<void> fetchRate() async {
+    if (!foreign() || fxLines) return;
+    final c = currency;
+    final day = invoiceDay();
+    fxStamp = null;
+    fxFailed = null;
+    fxLoading = true;
+    repaint?.call(() {});
+    FxStamp? got;
+    String? failed;
+    try {
+      got = await container.read(fxApiProvider).rate(c, date: day);
+    } on FxFailure catch (e) {
+      failed = e.message;
+    } catch (_) {
+      failed = 'Could not reach the server.';
+    }
+    // A newer question (another currency or day) answers instead.
+    if (currency != c || invoiceDay() != day) return;
+    fxStamp = got;
+    fxFailed = failed;
+    fxLoading = false;
+    reprice();
+    repaint?.call(() {});
+  }
+
+  if (prefillFx) unawaited(fetchRate());
+
+  /// The words under the currency about the rate, and whether they warn.
+  (String, bool) fxNote() {
+    final addIt = fxStamp?.canManage ?? false
+        ? 'add it in Daily ROE Management'
+        : 'ask the accounts manager or the CEO to add it in Daily ROE '
+            'Management';
+    if (fxLoading) {
+      return (
+        dayWords() == 'today'
+            ? 'Getting today\'s rate…'
+            : 'Getting the rate for ${dayWords()}…',
+        false
+      );
+    }
+    if (fxLines) {
+      return (
+        'Prices are in $currency. The rate on this invoice stays '
+            '1 $currency = PKR ${fxStamp!.rate}.',
+        false
+      );
+    }
+    if (rateError() != null) {
+      return (
+        'The rate typed above cannot be used. Correct it, or clear the box '
+            'to use ${dailyWords()}.',
+        true
+      );
+    }
+    if (typedRate() > 0) {
+      return (
+        'Prices are in $currency. Every line on this invoice is turned into '
+            'rupees at 1 $currency = PKR ${rateWords(typedRate())}, the rate '
+            'typed above.',
+        false
+      );
+    }
+    if (fxStamp == null && fxFailed != null) {
+      final why = fxFailed!.replaceAll(RegExp(r'[.\s]+$'), '');
+      return (
+        'The $currency rate for ${dayWords()} could not be read ($why). '
+            'Press Try again.',
+        true
+      );
+    }
+    if (fxStamp == null || fxStamp!.missing) {
+      return (
+        mayTypeRate()
+            ? 'There is no $currency Daily ROE for ${dayWords()}. Type the '
+                'rate above for this invoice, or $addIt.'
+            : 'There is no $currency Daily ROE for ${dayWords()}. Ask the '
+                'accounts manager or the CEO to add it in Daily ROE '
+                'Management.',
+        true
+      );
+    }
+    return (
+      'Prices are in $currency. 1 $currency = PKR ${fxStamp!.rate} '
+          '(${dailyWords()}), fixed on this invoice when it is saved.'
+          '${mayTypeRate() ? ' Type a rate above to use your own.' : ''}',
+      false
+    );
+  }
+
+  /// The rupees of the [k]th line of a SAR invoice at [rate]: qty × price
+  /// × rate, rounded once, which is what the line posts (the shown and
+  /// the posted figure are one). A line of a saved SAR invoice left as it
+  /// was keeps the rupees it was saved and posted at.
+  ({num line, num unit}) pkrOfLine(int k, int qty, num unitFx, num rate) {
+    final saved = fxLines ? existing.items : const <InvoiceItem>[];
+    final old = k < saved.length ? saved[k] : null;
+    if (old != null &&
+        old.qty == qty &&
+        old.unitFx == unitFx &&
+        rate == (existing?.fxRateValue ?? 0)) {
+      return (line: old.totalPkr, unit: old.unitPkr);
+    }
+    final line = fxLinePkr(unitFx, qty, rate);
+    // Kept to more than two places, so that qty × unit is the line.
+    return (line: line, unit: qty > 0 ? line / qty : 0);
   }
 
   // One line for each traveller; a name already on the invoice is
@@ -2268,10 +2488,17 @@ Future<void> showInvoiceEditor(
       for (final t in picked) {
         if (on.contains(t.id)) continue;
         final rate = ask.ratePkr > 0 ? ask.ratePkr : inCurrency(t.salePkr);
+        // The rupee rate turned at the invoice's rate keeps its rupees,
+        // so the line follows the rate if it changes.
+        final turned = foreign() &&
+            t.salePkr > 0 &&
+            rate != 0 &&
+            rate == inCurrency(t.salePkr);
         addItem(
             title: travellerLineTitle(ask.service, t.name, t.passport),
             unit: rate == 0 ? null : rate,
             rowId: t.id,
+            source: turned ? (pkr: t.salePkr, fx: 0) : null,
             details: [
               ItemDetail('Traveller', t.name),
               if (t.passport.isNotEmpty) ItemDetail('Passport', t.passport),
@@ -2300,6 +2527,17 @@ Future<void> showInvoiceEditor(
     if (counts == null) return;
     num unit = r.rate;
     var roe = '';
+    RupeeSource? source;
+    final basis = r.basis;
+    // The facts of the line at a price in the invoice's currency.
+    List<ItemDetail> rateFacts(num price, String cur) => [
+          ItemDetail(
+              'Rate',
+              basis.factors.isEmpty
+                  ? '$cur ${MoneyFormat().format(price)}'
+                  : '${priceBreakdown(price, basis, counts, cur)} '
+                      '(${basis.label.toLowerCase()})'),
+        ];
     if (r.currency != currency && currency != 'PKR') {
       // A rupee rate on a SAR invoice turns at the invoice's own rate.
       final inv = fxRateNow();
@@ -2314,8 +2552,11 @@ Future<void> showInvoiceEditor(
                     'exchange first, or type the $currency price.')));
         return;
       }
-      unit = money2(r.rate / inv);
-      roe = rateWords(fxRateNow());
+      // The rupee rate is kept, and the line says its price in
+      // $currency: no rate of its own is printed, since the invoice
+      // prints its one rate (audit MONEY-4).
+      source = (pkr: r.rate, fx: 0);
+      unit = priceFromRupees(source, inv);
     } else if (r.currency != currency) {
       try {
         final day = await container.read(fxApiProvider).rate(r.currency);
@@ -2331,13 +2572,22 @@ Future<void> showInvoiceEditor(
       }
       unit = money2(r.rate * rate);
     }
-    final basis = r.basis;
     final qty = priceQuantity(basis, counts) ?? 1;
     setLocal(() {
       if (items.length == 1 &&
           items.first.$1.text.trim().isEmpty &&
           items.first.$3.text.trim().isEmpty) {
         items.clear();
+      }
+      if (source != null) {
+        addItem(
+            title: r.title,
+            qty: qty,
+            unit: unit,
+            details: rateFacts(unit, currency),
+            source: source,
+            detailsFor: (u) => rateFacts(u, currency));
+        return;
       }
       addItem(title: r.title, qty: qty, unit: unit, details: [
         ItemDetail(
@@ -2346,12 +2596,9 @@ Future<void> showInvoiceEditor(
                 ? '${r.currency} ${r.rate}'
                 : '${priceBreakdown(r.rate, basis, counts, r.currency)} '
                     '(${basis.label.toLowerCase()})'),
-        if (roe.isNotEmpty)
-          ItemDetail(
-              'ROE',
-              currency != 'PKR'
-                  ? '1 $currency = PKR $roe'
-                  : '1 ${r.currency} = PKR $roe'),
+        // A foreign rate on a rupee invoice: the line's own rate is the
+        // only one there is.
+        if (roe.isNotEmpty) ItemDetail('ROE', '1 ${r.currency} = PKR $roe'),
       ]);
     });
   }
@@ -2382,11 +2629,25 @@ Future<void> showInvoiceEditor(
   Widget liveTotalsBar() => Builder(builder: (context) {
         num liveMoney(TextEditingController c) =>
             parseMoneyInput(c.text).value ?? 0;
+        // The same quantity the save uses: a quantity it would refuse
+        // counts nothing here (INV-7).
         final liveSubtotal = items.fold<num>(0, (s, row) {
           if (row.$1.text.trim().isEmpty) return s;
-          final qty = parseMoneyInput(row.$2.text).value ?? 1;
+          final qty = invoiceQty(row.$2.text).qty ?? 0;
           return s + qty * liveMoney(row.$3);
         });
+        // In rupees, line by line as the save posts them (qty × price ×
+        // rate, rounded once), less the discount at the rate.
+        num livePkr(double rate) {
+          var k = 0;
+          num sum = 0;
+          for (final row in items) {
+            if (row.$1.text.trim().isEmpty) continue;
+            final qty = invoiceQty(row.$2.text).qty ?? 0;
+            sum += pkrOfLine(k++, qty, liveMoney(row.$3), rate).line;
+          }
+          return money2(sum - money2(liveMoney(discount) * rate));
+        }
         final livePct = parseDecimalInput(discountPct.text).value ?? 0;
         final liveDiscount =
             money2((liveSubtotal * livePct / 100).round() + liveMoney(discount));
@@ -2433,7 +2694,7 @@ Future<void> showInvoiceEditor(
               Align(
                 alignment: Alignment.centerRight,
                 child: Text(
-                    '${formatPkr(money2(liveTotal * fxRateNow()))} at '
+                    '${formatPkr(livePkr(fxRateNow()))} at '
                     '1 $currency = PKR ${rateWords(fxRateNow())}',
                     key: const ValueKey('invoice-fx-pkr'),
                     style: AppType.bodySmall(color: cc.textSecondary)),
@@ -2450,7 +2711,7 @@ Future<void> showInvoiceEditor(
                 child: Text(
                     'Received so far ${formatPkr(livePaid)}'
                     '${fxRateNow() > 0 ? '  ·  balance about '
-                        '${formatPkr(money2(liveTotal * fxRateNow() - livePaid))}' : ''}',
+                        '${formatPkr(money2(livePkr(fxRateNow()) - livePaid))}' : ''}',
                     key: const ValueKey('invoice-fx-received'),
                     style: AppType.bodySmall(color: cc.textSecondary)),
               ),
@@ -2856,7 +3117,11 @@ Future<void> showInvoiceEditor(
                         key: const ValueKey('invoice-date'),
                         label: 'Invoice date',
                         value: invoiceDate,
-                        onPicked: (d) => setLocal(() => invoiceDate = d),
+                        onPicked: (d) {
+                          setLocal(() => invoiceDate = d);
+                          // The rate is the invoice day's: asked again.
+                          unawaited(fetchRate());
+                        },
                       ),
                     ),
                   ),
@@ -2869,10 +3134,9 @@ Future<void> showInvoiceEditor(
                         decoration: const InputDecoration(
                             labelText: 'Invoice currency', isDense: true),
                         items: [
-                          for (final c in const ['PKR', 'SAR', 'USD', 'AED'])
+                          for (final c in currencyChoices)
                             DropdownMenuItem(value: c, child: Text(c)),
-                          if (!const ['PKR', 'SAR', 'USD', 'AED']
-                              .contains(currency))
+                          if (!currencyChoices.contains(currency))
                             DropdownMenuItem(
                                 value: currency, child: Text(currency)),
                         ],
@@ -2880,29 +3144,17 @@ Future<void> showInvoiceEditor(
                         // is locked once a line has a price.
                         onChanged: fxLines || pricedRows()
                             ? null
-                            : (v) async {
+                            : (v) {
                                 final c = v ?? 'PKR';
                                 setLocal(() {
                                   currency = c;
                                   fxStamp = null;
+                                  fxFailed = null;
+                                  serverWantsReason = false;
                                   fxRateBox.clear();
-                                  fxLoading = c != 'PKR';
-                                });
-                                if (c == 'PKR') return;
-                                FxStamp? got;
-                                try {
-                                  got = await container
-                                      .read(fxApiProvider)
-                                      .rate(c,
-                                          date: invoiceDate
-                                              .toIso8601String()
-                                              .substring(0, 10));
-                                } catch (_) {}
-                                if (currency != c) return;
-                                setLocal(() {
-                                  fxStamp = got;
                                   fxLoading = false;
                                 });
+                                unawaited(fetchRate());
                               },
                       ),
                     ),
@@ -2918,15 +3170,18 @@ Future<void> showInvoiceEditor(
                             enabled: !fxLoading && mayTypeRate(),
                             keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true),
-                            onChanged: (_) => setLocal(() {}),
+                            // Lines priced from rupees follow the rate.
+                            onChanged: (_) => setLocal(reprice),
                             decoration: InputDecoration(
                                 labelText: 'Rate of exchange: PKR for 1 $currency',
                                 hintText: fxStamp != null && !fxStamp!.missing
                                     ? '${fxStamp!.rate} (Daily ROE)'
                                     : 'e.g. 75.50',
+                                errorText: rateError(),
+                                errorMaxLines: 3,
                                 isDense: true)),
                       ),
-                    if (foreign() && !fxLines && rateDiffers())
+                    if (foreign() && !fxLines && reasonNeeded())
                       Expanded(
                         child: TextField(
                             key: const ValueKey('invoice-fx-reason'),
@@ -2942,44 +3197,25 @@ Future<void> showInvoiceEditor(
                     Padding(
                       padding: const EdgeInsets.only(
                           top: 6, bottom: AppSpace.sm),
-                      child: Text(
-                          fxLoading
-                              ? 'Getting today\'s rate…'
-                              : !fxLines && typedRate() > 0
-                                  ? 'Prices are in $currency. Every line on '
-                                      'this invoice is turned into rupees at '
-                                      '1 $currency = PKR ${rateWords(typedRate())}, the '
-                                      'rate typed above.'
-                              : fxStamp == null || fxStamp!.missing
-                                  ? (mayTypeRate()
-                                      ? 'There is no $currency Daily ROE for '
-                                          'today. Type the rate above for '
-                                          'this invoice, or add it in Daily '
-                                          'ROE Management.'
-                                      : fxStamp?.message.isNotEmpty ?? false
-                                          ? fxStamp!.message
-                                          : 'There is no $currency rate for '
-                                              'today. Ask Accounts to add it '
-                                              'in Daily ROE Management.')
-                                  : fxLines
-                                      ? 'Prices are in $currency. The '
-                                          'rate on this invoice stays '
-                                          '1 $currency = PKR '
-                                          '${fxStamp!.rate}.'
-                                      : 'Prices are in $currency. '
-                                          '1 $currency = PKR '
-                                          '${fxStamp!.rate} (today\'s Daily '
-                                          'ROE), fixed on this invoice '
-                                          'when it is saved.'
-                                          '${mayTypeRate() ? ' Type a rate '
-                                              'above to use your own.' : ''}',
-                          key: const ValueKey('invoice-fx-note'),
-                          style: AppType.bodySmall(
-                              color: !fxLoading &&
-                                      typedRate() <= 0 &&
-                                      (fxStamp == null || fxStamp!.missing)
-                                  ? cc.error
-                                  : cc.textSecondary)),
+                      child: Row(children: [
+                        Expanded(
+                          child: Text(fxNote().$1,
+                              key: const ValueKey('invoice-fx-note'),
+                              style: AppType.bodySmall(
+                                  color: fxNote().$2
+                                      ? cc.error
+                                      : cc.textSecondary)),
+                        ),
+                        if (!fxLines &&
+                            !fxLoading &&
+                            fxStamp == null &&
+                            fxFailed != null)
+                          TextButton(
+                            key: const ValueKey('invoice-fx-retry'),
+                            onPressed: () => unawaited(fetchRate()),
+                            child: const Text('Try again'),
+                          ),
+                      ]),
                     ),
                 ],
                 // A ready form per service writes the line: no typing
@@ -3016,12 +3252,28 @@ Future<void> showInvoiceEditor(
                                   r.$1.text.trim().isEmpty &&
                                   r.$3.text.trim().isEmpty);
                               for (final l in lines) {
+                                final shown = [
+                                  for (final d in l.details)
+                                    if (d.label != kRupeeSourceLabel) d,
+                                ];
+                                final cur = currency;
                                 addItem(
                                     title: l.title,
                                     qty: l.qty,
                                     // Already in the invoice's currency.
                                     unit: l.unitPkr,
-                                    details: l.details);
+                                    details: l.details,
+                                    // A price turned from rupees keeps
+                                    // them, to follow the invoice's rate.
+                                    source: foreign()
+                                        ? rupeeSourceOf(l)
+                                        : null,
+                                    // Priced again, its printed sum
+                                    // (a hotel's rate × rooms × nights)
+                                    // is worked at the new price
+                                    // (review RV-INV-1).
+                                    detailsFor: (u) =>
+                                        factsAtPrice(shown, u, cur));
                               }
                               if (category.text.trim().isEmpty) {
                                 category.text = s.category;
@@ -3058,8 +3310,14 @@ Future<void> showInvoiceEditor(
                           controller: row.$2,
                           keyboardType: TextInputType.number,
                           onChanged: (_) => setLocal(() {}),
-                          decoration: const InputDecoration(
-                              labelText: 'Qty', isDense: true));
+                          decoration: InputDecoration(
+                              labelText: 'Qty',
+                              // Whole numbers only: what is counted is
+                              // what is saved.
+                              errorText: invoiceQty(row.$2.text).error == null
+                                  ? null
+                                  : 'Whole number',
+                              isDense: true));
                       // The shared money field: "250,000" parses as
                       // 250000 with a live preview. The old plain
                       // field fed `int.tryParse ?? 0` at save — a
@@ -3074,7 +3332,7 @@ Future<void> showInvoiceEditor(
                         currency: currency,
                         // How the line total is worked out.
                         below: () {
-                          final q = int.tryParse(row.$2.text.trim()) ?? 1;
+                          final q = invoiceQty(row.$2.text).qty ?? 0;
                           final u = parseMoneyInput(row.$3.text).value ?? 0;
                           return q > 1 && u > 0
                               ? '$q × ${MoneyFormat().format(u)} = '
@@ -3244,6 +3502,8 @@ Future<void> showInvoiceEditor(
                   Expanded(
                     child: MoneyField(
                       label: 'Margin / charges',
+                      // Previewed in the invoice's currency (audit SCR-6).
+                      currency: currency,
                       controller: margin,
                       hintText: 'e.g. 10,000',
                       onChanged: (_) => setLocal(() {}),
@@ -3252,6 +3512,7 @@ Future<void> showInvoiceEditor(
                   Expanded(
                     child: MoneyField(
                       label: 'Tax / fees',
+                      currency: currency,
                       controller: tax,
                       hintText: 'e.g. 2,500',
                       onChanged: (_) => setLocal(() {}),
@@ -3327,18 +3588,17 @@ Future<void> showInvoiceEditor(
                 return;
               }
               final parsedItems = <InvoiceItem>[];
+              // The row of each line, to turn a rupee-priced one again
+              // at the rate the server stamps.
+              final parsedRows = <(TextEditingController,
+                  TextEditingController, TextEditingController)>[];
               for (final (i, row) in items.indexed) {
                 if (row.$1.text.trim().isEmpty) continue;
-                final qtyP = parseMoneyInput(row.$2.text);
-                if (!qtyP.isValid) {
+                // The same whole number the live total counts (INV-7).
+                final qtyP = invoiceQty(row.$2.text);
+                if (qtyP.error != null) {
                   setLocal(() => showFormError(
                       'Line ${i + 1} quantity: ${qtyP.error}'));
-                  return;
-                }
-                if (qtyP.value == 0) {
-                  setLocal(() => showFormError(
-                      'Line ${i + 1} quantity must be at least 1 — '
-                      'a quantity of 0 posts a Rs 0 line.'));
                   return;
                 }
                 final priceP = parseMoneyInput(row.$3.text);
@@ -3355,9 +3615,10 @@ Future<void> showInvoiceEditor(
                   return;
                 }
                 final kept = lineDetails[row.$1];
+                parsedRows.add(row);
                 parsedItems.add(InvoiceItem(
                   title: row.$1.text.trim(),
-                  qty: qtyP.whole ?? 1,
+                  qty: qtyP.qty!,
                   unitPkr: priceP.value!,
                   // An imported traveller's facts stay with the line
                   // when its description is edited.
@@ -3387,8 +3648,8 @@ Future<void> showInvoiceEditor(
                 return p.value ?? 0;
               }
 
-              final discountAmount =
-                  optionalMoney(discount, 'Discount PKR');
+              final discountAmount = optionalMoney(
+                  discount, foreign() ? 'Discount $currency' : 'Discount PKR');
               if (discountAmount == null) return;
               final marginAmount =
                   optionalMoney(margin, 'Margin / charges');
@@ -3426,20 +3687,45 @@ Future<void> showInvoiceEditor(
                     'saving. Clear those boxes.'));
                 return;
               }
-              if (foreign() && !fxLines &&
-                  fxRateBox.text.trim().isNotEmpty && typedRate() <= 0) {
-                setLocal(() => showFormError('The rate of exchange must be '
-                    'a number above 0, e.g. 75.50.'));
+              final boxEmpty = fxRateBox.text.trim().isEmpty;
+              if (foreign() && !fxLines && rateError() != null) {
+                setLocal(() => showFormError(
+                    'Rate of exchange: ${rateError()}'));
                 return;
               }
-              if (foreign() && (fxStamp == null || fxStamp!.missing) &&
-                  fxRateBox.text.trim().isEmpty) {
-                setLocal(() => showFormError('There is no $currency rate '
-                    'for today. Type the rate of exchange for this '
-                    'invoice, or add it in Daily ROE Management.'));
+              if (foreign() && !fxLines && fxLoading && boxEmpty) {
+                setLocal(() => showFormError('Wait a moment: the rate of '
+                    'exchange for ${dayWords()} is still being read.'));
                 return;
               }
-              if (foreign() && !fxLines && rateDiffers() &&
+              if (foreign() &&
+                  !fxLines &&
+                  boxEmpty &&
+                  fxStamp == null &&
+                  fxFailed != null) {
+                setLocal(() => showFormError('The $currency rate for '
+                    '${dayWords()} could not be read. Press Try again beside '
+                    'the rate${mayTypeRate() ? ', or type the rate for this '
+                        'invoice' : ''}.'));
+                return;
+              }
+              if (foreign() &&
+                  !fxLines &&
+                  boxEmpty &&
+                  (fxStamp == null || fxStamp!.missing)) {
+                setLocal(() => showFormError(mayTypeRate()
+                    ? 'There is no $currency Daily ROE for ${dayWords()}. '
+                        'Type the rate of exchange for this invoice, or ask '
+                        'the accounts manager or the CEO to add it in Daily '
+                        'ROE Management.'
+                    : 'There is no $currency Daily ROE for ${dayWords()}. '
+                        'Ask the accounts manager or the CEO to add it in '
+                        'Daily ROE Management, then save.'));
+                return;
+              }
+              if (foreign() &&
+                  !fxLines &&
+                  reasonNeeded() &&
                   fxReason.text.trim().length < 3) {
                 setLocal(() => showFormError('Say why this rate is used '
                     '(for example: agreed with the agent). It is kept on '
@@ -3489,17 +3775,28 @@ Future<void> showInvoiceEditor(
                 var stamp = fxStamp;
                 try {
                   if (!fxLines) {
+                    // Stamped for the invoice's own day: the day the
+                    // rate was shown for and the ledger checks it on.
                     stamp = await container.read(fxApiProvider).apply(
                         currency,
-                        date: invoiceDate.toIso8601String().substring(0, 10),
+                        date: invoiceDay(),
                         rate: fxRateBox.text.trim(),
                         reason: fxReason.text.trim(),
                         document: docNumber);
                   }
                 } on FxFailure catch (e) {
+                  // The server keeps a typed rate only with a reason:
+                  // the box to give one is shown, whatever the screen
+                  // thought of the rate.
+                  final askWhy = e.message.startsWith('Say why');
                   setLocal(() {
                     saving = false;
-                    showFormError(e.message);
+                    if (askWhy) serverWantsReason = true;
+                    showFormError(askWhy
+                        ? 'Say why this rate is used, in the box beside the '
+                            'rate (for example: agreed with the agent), then '
+                            'save. It is kept on record with your name.'
+                        : e.message);
                   });
                   return;
                 }
@@ -3507,26 +3804,56 @@ Future<void> showInvoiceEditor(
                 if (rate <= 0) {
                   setLocal(() {
                     saving = false;
-                    showFormError('There is no $currency rate for today. '
-                        'Add it in Daily ROE Management, then save.');
+                    showFormError('There is no $currency Daily ROE for '
+                        '${dayWords()}. Ask the accounts manager or the CEO '
+                        'to add it in Daily ROE Management, then save.');
                   });
                   return;
                 }
                 saveFxRate = stamp!.rate;
                 saveRateSource = stamp.source;
+                // A line priced from rupees is turned at the rate stamped,
+                // so every line is at the invoice's one rate.
+                final fxItems = [
+                  for (final (k, item) in parsedItems.indexed)
+                    () {
+                      final src = lineSource[parsedRows[k].$3];
+                      if (fxLines ||
+                          src == null ||
+                          parsedRows[k].$3.text != src.$2) {
+                        return item;
+                      }
+                      final unit = priceFromRupees(src.$1, rate);
+                      return InvoiceItem(
+                          title: item.title,
+                          qty: item.qty,
+                          unitPkr: unit,
+                          details: src.$3 != null && item.details.isNotEmpty
+                              ? src.$3!(unit)
+                              : item.details,
+                          rowId: item.rowId);
+                    }(),
+                ];
+                if (!fxLines) setLocal(() => reprice(rate));
+                // Each line in rupees is qty × price × rate, rounded once:
+                // what the live total showed and what the ledger posts.
                 saveItems = [
-                  for (final i in parsedItems)
+                  for (final (k, i) in fxItems.indexed)
                     InvoiceItem(
                         title: i.title,
                         qty: i.qty,
-                        unitPkr: money2(i.unitPkr * rate),
+                        unitPkr: pkrOfLine(k, i.qty, i.unitPkr, rate).unit,
                         unitFx: i.unitPkr,
                         details: i.details,
                         rowId: i.rowId),
                 ];
                 saveDiscount = money2(discountAmount * rate);
-                saveTotalFx = totalPkr;
-                statusTotalPkr = money2(totalPkr * rate);
+                saveTotalFx = money2(fxItems.fold<num>(
+                        0, (a, i) => a + i.totalPkr) -
+                    discountAmount);
+                statusTotalPkr = money2(saveItems.fold<num>(
+                        0, (a, i) => a + i.totalPkr) -
+                    saveDiscount);
               } else if (existing != null && existing.isForeign) {
                 // Made from a quotation: its rate stands; the foreign
                 // total follows the rupee total.

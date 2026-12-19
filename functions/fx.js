@@ -25,10 +25,37 @@ const isCode = (c) => /^[A-Z]{3}$/.test(c);
 const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || "")) &&
   !Number.isNaN(Date.parse(`${d}T00:00:00Z`));
 
+/**
+ * A typed rate with its thousands commas taken out ("1,234.5"), or null
+ * when a comma is not one: "77,5" is a decimal comma, never 775.
+ */
+function rateDigits(v) {
+  const s = String(v == null ? "" : v).trim();
+  if (!s.includes(",")) return s;
+  return /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s) ? s.replace(/,/g, "") : null;
+}
+
+/** Why a typed rate is not one, in words for whoever typed it. */
+function rateProblem(v) {
+  const s = rateDigits(v);
+  if (s != null && /\s/.test(s)) {
+    return "Write the rate without spaces, e.g. 77.5 " +
+      "(77 5 is not read as a rate).";
+  }
+  if (s == null) {
+    return "Write the rate with a full stop for the decimals, e.g. 77.5 " +
+      "(77,5 is not read as a rate).";
+  }
+  if (/^\d+\.\d{7,}$/.test(s)) {
+    return "Write the rate with at most six decimal places.";
+  }
+  return "The rate typed is not a number above 0.";
+}
+
 /** "77", "77.5", "0.01299" -> millionths as BigInt; null when not a rate. */
 function rateMicro(v) {
-  const s = String(v == null ? "" : v).trim().replace(/,/g, "");
-  if (!/^\d{1,9}(\.\d{1,6})?$/.test(s)) return null;
+  const s = rateDigits(v);
+  if (s == null || !/^\d{1,9}(\.\d{1,6})?$/.test(s)) return null;
   const [whole, frac = ""] = s.split(".");
   const m = BigInt(whole) * MICRO + BigInt(frac.padEnd(6, "0"));
   return m > 0n ? m : null;
@@ -109,8 +136,11 @@ function validateRate(body, currencies) {
   if (from === to) return { ok: false, error: "Choose two different currencies." };
   const m = rateMicro(b.rate);
   if (m == null) {
-    return { ok: false, error: "Enter the rate as a number above 0, up to " +
-      "six decimal places. Zero is not a rate." };
+    const digits = rateDigits(b.rate);
+    return { ok: false, error: digits == null || /\s/.test(digits)
+      ? rateProblem(b.rate)
+      : "Enter the rate as a number above 0, up to six decimal places. " +
+        "Zero is not a rate." };
   }
   return { ok: true, value: { date: String(b.date), from, to,
     rate: rateText(m), remarks: String(b.remarks || "").trim().slice(0, 300) } };
@@ -201,8 +231,7 @@ async function resolve(db, { currency, date, override, who, mayOverride,
     ? rateMicro(override.rate) : null;
   if (override && override.rate != null && override.rate !== "" &&
       typed == null) {
-    return { ok: false, status: 400, error: "The rate typed is not a " +
-      "number above 0." };
+    return { ok: false, status: 400, error: rateProblem(override.rate) };
   }
   if (typed != null && (!auto || rateText(typed) !== auto.rate)) {
     if (!mayOverride) {
@@ -232,6 +261,7 @@ async function resolve(db, { currency, date, override, who, mayOverride,
     rateSource: auto.source, rateDate: auto.date, decimals: cur.decimals } };
 }
 
-module.exports = { BASE, DEFAULTS, code, isDate, rateMicro, rateText, toMinor,
+module.exports = { BASE, DEFAULTS, code, isDate, rateMicro, rateProblem,
+  rateText, toMinor,
   toBasePkr, fromBasePkr, inverse, validateCurrency, validateRate, rateId,
   pickRate, listCurrencies, ratesFor, standingRate, resolve };

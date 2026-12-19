@@ -802,7 +802,10 @@ class InvoiceItem {
   Map<String, dynamic> toMap() => {
         'title': title,
         'qty': qty,
-        'unitPkr': money2(unitPkr),
+        // A line priced in SAR or USD keeps its rupees to more than two
+        // places, so qty × unitPkr is the line's own qty × price × rate
+        // rounded once (what it posts), not a rounded unit times qty.
+        'unitPkr': unitFx > 0 ? unitPkr : money2(unitPkr),
         if (unitFx > 0) 'unitFx': money2(unitFx),
         if (rowId.isNotEmpty) 'rowId': rowId,
         if (details.isNotEmpty)

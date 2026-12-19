@@ -17,9 +17,20 @@ const pkDay = (v) => {
 };
 const whole = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const rs = (n) => `Rs ${whole(n).toLocaleString("en-US")}`;
+/**
+ * One line in rupees, as InvoiceDoc and invoice-ledger count it: a
+ * missing quantity is 1, a quantity of 0 is 0. A line priced in the
+ * invoice's own currency keeps its rupees to more than two places, so
+ * it is rounded once as a whole line (qty × SAR × rate).
+ */
+const lineOf = (i) => {
+  const qty = i.qty == null ? 1 : Number(i.qty) || 0;
+  return Number(i.unitFx) > 0 ? whole(qty * (Number(i.unitPkr) || 0))
+    : whole(qty) * whole(i.unitPkr);
+};
 const totalOf = (inv) => {
   const sub = (Array.isArray(inv.items) ? inv.items : [])
-    .reduce((a, i) => a + whole(i.qty || 1) * whole(i.unitPkr), 0);
+    .reduce((a, i) => a + lineOf(i || {}), 0);
   return whole(sub - Math.round(sub * (Number(inv.discountPct) || 0) / 100) -
     whole(inv.discountPkr) + whole(inv.marginPkr) + whole(inv.taxPkr));
 };
@@ -115,7 +126,8 @@ async function settleInvoice(db, { invoiceId, receivedFx, method, rate,
   const todayRate = Number(r.value.fxRate);
   const bookPkr = units === dueFx ? duePkr : whole(units * bookRate);
   const actualPkr = whole(units * todayRate);
-  const diff = actualPkr - bookPkr;
+  // To the paisa: the ledger never holds 2207.6199999.
+  const diff = whole(actualPkr - bookPkr);
   if (deps.isClosed && await deps.isClosed(now.toISOString())) {
     return { status: 409, body: { error: "This month is closed. Ask the " +
       "CEO to reopen it." } };
@@ -141,7 +153,8 @@ async function settleInvoice(db, { invoiceId, receivedFx, method, rate,
       amountFx: units, fxRate: bookRate, rateSource: "invoice",
       receivedRate: todayRate, receivedRateSource: r.value.rateSource,
       description: `Payment ${number} — ${inv.customerName || ""} via ` +
-        `${method}: ${cur} ${units} at ${todayRate}` });
+        `${method}: ${cur} ${units} received at ${todayRate}, cleared at ` +
+        `the invoice rate ${bookRate}` });
   if (diff !== 0) {
     const gain = diff > 0;
     batch.create(db.collection("finTxns").doc(`fxd_${snap.id}_${earlier + 1}`),
@@ -158,8 +171,12 @@ async function settleInvoice(db, { invoiceId, receivedFx, method, rate,
     agentId: inv.agentId || "", phone: inv.phone || "",
     email: inv.email || "", dept: inv.dept || "",
     serviceCategory: inv.serviceCategory || "",
-    items: [{ title: `Payment against ${number}: ${cur} ${units} at ` +
-      `${todayRate}`, qty: 1, unitPkr: bookPkr }],
+    // The customer's copy: the amount beside the rate it is worked at
+    // (the invoice's). The rate the money was received at, and the
+    // exchange difference, stay in the books.
+    items: [{ title: `Payment against ${number}: ${cur} ` +
+      `${units.toLocaleString("en-US")}, cleared at the invoice rate of ` +
+      `1 ${cur} = PKR ${bookRate}`, qty: 1, unitPkr: bookPkr }],
     discountPkr: 0, discountPct: 0, marginPkr: 0, taxPkr: 0,
     paidPkr: bookPkr, status: "paid", notes: "", terms: inv.terms || "",
     createdBy: who.email, createdAt: at, paidAt: at, paymentMethod: method,
@@ -177,7 +194,7 @@ async function settleInvoice(db, { invoiceId, receivedFx, method, rate,
   return { status: 200, body: { ok: true, receipt: rcp, currency: cur,
     receivedFx: units, rate: r.value.fxRate, rateSource: r.value.rateSource,
     bookPkr, actualPkr, differencePkr: diff,
-    remainingFx: dueFx - units, paid: paid >= total } };
+    remainingFx: whole(dueFx - units), paid: paid >= total } };
 }
 
 const KIND = { sale: "Invoices", receipt: "Receipts", payment: "Payments",

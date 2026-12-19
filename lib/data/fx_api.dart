@@ -11,6 +11,55 @@ import 'package:http/http.dart' as http;
 
 import 'api_base.dart';
 
+/// A rate of exchange as typed: its value, or why it is not one. Read
+/// as the server reads it (functions/fx.js rateMicro): a comma only
+/// groups thousands ("1,234.5"); "77,5" is refused, never read as 775;
+/// so is "77 5" (review RV-INV-2): spaces are trimmed only at the ends;
+/// at most six decimal places; above 0.
+({double? value, String? error}) parseRateInput(String raw) {
+  var s = raw.trim();
+  if (s.isEmpty) return (value: null, error: null);
+  if (RegExp(r'\s').hasMatch(s)) {
+    return (
+      value: null,
+      error: 'Write the rate without spaces, e.g. 77.5 (77 5 is not read as '
+          'a rate).'
+    );
+  }
+  if (s.contains(',')) {
+    if (!RegExp(r'^\d{1,3}(,\d{3})+(\.\d+)?$').hasMatch(s)) {
+      return (
+        value: null,
+        error: 'Write the rate with a full stop for the decimals, e.g. 77.5 '
+            '(77,5 is not read as a rate).'
+      );
+    }
+    s = s.replaceAll(',', '');
+  }
+  if (!RegExp(r'^\d+(\.\d+)?$').hasMatch(s)) {
+    return (value: null, error: 'Write the rate as a number, e.g. 77 or 77.5.');
+  }
+  if (RegExp(r'\.\d{7,}$').hasMatch(s)) {
+    return (
+      value: null,
+      error: 'Write the rate with at most six decimal places, e.g. 75.123457.'
+    );
+  }
+  if (s.split('.').first.length > 9) {
+    return (value: null, error: 'That rate is too large.');
+  }
+  final v = double.tryParse(s) ?? 0;
+  if (v <= 0) {
+    return (value: null, error: 'The rate must be a number above 0, e.g. 77.5.');
+  }
+  return (value: v, error: null);
+}
+
+/// The Pakistan day of [at] (yyyy-mm-dd): the day the server stamps a
+/// rate for and posts an entry on, wherever the browser is.
+String pkDayOf(DateTime at) =>
+    at.toUtc().add(const Duration(hours: 5)).toIso8601String().substring(0, 10);
+
 class FxFailure implements Exception {
   const FxFailure(this.message, {this.missingRate = false});
   final String message;

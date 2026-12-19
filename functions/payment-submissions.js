@@ -207,6 +207,10 @@ function transactionStatus(invoice, txns, subs, recon, see) {
     customer: String(invoice.customerName || ""),
     salesperson: String(invoice.createdBy || ""),
     totalPkr: total, paidPkr: paid, pendingPkr,
+    // The total less the tax collected for the government: what the
+    // agency earned (InvoiceDoc.revenuePkr). The customer owes totalPkr.
+    revenuePkr: Math.round((total -
+      Math.round((Number(invoice.taxPkr) || 0) * 100) / 100) * 100) / 100,
     outstandingPkr: Math.max(0, total - paid),
     badges: { invoice: invoiceBadge, payment: paymentBadge },
   };
@@ -231,7 +235,11 @@ function transactionStatus(invoice, txns, subs, recon, see) {
       amountPkr: Number(t.amountPkr), date: String(t.date || "").slice(0, 10),
       by: String(t.createdBy || "") }));
     out.costPkr = costPkr;
-    if (see.profit) out.profitPkr = total - costPkr;
+    // Profit is what the agency earned less the cost: the tax it only
+    // collects is not earned (InvoiceDoc.revenuePkr).
+    if (see.profit) {
+      out.profitPkr = Math.round((out.revenuePkr - costPkr) * 100) / 100;
+    }
   }
   return out;
 }

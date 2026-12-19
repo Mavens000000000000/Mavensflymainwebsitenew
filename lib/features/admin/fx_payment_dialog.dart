@@ -5,6 +5,7 @@ library;
 
 import '../../core/utils/format.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../data/finance_providers.dart' show kBankId, kCashId;
 import 'widgets/entry_shell.dart' show CashAccountField;
@@ -52,15 +53,37 @@ class _State extends ConsumerState<_ForeignPayment> {
   @override
   void initState() {
     super.initState();
+    _loadRate(first: true);
+  }
+
+  /// The day the money came in, as the server posts it.
+  String get _day => _paidOn.toIso8601String().substring(0, 10);
+
+  bool get _isToday => _day == DateTime.now().toIso8601String().substring(0, 10);
+
+  /// "today", or "on 14 Dec 2026", after "Worth Rs ...".
+  String get _dayWordsOn => _isToday ? 'today' : 'on $_dayWords';
+
+  /// "today", or "14 Dec 2026" for money received on another day.
+  String get _dayWords => _isToday ? 'today' : DateFormat('d MMM y').format(_paidOn);
+
+  /// The rate of the day received: the server settles at it, so the
+  /// preview of the exchange difference uses it too (audit INV-6).
+  void _loadRate({bool first = false}) {
+    final day = _day;
+    _stamp = null;
+    _error = null;
+    if (!first) setState(() {});
     ref
         .read(fxApiProvider)
-        .rate(widget.doc.currency)
+        .rate(widget.doc.currency, date: day)
         .then((s) {
-          if (mounted) setState(() => _stamp = s);
+          if (mounted && _day == day) setState(() => _stamp = s);
         })
         .catchError((_) {
-          if (mounted) {
-            setState(() => _error = 'Could not get today\'s rate. Try again.');
+          if (mounted && _day == day) {
+            setState(() => _error = 'Could not get the rate for $_dayWords. '
+                'Try again.');
           }
         });
   }
@@ -73,10 +96,11 @@ class _State extends ConsumerState<_ForeignPayment> {
     super.dispose();
   }
 
+  /// The rate the money is valued at: the one typed (0 while it cannot
+  /// be read: "77,5" is refused, not read as 775), else the day's.
   double get _today {
-    final typed = parseDecimalInput(_rate.text);
-    if (_rate.text.trim().isNotEmpty && typed.isValid) return typed.value ?? 0;
-    return _stamp?.value ?? 0;
+    if (_rate.text.trim().isNotEmpty) return parseRateInput(_rate.text).value ?? 0;
+    return _stamp == null || _stamp!.missing ? 0 : _stamp!.value;
   }
 
   Future<void> _post() async {
@@ -86,11 +110,16 @@ class _State extends ConsumerState<_ForeignPayment> {
       setState(() => _error = 'Write the $cur received.');
       return;
     }
+    final typedProblem = parseRateInput(_rate.text).error;
+    if (typedProblem != null) {
+      setState(() => _error = typedProblem);
+      return;
+    }
     if (_today <= 0) {
       setState(
         () => _error =
-            'There is no $cur rate for today. Add it in '
-            'Daily ROE Management first.',
+            'There is no $cur rate for $_dayWords. Ask the accounts manager '
+            'or the CEO to add it in Daily ROE Management.',
       );
       return;
     }
@@ -108,7 +137,7 @@ class _State extends ConsumerState<_ForeignPayment> {
             accountId: _accountId,
             rate: _rate.text.trim(),
             reason: _reason.text.trim(),
-            date: _paidOn.toIso8601String().substring(0, 10),
+            date: _day,
           );
       final diff = (m['differencePkr'] as num?) ?? 0;
       final left = (m['remainingFx'] as num?) ?? 0;
@@ -173,7 +202,10 @@ class _State extends ConsumerState<_ForeignPayment> {
                       key: const ValueKey('fx-payment-date'),
                       label: 'Date received',
                       value: _paidOn,
-                      onPicked: (d) => setState(() => _paidOn = d),
+                      onPicked: (d) {
+                        setState(() => _paidOn = d);
+                        _loadRate();
+                      },
                     ),
                   ),
                   const SizedBox(height: AppSpace.sm),
@@ -202,10 +234,12 @@ class _State extends ConsumerState<_ForeignPayment> {
                   const SizedBox(height: AppSpace.smd),
                   Text(
                     _stamp == null
-                        ? 'Getting today\'s rate…'
+                        ? 'Getting the rate for $_dayWords…'
                         : _stamp!.missing
-                        ? 'There is no $cur rate for today.'
-                        : 'Today\'s rate: 1 $cur = PKR ${_stamp!.rate}',
+                        ? 'There is no $cur rate for $_dayWords.'
+                        : _isToday
+                        ? 'Today\'s rate: 1 $cur = PKR ${_stamp!.rate}'
+                        : 'Rate on $_dayWords: 1 $cur = PKR ${_stamp!.rate}',
                     key: const ValueKey('fx-payment-rate'),
                     style: AppType.bodySmall(
                       color: _stamp != null && _stamp!.missing
@@ -222,8 +256,10 @@ class _State extends ConsumerState<_ForeignPayment> {
                             controller: _rate,
                             keyboardType: TextInputType.number,
                             onChanged: (_) => setState(() {}),
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               labelText: 'Different rate (optional)',
+                              errorText: parseRateInput(_rate.text).error,
+                              errorMaxLines: 3,
                               isDense: true,
                             ),
                           ),
@@ -244,7 +280,7 @@ class _State extends ConsumerState<_ForeignPayment> {
                   if (units > 0 && _today > 0) ...[
                     const SizedBox(height: AppSpace.smd),
                     Text(
-                      'Worth Rs ${_n.format(actual)} today; billed at Rs '
+                      'Worth Rs ${_n.format(actual)} $_dayWordsOn; billed at Rs '
                       '${_n.format(book)}. '
                       '${diff == 0 ? 'No exchange difference.' : 'Exchange ${diff > 0 ? 'gain' : 'loss'} of Rs ${_n.format(diff.abs())} will be posted.'}',
                       key: const ValueKey('fx-payment-preview'),
