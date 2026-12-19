@@ -508,6 +508,9 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           fxRate: fx == null ? 0 : t.fxRate,
           fxDiff: fxDiff,
           fxPosting: isFxPost,
+          // A journal (an agent paid back, a credit or debit note) is
+          // totalled as "Adjustments", not as invoiced or received.
+          adjustment: t.voucher == VoucherType.journal,
         ));
       }
       // As of the statement's own period end — a Jan–Mar statement
@@ -527,6 +530,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     final closing = lines.isEmpty ? opening : lines.last.balance;
     final totalDebit = lines.fold<num>(0, (a, l) => a + l.debit);
     final totalCredit = lines.fold<num>(0, (a, l) => a + l.credit);
+    final totals = statementTotals(lines);
     final fx = party != null && anyFx
         ? FxStatement(stmtCur, fxOpening, lines)
         : null;
@@ -1184,10 +1188,15 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               runSpacing: AppSpace.sm,
               children: [
                 _totalStat('Opening', 'Rs ${_rs(opening)}'),
-                _totalStat('Invoiced', 'Rs ${_rs(totalDebit)}'),
+                _totalStat('Invoiced', 'Rs ${_rs(totals.invoiced)}'),
+                // Journals net: Opening + Invoiced + Adjustments −
+                // Received = Closing. Brackets: it lowered the balance.
+                if (totals.anyAdjustment)
+                  _totalStat(
+                      'Adjustments', 'Rs ${_rs(totals.adjustments)}'),
                 _totalStat(
                     party.isReceivable ? 'Received' : 'Paid',
-                    'Rs ${_rs(totalCredit)}'),
+                    'Rs ${_rs(totals.received)}'),
                 _totalStat('Closing', 'Rs ${_rs(closing)}',
                     strong: true),
                 if (fx != null) ...[

@@ -29,7 +29,12 @@ class StatementLine {
     this.passenger = '',
     this.service = '',
     this.payRef = '',
+    this.adjustment = false,
   });
+
+  /// A journal (an agent paid back, a credit or debit note): totalled
+  /// as "Adjustments", apart from what was invoiced and received.
+  final bool adjustment;
 
   /// The invoice the entry belongs to; '' when it has none.
   final String invoiceNo;
@@ -159,6 +164,31 @@ const _grey = PdfColor.fromInt(0xFF69809D);
 
 final _n = MoneyFormat();
 String _rs(num v) => v < 0 ? '(${_n.format(-v)})' : _n.format(v);
+
+/// A statement's summary: what was invoiced (or billed), what was
+/// received (or paid), and the journals apart from both as one net
+/// "Adjustments" figure: a journal paying an agent back is not an
+/// invoice. Opening + invoiced + adjustments − received = closing.
+({num invoiced, num received, num adjustments, bool anyAdjustment})
+    statementTotals(List<StatementLine> lines) {
+  num invoiced = 0, received = 0, adjustments = 0;
+  var any = false;
+  for (final l in lines) {
+    if (l.adjustment) {
+      any = true;
+      adjustments += l.debit - l.credit;
+    } else {
+      invoiced += l.debit;
+      received += l.credit;
+    }
+  }
+  return (
+    invoiced: money2(invoiced),
+    received: money2(received),
+    adjustments: money2(adjustments),
+    anyAdjustment: any,
+  );
+}
 String _d(DateTime d) => DateFormat('dd MMM yyyy').format(d);
 
 /// Renders a professional party account statement (agent or customer),
@@ -262,6 +292,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           passenger: l.passenger,
           service: l.service,
           payRef: l.payRef,
+          adjustment: l.adjustment,
         ),
     ];
     fx = null;
@@ -277,6 +308,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
       lines.fold<num>(0, (acc, l) => acc + l.debit);
   final totalCredit =
       lines.fold<num>(0, (acc, l) => acc + l.credit);
+  final totals = statementTotals(lines);
   final closing = lines.isEmpty ? opening : lines.last.balance;
   final isAgent = party.isAgent;
   final stmtNo =
@@ -478,9 +510,11 @@ Future<Uint8List> buildPartyStatementPdfBytes({
         summaryBox('Opening balance', '$cur ${_rs(opening)}'),
         summaryBox(
             isAgent || party.isCustomer ? 'Invoiced' : 'Billed',
-            '$cur ${_rs(totalDebit)}'),
+            '$cur ${_rs(totals.invoiced)}'),
+        if (totals.anyAdjustment)
+          summaryBox('Adjustments', '$cur ${_rs(totals.adjustments)}'),
         summaryBox(party.isReceivable ? 'Received' : 'Paid',
-            '$cur ${_rs(totalCredit)}'),
+            '$cur ${_rs(totals.received)}'),
         summaryBox('Closing balance', '$cur ${_rs(closing)}',
             highlight: true),
       ]),
