@@ -13,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/export/file_ready_sheet.dart';
 import '../../core/utils/export/csv_download_stub.dart'
     if (dart.library.js_interop) '../../core/utils/export/csv_download_web.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
@@ -162,7 +163,7 @@ Future<void> sendOnWhatsapp(BuildContext context,
       context,
       '${why == null ? '' : '$why '}'
       '${opened ? 'WhatsApp is open with the message ready' : 'WhatsApp could not be opened'}'
-      '${pdf == null ? '.' : '; $filename is in your downloads to attach.'}',
+      '${pdf == null ? '.' : savesThroughSheet ? '; send $filename from the "Your file is ready" box.' : '; $filename is in your downloads to attach.'}',
       error: !opened);
 }
 

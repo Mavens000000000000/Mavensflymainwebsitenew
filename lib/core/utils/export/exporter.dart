@@ -2,6 +2,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../app_messenger.dart';
+import 'file_ready_sheet.dart';
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
 import 'xlsx.dart';
@@ -74,7 +75,8 @@ Future<void> exportSheet(
   } finally {
     _sheetInFlight = false;
   }
-  showRootSnack('Saved $name to your downloads.');
+  // On an iPhone the file waits in the "Your file is ready" sheet.
+  if (!savesThroughSheet) showRootSnack('Saved $name to your downloads.');
 }
 
 /// `mavensfly-leads-2026-08-24` → `Leads`. A tab called

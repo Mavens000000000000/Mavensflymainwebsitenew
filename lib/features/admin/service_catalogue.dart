@@ -101,15 +101,22 @@ class _State extends ConsumerState<ServiceCatalogueSection> {
     return ok;
   }
 
-  Future<void> _brochure(CatalogueItem i) => runPdfGuarded(() async {
-        final bytes = await buildCatalogueBrochureBytes(i,
-            docSettings: ref.read(docSettingsProvider).value);
-        if (!mounted) return;
-        await showFileViewer(context,
-            name: 'brochure-${i.content.name}.pdf',
-            bytes: bytes,
-            mime: 'application/pdf');
-      }, label: 'brochure');
+  /// Builds the brochure inside the PDF guard, then shows it: the
+  /// viewer stays open as long as the operator likes, which must not
+  /// count against the guard's time limit.
+  Future<void> _brochure(CatalogueItem i) async {
+    Uint8List? bytes;
+    await runPdfGuarded(() async {
+      bytes = await buildCatalogueBrochureBytes(i,
+          docSettings: ref.read(docSettingsProvider).value);
+    }, label: 'brochure');
+    final built = bytes;
+    if (built == null || !mounted) return;
+    await showFileViewer(context,
+        name: 'brochure-${i.content.name}.pdf',
+        bytes: built,
+        mime: 'application/pdf');
+  }
 
   Future<void> _share(CatalogueItem i) => runPdfGuarded(() async {
         final text = catalogueShareText(i);

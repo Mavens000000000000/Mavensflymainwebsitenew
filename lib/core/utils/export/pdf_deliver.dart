@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import '../app_messenger.dart';
+import 'file_ready_sheet.dart';
 import 'pdf_open_stub.dart' if (dart.library.js_interop) 'pdf_open_web.dart';
+import 'share_outcome.dart';
 
 export 'pdf_open_stub.dart' if (dart.library.js_interop) 'pdf_open_web.dart'
     show
@@ -67,6 +70,12 @@ Future<void> deliverPdf(Uint8List bytes, String title) async {
         error: true);
     throw const _DeliverFailed();
   }
+  // iPhone/iPad: the tap that started this was used up building the
+  // document, so the file is handed over from the "ready" sheet.
+  if (fileHandOver.needsFreshTap) {
+    unawaited(showFileReady(bytes: bytes, name: name, mime: _pdf));
+    return;
+  }
   try {
     await downloadPdfBytes(bytes, name);
   } catch (_) {
@@ -95,12 +104,16 @@ Future<void> previewPdf(Uint8List bytes, String title) async {
         error: true);
     return;
   }
-  final opened = await openPdfInNewTab(bytes, pdfFileName(title));
+  final name = pdfFileName(title);
+  if (fileHandOver.needsFreshTap) {
+    unawaited(showFileReady(bytes: bytes, name: name, mime: _pdf));
+    return;
+  }
+  final opened = await openPdfInNewTab(bytes, name);
   if (!opened) {
-    showRootSnack(
-        'Your browser blocked the preview tab. Allow popups for this '
-        'site, or use Download instead.',
-        error: true);
+    // The browser blocked the tab because the click was used up while
+    // the document was built: the sheet's Open is a fresh click.
+    unawaited(showFileReady(bytes: bytes, name: name, mime: _pdf));
   }
 }
 
@@ -120,7 +133,26 @@ Future<PdfShareResult> sharePdf(Uint8List bytes, String title,
         error: true);
     return PdfShareResult.unsupported;
   }
-  return sharePdfBytes(bytes, pdfFileName(title), text: text);
+  final name = pdfFileName(title);
+  switch (await fileHandOver.share(bytes, name, _pdf, text)) {
+    case ShareOutcome.shared:
+      return PdfShareResult.shared;
+    case ShareOutcome.cancelled:
+      return PdfShareResult.cancelled;
+    case ShareOutcome.needsTap:
+      // The phone refused because the tap was used up: share from
+      // the sheet's fresh tap. The caller has nothing more to do.
+      unawaited(showFileReady(
+          bytes: bytes, name: name, mime: _pdf, shareText: text));
+      return PdfShareResult.shared;
+    case ShareOutcome.unsupported:
+      if (fileHandOver.needsFreshTap) {
+        unawaited(showFileReady(
+            bytes: bytes, name: name, mime: _pdf, shareText: text));
+        return PdfShareResult.shared;
+      }
+      return PdfShareResult.unsupported;
+  }
 }
 
 /// Straight to the print dialog — for the rare document a user genuinely
@@ -131,8 +163,24 @@ Future<void> printPdf(Uint8List bytes, String title) {
     // message; an empty print job must never reach the dialog.
     throw StateError('The document came out empty.');
   }
+  // The print dialog hangs on an iPhone; its share sheet has Print.
+  if (fileHandOver.needsFreshTap) {
+    unawaited(
+        showFileReady(bytes: bytes, name: pdfFileName(title), mime: _pdf));
+    return Future.value();
+  }
   return printPdfBytes(bytes, pdfFileName(title));
 }
+
+const _pdf = 'application/pdf';
+
+/// How long one PDF job may take before the button is given back.
+/// A job that never finished (a browser promise that never settles)
+/// used to hold every later press at "A PDF is already being
+/// prepared" for good: the "stuck" button. Long enough that a share
+/// screen left open for a while does not trip it.
+@visibleForTesting
+Duration pdfJobLimit = const Duration(minutes: 3);
 
 /// One PDF job at a time, console-wide. The buttons that call
 /// [runPdfGuarded] stay enabled while a document renders (most are
@@ -171,8 +219,13 @@ Future<bool> runPdfGuarded(Future<void> Function() body,
   _pdfInFlight = true;
   final preparing = _Preparing.show('Preparing the $label…');
   try {
-    await body();
+    await body().timeout(pdfJobLimit);
     return true;
+  } on TimeoutException {
+    showRootSnack('The $label is taking too long. You can press the '
+        'button again.',
+        error: true);
+    return false;
   } on _DeliverFailed {
     // deliverPdf already showed the accurate "Could not save …"
     // message — replacing it here would blame the render for a

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../data/content/city_data.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_messenger.dart';
 import '../pwa/fresh_reload.dart';
 import '../pixel/meta_pixel.dart';
 import '../../features/marketing/campaign_screen.dart' deferred as campaign;
@@ -79,6 +80,7 @@ class _PixelPageViewObserver extends NavigatorObserver {
 }
 
 final appRouter = GoRouter(
+  navigatorKey: rootNavigatorKey,
   observers: [_PixelPageViewObserver()],
   routes: [
     // Admin panel lives outside the storefront shell (own chrome, no nav).

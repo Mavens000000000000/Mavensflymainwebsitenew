@@ -1,8 +1,112 @@
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
 import 'package:printing/printing.dart';
 import 'package:web/web.dart' as web;
+
+import 'share_outcome.dart';
+
+/// An iPhone, iPod or iPad (iPadOS reports itself as a Mac with a touch
+/// screen). Every browser there runs on Safari's engine, which lets a
+/// page share, open or save a file only straight from a tap, so the
+/// console shows a "file is ready" sheet instead of acting on its own
+/// after the document has been built.
+bool get needsFreshTap {
+  try {
+    final nav = web.window.navigator;
+    final ua = nav.userAgent;
+    if (RegExp(r'iPhone|iPad|iPod').hasMatch(ua)) return true;
+    return ua.contains('Macintosh') && nav.maxTouchPoints > 1;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// The console opened from a Home Screen icon. There is no downloads
+/// folder there, so "Save" is not offered; Share and Open are.
+bool get isHomeScreenApp {
+  // Only an iPhone/iPad Home Screen app cannot save a file; the console
+  // installed on a computer or an Android phone saves as usual.
+  if (!needsFreshTap) return false;
+  try {
+    if (web.window.matchMedia('(display-mode: standalone)').matches) {
+      return true;
+    }
+  } catch (_) {}
+  try {
+    final v = (web.window.navigator as JSObject)
+        .getProperty<JSAny?>('standalone'.toJS);
+    return v != null && v.dartify() == true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Opens any file the browser can show (PDF, image) in a new tab.
+/// False when the browser refused the tab.
+Future<bool> openBytesInNewTab(
+    Uint8List bytes, String filename, String mime) async {
+  final blob = web.Blob(
+    [bytes.toJS].toJS,
+    web.BlobPropertyBag(type: mime),
+  );
+  final url = web.URL.createObjectURL(blob);
+  final opened = web.window.open(url, '_blank') != null;
+  Future.delayed(
+      const Duration(minutes: 2), () => web.URL.revokeObjectURL(url));
+  return opened;
+}
+
+/// Saves a file through a download link. Called straight from a tap.
+void saveBytesNow(Uint8List bytes, String filename, String mime) {
+  final blob = web.Blob(
+    [bytes.toJS].toJS,
+    web.BlobPropertyBag(type: mime),
+  );
+  final url = web.URL.createObjectURL(blob);
+  final anchor = web.HTMLAnchorElement()
+    ..href = url
+    ..download = filename
+    ..style.display = 'none';
+  web.document.body?.append(anchor);
+  anchor.click();
+  anchor.remove();
+  Future.delayed(
+      const Duration(seconds: 30), () => web.URL.revokeObjectURL(url));
+}
+
+/// Hands a file to the system share sheet (WhatsApp, Mail, Files,
+/// Print). The share call is made before anything is awaited, so a
+/// call from a tap keeps that tap.
+Future<ShareOutcome> shareBytesRaw(Uint8List bytes, String filename,
+    {String? text, String mime = 'application/pdf'}) async {
+  final web.Navigator nav;
+  final web.ShareData data;
+  try {
+    nav = web.window.navigator;
+    final file = web.File(
+      [bytes.toJS].toJS,
+      filename,
+      web.FilePropertyBag(type: mime),
+    );
+    data = text == null
+        ? web.ShareData(files: [file].toJS)
+        : web.ShareData(files: [file].toJS, text: text);
+    if (!nav.canShare(data)) return ShareOutcome.unsupported;
+  } catch (_) {
+    return ShareOutcome.unsupported;
+  }
+  try {
+    await nav.share(data).toDart;
+    return ShareOutcome.shared;
+  } catch (e) {
+    final s = '$e';
+    if (s.contains('AbortError')) return ShareOutcome.cancelled;
+    if (s.contains('NotAllowedError')) return ShareOutcome.needsTap;
+    return ShareOutcome.unsupported;
+  }
+}
 
 /// Wraps [bytes] in an object URL, hands it to [use], then frees it once the
 /// browser has had time to fetch it. Revoking immediately is safe for an
@@ -73,22 +177,16 @@ enum PdfShareResult { shared, cancelled, unsupported }
 /// error is AbortError is the operator cancelling, not a failure.
 Future<PdfShareResult> sharePdfBytes(Uint8List bytes, String filename,
     {String? text, String mime = 'application/pdf'}) async {
-  try {
-    final nav = web.window.navigator;
-    final file = web.File(
-      [bytes.toJS].toJS,
-      filename,
-      web.FilePropertyBag(type: mime),
-    );
-    final data = text == null
-        ? web.ShareData(files: [file].toJS)
-        : web.ShareData(files: [file].toJS, text: text);
-    if (!nav.canShare(data)) return PdfShareResult.unsupported;
-    await nav.share(data).toDart;
-    return PdfShareResult.shared;
-  } catch (e) {
-    return '$e'.contains('AbortError')
-        ? PdfShareResult.cancelled
-        : PdfShareResult.unsupported;
+  switch (await shareBytesRaw(bytes, filename, text: text, mime: mime)) {
+    case ShareOutcome.shared:
+      return PdfShareResult.shared;
+    case ShareOutcome.cancelled:
+      return PdfShareResult.cancelled;
+    // A refused share (the tap was used up) falls back the way an
+    // unsupported one always has: the caller saves the file, which on
+    // an iPhone opens the "file is ready" sheet.
+    case ShareOutcome.unsupported:
+    case ShareOutcome.needsTap:
+      return PdfShareResult.unsupported;
   }
 }

@@ -4,6 +4,7 @@ import 'service_rate_management.dart';
 import '../../core/utils/speed_log.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../../core/utils/export/file_ready_sheet.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -568,6 +569,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     // safe. The preference itself is in localStorage and comes back in
     // initState; what resets here is only the live value.
     consoleBrightness.value = false;
+    fileReadyTheme = null;
     super.dispose();
   }
 
@@ -606,13 +608,18 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
         // On a phone a dialog uses the screen: the default 40px side
         // margins left forms a strip 300px wide.
         final phone = MediaQuery.sizeOf(context).width < 600;
+        final look = phone
+            ? theme.copyWith(
+                dialogTheme: theme.dialogTheme.copyWith(
+                    insetPadding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 16)))
+            : theme;
+        // The "Your file is ready" sheet opens on the app's root
+        // navigator, outside this Theme: it takes the console's look
+        // from here.
+        fileReadyTheme = look;
         return Theme(
-          data: phone
-              ? theme.copyWith(
-                  dialogTheme: theme.dialogTheme.copyWith(
-                      insetPadding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 16)))
-              : theme,
+          data: look,
           child: _console(context),
         );
       },

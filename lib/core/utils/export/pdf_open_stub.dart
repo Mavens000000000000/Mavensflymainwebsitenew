@@ -2,6 +2,33 @@ import 'dart:typed_data';
 
 import 'package:printing/printing.dart';
 
+import 'share_outcome.dart';
+
+/// Outside a browser there is no tap to lose: never ask for one.
+bool get needsFreshTap => false;
+
+/// Outside a browser there is no Home Screen web app.
+bool get isHomeScreenApp => false;
+
+/// No browser tabs outside a browser.
+Future<bool> openBytesInNewTab(
+        Uint8List bytes, String filename, String mime) async =>
+    false;
+
+/// No downloads folder outside a browser; the share sheet saves.
+void saveBytesNow(Uint8List bytes, String filename, String mime) {}
+
+/// The platform share/save sheet via Printing.
+Future<ShareOutcome> shareBytesRaw(Uint8List bytes, String filename,
+    {String? text, String mime = 'application/pdf'}) async {
+  try {
+    await Printing.sharePdf(bytes: bytes, filename: filename);
+    return ShareOutcome.shared;
+  } catch (_) {
+    return ShareOutcome.unsupported;
+  }
+}
+
 /// Non-web fallback: no browser tabs — use the system print dialog.
 /// Always reports success: the dialog itself is the feedback.
 Future<bool> openPdfInNewTab(Uint8List bytes, String filename) async {

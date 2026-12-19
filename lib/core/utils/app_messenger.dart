@@ -10,6 +10,13 @@ import 'package:flutter/material.dart';
 /// called from twenty different `onPressed` handlers.
 final rootMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
+/// The app's root `Navigator` (wired into the router in
+/// `app_router.dart`), for the one dialog that has to open from code
+/// with no `BuildContext`: the "file is ready" sheet a PDF or Excel
+/// job shows on an iPhone or iPad, where the file can only be shared,
+/// opened or saved from a fresh tap.
+final rootNavigatorKey = GlobalKey<NavigatorState>();
+
 /// Replaces whatever is on screen with [message]. Replaces rather than
 /// queues: the caller is almost always finishing a job whose "working on it"
 /// message is still showing, and queueing would make the user wait out the

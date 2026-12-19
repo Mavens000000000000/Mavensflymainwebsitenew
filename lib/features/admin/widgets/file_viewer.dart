@@ -11,6 +11,7 @@ import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../core/utils/app_messenger.dart';
+import '../../../core/utils/export/file_ready_sheet.dart';
 import '../../../core/utils/export/csv_download_stub.dart'
     if (dart.library.js_interop) '../../../core/utils/export/csv_download_web.dart';
 import '../../../core/utils/export/pdf_open_stub.dart'
@@ -33,7 +34,7 @@ Future<void> showFileViewer(BuildContext context,
   final pdf = _isPdf(name, mime);
   if (!pdf && !_isImage(name, mime)) {
     await downloadBytesFile(name, bytes, mime);
-    showRootSnack('$name is in your downloads.');
+    if (!savesThroughSheet) showRootSnack('$name is in your downloads.');
     return;
   }
   if (!context.mounted) return;
@@ -243,7 +244,9 @@ class _FileViewerState extends State<_FileViewer> {
 
     Future<void> download() async {
       await downloadBytesFile(widget.name, widget.bytes, widget.mime);
-      showRootSnack('${widget.name} is in your downloads.');
+      if (!savesThroughSheet) {
+        showRootSnack('${widget.name} is in your downloads.');
+      }
     }
 
     // A phone: the viewer is the whole screen, Close is first and

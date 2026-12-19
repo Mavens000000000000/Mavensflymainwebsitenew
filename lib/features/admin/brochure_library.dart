@@ -3,6 +3,7 @@
 /// Operations Department and the Accounts & Finance manager add them.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -17,6 +18,7 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/app_messenger.dart';
+import '../../core/utils/export/file_ready_sheet.dart';
 import '../../core/utils/export/csv_download_stub.dart'
     if (dart.library.js_interop) '../../core/utils/export/csv_download_web.dart';
 import '../../core/utils/export/pdf_open_stub.dart'
@@ -99,8 +101,10 @@ class _BrochureLibraryState extends State<BrochureLibrary> {
       final out = Uint8List.fromList(ZipEncoder().encode(zip));
       await downloadBytesFile(
           'MavensFLY-brochures-${picked.length}.zip', out, 'application/zip');
-      showRootSnack('${picked.length} files are in your downloads as one '
-          'zip file.');
+      if (!savesThroughSheet) {
+        showRootSnack('${picked.length} files are in your downloads as one '
+            'zip file.');
+      }
       if (mounted) setState(_marked.clear);
     } on BrochureFailure catch (e) {
       showRootSnack(e.message, error: true);
@@ -168,7 +172,7 @@ class _BrochureLibraryState extends State<BrochureLibrary> {
     final bytes = await _fetch(b);
     if (bytes == null) return;
     await downloadBytesFile(b.name, bytes, b.mime);
-    showRootSnack('${b.name} is in your downloads.');
+    if (!savesThroughSheet) showRootSnack('${b.name} is in your downloads.');
   }
 
   Future<void> _share(Brochure b, {Uint8List? bytes}) async {
@@ -179,6 +183,13 @@ class _BrochureLibraryState extends State<BrochureLibrary> {
     final result =
         await sharePdfBytes(bytes, b.name, text: text, mime: b.mime);
     if (result != PdfShareResult.unsupported) return;
+    // iPhone/iPad: the tap was used up fetching the file; the ready
+    // sheet's Share is a fresh tap.
+    if (savesThroughSheet) {
+      unawaited(showFileReady(
+          bytes: bytes, name: b.name, mime: b.mime, shareText: text));
+      return;
+    }
     // This browser cannot hand a file to another app: save it, and open
     // WhatsApp with the words ready so the file is attached there.
     await downloadBytesFile(b.name, bytes, b.mime);

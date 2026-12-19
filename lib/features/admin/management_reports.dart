@@ -10,6 +10,7 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/app_messenger.dart';
+import '../../core/utils/export/file_ready_sheet.dart';
 import '../../core/utils/export/csv_download_stub.dart'
     if (dart.library.js_interop) '../../core/utils/export/csv_download_web.dart';
 import '../../core/utils/export/xlsx.dart';
@@ -157,7 +158,7 @@ class _PanelState extends ConsumerState<ManagementReportPanel> {
           filters: _filters(), sortKey: _sortKey, ascending: _asc);
       // The byte-order mark makes Excel read the file as UTF-8.
       await downloadTextFile(name, '\uFEFF$csv', 'text/csv');
-      showRootSnack('Exported $name');
+      if (!savesThroughSheet) showRootSnack('Exported $name');
     } catch (e) {
       showRootSnack('$e');
     } finally {
