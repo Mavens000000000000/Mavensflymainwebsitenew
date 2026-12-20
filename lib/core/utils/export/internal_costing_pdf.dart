@@ -191,6 +191,7 @@ Future<void> printInternalCostingPdf({
       theme: await mfDocTheme());
 
   doc.addPage(pw.MultiPage(
+    maxPages: 10000, // owner: unlimited — a long statement/ledger must never die at page 20
     pageFormat: PdfPageFormat.a4,
     margin: const pw.EdgeInsets.fromLTRB(32, 30, 32, 34),
     header: (ctx) => pw.Column(children: [

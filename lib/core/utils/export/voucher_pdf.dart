@@ -254,6 +254,7 @@ Future<Uint8List> buildVoucherPdfBytes({
   final doc = pw.Document(theme: await mfDocTheme(), compress: compress);
   doc.addPage(
     pw.MultiPage(
+      maxPages: 10000, // owner: unlimited — a long statement/ledger must never die at page 20
       pageFormat: PdfPageFormat.a4,
       // 15 mm margins, like the proforma.
       margin: const pw.EdgeInsets.all(42.52),

@@ -15,6 +15,7 @@ Future<void> printGroupTicketPdf(GroupTicket t) async {
   final pdf = pw.Document(theme: await mfDocTheme());
   pdf.addPage(
     pw.MultiPage(
+      maxPages: 10000, // owner: unlimited — a long statement/ledger must never die at page 20
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(36),
       crossAxisAlignment: pw.CrossAxisAlignment.start,

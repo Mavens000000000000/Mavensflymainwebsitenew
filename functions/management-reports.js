@@ -362,7 +362,7 @@ function run(key, data, scope, perms, { filters = {}, sort = null, page = 1,
     "department"]) {
     if (def.filters.includes(k)) {
       options[k] = [...new Set(base.map((r) => r[k]).filter(Boolean))]
-        .sort().slice(0, 300);
+        .sort().slice(0, 5000); // filter names: practical unlimited
     }
   }
   let rows = applyFilters(base, def.group ? { ...f, search: "" } : f);

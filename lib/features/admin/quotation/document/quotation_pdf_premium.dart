@@ -32,6 +32,7 @@ pw.Document buildPremiumQuotationDocument(QuotationDocument doc) {
       padding: pw.EdgeInsets.fromLTRB(_side, top, _side, 0), child: child);
 
   pdf.addPage(pw.MultiPage(
+    maxPages: 10000, // owner: unlimited — a long statement/ledger must never die at page 20
     pageFormat: PdfPageFormat.a4,
     margin: const pw.EdgeInsets.only(bottom: 14),
     crossAxisAlignment: cross,

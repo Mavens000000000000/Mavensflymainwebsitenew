@@ -70,7 +70,17 @@ class _State extends ConsumerState<AgentStatementView> {
   List<StatementAccount>? _accounts;
   StatementAccount? _account;
   AgentStatement? _statement;
-  DateTimeRange? _range;
+  // Default: the last three months. All dates stays one tap away,
+  // but opening an old agent no longer pulls (and renders) their
+  // whole history at once — that is what blew the stack on
+  // 20 Dec (DataTable laid out every detailed row in one pass).
+  DateTimeRange? _range = () {
+    final now = DateTime.now();
+    return DateTimeRange(
+        start: DateTime(now.year, now.month - 3, now.day), end: now);
+  }();
+  int _page = 0;
+  int _pageSize = 50;
   String _service = '';
   List<String> _services = const [];
   bool _busy = false;
@@ -103,6 +113,7 @@ class _State extends ConsumerState<AgentStatementView> {
   }
 
   Future<void> _load() => _run(() async {
+        _page = 0;
         _statement = null;
         _statement = await _api.statement(_account!.id,
             from: _range == null ? '' : _d(_range!.start),
@@ -111,7 +122,17 @@ class _State extends ConsumerState<AgentStatementView> {
         if (_service.isEmpty) _services = _statement!.services;
       });
 
-  List<StatementLine> _pdfLines(AgentStatement s) => [
+  AgentStatement? _pdfCacheFor;
+  List<StatementLine>? _pdfCache;
+  List<StatementLine> _pdfLines(AgentStatement s) {
+    if (identical(_pdfCacheFor, s) && _pdfCache != null) return _pdfCache!;
+    final lines = _buildPdfLines(s);
+    _pdfCacheFor = s;
+    _pdfCache = lines;
+    return lines;
+  }
+
+  List<StatementLine> _buildPdfLines(AgentStatement s) => [
         for (final l in s.lines)
           StatementLine(
               date: DateTime.parse(l.date),
@@ -418,7 +439,9 @@ class _State extends ConsumerState<AgentStatementView> {
                                             fontWeight: FontWeight.w600))),
                         ],
                         rows: [
-                          for (final l in s.lines)
+                          for (final l in s.lines
+                              .skip(_page * _pageSize)
+                              .take(_pageSize))
                             DataRow(cells: [
                               for (final c in [
                                 l.date,
@@ -449,6 +472,51 @@ class _State extends ConsumerState<AgentStatementView> {
                     ),
                   ),
           ),
+          if (s.lines.length > _pageSize)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpace.sm),
+              child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                Text(
+                    'Showing ${_page * _pageSize + 1}–'
+                    '${(_page + 1) * _pageSize > s.lines.length ? s.lines.length : (_page + 1) * _pageSize} '
+                    'of ${s.lines.length} lines · PDF and Excel carry '
+                    'every line',
+                    style: AppType.bodySmall(color: cc.textSecondary)),
+                const SizedBox(width: 16),
+                DropdownButton<int>(
+                  key: const ValueKey('statement-page-size'),
+                  value: _pageSize,
+                  items: [
+                    for (final n in const [25, 50, 100, 250])
+                      DropdownMenuItem(value: n, child: Text('$n / page')),
+                  ],
+                  onChanged: (v) => setState(() {
+                    _pageSize = v ?? 50;
+                    _page = 0;
+                  }),
+                ),
+                IconButton(
+                  key: const ValueKey('statement-prev-page'),
+                  tooltip: 'Previous page',
+                  onPressed: _page == 0
+                      ? null
+                      : () => setState(() => _page--),
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                Text('Page ${_page + 1} of '
+                    '${(s.lines.length / _pageSize).ceil()}'),
+                IconButton(
+                  key: const ValueKey('statement-next-page'),
+                  tooltip: 'Next page',
+                  onPressed: (_page + 1) * _pageSize >= s.lines.length
+                      ? null
+                      : () => setState(() => _page++),
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ]),
+            ),
         ] else
           const Spacer(),
       ],

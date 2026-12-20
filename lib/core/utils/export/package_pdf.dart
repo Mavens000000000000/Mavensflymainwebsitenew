@@ -64,6 +64,7 @@ Future<void> printPackagePdf(TravelPackage p) async {
   final isUmrah = p.category == PackageCategory.umrah;
   doc.addPage(
     pw.MultiPage(
+      maxPages: 10000, // owner: unlimited — a long statement/ledger must never die at page 20
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(32),
       footer: (_) => _footer(ds),

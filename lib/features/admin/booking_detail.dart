@@ -788,9 +788,21 @@ class BookingDetailDialog extends ConsumerWidget {
     // already there shows its cost only to a login that may see it, and
     // lets it be typed by one that may add (none yet) or edit.
     final me = ref?.read(staffSelfProvider).value;
+    // One costing mechanism: a service whose costing is already
+    // posted to the vendor (from the invoice, Booking CRM or
+    // posting) is not costed again here — it is edited on the
+    // invoice, and every surface then shows the same figure.
+    final alreadyPosted = existing != null &&
+        ref
+                ?.read(bookingCostsProvider)
+                .value?[b.number]
+                ?.links[existing.id]
+                ?.posted ==
+            true;
     showCosts = existing == null
         ? canCost(me, 'add')
         : showCosts &&
+            !alreadyPosted &&
             canCost(me, existing.costPkr > 0 ? 'edit' : 'add');
     await showDialog<void>(
       context: context,

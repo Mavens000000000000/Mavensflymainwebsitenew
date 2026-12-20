@@ -151,7 +151,105 @@ List<String> costStatementDetails(
         '${invoice.bookingNumber.isEmpty ? '' : ' · Booking ${invoice.bookingNumber}'}',
     for (final i in costLineIndexesOf(txn.description))
       if (i < invoice.items.length) invoice.items[i].statementLine,
+    // The vendor ledger never shows a bare total: the per-pax (or
+    // per-vehicle / hotel-mode) working stands with the amount.
+    if (costWorkingWords(txn) case final String w when w.isNotEmpty)
+      'Cost: $w',
   ];
+}
+
+/// The cost working written on a bill — `SAR 470 per person × 3
+/// persons = SAR 1,410 at 77 = PKR 108,570` — recovered from its
+/// description, or '' when the bill carries none (an old total-only
+/// bill; callers derive the per-pax figure from the line instead).
+String costWorkingWords(FinTxn bill) {
+  for (final part in bill.description.split(' — ')) {
+    final p = part.trim();
+    if (p.contains(' per person × ') ||
+        p.contains(' per vehicle × ') ||
+        p.contains(' per room per night × ') ||
+        p.startsWith('Total cost')) {
+      return p;
+    }
+  }
+  return '';
+}
+
+/// The one costing of one service line, wherever it was entered:
+/// the standing vendor bill tagged for that line and service. Every
+/// surface (invoice form, Costs and vendors, Booking CRM, posting)
+/// reads this same state, so a service costed in one place shows
+/// costed — vendor, per-pax cost and total — in every other place,
+/// and entering it again edits this bill instead of duplicating it.
+class LineCosting {
+  const LineCosting(this.bill, this.vendorName, this.persons);
+  final FinTxn bill;
+  final String vendorName;
+
+  /// Persons the cost covers (vehicles for transport), from the
+  /// line; 0 when the line does not say.
+  final int persons;
+
+  String get vendorId => bill.partyId ?? '';
+  num get totalPkr => bill.amountPkr;
+  String get currency => bill.currency;
+
+  /// Cost for one person, in rupees: the entered working when the
+  /// bill carries it, else the total shared over the persons.
+  num get perPersonPkr =>
+      persons > 0 ? money2(bill.amountPkr / persons) : bill.amountPkr;
+
+  /// `kashif MTTL · SAR 470 per person × 3 persons = SAR 1,410 at 77
+  /// = PKR 108,570` — vendor, per-pax working and total in one line,
+  /// the same words on every surface.
+  String get summary {
+    final working = costWorkingWords(bill);
+    final money = MoneyFormat();
+    final body = working.isNotEmpty
+        ? working
+        : persons > 0
+            ? 'PKR ${money.format(perPersonPkr)} per person × $persons '
+                'person${persons == 1 ? '' : 's'} = PKR '
+                '${money.format(totalPkr)}'
+            : 'PKR ${money.format(totalPkr)}';
+    return vendorName.isEmpty ? body : '$vendorName · $body';
+  }
+}
+
+/// The standing costing of line [lineIndex] (and [service], when
+/// given — a package line is costed part by part) on [invoice], or
+/// null when that service has no cost yet. [personsOf] reads the
+/// person count of a line.
+LineCosting? costingForLine(
+  InvoiceDoc invoice,
+  int lineIndex,
+  Iterable<FinTxn> txns, {
+  String service = '',
+  required String Function(String vendorId) vendorNameOf,
+  required int Function(InvoiceItem item) personsOf,
+}) {
+  final reversed = {
+    for (final t in txns)
+      if (t.voucher == VoucherType.journal &&
+          !t.voided &&
+          t.refNo.endsWith('-REV'))
+        t.refNo,
+  };
+  for (final t in txns) {
+    if (t.voucher != VoucherType.bill || t.voided) continue;
+    if (!t.refNo.startsWith('${invoice.number}-COST-')) continue;
+    if (reversed.contains(costReversalRef(t.refNo))) continue;
+    if (!costLineIndexesOf(t.description).contains(lineIndex)) continue;
+    if (service.isNotEmpty && costServiceOf(t) != service) continue;
+    return LineCosting(
+      t,
+      vendorNameOf(t.partyId ?? ''),
+      lineIndex < invoice.items.length
+          ? personsOf(invoice.items[lineIndex])
+          : 0,
+    );
+  }
+  return null;
 }
 
 /// The vendors offered for a cost of [service]: those marked as
@@ -228,6 +326,11 @@ typedef ServiceCostLink = ({
   num perPersonFx,
   num perPersonPkr,
   bool perVehicle,
+
+  /// The working in the mode it was entered, when that is not plain
+  /// per-person/per-vehicle (a hotel cost per room per night, or a
+  /// hotel total): written on the vendor bill exactly as entered.
+  String working,
 });
 
 /// The per-person cost working as it is written on the vendor bill:

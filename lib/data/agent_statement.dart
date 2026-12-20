@@ -160,7 +160,7 @@ class HttpAgentStatementApi implements AgentStatementApi {
       r = await http
           .get(Uri.parse('$kApiBase$path').replace(queryParameters: query),
               headers: {'Authorization': 'Bearer $token'})
-          .timeout(const Duration(seconds: 45));
+          .timeout(const Duration(minutes: 5)); // a long statement gets time
     } catch (_) {
       noteServerUnreachable();
       throw const AgentStatementFailure(

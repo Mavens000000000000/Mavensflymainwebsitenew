@@ -114,6 +114,7 @@ void main() {
         'Hotel: Hilton', 'Check-in: 12 Dec 2026', 'Check-out: 15 Dec 2026',
         'Nights: 3', 'Rooms: 1', 'Traveller 1: Ayesha Khan · AB1',
         'Traveller 2: Bilal Khan · CD2',
+        'Rate basis: Per room per night',
         'Calculation: PKR 1 × 1 room × 3 nights = PKR 3',
       ]);
     });

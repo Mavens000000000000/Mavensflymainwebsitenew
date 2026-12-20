@@ -39,6 +39,8 @@ import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/invoice_costs.dart';
+import '../../data/invoice_service_lines.dart'
+    show costUnitsOnInvoiceLine;
 import '../../data/finance_providers.dart';
 import '../../data/models/permissions.dart';
 import 'admin_providers.dart';
@@ -86,7 +88,11 @@ class BookingCostingPanel extends ConsumerWidget {
             .firstOrNull;
     final canPost =
         invoice != null && canAllocateCosts(ref.watch(staffSelfProvider).value);
-    final posted = !canPost
+    // The posted costing is READ here whoever is looking (the panel
+    // itself is already permission-gated): hiding it from staff who
+    // cannot post is what made Booking CRM ask for a cost the
+    // invoice already had. canPost gates only the posting button.
+    final posted = invoice == null
         ? 0
         : ledgerCostByInvoice(
                 ref.watch(finTxnsProvider).value ?? const <FinTxn>[])[
@@ -117,9 +123,25 @@ class BookingCostingPanel extends ConsumerWidget {
     };
     List<InvoiceCostLine> postedOf(BookingComponent c) {
       final m = RegExp(r'^inv(\d+)$').firstMatch(c.id);
-      return m == null
-          ? const []
-          : postedByLine[int.parse(m.group(1)!) - 1] ?? const [];
+      if (m != null) {
+        return postedByLine[int.parse(m.group(1)!) - 1] ?? const [];
+      }
+      // A booking made before its invoice: the component has no line
+      // number, so its service's costing on the invoice is its
+      // costing — shown here, never asked for again.
+      if (invoice == null) return const [];
+      final service = vendorServiceOf(c.kind);
+      final costService = switch (service) {
+        'flight' => 'ticketing',
+        'hotel' => 'hotels',
+        'visa' => 'visas',
+        _ => service,
+      };
+      return [
+        for (final l in invoiceCostLines(invoice.number,
+            ref.watch(finTxnsProvider).value ?? const <FinTxn>[]))
+          if (l.counts && costServiceOf(l.bill) == costService) l,
+      ];
     }
 
     final me = ref.watch(staffSelfProvider).value;
@@ -204,10 +226,21 @@ class BookingCostingPanel extends ConsumerWidget {
                       '${c.fields['title'] ?? ''}'.trim().isEmpty
                           ? bookingSpecFor(c.kind).label
                           : '${c.fields['title']}',
-                      '${{
+                      'Costing added · ${{
                         for (final l in postedOf(c))
-                          vendorName[l.bill.partyId] ?? 'Vendor',
-                      }.join(', ')} · posted',
+                          LineCosting(
+                                  l.bill,
+                                  vendorName[l.bill.partyId] ?? 'Vendor',
+                                  invoice != null &&
+                                          costLineIndexOf(l.bill.description) !=
+                                              null &&
+                                          costLineIndexOf(l.bill.description)! <
+                                              invoice.items.length
+                                      ? costUnitsOnInvoiceLine(invoice.items[
+                                          costLineIndexOf(l.bill.description)!])
+                                      : 0)
+                              .summary,
+                      }.join('  ·  ')}',
                       postedOf(c)
                           .fold<num>(0, (s, l) => s + l.bill.amountPkr),
                     )

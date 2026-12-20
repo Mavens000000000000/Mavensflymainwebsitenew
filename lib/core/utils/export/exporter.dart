@@ -110,6 +110,7 @@ Future<void> exportPdf(
       '${(now.millisecondsSinceEpoch % 10000).toString().padLeft(4, '0')}';
   doc.addPage(
     pw.MultiPage(
+      maxPages: 10000, // owner: unlimited — a long statement/ledger must never die at page 20
       pageFormat: PdfPageFormat.a4.landscape,
       margin: const pw.EdgeInsets.all(28),
       header: (context) => pw.Column(

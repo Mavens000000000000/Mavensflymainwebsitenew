@@ -647,7 +647,15 @@ class _State extends ConsumerState<ServicePostingScreen> {
     final shown = _shown;
     final picked = _pickedRows;
     final pickedTotal = picked.fold<num>(0, (a, r) => a + r.salePkr);
-    int count(String v) => b.rows.where((r) => _inView(v, r)).length;
+    // One pass over the rows for every view's count: a sheet can hold
+    // thousands of travellers and this runs on every rebuild.
+    final counts = <String, int>{for (final v in _views.keys) v: 0};
+    for (final r in b.rows) {
+      for (final v in _views.keys) {
+        if (_inView(v, r)) counts[v] = counts[v]! + 1;
+      }
+    }
+    int count(String v) => counts[v] ?? 0;
     _Step? step;
     for (final st in _steps) {
       if (st.view == _view) step = st;
@@ -663,9 +671,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                 : count('ready') > 0
                     ? ('ready', 'Next: post ${count('ready')} ready')
                     : ('posted', 'All done: see posted');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
+    final head = <Widget>[
         if (_summary != null) ...[
           UnpostedCounters(
               compact: true,
@@ -808,11 +814,14 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       height: 16,
                       child: CircularProgressIndicator(strokeWidth: 2)),
                 if (nextView != _view)
-                  FilledButton.tonalIcon(
-                    key: const ValueKey('posting-next-step'),
-                    onPressed: () => setState(() => _view = nextView),
-                    icon: const Icon(Icons.arrow_forward, size: 16),
-                    label: Text(nextLabel),
+                  Flexible(
+                    child: FilledButton.tonalIcon(
+                      key: const ValueKey('posting-next-step'),
+                      onPressed: () => setState(() => _view = nextView),
+                      icon: const Icon(Icons.arrow_forward, size: 16),
+                      label: Text(nextLabel,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
                   ),
               ]),
               const SizedBox(height: AppSpace.smd),
@@ -892,9 +901,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
             ],
           ),
         ),
-        const SizedBox(height: AppSpace.sm),
-        Expanded(
-          child: shown.isEmpty
+      ];
+    final table = shown.isEmpty
               ? Center(
                   child: Text(
                       b.rows.isEmpty
@@ -913,8 +921,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
                   onEdit: b.canImport ? _edit : null,
                   onPayments: _payments,
                   onReverse: b.canPost ? _reverse : null,
-                ),
-        ),
+                );
+    final foot = <Widget>[
         if (b.reversals.isNotEmpty)
           Align(
             alignment: Alignment.centerLeft,
@@ -937,8 +945,36 @@ class _State extends ConsumerState<ServicePostingScreen> {
                 key: const ValueKey('posting-history'),
                 style: AppType.bodySmall(color: cc.textSecondary)),
           ),
-      ],
-    );
+      ];
+    // On a phone the counters, steps, views, search and actions are
+    // taller than the screen: pinned, they overflowed and the rows
+    // had no room at all. There the whole page scrolls and the rows
+    // get a fixed window; on wider screens the header stays pinned
+    // and the rows take what is left, as before.
+    return LayoutBuilder(builder: (context, box) {
+      if (box.maxWidth < 600) {
+        return SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ...head,
+              const SizedBox(height: AppSpace.sm),
+              SizedBox(height: 520, child: table),
+              ...foot,
+            ],
+          ),
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ...head,
+          const SizedBox(height: AppSpace.sm),
+          Expanded(child: table),
+          ...foot,
+        ],
+      );
+    });
   }
 }
 

@@ -2814,9 +2814,24 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
             .where((p) => p.id == _partyId)
             .map((p) => p.name)
             .firstOrNull;
+    // One costing mechanism: a manual vendor bill for a service
+    // already costed on its invoice is a duplicate orphan. Warn
+    // with the standing bill before posting another.
+    final dupBills = type != VoucherType.bill
+        ? const <FinTxn>[]
+        : [
+            for (final t
+                in ref.read(finTxnsProvider).value ?? const <FinTxn>[])
+              if (t.voucher == VoucherType.bill &&
+                  !t.voided &&
+                  t.partyId == _partyId &&
+                  t.amountPkr == amount)
+                t,
+          ];
     final sure = await confirmDialog(context,
         title: 'Post this ${type.label}?',
         message:
+            '${dupBills.isEmpty ? '' : 'WARNING: ${partyName ?? 'This vendor'} already has ${dupBills.map((t) => t.refNo).join(', ')} for the same amount — if that is this service\'s costing (entered on the invoice or in Booking CRM), do not post it again here.\n\n'}'
             'Voucher $refNo · ${_rs(amount!)}'
             '${partyName == null ? '' : ' · $partyName'} '
             'will be posted to the ledger. A posted voucher can '

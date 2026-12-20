@@ -466,7 +466,7 @@ void main() {
     for (var i = 0; i < 3; i++) {
       expect(find.byKey(ValueKey('cost-line-row-$i')), findsOneWidget);
     }
-    expect(find.textContaining('Makkah Hilton PKR 400,000'), findsOneWidget);
+    expect(find.textContaining('Makkah Hilton · PKR 400,000'), findsWidgets);
     expect(find.textContaining('no cost yet'), findsNWidgets(2));
     expect(t.widget<Text>(find.byKey(const ValueKey('cost-progress'))).data,
         '1 of 3');
@@ -942,7 +942,8 @@ void main() {
           await t.tap(find.text('Al Noor Travels · Travel agent').last);
           await _settle(t);
           expect(t.takeException(), isNull);
-          expect(api.asked, ['AG1//']);
+          expect(api.asked.single, startsWith('AG1/'));
+          expect(api.asked.single.split('/')[1], isNotEmpty);
           expect(find.text('Owes us PKR 120,000'), findsOneWidget);
           expect(find.text('MF-INV-1'), findsOneWidget);
           expect(find.text('MF-RCP-1'), findsOneWidget);
@@ -984,7 +985,7 @@ void main() {
       await _settle(t);
       await t.tap(find.text('Ticketing Department').last);
       await _settle(t);
-      expect(api.asked.last, 'AG1///ticketing');
+      expect(api.asked.last, endsWith('/ticketing'));
       expect(find.byKey(const ValueKey('statement-service-note')), findsOneWidget);
       expect(t.takeException(), isNull);
     });

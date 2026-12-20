@@ -282,6 +282,26 @@ class TablePageColumn extends StatelessWidget {
           for (final c in children) c is Flexible ? c.child : c,
         ], min: true);
       }
+      // Already inside another page's NestedScrollView (the Posting
+      // Center's Sheet import tab is a whole page inside its tab):
+      // a second NestedScrollView here makes the two scroll
+      // controllers adopt each other as parent and detach in a loop
+      // until the stack overflows — the console died the moment the
+      // tab was clicked. Slivers give the same shape (header scrolls
+      // away, list fills what is left) with no second controller to
+      // fight the outer one.
+      if (at >= 0 &&
+          context.findAncestorWidgetOfExactType<NestedScrollView>() !=
+              null) {
+        return CustomScrollView(slivers: [
+          SliverToBoxAdapter(
+              child: _column(children.sublist(0, at), min: true)),
+          SliverFillRemaining(
+            hasScrollBody: true,
+            child: _column(children.sublist(at)),
+          ),
+        ]);
+      }
       if (at < 0 || (children[at] as Flexible).child is AppTable) {
         return SingleChildScrollView(
           child: _column([

@@ -146,6 +146,7 @@ Future<Uint8List> buildReportPdfBytes({
   );
 
   doc.addPage(pw.MultiPage(
+    maxPages: 10000, // owner: unlimited — a long statement/ledger must never die at page 20
     pageFormat: landscape ? PdfPageFormat.a4.landscape : PdfPageFormat.a4,
     margin: const pw.EdgeInsets.fromLTRB(30, 28, 30, 32),
     header: (ctx) => pw.Column(children: [

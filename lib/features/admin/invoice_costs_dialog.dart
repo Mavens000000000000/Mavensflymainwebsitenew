@@ -121,6 +121,27 @@ Future<List<String>> postServiceCostLinks({
         invoice.number, link, c.lineIndex, existingTxns)) {
       continue;
     }
+    // One costing per service line, wherever it was entered: a
+    // standing bill for this line and service is EDITED (reversed
+    // and reposted at the new vendor/amount), never joined by a
+    // second bill. This is the duplicate the owner saw when the
+    // same service was costed on the invoice and again elsewhere.
+    final standing = costingForLine(
+      invoice,
+      c.lineIndex,
+      existingTxns,
+      service: link.service,
+      vendorNameOf: (_) => '',
+      personsOf: (_) => 0,
+    );
+    if (standing != null) {
+      await writer.post(
+        buildCostReversal(standing.bill,
+            by: by, approved: approved, now: now ?? DateTime.now(),
+            reason: 'Costing changed on the invoice'),
+        logAs: 'Cost ${standing.bill.refNo} reversed: costing changed',
+      );
+    }
     final title = c.lineIndex < invoice.items.length
         ? invoice.items[c.lineIndex].title
         : '';
@@ -137,7 +158,9 @@ Future<List<String>> postServiceCostLinks({
       now: now ?? DateTime.now(),
       note: [
         costLineTag(c.lineIndex, title),
-        link.perVehicle
+        link.working.isNotEmpty
+            ? link.working
+            : link.perVehicle
             ? perVehicleCostWords(
                 currency: link.currency,
                 perVehicleFx: link.perPersonFx,
@@ -478,6 +501,20 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       fxRate: _num(_rate),
     );
     if (problem != null) return setState(() => _error = problem);
+    // Duplicate guard: this service already has a costing (entered
+    // here, on the invoice, or in Booking CRM) — edit that one.
+    if (_editing == null && _line != null) {
+      final standing = costingForLine(inv, _line!, txns,
+          service: _service,
+          vendorNameOf: (id) =>
+              vendors.where((v) => v.id == id).firstOrNull?.name ?? '',
+          personsOf: costUnitsOnInvoiceLine);
+      if (standing != null) {
+        return setState(() => _error =
+            'Costing already added for this service: ${standing.summary}. '
+            'Edit that costing instead of adding another.');
+      }
+    }
     final vendor = vendors.firstWhere((v) => v.id == _vendorId);
     final perms = ref.read(finPermsProvider);
     final bill = buildCostBill(
@@ -728,21 +765,29 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         if (!l.reversed && costLineIndexOf(l.bill.description) == i) l,
     ];
     final open = inv.status != 'cancelled';
+    // The costed state, in the same words everywhere: vendor and
+    // the per-pax working, never a bare total.
     String said(Iterable<InvoiceCostLine> costs) => [
       for (final l in costs)
-        '${nameOf[l.bill.partyId] ?? 'Vendor removed'} '
-            '${moneyPkr(l.bill.amountPkr)}',
+        'Costing added · ${LineCosting(l.bill, nameOf[l.bill.partyId] ?? 'Vendor removed', costUnitsOnInvoiceLine(item)).summary}',
     ].join('  ·  ');
     Widget button(String service, bool has) {
       final picked = _line == i && _service == service;
+      final existing = own
+          .where((l) => costServiceOf(l.bill) == service)
+          .firstOrNull;
       return OutlinedButton(
         key: ValueKey(c.package ? 'cost-line-$i-$service' : 'cost-line-$i'),
-        onPressed: _busy ? null : () => _pick(i, service),
+        // One costing per service: already costed opens that costing
+        // to edit, it never starts a second one.
+        onPressed: _busy
+            ? null
+            : () => existing != null ? _edit(existing) : _pick(i, service),
         child: Text(
           picked
               ? 'Entering'
               : has
-              ? 'Add another'
+              ? 'Edit costing'
               : 'Add cost',
         ),
       );
@@ -812,14 +857,6 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                           nameOf[own.single.bill.partyId] ?? 'the vendor',
                         ),
                   child: const Text('Remove'),
-                ),
-                IconButton(
-                  key: ValueKey('cost-line-$i'),
-                  tooltip: 'Add a second cost for this service',
-                  visualDensity: VisualDensity.compact,
-                  onPressed:
-                      _busy ? null : () => _pick(i, c.services.single),
-                  icon: const Icon(Icons.add, size: 18),
                 ),
               ] else if (single && open) ...[
                 const SizedBox(width: AppSpace.sm),

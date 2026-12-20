@@ -56,6 +56,23 @@ class _State extends ConsumerState<BookingCostLinkDialog> {
   late final _vendor = TextEditingController(text: widget.c.supplierName);
   late String _vendorId = widget.c.supplierId;
   final _cost = TextEditingController();
+  // Costing is entered per person everywhere (owner rule), transport
+  // per vehicle: the total below is worked out, never typed alone.
+  final _perUnit = TextEditingController();
+  late final _units = TextEditingController(
+      text: '${widget.c.pax > 0 ? widget.c.pax : 1}');
+
+  bool get _perVehicle => widget.c.kind == 'transport';
+  String get _unitWord => _perVehicle ? 'vehicle' : 'person';
+
+  void _workTotal() {
+    final per = num.tryParse(_perUnit.text.replaceAll(',', '').trim()) ?? 0;
+    final units = int.tryParse(_units.text.trim()) ?? 0;
+    if (per > 0 && units > 0) {
+      _cost.text = '${(per * units * 100).round() / 100}';
+    }
+    setState(() {});
+  }
   final _alloc = TextEditingController();
   final _reason = TextEditingController();
   FxPrice? _fx;
@@ -75,6 +92,8 @@ class _State extends ConsumerState<BookingCostLinkDialog> {
   void dispose() {
     _vendor.dispose();
     _cost.dispose();
+    _perUnit.dispose();
+    _units.dispose();
     _alloc.dispose();
     _reason.dispose();
     super.dispose();
@@ -428,13 +447,52 @@ class _State extends ConsumerState<BookingCostLinkDialog> {
                 onChanged: (p) => _fx = p,
               ),
               const SizedBox(height: AppSpace.md),
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('cost-link-per-unit'),
+                    controller: _perUnit,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => _workTotal(),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      labelText: 'Cost per $_unitWord (PKR)',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                SizedBox(
+                  width: 110,
+                  child: TextField(
+                    key: const ValueKey('cost-link-units'),
+                    controller: _units,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => _workTotal(),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      labelText: _perVehicle ? 'Vehicles' : 'Persons',
+                    ),
+                  ),
+                ),
+              ]),
+              if (_perUnit.text.trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'PKR ${_perUnit.text.trim()} per $_unitWord × '
+                    '${_units.text.trim()} = PKR ${_cost.text.trim()}',
+                    key: const ValueKey('cost-link-working'),
+                    style: AppType.bodySmall(color: cc.textSecondary),
+                  ),
+                ),
+              const SizedBox(height: AppSpace.md),
               TextField(
                 key: const ValueKey('cost-link-new-pkr'),
                 controller: _cost,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
                   isDense: true,
-                  labelText: 'Cost (PKR)',
+                  labelText: 'Total cost (PKR)',
                 ),
               ),
               if (_error.isNotEmpty)

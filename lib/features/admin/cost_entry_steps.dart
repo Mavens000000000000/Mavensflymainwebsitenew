@@ -16,6 +16,8 @@ import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart';
 import '../../data/invoice_costs.dart';
+import '../../data/invoice_service_lines.dart'
+    show costUnitsOnInvoiceLine, isTransportLine;
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/booking_costs.dart';
@@ -36,11 +38,19 @@ Future<void> showCostEntrySteps(BuildContext context, InvoiceDoc invoice) =>
     );
 
 class _Row {
-  _Row(this.line, this.service, this.title, this.salePkr);
+  _Row(this.line, this.service, this.title, this.salePkr, this.units,
+      this.perVehicle);
   final int line;
   final String service;
   final String title;
   final num salePkr;
+
+  /// Persons (vehicles for transport) the cost covers. The amount
+  /// box is per unit everywhere (owner rule); the bill is unit ×
+  /// units.
+  final int units;
+  final bool perVehicle;
+  String get unitWord => perVehicle ? 'vehicle' : 'person';
   bool on = true;
   String vendorId = '';
   final amount = TextEditingController();
@@ -121,11 +131,14 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       // not split by guesswork.
       if (_rows.where((x) => x.line == r.line).length > 1) continue;
       final f = costs.fx[c.id];
-      r.amount.text = cur != 'PKR' && f != null
-          ? f.amount
-          : (pkr == pkr.roundToDouble()
-              ? pkr.toStringAsFixed(0)
-              : pkr.toStringAsFixed(2));
+      // The booking figure is a total; the box is per unit.
+      final total = cur != 'PKR' && f != null
+          ? (num.tryParse(f.amount) ?? 0)
+          : pkr;
+      final perUnit = total / r.units;
+      r.amount.text = perUnit == perUnit.roundToDouble()
+          ? perUnit.toStringAsFixed(0)
+          : perUnit.toStringAsFixed(2);
       if (cur != 'PKR' && f != null && _rate.text.trim().isEmpty) {
         _rate.text = f.rate;
       }
@@ -178,7 +191,11 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                 ? inv.items[i].title
                 : '${inv.items[i].title} · '
                     '${costChoiceLabel(s, package: c.package)}',
-            inv.items[i].totalPkr ~/ c.services.length));
+            inv.items[i].totalPkr ~/ c.services.length,
+            costUnitsOnInvoiceLine(inv.items[i]) < 1
+                ? 1
+                : costUnitsOnInvoiceLine(inv.items[i]),
+            isTransportLine(inv.items[i])));
       }
     }
   }
@@ -195,7 +212,24 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
   }
 
   double get _fx => double.tryParse(_rate.text.trim()) ?? 0;
-  num _pkr(_Row r) => _currency == 'PKR' ? r.whole : pkrFor(r.whole, _fx);
+  num _billFx(_Row r) => money2(r.whole * r.units);
+  num _pkr(_Row r) =>
+      _currency == 'PKR' ? _billFx(r) : pkrFor(_billFx(r), _fx);
+  String _words(_Row r) => r.perVehicle
+      ? perVehicleCostWords(
+          currency: _currency,
+          perVehicleFx: r.whole,
+          vehicles: r.units,
+          fxAmount: _billFx(r),
+          fxRate: _fx,
+          amountPkr: _pkr(r))
+      : perPersonCostWords(
+          currency: _currency,
+          perPersonFx: r.whole,
+          persons: r.units,
+          fxAmount: _billFx(r),
+          fxRate: _fx,
+          amountPkr: _pkr(r));
   List<_Row> get _ticked => [
         for (final r in _rows)
           if (r.on) r,
@@ -237,7 +271,7 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
     final shares = splitCostTotal(total, <num>[for (final r in rows) r.salePkr]);
     setState(() {
       for (var i = 0; i < rows.length; i++) {
-        rows[i].amount.text = '${shares[i]}';
+        rows[i].amount.text = '${money2(shares[i] / rows[i].units)}';
         if (_allVendor.isNotEmpty) rows[i].vendorId = _allVendor;
       }
       _error = null;
@@ -254,7 +288,7 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
         service: r.service,
         amountPkr: _pkr(r),
         currency: _currency,
-        fxAmount: r.whole,
+        fxAmount: _billFx(r),
         fxRate: _fx,
       );
       if (p != null) return '${r.title}: $p';
@@ -276,6 +310,19 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
     var done = 0;
     try {
       for (final r in rows) {
+        // Re-check at post time: costed in another tab meanwhile is
+        // not duplicated under the next COST number.
+        final standing = costingForLine(inv, r.line,
+            ref.read(finTxnsProvider).value ?? const <FinTxn>[],
+            service: r.service,
+            vendorNameOf: (id) =>
+                vendors.where((v) => v.id == id).firstOrNull?.name ?? '',
+            personsOf: costUnitsOnInvoiceLine);
+        if (standing != null) {
+          throw CostPostRefused(
+              'Costing already added for ${r.title}: '
+              '${standing.summary}. Edit that costing instead.');
+        }
         final vendor = vendors.firstWhere((v) => v.id == r.vendorId);
         final bill = buildCostBill(
           invoice: inv,
@@ -287,9 +334,9 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
           by: perms.email,
           approved: perms.can('approve'),
           now: _costDate,
-          note: costLineTag(r.line, inv.items[r.line].title),
+          note: '${costLineTag(r.line, inv.items[r.line].title)} — ${_words(r)}',
           currency: _currency,
-          fxAmount: r.whole,
+          fxAmount: _billFx(r),
           fxRate: _fx,
         );
         await writer.post(bill,
@@ -446,7 +493,7 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                       inputFormatters: digits,
                       decoration: InputDecoration(
                           isDense: true,
-                          labelText: 'Cost each ($_currency)'),
+                          labelText: 'Cost per person ($_currency)'),
                     ),
                   ),
                   OutlinedButton(
@@ -503,7 +550,9 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                               .copyWith(fontWeight: FontWeight.w600)),
                       Text(
                           '${kCostServices[r.service]} · sold '
-                          '${moneyPkr(r.salePkr)}',
+                          '${moneyPkr(r.salePkr)} · ${r.units} '
+                          '${r.unitWord}${r.units == 1 ? '' : 's'}'
+                          '${r.whole > 0 ? ' · ${_words(r)}' : ''}',
                           style:
                               AppType.bodySmall(color: cc.textSecondary)),
                     ],
@@ -532,7 +581,7 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                     inputFormatters: digits,
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
-                        isDense: true, labelText: 'Cost ($_currency)'),
+                        isDense: true, labelText: 'Cost per ${r.unitWord} ($_currency)'),
                   ),
                 ),
               ],
@@ -601,7 +650,7 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
             padding: const EdgeInsets.only(bottom: 2),
             child: Text(
                 '${r.title}  ·  ${nameOf[r.vendorId] ?? ''}  ·  '
-                '${_currency == 'PKR' ? '' : '$_currency ${r.whole} = '}'
+                '${_words(r)} = '
                 '${moneyPkr(_pkr(r))}',
                 style: AppType.bodySmall(color: cc.textPrimary)),
           ),

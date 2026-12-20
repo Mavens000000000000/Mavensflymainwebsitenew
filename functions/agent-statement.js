@@ -68,7 +68,7 @@ function itemWords(item) {
   const text = linked ? [title, ...rest].join(" · ")
     : facts.length || entered.length
       ? `${head} - ${[...entered, ...facts].join(" · ")}` : title;
-  return (qty > 1 ? `${qty} x ${text}` : text).slice(0, 900);
+  return qty > 1 ? `${qty} x ${text}` : text; // owner: unlimited detail
 }
 
 /**
@@ -86,8 +86,8 @@ function documentDetails(doc) {
   const traveller = /Traveller: ([^.\n]{1,80})/.exec(String(doc.notes || ""));
   return [
     ...(traveller ? [`Traveller: ${traveller[1].trim()}`] : []),
-    ...(Array.isArray(doc.items) ? doc.items : []).slice(0, 40)
-      .map(itemWords).filter(Boolean),
+    ...(Array.isArray(doc.items) ? doc.items : [])
+      .map(itemWords).filter(Boolean), // every line, no cap
   ];
 }
 
@@ -117,6 +117,7 @@ function buildStatement(party, txns, { from = "", to = "", today,
   let invoiced = 0;
   let received = 0;
   const lines = [];
+  const detailsByRef = new Map(); // one document, many lines: build once
   for (const t of mine) {
     if (to && t.date > to) continue;
     if (from && t.date < from) {
@@ -128,7 +129,12 @@ function buildStatement(party, txns, { from = "", to = "", today,
     if (t.amount > 0) invoiced += t.amount; else received += -t.amount;
     lines.push({ date: t.date, type: t.type, ref: t.ref,
       service: t.service,
-      details: documentDetails(docs && docs.get(t.ref)),
+      details: (() => {
+        if (!detailsByRef.has(t.ref)) {
+          detailsByRef.set(t.ref, documentDetails(docs && docs.get(t.ref)));
+        }
+        return detailsByRef.get(t.ref);
+      })(),
       debit: t.amount > 0 ? t.amount : 0,
       credit: t.amount < 0 ? -t.amount : 0, balance });
   }

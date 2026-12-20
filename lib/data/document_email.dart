@@ -255,7 +255,7 @@ class HttpDocumentEmailApi implements DocumentEmailApi {
             },
             body: json.encode(request.toJson()),
           )
-          .timeout(const Duration(seconds: 60));
+          .timeout(const Duration(minutes: 5)); // big exports get time
     } catch (_) {
       noteServerUnreachable();
       throw const DocumentEmailFailure(

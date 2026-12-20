@@ -137,7 +137,7 @@ class HttpManagementReportsApi implements ManagementReportsApi {
                     'Authorization': 'Bearer $token',
                   },
                   body: json.encode(body)))
-          .timeout(const Duration(seconds: 60));
+          .timeout(const Duration(minutes: 5)); // big exports get time
     } catch (_) {
       noteServerUnreachable();
       throw const ReportFailure('Could not reach the server. Try again.');

@@ -180,7 +180,7 @@ const _pdf = 'application/pdf';
 /// prepared" for good: the "stuck" button. Long enough that a share
 /// screen left open for a while does not trip it.
 @visibleForTesting
-Duration pdfJobLimit = const Duration(minutes: 3);
+Duration pdfJobLimit = const Duration(minutes: 30); // owner: unlimited — a huge statement gets time, not a refusal
 
 /// One PDF job at a time, console-wide. The buttons that call
 /// [runPdfGuarded] stay enabled while a document renders (most are
@@ -231,8 +231,13 @@ Future<bool> runPdfGuarded(Future<void> Function() body,
     // message — replacing it here would blame the render for a
     // downloads failure (audit N-3).
     return false;
-  } catch (_) {
-    showRootSnack('Could not build the $label. Please try again.',
+  } catch (e) {
+    // The real reason, in plain words — a bare "try again" hid a
+    // 20-page PDF cap behind a dead button (owner, 20 Dec).
+    final why = e.toString().replaceAll(RegExp(r'\s+'), ' ');
+    showRootSnack(
+        'Could not build the $label: '
+        '${why.length > 180 ? '${why.substring(0, 180)}…' : why}',
         error: true);
     return false;
   } finally {

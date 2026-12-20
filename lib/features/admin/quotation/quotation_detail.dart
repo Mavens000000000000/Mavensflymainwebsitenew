@@ -800,9 +800,12 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
                       if (d.canEnterCost)
                         OutlinedButton(
                           key: ValueKey('quotation-cost-line-${l.key}'),
-                          onPressed: _busy ? null : () => _addCost(l.key),
+                          // One costing per service: already costed
+                          // is edited from its row, never added again.
+                          onPressed:
+                              _busy || own.isNotEmpty ? null : () => _addCost(l.key),
                           child: Text(
-                            own.isEmpty ? 'Enter cost' : 'Add another',
+                            own.isEmpty ? 'Enter cost' : 'Costing added',
                           ),
                         ),
                     ],
@@ -1397,6 +1400,7 @@ class _CostEntryState extends State<CostEntryDialog> {
 
   String _currency = 'PKR';
   final _amount = TextEditingController();
+  final _persons = TextEditingController(text: '1');
   final _rate = TextEditingController();
   final _reference = TextEditingController();
   final _note = TextEditingController();
@@ -1435,6 +1439,7 @@ class _CostEntryState extends State<CostEntryDialog> {
   @override
   void dispose() {
     _amount.dispose();
+    _persons.dispose();
     _rate.dispose();
     _reference.dispose();
     _note.dispose();
@@ -1471,7 +1476,14 @@ class _CostEntryState extends State<CostEntryDialog> {
   }
 
   Future<void> _save() async {
-    final amount = parseAmount(_amount.text) ?? 0;
+    // Entered per person everywhere (transport per vehicle); the
+    // stored cost is the total, with the working in the note.
+    final perUnit = parseAmount(_amount.text) ?? 0;
+    final persons = int.tryParse(_persons.text.trim()) ?? 0;
+    if (perUnit > 0 && persons < 1) {
+      return setState(() => _error = 'Write how many persons.');
+    }
+    final amount = perUnit * (persons < 1 ? 1 : persons);
     final rate = _currency == 'PKR'
         ? 1.0
         : double.tryParse(_rate.text.replaceAll(',', '').trim()) ?? 0;
@@ -1489,7 +1501,12 @@ class _CostEntryState extends State<CostEntryDialog> {
         amount: amount,
         rate: rate,
         reference: _reference.text.trim(),
-        note: _note.text.trim(),
+        note: [
+          if (perUnit > 0)
+            '$_currency $perUnit per ${_service == 'transport' ? 'vehicle' : 'person'}'
+                ' × ${persons < 1 ? 1 : persons} = $_currency $amount',
+          if (_note.text.trim().isNotEmpty) _note.text.trim(),
+        ].join(' — '),
       );
       if (mounted) Navigator.of(context).pop(true);
       return;
@@ -1668,7 +1685,8 @@ class _CostEntryState extends State<CostEntryDialog> {
                       key: const ValueKey('cost-amount'),
                       controller: _amount,
                       keyboardType: TextInputType.number,
-                      decoration: dec('Amount'),
+                      decoration: dec(
+                          'Cost per ${_service == 'transport' ? 'vehicle' : 'person'}'),
                     ),
                   ),
                   if (_currency != 'PKR' && !phone) ...[
@@ -1678,6 +1696,14 @@ class _CostEntryState extends State<CostEntryDialog> {
                 ],
               ),
               if (_currency != 'PKR' && phone) ...[gap, rateField],
+              gap,
+              TextField(
+                key: const ValueKey('cost-persons'),
+                controller: _persons,
+                keyboardType: TextInputType.number,
+                decoration: dec(
+                    _service == 'transport' ? 'Vehicles' : 'Persons'),
+              ),
               gap,
               TextField(
                 controller: _reference,
@@ -1814,8 +1840,10 @@ class _WorkState extends ConsumerState<QuotationWorkDialog> {
                 const SizedBox(width: AppSpace.sm),
                 OutlinedButton(
                   key: ValueKey('work-cost-${r.number}-${l.ref.key}'),
-                  onPressed: () => _cost(r, l.ref.key),
-                  child: Text(l.costs.isEmpty ? 'Enter cost' : 'Add another'),
+                  onPressed:
+                      l.costs.isEmpty ? () => _cost(r, l.ref.key) : null,
+                  child:
+                      Text(l.costs.isEmpty ? 'Enter cost' : 'Costing added'),
                 ),
               ],
             ),

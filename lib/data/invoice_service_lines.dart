@@ -395,17 +395,84 @@ List<ItemDetail> factsAtPrice(
   }
 
   final rooms = count('Rooms'), nights = count('Nights');
+  final basis = facts
+      .where((d) => d.label == 'Rate basis')
+      .map((d) => d.value)
+      .firstOrNull;
+  final mode = HotelRateMode.values
+      .where((m) => m.label == basis)
+      .firstOrNull;
+  final guestsFact = facts
+      .where((d) => d.label == 'Guests')
+      .map((d) => d.value)
+      .firstOrNull;
+  final persons = guestsFact == null
+      ? 0
+      : RegExp(r'(\d+)')
+          .allMatches(guestsFact)
+          .fold<int>(0, (s, m) => s + int.parse(m.group(1)!));
   final worked = rooms != null && nights != null && rooms > 0 && nights > 0;
   return [
     for (final d in facts)
       if (d.label != 'Calculation')
         d
       else if (worked)
-        ItemDetail('Calculation', hotelCalculation(currency, unit, rooms, nights)),
+        ItemDetail(
+            'Calculation',
+            hotelModeCalculation(
+                mode ?? HotelRateMode.perRoomNight, currency, unit,
+                persons: persons, rooms: rooms, nights: nights)),
   ];
 }
 
-/// Rooms × nights at the nightly rate.
+/// How a hotel rate is entered (owner, 20 Dec): per person sharing,
+/// per room per night, or one total for the stay. All three are
+/// offered for selling and for costing; the calculation working
+/// always shows which one was used.
+enum HotelRateMode {
+  perPerson('Per person'),
+  perRoomNight('Per room per night'),
+  total('Total');
+
+  const HotelRateMode(this.label);
+  final String label;
+}
+
+/// The hotel sum for [mode]: sharing multiplies per person × persons
+/// × nights; a room rate multiplies rate × rooms × nights; a total
+/// stands as entered.
+num hotelModeTotal(HotelRateMode mode, num rate,
+        {required int persons, required int rooms, required int nights}) =>
+    money2(switch (mode) {
+      HotelRateMode.perPerson => rate * persons * nights,
+      HotelRateMode.perRoomNight => rate * rooms * nights,
+      HotelRateMode.total => rate,
+    });
+
+String hotelModeCalculation(HotelRateMode mode, String currency, num rate,
+    {required int persons, required int rooms, required int nights}) {
+  final money = MoneyFormat();
+  final total = hotelModeTotal(mode, rate,
+      persons: persons, rooms: rooms, nights: nights);
+  return switch (mode) {
+    HotelRateMode.perPerson =>
+      '$currency ${money.format(rate)} per person × $persons '
+          'person${persons == 1 ? '' : 's'} × $nights '
+          'night${nights == 1 ? '' : 's'} = $currency '
+          '${money.format(total)}',
+    HotelRateMode.perRoomNight =>
+      hotelCalculation(currency, rate, rooms, nights),
+    HotelRateMode.total =>
+      'Total for the stay: $currency ${money.format(total)} '
+          '($nights night${nights == 1 ? '' : 's'} × $rooms '
+          'room${rooms == 1 ? '' : 's'}'
+          '${persons > 0 ? ', $persons person${persons == 1 ? '' : 's'}' : ''})',
+  };
+}
+
+/// A hotel line priced by [mode]. [ratePerNightPkr] is the entered
+/// rate in the mode's own unit: per person per night (sharing), per
+/// room per night, or the stay total.
 InvoiceItem hotelLine({
   required String hotel,
   String city = '',
@@ -420,12 +487,14 @@ InvoiceItem hotelLine({
   String guestNames = '',
   String confirmationNo = '',
   required num ratePerNightPkr,
+  HotelRateMode mode = HotelRateMode.perRoomNight,
 
   /// The currency [ratePerNightPkr] is in: the invoice's own.
   String currency = 'PKR',
 }) {
   final nights = hotelNights(checkIn, checkOut);
   final r = rooms < 1 ? 1 : rooms;
+  final persons = guests + children + infants;
   return InvoiceItem(
     details: _facts([
       ('Hotel', hotel),
@@ -449,8 +518,13 @@ InvoiceItem hotelLine({
       ('Rooms', '$r'),
       ('Hotel confirmation no. (HCN)', confirmationNo),
       ..._travellerFacts(guestNames),
-      // The sum the customer can check: rate × rooms × nights.
-      ('Calculation', hotelCalculation(currency, ratePerNightPkr, r, nights)),
+      ('Rate basis', mode.label),
+      // The sum the customer can check, in the mode it was entered.
+      (
+        'Calculation',
+        hotelModeCalculation(mode, currency, ratePerNightPkr,
+            persons: persons, rooms: r, nights: nights)
+      ),
     ]),
     title: _join([
       'Hotel',
@@ -460,8 +534,16 @@ InvoiceItem hotelLine({
       if (guests > 0) '$guests guest${guests == 1 ? '' : 's'}',
       '${serviceDate(checkIn)} › ${serviceDate(checkOut)}',
       '$nights night${nights == 1 ? '' : 's'} × $r room${r == 1 ? '' : 's'}',
+      if (mode == HotelRateMode.perPerson) '(per person sharing)',
+      if (mode == HotelRateMode.total) '(total for the stay)',
     ]),
-    qty: nights * r,
+    // qty × unit is the line total in every mode: person-nights,
+    // room-nights, or one stay.
+    qty: switch (mode) {
+      HotelRateMode.perPerson => (persons < 1 ? 1 : persons) * nights,
+      HotelRateMode.perRoomNight => nights * r,
+      HotelRateMode.total => 1,
+    },
     unitPkr: ratePerNightPkr,
   );
 }
@@ -689,7 +771,11 @@ bool unitIsPerPerson(InvoiceItem item) {
   final head = item.heading.toLowerCase();
   // Transport is priced per vehicle for the route, never per person.
   if (head.contains('transport')) return false;
-  if (head.contains('hotel')) return false;
+  // A hotel priced per person (sharing) says so in its title; a
+  // room-based hotel line does not.
+  if (head.contains('hotel')) {
+    return item.title.toLowerCase().contains('(per person');
+  }
   if (head.contains('air ticket') ||
       head.contains('visa') ||
       head.contains('package')) {
@@ -720,6 +806,27 @@ String perPersonCalculation(InvoiceItem item,
   final money = MoneyFormat();
   final lineTotal = money2(total ?? item.totalPkr);
   final persons = personsOnInvoiceLine(item);
+  // A hotel line priced in a named mode shows that mode's working:
+  // sharing per person × persons × nights, room rate × rooms ×
+  // nights, or the stay total.
+  final basis = item.details
+      .where((d) => d.label == 'Rate basis')
+      .map((d) => d.value)
+      .firstOrNull;
+  final hotelMode =
+      HotelRateMode.values.where((m) => m.label == basis).firstOrNull;
+  if (hotelMode != null && hotelMode != HotelRateMode.perRoomNight) {
+    int fact(String label) =>
+        int.tryParse(item.details
+                .where((d) => d.label == label)
+                .map((d) => d.value.trim())
+                .firstOrNull ??
+            '') ??
+        0;
+    return hotelModeCalculation(
+        hotelMode, currency, money2(unit ?? item.unitPkr),
+        persons: persons, rooms: fact('Rooms'), nights: fact('Nights'));
+  }
   if (persons <= 0) {
     return '$currency ${money.format(unit ?? item.unitPkr)} × ${item.qty} '
         '= $currency ${money.format(lineTotal)}';

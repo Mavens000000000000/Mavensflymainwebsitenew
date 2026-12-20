@@ -249,6 +249,7 @@ Future<Uint8List> buildLedgerPdfBytes({
   );
 
   doc.addPage(pw.MultiPage(
+    maxPages: 10000, // owner: unlimited — a long statement/ledger must never die at page 20
     pageFormat: PdfPageFormat.a4.landscape,
     margin: const pw.EdgeInsets.fromLTRB(28, 26, 28, 30),
     header: (ctx) => pw.Column(

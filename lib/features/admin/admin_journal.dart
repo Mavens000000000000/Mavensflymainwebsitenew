@@ -1,5 +1,7 @@
-import '../../core/utils/format.dart';
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,38 +10,215 @@ import 'package:intl/intl.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/format.dart';
 import '../../data/doc_numbers.dart';
 import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/models/finance_models.dart';
+import 'admin_finance.dart' show showPartyDialog;
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
-import 'widgets/account_picker.dart';
 import 'widgets/posting_ui.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
-/// Compound (multi-line) journal entries — QuickBooks-style: any number
-/// of debit and credit lines, saved only when the entry balances.
+/// Journal Voucher — the general adjustment entry (owner, 20 Dec 05:10):
+/// vendor payment, refund, loss, any adjustment. Bank is one option,
+/// never compulsory; either side may be any account in the chart.
 ///
-/// Implementation preserves the existing single-pair ledger engine: each
-/// line posts one FinTxn against the system "Journal Clearing" account,
-/// which nets to exactly zero per entry — every existing ledger, party
-/// statement, trial balance and P&L keeps working untouched.
+/// Open general voucher (owner correction, 20 Dec 05:38): no sub-head
+/// to choose first, no receivable/agent concept on the form. One
+/// search over every account — clients, travel agents, vendors, bank,
+/// cash, loss, expense, the whole chart. Whatever is chosen, the
+/// backend links it to its own sub-head: a party line posts to that
+/// party's sub-head with its partyId, so the party subledger, the
+/// control account and the trial balance all move together and
+/// reconcile, without the operator ever walking the chart.
+///
+/// Double entry is an invariant, not a report: the voucher posts only
+/// when debits equal credits, in one atomic batch, through the system
+/// Journal Clearing account (nets to zero per entry) so every existing
+/// ledger keeps working untouched. Posted journals are never edited —
+/// void/reverse for the audit trail. Narration is compulsory, a
+/// reference and one supporting attachment ride with the entry, and
+/// every line names who posted it.
 /// ─────────────────────────────────────────────────────────────────────────
+
+/// One resolved journal line, ready to post.
+typedef JournalLineSpec = ({
+  String accountId,
+  String? partyId,
+  bool debit,
+  num amount,
+});
+
+
+
+/// A control account must name its subledger party, or the control
+/// balance and the party ledgers can never reconcile.
+bool journalNeedsParty(String? accountId) =>
+    accountId != null &&
+    (isReceivableControl(accountId) || isPayableControl(accountId));
+
+
+
+
+/// One choice in the open account search: a party (client, travel
+/// agent, vendor) or a chart account (bank, cash, loss, expense…).
+/// [accountId] is where the line posts — for a party, their own
+/// sub-head, resolved here in the backend mapping; the operator only
+/// ever picks the account by name. Control accounts themselves are
+/// never offered: the parties filed under them are the accounts.
+typedef JournalAccountOption = ({
+  String accountId,
+  String? partyId,
+  String name,
+  String detail,
+  String search,
+});
+
+List<JournalAccountOption> journalAccountOptions(
+    List<FinAccount> accounts, List<Party> parties) {
+  return [
+    for (final p in parties)
+      if (p.enabled)
+        (
+          accountId: subHeadIdOf(p),
+          partyId: p.id,
+          name: p.name,
+          // Info only, no receivable/agent concept on the form:
+          // the sub-head link stays in the backend mapping.
+          detail: [
+            Party.labelFor(p.type),
+            if (p.code.isNotEmpty) p.code,
+          ].join(' · '),
+          search: '${p.name} ${p.code} ${p.phone} ${Party.labelFor(p.type)}',
+        ),
+    for (final a in accounts)
+      if (a.enabled &&
+          a.name != 'Journal Clearing' &&
+          !journalNeedsParty(a.id))
+        (
+          accountId: a.id,
+          partyId: null,
+          name: a.name,
+          detail: [
+            if (a.group.trim().isNotEmpty) a.group.trim(),
+            a.type.label,
+          ].join(' · '),
+          search: '${a.name} ${a.group} ${a.type.label} ${a.id}',
+        ),
+  ];
+}
+
+/// Type-to-search over the open list: every word must match the
+/// account's name, code, phone, head or type.
+List<JournalAccountOption> journalSearchAccounts(
+    List<JournalAccountOption> options, String query) {
+  final q = Party.normaliseName(query);
+  if (q.isEmpty) return options.take(12).toList();
+  final digits = query.replaceAll(RegExp(r'[^0-9]'), '');
+  return options.where((o) {
+    if (Party.normaliseName(o.search).contains(q)) return true;
+    return digits.length >= 4 &&
+        o.search.replaceAll(RegExp(r'[^0-9]'), '').contains(digits);
+  }).take(30).toList();
+}
+
+/// Balanced means equal, positive, and at least one line each side.
+bool journalBalanced(List<JournalLineSpec> lines) {
+  num dr = 0, cr = 0;
+  for (final l in lines) {
+    if (l.amount <= 0 || l.accountId.isEmpty) return false;
+    if (journalNeedsParty(l.accountId) &&
+        (l.partyId == null || l.partyId!.isEmpty)) {
+      return false;
+    }
+    l.debit ? dr += l.amount : cr += l.amount;
+  }
+  return dr > 0 && money2(dr) == money2(cr);
+}
+
+/// The ledger rows one journal voucher writes: one FinTxn per line
+/// against Journal Clearing, partyId on control lines, narration +
+/// party + sub-head + reference in the description every statement
+/// shows. Foreign-currency lines keep currency/rate/amount; rupees
+/// are authoritative and a rounding paisa lands on the lighter side
+/// so the entry balances in rupees too.
+List<FinTxn> buildJournalTxns({
+  required List<JournalLineSpec> lines,
+  required String clearingId,
+  required DateTime date,
+  required String narration,
+  required String refNo,
+  String reference = '',
+  String currency = 'PKR',
+  double rate = 1,
+  required bool approved,
+  required String createdBy,
+  Map<String, String> accountNames = const {},
+  Map<String, String> partyNames = const {},
+  String? attachmentData,
+  String attachmentName = '',
+}) {
+  num toPkr(num v) => currency == 'PKR' ? v : money2(v * rate);
+  final pkr = [for (final l in lines) toPkr(l.amount)];
+  if (currency != 'PKR') {
+    num dr = 0, cr = 0;
+    for (var i = 0; i < lines.length; i++) {
+      lines[i].debit ? dr += pkr[i] : cr += pkr[i];
+    }
+    final i = lines.lastIndexWhere((l) => l.debit == (dr < cr));
+    if (i >= 0) pkr[i] = money2(pkr[i] + (dr - cr).abs());
+  }
+  return [
+    for (final (i, l) in lines.indexed)
+      FinTxn(
+        voucher: VoucherType.journal,
+        date: date,
+        debitAccountId: l.debit ? l.accountId : clearingId,
+        creditAccountId: l.debit ? clearingId : l.accountId,
+        amountPkr: pkr[i],
+        partyId: l.partyId,
+        currency: currency,
+        fxRate: currency == 'PKR' ? 1 : rate,
+        amountFx: currency == 'PKR' ? 0 : l.amount,
+        description: [
+          narration.trim(),
+          if (l.partyId != null && (partyNames[l.partyId] ?? '').isNotEmpty)
+            '${partyNames[l.partyId]}'
+                '${(accountNames[l.accountId] ?? '').isEmpty ? '' : ' (${accountNames[l.accountId]})'}',
+          if (reference.trim().isNotEmpty) 'Ref ${reference.trim()}',
+          '(compound $refNo)',
+        ].join(' — '),
+        refNo: refNo,
+        approved: approved,
+        createdBy: createdBy,
+        // One supporting document for the voucher, on its first line;
+        // copying the bytes onto every line would bloat the stream
+        // the whole console reads.
+        attachmentData: i == 0 ? attachmentData : null,
+        attachmentName: i == 0 ? attachmentName : '',
+      ),
+  ];
+}
 
 class _JLine {
   String? accountId;
+  String? partyId;
+
+  /// What the operator picked, by name — kept on the line so a just
+  /// created account shows at once, before the stream catches up.
+  String? label;
+  String? detail;
   bool debit = true;
   final amount = TextEditingController();
   void dispose() => amount.dispose();
 
-  /// The one shared money parser (spec §3). An unusable amount reads
-  /// as 0 here — which keeps the entry unbalanced and Post disabled,
-  /// exactly as before — but the MoneyField now shows WHY inline on
-  /// the offending line instead of the entry silently reading
-  /// "OUT BY Rs X" with no culprit named (audit M-4).
+  /// The one shared money parser. An unusable amount reads as 0,
+  /// which keeps the entry unbalanced and Post disabled, while the
+  /// MoneyField shows WHY inline on the offending line.
   num get value => parseMoneyInput(amount.text).value ?? 0;
 }
 
@@ -53,24 +232,20 @@ class JournalEntryScreen extends ConsumerStatefulWidget {
 
 class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
   final _description = TextEditingController();
-  // Lets a refused post scroll back to the narration at the top —
-  // the Post button sits at the very bottom of the list, so an
-  // error up there was invisible from where the operator stands
-  // (audit M-1).
+  final _reference = TextEditingController();
   final _scroll = ScrollController();
   DateTime _date = DateTime.now();
   final List<_JLine> _lines = [_JLine(), _JLine()..debit = false];
   bool _saving = false;
   String? _savedRef;
+  String? _attachmentData;
+  String _attachmentName = '';
 
-  /// Minted once per entry form, cleared on reset. A retry used to
-  /// mint a fresh JV reference, so nothing could recognise the entry
-  /// an earlier attempt had already posted — and the ledger got two
-  /// (audit P-01; the voucher dialog's _refNo pattern).
+  /// Minted once per entry form, cleared on reset: a retry reuses the
+  /// reference, so an entry an earlier attempt already posted is
+  /// recognised instead of posted twice.
   String? _refNo;
 
-  /// The currency the lines are typed in, and rupees per one of it.
-  /// The ledger is posted in rupees at this rate and keeps both.
   String _cur = 'PKR';
   final _roe = TextEditingController();
   double get _rate =>
@@ -84,7 +259,9 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     });
     if (c == 'PKR') return;
     try {
-      final stamp = await ref.read(fxApiProvider).rate(c, date: DateFormat('yyyy-MM-dd').format(_date));
+      final stamp = await ref
+          .read(fxApiProvider)
+          .rate(c, date: DateFormat('yyyy-MM-dd').format(_date));
       if (!mounted || _cur != c || _roe.text.isNotEmpty) return;
       if (!stamp.missing && stamp.value > 0) {
         setState(() => _roe.text = stamp.rate);
@@ -98,6 +275,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
   void dispose() {
     _roe.dispose();
     _description.dispose();
+    _reference.dispose();
     _scroll.dispose();
     for (final l in _lines) {
       l.dispose();
@@ -107,12 +285,28 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
 
   num get _drTotal =>
       money2(_lines.where((l) => l.debit).fold<num>(0, (s, l) => s + l.value));
-  num get _crTotal =>
-      money2(_lines.where((l) => !l.debit).fold<num>(0, (s, l) => s + l.value));
-  bool get _balanced =>
-      _rate > 0 &&
-      _drTotal > 0 && _drTotal == _crTotal &&
-      _lines.every((l) => l.accountId != null && l.value > 0);
+  num get _crTotal => money2(
+      _lines.where((l) => !l.debit).fold<num>(0, (s, l) => s + l.value));
+
+  Party? _partyOf(_JLine l, List<Party> parties) {
+    for (final p in parties) {
+      if (p.id == l.partyId) return p;
+    }
+    return null;
+  }
+
+  List<JournalLineSpec> _specs(List<Party> parties) => [
+        for (final l in _lines)
+          (
+            accountId: l.accountId ?? '',
+            partyId: l.partyId,
+            debit: l.debit,
+            amount: l.value,
+          ),
+      ];
+
+  bool _isBalanced(List<Party> parties) =>
+      _rate > 0 && journalBalanced(_specs(parties));
 
   String _rs(num v) => '$_cur ${MoneyFormat().format(v)}';
 
@@ -123,10 +317,213 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     return null;
   }
 
-  Future<void> _save(List<FinAccount> accounts) async {
-    // A journal with no narration is unauditable — every line lands
-    // as "(compound JV-…)" and nobody can say what it was for
-    // (audit M-2). Refuse, and scroll to the field.
+  Future<void> _attach() async {
+    const typeGroup = XTypeGroup(
+        label: 'Images & PDF',
+        extensions: ['png', 'jpg', 'jpeg', 'webp', 'pdf']);
+    final file = await openFile(acceptedTypeGroups: [typeGroup]);
+    if (file == null) return;
+    final bytes = await file.readAsBytes();
+    if (!mounted) return;
+    if (bytes.length > 600 * 1024) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          backgroundColor: cc.error,
+          content: const Text('File too large (max 600 KB).')));
+      return;
+    }
+    final mime = file.name.toLowerCase().endsWith('.pdf')
+        ? 'application/pdf'
+        : file.name.toLowerCase().endsWith('.png')
+            ? 'image/png'
+            : 'image/jpeg';
+    setState(() {
+      _attachmentData = 'data:$mime;base64,${base64Encode(bytes)}';
+      _attachmentName = file.name;
+    });
+  }
+
+  /// A new account, without leaving the voucher — name it, say its
+  /// type and head once here at creation, and it is chosen on the
+  /// line at once. The head is filing, never a step on the form.
+  Future<void> _newAccount(_JLine line) async {
+    final name = TextEditingController();
+    final group = TextEditingController();
+    var type = AccountType.expense;
+    var isCash = false;
+    String? nameError;
+    var saving = false;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (context) => StatefulBuilder(
+          builder: (context, setDialogState) => PopScope(
+            canPop: !saving,
+            child: AlertDialog(
+              title: const Text('New account'),
+              content: SingleChildScrollView(
+                child: SizedBox(
+                  width: dialogWidth(context, 420),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    TextField(
+                      key: const ValueKey('journal-new-account-name'),
+                      controller: name,
+                      decoration: InputDecoration(
+                          labelText: 'Account name *',
+                          errorText: nameError),
+                    ),
+                    const SizedBox(height: AppSpace.smd),
+
+                      DropdownButtonFormField<AccountType>(
+                        initialValue: type,
+                        decoration:
+                            const InputDecoration(labelText: 'Type'),
+                        items: [
+                          for (final t in AccountType.values)
+                            DropdownMenuItem(
+                                value: t, child: Text(t.label)),
+                        ],
+                        onChanged: (v) => setDialogState(
+                            () => type = v ?? AccountType.expense),
+                      ),
+                      const SizedBox(height: AppSpace.smd),
+                      TextField(
+                        controller: group,
+                        decoration: const InputDecoration(
+                            labelText: 'Head / sub-head',
+                            helperText: 'Existing head, or type a new '
+                                'one to create it.'),
+                      ),
+                      const SizedBox(height: AppSpace.sm),
+                      Row(children: [
+                        Expanded(
+                            child: Text('Cash or bank account',
+                                style: AppType.bodySmall())),
+                        Switch(
+                          value: isCash,
+                          activeThumbColor: cc.gold600,
+                          onChanged: (v) =>
+                              setDialogState(() => isCash = v),
+                        ),
+                      ]),
+                  ]),
+                ),
+              ),
+              actions: [
+                TextButton(
+                    onPressed:
+                        saving ? null : () => Navigator.pop(context),
+                    child: const Text('Cancel')),
+                FilledButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          if (name.text.trim().isEmpty) {
+                            setDialogState(() => nameError =
+                                'Enter the account name.');
+                            return;
+                          }
+                          setDialogState(() => saving = true);
+                          final ts =
+                              DateTime.now().millisecondsSinceEpoch;
+                          final id = 'acct_$ts';
+                          final head = group.text.trim();
+                          try {
+                            await ref.read(adminRepoProvider).saveDoc(
+                                'finAccounts',
+                                id,
+                                FinAccount(
+                                  name: name.text.trim(),
+                                  type: type,
+                                  group: head,
+                                  isCash: isCash,
+                                  order: 99,
+                                ).toMap(),
+                                logAs:
+                                    'Account "${name.text.trim()}"');
+                          } catch (e) {
+                            if (context.mounted) {
+                              setDialogState(() {
+                                saving = false;
+                                nameError = 'Could not save: $e';
+                              });
+                            }
+                            return;
+                          }
+                          if (!mounted) return;
+                          setState(() {
+                            line.accountId = id;
+                            line.partyId = null;
+                            line.label = name.text.trim();
+                            line.detail = [
+                              if (head.isNotEmpty) head,
+                              type.label,
+                            ].join(' · ');
+                          });
+                          if (context.mounted) {
+                            Navigator.pop(context);
+                          }
+                        },
+                  child: Text(saving ? 'Saving…' : 'Save account'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } finally {
+      // After the dialog's exit animation, or its fields rebuild
+      // against disposed controllers.
+      Future<void>.delayed(const Duration(milliseconds: 500), () {
+        name.dispose();
+        group.dispose();
+      });
+    }
+  }
+
+  Future<void> _newParty(_JLine line) async {
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('New account for'),
+        children: [
+          for (final t in const ['customer', 'agent', 'vendor'])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, t),
+              child: Text(Party.labelFor(t)),
+            ),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final id = await showPartyDialog(context, ref, null,
+        forceType: picked);
+    if (id != null && id.isNotEmpty && mounted) {
+      // The party stream names it in a moment; until then the line
+      // shows the account as chosen, and the sub-head resolves from
+      // the party record when the voucher posts.
+      setState(() {
+        line.partyId = id;
+        line.accountId = switch (picked) {
+          'vendor' => kVendorsSubHeadId,
+          'agent' => kAgentsSubHeadId,
+          _ => kCustomersSubHeadId,
+        };
+        line.label = 'New ${Party.labelFor(picked).toLowerCase()} account';
+        line.detail = Party.labelFor(picked);
+      });
+    }
+  }
+
+  Future<void> _save(
+      List<FinAccount> accounts, List<Party> parties) async {
+    if (_lines.length > 490) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          backgroundColor: cc.error,
+          content: const Text('This voucher has too many lines for one '
+              'atomic posting (about 490). Split it into two journal '
+              'vouchers.')));
+      return;
+    }
     if (_description.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           backgroundColor: cc.error,
@@ -139,51 +536,37 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
       }
       return;
     }
-    // Posting is irreversible — read the totals back before the
-    // batch lands (audit M-2; Void/Delete already confirmed).
+    final accountNames = {for (final a in accounts) a.id: a.name};
+    final partyNames = {for (final p in parties) p.id: p.name};
+    String lineWords(_JLine l) {
+      final party = _partyOf(l, parties);
+      final where = party?.name ??
+          l.label ??
+          accountNames[l.accountId] ??
+          '';
+      return '${l.debit ? 'Dr' : 'Cr'} $where — ${_rs(l.value)}';
+    }
+
     final sure = await confirmDialog(context,
-        title: 'Post this journal?',
-        message:
-            '${_lines.length} lines · ${_rs(_drTotal)} balanced'
+        title: 'Post this journal voucher?',
+        message: '${_lines.map(lineWords).join('\n')}\n\n'
+            '${_rs(_drTotal)} balanced'
             '${_cur == 'PKR' ? '' : ' = PKR ${MoneyFormat().format(_toPkr(_drTotal))} at $_rate per $_cur 1'}. '
-            'Posted entries can be voided for the audit trail, '
-            'never edited.',
+            'Posted entries can be voided/reversed for the audit '
+            'trail, never edited.',
         confirmLabel: 'Post journal',
         destructive: false);
     if (!sure || !mounted) return;
     setState(() => _saving = true);
     try {
-      // Dated by the ENTRY's date, suffixed by the wall clock — the
-      // old `ms % 9000 + 1000` wrapped every nine seconds, so two
-      // journal entries filed moments apart carried one reference
-      // between them. Minted once per form (see _refNo) — a retry
-      // reuses it, and the existence check below can then recognise
-      // an entry an earlier attempt already posted instead of
-      // posting a second one.
       final refNo = _refNo ??= docNumber('JV', on: _date);
       final db = FirebaseFirestore.instance;
-      // A previous attempt may have posted this very entry and then
-      // failed on the audit note (or the connection dropped after
-      // the commit). The reference is the identity: if it is
-      // already in the ledger, this attempt has nothing to post.
       if (await ledgerRefExists(db, refNo, VoucherType.journal)) {
         setState(() => _savedRef = refNo);
         return;
       }
-      // One WriteBatch: every line of a compound entry lands or none
-      // does. The old per-line awaits could die halfway and leave the
-      // Journal Clearing account permanently unbalanced — the exact
-      // corruption the clearing design exists to prevent.
-      //
-      // approved comes from the poster's OWN finance permission: a
-      // poster without approve rights files the entry for review
-      // instead of straight into the reports (and firestore.rules now
-      // refuses the shortcut server-side too).
       final canApprove = ref.read(finPermsProvider).can('approve');
       final batch = db.batch();
-      // The clearing account is created INSIDE the batch: creating
-      // it beforehand left an orphan system account behind whenever
-      // the batch then failed (audit P-13).
       var clearingId = _existingClearingId(accounts);
       if (clearingId == null) {
         final clearingRef = db.collection('finAccounts').doc();
@@ -199,51 +582,32 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                   'directly.',
             ).toMap());
       }
-      // Rupees per line at the entry's rate; a rounding rupee is put
-      // on the last line of the lighter side so the entry balances.
-      final pkr = [for (final l in _lines) _toPkr(l.value)];
-      if (_cur != 'PKR') {
-        num dr = 0, cr = 0;
-        for (var i = 0; i < _lines.length; i++) {
-          _lines[i].debit ? dr += pkr[i] : cr += pkr[i];
-        }
-        final i = _lines.lastIndexWhere((l) => l.debit == (dr < cr));
-        if (i >= 0) pkr[i] = money2(pkr[i] + (dr - cr).abs());
+      for (final txn in buildJournalTxns(
+        lines: _specs(parties),
+        clearingId: clearingId,
+        date: _date,
+        narration: _description.text,
+        refNo: refNo,
+        reference: _reference.text,
+        currency: _cur,
+        rate: _rate,
+        approved: canApprove,
+        createdBy: ref.read(finPermsProvider).email,
+        accountNames: accountNames,
+        partyNames: partyNames,
+        attachmentData: _attachmentData,
+        attachmentName: _attachmentName,
+      )) {
+        batch.set(db.collection('finTxns').doc(), txn.toMap());
       }
-      for (final l in _lines) {
-        batch.set(
-            db.collection('finTxns').doc(),
-            FinTxn(
-              voucher: VoucherType.journal,
-              date: _date,
-              debitAccountId: l.debit ? l.accountId! : clearingId,
-              creditAccountId: l.debit ? clearingId : l.accountId!,
-              amountPkr: pkr[_lines.indexOf(l)],
-              currency: _cur,
-              fxRate: _cur == 'PKR' ? 1 : _rate,
-              amountFx: _cur == 'PKR' ? 0 : l.value,
-              description:
-                  '${_description.text.trim()} (compound $refNo)',
-              refNo: refNo,
-              approved: canApprove,
-              // The voucher dialog stamps who posted; compound
-              // journals did not, so the audit trail could not say
-              // whose entry a JV line was.
-              createdBy: ref.read(finPermsProvider).email,
-            ).toMap());
-      }
-      // COMMIT POINT. Once this batch lands, the entry is in the
+      // COMMIT POINT: once the batch lands the entry is in the
       // ledger; nothing after it may report total failure.
       await batch.commit();
-      // Post-commit: the audit note. A failure here must not tell
-      // the operator nothing was posted — that message is what
-      // made them retry and double-post (audit P-01; the voucher
-      // dialog's commit-point pattern).
       String? postCommitNote;
       try {
         await ref.read(adminRepoProvider).logChange(
             action: 'journal',
-            summary: 'Compound journal $refNo posted '
+            summary: 'Journal voucher $refNo posted '
                 '(${_lines.length} lines${canApprove ? '' : ', awaiting approval'})');
       } catch (_) {
         postCommitNote = 'Journal $refNo posted. The audit note '
@@ -274,6 +638,9 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
         _cur = 'PKR';
         _roe.clear();
         _description.clear();
+        _reference.clear();
+        _attachmentData = null;
+        _attachmentName = '';
         for (final l in _lines) {
           l.dispose();
         }
@@ -284,8 +651,6 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // The Finance Users matrix has a 'journal' permission; this screen
-    // never consulted it — the matrix was decoration here.
     final perms = ref.watch(finPermsProvider);
     if (!perms.can('journal') && !perms.can('post')) {
       return const EmptyState.noneExist(
@@ -298,6 +663,8 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     final accounts = (ref.watch(finAccountsProvider).value ?? const [])
         .where((a) => a.enabled && a.name != 'Journal Clearing')
         .toList(growable: false);
+    final parties = ref.watch(partiesProvider).value ?? const <Party>[];
+    final balanced = _isBalanced(parties);
 
     if (_savedRef != null) {
       return Center(
@@ -310,8 +677,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             boxShadow: AppShadows.e1,
           ),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.check_circle,
-                size: 52, color: cc.success),
+            Icon(Icons.check_circle, size: 52, color: cc.success),
             const SizedBox(height: AppSpace.md),
             Text('Journal $_savedRef posted',
                 style: AppType.h2().copyWith(fontSize: 22)),
@@ -321,14 +687,11 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             const SizedBox(height: AppSpace.lg),
             FilledButton.icon(
               onPressed: _reset,
-              // Ice primary, same grammar as Post below — the navy
-              // fill was the one primary in the console that did
-              // not use the accent (§2.6).
               style: FilledButton.styleFrom(
                   backgroundColor: cc.ink800,
                   foregroundColor: cc.onAccent),
               icon: const Icon(Icons.add, size: 17),
-              label: const Text('New journal entry'),
+              label: const Text('New journal voucher'),
             ),
           ]),
         ),
@@ -337,8 +700,120 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
 
     final narrated = _description.text.trim().isNotEmpty;
     final allAccounts = _lines.every((l) => l.accountId != null);
+    final allParties = _lines.every((l) =>
+        !journalNeedsParty(l.accountId) || l.partyId != null);
+    final options = journalAccountOptions(accounts, parties);
     final allAmounts = _lines.every((l) => l.value > 0);
     final equal = _drTotal > 0 && _drTotal == _crTotal;
+
+    Widget accountField(int i, _JLine l) {
+      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+          child: Autocomplete<JournalAccountOption>(
+            key: ValueKey(
+                'journal-account-$i-${l.partyId ?? l.accountId ?? 'none'}'),
+            initialValue: TextEditingValue(text: l.label ?? ''),
+            displayStringForOption: (o) => o.name,
+            optionsBuilder: (v) => journalSearchAccounts(options, v.text),
+            onSelected: (o) => setState(() {
+              l.accountId = o.accountId;
+              l.partyId = o.partyId;
+              l.label = o.name;
+              l.detail = o.detail;
+            }),
+            fieldViewBuilder: (context, ctl, focus, onSubmit) =>
+                TextField(
+              key: ValueKey('journal-account-field-$i'),
+              controller: ctl,
+              focusNode: focus,
+              decoration: InputDecoration(
+                labelText: 'Account',
+                hintText: 'Search any account',
+                helperText: l.label == null
+                    ? 'Client, agent, vendor, bank, cash, expense — '
+                        'any account, one search.'
+                    : (l.detail ?? ''),
+                isDense: true,
+                prefixIcon: const Icon(Icons.search, size: 18),
+                suffixIcon: l.accountId == null
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear',
+                        icon: const Icon(Icons.close, size: 16),
+                        onPressed: () {
+                          ctl.clear();
+                          setState(() {
+                            l.accountId = null;
+                            l.partyId = null;
+                            l.label = null;
+                            l.detail = null;
+                          });
+                        },
+                      ),
+              ),
+              onChanged: (t) {
+                if (l.accountId != null && t != l.label) {
+                  setState(() {
+                    l.accountId = null;
+                    l.partyId = null;
+                    l.label = null;
+                    l.detail = null;
+                  });
+                }
+              },
+            ),
+            optionsViewBuilder: (context, onSelected, opts) => Align(
+              alignment: Alignment.topLeft,
+              child: Material(
+                elevation: 3,
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                      maxHeight: 300, maxWidth: 460),
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: EdgeInsets.zero,
+                    children: [
+                      for (final o in opts)
+                        ListTile(
+                          key: ValueKey(
+                              'journal-option-${o.partyId ?? o.accountId}'),
+                          dense: true,
+                          title: Text(o.name,
+                              style: AppType.bodySmall().copyWith(
+                                  color: cc.textPrimary,
+                                  fontWeight: FontWeight.w600)),
+                          subtitle: o.detail.isEmpty
+                              ? null
+                              : Text(o.detail,
+                                  style: AppType.bodySmall()),
+                          onTap: () => onSelected(o),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        PopupMenuButton<String>(
+          key: ValueKey('journal-new-$i'),
+          tooltip: 'New account',
+          icon: const Icon(Icons.add_circle_outline),
+          onSelected: (v) =>
+              v == 'party' ? _newParty(l) : _newAccount(l),
+          itemBuilder: (context) => [
+            if (perms.can('coa'))
+              const PopupMenuItem(
+                  value: 'account', child: Text('New account')),
+            if (perms.can('parties'))
+              const PopupMenuItem(
+                  value: 'party',
+                  child: Text('New client / agent / vendor')),
+          ],
+        ),
+      ]);
+    }
 
     Widget lineRow(int i, _JLine l, bool wide) {
       final side = SegmentedButton<bool>(
@@ -356,20 +831,12 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                     ? (l.debit ? cc.ink800 : cc.gold600)
                     : null),
             foregroundColor: WidgetStateProperty.resolveWith((states) =>
-                states.contains(WidgetState.selected) ? Colors.white : null)),
+                states.contains(WidgetState.selected)
+                    ? Colors.white
+                    : null)),
       );
-      final account = AccountPickerField(
-        key: ValueKey('journal-account-$i'),
-        accounts: accounts,
-        value: l.accountId,
-        hint: 'Search and choose the account',
-        onChanged: (v) => setState(() => l.accountId = v),
-      );
-      // The shared money field (spec §3): commas are fine, a bad
-      // amount errors on its own line. ObjectKey keeps the field's
-      // state with its line when lines are removed.
       final amount = MoneyField(
-        key: ObjectKey(l),
+        key: ValueKey('journal-amount-$i'),
         label: 'Amount ($_cur)',
         controller: l.amount,
         hintText: 'e.g. 45,000',
@@ -393,6 +860,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             style: AppType.bodySmall(color: cc.textPrimary)
                 .copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
       );
+      final fields = accountField(i, l);
       return Container(
         key: ValueKey('journal-line-$i'),
         decoration: BoxDecoration(
@@ -410,10 +878,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                 const SizedBox(width: 12),
                 Padding(padding: const EdgeInsets.only(top: 24), child: side),
                 const SizedBox(width: 12),
-                Expanded(
-                    child: Padding(
-                        padding: const EdgeInsets.only(top: 20),
-                        child: account)),
+                Expanded(child: fields),
                 const SizedBox(width: 12),
                 SizedBox(width: 190, child: amount),
                 remove,
@@ -429,7 +894,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                     if (_lines.length > 2) remove,
                   ]),
                   const SizedBox(height: 10),
-                  account,
+                  fields,
                   const SizedBox(height: 10),
                   amount,
                 ],
@@ -479,9 +944,10 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             color: _drTotal == _crTotal ? cc.success : cc.error),
         Divider(height: 24, color: cc.line),
         Text(
-            'Lines settle through the system Journal Clearing account, '
-            'so every ledger and report stays exact. A posted journal '
-            'can be voided, never edited.',
+            'Any adjustment posts here — refund, vendor payment, '
+            'loss, correction. Pick any account by name; its ledger '
+            'and the books behind it move together. A posted journal '
+            'can be voided/reversed, never edited.',
             style: AppType.bodySmall(color: cc.textTertiary)
                 .copyWith(fontSize: 11.5)),
       ]),
@@ -498,8 +964,6 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                     runSpacing: AppSpace.sm,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      // Narration is the audit sentence: the full row
-                      // on a phone, capped at 520 on a desk.
                       LayoutBuilder(builder: (context, box) {
                         final w = box.maxWidth.isFinite
                             ? box.maxWidth.clamp(240.0, 520.0)
@@ -510,13 +974,24 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                             controller: _description,
                             onChanged: (_) => setState(() {}),
                             decoration: const InputDecoration(
-                                labelText: 'Narration / description',
+                                labelText: 'Narration / description *',
                                 helperText:
                                     'What the ledger shows for this entry.',
                                 isDense: true),
                           ),
                         );
                       }),
+                      SizedBox(
+                        width: 200,
+                        child: TextField(
+                          key: const ValueKey('journal-reference'),
+                          controller: _reference,
+                          decoration: const InputDecoration(
+                              labelText: 'Reference (optional)',
+                              hintText: 'e.g. bank ref, invoice no.',
+                              isDense: true),
+                        ),
+                      ),
                       SizedBox(
                         width: 130,
                         child: DropdownButtonFormField<String>(
@@ -572,14 +1047,35 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                         icon: const Icon(Icons.event, size: 16),
                         label: Text(DateFormat('d MMM yyyy').format(_date)),
                       ),
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        OutlinedButton.icon(
+                          onPressed: _attach,
+                          icon: const Icon(Icons.attach_file, size: 16),
+                          label: Text(
+                              _attachmentData == null
+                                  ? 'Attach document (optional)'
+                                  : 'Attached: $_attachmentName',
+                              overflow: TextOverflow.ellipsis),
+                        ),
+                        if (_attachmentData != null)
+                          IconButton(
+                            tooltip: 'Remove attachment',
+                            onPressed: () => setState(() {
+                              _attachmentData = null;
+                              _attachmentName = '';
+                            }),
+                            icon: const Icon(Icons.close, size: 16),
+                          ),
+                      ]),
                     ]),
               ),
               const SizedBox(height: AppSpace.md),
               WorkPanel(
                 key: const ValueKey('journal-entry-lines'),
                 title: '2 · Debit and credit lines',
-                subtitle: 'Any number of lines. The two sides must add up '
-                    'to the same amount.',
+                subtitle: 'Search any account on each line — client, '
+                    'agent, vendor, bank, cash, expense. The two sides '
+                    'must add up equal.',
                 bodyPadding: EdgeInsets.zero,
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -610,7 +1106,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             ]);
 
     void postNow() {
-      if (_balanced && !_saving) _save(accounts);
+      if (balanced && !_saving) _save(accounts, parties);
     }
 
     return CallbackShortcuts(
@@ -620,130 +1116,119 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
         const SingleActivator(LogicalKeyboardKey.enter, meta: true): postNow,
       },
       child: Focus(
-      autofocus: true,
-      child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: LayoutBuilder(builder: (context, box) {
-            final side = box.maxWidth >= 1080;
-            return ListView(
-                controller: _scroll,
-                padding: const EdgeInsets.all(AppSpace.md),
-                children: [
-                  const SectionToolbar(
-                    title: 'Compound Journal Entry',
-                    subtitle: 'A manual double entry with as many debit '
-                        'and credit lines as it needs. It posts only '
-                        'when it balances.',
+        autofocus: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: LayoutBuilder(builder: (context, box) {
+                final side = box.maxWidth >= 1080;
+                return ListView(
+                    controller: _scroll,
+                    padding: const EdgeInsets.all(AppSpace.md),
+                    children: [
+                      const SectionToolbar(
+                        title: 'Journal Voucher',
+                        subtitle: 'The general adjustment entry — '
+                            'refund, vendor payment, loss or any '
+                            'correction. Any head, any account, either '
+                            'side; it posts only when it balances.',
+                      ),
+                      const SizedBox(height: AppSpace.md),
+                      if (side)
+                        Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: form(true)),
+                              const SizedBox(width: AppSpace.md),
+                              SizedBox(width: 320, child: summary),
+                            ])
+                      else ...[
+                        form(box.maxWidth >= 700),
+                        const SizedBox(height: AppSpace.md),
+                        summary,
+                      ],
+                    ]);
+              }),
+            ),
+            Container(
+              decoration: BoxDecoration(
+                color: cc.surface,
+                border: Border(top: BorderSide(color: cc.line)),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x14004577),
+                    blurRadius: 18,
+                    offset: Offset(0, -5),
                   ),
-                  const SizedBox(height: AppSpace.md),
-                  if (side)
-                    Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: form(true)),
-                          const SizedBox(width: AppSpace.md),
-                          SizedBox(width: 320, child: summary),
-                        ])
-                  else ...[
-                    form(box.maxWidth >= 700),
-                    const SizedBox(height: AppSpace.md),
-                    summary,
-                  ],
-                ]);
-          }),
-        ),
-        // Pinned totals + Post bar — always on screen, however many
-        // lines the entry grows to. Raised (e2 upward shadow, the
-        // builder _ActionBar's) so it reads as a bar floating above
-        // the page, not a page footer (§2.6).
-        Container(
-          decoration: BoxDecoration(
-            color: cc.surface,
-            border: Border(top: BorderSide(color: cc.line)),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x14004577),
-                blurRadius: 18,
-                offset: Offset(0, -5),
-              ),
-            ],
-          ),
-          padding: const EdgeInsets.symmetric(
-              horizontal: AppSpace.lg, vertical: AppSpace.sm2),
-          child: LayoutBuilder(builder: (context, constraints) {
-            final balanceChip = _balanced
-                ? const StatusChip.confirmed('BALANCED')
-                // Name the actual blocker: amounts can balance
-                // while a line still has no account, and "OUT BY
-                // PKR 0" sent the operator hunting for a difference
-                // that does not exist (audit N-11).
-                : StatusChip.cancelled(
-                    _lines.any((l) => l.accountId == null)
-                        ? 'PICK AN ACCOUNT ON EVERY LINE'
-                        : _drTotal == _crTotal
-                            ? 'EVERY LINE NEEDS AN AMOUNT'
-                            : 'OUT BY ${_rs((_drTotal - _crTotal).abs())}');
-            final postAction = _saving
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child:
-                        CircularProgressIndicator(strokeWidth: 2.5))
-                : FilledButton.icon(
-                    onPressed:
-                        _balanced ? () => _save(accounts) : null,
-                    // Ice primary when balanced (the console's
-                    // accent grammar); the disabled state is the
-                    // theme's, exactly as before.
-                    style: FilledButton.styleFrom(
-                        backgroundColor: cc.ink800,
-                        foregroundColor: cc.onAccent,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 24, vertical: 15)),
-                    icon: const Icon(Icons.post_add, size: 17),
-                    label: const Tooltip(
-                        message: 'Ctrl+Enter', child: Text('Post journal')),
-                  );
-            // Below 640 the chip wraps ALONE onto its own line so
-            // totals + Post always share one row on a phone (§2.6).
-            if (constraints.maxWidth < 640) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(children: [
-                    Flexible(child: _total('DEBITS', _drTotal)),
-                    const SizedBox(width: AppSpace.sm),
-                    Flexible(child: _total('CREDITS', _crTotal)),
-                    const SizedBox(width: AppSpace.sm),
-                    postAction,
-                  ]),
-                  const SizedBox(height: AppSpace.sm),
-                  balanceChip,
                 ],
-              );
-            }
-            return Row(children: [
-              _total('DEBITS', _drTotal),
-              const SizedBox(width: AppSpace.lg),
-              _total('CREDITS', _crTotal),
-              const SizedBox(width: AppSpace.lg),
-              balanceChip,
-              const Spacer(),
-              postAction,
-            ]);
-          }),
+              ),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.lg, vertical: AppSpace.sm2),
+              child: LayoutBuilder(builder: (context, constraints) {
+                final balanceChip = balanced
+                    ? const StatusChip.confirmed('BALANCED')
+                    : StatusChip.cancelled(
+                        _lines.any((l) => l.accountId == null)
+                            ? 'PICK AN ACCOUNT ON EVERY LINE'
+                            : !allParties
+                                ? 'PICK AN ACCOUNT ON EVERY LINE'
+                                : _drTotal == _crTotal
+                                    ? 'EVERY LINE NEEDS AN AMOUNT'
+                                    : 'OUT BY ${_rs((_drTotal - _crTotal).abs())}');
+                final postAction = _saving
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2.5))
+                    : FilledButton.icon(
+                        onPressed: balanced
+                            ? () => _save(accounts, parties)
+                            : null,
+                        style: FilledButton.styleFrom(
+                            backgroundColor: cc.ink800,
+                            foregroundColor: cc.onAccent,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 24, vertical: 15)),
+                        icon: const Icon(Icons.post_add, size: 17),
+                        label: const Tooltip(
+                            message: 'Ctrl+Enter',
+                            child: Text('Post journal')),
+                      );
+                if (constraints.maxWidth < 640) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(children: [
+                        Flexible(child: _total('DEBITS', _drTotal)),
+                        const SizedBox(width: AppSpace.sm),
+                        Flexible(child: _total('CREDITS', _crTotal)),
+                        const SizedBox(width: AppSpace.sm),
+                        postAction,
+                      ]),
+                      const SizedBox(height: AppSpace.sm),
+                      balanceChip,
+                    ],
+                  );
+                }
+                return Row(children: [
+                  _total('DEBITS', _drTotal),
+                  const SizedBox(width: AppSpace.lg),
+                  _total('CREDITS', _crTotal),
+                  const SizedBox(width: AppSpace.lg),
+                  balanceChip,
+                  const Spacer(),
+                  postAction,
+                ]);
+              }),
+            ),
+          ],
         ),
-      ],
-      ),
       ),
     );
   }
 
-  /// One side's running total in the pinned bar: letterspaced label
-  /// over a tabular figure, so the two totals line up digit for digit.
   Widget _total(String label, num value) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -757,9 +1242,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             overflow: TextOverflow.ellipsis,
             style: AppType.h3().copyWith(
                 fontSize: 14,
-                fontFeatures: const [
-                  FontFeature.tabularFigures()
-                ])),
+                fontFeatures: const [FontFeature.tabularFigures()])),
       ],
     );
   }

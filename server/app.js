@@ -3757,7 +3757,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
                   debitAccountId: `cos_${s.dept}`, creditAccountId: "ap",
                   amountPkr: c.costPkr, partyId: c.vendorId, dept: s.dept,
                   invoiceId: number,
-                  description: `Cost of invoice ${number} — Line ${n + 1}: ${items[n].title} — ${c.vendorName}${c.billRef ? ` — Bill ${c.billRef}` : ""}${c.fx ? ` — ${sp.fxNote(c.fx)}` : ""}`,
+                  // Per-pax working on the bill, as everywhere: one
+                  // posting row is one traveller.
+                  description: `Cost of invoice ${number} — Line ${n + 1}: ${items[n].title} — ${c.vendorName} — ${c.fx ? `${c.fx.currency} ${c.fx.amount} per person × 1 person = ${c.fx.currency} ${c.fx.amount} at ${c.fx.rate} = PKR ${c.costPkr}` : `PKR ${c.costPkr} per person × 1 person = PKR ${c.costPkr}`}${c.billRef ? ` — Bill ${c.billRef}` : ""}`,
                   refNo: bill, currency: c.fx ? c.fx.currency : "PKR",
                   fxRate: c.fx ? c.fx.rate : 1,
                   amountFx: c.fx ? c.fx.amount : 0,
