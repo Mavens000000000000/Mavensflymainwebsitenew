@@ -1495,8 +1495,8 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
       text: (b) => [
         for (final c in b.components)
           opsDeskStatus(b, c).isEmpty
-              ? bookingSpecFor(c.kind).label
-              : '${bookingSpecFor(c.kind).label} (${opsDeskStatus(b, c)})',
+              ? componentServiceLabel(c)
+              : '${componentServiceLabel(c)} (${opsDeskStatus(b, c)})',
       ].join(', '),
     ),
     AppColumn(
@@ -1728,7 +1728,7 @@ Widget bookingCrmPeek(
           stageChip(b.stage),
           if (b.isTravelReady) const StatusChip.confirmed('READY'),
           for (final c in b.components)
-            StatusPill(bookingSpecFor(c.kind).label, cc.textTertiary),
+            StatusPill(componentServiceLabel(c), cc.textTertiary),
         ],
       ),
       const SizedBox(height: AppSpace.sm),

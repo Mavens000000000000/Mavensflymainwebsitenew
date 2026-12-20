@@ -631,6 +631,38 @@ const kBookingSpecs = <String, BookingSpec>{
 BookingSpec bookingSpecFor(String? kind) =>
     kBookingSpecs[(kind ?? '').trim()] ?? kOtherSpec;
 
+/// The service a component actually is, for its chip/label.
+///
+/// A booking made from an invoice line carries the entered line in
+/// fields['title'] ("Hotel · Badar Al Maasa", "Umrah Visa · ..."), and
+/// older bookings were stamped with the invoice DEPARTMENT's kind on
+/// every leg — Gill Travel's Quick view showed ten AIR TICKET chips for
+/// a mixed booking (owner, 20 Dec). The entered wording names the real
+/// service, so it wins over a stamped kind; a component with no entered
+/// title keeps its own kind exactly as before.
+String componentServiceKind(BookingComponent c) {
+  final title = '${c.fields['title'] ?? ''}'.trim().toLowerCase();
+  if (title.isNotEmpty) {
+    final head = title.split(RegExp(r'[·—-]')).first.trim();
+    if (RegExp(r'^(air ticket|flight|ticket)').hasMatch(head)) {
+      return 'flight';
+    }
+    if (head.startsWith('group ticket')) return 'groupTicket';
+    if (head.startsWith('hotel')) return 'hotel';
+    if (RegExp(r'^(umrah |hajj )?visa').hasMatch(head)) return 'visa';
+    if (head.startsWith('transport')) return 'transport';
+    if (head.startsWith('umrah')) return 'umrah';
+    if (head.startsWith('hajj')) return 'hajj';
+    if (head.startsWith('tour')) return 'tour';
+  }
+  return c.kind;
+}
+
+/// The chip label for a component: its own service, never the
+/// department's. See [componentServiceKind].
+String componentServiceLabel(BookingComponent c) =>
+    bookingSpecFor(componentServiceKind(c)).label;
+
 /// The tasks a freshly added component starts with.
 List<BookingTask> tasksForComponent(
   BookingComponent c, {

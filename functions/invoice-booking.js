@@ -13,16 +13,19 @@ const KIND = { ticketing: "flight", groupTickets: "flight", hotels: "hotel",
  * every leg became kind "other" and its invoice line regenerated as
  * "Other service", losing the entered detail. */
 function kindOfItem(it, dept) {
-  if (KIND[dept]) return KIND[dept];
-  const head = String((it || {}).title || "").split("·")[0].trim()
+  // The entered line names its own service and wins over the invoice
+  // department: a ticketing-department invoice of hotels and visas is
+  // not ten air tickets (Gill Travel Quick view, owner 20 Dec). The
+  // department only answers when the line itself names nothing.
+  const head = String((it || {}).title || "").split(/[·—-]/)[0].trim()
     .toLowerCase();
   if (/^(air ticket|flight|ticket)/.test(head)) return "flight";
   if (/^hotel/.test(head)) return "hotel";
-  if (/^visa/.test(head)) return "visa";
+  if (/^(umrah |hajj )?visa/.test(head)) return "visa";
   if (/^transport/.test(head)) return "transport";
   if (/^(umrah|hajj)/.test(head)) return "umrah";
   if (/^tour/.test(head)) return "tour";
-  return "other";
+  return KIND[dept] || "other";
 }
 const text = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
 const num = (v) => (Number.isFinite(Number(v))

@@ -1057,7 +1057,7 @@ class _ComponentTile extends StatelessWidget {
       onTap: onTap,
       title: Row(children: [
         Flexible(
-            child: Text(spec.label,
+            child: Text(componentServiceLabel(c),
                 style: AppType.h3().copyWith(fontSize: 13.5))),
         const SizedBox(width: 6),
         StatusPill(
