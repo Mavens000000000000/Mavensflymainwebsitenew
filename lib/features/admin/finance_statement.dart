@@ -13,7 +13,9 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/export/exporter.dart';
+import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/utils/export/statement_pdf.dart';
+import '../../core/utils/export/voucher_pdf.dart' show printVoucherPdf;
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/document_email.dart';
 import '../../data/finance_providers.dart';
@@ -21,10 +23,18 @@ import '../../data/invoice_costs.dart' show costStatementDetails;
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/models/cms_models.dart'
-    show InvoiceDoc, kServiceCategories, serviceCategoryLabel, serviceCategoryOf;
+    show
+        Department,
+        InvoiceDoc,
+        kServiceCategories,
+        serviceCategoryLabel,
+        serviceCategoryOf;
 import '../../data/models/finance_models.dart';
+import '../../data/repositories.dart' show paymentSettingsProvider;
+import 'admin_invoices.dart' show showInvoiceEditor;
 import 'admin_providers.dart';
 import 'invoice_posting_queue.dart';
+import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
 import 'widgets/console_components.dart';
@@ -165,6 +175,23 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
 
   /// The first entry of the account on screen: where all time starts.
   DateTime? _firstEntry;
+
+  /// The computed statement, kept between rebuilds (owner, 20 Dec:
+  /// statement screen stuck, page waiting). Building every detailed
+  /// line of a big account in build() cost ~0.6s on a fast desktop
+  /// VM for 3,000 lines — and build runs again on every keystroke,
+  /// stream emission and tap, so the page never settled. The lines
+  /// are computed once per (party, period, service, ledger snapshot,
+  /// invoice snapshot) and reused until one of those changes.
+  String? _stmtCacheKey;
+  List<StatementLine> _stmtCacheLines = const [];
+  List<FinTxn> _stmtCacheTxns = const [];
+  num _stmtCacheOpening = 0;
+  num _stmtCacheFxOpening = 0;
+  num _stmtCacheFxPosted = 0;
+  bool _stmtCacheAnyFx = false;
+  String _stmtCacheCur = kVendorStatementCurrency;
+  List<num> _stmtCacheAging = const [0, 0, 0, 0];
 
   void _choosePreset(String p) => setState(() {
         _preset = p;
@@ -382,6 +409,26 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     final txns = txnsAsync.value!;
     final party = widget.fixedParty ??
         parties.where((p) => p.id == _partyId).firstOrNull;
+    // The account list's balances and entry counts in ONE pass over
+    // the ledger. Per row it was parties x ledger (800 agents x
+    // 20,000 vouchers, twice a row) inside build — the list itself
+    // froze the page before any statement opened (20 Dec).
+    final listBalances = <String, num>{};
+    final listEntries = <String, int>{};
+    if (party == null) {
+      final byId = {for (final p in parties) p.id: p};
+      for (final p in parties) {
+        listBalances[p.id] = p.openingPkr;
+      }
+      for (final t in txns) {
+        if (t.voided || !t.approved) continue;
+        final owner = byId[t.partyId];
+        if (owner == null) continue;
+        listBalances[owner.id] =
+            (listBalances[owner.id] ?? 0) + partySignedAmount(owner, t);
+        listEntries[owner.id] = (listEntries[owner.id] ?? 0) + 1;
+      }
+    }
     // Every approved entry of the account, whatever its balance is.
     final history = party == null
         ? const <FinTxn>[]
@@ -411,15 +458,41 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     var stmtCur = kVendorStatementCurrency;
     // Exchange gain (+) or loss (−) already posted inside the period.
     num fxPosted = 0;
-    final lines = <StatementLine>[];
+    var lines = <StatementLine>[];
+    // The ledger entry behind each line, same index: a statement row
+    // opens its invoice or voucher (owner, 20 Dec), it is not a dead
+    // line of figures.
+    var lineTxns = <FinTxn>[];
     List<num> aging = const [0, 0, 0, 0];
-    if (party != null) {
+    final invoicesList =
+        ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final stmtKey = party == null
+        ? null
+        : '${party.id}|${range.start}|${range.end}|$_service|'
+            '${identityHashCode(txns)}|${txns.length}|'
+            '${identityHashCode(invoicesList)}|${invoicesList.length}';
+    if (party != null && stmtKey == _stmtCacheKey) {
+      lines = _stmtCacheLines;
+      lineTxns = _stmtCacheTxns;
+      opening = _stmtCacheOpening;
+      fxOpening = _stmtCacheFxOpening;
+      fxPosted = _stmtCacheFxPosted;
+      anyFx = _stmtCacheAnyFx;
+      stmtCur = _stmtCacheCur;
+      aging = _stmtCacheAging;
+    } else if (party != null) {
       opening = party.openingPkr;
       final invoiceByNumber = <String, InvoiceDoc>{
-        for (final d
-            in ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[])
+        for (final d in invoicesList)
           if (d.kind == 'invoice') d.number: d,
       };
+      // Invoice detail strings, once per invoice: the same invoice
+      // can stand on several lines, and building its travellers'
+      // detail is the expensive string work in this loop.
+      final detailCache = <String, List<String>>{};
+      List<String> detailsOf(InvoiceDoc? d) => d == null
+          ? const []
+          : detailCache.putIfAbsent(d.number, () => d.detailLines);
       final mine = txns
           .where((t) =>
               !t.voided &&
@@ -493,11 +566,15 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
             // Every service of the invoice, on the invoice's own line
             // only: a payment against it does not repeat them.
             if (t.voucher == VoucherType.sale)
-              ...?invoiceByNumber[t.refNo]?.detailLines,
+              ...detailsOf(invoiceByNumber[t.refNo]),
             // A vendor bill carries its own service whole in the
             // vendor's ledger/statement — hotel, airline, visa,
             // travellers — and no other service of the invoice.
-            ...costStatementDetails(t, invoiceByNumber.values),
+            ...costStatementDetails(t, [
+              if (invoiceByNumber[t.refNo.split('-COST-').first]
+                  case final InvoiceDoc inv)
+                inv,
+            ]),
           ].join('\n'),
           invoiceNo: statementInvoiceNo(t, invoiceByNumber),
           passenger: t.voucher == VoucherType.sale
@@ -514,6 +591,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           fxDiff: fxDiff,
           fxPosting: isFxPost,
         ));
+        lineTxns.add(t);
       }
       // As of the statement's own period end — a Jan–Mar statement
       // must not print today's buckets under a Jan–Mar heading.
@@ -528,6 +606,15 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       // end is exactly when payments land.
       aging = partyAging(party, txns.where(_inScope).toList(),
           rangeEnd.subtract(const Duration(milliseconds: 1)));
+      _stmtCacheKey = stmtKey;
+      _stmtCacheLines = lines;
+      _stmtCacheTxns = lineTxns;
+      _stmtCacheOpening = opening;
+      _stmtCacheFxOpening = fxOpening;
+      _stmtCacheFxPosted = fxPosted;
+      _stmtCacheAnyFx = anyFx;
+      _stmtCacheCur = stmtCur;
+      _stmtCacheAging = aging;
     }
     final closing = lines.isEmpty ? opening : lines.last.balance;
     final totalDebit = lines.fold<num>(0, (a, l) => a + l.debit);
@@ -536,6 +623,16 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         ? FxStatement(stmtCur, fxOpening, lines)
         : null;
     final fxToPost = fx == null ? 0 : fx.gain - fxPosted;
+    // Owner, 20 Dec: the CEO and the Accounts & Finance Manager may
+    // change an entry from the statement; every other reader opens
+    // and downloads only.
+    final me = ref.watch(staffSelfProvider).value;
+    final canEditEntries = canEditStatementEntries(
+      isCeo: me?.department == Department.superAdmin,
+      worksAccounts: me?.worksAccounts ?? false,
+      staffRole: me?.role ?? '',
+      finance: perms,
+    );
 
     return TablePageColumn(
       children: [
@@ -557,7 +654,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   '${_d.format(range.end)}'
                   '${_range == null ? ' (all time)' : ''}',
           actions: [
-            if (perms.can('post'))
+            if (canEditEntries && perms.can('post'))
               OutlinedButton.icon(
                 onPressed:
                     _importing ? null : () => _runImport(context),
@@ -939,15 +1036,169 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         ),
         const SizedBox(height: AppSpace.md),
         if (party == null)
-          const Expanded(
-            child: EmptyState.noneExist(
-              icon: Icons.description_outlined,
-              title: 'No party selected',
-              message: 'Select a customer or B2B agent above to '
-                  'build their statement.',
-            ),
+          // The statements list (owner, 20 Dec): every customer or
+          // B2B agent account, its balance and entry count, one tap
+          // to its statement. The search picker above still works.
+          Expanded(
+            child: parties.isEmpty
+                ? EmptyState.noneExist(
+                    icon: Icons.description_outlined,
+                    title: _type == 'agent'
+                        ? 'No travel agents yet'
+                        : 'No customers yet',
+                    message: _type == 'agent'
+                        ? 'Agent accounts are made in Travel Agents; '
+                            'their statements appear here.'
+                        : 'Customer accounts appear here once they '
+                            'are made.',
+                  )
+                : ListView.separated(
+                    key: const ValueKey('statement-party-list'),
+                    itemCount: parties.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: 6),
+                    itemBuilder: (context, i) {
+                      final p = parties[i];
+                      final bal = listBalances[p.id] ?? p.openingPkr;
+                      final entries = listEntries[p.id] ?? 0;
+                      return Container(
+                        decoration: BoxDecoration(
+                          color: cc.surface,
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.md),
+                          border: Border.all(color: cc.line),
+                          boxShadow: AppShadows.e1,
+                        ),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: ListTile(
+                            key: ValueKey('statement-party-${p.id}'),
+                            dense: true,
+                            onTap: () =>
+                                setState(() => _partyId = p.id),
+                            leading: CircleAvatar(
+                              radius: 16,
+                              backgroundColor: cc.ink100,
+                              child: Text(
+                                  p.name.isEmpty ? '?' : p.name[0],
+                                  style: AppType.h3(color: cc.ink800)
+                                      .copyWith(fontSize: 13)),
+                            ),
+                            title: Text(p.name,
+                                style:
+                                    AppType.h3().copyWith(fontSize: 14)),
+                            subtitle: Text(
+                                [
+                                  if (p.code.isNotEmpty) p.code,
+                                  if (p.phone.isNotEmpty) p.phone,
+                                  '$entries '
+                                      '${entries == 1 ? 'entry' : 'entries'}',
+                                  'tap for statement',
+                                ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppType.bodySmall()
+                                    .copyWith(fontSize: 11)),
+                            trailing: Column(
+                              crossAxisAlignment:
+                                  CrossAxisAlignment.end,
+                              mainAxisAlignment:
+                                  MainAxisAlignment.center,
+                              children: [
+                                Text('Rs ${_rs(bal)}',
+                                    softWrap: false,
+                                    style: AppType.h3().copyWith(
+                                        fontSize: 15,
+                                        color: bal > 0
+                                            ? (p.isReceivable
+                                                ? cc.success
+                                                : cc.error)
+                                            : AppColors.textTertiary,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures()
+                                        ])),
+                                Text(
+                                    p.isReceivable
+                                        ? 'owes us'
+                                        : 'we owe',
+                                    style: AppType.bodySmall()
+                                        .copyWith(fontSize: 10)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
           )
         else ...[
+          // The account on screen, named like a document: who, which
+          // book, what period, and whether this reader may change
+          // entries or only open and download them.
+          Container(
+            key: const ValueKey('statement-party-banner'),
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.lg, vertical: AppSpace.smd),
+            decoration: BoxDecoration(
+              gradient: AppColors.inkGradient,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              boxShadow: AppShadows.e1,
+            ),
+            child: Wrap(
+              spacing: AppSpace.lg,
+              runSpacing: AppSpace.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                CircleAvatar(
+                  radius: 20,
+                  backgroundColor: Colors.white.withValues(alpha: .14),
+                  child: Text(party.name.isEmpty ? '?' : party.name[0],
+                      style: AppType.h3(color: Colors.white)),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(party.name,
+                        style: AppType.h3(color: Colors.white)
+                            .copyWith(fontSize: 17)),
+                    Text(
+                        [
+                          party.isAgent
+                              ? 'B2B Travel Agent'
+                              : party.type == 'vendor'
+                                  ? 'Vendor'
+                                  : 'Customer',
+                          if (party.code.isNotEmpty) party.code,
+                          if (party.phone.isNotEmpty) party.phone,
+                        ].join('  ·  '),
+                        style: AppType.bodySmall(
+                                color: AppColors.textOnDarkFaint)
+                            .copyWith(fontSize: 11.5)),
+                  ],
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: .12),
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    border: Border.all(color: AppColors.heroTileLine),
+                  ),
+                  child: Text(
+                      canEditEntries
+                          ? 'Tap an entry to open or edit it'
+                          : 'Tap an entry to open or download it',
+                      style: AppType.bodySmall(color: Colors.white)
+                          .copyWith(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpace.md),
           // The four figures used to sit in StatCards ABOVE the
           // table: an operator reading line 40 could not see the
           // Closing balance without scrolling up (§2.19). They now
@@ -964,6 +1215,38 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           Expanded(
             child: AppTable<StatementLine>(
               rows: lines,
+              // Every ledger entry opens (owner, 20 Dec): invoice,
+              // voucher, receipt, journal — whatever was added.
+              onOpen: (l) {
+                final i = lines.indexOf(l);
+                if (i < 0 || i >= lineTxns.length) return;
+                showStatementEntry(context,
+                    party: party,
+                    txn: lineTxns[i],
+                    line: l,
+                    canEdit: canEditEntries);
+              },
+              actionsWidth: 96,
+              rowActions: (ctx, l) => [
+                IconButton(
+                  key: ValueKey('statement-open-${l.ref}'),
+                  iconSize: 17,
+                  tooltip: canEditEntries
+                      ? 'Open / edit entry'
+                      : 'Open entry',
+                  icon: Icon(Icons.open_in_new_outlined,
+                      color: cc.ink500),
+                  onPressed: () {
+                    final i = lines.indexOf(l);
+                    if (i < 0 || i >= lineTxns.length) return;
+                    showStatementEntry(ctx,
+                        party: party,
+                        txn: lineTxns[i],
+                        line: l,
+                        canEdit: canEditEntries);
+                  },
+                ),
+              ],
               rowId: (l) =>
                   '${l.date.millisecondsSinceEpoch}|${l.ref}|'
                   '${l.debit}|${l.credit}|${l.balance}',
@@ -1224,7 +1507,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   key: const ValueKey('statement-fx-gain'),
                   style: AppType.bodySmall(color: cc.textSecondary)),
             ),
-          if (fx != null && fxToPost != 0 && perms.can('post'))
+          if (fx != null && fxToPost != 0 && canEditEntries && perms.can('post'))
             Padding(
               padding: const EdgeInsets.only(top: AppSpace.sm),
               child: Align(
@@ -1565,6 +1848,571 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         ],
       ),
     );
+  }
+}
+
+Widget _entrySection(String label) => Padding(
+      padding: const EdgeInsets.only(top: AppSpace.lg, bottom: AppSpace.sm),
+      child: Text(label, style: AppType.eyebrow(color: cc.textTertiary)),
+    );
+
+/// A travel block (hotels / transport / flights) as readable lines:
+/// every entered field, nothing dropped.
+String _travelText(Object? value) {
+  if (value is List) {
+    return [
+      for (final e in value)
+        if (e is Map)
+          [
+            for (final kv in e.entries)
+              if ('${kv.value}'.trim().isNotEmpty) '${kv.key}: ${kv.value}',
+          ].join(' · ')
+        else
+          '$e',
+    ].where((s) => s.isNotEmpty).join('\n');
+  }
+  if (value is Map) {
+    return [
+      for (final kv in value.entries)
+        if ('${kv.value}'.trim().isNotEmpty) '${kv.key}: ${kv.value}',
+    ].join(' · ');
+  }
+  return '$value';
+}
+
+/// Opens one ledger entry from a statement (owner, 20 Dec): the
+/// invoice, voucher, receipt or journal behind the line, whole.
+/// Every reader may view and download it; only the CEO and the
+/// Accounts & Finance Manager ([canEdit]) may change it from here.
+void showStatementEntry(
+  BuildContext context, {
+  required Party party,
+  required FinTxn txn,
+  required StatementLine line,
+  required bool canEdit,
+}) {
+  showDialog<void>(
+    context: context,
+    builder: (_) => _StatementEntryDialog(
+        party: party, txn: txn, line: line, canEdit: canEdit),
+  );
+}
+
+class _StatementEntryDialog extends ConsumerWidget {
+  const _StatementEntryDialog({
+    required this.party,
+    required this.txn,
+    required this.line,
+    required this.canEdit,
+  });
+
+  final Party party;
+  final FinTxn txn;
+  final StatementLine line;
+  final bool canEdit;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final d = DateFormat('d MMM yyyy');
+    final n = MoneyFormat();
+    String rs(num v) => 'Rs ${n.format(v)}';
+    final accounts = {
+      for (final a in ref.watch(finAccountsProvider).value ??
+          const <FinAccount>[])
+        a.id: a.name,
+    };
+    final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final byNumber = {
+      for (final doc in docs)
+        if (doc.kind == 'invoice') doc.number: doc,
+    };
+    final invoiceNo = line.invoiceNo.isNotEmpty
+        ? line.invoiceNo
+        : statementInvoiceNo(txn, byNumber);
+    InvoiceDoc? doc;
+    for (final x in docs) {
+      if ((txn.invoiceId != null && x.id == txn.invoiceId) ||
+          x.number == txn.refNo ||
+          (invoiceNo.isNotEmpty && x.number == invoiceNo)) {
+        doc = x;
+        break;
+      }
+    }
+    final bank = ref.watch(paymentSettingsProvider).value;
+    final settings = ref.watch(docSettingsProvider).value;
+    final detailLines = line.details
+        .split('\n')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    // Every leg of a multi-leg journal (same voucher number), so the
+    // popup shows the whole voucher, not only this account's leg.
+    final allTxns = ref.watch(finTxnsProvider).value ?? const <FinTxn>[];
+    final legs = txn.voucher == VoucherType.journal
+        ? [
+            for (final t in allTxns)
+              if (t.voucher == VoucherType.journal &&
+                  t.refNo == txn.refNo &&
+                  !t.voided)
+                t,
+          ]
+        : const <FinTxn>[];
+    final partyNames = {
+      for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
+        p.id: p.name,
+    };
+
+    return AlertDialog(
+      key: const ValueKey('statement-entry-dialog'),
+      title: Row(children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                  doc != null
+                      ? (doc.kind == 'receipt'
+                          ? 'Receipt ${doc.number}'
+                          : 'Invoice ${doc.number}')
+                      : '${line.voucherLabel} ${txn.refNo}',
+                  style: AppType.h2Page()),
+              Text(
+                  '${party.name}  ·  ${d.format(txn.date)}'
+                  '${canEdit ? '' : '  ·  View only'}',
+                  style: AppType.bodySmall(color: cc.textSecondary)),
+            ],
+          ),
+        ),
+        Container(
+          padding:
+              const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: cc.ink100,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+          ),
+          child: Text(line.voucherLabel,
+              style: AppType.bodySmall(color: cc.ink800)
+                  .copyWith(fontWeight: FontWeight.w700, fontSize: 11)),
+        ),
+      ]),
+      content: SizedBox(
+        width: dialogWidth(context, 720),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Owner, 20 Dec: click par popup mein poori detail —
+              // har entry type A-to-Z, jo kuch entered tha sab yahin.
+              _entrySection('ENTRY'),
+              DetailRow('Voucher', line.voucherLabel),
+              DetailRow('Reference', txn.refNo),
+              DetailRow('Date', d.format(txn.date)),
+              DetailRow(
+                  'Account',
+                  '${party.name}'
+                  '${party.code.isEmpty ? '' : ' · ${party.code}'}'
+                  ' · ${party.type}'),
+              if (party.phone.isNotEmpty)
+                DetailRow('Account phone', party.phone),
+              if (party.email.isNotEmpty)
+                DetailRow('Account email', party.email),
+              DetailRow('Narration', txn.description),
+              if (txn.serviceLabel.isNotEmpty)
+                DetailRow('Service', txn.serviceLabel),
+              if (txn.dept != null && txn.dept!.isNotEmpty)
+                DetailRow('Department', serviceCategoryLabel(txn.dept)),
+              DetailRow('Debit account',
+                  '${accounts[txn.debitAccountId] ?? txn.debitAccountId}'
+                  '  ·  ${rs(txn.amountPkr)}'),
+              DetailRow('Credit account',
+                  '${accounts[txn.creditAccountId] ?? txn.creditAccountId}'
+                  '  ·  ${rs(txn.amountPkr)}'),
+              DetailRow('Amount', rs(txn.amountPkr)),
+              if (txn.currency != 'PKR' && txn.amountFx > 0)
+                DetailRow('In ${txn.currency}',
+                    '${txn.currency} ${n.format(txn.amountFx)} '
+                    'at ${txn.fxRate} = ${rs(txn.amountPkr)}'),
+              DetailRow('Debit on statement',
+                  line.debit == 0 ? '—' : rs(line.debit)),
+              DetailRow('Credit on statement',
+                  line.credit == 0 ? '—' : rs(line.credit)),
+              DetailRow('Balance after', rs(line.balance)),
+              if (line.payRef.isNotEmpty)
+                DetailRow('Payment ref', line.payRef),
+              if (txn.billId.isNotEmpty)
+                DetailRow('Bill settled', txn.billId),
+              if (txn.payGroup.isNotEmpty)
+                DetailRow('Payment group', txn.payGroup),
+              if (txn.attachmentName.isNotEmpty)
+                DetailRow('Attachment', txn.attachmentName),
+              DetailRow(
+                  'Status',
+                  txn.voided
+                      ? 'Voided'
+                      : txn.approved
+                          ? 'Approved${txn.reconciled ? ' · Reconciled' : ''}'
+                          : 'Pending approval'),
+              if (txn.createdBy.isNotEmpty)
+                DetailRow('Entered by', txn.createdBy),
+              if (txn.createdAt != null)
+                DetailRow('Entered on', d.format(txn.createdAt!)),
+              if (txn.details.isNotEmpty) ...[
+                _entrySection('SERVICE DETAILS'),
+                for (final f in txn.details) DetailRow(f.l, f.v),
+              ],
+              if (legs.length > 1) ...[
+                _entrySection('JOURNAL LEGS'),
+                for (final leg in legs)
+                  DetailRow(
+                      leg.id == txn.id ? 'This leg' : 'Leg',
+                      'Dr ${accounts[leg.debitAccountId] ?? leg.debitAccountId}'
+                      '  ·  Cr ${accounts[leg.creditAccountId] ?? leg.creditAccountId}'
+                      '  ·  ${rs(leg.amountPkr)}'
+                      '${leg.partyId == null || partyNames[leg.partyId] == null ? '' : '  ·  ${partyNames[leg.partyId]}'}'
+                      '${leg.description.isEmpty ? '' : '\n${leg.description}'}'),
+              ],
+              if (doc != null) ...[
+                _entrySection(
+                    doc.kind == 'receipt' ? 'RECEIPT' : 'INVOICE'),
+                DetailRow('Number', doc.number),
+                DetailRow('Customer / agent', doc.customerName),
+                if (doc.agencyName.isNotEmpty)
+                  DetailRow('Agency', doc.agencyName),
+                if (doc.phone.isNotEmpty) DetailRow('Phone', doc.phone),
+                if (doc.email.isNotEmpty) DetailRow('Email', doc.email),
+                DetailRow('Department',
+                    serviceCategoryLabel(doc.dept)),
+                if (doc.serviceCategory.isNotEmpty)
+                  DetailRow('Service category', doc.serviceCategory),
+                if (doc.bookingNumber.isNotEmpty)
+                  DetailRow('Booking', doc.bookingNumber),
+                if (doc.quotationNumber.isNotEmpty)
+                  DetailRow('Quotation', doc.quotationNumber),
+                if (doc.relatedNumber != null &&
+                    doc.relatedNumber!.isNotEmpty)
+                  DetailRow('Against invoice', doc.relatedNumber!),
+                if (doc.payerName.isNotEmpty)
+                  DetailRow('Paid by', doc.payerName),
+                if (doc.paymentMethod != null &&
+                    doc.paymentMethod!.isNotEmpty)
+                  DetailRow('Payment method', doc.paymentMethod!),
+                if (doc.receiptGroup.isNotEmpty)
+                  DetailRow('Receipt group', doc.receiptGroup),
+                if (doc.createdAt != null)
+                  DetailRow('Issued on', d.format(doc.createdAt!)),
+                if (doc.paidAt != null)
+                  DetailRow('Paid on', d.format(doc.paidAt!)),
+                if (doc.createdBy.isNotEmpty)
+                  DetailRow('Issued by', doc.createdBy),
+                if (doc.isForeign)
+                  DetailRow('Currency',
+                      '${doc.currency} at ${doc.fxRate}'
+                      '${doc.rateSource.isEmpty ? '' : ' (${doc.rateSource})'}'),
+                if (doc.notes.isNotEmpty) DetailRow('Notes', doc.notes),
+                if (doc.terms.isNotEmpty) DetailRow('Terms', doc.terms),
+                _entrySection('LINE ITEMS — FULL DETAIL'),
+                for (final item in doc.items) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, bottom: 2),
+                    child: Row(children: [
+                      Expanded(
+                          child: Text(item.title,
+                              style: AppType.bodySmall()
+                                  .copyWith(
+                                      color: cc.textPrimary,
+                                      fontWeight: FontWeight.w700))),
+                      Text(
+                          '${item.qty} × ${rs(item.unitPkr)}'
+                          '${item.unitFx > 0 ? ' (${doc.currency} ${n.format(item.unitFx)})' : ''}'
+                          '  =  ${rs(item.totalPkr)}',
+                          softWrap: false,
+                          style: AppType.bodySmall().copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ])),
+                    ]),
+                  ),
+                  for (final row in item.detailRows)
+                    Padding(
+                      padding:
+                          const EdgeInsets.only(left: 12, bottom: 2),
+                      child: Text(row,
+                          style: AppType.bodySmall()
+                              .copyWith(color: cc.textSecondary)),
+                    ),
+                ],
+                _entrySection('CALCULATION'),
+                DetailRow('Subtotal', rs(doc.subtotalPkr)),
+                if (doc.discountPct > 0)
+                  DetailRow('Discount %', '${doc.discountPct}%'),
+                if (doc.discountTotalPkr > 0)
+                  DetailRow('Discount', '− ${rs(doc.discountTotalPkr)}'),
+                if (doc.marginPkr > 0)
+                  DetailRow('Margin / service charges',
+                      rs(doc.marginPkr)),
+                if (doc.taxPkr > 0) DetailRow('Tax', rs(doc.taxPkr)),
+                DetailRow('Grand total', rs(doc.totalPkr)),
+                if (doc.isForeign)
+                  DetailRow('Grand total (${doc.currency})',
+                      '${doc.currency} ${n.format(doc.totalFx)}'),
+                DetailRow('Paid', rs(doc.paidPkr)),
+                DetailRow('Balance', rs(doc.balancePkr)),
+                if (doc.isForeign)
+                  DetailRow('Balance (${doc.currency})',
+                      '${doc.currency} ${n.format(doc.balanceFx)}'),
+                DetailRow('Status', doc.status),
+                if (doc.travel.isNotEmpty) ...[
+                  _entrySection('TRAVEL DETAILS'),
+                  for (final e in doc.travel.entries)
+                    DetailRow(e.key, _travelText(e.value)),
+                ],
+              ],
+              if (detailLines.isNotEmpty) ...[
+                _entrySection('STATEMENT DETAIL'),
+                for (final s in detailLines)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(s,
+                        style: AppType.bodySmall()
+                            .copyWith(color: cc.textPrimary)),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+        if (doc != null) ...[
+          OutlinedButton.icon(
+            key: const ValueKey('statement-entry-preview'),
+            icon: const Icon(Icons.visibility_outlined, size: 16),
+            label: const Text('View PDF'),
+            onPressed: () => runPdfGuarded(
+                () => previewInvoicePdf(doc!,
+                    bankDetails: bank, docSettings: settings),
+                label: 'PDF for ${doc!.number}'),
+          ),
+          FilledButton.icon(
+            key: const ValueKey('statement-entry-download'),
+            icon: const Icon(Icons.download_outlined, size: 16),
+            label: Text(doc.kind == 'receipt'
+                ? 'Download receipt'
+                : 'Download invoice'),
+            onPressed: () => runPdfGuarded(
+                () => printInvoicePdf(doc!,
+                    bankDetails: bank, docSettings: settings),
+                label: 'PDF for ${doc!.number}'),
+          ),
+        ] else
+          FilledButton.icon(
+            key: const ValueKey('statement-entry-download'),
+            icon: const Icon(Icons.download_outlined, size: 16),
+            label: const Text('Download voucher'),
+            onPressed: () => runPdfGuarded(
+                () => printVoucherPdf(
+                    txn: txn,
+                    debitAccount:
+                        accounts[txn.debitAccountId] ?? txn.debitAccountId,
+                    creditAccount: accounts[txn.creditAccountId] ??
+                        txn.creditAccountId,
+                    partyName: party.name,
+                    details: detailLines),
+                label: 'voucher PDF'),
+          ),
+        if (canEdit && doc != null && doc.kind != 'receipt')
+          OutlinedButton.icon(
+            key: const ValueKey('statement-entry-edit'),
+            icon: const Icon(Icons.edit_outlined, size: 16),
+            label: const Text('Edit invoice'),
+            onPressed: () {
+              final container = ProviderScope.containerOf(context);
+              Navigator.pop(context);
+              showInvoiceEditor(context, container,
+                  existing: doc, partyType: doc!.partyType);
+            },
+          ),
+        if (canEdit && doc != null && doc.kind == 'receipt')
+          OutlinedButton.icon(
+            key: const ValueKey('statement-entry-edit'),
+            icon: const Icon(Icons.edit_outlined, size: 16),
+            label: const Text('Edit receipt'),
+            onPressed: () => showReceiptEditor(context, ref, doc!),
+          ),
+        if (canEdit && doc == null && !txn.voided)
+          OutlinedButton.icon(
+            key: const ValueKey('statement-entry-edit'),
+            icon: const Icon(Icons.edit_outlined, size: 16),
+            label: const Text('Edit entry'),
+            onPressed: () =>
+                _editEntry(context, ref, party: party, txn: txn),
+          ),
+        if (canEdit && !txn.voided)
+          TextButton.icon(
+            key: const ValueKey('statement-entry-void'),
+            icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
+            label: Text('Void entry',
+                style: TextStyle(color: cc.error)),
+            onPressed: () => _voidEntry(context, ref, txn),
+          ),
+      ],
+    );
+  }
+}
+
+/// The CEO / Finance Manager correction of a hand-posted entry:
+/// date, narration and amount. A sale or receipt is changed on its
+/// invoice/receipt instead, so the document and ledger stay one.
+Future<void> _editEntry(BuildContext context, WidgetRef ref,
+    {required Party party, required FinTxn txn}) async {
+  final narration = TextEditingController(text: txn.description);
+  final amount =
+      TextEditingController(text: '${txn.amountPkr.round()}');
+  var date = txn.date;
+  String? error;
+  var saving = false;
+  await showDialog<void>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) => AlertDialog(
+        title: Text('Edit ${txn.refNo}'),
+        content: SizedBox(
+          width: dialogWidth(context, 460),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (error != null) ...[
+                Text(error!,
+                    style: AppType.bodySmall(color: cc.error)),
+                const SizedBox(height: AppSpace.sm),
+              ],
+              InkWell(
+                key: const ValueKey('statement-entry-date'),
+                onTap: () async {
+                  final picked = await showDatePicker(
+                      context: context,
+                      initialDate: date,
+                      firstDate: DateTime(2015),
+                      lastDate:
+                          DateTime.now().add(const Duration(days: 1)));
+                  if (picked != null) setState(() => date = picked);
+                },
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                      labelText: 'Date',
+                      isDense: true,
+                      suffixIcon:
+                          Icon(Icons.event_outlined, size: 18)),
+                  child: Text(DateFormat('d MMM yyyy').format(date)),
+                ),
+              ),
+              const SizedBox(height: AppSpace.smd),
+              TextField(
+                key: const ValueKey('statement-entry-narration'),
+                controller: narration,
+                decoration:
+                    const InputDecoration(labelText: 'Narration'),
+              ),
+              const SizedBox(height: AppSpace.smd),
+              TextField(
+                key: const ValueKey('statement-entry-amount'),
+                controller: amount,
+                keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true),
+                decoration: const InputDecoration(
+                    labelText: 'Amount (PKR)'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed:
+                  saving ? null : () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          FilledButton(
+            key: const ValueKey('statement-entry-save'),
+            onPressed: saving
+                ? null
+                : () async {
+                    final value = double.tryParse(
+                        amount.text.replaceAll(',', '').trim());
+                    if (value == null || value <= 0) {
+                      setState(() =>
+                          error = 'Enter an amount above zero.');
+                      return;
+                    }
+                    setState(() {
+                      saving = true;
+                      error = null;
+                    });
+                    try {
+                      await ref.read(adminRepoProvider).saveDoc(
+                          'finTxns', txn.id, {
+                        'date': date.toIso8601String(),
+                        'description': narration.text.trim(),
+                        'amountPkr': value,
+                      },
+                          logAs: 'Statement entry ${txn.refNo} '
+                              'edited for ${party.name}');
+                      if (context.mounted) Navigator.pop(context);
+                    } catch (e) {
+                      if (context.mounted) {
+                        setState(() {
+                          saving = false;
+                          error = 'Could not save: $e';
+                        });
+                      }
+                    }
+                  },
+            child: Text(saving ? 'Saving…' : 'Save entry'),
+          ),
+        ],
+      ),
+    ),
+  );
+  narration.dispose();
+  amount.dispose();
+}
+
+Future<void> _voidEntry(
+    BuildContext context, WidgetRef ref, FinTxn txn) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('Void ${txn.refNo}?'),
+      content: Text(
+          'Rs ${MoneyFormat().format(txn.amountPkr)} will be excluded '
+          'from every balance, statement and report, but stays visible '
+          'for the audit trail. Entries are voided, never deleted.'),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel')),
+        FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Void entry')),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  try {
+    await ref.read(adminRepoProvider).saveDoc(
+        'finTxns', txn.id, {'voided': true},
+        logAs: 'Statement entry ${txn.refNo} voided');
+    if (context.mounted) Navigator.pop(context);
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          backgroundColor: cc.error,
+          content: Text('Could not void ${txn.refNo}: $e')));
+    }
   }
 }
 

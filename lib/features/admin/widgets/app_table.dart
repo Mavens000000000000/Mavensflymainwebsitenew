@@ -415,13 +415,34 @@ class _AppTableState<T> extends State<AppTable<T>> {
   /// The rows the operator is actually looking at: searched, then
   /// sorted. Export, select-all and the count all read THIS — one
   /// definition of "what is on screen", so they cannot drift apart.
+  /// Filtered+sorted rows, computed once per (rows, search, sort).
+  /// _filtered is read about ten times in one build (page count,
+  /// page rows, pager, chrome height...); uncached, a 3,000-line
+  /// statement filtered and sorted itself ten times per frame and
+  /// the page sat waiting (owner, 20 Dec).
+  List<T>? _filteredCache;
+  Object? _filteredKey;
+
   List<T> get _filtered {
+    final key = (
+      identityHashCode(widget.rows),
+      widget.rows.length,
+      _m.search,
+      _m.sortId,
+      _m.ascending,
+    );
+    if (_filteredCache != null && _filteredKey == key) {
+      return _filteredCache!;
+    }
     final searched = appTableFilter(widget.rows, widget.columns, _m.search);
     final sortId = _m.sortId;
     final col = sortId == null
         ? null
         : widget.columns.where((c) => c.id == sortId).firstOrNull;
-    return appTableSort(searched, col, _m.ascending);
+    final result = appTableSort(searched, col, _m.ascending);
+    _filteredCache = result;
+    _filteredKey = key;
+    return result;
   }
 
   int get _pageCount =>

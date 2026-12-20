@@ -1627,7 +1627,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       try {
         await DocPdfFonts.init(
           (name) => rootBundle
-              .load('assets/pdf/$name')
+              .load(name.startsWith('google:')
+                  ? 'assets/google_fonts/${name.substring(7)}'
+                  : 'assets/pdf/$name')
               .then((d) => d.buffer.asUint8List()),
         );
       } catch (_) {

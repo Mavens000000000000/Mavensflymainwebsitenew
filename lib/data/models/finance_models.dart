@@ -626,6 +626,30 @@ class FinanceUser {
       );
 }
 
+/// Who may change an entry from a statement (owner, 20 Dec): the CEO
+/// and the Accounts & Finance Manager. Everybody else who can read a
+/// statement may open an entry and download it, never edit or delete.
+///
+/// The manager is recognised by every name the system already gives
+/// that seat: a department/system admin working Accounts, or a finance
+/// record whose role is Finance Manager / Accounts Admin. The
+/// fail-open bridge in finPermsProvider (an accounts login with no
+/// finance record reads as admin) deliberately does NOT count here —
+/// that bridge stops a new hire being locked out of the desk, it does
+/// not make every accounts login the manager.
+bool canEditStatementEntries({
+  required bool isCeo,
+  required bool worksAccounts,
+  required String staffRole,
+  required FinanceUser finance,
+}) =>
+    isCeo ||
+    (worksAccounts &&
+        (staffRole == 'deptAdmin' ||
+            staffRole == 'systemAdmin' ||
+            finance.role == 'financeManager' ||
+            finance.role == 'accountsAdmin'));
+
 /// A cost line inside a booking file (vendor cost for one service).
 class CostLine {
   const CostLine(

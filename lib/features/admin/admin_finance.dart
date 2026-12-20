@@ -3046,6 +3046,11 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
     final perms = ref.watch(finPermsProvider);
     final bookOnly = isPartyBookOnly(ref.watch(staffSelfProvider).value);
     final canEdit = bookOnly || perms.can('parties');
+    // Owner, 20 Dec: Travel Agents is the account book only — create,
+    // edit, disable, delete. No statement opens from here and no
+    // money is written on the screen; an agent's statement is read
+    // in Statements, like a customer's.
+    final accountOnly = _type == 'agent';
     // Loading/denied must not render every party at a zero balance.
     final txnsAsync = bookOnly
         ? const AsyncData(<FinTxn>[])
@@ -3100,9 +3105,13 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
           // the tab had no header and a hand-rolled search box.
           SectionToolbar(
             title: '${typeLabel}s',
+            subtitle: accountOnly
+                ? 'Agent accounts only. Statements and balances '
+                    'live in Statements.'
+                : '',
             count: shown.length,
             actions: [
-            if (perms.can('parties'))
+            if (!accountOnly && perms.can('parties'))
               IconButton(
                 tooltip: 'Import from Excel/CSV '
                     '(columns: name, phone, email, address, cnic, note, '
@@ -3112,7 +3121,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                     : () => _importParties(context),
                 icon: const Icon(Icons.upload_file_outlined, size: 20),
               ),
-            if (perms.can('export')) ...[
+            if (!accountOnly && perms.can('export')) ...[
               IconButton(
                 tooltip: 'Export to Excel (.xlsx)',
                 onPressed: () => _exportParties(csv: true),
@@ -3191,9 +3200,8 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                 'hotel suppliers and ground '
                                 'operators with "New Vendor".',
                           'agent' =>
-                            'Add your B2B sub-agents here with '
-                                'opening balances; each gets a full '
-                                'ledger and statement.',
+                            'Add your B2B sub-agent accounts here. '
+                                'Their statements are in Statements.',
                           _ => 'Customers appear here with their '
                               'receivable balance and full ledger '
                               'statement.',
@@ -3217,16 +3225,12 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                     color: Colors.transparent,
                     child: ListTile(
                           dense: true,
-                          onTap: bookOnly
+                          onTap: bookOnly || accountOnly
                               ? null
-                              // An agent's ledger is read in Agent
-                              // Statements, on the whole screen.
-                              : p.type == 'agent'
-                                  ? () => showPartyStatementDialog(context, p)
-                                  : () => showDialog<void>(
-                                      context: context,
-                                      builder: (_) =>
-                                          _PartyStatementDialog(party: p)),
+                              : () => showDialog<void>(
+                                  context: context,
+                                  builder: (_) =>
+                                      _PartyStatementDialog(party: p)),
                           leading: CircleAvatar(
                             radius: 16,
                             backgroundColor: cc.ink100,
@@ -3247,8 +3251,10 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                     if (p.phone.isNotEmpty) p.phone,
                                     if (p.address.isNotEmpty) p.address,
                                     if (p.note.isNotEmpty) p.note,
-                                    if (!bookOnly) subHeadNames[subHeadIdOf(p)] ?? '',
-                                    if (!bookOnly) 'tap for ledger & aging',
+                                    if (!bookOnly && !accountOnly)
+                                      subHeadNames[subHeadIdOf(p)] ?? '',
+                                    if (!bookOnly && !accountOnly)
+                                      'tap for ledger & aging',
                                   ].join(' · '),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -3265,7 +3271,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (!bookOnly)
+                              if (!bookOnly && !accountOnly)
                               Column(
                                 crossAxisAlignment:
                                     CrossAxisAlignment.end,
@@ -3301,7 +3307,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                 VoidCallback,
                                 bool
                               )>[
-                                if (!bookOnly)
+                                if (!bookOnly && !accountOnly)
                                   (
                                     null,
                                     Icons.description_outlined,
@@ -3807,8 +3813,13 @@ Future<String?> showPartyDialog(
                               decoration: const InputDecoration(
                                   labelText: 'CNIC / Passport no.')),
                         ),
-                        if (!isPartyBookOnly(
-                            ref.read(staffSelfProvider).value))
+                        // Travel Agents is account-only (owner,
+                        // 20 Dec): no money on the screen or in its
+                        // dialog. An existing opening is preserved
+                        // untouched by the save below.
+                        if (forceType != 'agent' &&
+                            !isPartyBookOnly(
+                                ref.read(staffSelfProvider).value))
                         Expanded(
                           // The shared money field: commas parse, the
                           // preview shows the exact figure, and an

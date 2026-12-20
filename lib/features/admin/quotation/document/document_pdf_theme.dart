@@ -32,32 +32,32 @@ class DocPdfColors {
   const DocPdfColors._();
 
   /// Premium navy band gradient top (0312 header, sampled).
-  static const PdfColor navyGradTop = PdfColor.fromInt(0xFF0D2241);
+  static const PdfColor navyGradTop = PdfColor.fromInt(0xFF1C3A63);
 
   /// Premium navy band gradient bottom (0312 header, sampled).
-  static const PdfColor navyGradBottom = PdfColor.fromInt(0xFF10284B);
+  static const PdfColor navyGradBottom = PdfColor.fromInt(0xFF2B4F7E);
 
   /// Base navy — simple bars gradient top (0287, sampled).
-  static const PdfColor navy = PdfColor.fromInt(0xFF0F2547);
+  static const PdfColor navy = PdfColor.fromInt(0xFF23466E);
 
   /// Simple navy bar gradient bottom (0287, sampled).
-  static const PdfColor navyBarBottom = PdfColor.fromInt(0xFF1B3A6B);
+  static const PdfColor navyBarBottom = PdfColor.fromInt(0xFF345A82);
 
   /// Sheets system accent — hairlines, eyebrows, subtotal pills, QR frame.
-  static const PdfColor gold = PdfColor.fromInt(0xFFC9A961);
+  static const PdfColor gold = PdfColor.fromInt(0xFFB49B6D);
 
   /// Pale gold wash for dense subtotal rows (simple theme banding, sampled).
-  static const PdfColor goldWash = PdfColor.fromInt(0xFFF3EAD3);
+  static const PdfColor goldWash = PdfColor.fromInt(0xFFF7F1E3);
 
   /// Warm paper (both samples, sampled).
   static const PdfColor paper = PdfColor.fromInt(0xFFFBFAF7);
   static const PdfColor paperLight = PdfColor.fromInt(0xFFFAFAF8);
   static const PdfColor ink = PdfColor.fromInt(0xFF1F2937);
   static const PdfColor muted = PdfColor.fromInt(0xFF6B7280);
-  static const PdfColor hairline = PdfColor.fromInt(0xFFE3DCCB);
+  static const PdfColor hairline = PdfColor.fromInt(0xFFE9E3D5);
 
   /// Muted light text for use on navy bands.
-  static const PdfColor onNavyMuted = PdfColor.fromInt(0xFFB9C2D0);
+  static const PdfColor onNavyMuted = PdfColor.fromInt(0xFFCBD6E4);
 
   /// Premium navy vertical gradient (header band, investment card,
   /// back-cover band, voucher footers).
@@ -128,7 +128,7 @@ pw.TextStyle tI(double size, PdfColor color, {double? ls}) => pw.TextStyle(
   letterSpacing: ls,
 );
 
-/// Simple sans body (Arimo — metric-compatible with the sample's Arial).
+/// Simple body in the website face (Nunito).
 pw.TextStyle s(
   double size,
   PdfColor color, {
@@ -136,21 +136,21 @@ pw.TextStyle s(
   double? ls,
   double? height,
 }) => pw.TextStyle(
-  font: bold ? DocPdfFonts.simpleBold : DocPdfFonts.simple,
+  font: bold ? DocPdfFonts.websiteBodyBold : DocPdfFonts.websiteBody,
   fontSize: size,
   color: color,
   letterSpacing: ls,
   height: height,
 );
 
-/// The website's face (Inter), used by the quotation.
+/// Website primary faces: Nunito body, Montserrat SemiBold emphasis.
 pw.TextStyle b(
   double size,
   PdfColor color, {
   bool bold = false,
   double? height,
 }) => pw.TextStyle(
-  font: bold ? DocPdfFonts.brandBold : DocPdfFonts.brand,
+  font: bold ? DocPdfFonts.websiteHead : DocPdfFonts.websiteBody,
   fontSize: size,
   color: color,
   height: height,
@@ -162,7 +162,7 @@ pw.TextStyle sI(double size, PdfColor color) =>
 
 /// Simple bar title (Montserrat Bold — the sample's bar typeface).
 pw.TextStyle barT(double size, PdfColor color, {double? ls}) => pw.TextStyle(
-  font: DocPdfFonts.bar,
+  font: DocPdfFonts.websiteHeadBold,
   fontSize: size,
   color: color,
   letterSpacing: ls,
@@ -297,7 +297,7 @@ pw.Widget previewBanner(DocStrings l, {bool show = true}) {
 
 /// Gold hairline (premium band divider) — #C9A961, ~4pt like the sample.
 pw.Widget goldHairline() =>
-    pw.Container(width: double.infinity, height: 4, color: DocPdfColors.gold);
+    pw.Container(width: double.infinity, height: 2, color: DocPdfColors.gold);
 
 /// WHITE premium header (owner, 20 Dec — every print the same):
 /// the actual transparent navy logo left with the kicker beneath it,
@@ -360,17 +360,17 @@ pw.Widget premiumHeaderBand(
             pw.Text(
               l.contactLine(c.managerPhone, c.supportPhone),
               textAlign: blockAlign(l),
-              style: l.h(7, DocPdfColors.navy),
+              style: l.h(8, DocPdfColors.ink),
             ),
             pw.Text(
               c.email,
               textAlign: blockAlign(l),
-              style: l.h(7, DocPdfColors.navy),
+              style: l.h(8, DocPdfColors.ink),
             ),
             pw.Text(
               '${c.website} · ${c.address}',
               textAlign: blockAlign(l),
-              style: l.h(7, DocPdfColors.muted),
+              style: l.h(8, DocPdfColors.ink),
             ),
           ],
         ),
@@ -426,7 +426,7 @@ pw.Widget docMetaStrip(List<DocMeta> items, DocStrings l) {
               pw.Text(
                 l.urdu ? items[i].label : items[i].label.toUpperCase(),
                 textAlign: blockAlign(l),
-                style: l.h(6.8, DocPdfColors.muted, bold: true, ls: 1.4),
+                style: l.h(7.5, DocPdfColors.muted, bold: true, ls: 1.2),
               ),
               pw.SizedBox(height: 3),
               // A customer name typed in Urdu can run over two lines in a
@@ -435,7 +435,7 @@ pw.Widget docMetaStrip(List<DocMeta> items, DocStrings l) {
               l.para(
                 items[i].value,
                 textAlign: blockAlign(l),
-                style: l.h(9.5, DocPdfColors.navy, bold: true),
+                style: l.h(11, DocPdfColors.navy, bold: true),
               ),
               if (items[i].sub.isNotEmpty)
                 pw.Padding(
@@ -443,7 +443,7 @@ pw.Widget docMetaStrip(List<DocMeta> items, DocStrings l) {
                   child: pw.Text(
                     items[i].sub,
                     textAlign: blockAlign(l),
-                    style: l.h(7, DocPdfColors.muted, ls: 0.6),
+                    style: l.h(8.5, DocPdfColors.ink, ls: 0.4),
                   ),
                 ),
             ],
@@ -468,9 +468,9 @@ pw.Widget serviceTable(
   bool dense = false,
   String amountHeader = 'AMOUNT',
 }) {
-  final headSize = dense ? 6.0 : 7.0;
-  final bodySize = dense ? 6.5 : 8.2;
-  final pad = dense ? 2.8 : 6.0;
+  final headSize = dense ? 7.5 : 8.0;
+  final bodySize = dense ? 8.5 : 9.5;
+  final pad = dense ? 4.0 : 6.0;
   final colCount = section.columns.length;
 
   // Theme type styles: dense == simple theme. Urdu switches to Naskh.
@@ -507,7 +507,7 @@ pw.Widget serviceTable(
           child: l.para(
             ln.subtitle,
             textAlign: alignLead,
-            style: tx(bodySize - 1, DocPdfColors.muted),
+            style: tx(bodySize - 0.5, DocPdfColors.ink),
           ),
         ),
       );
@@ -519,7 +519,7 @@ pw.Widget serviceTable(
           child: l.para(
             ln.detail,
             textAlign: alignLead,
-            style: txI(bodySize - 1, DocPdfColors.muted),
+            style: txI(bodySize - 0.5, DocPdfColors.ink),
           ),
         ),
       );
@@ -704,7 +704,7 @@ pw.Widget serviceTable(
                     l.para(
                       under,
                       textAlign: alignLead,
-                      style: tx(7, DocPdfColors.muted),
+                      style: tx(8.5, DocPdfColors.ink),
                     ),
                 ],
               ),
@@ -718,13 +718,13 @@ pw.Widget serviceTable(
                   pw.Text(
                     l.kicker(f.$1),
                     textAlign: pw.TextAlign.center,
-                    style: tx(5.5, DocPdfColors.muted, b: true, ls: 0.6),
+                    style: tx(7, DocPdfColors.muted, b: true, ls: 0.6),
                   ),
                   pw.SizedBox(height: 2),
                   pw.Text(
                     f.$2.isEmpty ? '—' : f.$2,
                     textAlign: pw.TextAlign.center,
-                    style: tx(7.8, DocPdfColors.ink, b: true),
+                    style: tx(9, DocPdfColors.ink, b: true),
                   ),
                 ],
               ),
@@ -747,7 +747,7 @@ pw.Widget serviceTable(
                     pw.Text(
                       ln.rateLabel,
                       textAlign: alignAmt,
-                      style: tx(6, DocPdfColors.muted),
+                      style: tx(7.5, DocPdfColors.ink),
                     ),
                 ],
               ),
@@ -780,7 +780,7 @@ pw.Widget serviceTable(
                 ),
                 child: pw.Text(
                   l.urdu ? l.rsAuto(h) : h,
-                  style: tx(6, PdfColors.white, b: true, ls: 0.8),
+                  style: tx(7, PdfColors.white, b: true, ls: 0.8),
                 ),
               ),
           ],
@@ -856,7 +856,7 @@ pw.Widget serviceTable(
         child: pw.Text(
           l.urdu ? f : '* $f',
           textAlign: blockAlign(l),
-          style: tx(6, DocPdfColors.muted),
+          style: tx(7.5, DocPdfColors.ink),
         ),
       ),
     );
@@ -874,7 +874,7 @@ pw.Widget navyBar(String text, DocStrings l) => pw.Container(
   child: pw.Text(
     l.urdu ? text : text.toUpperCase(),
     textAlign: l.rtl ? pw.TextAlign.right : pw.TextAlign.left,
-    style: l.barT(7.5, PdfColors.white),
+    style: l.barT(8.5, PdfColors.white),
   ),
 );
 

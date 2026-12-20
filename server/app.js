@@ -1851,10 +1851,15 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const numbers = own.docs.map((d) => String((d.data() || {}).number || ""))
       .filter(Boolean);
     const byRef = new Map();
+    // Batches in parallel (owner, 20 Dec: statement page waiting).
+    // Sequential 30-at-a-time queries made a big account wait one
+    // Firestore round trip per batch, end to end.
+    const refBatches = [];
     for (let i = 0; i < numbers.length; i += 30) {
-      // eslint-disable-next-line no-await-in-loop
-      const snap = await db.collection("finTxns")
-        .where("refNo", "in", numbers.slice(i, i + 30)).get();
+      refBatches.push(db.collection("finTxns")
+        .where("refNo", "in", numbers.slice(i, i + 30)).get());
+    }
+    for (const snap of await Promise.all(refBatches)) {
       for (const d of snap.docs) {
         const t = d.data() || {};
         if (t.voucher === "sale") byRef.set(t.refNo, t);
@@ -1907,10 +1912,12 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const refs = [...new Set(txns.docs
         .map((d) => String((d.data() || {}).refNo || "")).filter(Boolean))];
       const docs = new Map();
+      const docBatches = [];
       for (let i = 0; i < refs.length; i += 30) {
-        // eslint-disable-next-line no-await-in-loop
-        const found = await db.collection("invoices")
-          .where("number", "in", refs.slice(i, i + 30)).get();
+        docBatches.push(db.collection("invoices")
+          .where("number", "in", refs.slice(i, i + 30)).get());
+      }
+      for (const found of await Promise.all(docBatches)) {
         for (const d of found.docs) {
           const inv = d.data() || {};
           docs.set(String(inv.number), inv);
@@ -2583,11 +2590,13 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const [portal, txRows] = await Promise.all([
         db.collection("agents").get(),
         (async () => {
-          const out = [];
+          const batches = [];
           for (let i = 0; i < shown.length; i += 30) {
-            // eslint-disable-next-line no-await-in-loop
-            const part = await db.collection("finTxns")
-              .where("partyId", "in", shown.slice(i, i + 30)).get();
+            batches.push(db.collection("finTxns")
+              .where("partyId", "in", shown.slice(i, i + 30)).get());
+          }
+          const out = [];
+          for (const part of await Promise.all(batches)) {
             for (const d of part.docs) out.push(d.data() || {});
           }
           return out;

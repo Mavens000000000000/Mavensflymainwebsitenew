@@ -1272,8 +1272,11 @@ Future<void> _ensureListPdfFonts() async {
   if (_listPdfFontsReady) return;
   try {
     await DocPdfFonts.init(
-      (name) =>
-          rootBundle.load('assets/pdf/$name').then((d) => d.buffer.asUint8List()),
+      (name) => rootBundle
+          .load(name.startsWith('google:')
+              ? 'assets/google_fonts/${name.substring(7)}'
+              : 'assets/pdf/$name')
+          .then((d) => d.buffer.asUint8List()),
     );
   } catch (_) {
     if (!DocPdfFonts.fallbackWarned) {

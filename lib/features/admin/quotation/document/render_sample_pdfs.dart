@@ -20,7 +20,10 @@ Future<void> main(List<String> args) async {
   // Load the real brand fonts + logo images (assets/pdf/). Without this,
   // renderers fall back to built-in fonts and styled-text logos.
   await DocPdfFonts.init(
-      (name) => File('assets/pdf/$name').readAsBytes());
+      (name) => File(name.startsWith('google:')
+              ? 'assets/google_fonts/${name.substring(7)}'
+              : 'assets/pdf/$name')
+          .readAsBytes());
 
   final outDir = Directory(args.isNotEmpty ? args[0] : 'out');
   await outDir.create(recursive: true);

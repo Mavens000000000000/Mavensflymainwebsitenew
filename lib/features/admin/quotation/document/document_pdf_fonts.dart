@@ -125,6 +125,10 @@ class DocPdfFonts {
   static pw.Font? _urduBold;
   static pw.Font? _brand;
   static pw.Font? _brandBold;
+  static pw.Font? _websiteBody;
+  static pw.Font? _websiteBodyBold;
+  static pw.Font? _websiteHead;
+  static pw.Font? _websiteHeadBold;
   static pw.MemoryImage? _logoWhite;
   static pw.MemoryImage? _logoNavy;
 
@@ -192,6 +196,30 @@ class DocPdfFonts {
     _logoWhite = logos[0];
     _logoNavy = logos[1];
 
+    // Website primary faces (Nunito body / Montserrat headings, owner
+    // 20 Dec): already bundled under assets/google_fonts/, loaded via the
+    // 'google:' prefix the callers resolve. Optional — a loader that does
+    // not know the prefix (older tests) falls back to the faces above
+    // instead of failing the whole document.
+    Future<pw.Font?> websiteFont(String name) async {
+      try {
+        return ttf(await load('google:$name'));
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final website = await Future.wait([
+      websiteFont('Nunito-Regular.ttf'),
+      websiteFont('Nunito-Bold.ttf'),
+      websiteFont('Montserrat-SemiBold.ttf'),
+      websiteFont('Montserrat-Bold.ttf'),
+    ]);
+    _websiteBody = website[0];
+    _websiteBodyBold = website[1];
+    _websiteHead = website[2];
+    _websiteHeadBold = website[3];
+
     if (_failedAssets.isNotEmpty) {
       // Recorded, then thrown: callers keep their never-fail-a-save
       // fallback, but the reason names every missing asset instead
@@ -222,6 +250,14 @@ class DocPdfFonts {
   /// The website's own face (Inter), for the quotation.
   static pw.Font get brand => _brand ?? pw.Font.helvetica();
   static pw.Font get brandBold => _brandBold ?? pw.Font.helveticaBold();
+
+  /// Website body face (Nunito), falling back to the simple face.
+  static pw.Font get websiteBody => _websiteBody ?? simple;
+  static pw.Font get websiteBodyBold => _websiteBodyBold ?? simpleBold;
+
+  /// Website heading face (Montserrat), falling back to the bar face.
+  static pw.Font get websiteHead => _websiteHead ?? bar;
+  static pw.Font get websiteHeadBold => _websiteHeadBold ?? bar;
 
   static pw.Font get simple => _simple ?? pw.Font.helvetica();
   static pw.Font get simpleBold => _simpleBold ?? pw.Font.helveticaBold();

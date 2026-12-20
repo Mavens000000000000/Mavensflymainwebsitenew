@@ -10,7 +10,8 @@
 /// fixes: jargon relabelled (ROE -> Exchange rate, PAX -> travellers),
 /// plain-language pay summary under the NET band.
 ///
-/// Helvetica throughout, small type - must fit ONE A4 page.
+/// Readable type throughout (owner 20 Dec) - flows over pages
+/// rather than squeezing important information tiny.
 /// Palette: #0F2547 navy bars / #C9A961 gold wash (Sheets system colours).
 library;
 
@@ -45,17 +46,38 @@ pw.Document buildSimpleQuotationDocument(QuotationDocument doc) {
       pw.SizedBox(height: 3),
       _contactStrip(doc.company, L),
       pw.SizedBox(height: 5),
-      navyBar(L.customerTripDetails, L),
-      _customerGrid(doc, L),
+      // Keep a section bar with its table: a bar orphaned at a page
+      // foot reads as broken alignment (owner, 20 Dec). Tall sections
+      // still flow row by row so nothing can overflow a page.
+      pw.Inseparable(
+        child: pw.Column(crossAxisAlignment: cross, children: [
+          navyBar(L.customerTripDetails, L),
+          _customerGrid(doc, L),
+        ]),
+      ),
       pw.SizedBox(height: 5),
       for (final s in doc.sections) ...[
-        navyBar(L.rsAuto(s.title), L),
-        serviceTable(
-          s,
-          L,
-          dense: true,
-          amountHeader: L.pick('TOTAL (SAR)', 'رقم (ریال)'),
-        ),
+        if (s.lines.length <= 6)
+          pw.Inseparable(
+            child: pw.Column(crossAxisAlignment: cross, children: [
+              navyBar(L.rsAuto(s.title), L),
+              serviceTable(
+                s,
+                L,
+                dense: true,
+                amountHeader: L.pick('TOTAL (SAR)', 'رقم (ریال)'),
+              ),
+            ]),
+          )
+        else ...[
+          navyBar(L.rsAuto(s.title), L),
+          serviceTable(
+            s,
+            L,
+            dense: true,
+            amountHeader: L.pick('TOTAL (SAR)', 'رقم (ریال)'),
+          ),
+        ],
         pw.SizedBox(height: 4),
       ],
     ],
@@ -89,36 +111,35 @@ pw.Document buildSimpleQuotationDocument(QuotationDocument doc) {
   );
 
   if (!L.rtl) {
-    // English: dense single page (mirrors the 0287 sample).
+    // English: flowing pages (owner 20 Dec: important information
+    // readable size, never squeezed tiny to force one page).
     pdf.addPage(
-      pw.Page(
+      pw.MultiPage(
+        maxPages: 10000,
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(14),
-        build: (_) => pw.Column(
-          crossAxisAlignment: cross,
-          children: [
-            page1Body(),
-            pw.Row(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Expanded(child: _priceSummary(doc, L)),
-                // A proposal has no payments: the panel is for a
-                // quotation that already carries some.
-                if (doc.pricing.payments.isNotEmpty) ...[
-                  pw.SizedBox(width: 8),
-                  pw.Expanded(child: _payments(doc, L)),
-                ],
+        margin: const pw.EdgeInsets.all(20),
+        crossAxisAlignment: cross,
+        footer: (_) => _footer(doc, L),
+        build: (_) => [
+          page1Body(),
+          pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Expanded(child: _priceSummary(doc, L)),
+              // A proposal has no payments: the panel is for a
+              // quotation that already carries some.
+              if (doc.pricing.payments.isNotEmpty) ...[
+                pw.SizedBox(width: 8),
+                pw.Expanded(child: _payments(doc, L)),
               ],
-            ),
-            pw.SizedBox(height: 5),
-            _netTotalBand(doc, L),
-            pw.SizedBox(height: 5),
-            navyBar(L.importantNotes, L),
-            _termsBullets(doc.terms, L),
-            pw.Spacer(),
-            _footer(doc, L),
-          ],
-        ),
+            ],
+          ),
+          pw.SizedBox(height: 5),
+          _netTotalBand(doc, L),
+          pw.SizedBox(height: 5),
+          navyBar(L.importantNotes, L),
+          _termsBullets(doc.terms, L),
+        ],
       ),
     );
   } else {
@@ -156,12 +177,12 @@ pw.Widget _topMetaRow(QuotationDocument doc, DocStrings l) {
       pw.Text(
         l.urdu ? label : label.toUpperCase(),
         textAlign: blockAlign(l),
-        style: l.s(6, DocPdfColors.muted, bold: true, ls: 0.8),
+        style: l.s(7, DocPdfColors.muted, bold: true, ls: 0.8),
       ),
       pw.Text(
         value,
         textAlign: blockAlign(l),
-        style: l.s(7.5, DocPdfColors.navy, bold: true),
+        style: l.s(9, DocPdfColors.navy, bold: true),
       ),
     ],
   );
@@ -182,7 +203,7 @@ pw.Widget _topMetaRow(QuotationDocument doc, DocStrings l) {
             child: pw.Text(
               l.rs(doc.documentTitle),
               textAlign: pw.TextAlign.center,
-              style: l.barT(9.5, PdfColors.white),
+              style: l.barT(11, PdfColors.white),
             ),
           ),
         ),
@@ -237,7 +258,7 @@ pw.Widget _contactStrip(DocumentCompany c, DocStrings l) => pw.Text(
         ])
       : '${c.address} / Umrah Manager ${c.managerPhone} · Umrah Support ${c.supportPhone} / ${c.email} · ${c.website}',
   textAlign: blockAlign(l),
-  style: l.s(6.5, DocPdfColors.muted),
+  style: l.s(7.5, DocPdfColors.ink),
 );
 
 String _docNo(QuotationDocument doc, DocStrings l) =>
@@ -256,12 +277,12 @@ pw.Widget _customerGrid(QuotationDocument doc, DocStrings l) {
           pw.Text(
             l.urdu ? label : label.toUpperCase(),
             textAlign: blockAlign(l),
-            style: l.s(5.8, DocPdfColors.muted, bold: true, ls: 0.6),
+            style: l.s(7, DocPdfColors.muted, bold: true, ls: 0.6),
           ),
           l.para(
             value.isEmpty ? '-' : value,
             textAlign: blockAlign(l),
-            style: l.s(6.8, DocPdfColors.ink),
+            style: l.s(9, DocPdfColors.ink, bold: true),
           ),
         ],
       ),
@@ -329,12 +350,12 @@ pw.Widget _priceSummary(QuotationDocument doc, DocStrings l) {
             pw.Text(
               label,
               textAlign: blockAlign(l),
-              style: l.s(6.8, DocPdfColors.ink),
+              style: l.s(9, DocPdfColors.ink, bold: true),
             ),
             pw.Text(
               value,
               textAlign: l.rtl ? pw.TextAlign.left : pw.TextAlign.right,
-              style: l.s(6.8, DocPdfColors.ink, bold: strong),
+              style: l.s(8.5, DocPdfColors.ink, bold: strong),
             ),
           ], l),
         ),
@@ -392,7 +413,7 @@ pw.Widget _priceSummary(QuotationDocument doc, DocStrings l) {
 /// PAYMENTS column: Date/Method/Reference/Amount rows + totals + note.
 pw.Widget _payments(QuotationDocument doc, DocStrings l) {
   final p = doc.pricing;
-  const fs = 6.8;
+  const fs = 8.5;
 
   final headerCells = [l.date, l.method, l.reference, l.amountPkr]
       .map(
@@ -401,7 +422,7 @@ pw.Widget _payments(QuotationDocument doc, DocStrings l) {
           child: pw.Text(
             l.urdu ? t : t.toUpperCase(),
             textAlign: pw.TextAlign.center,
-            style: l.s(6, DocPdfColors.navy, bold: true, ls: 0.4),
+            style: l.s(7.5, DocPdfColors.navy, bold: true, ls: 0.4),
           ),
         ),
       )
@@ -470,7 +491,7 @@ pw.Widget _payments(QuotationDocument doc, DocStrings l) {
       l.para(
         doc.company.paymentNote,
         textAlign: blockAlign(l),
-        style: l.s(6, DocPdfColors.muted, height: 1.3),
+        style: l.s(7, DocPdfColors.muted, height: 1.3),
       ),
     ],
   );
@@ -520,7 +541,7 @@ pw.Widget _netTotalBand(QuotationDocument doc, DocStrings l) {
             ),
             pw.Text(
               l.sarEquivalent(pdfMoney(netSarDisplay(p))),
-              style: l.s(7.5, DocPdfColors.onNavyMuted),
+              style: l.s(8.5, PdfColors.white),
             ),
           ], l),
         ),
@@ -536,7 +557,7 @@ pw.Widget _netTotalBand(QuotationDocument doc, DocStrings l) {
               l.moneyPkr(p.remainingPkr),
             ),
             textAlign: blockAlign(l),
-            style: l.s(7, DocPdfColors.navy, bold: true, height: 1.35),
+            style: l.s(8.5, DocPdfColors.navy, bold: true, height: 1.35),
           ),
         ),
     ],
@@ -564,7 +585,7 @@ pw.Widget _termsBullets(List<String> terms, DocStrings l) {
                   child: l.para(
                     term,
                     textAlign: blockAlign(l),
-                    style: l.s(6.5, DocPdfColors.ink, height: 1.3),
+                    style: l.s(8, DocPdfColors.ink, height: 1.3),
                   ),
                 ),
               ], l),
@@ -594,7 +615,7 @@ pw.Widget _footer(QuotationDocument doc, DocStrings l) {
         pw.Text(
           l.pick('${c.name} · ${c.address}', '${c.name} · ${c.address}'),
           textAlign: pw.TextAlign.center,
-          style: l.s(6.5, DocPdfColors.muted),
+          style: l.s(7.5, DocPdfColors.ink),
         ),
         pw.Text(
           l.pick(
@@ -602,7 +623,7 @@ pw.Widget _footer(QuotationDocument doc, DocStrings l) {
             '${c.managerPhone} / ${c.supportPhone}',
           ),
           textAlign: pw.TextAlign.center,
-          style: l.s(6.5, DocPdfColors.muted),
+          style: l.s(7.5, DocPdfColors.ink),
         ),
         pw.SizedBox(height: 2),
         pw.Text(
@@ -620,7 +641,7 @@ pw.Widget _footer(QuotationDocument doc, DocStrings l) {
                 ])
               : 'Prepared by ${doc.preparedBy} · Quotation ${_docNo(doc, l)} · ${l.dateFmt(doc.generatedDate)} · ${l.computerGenerated}',
           textAlign: pw.TextAlign.center,
-          style: l.s(6.5, DocPdfColors.muted),
+          style: l.s(7.5, DocPdfColors.ink),
         ),
       ],
     ),
