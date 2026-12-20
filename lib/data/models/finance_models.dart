@@ -325,6 +325,7 @@ class FinTxn {
     this.details = const [],
     this.billId = '',
     this.payGroup = '',
+    this.invoiceAllocations = const [],
   });
 
   final String id;
@@ -333,6 +334,16 @@ class FinTxn {
   /// and the payment number the shares of one payment carry.
   final String billId;
   final String payGroup;
+
+  /// Excess money on this receipt/voucher already allocated to
+  /// invoices: [{invoiceNumber, amountPkr}]. The money itself posted
+  /// when the voucher was made; allocation only links it to invoices
+  /// so their paid status reconciles with the statement (owner,
+  /// 20 Dec). Remaining excess = amount - these, never below zero.
+  final List<({String invoiceNumber, num amountPkr})> invoiceAllocations;
+
+  num get allocatedToInvoicesPkr => invoiceAllocations.fold<num>(
+      0, (s, a) => s + a.amountPkr);
   final VoucherType voucher;
   final DateTime date;
   final String debitAccountId;
@@ -443,6 +454,11 @@ class FinTxn {
         'reconciled': reconciled,
         'attachmentData': attachmentData,
         'attachmentName': attachmentName,
+        if (invoiceAllocations.isNotEmpty)
+          'invoiceAllocations': [
+            for (final a in invoiceAllocations)
+              {'invoiceNumber': a.invoiceNumber, 'amountPkr': money2(a.amountPkr)},
+          ],
         if (billId.isNotEmpty) 'billId': billId,
         if (payGroup.isNotEmpty) 'payGroup': payGroup,
         if (service.isNotEmpty) 'service': service,
@@ -477,6 +493,14 @@ class FinTxn {
         attachmentName: m['attachmentName'] as String? ?? '',
         service: m['service'] as String? ?? '',
         serviceLabel: m['serviceLabel'] as String? ?? '',
+        invoiceAllocations: [
+          for (final a in (m['invoiceAllocations'] as List? ?? const []))
+            if (a is Map)
+              (
+                invoiceNumber: '${a['invoiceNumber'] ?? ''}',
+                amountPkr: (a['amountPkr'] as num?) ?? 0,
+              ),
+        ],
         billId: m['billId'] as String? ?? '',
         payGroup: m['payGroup'] as String? ?? '',
         details: [

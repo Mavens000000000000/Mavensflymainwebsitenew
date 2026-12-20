@@ -15,6 +15,7 @@ import '../../data/finance_providers.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/invoice_cancel.dart';
 import '../../data/invoice_payment.dart';
+import '../../data/invoice_allocation.dart';
 import '../../data/dept_scope.dart';
 import '../../data/lead_ownership.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
@@ -2673,6 +2674,61 @@ class AdminRepo {
       // The payment stands; only its notification is missing.
     }
     return receipts;
+  }
+
+  /// Allocate excess (unallocated) money already received on [txn]
+  /// to [invoice]: the voucher records the link and the invoice paid
+  /// figure/status catch up, in one transaction re-reading both, so
+  /// the same rupee can never be allocated twice and the ledger —
+  /// where the money already sits — is not posted a second time.
+  Future<void> allocateExcessAmount({
+    required FinTxn txn,
+    required InvoiceDoc invoice,
+    required num amountPkr,
+  }) async {
+    final amount = money2(amountPkr);
+    await _db.runTransaction((tx) async {
+      final txnRef = _db.collection('finTxns').doc(txn.id);
+      final invRef = _db.collection('invoices').doc(invoice.id);
+      final txnSnap = await tx.get(txnRef);
+      final invSnap = await tx.get(invRef);
+      if (!txnSnap.exists || !invSnap.exists) {
+        throw StateError('The voucher or the invoice no longer exists.');
+      }
+      final liveTxn = FinTxn.fromMap(txn.id, txnSnap.data()!);
+      final liveInv = InvoiceDoc.fromMap(invoice.id, invSnap.data()!);
+      final source = ExcessSource(
+          liveTxn, money2(liveTxn.amountPkr),
+          money2(liveTxn.allocatedToInvoicesPkr));
+      final error = allocationError(
+          source: source, invoice: liveInv, amountPkr: amount);
+      if (error != null) throw StateError(error);
+      tx.update(txnRef, {
+        'invoiceAllocations': [
+          for (final a in liveTxn.invoiceAllocations)
+            {'invoiceNumber': a.invoiceNumber, 'amountPkr': money2(a.amountPkr)},
+          {'invoiceNumber': liveInv.number, 'amountPkr': amount},
+        ],
+      });
+      final paid = money2(liveInv.paidPkr + amount);
+      tx.update(invRef, {
+        'paidPkr': paid,
+        'status': statusAfterAllocation(liveInv, amount),
+        if (paid >= liveInv.totalPkr)
+          'paidAt': DateTime.now().toUtc().toIso8601String(),
+      });
+    });
+    unawaited(addRecordHistory(
+        recordId: invoice.id,
+        number: invoice.number,
+        kind: 'invoice',
+        action: 'payment',
+        changes: [
+          (field: 'Paid', from: 'Rs ${invoice.paidPkr}',
+              to: 'Rs ${money2(invoice.paidPkr + amount)}'),
+        ],
+        note: 'Rs $amount allocated from excess payment '
+            '${txn.refNo.isEmpty ? txn.id : txn.refNo}'));
   }
 
   void _paymentHistory(

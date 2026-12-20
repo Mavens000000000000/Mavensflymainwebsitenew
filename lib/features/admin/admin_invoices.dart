@@ -37,7 +37,7 @@ import '../../data/document_email.dart';
 import '../../data/invoice_cancel.dart';
 import '../../data/invoice_costs.dart';
 import '../../data/finance_providers.dart'
-    show docSettingsProvider, finTxnsProvider;
+    show docSettingsProvider, finTxnsProvider, partiesProvider;
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart' show FinTxn;
 import '../../data/models/permissions.dart'
@@ -58,6 +58,8 @@ import 'quotation/new_agent_dialog.dart';
 import 'quotation/quotation_detail.dart';
 import 'receive_payment_dialog.dart';
 import 'combined_receipt_dialog.dart';
+import 'excess_allocation_dialog.dart';
+import '../../data/invoice_allocation.dart';
 import 'traveller_lists.dart';
 import 'imported_traveller_picker.dart';
 import 'invoice_travel_details.dart';
@@ -222,6 +224,23 @@ class _AdminInvoicesSectionState
         // CEO only, the logins that can read it.
         final ledger =
             canPostLedger(me) ? ref.watch(finTxnsProvider).value : null;
+        // Excess (unallocated) money per account, for the small
+        // Excess Amount button on an unpaid invoice row: only that
+        // invoice's own agent/customer account, never another's.
+        final excessParties =
+            ref.watch(partiesProvider).value ?? const [];
+        final excessByParty = <String, num>{
+          if (ledger != null)
+            for (final p in excessParties)
+              p.id: excessTotalPkr(p, ledger),
+        };
+        num excessFor(InvoiceDoc d) {
+          if (ledger == null || d.kind == 'receipt' || d.balancePkr <= 0) {
+            return 0;
+          }
+          final party = partyForInvoice(d, excessParties);
+          return party == null ? 0 : (excessByParty[party.id] ?? 0);
+        }
         final costStates = ledger == null ? null : costStateByInvoice(ledger);
         final costBills =
             ledger == null ? null : standingCostBills(ledger);
@@ -556,7 +575,7 @@ class _AdminInvoicesSectionState
                 child: AppTable<InvoiceDoc>(
                   stateKey: 'invoices',
                   // Edit, Delete and Open: three compact icons.
-                  actionsWidth: 120,
+                  actionsWidth: 260,
                   rows: docs,
                   rowId: (d) => d.id,
                   columns: invoiceColumns(
@@ -661,6 +680,17 @@ class _AdminInvoicesSectionState
                       ),
                   ],
                   rowActions: (context, d) => [
+                    if (excessFor(d) > 0)
+                      OutlinedButton(
+                        key: ValueKey('invoice-excess-${d.number}'),
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        onPressed: () => showExcessAllocation(context, d),
+                        child: const Text('Excess Amount',
+                            style: TextStyle(fontSize: 11.5)),
+                      ),
                     if (d.kind != 'receipt' && canEditInvoices(me))
                       IconButton(
                         key: ValueKey('invoice-edit-${d.number}'),
@@ -888,6 +918,17 @@ class _AdminInvoicesSectionState
                     Icon(Icons.chevron_right,
                         size: 16, color: cc.textTertiary),
                   ]),
+                ),
+              ),
+            if (d.balancePkr > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpace.sm),
+                child: OutlinedButton.icon(
+                  key: const ValueKey('invoice-peek-excess'),
+                  icon: const Icon(Icons.account_balance_wallet_outlined,
+                      size: 16),
+                  label: const Text('Excess Amount'),
+                  onPressed: () => showExcessAllocation(context, d),
                 ),
               ),
             if (canEditInvoices(me))
